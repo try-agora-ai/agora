@@ -20,6 +20,13 @@ it.each<{ name: string; actor: AuthContext; facts: RoomReadFacts; expected: bool
     facts: { membership: { role: "member", status: "active" }, workspaceRole: "member" },
     expected: true,
   },
+  // #304: suspended for lacking access to a Collection the Room requires.
+  {
+    name: "a suspended admin",
+    actor: member,
+    facts: { membership: { role: "admin", status: "suspended" }, workspaceRole: null },
+    expected: false,
+  },
   {
     name: "a person of the workspace who is not in the Room",
     actor: member,

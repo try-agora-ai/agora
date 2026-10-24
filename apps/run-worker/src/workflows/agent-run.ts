@@ -1,4 +1,4 @@
-import type { RunRequest } from "@agora/contracts";
+import { type RunRequest, toPublicId } from "@agora/contracts";
 import type { RunFailure } from "@agora/domain";
 import {
   ActivityCancellationType,
@@ -7,6 +7,7 @@ import {
   CancellationScope,
   CancelledFailure,
   isCancellation,
+  log,
   patched,
   proxyActivities,
   proxyLocalActivities,
@@ -15,6 +16,7 @@ import {
 } from "@temporalio/workflow";
 import type { RunActivities, RunEnd } from "../activities/index.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
+import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
 const { markRunWorking, postReply, endRun, endCancelledRun, beginGeneration, postGatedReply, postGatedReplyV2 } =
@@ -41,6 +43,18 @@ const PERMISSIONS_GATE_PATCH = "permissions-gate-305";
  * Temporal gave up on, moves. A run started before keeps posting with the run's, by `postGatedReply`.
  */
 const POST_VERSION_PATCH = "post-generation-version-305";
+
+/**
+ * #302 added the Output Checker's step after the post. A run started before it, replayed, ends right after its post,
+ * as it did; the marker is written only when the step is about to run, so a run that does not score its reply keeps
+ * the history it had.
+ */
+const OUTPUT_CHECK_PATCH = "output-check-302";
+
+const { checkReply } = proxyActivities<RunActivities>({
+  startToCloseTimeout: OUTPUT_CHECK_TIMEOUT,
+  retry: { maximumAttempts: OUTPUT_CHECK_ATTEMPTS },
+});
 
 /** The model's turn, as both versions of the run call it. */
 function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
@@ -136,7 +150,10 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
               ? postGatedReply(request, text, sources, redoCount)
               : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
           );
-          if (!("redo" in posted)) return posted;
+          if (!("redo" in posted)) {
+            await scoreInShadow(request, settings, posted, sources);
+            return posted;
+          }
         }
         // #305 (P2 of epic #3): the Room's permissions changed while it worked. The Room still sees the agent
         // writing while the reply is generated again, within the same limits; past the redos, nothing is posted.
@@ -197,9 +214,11 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
     // A turn that finished as the cancellation arrived posts its whole reply: the run did finish. #250: with what it
     // cites; a reply without citations, as every one before, posts with its text alone.
     const { sources } = generated;
-    return await settled(() =>
+    const posted = await settled(() =>
       sources === undefined ? postReply(request, generated.text) : postReply(request, generated.text, sources),
     );
+    await scoreInShadow(request, settings, posted, sources ?? []);
+    return posted;
   } catch (error) {
     if (!isCancellation(error) || !workflowCancelled()) throw error;
     // #37, item 2: the workflow is cancelled, so its steps from here run where the cancellation does not reach. The
@@ -210,6 +229,33 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
     });
     // The workflow ends cancelled, as Temporal was asked.
     throw error;
+  }
+}
+
+/** #302: only a reply posted whole, with what it was given to cite, is scored, when the Output Checker is on. */
+async function scoreInShadow(
+  request: RunRequest,
+  settings: Awaited<ReturnType<typeof runSettings>>,
+  posted: RunEnd,
+  sources: readonly unknown[],
+): Promise<void> {
+  const scored = posted.outcome === "posted" && sources.length > 0;
+  if (scored && settings.outputCheck !== undefined && patched(OUTPUT_CHECK_PATCH)) await checkInShadow(request);
+}
+
+/**
+ * #302, ADR-0057: the Output Checker scores the reply already in the Room, in shadow: whatever it answers, and whether
+ * it answers at all, the run stays as it ended. Its failures are recorded by its step; one that never got there is
+ * only logged, with the run's id.
+ */
+async function checkInShadow(request: RunRequest): Promise<void> {
+  try {
+    await checkReply(request);
+  } catch (error) {
+    log.warn("output check step gave up", {
+      runId: toPublicId("run", request.runId),
+      cancelled: isCancellation(error),
+    });
   }
 }
 

@@ -15,9 +15,9 @@ import {
 import type { UpsertRetry } from "../config.ts";
 import { createDb, type Db } from "../db/db.ts";
 import { type Deps, type NotionCadence, systemClock } from "../deps.ts";
-import type { SyncLauncher, SyncResumer } from "../ports/sync-launcher.ts";
+import type { RootsReader, SyncLauncher, SyncResumer } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
-import type { FinishedUpsert } from "../upserts/upserts.ts";
+import type { FinishedUpsert, LaunchRecovery } from "../upserts/upserts.ts";
 import { NOTION_VERSION } from "./fake-notion.ts";
 import { VAULT_TOKEN } from "./fake-vault.ts";
 
@@ -71,6 +71,12 @@ const unusedSyncResumer: SyncResumer = {
 };
 
 /**
+ * #318: the roots reader of a test that does not run their read: every connector of Notion asks for one, and a test of
+ * the roots hands its own.
+ */
+const idleRootsReader: RootsReader = { read: () => Promise.resolve() };
+
+/**
  * The Connectors' deps over the worker's database, the test bucket and the fake Core at `coreUrl`; and, for a sync
  * (#251), the fake vault and the fake Notion. The upserts that reached their end go to `ended` instead of the metrics,
  * Notion's calls by result to `notionCalls`, and the waits its client sleeps to `notionWaits` instead of being slept (the waits are
@@ -84,10 +90,13 @@ export function testDeps(options: {
   launcher: UpsertLauncher;
   retry?: UpsertRetry;
   ended?: FinishedUpsert[];
+  /** #325: each round of the recovery of launches, instead of the metrics. */
+  recoveries?: LaunchRecovery[];
   vaultUrl?: string;
   notionUrl?: string;
   syncLauncher?: SyncLauncher;
   syncResumer?: SyncResumer;
+  rootsReader?: RootsReader;
   notionWaits?: number[];
   notionCalls?: string[];
   /** The longest 429 wait the Notion client sleeps itself; a longer one goes to the sync's workflow. */
@@ -147,12 +156,14 @@ export function testDeps(options: {
       }),
     syncLauncher: options.syncLauncher ?? unusedSyncLauncher,
     syncResumer: options.syncResumer ?? unusedSyncResumer,
+    rootsReader: options.rootsReader ?? idleRootsReader,
     driveCycleMs: options.driveCycleMs ?? 300_000,
     notionCadence: options.notionCadence ?? { cycleMs: 120_000, sweepMs: 600_000 },
     clock: systemClock,
     logger: createJsonLogger({ level: "debug", write: (line) => options.logs?.push(line) }),
     upsertRetry: options.retry ?? FAST_RETRY,
     recordUpsertEnd: (upsert) => options.ended?.push(upsert),
+    recordLaunchRecovery: (recovery) => options.recoveries?.push(recovery),
     recordDriveCycleLag: (lagMs) => options.driveCycleLags?.push(lagMs),
     recordNotionCycleLag: (lagMs) => options.cycleLags?.push(lagMs),
   };

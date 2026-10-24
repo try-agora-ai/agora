@@ -6,10 +6,12 @@ import {
   afterWork,
   beginGeneration,
   changeRunState,
+  checkRunReply,
   type Deps,
   endCancelledRun,
   endRunWithoutReply,
   generateRunReply,
+  type OutputChecker,
   postRunReply,
   type RetrievedSource,
   type RunFailure,
@@ -20,10 +22,19 @@ import {
   reportFinishedRun,
   runSpentSoFar,
 } from "@agora/domain";
-import { markGateDecision, markRunEnd, recordFinishedRun, recordReplyCitations } from "@agora/telemetry";
+import {
+  markGateDecision,
+  markRunEnd,
+  recordFinishedRun,
+  recordReplyCitations,
+  traceOutputCheck,
+} from "@agora/telemetry";
 import { ApplicationFailure, CancelledFailure, Context } from "@temporalio/activity";
+import { defaultPayloadConverter } from "@temporalio/common";
 import type { RunSettings } from "../config.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts";
+import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_FAILED } from "../workflows/output-check.ts";
+import { isRetrievedSources } from "./retrieved-sources.ts";
 
 // Thin activities (skill `arquitetura`): each one calls a use case of @agora/domain and translates its outcome
 // into what Temporal understands. The workflows only know their type.
@@ -80,6 +91,8 @@ type Redo = { redo: "permissions_changed" };
 
 export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "libraryIndex"> & {
   agentRuntime: AgentRuntime;
+  /** #302: the Output Checker, when OUTPUT_CHECKER_MODEL is set; without it no reply is scored. */
+  outputChecker?: OutputChecker;
 };
 
 /** The run acts for the person who asked for it, in their workspace (ADR-0009). */
@@ -196,6 +209,35 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       if (posted.value.citations) recordReplyCitations(posted.value.citations);
       await reportEnd(request);
       return { outcome: posted.value.outcome };
+    },
+
+    /**
+     * #302, ADR-0057: the Output Checker scores the reply the run posted, in shadow, and records its verdict in the log
+     * of audit. It gets ids only: the reply and its sources are read from the input of the run's post, in the
+     * workflow's history, so they enter the history once. A failure on the first attempt is retried; on the last it
+     * is recorded, and the workflow goes on as if nothing happened.
+     */
+    async checkReply(request: RunRequest): Promise<void> {
+      const { outputChecker } = deps;
+      const { outputCheck } = settings;
+      if (outputChecker === undefined || outputCheck === undefined) {
+        throw ApplicationFailure.nonRetryable("The Output Checker is off", "OutputCheckerOff");
+      }
+      const context = Context.current();
+      const posted = await postedReplyOf(context);
+      const checked = await traceOutputCheck(async () => {
+        const result = await checkRunReply({ ...deps, outputChecker }, authOf(request), {
+          runId: request.runId,
+          ...posted,
+          timeoutMs: outputCheck.timeoutMs,
+          lastAttempt: context.info.attempt >= OUTPUT_CHECK_ATTEMPTS,
+        });
+        if (!result.ok) throw ApplicationFailure.nonRetryable("The run was not found", result.error.code);
+        return result.value;
+      });
+      if (checked.type === "output_check.failed" && !checked.recorded) {
+        throw ApplicationFailure.retryable("The Output Checker gave no verdict", OUTPUT_CHECK_FAILED);
+      }
     },
 
     /**
@@ -343,6 +385,36 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     },
   };
 }
+
+/**
+ * #302: the reply the run posted and the sources it cited from, as the workflow handed them to the post: its history is
+ * where the run keeps them (ADR-0035), and the Output Checker's step gets ids only. #305: the post goes through the
+ * gate, and a redone run scheduled one per generation; only the last entered the Room.
+ */
+async function postedReplyOf(context: Context): Promise<{ text: string; sources: RetrievedSource[] }> {
+  const execution = context.info.workflowExecution;
+  if (execution === undefined) throw new Error("The Output Checker's step ran outside a workflow");
+  const history = await context.client.workflow.getHandle(execution.workflowId, execution.runId).fetchHistory();
+  let posted: { text: string; sources: RetrievedSource[] } | undefined;
+  for (const event of history.events ?? []) {
+    const scheduled = event.activityTaskScheduledEventAttributes;
+    const name = scheduled?.activityType?.name;
+    if (name !== "postReply" && name !== "postGatedReply" && name !== "postGatedReplyV2") continue;
+    const input = (scheduled?.input?.payloads ?? []).map((payload) => defaultPayloadConverter.fromPayload(payload));
+    // The workflow wrote them, with the types of each post: `postGatedReplyV2` takes them in one object.
+    const [text, sources] = name === "postGatedReplyV2" ? replyFields(input[1]) : [input[1], input[2]];
+    if (typeof text === "string" && isRetrievedSources(sources)) posted = { text, sources };
+  }
+  if (posted === undefined) {
+    throw ApplicationFailure.nonRetryable("The run's history has no reply posted with sources", "ReplyNotFound");
+  }
+  return posted;
+}
+
+const replyFields = (reply: unknown): [unknown, unknown] =>
+  typeof reply === "object" && reply !== null && "text" in reply && "sources" in reply
+    ? [reply.text, reply.sources]
+    : [undefined, undefined];
 
 /** What the model's turn returns for what the domain generated, built small and plain (#18, item 12). */
 function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: RunCost): GeneratedReply {

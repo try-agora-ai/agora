@@ -12,14 +12,16 @@ import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { nextCoreVersion } from "../upserts/upserts.repo.ts";
-import { sendUpsert } from "../upserts/upserts.ts";
+import { failUpsert, payloadOfUpsert, recoverUpsertLaunches, sendUpsert } from "../upserts/upserts.ts";
 import { reconnectConnector } from "./connection-state.ts";
-import { ensureConnector, listConnectorRoots, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { listConnectorRoots } from "./connector-roots.ts";
+import { selectConnectorRoots } from "./connector-selection.ts";
+import { ensureConnector, readConnectorSync } from "./connectors.ts";
 import { driveCursorsOf, driveNodesByNodeId } from "./drive.repo.ts";
 import { newDriveSyncId, restartDriveSync, startDriveCursors } from "./drive-cursors.ts";
 import { beginDriveCycle, findDriveChanges } from "./drive-cycle.ts";
 import { pruneDriveSync, removeDriveBatch } from "./drive-removals.ts";
-import { finishDriveSync, syncDriveBatch } from "./drive-sync.ts";
+import { finishDriveSync, queuedDriveUpserts, syncDriveBatch } from "./drive-sync.ts";
 
 // #254: the steps of a synced Google Drive connector's cycle, called one by one as the workflow calls them, so a test
 // puts a newer selection, a second attempt, a held removal or a long wait exactly where it wants. The cases the reviews
@@ -123,14 +125,18 @@ async function service(
   };
   const connector = options.connector ?? ours;
   await ensureConnector(deps, { ...connector, provider: "google_drive", dataSourceId, credentialId });
-  /** Sends to the Core every document put on the queue since the last call, as the queue's workflow would. */
-  const deliver = async () => {
-    for (const upsert of launched.splice(0)) {
+  /**
+   * Sends to the Core every document put on the queue since the last call, as the queue's workflow would; `newestFirst`,
+   * in the reverse order, as the queue may when an older attempt waits out its backoff (#288).
+   */
+  const deliver = async (order: "oldestFirst" | "newestFirst" = "oldestFirst") => {
+    const taken = launched.splice(0);
+    for (const upsert of order === "oldestFirst" ? taken : taken.reverse()) {
       const sent = await sendUpsert(deps, { workspaceId: upsert.workspaceId, upsertId: upsert.upsertId, attempt: 1 });
       expect(sent.ok).toBe(true);
     }
   };
-  return { deps, syncs, deliver, connector };
+  return { deps, syncs, launched, deliver, connector };
 }
 
 type Service = Awaited<ReturnType<typeof service>>;
@@ -448,9 +454,9 @@ it("an attempt that read a page of changes after a later attempt moved the curso
   expect(core.search("35 days off")).toEqual([]);
 });
 
-// fails if: a file moved inside the selection counts as read before the queue took its document, so the batch's next
-// attempt skips it and the Core keeps its old parents
-it("a launch that fails for a file moved inside the selection leaves it for the batch's next attempt", async () => {
+// fails if: the document of a file moved inside the selection whose launch failed never reaches the Core, which keeps
+// its old parents (#325: the sync goes on, and the recovery launches the upsert again)
+it("a launch that fails for a file moved inside the selection is launched again by the recovery", async () => {
   let refusals = 0;
   const ownService = await service({
     launch: async () => {
@@ -462,9 +468,17 @@ it("a launch that fails for a file moved inside the selection leaves it for the 
   await changes(ownService.deps, sync);
 
   refusals = 1;
-  await expect(syncDriveBatch(ownService.deps, sync)).rejects.toThrow("Temporal refused the launch");
-  expect((await nodeOf(ownService.deps, vacation))?.status).toBe("pending");
   expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  await ownService.deliver();
+  // The refused launch left the moved file's document on the queue, unlaunched: the Core still has its old parents.
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: vacation, kind: "file", parents: [vacation, handbook] },
+  ]);
+  const deps = ownService.deps;
+  expect(await recoverUpsertLaunches({ ...deps, clock: { now: () => new Date(Date.now() + 60_000) } })).toEqual({
+    launched: 1,
+    uncertain: 0,
+  });
   await ownService.deliver();
 
   expect(core.search("30 days of vacation")).toEqual([
@@ -822,6 +836,143 @@ it("a cycle of one workspace's connector leaves another workspace's connector as
   expect((await nodeOf(ownService.deps, vacation))?.status).toBe("removed");
   expect((await nodeOf(otherService.deps, vacation, theirs))?.status).toBe("done");
   expect(await readConnectorSync(otherService.deps, theirs)).toEqual(theirsBefore);
+});
+
+/**
+ * #337: two attempts of a batch that read the Vacation policy in crossed order. The older reads it; the newer, started
+ * past the older's deadline, takes a higher version and waits at its own read, so the older marks the node done first.
+ * `newerReads` lets the newer read the file as it is then and put its upsert on the queue after the older's; it returns
+ * that upsert. `during: "load"` crosses them in the initial load; `"cycle"`, in a cycle after it, on the file edited to
+ * `text`. `wholeRead` lets the newer read the file and mark the node before the older goes on with its read.
+ */
+async function crossedReads(options: { during: "load" | "cycle"; text?: string; wholeRead?: boolean }) {
+  const newerReading = gate();
+  const newerMayRead = gate();
+  let armed = options.during === "load";
+  let reads = 0;
+  let newer: Promise<unknown> | undefined;
+  const ownService: Service = await service({
+    wrap: (api) => ({
+      ...api,
+      file: async (fileId) => {
+        if (armed && fileId === ACME_DRIVE.vacation) {
+          reads += 1;
+          if (reads === 1 && options.wholeRead === true) {
+            expect(await syncDriveBatch(ownService.deps, sync)).toMatchObject({ ok: true });
+          } else if (reads === 1) {
+            // The older attempt reads the file; the newer one, past its deadline, starts and takes a higher version.
+            newer = syncDriveBatch(ownService.deps, sync);
+            await newerReading.opened;
+          } else if (reads === 2 && options.wholeRead !== true) {
+            newerReading.open();
+            await newerMayRead.opened;
+          }
+        }
+        return api.file(fileId);
+      },
+    }),
+  });
+  let sync: SyncWorkflowInput;
+  if (options.during === "load") {
+    sync = await select(ownService, [handbook]);
+    expect(await startDriveCursors(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  } else {
+    sync = await load(ownService, [handbook]);
+    armed = true;
+    drive.editDoc(ACME_DRIVE.vacation, options.text ?? "Everyone gets 35 days off a year.");
+    await changes(ownService.deps, sync);
+  }
+  expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  const newerReads = async (): Promise<UpsertWorkflowInput> => {
+    const before = ownService.launched.length;
+    newerMayRead.open();
+    expect(await newer).toMatchObject({ ok: true });
+    expect(reads).toBe(2);
+    // The newer attempt's work list starts at the file, so its first upsert is the file's.
+    const upsert = ownService.launched[before];
+    if (upsert === undefined) throw new Error("The newer attempt put nothing on the queue");
+    return upsert;
+  };
+  return { ...ownService, sync, newerReads };
+}
+
+/** The Core gets `upsert` and applies it, but its answer is lost: the upsert stays on the queue for another attempt. */
+async function lostAnswer({ deps, launched }: Service, upsert: UpsertWorkflowInput) {
+  launched.splice(launched.indexOf(upsert), 1);
+  const payload = await payloadOfUpsert(deps, workspaceId, upsert.upsertId);
+  if (payload === undefined) throw new Error("The upsert has no payload");
+  expect((await deps.core.upsertDocument(payload)).ok).toBe(true);
+}
+
+/** How many documents the Core holds now. */
+const coreDocuments = () => new Set(core.kept.map((document) => document.document_id)).size;
+
+// fails if: of two attempts of a batch that read the same file in crossed order, the older marking the node first and
+// the newer reaching the Core first, the older's superseded upsert makes the file count as failed, though the Core has
+// the newer version (#337)
+it("two attempts of a batch that read a file in crossed order leave it counted as a document, not as failed", async () => {
+  const crossed = await crossedReads({ during: "cycle" });
+  await crossed.newerReads();
+  // The newer upsert reaches the Core first, and the Core refuses the older one as superseded.
+  await crossed.deliver("newestFirst");
+
+  expect(core.search("35 days off")).toHaveLength(1);
+  expect(await readConnectorSync(crossed.deps, ours)).toMatchObject({ documents: 11, failed: 0 });
+});
+
+// fails if: the sync's end does not wait for the newer write of a node whose own upsert the Core refused as superseded,
+// so the initial load ends synced with that file counted neither as a document nor as failed (#337)
+it("an initial load whose crossed file's newer write is still on the queue waits for it, and counts 11 of 11", async () => {
+  const crossed = await crossedReads({ during: "load" });
+  const newer = await crossed.newerReads();
+  await lostAnswer(crossed, newer);
+  await crossed.deliver();
+  expect(coreDocuments()).toBe(11);
+
+  expect(await queuedDriveUpserts(crossed.deps, crossed.sync)).toBe(1);
+  expect((await sendUpsert(crossed.deps, { workspaceId, upsertId: newer.upsertId, attempt: 2 })).ok).toBe(true);
+  expect(await queuedDriveUpserts(crossed.deps, crossed.sync)).toBe(0);
+  expect(await readConnectorSync(crossed.deps, ours)).toMatchObject({ documents: 11, failed: 0 });
+});
+
+// fails if: a crossed file whose newer write ends failed counts neither as a document nor as failed (#337)
+it("a crossed file whose newer write ends failed counts as failed", async () => {
+  const crossed = await crossedReads({ during: "load" });
+  const newer = await crossed.newerReads();
+  await lostAnswer(crossed, newer);
+  await crossed.deliver();
+  // The queue gives up on the newer write, its answers lost each time.
+  const failed = { workspaceId, upsertId: newer.upsertId, failureCode: "core_unavailable" };
+  expect(await failUpsert(crossed.deps, failed)).toBeDefined();
+
+  expect(await queuedDriveUpserts(crossed.deps, crossed.sync)).toBe(0);
+  expect(await readConnectorSync(crossed.deps, ours)).toMatchObject({ documents: 10, failed: 1 });
+});
+
+// fails if: a crossed file counts as cut by the older read's text, which the Core refused, though the newer text the
+// Core holds was not cut (#337)
+it("a crossed file counts as cut by the read whose text the Core holds", async () => {
+  const long = Array.from({ length: 21 }, (_, index) => `Paragraph ${index}. ${"vacation ".repeat(11_112)}`);
+  const crossed = await crossedReads({ during: "cycle", text: long.join("\n\n") });
+  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 35 days off a year.");
+  await crossed.newerReads();
+  await crossed.deliver("newestFirst");
+
+  expect(core.search("35 days off")).toHaveLength(1);
+  expect(await readConnectorSync(crossed.deps, ours)).toMatchObject({ documents: 11, truncated: 0, failed: 0 });
+});
+
+// fails if: a node on its way to the Core again counts by the last upsert of its document that ended, though the Core
+// refused it as superseded, rather than by the newer one the Core holds (#337)
+it("an edited file whose last ended upsert was refused as superseded still counts while its new text waits", async () => {
+  const crossed = await crossedReads({ during: "cycle", wholeRead: true });
+  // The newer upsert went on the queue first; the older one, after it, reaches the Core last and is refused.
+  await crossed.deliver();
+  drive.editDoc(ACME_DRIVE.vacation, "Everyone gets 40 days off a year.");
+  await changes(crossed.deps, crossed.sync);
+  expect(await drain(crossed.deps, crossed.sync)).toEqual({ ok: true, value: "done" });
+
+  expect(await readConnectorSync(crossed.deps, ours)).toMatchObject({ documents: 11, failed: 0 });
 });
 
 /** Where the connector's Connection stands. */

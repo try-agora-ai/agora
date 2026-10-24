@@ -53,7 +53,7 @@ model {
 
   email = externo 'Provedor de email' {
     technology 'Resend, pela API HTTP (#134)'
-    description 'Entrega o link de entrada por email e o convite para o workspace, do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
+    description 'Entrega o link de entrada por email, o convite para o workspace e o pedido de acesso aos Owners (#303), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
   }
 
   llm = externo 'Provedores de LLM' {
@@ -89,8 +89,9 @@ model {
     technology 'Modelo de decisão (System One), API HTTP'
     description '''
       Classificador de decisão sem geração de texto: responde sim/não, escolha ou
-      nota em ~70–500 ms. Usado no v1 como alarme do gate. Exige DPA com cláusulas
-      da ANPD, retenção mínima e avaliação em português.
+      nota em ~70–500 ms. Entra como adaptador do Output Checker depois da avaliação
+      em português (P4 da #3; até lá, um modelo da OpenAI). Exige DPA com cláusulas
+      da ANPD e retenção mínima.
     '''
   }
 
@@ -170,8 +171,10 @@ model {
           Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
           ser membro, que não entra na presença nem no "digitando", não pode ser
-          mencionado e é cortado assim que perde o cargo (#21). Todo HTTP e SSE da web
-          passa por aqui.
+          mencionado e é cortado assim que perde o cargo (#21). O stream de quem é
+          suspenso termina com room.ended (motivo suspended) antes do próprio
+          member.suspended, pela mesma foto que lê a página (#304, ADR-0054). Todo HTTP
+          e SSE da web passa por aqui.
         '''
       }
 
@@ -187,7 +190,10 @@ model {
           e as consultas filtram por ele. Rate limit do login contado no Valkey.
           Criação do workspace, convites, papéis, autorização para criar agents e
           remoção de pessoas são casos de uso nossos sobre as tabelas do plugin;
-          o banco garante o último Owner (ADR-0026). O workspace nasce com a Room
+          o banco garante o último Owner (ADR-0026). Rebaixar um Owner o suspende,
+          na mesma transação, nas Rooms cujo requisito de entrada os grants dele
+          não cobrem, e promover a Owner o devolve a toda Room em que estava
+          suspenso, pelo mesmo caminho da transação do grant (#306, ADR-0054). O workspace nasce com a Room
           padrão, e o aceite do convite põe a pessoa nela, na mesma transação
           (ADR-0029). A biblioteca fica atrás da porta IdentityProvider
           (ADR-0020) e o email, da porta Mailer. Só em desenvolvimento
@@ -218,11 +224,19 @@ model {
           collection.removed), chamado pela Library (#248); cada um incrementa a
           versão das permissões (room.permissions_version) na mesma transação e a
           leva no payload (#301, ADR-0053).
+          member.suspended e member.reinstated são escritos na transação do grant,
+          que já trava a Room, pelo mesmo escritor (#304, ADR-0054); a linha do
+          membro fica suspended, com o papel, e as políticas de membro exigem active.
           Publica no Redis só após o commit.
           O Owner lê toda Room do workspace sem ser membro; cada abertura grava
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
           janela de leitura, e "Join Room" o põe na Room pelo mesmo canJoin, com
           member.added de autoria dele (#21, ADR-0031).
+          Toda entrada (adicionar, "Join Room", aceite do convite na Room padrão)
+          confere no canJoin o requisito de entrada, que a Library lê sob a mesma
+          trava: quem não lê alguma Collection é recusado com missing_access e a
+          lista delas; no aceite do convite, entra na Room padrão e é suspenso na
+          mesma transação, pela suspensão da #304, e o aceite segue (#303, ADR-0053).
           A indicação de agent escrevendo (#19) vive só no Redis, com expiração curta
           renovada pelo Run Worker enquanto o run trabalha, como presença e digitando,
           e chega a todos que leem a Room; nada dela entra no log.
@@ -262,9 +276,17 @@ model {
           Responde ao admin da Room, e a quem a lê sobre si, o requisito de entrada: as
           Collections vinculadas e as desvinculadas que tiveram resposta de agent
           postada enquanto vinculadas, calculado na hora sob a trava da Room, sem
-          tabela nem cache; e quais delas faltam à pessoa (#301, ADR-0053). Entradas e saídas não mudam as
+          tabela nem cache; e quais delas faltam à pessoa (#301, ADR-0053). A lista de
+          candidatos da Room traz o que falta a cada pessoa, e o admin da Room pede
+          acesso aos Owners: um email a cada um pela porta Mailer, sem conteúdo da
+          Room, e access.requested no log de auditoria, uma vez por eventId; não há
+          fila de pedidos (#303, P6). Entradas e saídas não mudam as
           permissões da Room. Revogar ou conceder grava access.revoked ou
-          access.granted na mesma transação (outbox) e emite o evento após o commit.
+          access.granted e, na mesma transação, sem outbox nem job, suspende a pessoa
+          ou a devolve nas Rooms cujo requisito de entrada inclui a Collection,
+          travando workspace, Rooms (por id) e Collection, nessa ordem; se outra Room
+          passou a pedir a Collection no meio, recomeça (#304, ADR-0054). Um comando
+          de reconciliação suspende os dados antigos (D14).
         '''
         metadata {
           origem 'Porte da lógica de permissões do front da Dust (~2 mil linhas), MIT'
@@ -286,8 +308,10 @@ model {
           origens de fora da Room. Num rascunho do Metis, origem de fora não impede
           a publicação se a pessoa aprovou explicitamente; a aprovação fica
           registrada: quem, quando e quais origens (DEC-054).
-          Mantém o índice Collection→Rooms e aplica suspensão e reativação: o job de
-          suspensão reconfere cada Room sob o lock dela.
+          Decide a suspensão e o retorno pelo requisito de entrada (missingCollections)
+          dentro da transação do grant ou da mudança de papel no workspace, sob o
+          lock de cada Room, sem job (#304, #306, ADR-0054); o run de quem foi suspenso continua (canRunAnswerFor), e o de
+          quem foi removido para.
           canJoin, canChangeRoomPermissions e suspensão são decididos dentro do
           escritor único da Room, sob o lock curto do append (nenhum run segura esse
           lock); leituras dentro dele vão ao Postgres; linhas de grant lidas com
@@ -331,8 +355,9 @@ model {
           o Notion e o Drive por OAuth com um state de uso único, guardado só pelo hash;
           o cofre monta o endereço e troca o código, e a Connection guarda quem
           conectou, quando e a conta (ADR-0044, #247). Lista as raízes de uma
-          Connection do Notion, grava a seleção e lê o estado do sync, que ficam nos
-          Connectors; cria antes, uma vez, o data source e o connector (ADR-0049).
+          Connection do Notion, que os Connectors leem em segundo plano e guardam, e
+          pede que as leiam de novo (#318); grava a seleção e lê o estado do sync, que
+          ficam nos Connectors; cria antes, uma vez, o data source e o connector (ADR-0049).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -562,7 +587,9 @@ model {
         na Dust, não garante ordem entre itens do mesmo documento; quem a garante é o
         Core, pela versão de cada escrita (#288, ADR-0042). Registra o fim de
         cada documento: indexado, cortado pelo teto do Core ou falhou com o motivo
-        (ADR-0044).
+        (ADR-0044). O documento gravado cujo lançamento o Temporal não confirmou
+        (processo que caiu antes, erro ou resposta perdida) é relançado com o
+        mesmo id por uma recuperação que roda em cada réplica (#325, ADR-0044).
       '''
       metadata {
         origem 'Padrão da upsert queue da Dust (bucket + workflow), MIT'
@@ -591,7 +618,7 @@ model {
 
       ingest = modulo 'Ingestion' {
         #rust #v1 #fork-dust #e2 #construindo
-        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042).'
+        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava os trechos da revisão nova no Qdrant, publica a linha e a versão numa transação do Postgres e só então apaga as outras revisões; a busca só devolve trechos da revisão publicada, e a escrita seguinte repara o que uma falha deixou (#323).'
       }
 
       index = modulo 'Library Index' {
@@ -643,14 +670,16 @@ model {
     }
 
     classifier = servico 'Output Checker' {
-      #typescript #v1 #proprio #gate #e3
-      technology 'Adaptador TypeScript; v1 usa o Jev (TypeSafe AI), migração possível para modelo open source próprio'
+      #typescript #v1 #proprio #gate #e3 #construindo
+      technology 'Porta OutputChecker do domínio, executada no Run Worker; adaptador HTTP para um modelo da OpenAI (P4); o Jev depois da avaliação em português'
       description '''
         Segunda camada do gate: pergunta se a resposta afirma algo sem apoio nos
         itens permitidos. Só segura ou alerta; nunca libera. Interface própria para
-        trocar de fornecedor sem mexer no gate. Começa em modo sombra. Política de
-        falha ou demora: pendente de confirmação do fundador (Revisão da DEC-051; ver
-        README, em aberto); só se aplica fora da sombra. Não recebe rascunhos do Metis.
+        trocar de fornecedor sem mexer no gate. Em modo sombra desde a #302
+        (ADR-0057): depois do post de uma resposta com fontes, uma activity própria
+        pontua e grava output_check.passed, flagged ou failed no log de auditoria,
+        sem segurar nada; desligado sem OUTPUT_CHECKER_MODEL. Política de falha ou
+        demora fora da sombra: adiada (P3 da #3). Não recebe rascunhos do Metis.
       '''
       style {
         icon tech:typescript
@@ -714,7 +743,7 @@ model {
   agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
   agora.runWorker -> observability 'traces, logs e métricas dos runs por OTLP/HTTP, no trace da API, com agora.run.id e sem conteúdo das Rooms (#173, #22)'
   agora.connectors -> observability 'OTLP/HTTP'
-  agora.core -> observability 'OTLP/HTTP'
+  agora.core -> observability 'traces por OTLP/HTTP, no trace de quem chama e com agora.run.id quando a chamada vem de um run, sem consulta nem trecho (#332)'
   agora.oauth -> observability 'OTLP/HTTP'
   agora.classifier -> observability 'OTLP/HTTP'
 
@@ -729,6 +758,7 @@ model {
   agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces e workspace_member'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
   agora.api.identity -> email 'link de entrada e convite (porta Mailer, HTTPS)'
+  agora.api.authz -> email 'pedido de acesso aos Owners (porta Mailer, HTTPS, #303)'
   agora.api.gateway -> agora.api.identity 'login, logout; lê a sessão: pessoa, workspace e papel'
   agora.api.gateway -> agora.api.roomEngine 'criação do workspace e aceite do convite, com a Room padrão'
   owner -> agora.web 'conecta fontes, cria Collections e concede acesso'
@@ -753,6 +783,7 @@ model {
   agora.api.policy -[dados]-> agora.postgres 'permissões declaradas da Room e versão; eventos de auditoria'
   agora.api.policy -[dados]-> agora.redis 'Collections permitidas por versão'
   agora.api.authz -> agora.api.policy 'eventos de acesso (access.revoked, access.granted)'
+  agora.api.authz -> agora.api.identity 'muda o papel no workspace e, na mesma transação, suspende o Owner rebaixado e devolve o promovido (#306)'
   agora.api.authz -[dados]-> agora.postgres 'pessoas, grants, outbox'
   agora.api.catalog -[dados]-> agora.postgres 'agents, versões, skills'
   agora.api.catalog -> agora.api.identity 'papel e autorização de quem cria e altera agents (canManageAgents)'
@@ -764,7 +795,7 @@ model {
   agora.api.library -> agora.connectors 'avisa que um Owner reconectou a Connection e lê se ela precisa de reconexão (#255, ADR-0051)'
   agora.api.library -> agora.connectors 'envia arquivos e lista o estado de cada um (HTTP interno, com token; ADR-0046)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'
-  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes, grava a seleção e lê o estado do sync (HTTP interno, com token; ADR-0049)'
+  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes guardadas e pede que sejam lidas de novo, grava a seleção e lê o estado do sync (HTTP interno, com token; ADR-0049)'
   agora.web -> agora.blob 'abre o arquivo citado pelo endereço assinado por 5 minutos (ADR-0048)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
@@ -793,8 +824,10 @@ model {
   agora.runWorker.toolGateway -> agora.oauth 'credenciais de serviço'
   agora.runWorker.toolGateway -[dados]-> agora.postgres 'tools e escopo do agent@versão'
   agora.runWorker.retrievalTools -[dados]-> agora.postgres 'recortes das Collections permitidas'
-  agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias)'
-  agora.runWorker.gate.g4 -[async]-> agora.classifier 'v1 em modo sombra: pontua fora do caminho crítico e só registra; ao sair da sombra passa a ser síncrono (segura ou alerta, nunca libera)'
+  agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias), com traceparent e o id do run no baggage (#332)'
+  agora.runWorker.gate.g4 -[async]-> agora.classifier 'v1 em modo sombra (#302, ADR-0057): depois do post, só com fontes, pontua fora do caminho crítico e só registra; ao sair da sombra passa a ser síncrono (segura ou alerta, nunca libera)'
+  agora.classifier -[dados]-> agora.postgres 'veredito no audit_entry (output_check.*): ids, pontuação e latência, nunca texto'
+  agora.classifier -> llm 'checagem de apoio em sombra: um modelo da OpenAI, saída estruturada (P4)'
   agora.runWorker.gate.g5 -> agora.api.roomEngine 'post atômico, condicional à versão (CAS) e idempotente por run_id'
   agora.runWorker.runExecutor -[dados]-> agora.postgres 'runs, steps, rótulos, ações pendentes'
   agora.runWorker.runExecutor -[async]-> temporal 'relança o run que ficou queued sem workflow (a linha do run é a fila de saída, ADR-0034)'
@@ -819,7 +852,7 @@ model {
   agora.connectors -> agora.core.ingest 'extrai o texto de PDF, DOCX, PPTX e CSV (síncrona, antes da fila; #249)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
   agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'
-  agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção, na task queue connectors (ADR-0049)'
+  agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção e o de cada leitura das raízes do Notion, na task queue connectors (ADR-0049)'
 
   agora.core.ingest -> llm 'embeddings'
   agora.core.ingest -> agora.core.index 'trechos e nós'
@@ -834,5 +867,5 @@ model {
   agora.oauth -> notion 'OAuth: troca do código, conta do workspace e renovação'
   agora.oauth -> drive 'OAuth: troca do código, conta (Drive API about) e renovação'
   agora.oauth -> mcpExterno 'OAuth de servidores MCP'
-  agora.classifier -> jev 'checagem de apoio'
+  agora.classifier -> jev 'checagem de apoio, depois da avaliação em português (troca só o adaptador)'
 }

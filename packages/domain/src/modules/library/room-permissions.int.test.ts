@@ -9,7 +9,7 @@ import { testWorker } from "../../testing/worker.ts";
 import { addRoomMember, createRoom, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
-import { findEntryRequirement } from "./entry-requirement.ts";
+import { entryAccess, findEntryRequirement } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
 import { listRoomCollections } from "./list-room-collections.ts";
@@ -40,7 +40,7 @@ async function scenario(deps: TestDeps) {
 }
 
 async function addMember(deps: TestDeps, admin: AuthContext, roomId: string, person: AuthContext) {
-  const added = await addRoomMember(deps, admin, { roomId, eventId: randomUUID(), userId: person.userId });
+  const added = await addRoomMember(deps, admin, { roomId, eventId: randomUUID(), userId: person.userId }, entryAccess);
   if (!added.ok) throw new Error(added.error.code);
 }
 
@@ -147,7 +147,7 @@ it("a revoke of the only member's grant while the link waits for the Room: the l
     const started = await startAndWait(1, () => link(deps, bea, roomId, collectionId));
     expect(await revokeAccess(deps, ada, { collectionId, userId: cal.userId })).toEqual({
       ok: true,
-      value: { revoked: true },
+      value: { revoked: true, suspended: 0 },
     });
     return started;
   });

@@ -6,9 +6,9 @@ import type { CoreClient } from "./ports/core-client.ts";
 import type { CredentialVault } from "./ports/credential-vault.ts";
 import type { DriveApi } from "./ports/drive-api.ts";
 import type { NotionApi } from "./ports/notion-api.ts";
-import type { SyncLauncher, SyncResumer } from "./ports/sync-launcher.ts";
+import type { RootsReader, SyncLauncher, SyncResumer } from "./ports/sync-launcher.ts";
 import type { UpsertLauncher } from "./ports/upsert-launcher.ts";
-import type { FinishedUpsert } from "./upserts/upserts.ts";
+import type { FinishedUpsert, LaunchRecovery } from "./upserts/upserts.ts";
 
 export type Clock = { now(): Date };
 
@@ -32,6 +32,8 @@ export type Deps = {
   syncLauncher: SyncLauncher;
   /** Wakes up the sync of a connector an Owner reconnected (#255). */
   syncResumer: SyncResumer;
+  /** #318: starts the background read of a Notion connector's roots. */
+  rootsReader: RootsReader;
   /**
    * #254: how often a synced Google Drive connector asks Drive what changed. Read by the sync's workflow at each wait, so
    * a change of configuration reaches the syncs already running.
@@ -48,6 +50,8 @@ export type Deps = {
   upsertRetry: UpsertRetry;
   /** Counts an upsert at its end in the metrics (`recordUpsertEnd` of `@agora/telemetry`). */
   recordUpsertEnd: (upsert: FinishedUpsert) => void;
+  /** #325: counts a round of the recovery of launches in the metrics (`recordUpsertLaunchRecovery` of `@agora/telemetry`). */
+  recordLaunchRecovery: (recovery: LaunchRecovery) => void;
   /**
    * #254: records how far behind Drive a cycle starts, the time since the one before read its changes
    * (`recordDriveCycleLag` of `@agora/telemetry`).

@@ -1,5 +1,5 @@
 {
-  "id": "2e9b6811-7478-4771-aa08-eb85b6efff39",
+  "id": "62545097-f141-4563-b9a4-19ba2ac5556e",
   "prevId": "bef30bb4-1552-4d89-85ab-5cb42eb0fa20",
   "version": "7",
   "dialect": "postgresql",
@@ -2565,7 +2565,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",
@@ -2630,6 +2630,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "suspended_at": {
+          "name": "suspended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "last_read_seq": {
           "name": "last_read_seq",
           "type": "bigint",
@@ -2656,7 +2662,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"room_member\".\"status\" = 'active'",
+          "where": "\"room_member\".\"status\" in ('active', 'suspended')",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2725,11 +2731,15 @@
         },
         "room_member_status_check": {
           "name": "room_member_status_check",
-          "value": "\"room_member\".\"status\" in ('active', 'removed')"
+          "value": "\"room_member\".\"status\" in ('active', 'suspended', 'removed')"
         },
         "room_member_removed_at_check": {
           "name": "room_member_removed_at_check",
           "value": "(\"room_member\".\"status\" = 'removed') = (\"room_member\".\"removed_at\" is not null)"
+        },
+        "room_member_suspended_at_check": {
+          "name": "room_member_suspended_at_check",
+          "value": "(\"room_member\".\"status\" = 'suspended') = (\"room_member\".\"suspended_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -2867,12 +2877,6 @@
         "retry_of": {
           "name": "retry_of",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "permissions_version": {
-          "name": "permissions_version",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }
@@ -3112,7 +3116,7 @@
         },
         "run_outcome_check": {
           "name": "run_outcome_check",
-          "value": "\"run\".\"outcome\" is null or (\"run\".\"status\" = 'done' and \"run\".\"outcome\" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (\"run\".\"status\" = 'limit_reached' and \"run\".\"outcome\" in ('step_limit', 'active_time_limit', 'cost_limit')) or (\"run\".\"status\" = 'failed' and \"run\".\"outcome\" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed')) or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" in ('partial_posted', 'nothing_posted'))"
+          "value": "\"run\".\"outcome\" is null or (\"run\".\"status\" = 'done' and \"run\".\"outcome\" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (\"run\".\"status\" = 'limit_reached' and \"run\".\"outcome\" in ('step_limit', 'active_time_limit', 'cost_limit')) or (\"run\".\"status\" = 'failed' and \"run\".\"outcome\" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error')) or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" in ('partial_posted', 'nothing_posted'))"
         },
         "run_reason_check": {
           "name": "run_reason_check",
@@ -3133,10 +3137,6 @@
         "run_unknown_usage_calls_check": {
           "name": "run_unknown_usage_calls_check",
           "value": "\"run\".\"unknown_usage_calls\" >= 0"
-        },
-        "run_permissions_version_check": {
-          "name": "run_permissions_version_check",
-          "value": "\"run\".\"permissions_version\" >= 0"
         },
         "run_spent_check": {
           "name": "run_spent_check",

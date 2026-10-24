@@ -1,0 +1,27 @@
+import type { RetrievedSource } from "@agora/domain";
+
+const SOURCE_KINDS: unknown[] = ["notion", "google_drive", "file"] satisfies RetrievedSource["sourceKind"][];
+
+const isText = (value: unknown) => typeof value === "string";
+const isTextOrNull = (value: unknown) => value === null || typeof value === "string";
+
+/** Sources as `postReply` takes them: every field of `RetrievedSource`, so the type says only what was checked. */
+export function isRetrievedSources(value: unknown): value is RetrievedSource[] {
+  return (
+    Array.isArray(value) &&
+    value.every((source: unknown) => {
+      if (typeof source !== "object" || source === null) return false;
+      const field = (name: keyof RetrievedSource) => Reflect.get(source, name);
+      return (
+        isText(field("ref")) &&
+        SOURCE_KINDS.includes(field("sourceKind")) &&
+        isText(field("title")) &&
+        isTextOrNull(field("sourceUrl")) &&
+        isTextOrNull(field("fileId")) &&
+        isText(field("snippet")) &&
+        isText(field("documentId")) &&
+        isText(field("dataSourceId"))
+      );
+    })
+  );
+}

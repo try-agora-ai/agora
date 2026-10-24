@@ -5,6 +5,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { editAgent } from "../agents/index.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember, listRoomEvents, postMessage, removeRoomAgent } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { dismissRun } from "./dismiss-run.ts";
@@ -33,7 +34,12 @@ async function beaRunEnded(deps: TestDeps, ending: Ending) {
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
   const member = async (account: typeof bea) => {
     const person = await personIn(deps, owner.workspaceId, account, "member");
-    const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: person.auth.userId });
+    const added = await addRoomMember(
+      deps,
+      owner,
+      { roomId, eventId: randomUUID(), userId: person.auth.userId },
+      entryAccess,
+    );
     if (!added.ok) throw new Error(added.error.code);
     return person.auth;
   };

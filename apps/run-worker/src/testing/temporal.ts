@@ -1,4 +1,4 @@
-import type { AgentRuntime } from "@agora/domain";
+import type { AgentRuntime, OutputChecker } from "@agora/domain";
 import { makeTestDeps } from "@agora/domain/testing";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import type { Worker } from "@temporalio/worker";
@@ -7,6 +7,15 @@ import { createRunWorker, workflowsPath } from "../worker.ts";
 
 const defaults = () =>
   loadConfig({ API_DATABASE_URL: "postgres://unused", REDIS_URL: "redis://unused", OPENAI_API_KEY: "unused" });
+
+/** The configuration with the Output Checker on (#302). */
+const withChecker = () =>
+  loadConfig({
+    API_DATABASE_URL: "postgres://unused",
+    REDIS_URL: "redis://unused",
+    OPENAI_API_KEY: "unused",
+    OUTPUT_CHECKER_MODEL: "gpt-4.1-mini",
+  });
 
 /** The run settings with only the required variables set: the starting values of #18, the ones the tests prove. */
 export const defaultSettings = (): RunSettings => defaults().run;
@@ -25,18 +34,31 @@ export function startTemporal(): Promise<TestWorkflowEnvironment> {
   return TestWorkflowEnvironment.createLocal();
 }
 
-/** A run worker on the test server, with this worker's Postgres and Redis and a faked agent runtime. */
+/**
+ * A run worker on the test server, with this worker's Postgres and Redis and a faked agent runtime. #302: with
+ * `outputChecker`, the Output Checker is on, as with OUTPUT_CHECKER_MODEL set, and its time limit the default's.
+ */
 export function runWorkerFor(
   env: TestWorkflowEnvironment,
   agentRuntime: AgentRuntime,
-  options: { settings?: Partial<RunSettings>; deps?: ReturnType<typeof makeTestDeps>; identity?: string } = {},
+  options: {
+    settings?: Partial<RunSettings>;
+    deps?: ReturnType<typeof makeTestDeps>;
+    identity?: string;
+    outputChecker?: OutputChecker;
+  } = {},
 ): Promise<Worker> {
   const deps = options.deps ?? makeTestDeps();
+  const checker = options.outputChecker;
   return createRunWorker({
     connection: env.nativeConnection,
     namespace: env.namespace ?? "default",
-    deps: { ...deps, agentRuntime },
-    settings: { ...defaults().run, ...options.settings },
+    deps: { ...deps, agentRuntime, ...(checker && { outputChecker: checker }) },
+    settings: {
+      ...defaults().run,
+      ...(checker && { outputCheck: withChecker().run.outputCheck }),
+      ...options.settings,
+    },
     maxHeartbeatThrottleMs: defaults().maxHeartbeatThrottleMs,
     shutdownGraceMs: 0,
     workflows: { workflowsPath },

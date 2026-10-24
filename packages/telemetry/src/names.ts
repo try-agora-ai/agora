@@ -114,13 +114,25 @@ export const GEN_AI_TOKEN_TYPE_INPUT = "input";
 export const GEN_AI_TOKEN_TYPE_OUTPUT = "output";
 
 /**
- * #244: the metrics of the Connectors' upsert queue. The only attribute is how the upsert ended, a code of our own;
- * never the document's text, title or key.
+ * #244: the metrics of the Connectors' upsert queue. The attributes are how the upsert ended and, when it failed, the
+ * code of its reason, codes of our own; never the document's text, title or key.
  */
 export const METRIC_UPSERT_COUNT = "agora.upsert.count";
 export const METRIC_UPSERT_ATTEMPTS = "agora.upsert.attempts";
 export const METRIC_UPSERT_QUEUE_DURATION = "agora.upsert.queue.duration";
 export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
+/** #325: why an upsert failed for good, on its count: a code of our own or of the Core's, never the Core's message. */
+export const ATTR_AGORA_UPSERT_FAILURE_CODE = "agora.upsert.failure_code";
+
+/**
+ * #325: the recovery of upsert launches. The upserts it launched again, by result (`launched`, `uncertain`), and the
+ * queued upserts whose launch Temporal has not confirmed, by number and by the age of the oldest in seconds: counts of
+ * the whole queue, never a workspace nor an upsert (ADR-0014).
+ */
+export const METRIC_UPSERT_LAUNCH_RECOVERIES = "agora.upsert.launch.recoveries";
+export const ATTR_AGORA_UPSERT_LAUNCH_RESULT = "agora.upsert.launch.result";
+export const METRIC_UPSERT_LAUNCH_UNCONFIRMED = "agora.upsert.launch.unconfirmed";
+export const METRIC_UPSERT_LAUNCH_UNCONFIRMED_AGE = "agora.upsert.launch.unconfirmed.age";
 
 /**
  * #251: the calls the Connectors make to Notion, by result (`ok`, `rate_limited`, `unauthorized`, `not_found`,
@@ -172,6 +184,13 @@ export const ATTR_AGORA_ROOM_COLLECTION_CHANGE = "agora.room_collection.change";
 export const ATTR_AGORA_ROOM_COLLECTION_RESULT = "agora.room_collection.result";
 
 /**
+ * #304: the members suspended in a Room for losing access to a Collection it requires, and those back once they read
+ * all of them. Never the workspace, the Room nor the person (ADR-0014): those are in the log line of each.
+ */
+export const METRIC_ROOM_MEMBER_SUSPENDED = "agora.room.member.suspended";
+export const METRIC_ROOM_MEMBER_REINSTATED = "agora.room.member.reinstated";
+
+/**
  * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
  * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
  */
@@ -195,6 +214,20 @@ export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
 export const METRIC_GATE_DECISION_COUNT = "agora.gate.decision.count";
 export const ATTR_AGORA_GATE_DECISION = "agora.gate.decision";
 export const ATTR_AGORA_GATE_REDO_COUNT = "agora.gate.redo_count";
+
+/**
+ * #302: the Output Checker's step, in shadow (ADR-0057): a span named `output_check` with how it judged the reply
+ * (`passed`, `flagged`, `failed`), its score, its latency and, for a failure, why (`timeout`, `error`); and the
+ * verdicts recorded, counted by verdict, with a histogram of their latency. Never the reply nor a chunk, nor the run,
+ * the Room or the workspace in a metric (ADR-0014): the span carries the run's id, as every span of a run.
+ */
+export const SPAN_OUTPUT_CHECK = "output_check";
+export const ATTR_AGORA_OUTPUT_CHECK_VERDICT = "agora.output_check.verdict";
+export const ATTR_AGORA_OUTPUT_CHECK_SCORE = "agora.output_check.score";
+export const ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS = "agora.output_check.latency_ms";
+export const ATTR_AGORA_OUTPUT_CHECK_REASON = "agora.output_check.reason";
+export const METRIC_OUTPUT_CHECK_COUNT = "agora.output_check.count";
+export const METRIC_OUTPUT_CHECK_DURATION = "agora.output_check.duration";
 
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
@@ -230,6 +263,11 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_AGORA_TOOL_RESULT_COUNT,
   ATTR_AGORA_TOOL_TOP_K,
   ATTR_AGORA_TOOL_TIME_CUT,
+  // The Output Checker's verdict, as codes and numbers; never the reply nor the chunks it read (#302).
+  ATTR_AGORA_OUTPUT_CHECK_VERDICT,
+  ATTR_AGORA_OUTPUT_CHECK_SCORE,
+  ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS,
+  ATTR_AGORA_OUTPUT_CHECK_REASON,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */
@@ -274,3 +312,7 @@ export const PG_QUERY_SPAN_PREFIX = "pg.query";
 
 /** The name a span gets when its own name is not one of the known shapes. */
 export const UNKNOWN_SPAN_NAME = "span";
+
+/** #303: the requests of access to the Owners, by result: `ok`, `resent` or the code of the refusal. */
+export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
+export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";

@@ -6,7 +6,8 @@ import { joinWorkspace } from "../../testing/join-workspace.ts";
 import { lockWaiters } from "../../testing/locks.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { changeWorkspaceRole, resolveViewer } from "../identity/index.ts";
+import { resolveViewer } from "../identity/index.ts";
+import { changeWorkspaceRole, entryAccess } from "../library/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { createRoom } from "./create-room.ts";
 import { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
@@ -318,7 +319,7 @@ it("an Owner joins the Room: member.added by themself, then writes and is a memb
   await getRoom(deps, olga, roomId);
   clock.advance(60 * 60_000);
 
-  const joined = await joinRoom(deps, olga, { roomId, eventId: nextEventId() });
+  const joined = await joinRoom(deps, olga, { roomId, eventId: nextEventId() }, entryAccess);
   const posted = await postMessage(deps, olga, { roomId, eventId: nextEventId(), text: "Joining in" });
   clock.advance(60 * 60_000);
   const opened = await getRoom(deps, olga, roomId);
@@ -342,8 +343,8 @@ it("a member of the workspace cannot add themself to a Room", async () => {
   const beasRoom = await createRoom(deps, bea, { name: "Bea's Room" });
   if (!beasRoom.ok) throw new Error(beasRoom.error.code);
 
-  const outside = await joinRoom(deps, bea, { roomId, eventId: nextEventId() });
-  const inside = await joinRoom(deps, bea, { roomId: beasRoom.value.id, eventId: nextEventId() });
+  const outside = await joinRoom(deps, bea, { roomId, eventId: nextEventId() }, entryAccess);
+  const inside = await joinRoom(deps, bea, { roomId: beasRoom.value.id, eventId: nextEventId() }, entryAccess);
 
   expect([codeOf(outside), codeOf(inside)]).toEqual(["room_not_found", "not_owner"]);
   expect(await logSeenBy(deps, ada, roomId)).toEqual([]);
@@ -354,10 +355,10 @@ it("an Owner already in the Room, or demoted since the session started, is refus
   const deps = makeTestDeps();
   const { ada, olga, roomId } = await scenario(deps);
 
-  const again = await joinRoom(deps, ada, { roomId, eventId: nextEventId() });
+  const again = await joinRoom(deps, ada, { roomId, eventId: nextEventId() }, entryAccess);
   const demoted = await changeWorkspaceRole(deps, ada, { userId: olga.userId, role: "member" });
   expect(demoted.ok).toBe(true);
-  const stale = await joinRoom(deps, olga, { roomId, eventId: nextEventId() });
+  const stale = await joinRoom(deps, olga, { roomId, eventId: nextEventId() }, entryAccess);
 
   expect([codeOf(again), codeOf(stale)]).toEqual(["already_a_member", "room_not_found"]);
   expect(await logSeenBy(deps, ada, roomId)).toEqual([]);
@@ -368,7 +369,7 @@ it("an Owner who joined and left reads again without writing, and the openings a
   const clock = movableClock("2026-10-16T10:00:00.000Z");
   const deps = makeTestDeps({ clock });
   const { ada, olga, roomId } = await scenario(deps);
-  expect(codeOf(await joinRoom(deps, olga, { roomId, eventId: nextEventId() }))).toBe("ok");
+  expect(codeOf(await joinRoom(deps, olga, { roomId, eventId: nextEventId() }, entryAccess))).toBe("ok");
 
   const left = await removeRoomMember(deps, olga, { roomId, eventId: nextEventId(), userId: olga.userId });
   clock.advance(1_000);
@@ -388,7 +389,9 @@ it("All rooms lists every Room of the workspace with its admins, how many member
   clock.advance(1_000);
   const hiring = await createRoom(deps, bea, { name: "Hiring" });
   if (!hiring.ok) throw new Error(hiring.error.code);
-  expect(codeOf(await addRoomMember(deps, ada, { roomId, eventId: nextEventId(), userId: bea.userId }))).toBe("ok");
+  expect(
+    codeOf(await addRoomMember(deps, ada, { roomId, eventId: nextEventId(), userId: bea.userId }, entryAccess)),
+  ).toBe("ok");
   clock.advance(1_000);
   const olgas = await createRoom(deps, olga, { name: "Olga's notes" });
   if (!olgas.ok) throw new Error(olgas.error.code);

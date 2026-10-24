@@ -7,7 +7,7 @@ import { collectionInRoom } from "../../testing/library.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
-import { grantAccess, linkCollection, revokeAccess, unlinkCollection } from "../library/index.ts";
+import { entryAccess, grantAccess, linkCollection, revokeAccess, unlinkCollection } from "../library/index.ts";
 import { addRoomMember, createRoom, listRoomEvents, removeRoomMember } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
@@ -126,7 +126,12 @@ it("adding or removing a person, or revoking someone's access, during the genera
   if (!granted.ok) throw new Error(granted.error.code);
   await beginGeneration(deps, owner, { runId });
 
-  const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.auth.userId });
+  const added = await addRoomMember(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), userId: member.auth.userId },
+    entryAccess,
+  );
   const revoked = await revokeAccess(deps, owner, { collectionId, userId: member.auth.userId });
   const removed = await removeRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: member.auth.userId });
   const post = await postRunReply(deps, owner, { runId, text: "We ship on Friday." });

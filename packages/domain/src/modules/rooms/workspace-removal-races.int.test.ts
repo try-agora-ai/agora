@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { joinRoom } from "../../testing/join-room.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { createRoom } from "./create-room.ts";
 import { getRoom } from "./get-room.ts";
@@ -53,7 +54,7 @@ it("an addition waiting for the Room while the person is removed: the removal ta
 
   const [adding, removing] = await holdingRoom(roomId, async () => {
     const { pending: adding } = await startAndWait(1, () =>
-      addRoomMember(deps, owner.auth, { roomId, eventId: nextEventId(), userId: member.auth.userId }),
+      addRoomMember(deps, owner.auth, { roomId, eventId: nextEventId(), userId: member.auth.userId }, entryAccess),
     );
     const { pending: removing } = await startAndWait(2, () =>
       removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId }),
@@ -87,7 +88,12 @@ it("a removal holding the workspace while the person is added to a Room: the add
       removeFromWorkspace(deps, owner.auth, { userId: member.auth.userId }),
     );
     const { pending: adding } = await startAndWait(2, () =>
-      addRoomMember(deps, owner.auth, { roomId: other, eventId: nextEventId(), userId: member.auth.userId }),
+      addRoomMember(
+        deps,
+        owner.auth,
+        { roomId: other, eventId: nextEventId(), userId: member.auth.userId },
+        entryAccess,
+      ),
     );
     return [removing, adding];
   });

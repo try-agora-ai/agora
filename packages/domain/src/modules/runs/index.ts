@@ -1,10 +1,12 @@
 export { beginGeneration } from "./begin-generation.ts";
 export { changeRunState } from "./change-run-state.ts";
+export { checkRunReply } from "./check-run-reply.ts";
 export type { RetrievedSource } from "./citations.ts";
 export { dismissRun } from "./dismiss-run.ts";
 export { endCancelledRun } from "./end-cancelled-run.ts";
 export { endRunWithoutReply } from "./end-run-without-reply.ts";
 export { generateRunReply } from "./generate-run-reply.ts";
+export { listOutputChecks } from "./list-output-checks.ts";
 export { listRunsNeedingAttention, type RunNeedingAttention } from "./list-runs-needing-attention.ts";
 export { listWorkspaceRuns, type WorkspaceRun } from "./list-workspace-runs.ts";
 export { postRunReply } from "./post-run-reply.ts";

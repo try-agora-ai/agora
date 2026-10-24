@@ -10,7 +10,13 @@ import {
   queueRuns,
   unlinkCollection,
 } from "@agora/domain";
-import { collectionInRoom, FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
+import {
+  collectionInRoom,
+  FakeAgentRuntime,
+  FakeOutputChecker,
+  makeTestDeps,
+  roomWithAgent,
+} from "@agora/domain/testing";
 import { CancelledFailure } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
@@ -217,6 +223,43 @@ it("a change before a call to a tool redoes the generation, and the redone reply
   expect(end).toEqual({ outcome: "posted" });
   expect(await agentTexts(deps, owner, request.roomId)).toEqual(["I could not find it in the Room's Collections."]);
   expect(deps.libraryIndex.searches).toEqual([]);
+});
+
+/** The refs the search gave the model, in its order. */
+const refsIn = (output: string) => [...output.matchAll(/ref="([^"]+)"/g)].map((match) => match[1]);
+
+// fails if: the Output Checker (#302) scores a reply the gate kept out of the Room, or none, when the run was redone at
+// the post: it must score the redone reply, the one that entered, once
+it("a reply redone at the post is scored by the Output Checker once, as it entered the Room", async () => {
+  const deps = makeTestDeps();
+  const { request, owner, collectionId } = await queuedRun(deps);
+  const relinked = async () => {
+    const unlinked = await unlinkCollection(deps, owner, {
+      roomId: request.roomId,
+      eventId: randomUUID(),
+      collectionId,
+    });
+    const linked = await linkCollection(deps, owner, { roomId: request.roomId, eventId: randomUUID(), collectionId });
+    if (!unlinked.ok || !linked.ok) throw new Error("the Room's permissions did not change");
+  };
+  const runtime = new FakeAgentRuntime()
+    .willCallTools(
+      [{ tool: "search_library", args: { query: "when do we ship" }, after: relinked }],
+      ([output = ""]) => `Old: Friday :cite[${refsIn(output)[0]}].`,
+    )
+    .willCallTool("search_library", { query: "when do we ship" }, (output) => `Friday :cite[${refsIn(output)[0]}].`);
+  const checker = new FakeOutputChecker().willReturn({ verdict: "supported", score: 0.9 });
+  const worker = await runWorkerFor(env, runtime, { deps, outputChecker: checker });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(await agentTexts(deps, owner, request.roomId)).toEqual(["Friday :cite[1]."]);
+  expect(checker.calls).toEqual([{ reply: "Friday :cite[1].", sources: ["We ship on Friday."] }]);
 });
 
 // fails if: the post takes the run's version of the Room's permissions, which a redone generation's G0 already moved,

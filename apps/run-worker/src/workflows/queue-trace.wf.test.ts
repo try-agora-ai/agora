@@ -107,6 +107,7 @@ const postingActivities: RunActivities = {
   postGatedReplyV2: async () => ({ outcome: "posted" }),
   endCancelledRun: async () => ({ outcome: "partial_posted" }),
   endRun: async (_request, outcome) => ({ outcome }),
+  checkReply: async () => undefined,
 };
 
 /** Run `n` of the agent `agent`'s queue: only ids, as every run request. */

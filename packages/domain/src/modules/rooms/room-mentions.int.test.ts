@@ -4,6 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { archiveAgent, createAgent, restoreAgent } from "../agents/index.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomAgent } from "./add-room-agent.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { createRoom } from "./create-room.ts";
@@ -84,7 +85,12 @@ async function scenario(deps: TestDeps) {
   const people = [];
   for (const account of [maya, bea]) {
     const person = await personIn(deps, owner.auth.workspaceId, account, "member");
-    const added = await addRoomMember(deps, owner.auth, { roomId, eventId: nextEventId(), userId: person.auth.userId });
+    const added = await addRoomMember(
+      deps,
+      owner.auth,
+      { roomId, eventId: nextEventId(), userId: person.auth.userId },
+      entryAccess,
+    );
     if (!added.ok) throw new Error(added.error.code);
     people.push(person.auth);
   }
@@ -351,7 +357,7 @@ it("an Owner who only reads the Room cannot be mentioned in it until they join",
   expect(await messages(deps, ada, roomId)).toEqual([]);
   expect(await marked(deps, reader)).toEqual([]);
 
-  const joined = await joinRoom(deps, reader, { roomId, eventId: nextEventId() });
+  const joined = await joinRoom(deps, reader, { roomId, eventId: nextEventId() }, entryAccess);
   if (!joined.ok) throw new Error(joined.error.code);
   expect(codeOf(await post(deps, maya, roomId, [userMention(reader.userId)]))).toBe("ok");
   await expect.poll(() => heard).toEqual([roomId]);

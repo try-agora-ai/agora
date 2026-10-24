@@ -2,10 +2,20 @@ export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.t
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent } from "./append-event.ts";
-export { insertAccessEntry, listAccessEntries } from "./audit.repo.ts";
+export {
+  findAccessRequest,
+  holdAccessRequest,
+  insertAccessEntry,
+  insertAccessRequest,
+  insertOutputCheckEntry,
+  listAccessEntries,
+  listOutputCheckEntries,
+  type OutputCheckEntry,
+} from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
+export type { EntryAccess, EntryFacts, NamedCollection } from "./entry-access.ts";
 export { followMentions } from "./follow-mentions.ts";
 export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";
@@ -17,6 +27,7 @@ export { listRoomCandidates } from "./list-room-candidates.ts";
 export { listRoomEvents } from "./list-room-events.ts";
 export { listRooms } from "./list-rooms.ts";
 export { markRoomRead } from "./mark-room-read.ts";
+export { announceMemberAccessChanges, changeMemberAccessIn, type MemberAccessChange } from "./member-access.ts";
 export { openRoomForReading } from "./owner-opening.ts";
 export { postMessage } from "./post-message.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
@@ -36,17 +47,31 @@ export {
   type RunLimit,
   type RunStatus,
 } from "./room-event.ts";
-export { renewAgentWriting, renewPresence, signalTyping, startAgentWriting, stopAgentWriting } from "./room-live.ts";
+export {
+  endAgentStep,
+  type RoomLiveState,
+  readRoomLiveState,
+  renewAgentWriting,
+  renewPresence,
+  signalTyping,
+  startAgentStep,
+  startAgentWriting,
+  stopAgentWriting,
+} from "./room-live.ts";
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   findCollectionsAnsweredWith,
   findEventBySeq,
   findEventsBySeqs,
+  findMembership,
   findPermissionsVersion,
   incrementPermissionsVersion,
   listActiveMemberIds,
   listMessagesUpTo,
   listRoomAgentIds,
+  listRoomIdsOfPerson,
+  listRoomIdsOfWorkspace,
+  lockRoom,
   type RoomMessage,
   type RoomView,
 } from "./rooms.repo.ts";

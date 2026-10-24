@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomMember, changeMemberRole, createRoom, listRoomEvents, postMessage } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { dismissRun } from "./dismiss-run.ts";
@@ -26,7 +27,12 @@ async function beaRunEnded(deps: TestDeps, outcome: "step_limit" | "model_unavai
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
   const member = async (account: typeof bea) => {
     const person = await personIn(deps, owner.workspaceId, account, "member");
-    const added = await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: person.auth.userId });
+    const added = await addRoomMember(
+      deps,
+      owner,
+      { roomId, eventId: randomUUID(), userId: person.auth.userId },
+      entryAccess,
+    );
     if (!added.ok) throw new Error(added.error.code);
     return person.auth;
   };

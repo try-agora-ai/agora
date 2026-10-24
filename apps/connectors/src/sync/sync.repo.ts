@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
 import { connector, documentUpsert, notionNode } from "../db/schema.ts";
 
@@ -10,9 +10,17 @@ export type NotionNodeRow = typeof notionNode.$inferSelect;
 /** A node for the sync's work list: where it is in the Core's tree. */
 export type NodeToSync = { nodeId: string; kind: "page" | "database"; parents: string[] };
 
-/** Inserts the connector of a Connection unless it has one; the one that was there stays as it was. */
-export async function insertConnectorIfMissing(db: Db, row: typeof connector.$inferInsert): Promise<void> {
-  await db.insert(connector).values(row).onConflictDoNothing({ target: connector.id });
+/**
+ * Inserts the connector of a Connection unless it has one; the one that was there stays as it was. True when this
+ * call inserted it.
+ */
+export async function insertConnectorIfMissing(db: Db, row: typeof connector.$inferInsert): Promise<boolean> {
+  const inserted = await db
+    .insert(connector)
+    .values(row)
+    .onConflictDoNothing({ target: connector.id })
+    .returning({ id: connector.id });
+  return inserted.length > 0;
 }
 
 export async function findConnector(db: Db | Tx, workspaceId: string, connectorId: string) {
@@ -304,37 +312,63 @@ const pendingOn = (workspaceId: string, node: { id: string; syncId: string; remo
     sql`${notionNode.removedAt} is not distinct from ${node.removedAt?.toISOString() ?? null}::timestamptz`,
   );
 
-/** How many documents the sync `syncId` put on the queue are still on their way to the Core. */
+/**
+ * #337: the upserts of the document of the node `n`, of the connector `c`, since a removal last took it out, with `u`
+ * their alias: the read of a node done stood after it, so its own upsert is one of them. A node back on the work list
+ * keeps the upsert of its last read, which may be from before.
+ */
+const writesOfNode = (w: SQL) =>
+  sql`${w}.workspace_id = n.workspace_id and ${w}.data_source_id = c.data_source_id and ${w}.document_id = n.node_id
+    and (${w}.created_at > coalesce(n.removed_at, '-infinity') or (n.status = 'done' and ${w}.id = n.upsert_id))`;
+
+/**
+ * #337: joins `w`, the write the node `n` counts by: the one of highest version the Core accepted, which is what the
+ * Core holds; with none accepted yet, the highest still on its way; with all of them failed, the highest that failed.
+ * The node's state, its cut and its failure all come from it. The order the writes went on the queue in, and which one
+ * marked the node, do not matter. The rows from before the version (#337) come after the rest, by when they were put.
+ */
+export const countedWrite = sql`left join lateral (
+  select u.status, u.text_cut from ${documentUpsert} as u
+  where ${writesOfNode(sql`u`)}
+  order by case u.status when 'queued' then 1 when 'failed' then 2 else 0 end, u.version desc nulls last,
+    u.created_at desc, u.id desc
+  limit 1
+) as w on true`;
+
+/**
+ * #337: the node `n` waits for a write still on its way to the Core with a higher version than any the Core accepted:
+ * one that may yet change what it counts by. A lower one can only be refused as superseded.
+ */
+export const awaitsWrite = sql`exists (
+  select 1 from ${documentUpsert} as q
+  where ${writesOfNode(sql`q`)} and q.status = 'queued'
+    and not exists (
+      select 1 from ${documentUpsert} as a
+      where ${writesOfNode(sql`a`)} and a.status in ('indexed', 'truncated') and a.version > q.version
+    )
+)`;
+
+/** How many documents the sync `syncId` read are still waiting for a write that may change how they count. */
 export async function countQueuedUpserts(
   db: Db,
   workspaceId: string,
   connectorId: string,
   syncId: string,
 ): Promise<number> {
-  const [row] = await db
-    .select({ queued: sql<number>`count(*)::int` })
-    .from(notionNode)
-    .innerJoin(
-      documentUpsert,
-      and(eq(documentUpsert.workspaceId, notionNode.workspaceId), eq(documentUpsert.id, notionNode.upsertId)),
-    )
-    .where(
-      and(
-        eq(notionNode.workspaceId, workspaceId),
-        eq(notionNode.connectorId, connectorId),
-        eq(notionNode.syncId, syncId),
-        eq(notionNode.status, "done"),
-        eq(documentUpsert.status, "queued"),
-      ),
-    );
-  return row?.queued ?? 0;
+  const { rows } = await db.execute<{ queued: number }>(sql`
+    select count(*)::int as queued
+    from ${notionNode} as n
+    join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+    where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId} and n.sync_id = ${syncId}
+      and n.status = 'done' and ${awaitsWrite}
+  `);
+  return rows[0]?.queued ?? 0;
 }
 
 /**
- * How a connector's documents stand, by the nodes it reached and how their upserts ended: a document counts once the
- * Core indexed it, and one on the queue for the first time does not count yet. A node counts by its own upsert once that
- * ended; while that is on the queue, or a cycle put the node back on the work list (#252), it counts by the version the
- * Core has, its last upsert that ended since the sweep last took it out. One the sweep took out does not count.
+ * How a connector's documents stand, by the nodes it reached and the write each one counts by (`countedWrite`): a
+ * document counts once the Core accepted a write of it, and one with none accepted yet does not count. A node a cycle
+ * put back on the work list (#252) counts by the writes before. One the sweep took out does not count.
  */
 export async function countDocuments(
   db: Db,
@@ -342,23 +376,16 @@ export async function countDocuments(
   connectorId: string,
   options: { syncId?: string } = {},
 ): Promise<{ documents: number; truncated: number; failed: number }> {
-  const held = sql`case when n.status = 'done' and own.status <> 'queued' then own.status else last.status end`;
-  const indexed = sql`n.status in ('done', 'pending') and ${held} in ('indexed', 'truncated')`;
+  const indexed = sql`n.status in ('done', 'pending') and w.status in ('indexed', 'truncated')`;
   const { rows } = await db.execute<{ documents: number; truncated: number; failed: number }>(sql`
     select
       count(*) filter (where ${indexed})::int as documents,
-      count(*) filter (where ${indexed} and (n.text_cut or ${held} = 'truncated'))::int as truncated,
-      count(*) filter (where n.status = 'failed' or (n.status = 'done' and own.status = 'failed'))::int as failed
+      -- The rows from before #337 do not say whether the text was cut, and take the node's.
+      count(*) filter (where ${indexed} and (w.status = 'truncated' or coalesce(w.text_cut, n.text_cut)))::int as truncated,
+      count(*) filter (where n.status = 'failed' or (n.status = 'done' and w.status = 'failed'))::int as failed
     from ${notionNode} as n
     join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
-    left join ${documentUpsert} as own on own.workspace_id = n.workspace_id and own.id = n.upsert_id
-    left join lateral (
-      select u.status from ${documentUpsert} as u
-      where u.workspace_id = n.workspace_id and u.data_source_id = c.data_source_id and u.document_id = n.node_id
-        and u.status <> 'queued' and u.created_at > coalesce(n.removed_at, '-infinity')
-      order by u.created_at desc, u.id desc
-      limit 1
-    ) as last on true
+    ${countedWrite}
     where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId}
       ${options.syncId === undefined ? sql`` : sql`and n.sync_id = ${options.syncId}`}
   `);

@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { archiveAgent, createAgent, restoreAgent } from "../agents/index.ts";
+import { entryAccess } from "../library/index.ts";
 import { addRoomAgent } from "./add-room-agent.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { createRoom } from "./create-room.ts";
@@ -40,11 +41,16 @@ async function scenario(deps: TestDeps) {
   const room = await createRoom(deps, owner.auth, { name: "Launch" });
   if (!room.ok) throw new Error(room.error.code);
   const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
-  const added = await addRoomMember(deps, owner.auth, {
-    roomId: room.value.id,
-    eventId: nextEventId(),
-    userId: member.auth.userId,
-  });
+  const added = await addRoomMember(
+    deps,
+    owner.auth,
+    {
+      roomId: room.value.id,
+      eventId: nextEventId(),
+      userId: member.auth.userId,
+    },
+    entryAccess,
+  );
   if (!added.ok) throw new Error(added.error.code);
   return { ada: owner.auth, bea: member.auth, roomId: room.value.id };
 }

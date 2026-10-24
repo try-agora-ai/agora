@@ -37,6 +37,8 @@ const HISTORIES_DIR = fileURLToPath(new URL("../workflows/histories/", import.me
 /** How each recorded run ends: the model's turn the fake activity hands to the workflow. */
 const SCENARIOS = {
   posted: { kind: "reply" },
+  // #302: a reply that cites a chunk of the agent's search, which the Output Checker scores after the post.
+  "posted-cited": { kind: "reply", cited: true },
   "limit-reached": { kind: "limit_reached", limit: "step_limit" },
   "requester-lost-access": { kind: "ended", outcome: "requester_lost_access" },
   "model-refused": { kind: "refused" },
@@ -52,7 +54,25 @@ type Scenario = keyof typeof SCENARIOS;
 
 const IDENTITY = "agora-histories";
 
-const settings = loadConfig({ API_DATABASE_URL: "unused", REDIS_URL: "unused", OPENAI_API_KEY: "unused" }).run;
+// #302: with the Output Checker on, so a reply posted with sources is scored.
+const settings = loadConfig({
+  API_DATABASE_URL: "unused",
+  REDIS_URL: "unused",
+  OPENAI_API_KEY: "unused",
+  OUTPUT_CHECKER_MODEL: "gpt-4.1-mini",
+}).run;
+
+/** The chunk the reply of `posted-cited` cites. */
+const SOURCE = {
+  ref: "k3x",
+  sourceKind: "notion",
+  title: "Launch plan",
+  sourceUrl: "https://www.notion.so/acme/launch-plan",
+  fileId: null,
+  snippet: "We ship on Friday.",
+  documentId: "page-launch-plan",
+  dataSourceId: "0199e5c2-0000-7000-8000-000000000999",
+} as const;
 
 /** The ids of one recording: fixed, so the files keep their names; a mode apart from the other. */
 function requestOf(mode: number, scenario: number): RunRequest {
@@ -95,12 +115,13 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
         cacheWriteTokens: 0,
         totalTokens: 1500,
       };
-      return {
+      const reply = {
         kind: "reply",
         text: "Friday.",
         usage: { known: true, ...usage, costUsd: 0.006 },
         cost: { microUsd: 6000, complete: true },
-      };
+      } as const;
+      return "cited" in scenario ? { ...reply, text: "Friday :cite[k3x].", sources: [{ ...SOURCE }] } : reply;
     },
     postReply: async () => ({ outcome: "posted" }),
     beginGeneration: async () => ({ permissionsVersion: 1 }),
@@ -115,6 +136,7 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
     },
     endCancelledRun: async () => ({ outcome: "partial_posted" }),
     endRun: async (_request, outcome) => ({ outcome }),
+    checkReply: async () => undefined,
   };
 }
 
@@ -195,6 +217,7 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
     "cancelled",
     "permissions-redone",
     "permissions-changed",
+    "posted-cited",
   ];
   const requests = names.map((name, index) => ({
     name,

@@ -19,8 +19,12 @@ const TYPING_WINDOW_SECONDS = 2;
  */
 const AGENT_WRITING_TTL_MS = 10_000;
 
-/** Who is typing: a person, or an agent whose run is working (#19). */
-type TypingAuthor = { type: "user" | "agent"; id: string };
+/**
+ * Who is typing: a person, or an agent whose run is working (#19), with the step one of its runs is in, if any (#320).
+ */
+type TypingAuthor =
+  | { type: "user"; id: string }
+  | { type: "agent"; id: string; step?: { kind: AgentStep; startedAtMs: number } };
 
 /** What a follower of the Room sees live, besides the log. */
 export type RoomLiveState = { present: string[]; typing: TypingAuthor[] };
@@ -35,6 +39,11 @@ const presenceMember = (userId: string, streamId: string) => `${userId}:${stream
 // One entry per (Room, run): two runs of the same agent at once each keep it writing until the last one ends.
 const agentWritingKey = (roomId: string) => `agent-writing:${roomId}`;
 const agentWritingMember = (agentId: string, runId: string) => `${agentId}:${runId}`;
+// One entry per step of a run (#320), `<agent>:<run>:<step>:<started at>`: the start travels in the entry, so the end
+// removes exactly it, and two steps of one run at once each keep theirs.
+const agentStepKey = (roomId: string) => `agent-step:${roomId}`;
+const agentStepMember = (step: StepOfRun) =>
+  `${agentWritingMember(step.agentId, step.runId)}:${step.step}:${step.startedAtMs}`;
 
 type LiveDeps = Pick<Deps, "redis" | "clock" | "logger">;
 
@@ -88,10 +97,11 @@ export async function leavePresence(
  */
 export async function readRoomLiveState(deps: LiveDeps, roomId: string): Promise<RoomLiveState> {
   const now = deps.clock.now().getTime();
-  const [entries, typing, writing] = await Promise.all([
+  const [entries, typing, writing, steps] = await Promise.all([
     deps.redis.readExpiringSet(presenceKey(roomId), now),
     deps.redis.readExpiringSet(typingKey(roomId), now),
     deps.redis.readExpiringSet(agentWritingKey(roomId), now),
+    deps.redis.readExpiringSet(agentStepKey(roomId), now),
   ]);
   const before = (entry: string) => entry.slice(0, entry.indexOf(":"));
   const present = [...new Set(entries.map(before))].sort();
@@ -100,9 +110,31 @@ export async function readRoomLiveState(deps: LiveDeps, roomId: string): Promise
     present,
     typing: [
       ...typing.sort().map((id) => ({ type: "user" as const, id })),
-      ...agents.map((id) => ({ type: "agent" as const, id })),
+      ...agents.map((id) => {
+        const step = stepOfAgent(id, steps, new Set(writing));
+        return step ? { type: "agent" as const, id, step } : { type: "agent" as const, id };
+      }),
     ],
   };
+}
+
+/**
+ * The step an agent shows: of the runs still writing, the one that started first, so the time on the line does not
+ * jump back while another run of the agent starts a step.
+ */
+function stepOfAgent(
+  agentId: string,
+  steps: string[],
+  writing: Set<string>,
+): { kind: AgentStep; startedAtMs: number } | undefined {
+  let shown: { kind: AgentStep; startedAtMs: number } | undefined;
+  for (const entry of steps) {
+    const [agent = "", run = "", kind = "", startedAt = ""] = entry.split(":");
+    if (agent !== agentId || !writing.has(agentWritingMember(agent, run)) || kind !== "searching_library") continue;
+    const startedAtMs = Number(startedAt);
+    if (!shown || startedAtMs < shown.startedAtMs) shown = { kind, startedAtMs };
+  }
+  return shown;
 }
 
 /** The run of an agent in a Room: what its writing signal is about. */
@@ -169,6 +201,42 @@ export async function stopAgentWriting(deps: LiveDeps, run: WritingRun): Promise
   await quietly(deps, run, async () => {
     await deps.redis.removeFromExpiringSet(agentWritingKey(run.roomId), agentWritingMember(run.agentId, run.runId));
     await announceLiveChange(deps, run.roomId);
+  });
+}
+
+/**
+ * #320: what a run is doing while it writes, shown on its agent's line with the time since it started. Only the kind
+ * of step travels, never what the tool was asked (ADR-0014).
+ */
+type AgentStep = "searching_library";
+type StepOfRun = WritingRun & { step: AgentStep; startedAtMs: number };
+
+/**
+ * The step entry is shown only while its run writes, so it needs no renewal: a worker that dies takes it off with the
+ * writing signal. Its own expiry only bounds a step whose end was lost (Redis down at that moment); a step longer
+ * than this shows the run writing again. A starting value.
+ */
+const AGENT_STEP_TTL_MS = 60_000;
+
+/** The run's step starts: its agent's line says so until `endAgentStep`. Redis being down never fails the step. */
+export async function startAgentStep(deps: LiveDeps, step: StepOfRun): Promise<void> {
+  await quietly(deps, step, async () => {
+    const now = deps.clock.now().getTime();
+    await deps.redis.addToExpiringSet(
+      agentStepKey(step.roomId),
+      agentStepMember(step),
+      now + AGENT_STEP_TTL_MS,
+      AGENT_STEP_TTL_MS,
+    );
+    await announceLiveChange(deps, step.roomId);
+  });
+}
+
+/** The run's step ended: its agent's line goes back to writing. */
+export async function endAgentStep(deps: LiveDeps, step: StepOfRun): Promise<void> {
+  await quietly(deps, step, async () => {
+    await deps.redis.removeFromExpiringSet(agentStepKey(step.roomId), agentStepMember(step));
+    await announceLiveChange(deps, step.roomId);
   });
 }
 

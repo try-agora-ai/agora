@@ -188,6 +188,7 @@ const WRITE_ROUTES = [
   "DELETE /rooms/:roomId/collections/:collectionId",
   "POST /rooms/:roomId/join",
   "POST /rooms/:roomId/members",
+  "POST /rooms/:roomId/access-requests",
   "PATCH /rooms/:roomId/members/:userId",
   "DELETE /rooms/:roomId/members/:userId",
   "POST /rooms/:roomId/runs/:runId/dismiss",
@@ -215,6 +216,7 @@ const WRITE_ROUTES = [
   "POST /library/files",
   "POST /library/connections/start",
   "POST /library/connections/:connectionId/reconnect",
+  "POST /library/connections/:connectionId/roots/refresh",
   "PUT /library/connections/:connectionId/selection",
 ];
 

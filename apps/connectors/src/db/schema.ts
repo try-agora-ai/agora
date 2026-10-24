@@ -43,12 +43,33 @@ export const documentUpsert = pgTable(
     textBytes: bigint("text_bytes", { mode: "number" }),
     /** The attempts of the call to the Core so far. */
     attempts: integer("attempts").notNull().default(0),
+    /**
+     * #337: whether a sync cut the text at the ceiling before putting it on the queue, so a node counts as cut by the
+     * write the Core holds, not by its own read. Null when the caller does not say (the API, an uploaded file, whose
+     * row keeps it) and in the rows from before it.
+     */
+    textCut: boolean("text_cut"),
+    /**
+     * #337: the version the upsert goes to the Core with, as its payload keeps it (#288), so a node counts by the
+     * highest write the Core accepted, whatever order the writes went on the queue in. Null in the rows from before it.
+     */
+    version: bigint("version", { mode: "number" }),
     /** Why it failed, as a code: never the Core's message, which may quote the document. */
     failureCode: text("failure_code"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** #325: when Temporal confirmed the upsert's workflow, started then or found started before; null while unknown. */
+    launchConfirmedAt: timestamp("launch_confirmed_at", { withTimezone: true }),
+    /** #325: how many times the recovery launched the upsert again while its launch was unconfirmed. */
+    launchRecoveries: integer("launch_recoveries").notNull().default(0),
+    /** #325: from when the recovery may launch the upsert again, if its launch is still unconfirmed by then. */
+    nextRecoveryAt: timestamp("next_recovery_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    // #325: what the recovery looks for, the queued upserts whose launch is unconfirmed, by when they are due.
+    index("document_upsert_recovery_idx")
+      .on(table.nextRecoveryAt)
+      .where(sql`${table.status} = 'queued' and ${table.launchConfirmedAt} is null`),
     check("document_upsert_status_check", sql`${table.status} in ('queued', 'indexed', 'truncated', 'failed')`),
     index("document_upsert_document_idx").on(table.workspaceId, table.dataSourceId, table.documentId, table.createdAt),
     // The target of the composite foreign key of `uploaded_file`: a file points only at an upsert of its workspace.
@@ -149,6 +170,15 @@ export const connector = pgTable(
      * reconnection came after it read this, so a credential that failed before a reconnection does not undo it.
      */
     reconnections: integer("reconnections").notNull().default(0),
+    /**
+     * #318: the read of Notion's roots under way, null when none is: a refresh asked while one runs joins it. Google
+     * Drive's roots are read on each request and never stored.
+     */
+    rootsReadId: uuid("roots_read_id"),
+    /** #318: when the last read of the roots that ended began: what `notion_root` holds is Notion as of then. */
+    rootsReadAt: timestamp("roots_read_at", { withTimezone: true }),
+    /** #318: why the last read of the roots stopped, as a code; null once one ends. Never Notion's message. */
+    rootsReadErrorCode: text("roots_read_error_code"),
   },
   (table) => [
     check("connector_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
@@ -163,6 +193,34 @@ export const connector = pgTable(
     // The target of the composite foreign keys of `notion_node` and `drive_node`: a node belongs to a connector of its
     // workspace.
     unique("connector_workspace_id_id_key").on(table.workspaceId, table.id),
+  ],
+);
+
+/**
+ * #318: a root of Notion, a page or a database at the top of what the integration sees, as the last read of the roots
+ * found it: the dialog lists these instead of following Notion's search on each opening, and a read that ends replaces
+ * them all. Its title is kept to list it and never goes to a log; nothing of its text is.
+ */
+export const notionRoot = pgTable(
+  "notion_root",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectorId: uuid("connector_id").notNull(),
+    /** The node id in the Core: `notion-<page>` or `notion-database-<database>`. */
+    nodeId: text("node_id").notNull(),
+    kind: text("kind", { enum: ["page", "database"] }).notNull(),
+    title: text("title").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("notion_root_kind_check", sql`${table.kind} in ('page', 'database')`),
+    unique("notion_root_connector_node_key").on(table.workspaceId, table.connectorId, table.nodeId),
+    foreignKey({
+      name: "notion_root_connector_fk",
+      columns: [table.workspaceId, table.connectorId],
+      foreignColumns: [connector.workspaceId, connector.id],
+    }),
   ],
 );
 
