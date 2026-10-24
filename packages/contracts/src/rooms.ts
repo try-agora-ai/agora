@@ -89,10 +89,19 @@ const RoomRole = z.enum(["admin", "member"]);
 /**
  * Response of `GET /rooms/:roomId`, for an active member of the Room and for an Owner of the workspace, who reads it
  * without being a member (#21) and so is not in `members`. `agents`: the agents put in it (#17), with their current
- * name; an archived one stays, and cannot be mentioned until it is restored.
+ * name; an archived one stays, and cannot be mentioned until it is restored. #310: a member suspended in it (#304)
+ * stays in `members` with `status: "suspended"`, for the "Suspended" of the Members panel (P5).
  */
 export const RoomResponse = RoomSummary.extend({
-  members: z.array(z.strictObject({ userId: UserId, name: z.string(), role: RoomRole })),
+  members: z.array(
+    z.strictObject({
+      userId: UserId,
+      name: z.string(),
+      role: RoomRole,
+      // The default reads an answer of an API from before #310, while the web and the API are deployed apart.
+      status: z.enum(["active", "suspended"]).default("active"),
+    }),
+  ),
   agents: z.array(z.strictObject({ agentId: AgentId, name: z.string(), archived: z.boolean() })).default([]),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;

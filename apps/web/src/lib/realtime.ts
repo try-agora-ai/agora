@@ -22,8 +22,11 @@ export type RoomFollower = {
   /** The `last_seen_seq` to send when (re)connecting; `undefined` asks for only what comes next. */
   position(): number | undefined;
   event(event: RoomEvent): void;
-  /** The person is no longer an active member: the Room is not followed anymore. */
-  ended(): void;
+  /**
+   * The person is no longer an active member: the Room is not followed anymore. `suspended` when they lost access to a
+   * Collection it requires (#304), `not_a_member` otherwise.
+   */
+  ended(reason: RealtimeRoomEnded["reason"]): void;
   /** Who is writing in the Room now, never the person themself; empty as soon as the connection closes (#15). */
   typing?(authors: RealtimeTyping["typing"]): void;
   /** The people present in the Room now, the person included; empty as soon as the connection closes (#15). */
@@ -159,7 +162,7 @@ export function createRealtime({
       if (!data || !follower) return;
       // The server already stopped this Room; the next connection leaves it out.
       followers.delete(data.roomId);
-      follower.ended();
+      follower.ended(data.reason);
     });
     current.onerror = () => {
       if (source !== current) return;

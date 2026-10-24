@@ -106,7 +106,7 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
   expect(list.rooms).toContainEqual({ ...created, mentioned: false, access: "member" });
   expect(opened).toEqual({
     ...created,
-    members: [{ userId: expect.stringMatching(/^user_/), name: "Ada", role: "admin" }],
+    members: [{ userId: expect.stringMatching(/^user_/), name: "Ada", role: "admin", status: "active" }],
     agents: [],
   });
   expect(deps.logger.lines).toContainEqual(
@@ -131,7 +131,9 @@ it("a person with role member in the workspace creates a Room and is its admin, 
   const opened = await expectJson(await app.request(`/rooms/${created.id}`, { headers: bea_ }), 200, RoomResponse);
   const ownerList = await expectJson(await app.request("/rooms", { headers: acme.session }), 200, RoomListResponse);
 
-  expect(opened.members).toEqual([{ userId: expect.stringMatching(/^user_/), name: "Bea", role: "admin" }]);
+  expect(opened.members).toEqual([
+    { userId: expect.stringMatching(/^user_/), name: "Bea", role: "admin", status: "active" },
+  ]);
   // Only the workspace's default Room (#115).
   expect(ownerList.rooms.map((room) => room.name)).toEqual(["General"]);
 });

@@ -183,14 +183,23 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
       supersede();
       void attempt();
     },
-    /** These messages are in the log of the Room: they stop being sent. */
-    confirm(eventIds: string[]) {
-      const confirmed = new Set(eventIds);
-      const head = outgoing[0];
-      const rest = outgoing.filter((message) => !confirmed.has(message.eventId));
-      if (rest.length === outgoing.length) return;
-      publish(rest);
-      if (head && confirmed.has(head.eventId)) resume();
+    /** #310: the person lost access to the Room: nothing written is sent any more, and nothing waits to be. */
+    discard() {
+      supersede();
+      publish([]);
     },
+    /** These messages are in the log of the Room: they stop being sent. */
+    confirm: remove,
+    /** #310: these messages were written without access to the Room: they go, and the ones behind them are sent. */
+    drop: remove,
   };
+
+  function remove(eventIds: string[]) {
+    const removed = new Set(eventIds);
+    const head = outgoing[0];
+    const rest = outgoing.filter((message) => !removed.has(message.eventId));
+    if (rest.length === outgoing.length) return;
+    publish(rest);
+    if (head && removed.has(head.eventId)) resume();
+  }
 }

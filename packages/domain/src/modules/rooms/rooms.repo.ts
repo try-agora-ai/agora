@@ -166,6 +166,23 @@ export async function listParticipantIds(db: Db, auth: AuthContext, roomId: stri
 }
 
 /**
+ * #310: the people active or suspended in the Room (#304), the oldest first, each with their status: who the Members
+ * panel shows. Who the Room's agents, its permissions or its candidates count reads `listMembers`.
+ */
+export async function listLiveMembers(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<Array<{ userId: string; role: RoomRole; status: RoomMemberStatus }>> {
+  const rows = await db
+    .select({ userId: roomMember.userId, role: roomMember.role, status: roomMember.status })
+    .from(roomMember)
+    .where(and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), isLive))
+    .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
+  return rows.map((row) => ({ userId: row.userId, role: asRole(row.role), status: asStatus(row.status) }));
+}
+
+/**
  * #301: the people active in the Room, the oldest first: those the Room's permissions must all be readable by. A
  * suspended or removed member is not among them. Read under the Room's lock, so nobody joins in the meantime.
  */
