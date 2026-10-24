@@ -23,6 +23,8 @@ export class FakeCore {
   /** Each document removed (#252), in order: a later upsert of it brings it back, as in the Core. */
   readonly removed: string[] = [];
   readonly #gone = new Set<string>();
+  /** #316: each data source removed, in order: its documents leave the search, and a later write to it is refused. */
+  readonly removedDataSources: string[] = [];
   /** #288: the last version applied to each document, by data source and id, as the Core keeps it. */
   readonly #versions = new Map<string, number>();
   /** Each file sent to the extraction (#249): its type and its bytes. */
@@ -69,6 +71,7 @@ export class FakeCore {
     const wanted = words.toLowerCase();
     return [...latest.values()]
       .filter((document) => !this.#gone.has(document.document_id))
+      .filter((document) => !this.removedDataSources.includes(document.data_source_id))
       .filter((document) =>
         [document.title, ...document.sections.flatMap((section) => [section.prefix ?? "", section.content ?? ""])]
           .join("\n")
@@ -102,6 +105,9 @@ export class FakeCore {
     if (request.method === "POST" && request.url?.startsWith("/v1/extract?")) {
       return this.#extract(request, Buffer.concat(chunks), response);
     }
+    if (request.method === "POST" && request.url === "/v1/data-sources/remove") {
+      return this.#removeDataSource(request, Buffer.concat(chunks), response);
+    }
     if (request.method === "POST" && request.url === "/v1/documents/remove") {
       return this.#remove(request, Buffer.concat(chunks), response);
     }
@@ -122,6 +128,9 @@ export class FakeCore {
     const parsed = CoreContract.UpsertDocumentRequest.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
     if (!parsed.success) return problem(response, 400, "invalid_request", "Invalid request");
     if (parsed.data.version == null) return unversioned(response);
+    if (this.removedDataSources.includes(parsed.data.data_source_id)) {
+      return problem(response, 404, "data_source_not_found", "Data source not found");
+    }
     if (this.#superseded(parsed.data, parsed.data.version)) {
       const body = { document_id: parsed.data.document_id, chunk_count: 0, embedded_chunks: 0, reused_chunks: 0 };
       response
@@ -167,6 +176,27 @@ export class FakeCore {
     this.#gone.add(id);
     if (present) this.removed.push(id);
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ removed: present }));
+  }
+
+  /** #316: the data source leaves the Core with its documents; `removed` is false the second time. */
+  async #removeDataSource(request: IncomingMessage, body: Buffer, response: ServerResponse): Promise<void> {
+    if (request.headers.authorization !== `Bearer ${this.#token}`) {
+      return problem(response, 401, "unauthorized", "Unauthorized");
+    }
+    const failure = this.#failures.shift();
+    if (failure !== undefined) return problem(response, failure, "internal", "Internal error");
+    const parsed = CoreContract.RemoveDataSourceRequest.safeParse(JSON.parse(body.toString("utf8")));
+    if (!parsed.success) return problem(response, 400, "invalid_request", "Invalid request");
+    const removed = !this.removedDataSources.includes(parsed.data.data_source_id);
+    if (removed) this.removedDataSources.push(parsed.data.data_source_id);
+    const documents = removed
+      ? new Set(
+          this.kept
+            .filter((document) => document.data_source_id === parsed.data.data_source_id)
+            .map((document) => document.document_id),
+        ).size
+      : 0;
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ removed, documents }));
   }
 
   /**

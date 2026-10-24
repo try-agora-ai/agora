@@ -23,12 +23,32 @@ export async function insertConnectorIfMissing(db: Db, row: typeof connector.$in
   return inserted.length > 0;
 }
 
+/** The connector, unless it was removed (#316): a removed one is as one that does not exist. */
 export async function findConnector(db: Db | Tx, workspaceId: string, connectorId: string) {
   const [row] = await db
     .select()
     .from(connector)
-    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId)));
+    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId), eq(connector.status, "active")));
   return row;
+}
+
+/**
+ * #316: the Connection was removed. The connector is marked, and its sync is taken from it, so the sync under way
+ * stops at its next step as one a newer selection replaced. Its lock is the one every batch and removal takes first
+ * (#293). True when this call marked it; false when it was removed before, or there is none.
+ */
+export async function markConnectorRemoved(
+  tx: Tx,
+  workspaceId: string,
+  connectorId: string,
+  now: Date,
+): Promise<boolean> {
+  const marked = await tx
+    .update(connector)
+    .set({ status: "removed", removedAt: now, syncId: null })
+    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId), eq(connector.status, "active")))
+    .returning({ id: connector.id });
+  return marked.length > 0;
 }
 
 /** The connector starts the sync `syncId` of `selection`: the sync before it, if any, stops at its next batch. */
@@ -111,7 +131,7 @@ export async function lockConnector(tx: Tx, workspaceId: string, connectorId: st
   const [row] = await tx
     .select()
     .from(connector)
-    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId)))
+    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId), eq(connector.status, "active")))
     .for("no key update");
   return row;
 }

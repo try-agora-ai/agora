@@ -11,6 +11,7 @@ import type { Deps } from "../deps.ts";
 import { fileUrl } from "../files/file-url.ts";
 import { type FileView, listFiles } from "../files/list-files.ts";
 import { storeFile } from "../files/store-file.ts";
+import { removeConnection, removeFile } from "../removals/removals.ts";
 import {
   listConnectorChildren,
   listConnectorRoots,
@@ -299,6 +300,31 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
         fileIds: fileIds?.flatMap((id) => (id === undefined ? [] : [id])),
       });
       return c.json({ files: files.map(toStoredFile) } satisfies z.infer<typeof ConnectorsContract.FileListResponse>);
+    })
+    // #316: an Owner removed the file; it leaves the Core, then the list. A file of another workspace is not found.
+    .post("/files/:fileId/remove", async (c) => {
+      const body = ConnectorsContract.FileRemovalRequest.safeParse(await c.req.json().catch(() => undefined));
+      const workspaceId = body.success ? fromPublicId("workspace", body.data.workspace_id) : undefined;
+      const fileId = fromPublicId("file", c.req.param("fileId"));
+      if (workspaceId === undefined || fileId === undefined)
+        return problem(c, 400, "invalid_request", "Invalid removal");
+      const removed = await removeFile(deps, { workspaceId, fileId });
+      if (!removed.ok) {
+        if (removed.error.code === "not_found") return problem(c, 404, "not_found", "Not found");
+        return problem(c, 503, "unavailable", "The Core is unavailable");
+      }
+      return c.json(removed.value satisfies z.infer<typeof ConnectorsContract.RemovalResponse>);
+    })
+    // #316: an Owner removed the Connection; its connector stops, its files leave the list, its data source the Core.
+    .post("/connections/remove", async (c) => {
+      const body = ConnectorsContract.ConnectionRemovalRequest.safeParse(await c.req.json().catch(() => undefined));
+      const workspaceId = body.success ? fromPublicId("workspace", body.data.workspace_id) : undefined;
+      const connectionId = body.success ? fromPublicId("connection", body.data.connection_id) : undefined;
+      const dataSourceId = body.success ? fromPublicId("dataSource", body.data.data_source_id) : undefined;
+      if (!workspaceId || !connectionId || !dataSourceId) return problem(c, 400, "invalid_request", "Invalid removal");
+      const removed = await removeConnection(deps, { workspaceId, connectionId, dataSourceId });
+      if (!removed.ok) return problem(c, 503, "unavailable", "The Core is unavailable");
+      return c.json(removed.value satisfies z.infer<typeof ConnectorsContract.RemovalResponse>);
     })
     // #250: an address that downloads a file sent, for a few minutes: the API redirects to it whoever may open the
     // file of a citation. The workspace is checked here too, so one workspace never gets another's file.

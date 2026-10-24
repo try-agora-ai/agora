@@ -401,3 +401,65 @@ it("the skipped files are listed with their name and reason and the cut ones by 
   ]);
   expect(other.status).toBe(404);
 });
+
+// fails if: a batch of a Connection removed between two of its nodes reads Drive for the next one, or the next batch
+// reads it
+it("a Connection removed during a batch reads nothing more of Drive (#316)", async () => {
+  let secondBatch = false;
+  const readInTheBatch = new Set<string>();
+  let removal: Response | undefined;
+  let callsAfterTheRemoval = 0;
+  const touch = (id: string) => {
+    if (removal !== undefined) callsAfterTheRemoval++;
+    if (secondBatch) readInTheBatch.add(id);
+  };
+  const { deps, syncs } = await service({
+    // The Owner removes the Connection once the batch put its first document on the queue, with more nodes after it.
+    launch: async () => {
+      if (!secondBatch || removal !== undefined) return;
+      removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+        method: "POST",
+        headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          workspace_id: toPublicId("workspace", workspaceId),
+          connection_id: toPublicId("connection", connectorId),
+          data_source_id: toPublicId("dataSource", dataSourceId),
+        }),
+      });
+    },
+    wrap: (api) => ({
+      ...api,
+      file: async (fileId) => {
+        touch(fileId);
+        return api.file(fileId);
+      },
+      children: async (folderId, driveId, pageToken) => {
+        touch(folderId);
+        return api.children(folderId, driveId, pageToken);
+      },
+      exportText: async (fileId, mimeType) => {
+        touch(fileId);
+        return api.exportText(fileId, mimeType);
+      },
+      download: async (fileId) => {
+        touch(fileId);
+        return api.download(fileId);
+      },
+    }),
+  });
+  const sync = await select(deps, syncs, [handbook]);
+
+  const first = await syncDriveBatch(deps, sync);
+  secondBatch = true;
+  const batch = await syncDriveBatch(deps, sync);
+  const callsAfterTheBatch = callsAfterTheRemoval;
+  const next = await syncDriveBatch(deps, sync);
+
+  expect(first).toEqual({ ok: true, value: "more" });
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(readInTheBatch.size).toBe(1);
+  expect(next).toEqual({ ok: true, value: "superseded" });
+  expect(callsAfterTheRemoval).toBe(callsAfterTheBatch);
+  expect(core.removedDataSources).toEqual([toPublicId("dataSource", dataSourceId)]);
+});

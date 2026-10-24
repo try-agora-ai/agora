@@ -111,8 +111,18 @@ export const uploadedFile = pgTable(
      */
     uploadedBy: uuid("uploaded_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    /**
+     * #316: an Owner removed the file, or the Connection of the files: it left the Core and every list, and the row and
+     * the object in the storage stay (ADR-0024).
+     */
+    status: text("status", { enum: ["active", "removed"] })
+      .notNull()
+      .default("active"),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
+    check("uploaded_file_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("uploaded_file_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
     check("uploaded_file_kind_check", sql`${table.kind} in ('md', 'txt', 'pdf', 'docx', 'pptx', 'csv')`),
     // A file either went on the queue or failed its extraction, never both nor neither.
     check(
@@ -189,8 +199,18 @@ export const connector = pgTable(
     rootsReadAt: timestamp("roots_read_at", { withTimezone: true }),
     /** #318: why the last read of the roots stopped, as a code; null once one ends. Never Notion's message. */
     rootsReadErrorCode: text("roots_read_error_code"),
+    /**
+     * #316: an Owner removed the Connection: the connector is as one that does not exist, so its sync stops at its next
+     * step and nothing reads the source again; the row stays (ADR-0024).
+     */
+    status: text("status", { enum: ["active", "removed"] })
+      .notNull()
+      .default("active"),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
+    check("connector_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("connector_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
     check("connector_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
     check("connector_connection_state_check", sql`${table.connectionState} in ('authorized', 'needs_reconnecting')`),
     check(
