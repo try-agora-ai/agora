@@ -156,6 +156,13 @@ export const connector = pgTable(
     /** Why the last sync stopped, as a code: never the provider's message. */
     syncErrorCode: text("sync_error_code"),
     /**
+     * #317: the sync is delayed, by a failure that may resolve itself (the source or the Core down): why, as the code of
+     * its last attempt, and since when. Its workflow waits and takes the step again; null once a step goes through, and
+     * on a sync that is not under way or synced.
+     */
+    syncDelayedCode: text("sync_delayed_code"),
+    syncDelayedSince: timestamp("sync_delayed_since", { withTimezone: true }),
+    /**
      * #252: the cursor of the incremental cycle, the time its last look at Notion began. The next cycle reads what
      * Notion says was edited since, less a margin; set when a selection starts its sync.
      */
@@ -204,6 +211,10 @@ export const connector = pgTable(
     ),
     check("connector_sync_status_check", sql`${table.syncStatus} in ('not_started', 'syncing', 'synced', 'error')`),
     check("connector_sync_error_check", sql`(${table.syncStatus} = 'error') = (${table.syncErrorCode} is not null)`),
+    check(
+      "connector_sync_delayed_check",
+      sql`(${table.syncDelayedCode} is null) = (${table.syncDelayedSince} is null) and (${table.syncDelayedCode} is null or ${table.syncStatus} in ('syncing', 'synced'))`,
+    ),
     // The target of the composite foreign keys of `notion_node` and `drive_node`: a node belongs to a connector of its
     // workspace.
     unique("connector_workspace_id_id_key").on(table.workspaceId, table.id),

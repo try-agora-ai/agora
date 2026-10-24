@@ -1,10 +1,12 @@
 import { uuidv7 } from "@agora/domain/ids";
+import { driveNode } from "../db/schema.ts";
 import type { Deps } from "../deps.ts";
 import { driveItemOf } from "../drive/file-types.ts";
 import { driveNodeId, versionOf } from "../drive/read.ts";
 import { childParents } from "../notion/parents.ts";
 import { type DriveApi, DriveApiError, type DriveChange, type DriveFile } from "../ports/drive-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import { FAILED_FOR_NOW } from "../upserts/upserts.ts";
 import { pausedFor } from "./connection-state.ts";
 import {
   advanceDriveCursor,
@@ -17,7 +19,7 @@ import {
   requeueMarkedDriveNodes,
 } from "./drive.repo.ts";
 import { asOwner, driveFor, driveInterruption, ownedConnector, type Step, syncLogFields } from "./drive-sync.ts";
-import type { ConnectorRow } from "./sync.repo.ts";
+import { type ConnectorRow, requeueFailedWrites } from "./sync.repo.ts";
 
 // #254: the incremental cycle of a synced Google Drive connector, by Drive's changes (`changes.list`), as Dust's
 // connector does (temporal/activities/incremental_sync.ts, commit 8320e01b96ba8533f2771360004e50733a2682db; the code here
@@ -41,6 +43,8 @@ export async function beginDriveCycle(
   const startedAt = deps.clock.now();
   const owned = await asOwner(deps, input, async (tx) => {
     await requeueMarkedDriveNodes(tx, row.workspaceId, row.id, input.syncId);
+    // #317: a file whose upsert failed with the Core down is read again, as one edited.
+    await requeueFailedWrites(tx, driveNode, input, FAILED_FOR_NOW);
   });
   if (!owned) return "superseded";
   const cursors = await driveCursorsOf(deps.db, row.workspaceId, row.id, input.syncId);

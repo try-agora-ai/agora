@@ -43,6 +43,45 @@ export async function firstTimer(handle: Pick<WorkflowHandle, "fetchHistory">, e
   }
 }
 
+/** #317: the type of each activity whose attempts a workflow's history shows failing past its retry policy, in order. */
+export async function failedActivities(handle: Pick<WorkflowHandle, "fetchHistory">): Promise<string[]> {
+  const events = (await handle.fetchHistory()).events ?? [];
+  const types = new Map(
+    events.flatMap((event) => {
+      const name = event.activityTaskScheduledEventAttributes?.activityType?.name;
+      return name ? [[String(event.eventId), name] as const] : [];
+    }),
+  );
+  return events.flatMap((event) => {
+    const failed = event.activityTaskFailedEventAttributes;
+    return failed ? [types.get(String(failed.scheduledEventId)) ?? "unknown"] : [];
+  });
+}
+
+/**
+ * #317: how many of a workflow's timers its history shows started and not yet fired nor canceled. A signal sent once
+ * this is 1 reaches the workflow during the wait, not before it: what the delay's state in the database cannot tell.
+ */
+export async function openTimers(handle: Pick<WorkflowHandle, "fetchHistory">): Promise<number> {
+  const events = (await handle.fetchHistory()).events ?? [];
+  const closed = new Set(
+    events.flatMap((event) => {
+      const id = event.timerFiredEventAttributes?.timerId ?? event.timerCanceledEventAttributes?.timerId;
+      return id ? [id] : [];
+    }),
+  );
+  return events.filter((event) => {
+    const id = event.timerStartedEventAttributes?.timerId;
+    return id && !closed.has(id);
+  }).length;
+}
+
+/** #317: how many of a workflow's timers its history shows canceled before they fired. */
+export async function canceledTimers(handle: Pick<WorkflowHandle, "fetchHistory">): Promise<number> {
+  const events = (await handle.fetchHistory()).events ?? [];
+  return events.filter((event) => event.timerCanceledEventAttributes).length;
+}
+
 /**
  * Everything a workflow's history holds as text: every string, and every payload decoded as UTF-8 (the history keeps
  * them as bytes, which a JSON of it would not show).

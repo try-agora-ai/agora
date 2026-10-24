@@ -105,6 +105,8 @@ it("an Owner selects a root and reads the sync the selection started", async () 
     finishedAt: null,
     errorCode: null,
     needsReconnectingSince: null,
+    delayedCode: null,
+    delayedSince: null,
   };
   expect(selected).toEqual({ ok: true, value: syncing });
   expect(read).toEqual({ ok: true, value: syncing });
@@ -142,6 +144,8 @@ it("before any selection, the sync of a Connection is not started", async () => 
       finishedAt: null,
       errorCode: null,
       needsReconnectingSince: null,
+      delayedCode: null,
+      delayedSince: null,
     },
   });
 });

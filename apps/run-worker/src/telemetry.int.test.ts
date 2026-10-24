@@ -414,11 +414,11 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
     "StartActivity:beginGeneration",
     "StartActivity:generateReply",
     "StartActivity:markRunWorking",
-    "StartActivity:postGatedReplyV2",
+    "StartActivity:postGatedReplyV3",
     "StartActivity:runSettings",
   ]);
   // #305: the post's span says what the gate decided, and how many times the run was redone before it.
-  expect(ofRetry.find((span) => span.name === "RunActivity:postGatedReplyV2")?.attributes).toMatchObject({
+  expect(ofRetry.find((span) => span.name === "RunActivity:postGatedReplyV3")?.attributes).toMatchObject({
     "agora.gate.decision": "released",
     "agora.gate.redo_count": 0,
   });

@@ -8,7 +8,7 @@ import {
   WorkspaceResponse,
 } from "@agora/contracts";
 import { changeRunState, postRunReply } from "@agora/domain";
-import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { collectionInRoom, joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -64,6 +64,12 @@ async function citedFile(app: App, deps: TestDeps) {
     kind: "md",
     content: new TextEncoder().encode("The review is on Thursday."),
     uploadedBy: auth.userId,
+  });
+  // The gate posts only citations the Room's slices cover (#308): a Collection of the whole data source.
+  await collectionInRoom(deps, auth, launched.roomId, {
+    name: "Files",
+    source: { name: "Files", kind: "upload", id: "0199e5c2-7f3a-7b4c-8d5e-000000000001" },
+    documents: [],
   });
   await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
   await postRunReply(deps, auth, {

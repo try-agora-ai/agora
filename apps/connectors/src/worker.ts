@@ -10,6 +10,7 @@ import { createDriveSyncActivities } from "./activities/drive-sync.ts";
 import { createUpsertActivities } from "./activities/index.ts";
 import { createNotionRootsActivities } from "./activities/notion-roots.ts";
 import { createSyncActivities } from "./activities/sync.ts";
+import { createSyncDelayActivities } from "./activities/sync-delay.ts";
 import type { Deps } from "./deps.ts";
 import { CONNECTORS_TASK_QUEUE, UPSERT_TASK_QUEUE } from "./queues.ts";
 
@@ -59,10 +60,12 @@ export function createSyncWorker(options: WorkerOptions): Promise<Worker> {
     connection: options.connection,
     namespace: options.namespace,
     taskQueue: CONNECTORS_TASK_QUEUE,
-    // The activities of both sources' syncs and of the reads of Notion's roots (#318): their names do not overlap.
+    // The activities of both sources' syncs, of their delays (#317) and of the reads of Notion's roots (#318): their
+    // names do not overlap.
     activities: Object.assign(
       createSyncActivities(options.deps),
       createDriveSyncActivities(options.deps),
+      createSyncDelayActivities(options.deps),
       createNotionRootsActivities(options.deps),
     ),
     maxConcurrentActivityTaskExecutions: options.concurrency,

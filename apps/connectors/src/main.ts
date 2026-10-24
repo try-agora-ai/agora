@@ -8,6 +8,7 @@ import {
   recordDriveCycleLag,
   recordNotionCall,
   recordNotionCycleLag,
+  recordSyncDelayed,
   recordUpsertEnd,
   recordUpsertLaunchRecovery,
   shutdownTelemetry,
@@ -79,7 +80,7 @@ const db = createDb({
   url: config.databaseUrl,
   onPoolError: (error) => logger.error("postgres pool error", errorFields(error)),
 });
-const syncs = createTemporalSyncLauncher(config.temporal);
+const syncs = createTemporalSyncLauncher({ ...config.temporal, retry: config.sync.retry });
 const deps: Deps = {
   db,
   blobs: createS3BlobStore(config.s3),
@@ -121,6 +122,7 @@ const deps: Deps = {
   recordLaunchRecovery: recordUpsertLaunchRecovery,
   recordDriveCycleLag,
   recordNotionCycleLag,
+  recordSyncDelayed,
 };
 
 // The image carries the workflows bundled by the build next to this file; from source they are bundled now.

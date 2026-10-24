@@ -162,6 +162,15 @@ export const ATTR_AGORA_DRIVE_RESULT = "agora.drive.result";
 export const METRIC_DRIVE_CYCLE_LAG = "agora.drive.cycle.lag";
 
 /**
+ * #317: the syncs of the Connectors that became delayed by a failure that may resolve itself, by provider (`notion`,
+ * `google_drive`) and reason, the code of the last attempt (`notion_unavailable`, `core_unavailable`, …): never the
+ * workspace nor the connector (ADR-0014).
+ */
+export const METRIC_CONNECTORS_SYNC_DELAYED = "agora.connectors.sync.delayed";
+export const ATTR_AGORA_CONNECTORS_PROVIDER = "agora.connectors.provider";
+export const ATTR_AGORA_CONNECTORS_DELAY_REASON = "agora.connectors.delay_reason";
+
+/**
  * #245: the access granted to Collections that is active now, across the workspaces: never a workspace's id as an
  * attribute (ADR-0014). A workspace's own count is in the log line of each grant and revocation.
  */
@@ -216,6 +225,8 @@ export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
 export const METRIC_GATE_DECISION_COUNT = "agora.gate.decision.count";
 export const ATTR_AGORA_GATE_DECISION = "agora.gate.decision";
 export const ATTR_AGORA_GATE_REDO_COUNT = "agora.gate.redo_count";
+/** #308: why the gate redid or held a reply: `permissions_changed` or `citation_outside_room`. */
+export const ATTR_AGORA_GATE_REASON = "agora.gate.reason";
 /** #307: the results of the runs' tool calls that G2 left out, none of the Room's Collections covering them, by tool. */
 export const METRIC_GATE_TOOL_RESULT_DROPPED = "agora.gate.tool_result.dropped";
 

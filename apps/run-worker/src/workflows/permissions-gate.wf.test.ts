@@ -284,12 +284,13 @@ it("an old attempt of the post, held past its timeout while the reply was redone
     workflowsPath,
     activities: {
       ...activities,
-      postGatedReplyV2: async (...args: Parameters<typeof activities.postGatedReplyV2>) => {
+      // #308: a run started now posts by `postGatedReplyV3`.
+      postGatedReplyV3: async (...args: Parameters<typeof activities.postGatedReplyV3>) => {
         posts++;
-        if (posts > 1) return activities.postGatedReplyV2(...args);
+        if (posts > 1) return activities.postGatedReplyV3(...args);
         held.resolve();
         await release.promise;
-        const posted = activities.postGatedReplyV2(...args);
+        const posted = activities.postGatedReplyV3(...args);
         posted.then(oldAttempt.resolve, oldAttempt.resolve);
         return posted;
       },

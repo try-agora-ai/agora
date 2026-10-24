@@ -1,9 +1,22 @@
 import { Client, Connection, WorkflowExecutionAlreadyStartedError, WorkflowNotFoundError } from "@temporalio/client";
-import type { RootsReader, SyncLauncher, SyncProvider, SyncResumer } from "../ports/sync-launcher.ts";
+import type { SyncRetry } from "../config.ts";
+import type {
+  RootsReader,
+  SyncLauncher,
+  SyncProvider,
+  SyncResumer,
+  SyncWorkflowStart,
+} from "../ports/sync-launcher.ts";
 import { CONNECTORS_TASK_QUEUE, rootsReadWorkflowId, syncWorkflowId } from "../queues.ts";
 import { reconnectedSignal } from "../workflows/signals.ts";
 
-export type TemporalSyncLauncherOptions = { address: string; namespace: string; apiKey?: string | undefined };
+export type TemporalSyncLauncherOptions = {
+  address: string;
+  namespace: string;
+  apiKey?: string | undefined;
+  /** #317: how each sync's batches are retried, handed to its workflow. */
+  retry: SyncRetry;
+};
 
 /** The workflow of each provider's sync (workflows/index.ts). */
 const WORKFLOWS: Record<SyncProvider, string> = { notion: "notionSyncWorkflow", google_drive: "driveSyncWorkflow" };
@@ -39,7 +52,7 @@ export function createTemporalSyncLauncher(
           workflowId: syncWorkflowId(input.syncId),
           // A launch repeated with the same id is the same sync; it never runs twice (skill `arquitetura`).
           workflowIdReusePolicy: "REJECT_DUPLICATE",
-          args: [input],
+          args: [{ ...input, retry: options.retry } satisfies SyncWorkflowStart],
         });
       } catch (error) {
         if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;

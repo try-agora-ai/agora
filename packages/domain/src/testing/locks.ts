@@ -56,6 +56,14 @@ export async function holdingPerson<T>(auth: { workspaceId: string; userId: stri
   );
 }
 
+/**
+ * The same as `holdingRoom`, on a Collection's row, with the lock a change of its items takes (#308): a post reading the
+ * Room's slices queues behind that change.
+ */
+export async function holdingCollection<T>(collectionId: string, race: () => Promise<T>): Promise<T> {
+  return holdingRow("select id from collection where id = $1 for update", collectionId, race);
+}
+
 async function holdingRow<T>(lockSql: string, params: string | string[], race: () => Promise<T>): Promise<T> {
   const holder = await testWorker().db.$client.connect();
   try {

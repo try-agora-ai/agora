@@ -113,6 +113,8 @@ export class FakeDrive {
   #unseen = new Set<string>();
   #pageSize: number;
   #rateLimited: RateLimit | undefined;
+  /** #317: Google down, every call answering 503, until the test brings it back. */
+  #down = false;
   /** The lists of changes waiting to be released, while `holdChanges` holds them. */
   #heldChanges: (() => void)[] | undefined;
   #url = "";
@@ -151,6 +153,18 @@ export class FakeDrive {
     this.#server.closeAllConnections();
     this.#server.close();
     await once(this.#server, "close");
+  }
+
+  /** #317: from now on every call answers 503, as Google down does, until `comeBack`. */
+  goDown(): this {
+    this.#down = true;
+    return this;
+  }
+
+  /** #317: Google answers again. */
+  comeBack(): this {
+    this.#down = false;
+    return this;
   }
 
   /**
@@ -428,6 +442,7 @@ export class FakeDrive {
     if (route === "GET /drive/v3/changes" && held !== undefined) {
       await new Promise<void>((release) => held.push(release));
     }
+    if (this.#down) return error(response, "backend_error");
     if (request.headers.authorization !== `Bearer ${this.#token}`) return error(response, "unauthorized");
     if (this.#rateLimited && this.#rateLimited.times > 0) {
       this.#rateLimited.times -= 1;

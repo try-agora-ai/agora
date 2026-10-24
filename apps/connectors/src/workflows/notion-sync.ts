@@ -1,15 +1,9 @@
-import {
-  ActivityFailure,
-  ApplicationFailure,
-  condition,
-  continueAsNew,
-  proxyActivities,
-  setHandler,
-  sleep,
-} from "@temporalio/workflow";
+import { ActivityFailure, condition, continueAsNew, proxyActivities, setHandler, sleep } from "@temporalio/workflow";
 import type { SyncActivities } from "../activities/sync.ts";
-import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import type { SyncDelayActivities } from "../activities/sync-delay.ts";
+import type { SyncWorkflowStart } from "../ports/sync-launcher.ts";
 import { reconnectedSignal } from "./signals.ts";
+import { batchRetry, delays, failureCode, nextDelay, type SyncDelay } from "./sync-steps.ts";
 
 /** How the sync ended, as the workflow returns it: never a title nor a text. */
 type SyncWorkflowResult = { status: "synced" | "superseded" } | { status: "error"; errorCode: string };
@@ -50,17 +44,20 @@ const RECONNECT_LOOK_MS = 60 * 60_000;
  * the load to the Core, so `synced` and its counts are what the Core indexed. Then, every cycle, it puts back on the
  * list the pages Notion says were edited inside the selection, and reads them the same way. The workflow carries ids
  * only: no title, no text and no token enters Temporal's history (DEC-053). A wait Notion asks for that the activity
- * does not sleep itself is slept here, durably; Notion down is retried with a growing wait; a token it refuses, or a
+ * does not sleep itself is slept here, durably; Notion down is retried with a growing wait, and past the batch's
+ * attempts the sync is delayed and takes the step again after a durable wait (#317); a token it refuses, or a
  * credential the vault no longer gives, makes the load, a cycle or a sweep wait, where it is, for an Owner to reconnect
- * (#255). A newer selection starts another sync, and this one ends at its next step.
+ * (#255). Only a failure that comes back the same ends the sync in error. A newer selection starts another sync, and
+ * this one ends at its next step.
  */
 export async function notionSyncWorkflow(
-  input: SyncWorkflowInput,
+  input: SyncWorkflowStart,
   from: SyncState = { stage: "load" },
+  delayed: SyncDelay | null = null,
 ): Promise<SyncWorkflowResult> {
   const { syncNotionBatch, findNotionChanges, sweepNotionBatch } = proxyActivities<SyncActivities>({
     startToCloseTimeout: "15 minutes",
-    retry: { initialInterval: "5 seconds", backoffCoefficient: 2, maximumInterval: "10 minutes", maximumAttempts: 12 },
+    retry: batchRetry(input),
   });
   // Only read or write the Connectors' own database: retried until they do.
   const { finishNotionSync, queuedSyncUpserts, notionCadence, endNotionCycle, endNotionSweep } =
@@ -68,7 +65,13 @@ export async function notionSyncWorkflow(
       startToCloseTimeout: "30 seconds",
       retry: { maximumInterval: "1 minute" },
     });
+  // #317: only write the Connectors' own database, retried until they do.
+  const { delaySync, endSyncDelay } = proxyActivities<SyncDelayActivities>({
+    startToCloseTimeout: "30 seconds",
+    retry: { maximumInterval: "1 minute" },
+  });
   let state = from;
+  let delay = delayed;
   // Set before the first await, so a signal that arrived with the run is not lost.
   let reconnected = false;
   setHandler(reconnectedSignal, () => {
@@ -80,8 +83,8 @@ export async function notionSyncWorkflow(
     await condition(() => reconnected, RECONNECT_LOOK_MS);
     reconnected = false;
   };
-  try {
-    for (let step = 0; step < STEPS_PER_RUN; step++) {
+  for (let step = 0; step < STEPS_PER_RUN; step++) {
+    try {
       switch (state.stage) {
         case "load": {
           const taken = await syncNotionBatch(input);
@@ -166,12 +169,28 @@ export async function notionSyncWorkflow(
           break;
         }
       }
+      // #317: the step the sync was delayed at went through.
+      if (delay !== null) {
+        await endSyncDelay(input);
+        delay = null;
+      }
+    } catch (error) {
+      if (!(error instanceof ActivityFailure)) throw error;
+      const errorCode = failureCode(error);
+      if (delays(error)) {
+        // The sync waits, durably, and takes the same step again: the stage is where it was. A reconnection ends the
+        // wait: the Owner acted on the Connection, and the step is taken again now rather than up to an hour later.
+        await delaySync(input, errorCode);
+        delay = nextDelay(delay, input);
+        await condition(() => reconnected, delay.waitMs);
+        reconnected = false;
+        continue;
+      }
+      await finishNotionSync(input, errorCode);
+      return { status: "error", errorCode };
     }
-  } catch (error) {
-    if (!(error instanceof ActivityFailure)) throw error;
-    const errorCode = error.cause instanceof ApplicationFailure && error.cause.type ? error.cause.type : "unknown";
-    await finishNotionSync(input, errorCode);
-    return { status: "error", errorCode };
   }
-  return continueAsNew<typeof notionSyncWorkflow>(input, state);
+  return delay === null
+    ? continueAsNew<typeof notionSyncWorkflow>(input, state)
+    : continueAsNew<typeof notionSyncWorkflow>(input, state, delay);
 }

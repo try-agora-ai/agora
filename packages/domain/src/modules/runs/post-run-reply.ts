@@ -4,20 +4,27 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
+import { countOutsideRoomSlices } from "../library/index.ts";
 import { appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
-import { checkBeforePost } from "./check-before-post.ts";
+import { checkBeforePost, type RedoReason } from "./check-before-post.ts";
 import { citeSources, markedSources, originsOf, type RetrievedSource } from "./citations.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
+import { recordGateDecision } from "./gate-audit.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
 import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 /**
- * #305: `permissions_changed`, the Room's permissions are no longer the version the reply was generated with: nothing
- * was written, the run is still working, and its workflow generates the reply again.
+ * #305: `permissions_changed`, the Room's permissions are no longer the version the reply was generated with; #308:
+ * `citation_outside_room`, the reply cites a document none of the Room's slices covers now. Either way nothing was
+ * written, the run is still working, and its workflow generates the reply again.
  */
-type PostRunReplyError = { code: "run_not_found" } | { code: "run_not_in_state" } | { code: "permissions_changed" };
+type PostRunReplyError =
+  | { code: "run_not_found" }
+  | { code: "run_not_in_state" }
+  | { code: "permissions_changed" }
+  | { code: "citation_outside_room" };
 
 /** Where a posted run goes: done with its whole reply (#19), or cancelled with the text it had written (#37). */
 const ENDINGS = {
@@ -65,20 +72,23 @@ export async function postRunReply(
   let resent = true;
   const cited = citeSources(input.text, input.sources ?? []);
   // #307: the Collections of the sources the reply cites, by G2's labels; a reply citing nothing came from none.
-  const origins = originsOf(markedSources(input.text, input.sources ?? []));
+  const marked = markedSources(input.text, input.sources ?? []);
+  const origins = originsOf(marked);
   if (run.status === "working") {
     const text =
       input.cancelled === true ? `${cited.text}\n\n${stoppedNotice(await agentNameOf(deps, auth, run))}` : cited.text;
     const reply = { text, permissionsVersion: input.permissionsVersion ?? run.permissionsVersion };
-    const versions = { run: reply.permissionsVersion, room: 0 };
-    const gate = async (tx: Tx): Promise<Result<void, { code: "held" } | { code: "permissions_changed" }>> => {
+    const facts = { runVersion: reply.permissionsVersion, roomVersion: 0, citedOutside: 0 };
+    const gate = async (tx: Tx): Promise<Result<void, { code: "held" } | { code: RedoReason }>> => {
       const current = await findPermissionsVersion(tx, auth, run.roomId);
       // The Room is locked, so it is there: the run points at it, and Rooms are never deleted (ADR-0024).
       if (current === undefined) throw new Error("The Room of a run was not found under its lock");
-      versions.room = current;
-      const decision = checkBeforePost(run, reply, { permissionsVersion: current });
-      if (decision === "hold") return err({ code: "held" });
-      if (decision === "redo") return err({ code: "permissions_changed" });
+      facts.roomVersion = current;
+      // #308, G4: the cited documents against the Room's slices now, under the same lock.
+      facts.citedOutside = await countOutsideRoomSlices(tx, auth, run.roomId, marked);
+      const decided = checkBeforePost(run, reply, { permissionsVersion: current, citedOutside: facts.citedOutside });
+      if (decided.decision === "hold") return err({ code: "held" });
+      if (decided.decision === "redo") return err({ code: decided.reason });
       return ok(undefined);
     };
     const posted = await appendEvent<
@@ -115,7 +125,10 @@ export async function postRunReply(
             outcome: ending.outcome,
             originCollectionIds: origins,
           });
-          return moved ? ok(undefined) : err({ code: "run_not_in_state" });
+          if (!moved) return err({ code: "run_not_in_state" });
+          // #308, ADR-0060: the gate's release commits with the message, once.
+          await recordGateDecision(tx, deps, auth, run, { type: "gate.released", redoCount: null, reason: null });
+          return ok(undefined);
         },
       },
     );
@@ -124,19 +137,30 @@ export async function postRunReply(
       switch (posted.error.code) {
         case "requester_lost_access":
         case "agent_not_in_room":
-        case "held":
           return endRun(deps, auth, run, posted.error.code);
+        // #308: only a citation outside the Room holds a reply, in a run its workflow cannot redo.
+        case "held":
+          return endRun(deps, auth, run, "held", "citation_outside_room");
         case "permissions_changed":
           // ADR-0014: ids and versions, never the reply. The source of the gate's redone decisions.
           deps.logger.info("run redone after permissions changed", {
             runId: toPublicId("run", run.id),
             roomId: toPublicId("room", run.roomId),
             agentId: toPublicId("agent", run.agentId),
-            runPermissionsVersion: versions.run,
-            roomPermissionsVersion: versions.room,
+            runPermissionsVersion: facts.runVersion,
+            roomPermissionsVersion: facts.roomVersion,
             at: "post",
           });
           return err({ code: "permissions_changed" });
+        case "citation_outside_room":
+          // ADR-0014: ids and a count, never the reply nor what it cites.
+          deps.logger.info("run redone after a citation outside the Room", {
+            runId: toPublicId("run", run.id),
+            roomId: toPublicId("room", run.roomId),
+            agentId: toPublicId("agent", run.agentId),
+            citedOutside: facts.citedOutside,
+          });
+          return err({ code: "citation_outside_room" });
         // Another post of the same run, or another step, moved it first: it finished, as read below.
         case "run_not_in_state":
           break;
