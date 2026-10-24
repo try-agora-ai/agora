@@ -716,7 +716,7 @@ model {
   agora.api -> observability 'traces e logs por OTLP/HTTP, sem conteúdo das Rooms (entregue na #173)'
   agora.runWorker -> observability 'traces, logs e métricas dos runs por OTLP/HTTP, no trace da API, com agora.run.id e sem conteúdo das Rooms (#173, #22)'
   agora.connectors -> observability 'OTLP/HTTP'
-  agora.core -> observability 'OTLP/HTTP'
+  agora.core -> observability 'traces por OTLP/HTTP, no trace de quem chama e com agora.run.id quando a chamada vem de um run, sem consulta nem trecho (#332)'
   agora.oauth -> observability 'OTLP/HTTP'
   agora.classifier -> observability 'OTLP/HTTP'
 
@@ -795,7 +795,7 @@ model {
   agora.runWorker.toolGateway -> agora.oauth 'credenciais de serviço'
   agora.runWorker.toolGateway -[dados]-> agora.postgres 'tools e escopo do agent@versão'
   agora.runWorker.retrievalTools -[dados]-> agora.postgres 'recortes das Collections permitidas'
-  agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias)'
+  agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias), com traceparent e o id do run no baggage (#332)'
   agora.runWorker.gate.g4 -[async]-> agora.classifier 'v1 em modo sombra: pontua fora do caminho crítico e só registra; ao sair da sombra passa a ser síncrono (segura ou alerta, nunca libera)'
   agora.runWorker.gate.g5 -> agora.api.roomEngine 'post atômico, condicional à versão (CAS) e idempotente por run_id'
   agora.runWorker.runExecutor -[dados]-> agora.postgres 'runs, steps, rótulos, ações pendentes'
