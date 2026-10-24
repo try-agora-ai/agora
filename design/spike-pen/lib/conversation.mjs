@@ -948,7 +948,35 @@ const collectionLines = [
   );
 });
 
-// #242: the first rows of Conversation; the areas after it in build-lib.mjs move down, and nothing above them moves.
+// #299 (proposal, founder's acceptance pending): a member suspended when they lose access to a Collection of the
+// Room, and back when they get it again (#3, P5: member.suspended and member.reinstated). Everyone left in the Room
+// sees them; the suspended person sees nothing of the Room.
+const accessLines = [
+  ["Suspended", "user-x", "Bruno Lima lost access to Sales playbook and is suspended"],
+  ["Reinstated", "user-check", "Bruno Lima is back"],
+].map(([event, glyph, line]) => {
+  const id = `system-line-${event.toLowerCase()}`;
+  return component(
+    id,
+    "Conversation",
+    "System line",
+    { Event: event },
+    {
+      width: 720,
+      layout: "horizontal",
+      gap: "$spacing/1.5",
+      padding: ["$spacing/1", 0],
+      alignItems: "center",
+      justifyContent: "center",
+      children: [
+        icon(`${id}-icon`, glyph, 14, "$color/muted-foreground"),
+        text(`${id}-text`, "Text", line, 12, "400", "$color/muted-foreground"),
+      ],
+    },
+  );
+});
+
+// #242 and #299: the rows of Conversation; the areas after it in build-lib.mjs move down, and nothing above them moves.
 export const rows = [
   [...sourceIcons, ...collectionLines],
   citations.slice(0, 6),
@@ -957,4 +985,5 @@ export const rows = [
   citationCards.slice(3),
   sourceItems.slice(0, 3),
   sourceItems.slice(3),
+  accessLines,
 ];
