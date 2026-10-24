@@ -34,9 +34,12 @@ RUN node apps/run-worker/prune-dependencies.ts . apps/connectors/node_modules/@t
 
 FROM node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5
 # Temporal's native client reads the system CA certificates for TLS to Temporal Cloud, and node:24-slim has none
-# (#189); the S3 client to the Railway bucket reads Node's own. Pinned like the images above.
+# (#189); the S3 client to the Railway bucket reads Node's own. Pinned like the images above; a Debian security update
+# that drops it fails the build (#361). To find the current one, run on the base image above:
+#   docker run --rm <image> sh -c 'apt-get update && apt-cache policy ca-certificates'
+# and pin its "Candidate" here and in apps/run-worker/Dockerfile.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates=20250419~deb12u1 \
+  && apt-get install -y --no-install-recommends ca-certificates=20250419~deb12u2 \
   && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 WORKDIR /app
