@@ -170,6 +170,15 @@ export const connector = pgTable(
      * reconnection came after it read this, so a credential that failed before a reconnection does not undo it.
      */
     reconnections: integer("reconnections").notNull().default(0),
+    /**
+     * #318: the read of Notion's roots under way, null when none is: a refresh asked while one runs joins it. Google
+     * Drive's roots are read on each request and never stored.
+     */
+    rootsReadId: uuid("roots_read_id"),
+    /** #318: when the last read of the roots that ended began: what `notion_root` holds is Notion as of then. */
+    rootsReadAt: timestamp("roots_read_at", { withTimezone: true }),
+    /** #318: why the last read of the roots stopped, as a code; null once one ends. Never Notion's message. */
+    rootsReadErrorCode: text("roots_read_error_code"),
   },
   (table) => [
     check("connector_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
@@ -184,6 +193,34 @@ export const connector = pgTable(
     // The target of the composite foreign keys of `notion_node` and `drive_node`: a node belongs to a connector of its
     // workspace.
     unique("connector_workspace_id_id_key").on(table.workspaceId, table.id),
+  ],
+);
+
+/**
+ * #318: a root of Notion, a page or a database at the top of what the integration sees, as the last read of the roots
+ * found it: the dialog lists these instead of following Notion's search on each opening, and a read that ends replaces
+ * them all. Its title is kept to list it and never goes to a log; nothing of its text is.
+ */
+export const notionRoot = pgTable(
+  "notion_root",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectorId: uuid("connector_id").notNull(),
+    /** The node id in the Core: `notion-<page>` or `notion-database-<database>`. */
+    nodeId: text("node_id").notNull(),
+    kind: text("kind", { enum: ["page", "database"] }).notNull(),
+    title: text("title").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("notion_root_kind_check", sql`${table.kind} in ('page', 'database')`),
+    unique("notion_root_connector_node_key").on(table.workspaceId, table.connectorId, table.nodeId),
+    foreignKey({
+      name: "notion_root_connector_fk",
+      columns: [table.workspaceId, table.connectorId],
+      foreignColumns: [connector.workspaceId, connector.id],
+    }),
   ],
 );
 

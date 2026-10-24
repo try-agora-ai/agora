@@ -29,7 +29,9 @@ import {
   listLibraryDataSources,
   listLibraryFiles,
   listLibraryNodes,
+  refreshConnectionRoots,
   type SourceConnectionView,
+  type SourceRootList,
   type SourceSync,
   selectConnectionRoots,
   startConnection,
@@ -89,6 +91,12 @@ const toConnectionDto = (connection: SourceConnectionView) => ({
   connectedBy: { id: toPublicId("user", connection.connectedBy.id), name: connection.connectedBy.name },
   connectedAt: connection.connectedAt.toISOString(),
   account: connection.account,
+});
+
+const toRootListDto = (list: SourceRootList): ConnectionRootListResponse => ({
+  roots: list.roots.map((root) => ({ id: root.id, kind: root.kind, title: root.title, selected: root.selected })),
+  readAt: list.readAt?.toISOString() ?? null,
+  reading: list.reading,
 });
 
 const toSyncDto = (sync: SourceSync): ConnectionSyncResponse => ({
@@ -244,8 +252,15 @@ export const libraryRoutes = (deps: Deps) =>
         connectionId: connectionIdOf(c.req.valid("param")),
       });
       if (!result.ok) return libraryProblem(c, deps, result.error);
-      const body: ConnectionRootListResponse = { roots: result.value };
-      return c.json(body, 200);
+      return c.json(toRootListDto(result.value), 200);
+    })
+    // #318: the Owner asks for the roots to be read again; the answer is the roots as last read, with the read under way.
+    .post("/connections/:connectionId/roots/refresh", validate("param", ConnectionParam), async (c) => {
+      const result = await refreshConnectionRoots(deps, c.get("auth"), {
+        connectionId: connectionIdOf(c.req.valid("param")),
+      });
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      return c.json(toRootListDto(result.value), 202);
     })
     .put(
       "/connections/:connectionId/selection",

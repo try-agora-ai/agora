@@ -346,8 +346,9 @@ model {
           o Notion e o Drive por OAuth com um state de uso único, guardado só pelo hash;
           o cofre monta o endereço e troca o código, e a Connection guarda quem
           conectou, quando e a conta (ADR-0044, #247). Lista as raízes de uma
-          Connection do Notion, grava a seleção e lê o estado do sync, que ficam nos
-          Connectors; cria antes, uma vez, o data source e o connector (ADR-0049).
+          Connection do Notion, que os Connectors leem em segundo plano e guardam, e
+          pede que as leiam de novo (#318); grava a seleção e lê o estado do sync, que
+          ficam nos Connectors; cria antes, uma vez, o data source e o connector (ADR-0049).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -773,7 +774,7 @@ model {
   agora.api.library -> agora.connectors 'avisa que um Owner reconectou a Connection e lê se ela precisa de reconexão (#255, ADR-0051)'
   agora.api.library -> agora.connectors 'envia arquivos e lista o estado de cada um (HTTP interno, com token; ADR-0046)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'
-  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes, grava a seleção e lê o estado do sync (HTTP interno, com token; ADR-0049)'
+  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes guardadas e pede que sejam lidas de novo, grava a seleção e lê o estado do sync (HTTP interno, com token; ADR-0049)'
   agora.web -> agora.blob 'abre o arquivo citado pelo endereço assinado por 5 minutos (ADR-0048)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
@@ -830,7 +831,7 @@ model {
   agora.connectors -> agora.core.ingest 'extrai o texto de PDF, DOCX, PPTX e CSV (síncrona, antes da fila; #249)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
   agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'
-  agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção, na task queue connectors (ADR-0049)'
+  agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção e o de cada leitura das raízes do Notion, na task queue connectors (ADR-0049)'
 
   agora.core.ingest -> llm 'embeddings'
   agora.core.ingest -> agora.core.index 'trechos e nós'

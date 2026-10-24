@@ -111,6 +111,7 @@ const deps: Deps = {
     }),
   syncLauncher: syncs,
   syncResumer: syncs,
+  rootsReader: syncs,
   driveCycleMs: config.driveCycleMs,
   notionCadence: config.notionCadence,
   clock: systemClock,
