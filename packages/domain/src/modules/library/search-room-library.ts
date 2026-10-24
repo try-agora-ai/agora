@@ -1,9 +1,10 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import type { SearchHit, SearchSlice } from "../../ports/library-index.ts";
 import { findPermissionsVersion } from "../rooms/index.ts";
 import { type ConnectionAccount, listConnectionAccounts, locationOf } from "./connections.repo.ts";
-import { listRoomSearchItems } from "./room-collections.repo.ts";
+import { holdRoomCollections, listRoomSearchItems } from "./room-collections.repo.ts";
 import { collectionsCovering, type RoomSearchItem } from "./search-labels.ts";
 
 /**
@@ -45,6 +46,27 @@ export async function readRoomSearchScope(
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
+}
+
+/**
+ * #308, G4: how many of `documents` none of the Room's slices covers now, by the rule G2 labels a chunk with
+ * (`collectionsCovering`): its data source chosen whole, or a node among its `parents`. Read inside the caller's
+ * transaction, which holds the Room's row, with the Room's Collections held too, so no change of their items lands
+ * between this count and the caller's commit. A document without its parents (a source from before #308) is covered
+ * only by a data source chosen whole.
+ */
+export async function countOutsideRoomSlices(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  documents: Array<{ dataSourceId: string; parents?: string[] | undefined }>,
+): Promise<number> {
+  if (documents.length === 0) return 0;
+  await holdRoomCollections(tx, auth, roomId);
+  const items = await listRoomSearchItems(tx, auth, roomId);
+  return documents.filter(
+    (document) => collectionsCovering({ dataSourceId: document.dataSourceId, parents: document.parents ?? [] }, items).length === 0,
+  ).length;
 }
 
 /**

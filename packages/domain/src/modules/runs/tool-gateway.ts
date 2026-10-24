@@ -261,6 +261,7 @@ export async function runTools(
           documentId: hit.documentId,
           dataSourceId: hit.dataSourceId,
           collectionIds: hit.collectionIds,
+          parents: hit.parents,
         };
         input.received.push(source);
         return `${chunkTag(source.ref, source.sourceKind, hit)}\n${hit.text}\n</chunk>`;

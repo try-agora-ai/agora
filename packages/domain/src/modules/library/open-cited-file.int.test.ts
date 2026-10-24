@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { collectionInRoom } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { listRoomEvents } from "../rooms/index.ts";
@@ -31,6 +32,12 @@ async function citedFile(deps: TestDeps) {
     kind: "md",
     content: new TextEncoder().encode("The review is on Thursday."),
     uploadedBy: owner.userId,
+  });
+  // The gate posts only citations the Room's slices cover (#308): a Collection of the whole data source.
+  await collectionInRoom(deps, owner, roomId, {
+    name: "Acme",
+    source: { name: "Acme files", kind: "upload", id: DATA_SOURCE },
+    documents: [],
   });
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");

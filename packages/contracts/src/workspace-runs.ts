@@ -19,6 +19,7 @@ const RunOutcome = z.enum([
   "timeout",
   "unexpected_error",
   "permissions_changed",
+  "held_by_gate",
   "partial_posted",
   "nothing_posted",
 ]);

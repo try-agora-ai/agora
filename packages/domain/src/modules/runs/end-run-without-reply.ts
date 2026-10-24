@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { isRunCancellation, isRunFailure, isRunLimit, type RunFailure, type RunLimit } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
+import type { RedoReason } from "./check-before-post.ts";
 import type { RunSpent } from "./run-budget.ts";
 import { findRun, type RunOutcome, type RunRecord, recordRunSpent } from "./runs.repo.ts";
 
@@ -27,6 +28,7 @@ export async function endRunWithoutReply(
     runId: string;
     outcome: "requester_lost_access" | "agent_not_in_room" | RunLimit | RunFailure | "nothing_posted";
     spent?: { spent: RunSpent; unknownUsageCalls: number } | undefined;
+    heldBy?: RedoReason | undefined;
   },
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
   const run = await findRun(deps.db, auth, input.runId);
@@ -34,27 +36,40 @@ export async function endRunWithoutReply(
   if (input.spent) {
     await recordRunSpent(deps.db, auth, { runId: run.id, inputTokens: 0, outputTokens: 0, ...input.spent });
   }
-  return endRun(deps, auth, run, input.outcome);
+  return endRun(deps, auth, run, input.outcome, input.heldBy ?? heldByOutcome(input.outcome));
 }
 
-/** Moves the run to its final state for `outcome`, for a run that posts nothing; `postRunReply` ends a held reply here. */
+/**
+ * #308: the outcomes of a run whose redos ran out (ADR-0056, ADR-0060), the gate holding its reply for the last
+ * refusal's reason.
+ */
+function heldByOutcome(outcome: RunOutcome): RedoReason | undefined {
+  if (outcome === "permissions_changed") return "permissions_changed";
+  if (outcome === "held_by_gate") return "citation_outside_room";
+  return undefined;
+}
+
+/**
+ * Moves the run to its final state for `outcome`, for a run that posts nothing; `postRunReply` ends a held reply here.
+ * #308: `heldBy`, why the gate held its reply, recorded with the end.
+ */
 export async function endRun(
   deps: EndDeps,
   auth: AuthContext,
   run: RunRecord,
   outcome: Exclude<RunOutcome, "posted" | "partial_posted">,
+  heldBy?: RedoReason,
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
-  const ended = await changeRunState(
-    deps,
-    auth,
-    isRunLimit(outcome)
+  const ended = await changeRunState(deps, auth, {
+    ...(isRunLimit(outcome)
       ? { runId: run.id, status: "limit_reached", outcome }
       : isRunFailure(outcome)
         ? { runId: run.id, status: "failed", outcome }
         : isRunCancellation(outcome)
           ? { runId: run.id, status: "cancelled", outcome }
-          : { runId: run.id, status: "done", outcome },
-  );
+          : { runId: run.id, status: "done", outcome }),
+    heldBy,
+  });
   if (!ended.ok && ended.error.code === "run_not_found") return err(ended.error);
   const finished = await findRun(deps.db, auth, run.id);
   if (finished === undefined || finished.outcome === null) throw new Error("An ended run is not finished");

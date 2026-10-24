@@ -22,23 +22,70 @@ const runWith = (permissionsVersion: number | null): RunRecord => ({
 // takes the run's last version for the one the reply was generated with, or redoes a run that started before #305
 // and never recorded one
 it.each([
-  { run: 2, reply: 2, room: 2, decision: "release" },
-  { run: 0, reply: 0, room: 0, decision: "release" },
-  { run: 2, reply: 2, room: 3, decision: "redo" },
-  { run: 0, reply: 0, room: 1, decision: "redo" },
-  { run: 3, reply: 3, room: 2, decision: "redo" },
+  { run: 2, reply: 2, room: 2, decision: { decision: "release" } },
+  { run: 0, reply: 0, room: 0, decision: { decision: "release" } },
+  { run: 2, reply: 2, room: 3, decision: { decision: "redo", reason: "permissions_changed" } },
+  { run: 0, reply: 0, room: 1, decision: { decision: "redo", reason: "permissions_changed" } },
+  { run: 3, reply: 3, room: 2, decision: { decision: "redo", reason: "permissions_changed" } },
   // A redone generation moved the run to the Room's version; the reply is still the older generation's.
-  { run: 3, reply: 2, room: 3, decision: "redo" },
-  { run: null, reply: null, room: 5, decision: "release" },
+  { run: 3, reply: 2, room: 3, decision: { decision: "redo", reason: "permissions_changed" } },
+  { run: null, reply: null, room: 5, decision: { decision: "release" } },
 ] as const)(
-  "a reply generated with version $reply, of a run at $run, posting where the Room is at $room: $decision",
+  "a reply generated with version $reply, of a run at $run, posting where the Room is at $room: $decision.decision",
   ({ run, reply, room, decision }) => {
     expect(
       checkBeforePost(
         runWith(run),
         { text: "We ship on Friday.", permissionsVersion: reply },
-        { permissionsVersion: room },
+        { permissionsVersion: room, citedOutside: 0 },
       ),
-    ).toBe(decision);
+    ).toEqual(decision);
   },
 );
+
+// fails if: G4 releases a reply citing a document outside the Room's slices now, gives a change of permissions a lower
+// rank than a citation outside (the version moved, so the slices the citations were checked against are another
+// version's), or tries to redo a run begun before #305, which its workflow cannot generate again
+it.each([
+  { case: "every citation inside", run: 2, reply: 2, room: 2, outside: 0, decision: { decision: "release" } },
+  {
+    case: "one citation outside",
+    run: 2,
+    reply: 2,
+    room: 2,
+    outside: 1,
+    decision: { decision: "redo", reason: "citation_outside_room" },
+  },
+  {
+    case: "every citation outside",
+    run: 0,
+    reply: 0,
+    room: 0,
+    outside: 3,
+    decision: { decision: "redo", reason: "citation_outside_room" },
+  },
+  {
+    case: "a citation outside and the version moved",
+    run: 2,
+    reply: 2,
+    room: 3,
+    outside: 1,
+    decision: { decision: "redo", reason: "permissions_changed" },
+  },
+  {
+    case: "a citation outside, in a run begun before #305",
+    run: null,
+    reply: null,
+    room: 4,
+    outside: 1,
+    decision: { decision: "hold", reason: "citation_outside_room" },
+  },
+] as const)("G4: $case: $decision.decision", ({ run, reply, room, outside, decision }) => {
+  expect(
+    checkBeforePost(
+      runWith(run),
+      { text: "We ship on Friday.", permissionsVersion: reply },
+      { permissionsVersion: room, citedOutside: outside },
+    ),
+  ).toEqual(decision);
+});
