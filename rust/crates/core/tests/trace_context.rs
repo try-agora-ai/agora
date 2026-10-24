@@ -222,6 +222,54 @@ async fn only_a_run_id_leaves_the_baggage_and_nothing_else_does() {
     assert!(!format!("{spans:?}").contains(CANARY), "a span carries the baggage");
 }
 
+// fails if: the Core keeps the caller's `tracestate` in the span context of its spans, which the OTLP export sends as
+// it came, or in a log line, or drops the caller's trace with it: a `tracestate` is the caller's free text (ADR-0014)
+#[tokio::test]
+async fn a_callers_tracestate_leaves_no_trace_and_the_call_stays_in_the_callers_trace() {
+    const LEAK: &str = "zqstatecanaryxv";
+    exported();
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    let search = json!({
+        "query": "plan",
+        "top_k": 5,
+        "filter": { "workspace_id": ws, "slices": [{ "data_source_id": ds }] },
+    });
+    let tracestates = [format!("broken={LEAK},="), format!("vendor={LEAK}")];
+
+    let mut calls = Vec::new();
+    for tracestate in &tracestates {
+        let (trace, caller, traceparent) = caller_span();
+        let headers = [
+            ("traceparent", traceparent.as_str()),
+            ("tracestate", tracestate.as_str()),
+        ];
+        let (status, body) = core.post_with("/v1/search", &search, &headers).await;
+        assert_eq!(status, 200, "{body}");
+        calls.push((trace, caller));
+    }
+
+    let out = exported();
+    for (trace, caller) in &calls {
+        let spans = spans_of(trace, "POST /v1/search").await;
+        let request = named(&spans, "POST /v1/search");
+        assert_eq!(request.parent_span_id.to_string(), *caller);
+        for span in &spans {
+            assert_eq!(span.span_context.trace_state().header(), "", "{}", span.name);
+        }
+    }
+    let spans = format!("{:?}", out.spans.get_finished_spans().unwrap());
+    assert!(!spans.contains(LEAK), "a span carries the caller's tracestate");
+    let lines = String::from_utf8(out.stdout.0.lock().unwrap().clone()).unwrap();
+    assert!(!lines.contains(LEAK), "a log line carries the caller's tracestate");
+    let records = format!("{:?}", out.logs.get_emitted_logs().unwrap());
+    assert!(
+        !records.contains(LEAK),
+        "an exported log record carries the caller's tracestate"
+    );
+}
+
 // fails if: a baggage or a traceparent that does not parse reaches a log line, an exported log record or a span, as
 // the propagator's warning about a malformed baggage does, even for a request refused for want of a token (ADR-0014)
 #[tokio::test]
