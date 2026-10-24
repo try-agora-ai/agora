@@ -25,7 +25,7 @@ type Props = {
 /**
  * pen.dev: the Collections panel of `collections.pen` (Admin view, No collections, Member view, Member view · None;
  * design/242-room-collections). Part of the layout beside the conversation, as the Members panel (docs/DESIGN.md):
- * what the Collections are for and who reads the answers, Add collection for an admin, and a Room / Linked collection
+ * what the Collections are for and who can be in the Room (#309, design/299-room-access), Add collection for an admin, and a Room / Linked collection
  * each. Who is not an admin sees the same list, without adding or removing, and a note saying who does (#248).
  */
 export function RoomCollectionsPanel({
@@ -49,7 +49,8 @@ export function RoomCollectionsPanel({
     <aside aria-label="Collections" className="flex h-svh w-86 shrink-0 flex-col gap-4 border-l border-border p-4">
       <SidePanelHeader active="collections" onClose={onClose} onShowMembers={onShowMembers} />
       <p className="text-13 leading-normal text-muted-foreground">
-        Agents in this Room search these Collections when they answer. Everyone in the Room reads those answers.
+        Agents in this Room search these Collections when they answer. Only people with access to all of them can be in
+        the Room.
       </p>
       {error !== null && <Notice>{error}</Notice>}
       {empty ? (
