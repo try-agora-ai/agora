@@ -35,20 +35,25 @@ export async function findConnector(db: Db | Tx, workspaceId: string, connectorI
 /**
  * #316: the Connection was removed. The connector is marked, and its sync is taken from it, so the sync under way
  * stops at its next step as one a newer selection replaced. Its lock is the one every batch and removal takes first
- * (#293). True when this call marked it; false when it was removed before, or there is none.
+ * (#293). The sync it took when this call marked it (`null` when it had none); undefined when it was removed before,
+ * or there is none.
  */
 export async function markConnectorRemoved(
   tx: Tx,
   workspaceId: string,
   connectorId: string,
   now: Date,
-): Promise<boolean> {
-  const marked = await tx
-    .update(connector)
-    .set({ status: "removed", removedAt: now, syncId: null })
-    .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId), eq(connector.status, "active")))
-    .returning({ id: connector.id });
-  return marked.length > 0;
+): Promise<{ syncId: string | null } | undefined> {
+  const active = and(
+    eq(connector.workspaceId, workspaceId),
+    eq(connector.id, connectorId),
+    eq(connector.status, "active"),
+  );
+  // The row is locked before it is read: RETURNING gives the sync id after the update, which is null.
+  const [row] = await tx.select({ syncId: connector.syncId }).from(connector).where(active).for("update");
+  if (!row) return undefined;
+  await tx.update(connector).set({ status: "removed", removedAt: now, syncId: null }).where(active);
+  return row;
 }
 
 /** The connector starts the sync `syncId` of `selection`: the sync before it, if any, stops at its next batch. */

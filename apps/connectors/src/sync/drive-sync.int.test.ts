@@ -87,6 +87,8 @@ async function service(
       },
       close: () => Promise.resolve(),
     },
+    // #316: a removal wakes the sync it took; no workflow runs here.
+    syncResumer: { resume: () => Promise.resolve() },
     driveWaits,
     ...(options.inlineWaitMs === undefined ? {} : { driveInlineWaitMs: options.inlineWaitMs }),
   });

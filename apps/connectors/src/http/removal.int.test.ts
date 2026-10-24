@@ -61,6 +61,7 @@ function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
   const syncs: SyncWorkflowInput[] = [];
   const logs: string[] = [];
   const launcher = new FakeUpsertLauncher();
+  const resumed: string[] = [];
   const base = testDeps({
     db,
     bucket,
@@ -74,11 +75,17 @@ function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
       },
       close: () => Promise.resolve(),
     },
+    // #316: a removal wakes the sync it took, here only recorded.
+    syncResumer: {
+      resume: async ({ syncId }) => {
+        resumed.push(syncId);
+      },
+    },
     logs,
   });
   const wrap = options.wrap;
   const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
-  return { deps, app: createApp(deps, { apiToken: API_TOKEN }), syncs, logs, launcher };
+  return { deps, app: createApp(deps, { apiToken: API_TOKEN }), syncs, resumed, logs, launcher };
 }
 
 type Service = ReturnType<typeof service>;
@@ -236,7 +243,7 @@ it("a removed Connection stops its sync, even in the middle of a batch, and its 
     readInTheBatch.add(id);
     removal ??= await removeConnection(app, notionConnection, notionDataSource);
   };
-  const { deps, app, syncs, logs } = service({
+  const { deps, app, syncs, resumed, logs } = service({
     wrap: (api) => ({
       ...api,
       page: async (pageId) => {
@@ -270,6 +277,8 @@ it("a removed Connection stops its sync, even in the middle of a batch, and its 
   expect(callsAfterTheRemoval).toBe(callsAfterTheBatch);
   expect(core.kept).toEqual([]);
   expect(core.removedDataSources).toEqual([toPublicId("dataSource", notionDataSource)]);
+  // The sync the removal took is woken once: the repeated removal has none left to wake.
+  expect(resumed).toEqual([sync.syncId]);
   expect(syncState.status).toBe(404);
   expect([again.status, ConnectorsContract.RemovalResponse.parse(await again.json())]).toEqual([
     200,

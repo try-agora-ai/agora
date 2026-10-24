@@ -39,21 +39,24 @@ export async function removeFile(
 }
 
 /**
- * Stops the Connection's connector and marks its files, then takes its data source out of the Core. The marks first:
+ * Stops the Connection's connector and marks its files, wakes its sync, then takes its data source out of the Core. The marks first:
  * from their commit on, no batch reads the source and nothing new goes on the queue, and what was on it the Core
  * refuses once the data source is removed. The marks are taken whether or not the Core answers, so a repetition only
  * has the Core left to do. `removed` is true when this call marked something or the Core removed the data source.
  */
 export async function removeConnection(
-  deps: Pick<Deps, "db" | "core" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "core" | "clock" | "logger" | "syncResumer">,
   input: { workspaceId: string; connectionId: string; dataSourceId: string },
 ): Promise<{ ok: true; value: { removed: boolean } } | { ok: false; error: CoreUnavailable }> {
   const now = deps.clock.now();
-  const marked = await deps.db.transaction(async (tx) => {
-    const connector = await markConnectorRemoved(tx, input.workspaceId, input.connectionId, now);
-    const files = await markFilesRemoved(tx, input.workspaceId, { connectionId: input.connectionId }, now);
-    return connector || files > 0;
-  });
+  const { connector, files } = await deps.db.transaction(async (tx) => ({
+    connector: await markConnectorRemoved(tx, input.workspaceId, input.connectionId, now),
+    files: await markFilesRemoved(tx, input.workspaceId, { connectionId: input.connectionId }, now),
+  }));
+  const marked = connector !== undefined || files > 0;
+  // A sync that waits (a delay of #317, a reconnection of #255) takes its step again now and ends, instead of up to an
+  // hour later. A signal lost here only leaves it to end at its next look, which asks the provider nothing.
+  if (connector?.syncId) await deps.syncResumer.resume({ syncId: connector.syncId });
   const fields = {
     workspaceId: toPublicId("workspace", input.workspaceId),
     connectionId: toPublicId("connection", input.connectionId),
