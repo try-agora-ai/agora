@@ -58,6 +58,24 @@ export async function failedActivities(handle: Pick<WorkflowHandle, "fetchHistor
   });
 }
 
+/**
+ * #317: how many of a workflow's timers its history shows started and not yet fired nor canceled. A signal sent once
+ * this is 1 reaches the workflow during the wait, not before it: what the delay's state in the database cannot tell.
+ */
+export async function openTimers(handle: Pick<WorkflowHandle, "fetchHistory">): Promise<number> {
+  const events = (await handle.fetchHistory()).events ?? [];
+  const closed = new Set(
+    events.flatMap((event) => {
+      const id = event.timerFiredEventAttributes?.timerId ?? event.timerCanceledEventAttributes?.timerId;
+      return id ? [id] : [];
+    }),
+  );
+  return events.filter((event) => {
+    const id = event.timerStartedEventAttributes?.timerId;
+    return id && !closed.has(id);
+  }).length;
+}
+
 /** #317: how many of a workflow's timers its history shows canceled before they fired. */
 export async function canceledTimers(handle: Pick<WorkflowHandle, "fetchHistory">): Promise<number> {
   const events = (await handle.fetchHistory()).events ?? [];

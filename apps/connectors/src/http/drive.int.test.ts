@@ -26,6 +26,7 @@ import {
   failedActivities,
   firstTimer,
   historyText,
+  openTimers,
   startTemporal,
   syncWorkerFor,
   upsertWorkerFor,
@@ -763,12 +764,15 @@ it("a reconnection while the sync is delayed cuts the delay's sleep short, and t
   expect((await select(service, [handbook])).status).toBe(202);
   drive.goDown();
   const syncId = service.started.syncs[0] ?? "";
+  const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
 
   const delayed = await running(service, async () => {
     await expect
       .poll(async () => (await readSync(service)).delayed_code, { timeout: 30_000, interval: 50 })
       .toBe("drive_unavailable");
     const state = await readSync(service);
+    // The delay is recorded before its wait's timer starts: a signal sent in between never meets the wait.
+    await expect.poll(() => openTimers(handle), { timeout: 30_000, interval: 50 }).toBe(1);
     drive.comeBack();
     await realSyncLauncher.resume({ syncId });
     // The delay sleeps 10 minutes: the sync reaches synced well before only if the signal ended its sleep.
@@ -777,7 +781,7 @@ it("a reconnection while the sync is delayed cuts the delay's sleep short, and t
   });
 
   expect(delayed).toMatchObject({ status: "syncing", delayed_code: "drive_unavailable" });
-  expect(await canceledTimers(env.client.workflow.getHandle(syncWorkflowId(syncId)))).toBe(1);
+  expect(await canceledTimers(handle)).toBe(1);
   expect(await readSync(service)).toMatchObject({
     status: "synced",
     error_code: null,
