@@ -54,4 +54,4 @@ Quando o fundador decidir aviso em vez de bloqueio, quando uma remoção que nã
 
 ## Em linguagem simples
 
-O Owner pode remover uma conexão inteira ou um arquivo enviado. Se alguma sala usa esse conteúdo, a remoção é recusada e a tela diz quantas salas e coleções usam, para que ele as desvincule antes. Senão, o conteúdo sai da busca na hora, o sync para, o núcleo de dados apaga os trechos e a credencial deixa de valer; as citações antigas passam a dizer que o documento foi apagado. Nada é apagado de verdade no banco, só marcado. O risco é uma falha de rede no meio: aí a remoção precisa ser repetida para terminar.
+O Owner pode remover uma conexão inteira ou um arquivo enviado. Se alguma Room usa esse conteúdo, por uma Collection, a remoção é recusada e a tela diz quantas Rooms e Collections o usam, para que ele as desvincule antes. Senão, o conteúdo sai da busca na hora, o sync para, o núcleo de dados apaga os trechos e a credencial deixa de valer; as citações antigas passam a dizer que o documento foi apagado. Nada é apagado de verdade no banco, só marcado. O risco é uma falha de rede no meio: aí a remoção precisa ser repetida para terminar.
