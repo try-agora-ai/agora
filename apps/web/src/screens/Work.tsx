@@ -47,7 +47,7 @@ type Props = {
   onOpenManage: () => void;
 };
 
-// How often the list of Rooms is read again while no Room is open (#17).
+// How often the list of Rooms is read again while no Room is open (#17), or the one open is without access (#310).
 const LIST_POLL_MS = 30_000;
 
 // pen.dev: Navigation / AppSidebar is 272 px wide.
@@ -193,6 +193,9 @@ export function Work({
     const result = await fetchRooms(client);
     if (ask !== asked.current) return;
     if (result.ok) {
+      // #310 (#3, P5): a Room listed without access keeps nothing the person wrote in it, even when its stream never
+      // told this tab, as with a Room not open when the suspension came.
+      for (const listed of result.value.rooms) if (listed.access === "suspended") forgetOutbox(client, listed.id);
       listShown.current = true;
       setRoomsError(null);
       setRooms((shown) => fromList(result.value.rooms, askedAt, shown ?? []));
@@ -210,9 +213,11 @@ export function Work({
   }, [loadRooms]);
 
   // #17: the "@" of a mention comes live only through the connection of an open Room. The home screen opens none
-  // (#122): while no Room is open, the list is read again when the tab comes back and every LIST_POLL_MS.
+  // (#122): while no Room is open, the list is read again when the tab comes back and every LIST_POLL_MS. #310: neither
+  // does a Room without access, whose stream ended; the list is how the person learns their access is back (#3, P5).
+  const listWithoutStream = roomId === null || roomSuspended;
   useEffect(() => {
-    if (roomId !== null) return;
+    if (!listWithoutStream) return;
     const refresh = () => {
       if (document.visibilityState === "visible") void loadRooms();
     };
@@ -224,7 +229,7 @@ export function Work({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [roomId, loadRooms]);
+  }, [listWithoutStream, loadRooms]);
 
   useEffect(() => {
     if (roomId === null || roomSuspended) {

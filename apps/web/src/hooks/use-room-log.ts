@@ -8,7 +8,7 @@ import {
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
-import { openOutbox } from "@/lib/outbox.ts";
+import { forgetOutbox, openOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
@@ -116,6 +116,9 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
             callbacks.current.onSignedOut();
             return { kind: "stop" };
           case "not_found":
+            // #310 (#3, P5): the person is no longer in the Room, removed or suspended. What they wrote goes with it,
+            // here or while another Room is open, so it neither shows again nor is sent if the Room opens once more.
+            forgetOutbox(client, roomId);
             return { kind: "stop" };
           default:
             return result satisfies never;

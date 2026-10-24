@@ -45,13 +45,18 @@ export function Item({
   noAccess = false,
 }: Props) {
   const active = state === "active";
-  const dimmed = active ? "text-sidebar-primary-foreground/64" : "text-sidebar-foreground/64";
+  // design/299-room-access, Work / No access: open or not, a Room without access keeps the dimmed sidebar foreground,
+  // and open, it sits on the sidebar accent instead of the primary fill of a Room the person can read.
+  const dimmed = "text-sidebar-foreground/64";
+  const fill = noAccess
+    ? "data-active:bg-sidebar-accent data-active:text-sidebar-foreground/64"
+    : "data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground";
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         asChild
         isActive={active}
-        className="h-9 gap-2 rounded-lg p-2 text-13 font-medium data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground [&_svg]:size-5"
+        className={cn("h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-5", fill)}
       >
         <a href={href} aria-current={active ? "page" : undefined} onClick={inPage(onOpen)}>
           <Icon aria-hidden className={cn(noAccess && dimmed)} />

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   NO_EVENTS,
   NO_ROOMS,
@@ -171,6 +171,131 @@ it("a list asked for before the stream ended with suspended does not bring the R
   expect(await within(sidebar()).findByRole("link", { name: "Product launch, no access" })).toBeVisible();
   expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
   await expectNoAccess("Product launch");
+});
+
+const DESIGN_TEAM_BACK = { status: 200, body: { rooms: [ROOM_A, ROOM_B] } };
+const listReads = (requests: string[]) => requests.filter((request) => request === "GET /api/rooms");
+
+// fails if: a person whose access comes back stays on No access until they reload: with the Room's stream gone,
+// nothing reads their access again while its address is open (#3, P5)
+it("on No access, the list is read again every 30 seconds, and the Room opens its conversation once access is back", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  const { api } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": [{ status: 200, body: { rooms: [ROOM_A, SUSPENDED_IN_B] } }, DESIGN_TEAM_BACK],
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  await expectNoAccess("Design team");
+
+  await act(() => vi.advanceTimersByTimeAsync(29_000));
+  expect(listReads(api.requests)).toHaveLength(1);
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  expect(screen.queryByRole("heading", { level: 2, name: "No access" })).toBeNull();
+  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toHaveAttribute("aria-current", "page");
+  expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}/events`);
+  vi.useRealTimers();
+});
+
+// fails if: coming back to the tab with the Room on No access shows it as it was when the person left, after the
+// stream ended with suspended
+it("on No access after the stream ended with suspended, focusing the tab reads the list and gives the conversation back", async () => {
+  const { api, live } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
+      [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("textbox", { name: "Message" });
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  act(() => source.emit("room.ended", { roomId: ROOM_A.id, reason: "suspended" }));
+  await expectNoAccess("Product launch");
+
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(screen.queryByRole("heading", { level: 2, name: "No access" })).toBeNull();
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(listReads(api.requests)).toHaveLength(2);
+});
+
+// fails if: a list that marks the Room as No access leaves what the person wrote in the tab, to show again, still
+// sending, when the Room opens once access is back (#3, P5)
+it("a list that marks the open Room as No access drops what was written there, and it does not show again on return", async () => {
+  const list = Promise.withResolvers<{ status: number; body: unknown }>();
+  const neverAnswered = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": [list.promise, ROOMS],
+      [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
+      [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
+      [`POST /api/rooms/${ROOM_A.id}/messages`]: neverAnswered.promise,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
+  fireEvent.keyDown(composer, { key: "Enter" });
+  expect(await screen.findByText("Draft before the suspension")).toBeVisible();
+
+  await act(async () =>
+    list.resolve({ status: 200, body: { rooms: [{ id: ROOM_A.id, name: ROOM_A.name, access: "suspended" }, ROOM_B] } }),
+  );
+  await expectNoAccess("Product launch");
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(screen.queryByText("Draft before the suspension")).toBeNull();
+  expect(screen.queryByText("Sending…")).toBeNull();
+});
+
+// fails if: the stream ending with suspended leaves what the person wrote in the tab, to show again, still sending,
+// when the Room opens once access is back (#3, P5)
+it("the stream ending with suspended drops what was written in the Room, and it does not show again on return", async () => {
+  const neverAnswered = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { live } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
+      [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
+      [`POST /api/rooms/${ROOM_A.id}/messages`]: neverAnswered.promise,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
+  fireEvent.keyDown(composer, { key: "Enter" });
+  expect(await screen.findByText("Draft before the suspension")).toBeVisible();
+
+  act(() => source.emit("room.ended", { roomId: ROOM_A.id, reason: "suspended" }));
+  await expectNoAccess("Product launch");
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(screen.queryByText("Draft before the suspension")).toBeNull();
+  expect(screen.queryByText("Sending…")).toBeNull();
 });
 
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
