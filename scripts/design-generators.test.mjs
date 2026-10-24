@@ -23,6 +23,7 @@ const TARGETS = {
   "240-library-connections": ["connections", "status", "files", "components"],
   "241-library-collections": ["collections", "editor", "access", "components"],
   "242-room-collections": ["collections", "citations", "components"],
+  "299-room-access": ["access", "collections", "suspension", "components"],
   "300-gate-audit": ["runs", "detail", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
@@ -577,6 +578,89 @@ test("300-gate-audit detail: a run's detail lists the gate's decisions in order 
   }
 });
 
+// The names of the nodes an instance shows, leaving out what its component or the screen turned off.
+const shownParts = (instance) => {
+  const component = library.find((n) => n.id === instance.ref.slice("agora:".length));
+  assert.ok(component, `no component ${instance.ref} in the library`);
+  const override = (node) => instance.descendants?.[`agora:${node.id}`] ?? {};
+  const walk = (node) =>
+    ({ ...node, ...override(node) }).enabled === false ? [] : [node.name, ...(node.children ?? []).flatMap(walk)];
+  return walk(component);
+};
+// Every text an instance shows, in order: those of its component in the versioned library and of the instances nested
+// in it, with what the library and the screen wrote over them, leaving out what is turned off or fully transparent.
+// The screen names a node by the ids of the nested instances it is in and its own ("agora:a/agora:b"); the library,
+// by its id inside the nested component. Frames add nothing to the name.
+const shownTexts = (instance) => {
+  const component = (ref) => {
+    const found = library.find((n) => n.id === ref.replace(/^agora:/, ""));
+    assert.ok(found, `no component ${ref} in the library`);
+    return found;
+  };
+  const visit = (node, refs, layers) => {
+    const path = [...refs, node.id];
+    const written = ({ depth, prefix, descendants }) =>
+      descendants?.[
+        path
+          .slice(depth)
+          .map((id) => `${prefix}${id}`)
+          .join("/")
+      ];
+    // The innermost layer first, so what the screen wrote wins over what the library did.
+    const shown = Object.assign({}, node, ...layers.toReversed().map(written));
+    if (shown.enabled === false || shown.opacity === 0) return [];
+    if (shown.type === "text") return [shown.content];
+    if (shown.type === "ref") {
+      const nested = [...layers, { depth: path.length, prefix: "", descendants: shown.descendants }];
+      return component(shown.ref).children.flatMap((c) => visit(c, path, nested));
+    }
+    return (shown.children ?? []).flatMap((c) => visit(c, refs, layers));
+  };
+  return component(instance.ref).children.flatMap((c) =>
+    visit(c, [], [{ depth: 0, prefix: "agora:", descendants: instance.descendants }]),
+  );
+};
+const ROOM_ACCESS_FILES = ["access", "collections", "suspension"];
+
+// fails if: Add people lets an admin add someone without access to every Collection of the Room, or stops naming what
+// they lack and offering Request access, the confirmation or the refusal of a race (#299; #3, P1 and P6)
+test("299-room-access access: who lacks a Collection of the Room can't be added, and an admin can request access", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "299-room-access", "access")) {
+    const missing = screenNamed(screens, "Room / Add people / Missing access");
+    assert.deepEqual(
+      instances(missing, "candidate-row-", "name", "missing-text"),
+      [
+        ["checked", "Diego Rocha", undefined],
+        ["unchecked", "Elisa Prado", undefined],
+        ["missing-access", "Bruno Lima", "No access to Sales playbook"],
+        ["missing-access", "Hugo Martins", "No access to Product docs and Sales playbook"],
+      ],
+      drawing,
+    );
+    for (const row of refsIn(missing, "candidate-row-missing-access")) {
+      assert.ok(shownParts(row).includes("Request access"), `${drawing}: ${field(row, "name")} has no Request access`);
+    }
+    for (const row of refsIn(missing, "candidate-row-checked")) {
+      assert.ok(!shownParts(row).includes("Request access"), drawing);
+    }
+    const requested = screenNamed(screens, "Room / Add people / Access requested");
+    assert.deepEqual(instances(requested, "candidate-row-requested", "name"), [["", "Bruno Lima"]], drawing);
+    assert.ok(
+      textsIn(requested).some((s) => s.startsWith("We emailed the Owners")),
+      `${drawing}: no confirmation of the request`,
+    );
+    const refused = screenNamed(screens, "Room / Add people / Refused after choosing");
+    const dialog = refused.children.find((n) => n.name === "Dialog");
+    assert.equal(dialog?.ref, "agora:dialog-form-medium-submit-error", drawing);
+    assert.equal(field(dialog, "note"), "Elisa Prado lost access to Sales playbook, so they weren't added.", drawing);
+    assert.deepEqual(
+      instances(refused, "candidate-row-", "name").filter(([, name]) => name === "Elisa Prado"),
+      [["missing-access", "Elisa Prado"]],
+      drawing,
+    );
+  }
+});
+
 // fails if: a screen of #300 shows a message of the conversation or the composer, whose text P11 keeps out
 test("300-gate-audit: no screen shows a message, an answer or the composer", (t) => {
   for (const [drawing, screens] of gateAudit(t)) {
@@ -585,6 +669,54 @@ test("300-gate-audit: no screen shows a message, an answer or the composer", (t)
         (n) => n.type === "ref" && /^agora:(message-|composer-|reply-quote|working-line-)/.test(n.ref),
       );
       assert.deepEqual(conversation, [], `${drawing}: ${screen.name}`);
+    }
+  }
+});
+
+// fails if: adding a Collection that members of the Room can't read is offered, or the refusal stops listing them,
+// five at most and how many more (#299; #3, E3)
+test("299-room-access collections: a Collection some members can't read is refused with who they are", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "299-room-access", "collections")) {
+    const refused = screenNamed(screens, "Room / Collections / Add refused");
+    const dialog = refused.children.find((n) => n.name === "Dialog");
+    assert.equal(dialog?.ref, "agora:dialog-form-medium-default", drawing);
+    assert.equal(dialog.descendants["agora:dialog-form-medium-default-primary"]?.enabled, false, drawing);
+    const people = framed(refused, "Without access");
+    assert.deepEqual(
+      textsIn(people),
+      [
+        "BL",
+        "Bruno Lima",
+        "EP",
+        "Elisa Prado",
+        "FN",
+        "Fábio Nunes",
+        "GR",
+        "Gabriela Reis",
+        "HM",
+        "Hugo Martins",
+        "+2 more",
+      ],
+      drawing,
+    );
+  }
+});
+
+// fails if: a screen of #299 still says that everyone in the Room reads answers from a Collection they can't access,
+// the leak accepted until #3 (D14)
+test("299-room-access: no screen says that people without access read the answers", (t) => {
+  for (const file of ROOM_ACCESS_FILES) {
+    for (const [drawing, screens] of bothDrawings(t, "299-room-access", file)) {
+      assert.notEqual(screens.length, 0, `${drawing}: ${file} has no screens`);
+      for (const screen of screens) {
+        for (const text of textsIn(screen)) {
+          assert.doesNotMatch(
+            text,
+            /without access to the Collection|reads (those|their) answers/,
+            `${drawing}: ${screen.name}`,
+          );
+        }
+      }
     }
   }
 });
@@ -643,5 +775,92 @@ test("300-gate-audit: every text a screen shows is a label, a reason, a sample n
         `${drawing}: ${screen.name}`,
       );
     }
+  }
+});
+
+// fails if: the Members panel stops marking a suspended member for the admin and the others (the row, its visible
+// "Suspended" badge or the admin's menu), or the conversation stops
+// saying who was suspended and who is back (#299; #3, P5)
+test("299-room-access suspension: everyone left in the Room sees who is suspended and who is back", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "299-room-access", "suspension")) {
+    for (const [name, menu] of [
+      ["Room / Members / Suspended · Admin view", true],
+      ["Room / Members / Suspended · Member view", false],
+    ]) {
+      const panel = framed(screenNamed(screens, name), "Members panel");
+      const suspended = refsIn(panel, "member-row-suspended");
+      assert.deepEqual(
+        suspended.map((row) => field(row, "name")),
+        ["Bruno Lima"],
+        `${drawing}: ${name}`,
+      );
+      assert.equal(shownParts(suspended[0]).includes("Row menu"), menu, `${drawing}: ${name}`);
+      // The mark, not only the dimmed name, says the member is suspended (#299; #3, P5; review 1 of #350).
+      assert.deepEqual(shownTexts(suspended[0]), ["BL", "Bruno Lima", "Suspended", "Member"], `${drawing}: ${name}`);
+    }
+    const conversation = framed(screenNamed(screens, "Room / Conversation / Suspended and back"), "Conversation");
+    assert.deepEqual(
+      [
+        ...instances(conversation, "system-line-suspended", "text"),
+        ...instances(conversation, "system-line-reinstated", "text"),
+      ],
+      [
+        ["", "Bruno Lima lost access to Sales playbook and is suspended"],
+        ["", "Bruno Lima is back"],
+      ],
+      drawing,
+    );
+  }
+});
+
+// fails if: a screen of the suspended person shows anything of the Room but its name: a message, an author, a
+// Collection, the composer (#299; #3, P5 and P7)
+test("299-room-access suspension: the suspended person sees only the Room's name", (t) => {
+  const others = [
+    "Carla Dias",
+    "Diego Rocha",
+    "Ana Souza",
+    "Fábio Nunes",
+    "Gabriela Reis",
+    "Hugo Martins",
+    "Iara Costa",
+  ];
+  for (const [drawing, screens] of bothDrawings(t, "299-room-access", "suspension")) {
+    for (const [name, body] of [
+      [
+        "Work / No access / Room open",
+        "You no longer have access to a Collection this Room uses. An Owner can give it back.",
+      ],
+      [
+        "Work / No access / Stream ended",
+        "You no longer have access to a Collection this Room uses. An Owner can give it back.",
+      ],
+      [
+        "Work / No access / General after joining",
+        "This Room uses a Collection you don't have access to yet. An Owner can give it to you.",
+      ],
+    ]) {
+      const room = framed(screenNamed(screens, name), "Room");
+      const texts = textsIn(room);
+      assert.ok(texts.includes(body), `${drawing}: ${name}`);
+      assert.deepEqual(
+        texts.filter((s) =>
+          [...others, "Bruno Lima", "Elisa Prado", "Product docs", "Sales playbook"].some((w) => s.includes(w)),
+        ),
+        [],
+        `${drawing}: ${name}`,
+      );
+      assert.deepEqual(
+        nodesIn(room)
+          .filter(
+            (n) => n.type === "ref" && /agora:(message|system-line|composer|linked-collection|member-row)/.test(n.ref),
+          )
+          .map((n) => n.ref),
+        [],
+        `${drawing}: ${name}`,
+      );
+    }
+    const list = framed(screenNamed(screens, "Work / No access / Room list"), "Room item / launch-plan");
+    assert.ok(textsIn(list).includes("No access"), drawing);
   }
 });

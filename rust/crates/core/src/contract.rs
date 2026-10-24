@@ -232,6 +232,9 @@ pub struct SearchFilterBody {
     pub workspace_id: WorkspaceId,
     #[schemars(length(min = 1, max = 256))]
     pub slices: Vec<FilterSlice>,
+    /// #319: only chunks of documents last changed at their source after this instant, in milliseconds since the Unix
+    /// epoch (Dust's `timestamp.gt`). Applied inside the search, as the slices are.
+    pub updated_after_ms: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -255,6 +258,11 @@ pub struct ChunkHit {
     pub source_kind: DataSourceKind,
     /// Position of the chunk in its document, from 0.
     pub chunk_offset: u32,
+    /// #319: when the document last changed at its source, in milliseconds since the Unix epoch.
+    pub updated_at_ms: i64,
+    /// #319: the titles of the document's ancestors the index has, the root first; an ancestor it does not have is
+    /// left out.
+    pub path: Vec<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

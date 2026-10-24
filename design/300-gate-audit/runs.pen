@@ -3,7 +3,7 @@
   "children": [
     {
       "type": "frame",
-      "id": "znijy",
+      "id": "BS2VH",
       "x": 0,
       "y": 0,
       "name": "Manage / Runs / Gate and checker · pending founder approval",
@@ -15,7 +15,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "MDTVe",
+          "id": "lEBnb",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -25,7 +25,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "U3RQq",
+              "id": "AJ0Yk",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -36,7 +36,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "P1Qkf2",
+                  "id": "UJl8X",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -45,13 +45,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "XN3tc",
+                  "id": "xQKcU",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "G42gkT",
+                      "id": "FmiAQ",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -61,7 +61,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "W0parM",
+                          "id": "DMpTy",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -73,7 +73,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "OMmwn",
+                      "id": "RUs83",
                       "name": "Library",
                       "width": 40,
                       "height": 40,
@@ -83,7 +83,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "q548Ne",
+                          "id": "bh0eg",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -95,7 +95,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "P0cNw",
+                      "id": "QAPr3",
                       "name": "Manage",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -109,7 +109,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "Jj6f6",
+                          "id": "OIfvF",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -119,7 +119,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Q19pJ",
+                          "id": "xnClg",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Manage",
@@ -133,7 +133,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "zM9TO",
+                  "id": "L4DTKg",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -147,7 +147,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "DrpwN",
+                      "id": "sCwD5",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -158,7 +158,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "u6HVGy",
+                          "id": "Dk7eh",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -170,7 +170,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "N6RZkR",
+                      "id": "Nnmk9",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -182,7 +182,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "y1NZbj",
+                  "id": "zOj8Y",
                   "name": "Manage",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -190,7 +190,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "nPtNX",
+                      "id": "HOy6n",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -200,7 +200,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "HDw64",
+                      "id": "EdcKc",
                       "name": "Item / Members",
                       "width": "fill_container",
                       "height": 36,
@@ -211,7 +211,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "GjE8t",
+                          "id": "g1LJa",
                           "name": "Icon / Lucide / users",
                           "width": 20,
                           "height": 20,
@@ -221,7 +221,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "ROJp1",
+                          "id": "psWfk",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "Members",
@@ -232,7 +232,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "XPzxw",
+                      "id": "g5kKkb",
                       "name": "Item / All rooms",
                       "width": "fill_container",
                       "height": 36,
@@ -243,7 +243,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "o80TvP",
+                          "id": "ZTdkw",
                           "name": "Icon / Lucide / messages-square",
                           "width": 20,
                           "height": 20,
@@ -253,7 +253,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "e3dM1E",
+                          "id": "pPLwR",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "All rooms",
@@ -264,7 +264,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Q2B9uA",
+                      "id": "Fv6LC",
                       "name": "Item / Runs",
                       "width": "fill_container",
                       "height": 36,
@@ -276,7 +276,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "h100l",
+                          "id": "k7psbq",
                           "name": "Icon / Lucide / activity",
                           "width": 20,
                           "height": 20,
@@ -286,7 +286,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "eCXwz",
+                          "id": "m7zMCB",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-primary-foreground",
                           "content": "Runs",
@@ -300,21 +300,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "fWTiO",
+                  "id": "MQpcT",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "bhTjQ",
+                  "id": "W4MUru",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "QK86U",
+                      "id": "bQi9E",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -326,7 +326,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "CvIl6",
+                      "id": "ygFTf",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -338,7 +338,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "z19XK",
+                      "id": "IpWjq",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -352,7 +352,7 @@
             },
             {
               "type": "frame",
-              "id": "tOv3S",
+              "id": "s2LegP",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -365,7 +365,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "lEUts",
+                  "id": "evxLH",
                   "name": "Header",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -373,7 +373,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "uuGI6",
+                      "id": "QsZwF",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "content": "Runs",
@@ -383,7 +383,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "W8oqcp",
+                      "id": "BrG2R",
                       "name": "Description",
                       "fill": "$agora:color/muted-foreground",
                       "textGrowth": "fixed-width",
@@ -397,7 +397,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "F2IDX",
+                  "id": "aygHF",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/4",
@@ -405,14 +405,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "DZS42",
+                      "id": "dzLX8",
                       "name": "Filters",
                       "width": "fill_container",
                       "gap": "$agora:spacing/2",
                       "alignItems": "center",
                       "children": [
                         {
-                          "id": "iyu6F",
+                          "id": "e00NHF",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Period filter",
@@ -424,7 +424,7 @@
                           }
                         },
                         {
-                          "id": "JDMhQ",
+                          "id": "u3vcod",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Room filter",
@@ -436,7 +436,7 @@
                           }
                         },
                         {
-                          "id": "g4bfR",
+                          "id": "N2vbA",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Agent filter",
@@ -448,7 +448,7 @@
                           }
                         },
                         {
-                          "id": "F9ZO8u",
+                          "id": "GX43h",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "State filter",
@@ -460,7 +460,7 @@
                           }
                         },
                         {
-                          "id": "X8QoFv",
+                          "id": "byjAh",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Decision filter",
@@ -475,7 +475,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "TOrSb",
+                      "id": "jICEq",
                       "name": "Total",
                       "layout": "vertical",
                       "gap": "$agora:spacing/0.5",
@@ -483,7 +483,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "Hh1bj",
+                          "id": "Z5wkv",
                           "name": "Label",
                           "fill": "$agora:color/muted-foreground",
                           "content": "Estimated cost",
@@ -493,7 +493,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "pbpCT",
+                          "id": "IFXVW",
                           "name": "Amount",
                           "fill": "$agora:color/foreground",
                           "content": "$5.12",
@@ -503,7 +503,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "SQF8w",
+                          "id": "vx80B",
                           "name": "Count",
                           "fill": "$agora:color/muted-foreground",
                           "content": "38 runs · Oct 10 – Oct 16",
@@ -516,7 +516,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "Z3SsE",
+                  "id": "A6rCBn",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -527,7 +527,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "pbHNc",
+                      "id": "o8CEv",
                       "name": "Columns",
                       "width": "fill_container",
                       "gap": "$agora:spacing/3",
@@ -538,7 +538,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "cvlu0",
+                          "id": "w5ESL",
                           "name": "Agent",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -550,7 +550,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Y5eRUe",
+                          "id": "Q6oUh3",
                           "name": "Room",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -562,7 +562,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "hUaDK",
+                          "id": "H7hGr",
                           "name": "Asked by",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -574,7 +574,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "LDpej",
+                          "id": "bfvSa",
                           "name": "Duration",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -586,7 +586,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "R12Qyq",
+                          "id": "vxZ3o",
                           "name": "Steps",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -598,7 +598,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "qXDHj",
+                          "id": "KAe6u",
                           "name": "Tokens",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -610,7 +610,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "IdfNt",
+                          "id": "h6ui5",
                           "name": "Cost",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -622,7 +622,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "p6MSnc",
+                          "id": "ArT8Q",
                           "name": "State",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -634,7 +634,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "PP8gv",
+                          "id": "Kms1W",
                           "name": "Gate",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -646,7 +646,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "bLByV",
+                          "id": "Q1ECY0",
                           "name": "Checker",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -659,7 +659,7 @@
                       ]
                     },
                     {
-                      "id": "aCMSp",
+                      "id": "HyH2C",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · launch-plan",
@@ -690,7 +690,7 @@
                           "content": "$0.0196"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "o1Jk4",
+                          "id": "f68IxT",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "State",
@@ -719,7 +719,7 @@
                       }
                     },
                     {
-                      "id": "MgwAL",
+                      "id": "lYaRF",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · launch-plan",
@@ -750,7 +750,7 @@
                           "content": "$0.0812"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "RNMHd",
+                          "id": "wJ2jy",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -765,7 +765,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "y9Wx0",
+                          "id": "Yt799",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -776,7 +776,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "yGFLP",
+                          "id": "bktoB",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Checker",
@@ -789,7 +789,7 @@
                       }
                     },
                     {
-                      "id": "tR9bj",
+                      "id": "ylIbF",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Echo · research",
@@ -820,7 +820,7 @@
                           "content": "$0.0019"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "JPSMz",
+                          "id": "ixkT3",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -835,7 +835,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "h8atNh",
+                          "id": "xr8z2",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Gate",
@@ -846,7 +846,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "tgkei",
+                          "id": "PNXPR",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Checker",
@@ -859,7 +859,7 @@
                       }
                     },
                     {
-                      "id": "TE1Ri",
+                      "id": "jQEGS",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · hiring",
@@ -890,7 +890,7 @@
                           "content": "$0.0694"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "FS23M",
+                          "id": "N5vU5",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "State",
@@ -905,7 +905,7 @@
                           "content": "permissions changed"
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "NUCb5",
+                          "id": "jxlXP",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Gate",
@@ -924,7 +924,7 @@
                       }
                     },
                     {
-                      "id": "LbmZQ",
+                      "id": "uvOql",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · general",
@@ -955,7 +955,7 @@
                           "content": "$0.0042"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "sgISM",
+                          "id": "cZKBm",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "State",
@@ -984,7 +984,7 @@
                       }
                     },
                     {
-                      "id": "duLdA",
+                      "id": "PuRz8",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Echo · research",
@@ -1015,7 +1015,7 @@
                           "content": "$0.0183"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "sYXrY",
+                          "id": "oLS7n",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -1030,7 +1030,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "s03Prb",
+                          "id": "Ca36H",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -1041,7 +1041,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "N9aEn",
+                          "id": "d6Dgm",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Checker",
@@ -1054,7 +1054,7 @@
                       }
                     },
                     {
-                      "id": "Z1l8l",
+                      "id": "jivli",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Scribe · design-review",
@@ -1085,7 +1085,7 @@
                           "content": "$0.0012"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "keacy",
+                          "id": "vT4BT",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -1100,7 +1100,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "v9weB",
+                          "id": "sFu7Q",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Gate",
@@ -1111,7 +1111,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "YiXcs",
+                          "id": "twQSK",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Checker",
@@ -1124,7 +1124,7 @@
                       }
                     },
                     {
-                      "id": "CQtjU",
+                      "id": "jNs2M",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Scribe · general",
@@ -1155,7 +1155,7 @@
                           "content": "$0.0005"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "lyUVL",
+                          "id": "X1xb2q",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -1170,7 +1170,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "w7SWp",
+                          "id": "AcnfP",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Gate",
@@ -1181,7 +1181,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "P5OUa",
+                          "id": "nrmFW",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Checker",
@@ -1197,13 +1197,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "QDAPj",
+                  "id": "lxou3",
                   "name": "More",
                   "width": "fill_container",
                   "justifyContent": "center",
                   "children": [
                     {
-                      "id": "MnmWe",
+                      "id": "yT0zl",
                       "type": "ref",
                       "ref": "agora:button-outline",
                       "name": "Load more",
@@ -1223,7 +1223,7 @@
     },
     {
       "type": "frame",
-      "id": "dABEg",
+      "id": "vI0DW",
       "x": 1600,
       "y": 0,
       "name": "Manage / Runs / Decision filter open · pending founder approval",
@@ -1235,7 +1235,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "gcapl",
+          "id": "qYJwI",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -1245,7 +1245,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "Kg52h",
+              "id": "N961Aa",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -1256,7 +1256,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "wFmMq",
+                  "id": "v2wvvE",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -1265,13 +1265,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "Po3Vd",
+                  "id": "YkRIa",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "s1t1Z",
+                      "id": "evLXS",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -1281,7 +1281,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "H3y5g",
+                          "id": "EPUCU",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -1293,7 +1293,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "mlhuc",
+                      "id": "u5yxr",
                       "name": "Library",
                       "width": 40,
                       "height": 40,
@@ -1303,7 +1303,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "t0ofoR",
+                          "id": "jRdPK",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -1315,7 +1315,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "os6I7",
+                      "id": "Wf2Xc",
                       "name": "Manage",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -1329,7 +1329,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "ZNxj5",
+                          "id": "GhEwZ",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -1339,7 +1339,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "lUpvB",
+                          "id": "F5rxGK",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Manage",
@@ -1353,7 +1353,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "ye2FY",
+                  "id": "B0mqk",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -1367,7 +1367,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "XrzdM",
+                      "id": "bUYsS",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -1378,7 +1378,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "i45k1",
+                          "id": "cFuAx",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -1390,7 +1390,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "qRLva",
+                      "id": "gGLgn",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -1402,7 +1402,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "CQFaz",
+                  "id": "OaaCK",
                   "name": "Manage",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -1410,7 +1410,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "R6DLs6",
+                      "id": "UmVKz",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -1420,7 +1420,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "W93tL",
+                      "id": "oCpHg",
                       "name": "Item / Members",
                       "width": "fill_container",
                       "height": 36,
@@ -1431,7 +1431,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "gcAGe",
+                          "id": "x7fbJX",
                           "name": "Icon / Lucide / users",
                           "width": 20,
                           "height": 20,
@@ -1441,7 +1441,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "kOdva",
+                          "id": "tc7AW",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "Members",
@@ -1452,7 +1452,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "v50YR",
+                      "id": "L7e2vF",
                       "name": "Item / All rooms",
                       "width": "fill_container",
                       "height": 36,
@@ -1463,7 +1463,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "HPAgZ",
+                          "id": "Y1sZj",
                           "name": "Icon / Lucide / messages-square",
                           "width": 20,
                           "height": 20,
@@ -1473,7 +1473,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "X7cPuI",
+                          "id": "mughY",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "All rooms",
@@ -1484,7 +1484,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "uSwhn",
+                      "id": "X2tQtY",
                       "name": "Item / Runs",
                       "width": "fill_container",
                       "height": 36,
@@ -1496,7 +1496,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "h7i4r",
+                          "id": "w678W3",
                           "name": "Icon / Lucide / activity",
                           "width": 20,
                           "height": 20,
@@ -1506,7 +1506,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "QV5MB",
+                          "id": "f6dF4m",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-primary-foreground",
                           "content": "Runs",
@@ -1520,21 +1520,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "OHk2U",
+                  "id": "oVtjC",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "KOL2Y",
+                  "id": "ISsQw",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "iTvf4",
+                      "id": "X4U5e",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -1546,7 +1546,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "OM8m2",
+                      "id": "kkOdF",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -1558,7 +1558,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "ND1OT",
+                      "id": "f9Wjw",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -1572,7 +1572,7 @@
             },
             {
               "type": "frame",
-              "id": "sf2qH",
+              "id": "c9T0s",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -1585,7 +1585,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "Di5MC",
+                  "id": "EsUK3",
                   "name": "Header",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -1593,7 +1593,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "q5CrN",
+                      "id": "g3ee6L",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "content": "Runs",
@@ -1603,7 +1603,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "wsdUg",
+                      "id": "dzwQc",
                       "name": "Description",
                       "fill": "$agora:color/muted-foreground",
                       "textGrowth": "fixed-width",
@@ -1617,7 +1617,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "d3cAq",
+                  "id": "QtJvf",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/4",
@@ -1625,14 +1625,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "Tp207",
+                      "id": "qqBcn",
                       "name": "Filters",
                       "width": "fill_container",
                       "gap": "$agora:spacing/2",
                       "alignItems": "center",
                       "children": [
                         {
-                          "id": "txpvU",
+                          "id": "ZJkhH",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Period filter",
@@ -1644,7 +1644,7 @@
                           }
                         },
                         {
-                          "id": "g8erIB",
+                          "id": "tBK8E",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Room filter",
@@ -1656,7 +1656,7 @@
                           }
                         },
                         {
-                          "id": "FYZa5",
+                          "id": "k8NEC3",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Agent filter",
@@ -1668,7 +1668,7 @@
                           }
                         },
                         {
-                          "id": "UH3qI",
+                          "id": "CT97z",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "State filter",
@@ -1680,7 +1680,7 @@
                           }
                         },
                         {
-                          "id": "x904r",
+                          "id": "Re10H",
                           "type": "ref",
                           "ref": "agora:select-open",
                           "name": "Decision filter",
@@ -1695,7 +1695,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "r774gl",
+                      "id": "RzHwR",
                       "name": "Total",
                       "layout": "vertical",
                       "gap": "$agora:spacing/0.5",
@@ -1703,7 +1703,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "qadHr",
+                          "id": "bl6EM",
                           "name": "Label",
                           "fill": "$agora:color/muted-foreground",
                           "content": "Estimated cost",
@@ -1713,7 +1713,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "KDzYE",
+                          "id": "G7M9X",
                           "name": "Amount",
                           "fill": "$agora:color/foreground",
                           "content": "$5.12",
@@ -1723,7 +1723,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "aYDs5",
+                          "id": "m4rzt0",
                           "name": "Count",
                           "fill": "$agora:color/muted-foreground",
                           "content": "38 runs · Oct 10 – Oct 16",
@@ -1736,7 +1736,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "L9VNjA",
+                  "id": "Gf4tA",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -1747,7 +1747,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "Sv6UL",
+                      "id": "koYjw",
                       "name": "Columns",
                       "width": "fill_container",
                       "gap": "$agora:spacing/3",
@@ -1758,7 +1758,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "gGvDm",
+                          "id": "sfAyo",
                           "name": "Agent",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1770,7 +1770,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Apwfa",
+                          "id": "Zl0PO",
                           "name": "Room",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1782,7 +1782,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "StPRx",
+                          "id": "rKjAV",
                           "name": "Asked by",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1794,7 +1794,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "A2H2U",
+                          "id": "jZ17p",
                           "name": "Duration",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1806,7 +1806,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "yDLXN",
+                          "id": "MsiYg",
                           "name": "Steps",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1818,7 +1818,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "hcjXr",
+                          "id": "rXDZL",
                           "name": "Tokens",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1830,7 +1830,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "rdvF0",
+                          "id": "b7Whtu",
                           "name": "Cost",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1842,7 +1842,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "UOqY4",
+                          "id": "SCTPT",
                           "name": "State",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1854,7 +1854,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "RyT8N",
+                          "id": "mDYf9",
                           "name": "Gate",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1866,7 +1866,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "TovJy",
+                          "id": "vHKow",
                           "name": "Checker",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -1879,7 +1879,7 @@
                       ]
                     },
                     {
-                      "id": "og4xG",
+                      "id": "c7PlXQ",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · launch-plan",
@@ -1910,7 +1910,7 @@
                           "content": "$0.0196"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "hpvL4",
+                          "id": "Ch3iI",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "State",
@@ -1939,7 +1939,7 @@
                       }
                     },
                     {
-                      "id": "Aig66",
+                      "id": "MgVgd",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · launch-plan",
@@ -1970,7 +1970,7 @@
                           "content": "$0.0812"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "rgdgT",
+                          "id": "dOMZu",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -1985,7 +1985,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "u5io8",
+                          "id": "huEqX",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -1996,7 +1996,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "zGh7o",
+                          "id": "jtxc2",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Checker",
@@ -2009,7 +2009,7 @@
                       }
                     },
                     {
-                      "id": "Lnz90",
+                      "id": "AtTzu",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Echo · research",
@@ -2040,7 +2040,7 @@
                           "content": "$0.0019"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "c3gq9",
+                          "id": "x0x0MF",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -2055,7 +2055,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "DNfrW",
+                          "id": "QWANP",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Gate",
@@ -2066,7 +2066,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "gAOsM",
+                          "id": "p34Yu",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Checker",
@@ -2079,7 +2079,7 @@
                       }
                     },
                     {
-                      "id": "WgrEX",
+                      "id": "h2li8",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · hiring",
@@ -2110,7 +2110,7 @@
                           "content": "$0.0694"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "P4nvLs",
+                          "id": "RlBCM",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "State",
@@ -2125,7 +2125,7 @@
                           "content": "permissions changed"
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "UMHKT",
+                          "id": "K1Wg5",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Gate",
@@ -2144,7 +2144,7 @@
                       }
                     },
                     {
-                      "id": "l3qBoA",
+                      "id": "m4Cqe",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · general",
@@ -2175,7 +2175,7 @@
                           "content": "$0.0042"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "PDRIq",
+                          "id": "XlcKk",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "State",
@@ -2204,7 +2204,7 @@
                       }
                     },
                     {
-                      "id": "YsmWK",
+                      "id": "e4gRA",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Echo · research",
@@ -2235,7 +2235,7 @@
                           "content": "$0.0183"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "PizN5",
+                          "id": "S2dQIf",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -2250,7 +2250,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "iY5xU",
+                          "id": "g3l8Ez",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -2261,7 +2261,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "U2xv1",
+                          "id": "gNYWN",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Checker",
@@ -2274,7 +2274,7 @@
                       }
                     },
                     {
-                      "id": "mhQav",
+                      "id": "ssSUC",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Scribe · design-review",
@@ -2305,7 +2305,7 @@
                           "content": "$0.0012"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "Dbwk0",
+                          "id": "USUE1",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -2320,7 +2320,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "d3EIZl",
+                          "id": "v55Jiv",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Gate",
@@ -2331,7 +2331,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "H0Nex",
+                          "id": "kmWNy",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Checker",
@@ -2344,7 +2344,7 @@
                       }
                     },
                     {
-                      "id": "c32Gv",
+                      "id": "adDFv",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Scribe · general",
@@ -2375,7 +2375,7 @@
                           "content": "$0.0005"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "Iadsy",
+                          "id": "GNUFH",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -2390,7 +2390,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "uh2Tr",
+                          "id": "mPUuc",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Gate",
@@ -2401,7 +2401,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "GrUJg",
+                          "id": "fzEAB",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Checker",
@@ -2417,13 +2417,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "pR4hZ",
+                  "id": "O2NLXR",
                   "name": "More",
                   "width": "fill_container",
                   "justifyContent": "center",
                   "children": [
                     {
-                      "id": "nJCRu",
+                      "id": "X7Xniq",
                       "type": "ref",
                       "ref": "agora:button-outline",
                       "name": "Load more",
@@ -2441,7 +2441,7 @@
         },
         {
           "type": "frame",
-          "id": "yV1ot",
+          "id": "UoLMr",
           "x": 960,
           "y": 214,
           "name": "Popover",
@@ -2455,7 +2455,7 @@
           "padding": "$agora:spacing/1",
           "children": [
             {
-              "id": "ptGTy",
+              "id": "GJxcz",
               "type": "ref",
               "ref": "agora:menu-item-default-default",
               "name": "All decisions",
@@ -2473,7 +2473,7 @@
               }
             },
             {
-              "id": "H7q5s3",
+              "id": "hPReS",
               "type": "ref",
               "ref": "agora:menu-item-default-default",
               "name": "Held or redone",
@@ -2491,7 +2491,7 @@
               }
             },
             {
-              "id": "XlS7I",
+              "id": "Ak36D",
               "type": "ref",
               "ref": "agora:menu-item-default-default",
               "name": "Flagged",
@@ -2514,7 +2514,7 @@
     },
     {
       "type": "frame",
-      "id": "kTk5X",
+      "id": "O7jUI0",
       "x": 3200,
       "y": 0,
       "name": "Manage / Runs / Held or redone · pending founder approval",
@@ -2526,7 +2526,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "e4OMe",
+          "id": "I402F",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -2536,7 +2536,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "d2HOT",
+              "id": "BIOec",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -2547,7 +2547,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "S1IBa",
+                  "id": "Y2cUjJ",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -2556,13 +2556,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "w2igSm",
+                  "id": "BIC17",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "y8IWr",
+                      "id": "TFRN1",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -2572,7 +2572,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "cxTG7",
+                          "id": "Vmwt5",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -2584,7 +2584,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "EEMJE",
+                      "id": "pNJjZ",
                       "name": "Library",
                       "width": 40,
                       "height": 40,
@@ -2594,7 +2594,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "CHLBg",
+                          "id": "qv0vD",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -2606,7 +2606,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "dRpk9",
+                      "id": "O0Izdy",
                       "name": "Manage",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -2620,7 +2620,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "GFULV",
+                          "id": "FJp6S",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -2630,7 +2630,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "ejSMe",
+                          "id": "LtAbv",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Manage",
@@ -2644,7 +2644,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "tYIiM",
+                  "id": "k4dAWB",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -2658,7 +2658,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "V5NL0h",
+                      "id": "R97l0M",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -2669,7 +2669,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "LDuDR",
+                          "id": "qeCIu",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -2681,7 +2681,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "qcFNs",
+                      "id": "tWzeP",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -2693,7 +2693,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "tRZIm",
+                  "id": "ElGYD",
                   "name": "Manage",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -2701,7 +2701,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "Eyoul",
+                      "id": "ct4oP",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -2711,7 +2711,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "fYQn0",
+                      "id": "toDgw",
                       "name": "Item / Members",
                       "width": "fill_container",
                       "height": 36,
@@ -2722,7 +2722,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "SFshb",
+                          "id": "VpaJq",
                           "name": "Icon / Lucide / users",
                           "width": 20,
                           "height": 20,
@@ -2732,7 +2732,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "uqxAj",
+                          "id": "BKPNU",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "Members",
@@ -2743,7 +2743,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "OD4EG",
+                      "id": "K7M3t4",
                       "name": "Item / All rooms",
                       "width": "fill_container",
                       "height": 36,
@@ -2754,7 +2754,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "JCFet",
+                          "id": "nFlqh",
                           "name": "Icon / Lucide / messages-square",
                           "width": 20,
                           "height": 20,
@@ -2764,7 +2764,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "N3GKRy",
+                          "id": "Sd34w",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "All rooms",
@@ -2775,7 +2775,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "l0aAM",
+                      "id": "l84qzW",
                       "name": "Item / Runs",
                       "width": "fill_container",
                       "height": 36,
@@ -2787,7 +2787,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "woTwH",
+                          "id": "T0As2F",
                           "name": "Icon / Lucide / activity",
                           "width": 20,
                           "height": 20,
@@ -2797,7 +2797,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "YlAvs",
+                          "id": "M8apGn",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-primary-foreground",
                           "content": "Runs",
@@ -2811,21 +2811,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "y17e4S",
+                  "id": "EB7uv",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "P4DvYX",
+                  "id": "iUpG1",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "REZIa",
+                      "id": "fydMU",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -2837,7 +2837,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "v7cdzZ",
+                      "id": "DJ9RV",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -2849,7 +2849,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "YVGLI",
+                      "id": "zsp4m",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -2863,7 +2863,7 @@
             },
             {
               "type": "frame",
-              "id": "XKo77",
+              "id": "S7xnV",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -2876,7 +2876,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "NGsdi",
+                  "id": "rEV5j",
                   "name": "Header",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -2884,7 +2884,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "xvP9e",
+                      "id": "WA9cL",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "content": "Runs",
@@ -2894,7 +2894,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "Dbmwn",
+                      "id": "d7usCb",
                       "name": "Description",
                       "fill": "$agora:color/muted-foreground",
                       "textGrowth": "fixed-width",
@@ -2908,7 +2908,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "KqDdH",
+                  "id": "BA3vW",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/4",
@@ -2916,14 +2916,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "czu7V",
+                      "id": "T6ZozJ",
                       "name": "Filters",
                       "width": "fill_container",
                       "gap": "$agora:spacing/2",
                       "alignItems": "center",
                       "children": [
                         {
-                          "id": "P1vx1",
+                          "id": "CrKM3",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Period filter",
@@ -2935,7 +2935,7 @@
                           }
                         },
                         {
-                          "id": "DujmH",
+                          "id": "UShVW",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Room filter",
@@ -2947,7 +2947,7 @@
                           }
                         },
                         {
-                          "id": "XqYhA",
+                          "id": "CmO4B",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Agent filter",
@@ -2959,7 +2959,7 @@
                           }
                         },
                         {
-                          "id": "w90eGD",
+                          "id": "kNFnW",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "State filter",
@@ -2971,7 +2971,7 @@
                           }
                         },
                         {
-                          "id": "fb7is",
+                          "id": "qiEJC",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Decision filter",
@@ -2986,7 +2986,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "l4LvZ",
+                      "id": "F5Qh5",
                       "name": "Total",
                       "layout": "vertical",
                       "gap": "$agora:spacing/0.5",
@@ -2994,7 +2994,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "ByuRA",
+                          "id": "Rh3qx",
                           "name": "Label",
                           "fill": "$agora:color/muted-foreground",
                           "content": "Estimated cost",
@@ -3004,7 +3004,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "aG0Bz",
+                          "id": "Oooct",
                           "name": "Amount",
                           "fill": "$agora:color/foreground",
                           "content": "$0.1689",
@@ -3014,7 +3014,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sswZc",
+                          "id": "H8rVH5",
                           "name": "Count",
                           "fill": "$agora:color/muted-foreground",
                           "content": "3 runs · Oct 10 – Oct 16",
@@ -3027,7 +3027,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "x91bG",
+                  "id": "AUnvQ",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -3038,7 +3038,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "Zz3TA",
+                      "id": "t1htb",
                       "name": "Columns",
                       "width": "fill_container",
                       "gap": "$agora:spacing/3",
@@ -3049,7 +3049,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "M1unss",
+                          "id": "cYVQQ",
                           "name": "Agent",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3061,7 +3061,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "MorgG",
+                          "id": "XnjMF",
                           "name": "Room",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3073,7 +3073,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Y9rpy",
+                          "id": "jGjzn",
                           "name": "Asked by",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3085,7 +3085,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "CLLU3",
+                          "id": "EVK7G",
                           "name": "Duration",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3097,7 +3097,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "o8hqIs",
+                          "id": "e1Zxak",
                           "name": "Steps",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3109,7 +3109,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "KuUM6",
+                          "id": "yHGQF",
                           "name": "Tokens",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3121,7 +3121,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "i2EQi",
+                          "id": "wNiAl",
                           "name": "Cost",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3133,7 +3133,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "BDFSU",
+                          "id": "i1Ltx",
                           "name": "State",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3145,7 +3145,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "avLgS",
+                          "id": "bi3Qk",
                           "name": "Gate",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3157,7 +3157,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "dDvVO",
+                          "id": "C1Tzuw",
                           "name": "Checker",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3170,7 +3170,7 @@
                       ]
                     },
                     {
-                      "id": "w29tPA",
+                      "id": "HelKN",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · launch-plan",
@@ -3201,7 +3201,7 @@
                           "content": "$0.0812"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "U9axrK",
+                          "id": "LsDG6",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -3216,7 +3216,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "mD5Wc",
+                          "id": "Y7N12",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -3227,7 +3227,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "E26o5",
+                          "id": "WTBvF",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Checker",
@@ -3240,7 +3240,7 @@
                       }
                     },
                     {
-                      "id": "xpzm4",
+                      "id": "W0ymQ4",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · hiring",
@@ -3271,7 +3271,7 @@
                           "content": "$0.0694"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "T31UI3",
+                          "id": "JKXqZ",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "State",
@@ -3286,7 +3286,7 @@
                           "content": "permissions changed"
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "k5hyH2",
+                          "id": "s7ByD",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Gate",
@@ -3305,7 +3305,7 @@
                       }
                     },
                     {
-                      "id": "xucr2",
+                      "id": "v4qgy",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Echo · research",
@@ -3336,7 +3336,7 @@
                           "content": "$0.0183"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "kMuku",
+                          "id": "q9Zcpf",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -3351,7 +3351,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "KIPCI",
+                          "id": "d3sV6",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -3362,7 +3362,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "V1G6B",
+                          "id": "uoslK",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Checker",
@@ -3384,7 +3384,7 @@
     },
     {
       "type": "frame",
-      "id": "ZY3y2",
+      "id": "hkG74",
       "x": 4800,
       "y": 0,
       "name": "Manage / Runs / Flagged · pending founder approval",
@@ -3396,7 +3396,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "cu6Io",
+          "id": "eLEek",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -3406,7 +3406,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "a61mu6",
+              "id": "F53Mg",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -3417,7 +3417,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "oT7RK",
+                  "id": "in9kf",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -3426,13 +3426,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "RIOtd",
+                  "id": "tCcsl",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "q6kXZo",
+                      "id": "ryjT7",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -3442,7 +3442,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "Z5Twf6",
+                          "id": "HotJJ",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -3454,7 +3454,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Rc5GF",
+                      "id": "tcrS2",
                       "name": "Library",
                       "width": 40,
                       "height": 40,
@@ -3464,7 +3464,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "a7dGe",
+                          "id": "oTRSa",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -3476,7 +3476,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "dLBQg",
+                      "id": "GtxAj",
                       "name": "Manage",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -3490,7 +3490,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "A1exHK",
+                          "id": "ITnLl",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -3500,7 +3500,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Lfzgj",
+                          "id": "w99OGH",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Manage",
@@ -3514,7 +3514,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "Q82Ge",
+                  "id": "vSvTm",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -3528,7 +3528,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "T6Ly9C",
+                      "id": "n2SO4M",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -3539,7 +3539,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "ucIAx",
+                          "id": "l3kQw",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -3551,7 +3551,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "BCWHO",
+                      "id": "f262zY",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -3563,7 +3563,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "HTT9L",
+                  "id": "VRpkV",
                   "name": "Manage",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -3571,7 +3571,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "bXsez",
+                      "id": "N2FeU",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -3581,7 +3581,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "iSAhE",
+                      "id": "SjnsA",
                       "name": "Item / Members",
                       "width": "fill_container",
                       "height": 36,
@@ -3592,7 +3592,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "ikh2S",
+                          "id": "mZVXG",
                           "name": "Icon / Lucide / users",
                           "width": 20,
                           "height": 20,
@@ -3602,7 +3602,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "ePWl4",
+                          "id": "xmnHc",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "Members",
@@ -3613,7 +3613,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "wKuoQ",
+                      "id": "Kf2vS",
                       "name": "Item / All rooms",
                       "width": "fill_container",
                       "height": 36,
@@ -3624,7 +3624,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "GMBNP",
+                          "id": "BekNr",
                           "name": "Icon / Lucide / messages-square",
                           "width": 20,
                           "height": 20,
@@ -3634,7 +3634,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "m78QU5",
+                          "id": "YjJKR",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "All rooms",
@@ -3645,7 +3645,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "jUZEV",
+                      "id": "X7vId",
                       "name": "Item / Runs",
                       "width": "fill_container",
                       "height": 36,
@@ -3657,7 +3657,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "D3rwL",
+                          "id": "oVWe3",
                           "name": "Icon / Lucide / activity",
                           "width": 20,
                           "height": 20,
@@ -3667,7 +3667,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "U7e3r",
+                          "id": "VeA09",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-primary-foreground",
                           "content": "Runs",
@@ -3681,21 +3681,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "LJyyo",
+                  "id": "OToQc",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "aX7fF",
+                  "id": "F2sKU",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "GYchF",
+                      "id": "BkIO1",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -3707,7 +3707,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "I7jcuf",
+                      "id": "hf3Yn",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -3719,7 +3719,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "DyYCp",
+                      "id": "P7Bx0K",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -3733,7 +3733,7 @@
             },
             {
               "type": "frame",
-              "id": "nnrhY",
+              "id": "IOEqU",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -3746,7 +3746,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "Onsnl",
+                  "id": "Hq9Ga",
                   "name": "Header",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -3754,7 +3754,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "BupyV",
+                      "id": "Wu2s3",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "content": "Runs",
@@ -3764,7 +3764,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "b0l5R",
+                      "id": "qefF5",
                       "name": "Description",
                       "fill": "$agora:color/muted-foreground",
                       "textGrowth": "fixed-width",
@@ -3778,7 +3778,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "gkhbA",
+                  "id": "e7IlD",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/4",
@@ -3786,14 +3786,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "al3m5",
+                      "id": "E6tPaj",
                       "name": "Filters",
                       "width": "fill_container",
                       "gap": "$agora:spacing/2",
                       "alignItems": "center",
                       "children": [
                         {
-                          "id": "Hlgoj",
+                          "id": "Ojg0m",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Period filter",
@@ -3805,7 +3805,7 @@
                           }
                         },
                         {
-                          "id": "Nf6Xo",
+                          "id": "IQizK",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Room filter",
@@ -3817,7 +3817,7 @@
                           }
                         },
                         {
-                          "id": "W9vEp",
+                          "id": "uj36i",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Agent filter",
@@ -3829,7 +3829,7 @@
                           }
                         },
                         {
-                          "id": "cYxVs",
+                          "id": "m2Jyb",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "State filter",
@@ -3841,7 +3841,7 @@
                           }
                         },
                         {
-                          "id": "g9hsj7",
+                          "id": "j3nuD6",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Decision filter",
@@ -3856,7 +3856,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "e3KlO",
+                      "id": "LZfY6",
                       "name": "Total",
                       "layout": "vertical",
                       "gap": "$agora:spacing/0.5",
@@ -3864,7 +3864,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "KDcep",
+                          "id": "IYl6p",
                           "name": "Label",
                           "fill": "$agora:color/muted-foreground",
                           "content": "Estimated cost",
@@ -3874,7 +3874,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "gx4ci",
+                          "id": "RGMoH",
                           "name": "Amount",
                           "fill": "$agora:color/foreground",
                           "content": "$0.0817",
@@ -3884,7 +3884,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Zwj8Z",
+                          "id": "R0zP8Z",
                           "name": "Count",
                           "fill": "$agora:color/muted-foreground",
                           "content": "2 runs · Oct 10 – Oct 16",
@@ -3897,7 +3897,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "a2tEX",
+                  "id": "sBIuD",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -3908,7 +3908,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "g34U9q",
+                      "id": "U2BSrG",
                       "name": "Columns",
                       "width": "fill_container",
                       "gap": "$agora:spacing/3",
@@ -3919,7 +3919,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "IZMkE",
+                          "id": "Ts91G",
                           "name": "Agent",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3931,7 +3931,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "vXhZq",
+                          "id": "eGpc8",
                           "name": "Room",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3943,7 +3943,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "VCxli",
+                          "id": "WoUm6",
                           "name": "Asked by",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3955,7 +3955,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "I64dxq",
+                          "id": "ONKtb",
                           "name": "Duration",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3967,7 +3967,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "p4hmz",
+                          "id": "I57nl",
                           "name": "Steps",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3979,7 +3979,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "y4IOSJ",
+                          "id": "lPJDM",
                           "name": "Tokens",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -3991,7 +3991,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "ZP9Io",
+                          "id": "xmeNJ",
                           "name": "Cost",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4003,7 +4003,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "DEPyl",
+                          "id": "Z3dwQ",
                           "name": "State",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4015,7 +4015,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "omGL4",
+                          "id": "rwwDC",
                           "name": "Gate",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4027,7 +4027,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "U75J6t",
+                          "id": "Hlwy7",
                           "name": "Checker",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4040,7 +4040,7 @@
                       ]
                     },
                     {
-                      "id": "gP1iD",
+                      "id": "gcgJE",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · launch-plan",
@@ -4071,7 +4071,7 @@
                           "content": "$0.0812"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "j4xio",
+                          "id": "N5wbG",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -4086,7 +4086,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "K5gKi",
+                          "id": "XKn5Q",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -4097,7 +4097,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "HwEFD",
+                          "id": "KfjFK",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Checker",
@@ -4110,7 +4110,7 @@
                       }
                     },
                     {
-                      "id": "U5fmk",
+                      "id": "RZJIa",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Scribe · general",
@@ -4141,7 +4141,7 @@
                           "content": "$0.0005"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "aQ0Gg",
+                          "id": "aaYMe",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -4156,7 +4156,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "QTJIW",
+                          "id": "wCjPr",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "Gate",
@@ -4167,7 +4167,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "TjNKu",
+                          "id": "IkERn",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Checker",
@@ -4189,7 +4189,7 @@
     },
     {
       "type": "frame",
-      "id": "i3CMnC",
+      "id": "HAURE",
       "x": 0,
       "y": 1060,
       "name": "Manage / Runs / Held or redone · Empty · pending founder approval",
@@ -4201,7 +4201,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "cCySF",
+          "id": "S4vgS",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -4211,7 +4211,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "G3pXD",
+              "id": "NIu2O",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -4222,7 +4222,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "fbqCD",
+                  "id": "jFThD",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -4231,13 +4231,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "zCJ8u",
+                  "id": "xmDpj",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "EeeAG",
+                      "id": "h3EXix",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -4247,7 +4247,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "ffiZ5",
+                          "id": "iAggM",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -4259,7 +4259,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "jB06I",
+                      "id": "lTraj",
                       "name": "Library",
                       "width": 40,
                       "height": 40,
@@ -4269,7 +4269,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "IBwOd",
+                          "id": "DyzpQ",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -4281,7 +4281,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "hkgfk",
+                      "id": "p2mFPj",
                       "name": "Manage",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -4295,7 +4295,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "PwEwD",
+                          "id": "U0LcZP",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -4305,7 +4305,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "cSSeu",
+                          "id": "xpmOt",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Manage",
@@ -4319,7 +4319,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "u7kVNK",
+                  "id": "m06Knn",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -4333,7 +4333,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "RXG4q",
+                      "id": "PvlN8",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -4344,7 +4344,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "RVlD4",
+                          "id": "u5Jqw",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -4356,7 +4356,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sNerO",
+                      "id": "Sz1au",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -4368,7 +4368,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "AbQdk",
+                  "id": "Rnu5J",
                   "name": "Manage",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -4376,7 +4376,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "BK6wh",
+                      "id": "Gl323",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -4386,7 +4386,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "l4fM9",
+                      "id": "LklAm",
                       "name": "Item / Members",
                       "width": "fill_container",
                       "height": 36,
@@ -4397,7 +4397,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "iKxxh",
+                          "id": "iwVoO",
                           "name": "Icon / Lucide / users",
                           "width": 20,
                           "height": 20,
@@ -4407,7 +4407,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "HeeZH",
+                          "id": "neARP",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "Members",
@@ -4418,7 +4418,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "dIywc",
+                      "id": "j9gzi",
                       "name": "Item / All rooms",
                       "width": "fill_container",
                       "height": 36,
@@ -4429,7 +4429,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "WPfP0",
+                          "id": "E8Kf55",
                           "name": "Icon / Lucide / messages-square",
                           "width": 20,
                           "height": 20,
@@ -4439,7 +4439,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "HJQXF",
+                          "id": "mtquu",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "All rooms",
@@ -4450,7 +4450,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "FgTFl",
+                      "id": "m9qWdy",
                       "name": "Item / Runs",
                       "width": "fill_container",
                       "height": 36,
@@ -4462,7 +4462,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "NeV1o",
+                          "id": "pZs4S",
                           "name": "Icon / Lucide / activity",
                           "width": 20,
                           "height": 20,
@@ -4472,7 +4472,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "wMGca",
+                          "id": "hUS36",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-primary-foreground",
                           "content": "Runs",
@@ -4486,21 +4486,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "HgMhY",
+                  "id": "Bz09N",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "J2dZi",
+                  "id": "DuYoM",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "BwGNi",
+                      "id": "YDbVA",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -4512,7 +4512,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "tzCDB",
+                      "id": "T1L4xn",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -4524,7 +4524,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "Q3VmE",
+                      "id": "AeRn3",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -4538,7 +4538,7 @@
             },
             {
               "type": "frame",
-              "id": "R9xHpI",
+              "id": "iXuWc",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -4551,7 +4551,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "kxZyh",
+                  "id": "Z0R1fv",
                   "name": "Header",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -4559,7 +4559,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "EGF7e",
+                      "id": "sDWrC",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "content": "Runs",
@@ -4569,7 +4569,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "ZFY6x",
+                      "id": "EIhmx",
                       "name": "Description",
                       "fill": "$agora:color/muted-foreground",
                       "textGrowth": "fixed-width",
@@ -4583,7 +4583,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "M3avQt",
+                  "id": "JZehE",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/4",
@@ -4591,14 +4591,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "RkZZ0",
+                      "id": "O8729",
                       "name": "Filters",
                       "width": "fill_container",
                       "gap": "$agora:spacing/2",
                       "alignItems": "center",
                       "children": [
                         {
-                          "id": "sDLPp",
+                          "id": "YUkPR",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Period filter",
@@ -4610,7 +4610,7 @@
                           }
                         },
                         {
-                          "id": "DsW2C",
+                          "id": "H0IOsA",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Room filter",
@@ -4622,7 +4622,7 @@
                           }
                         },
                         {
-                          "id": "k9mS5",
+                          "id": "IEaOf",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Agent filter",
@@ -4634,7 +4634,7 @@
                           }
                         },
                         {
-                          "id": "qzWNh",
+                          "id": "E0Fwgy",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "State filter",
@@ -4646,7 +4646,7 @@
                           }
                         },
                         {
-                          "id": "cS4zY",
+                          "id": "eKuPr",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Decision filter",
@@ -4661,7 +4661,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "N5OcGH",
+                      "id": "btkcn",
                       "name": "Total",
                       "layout": "vertical",
                       "gap": "$agora:spacing/0.5",
@@ -4669,7 +4669,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "FKBOk",
+                          "id": "zfcVd",
                           "name": "Label",
                           "fill": "$agora:color/muted-foreground",
                           "content": "Estimated cost",
@@ -4679,7 +4679,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "lLnGs",
+                          "id": "g5B5en",
                           "name": "Amount",
                           "fill": "$agora:color/foreground",
                           "content": "$0.00",
@@ -4689,7 +4689,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "t6L6VY",
+                          "id": "b6DOo",
                           "name": "Count",
                           "fill": "$agora:color/muted-foreground",
                           "content": "0 runs · Oct 16",
@@ -4702,7 +4702,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "huAXi",
+                  "id": "S1IgC",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -4713,7 +4713,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "LzBeL",
+                      "id": "G16jbI",
                       "name": "Columns",
                       "width": "fill_container",
                       "gap": "$agora:spacing/3",
@@ -4724,7 +4724,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "SCzMa",
+                          "id": "I0iBXw",
                           "name": "Agent",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4736,7 +4736,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "TaLVe",
+                          "id": "Tarq7",
                           "name": "Room",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4748,7 +4748,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "v6PRuw",
+                          "id": "hyn5u",
                           "name": "Asked by",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4760,7 +4760,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "YoI2g",
+                          "id": "xTRKj",
                           "name": "Duration",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4772,7 +4772,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "uoLHV",
+                          "id": "i27B1H",
                           "name": "Steps",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4784,7 +4784,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "nidL4",
+                          "id": "e8FGv",
                           "name": "Tokens",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4796,7 +4796,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "GOeC5",
+                          "id": "WXBAY",
                           "name": "Cost",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4808,7 +4808,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "r5SNx",
+                          "id": "yY1AI",
                           "name": "State",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4820,7 +4820,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "qQY5f",
+                          "id": "y1YnYB",
                           "name": "Gate",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4832,7 +4832,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "L8KFy",
+                          "id": "ELx0I",
                           "name": "Checker",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -4846,7 +4846,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "y1DkZ",
+                      "id": "iZ3z7",
                       "name": "Empty",
                       "width": "fill_container",
                       "height": 200,
@@ -4857,7 +4857,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "EI0wE",
+                          "id": "fQqia",
                           "name": "Icon / Lucide / shield-check",
                           "width": 20,
                           "height": 20,
@@ -4867,7 +4867,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Bkxtb",
+                          "id": "VCCZI",
                           "name": "Text",
                           "fill": "$agora:color/muted-foreground",
                           "content": "No held or redone runs in this period.",
@@ -4886,7 +4886,7 @@
     },
     {
       "type": "frame",
-      "id": "F3qJk",
+      "id": "KjHnB",
       "x": 1600,
       "y": 1060,
       "name": "Manage / Runs / Flagged · Empty · pending founder approval",
@@ -4898,7 +4898,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "iGuRj",
+          "id": "STjQQ",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -4908,7 +4908,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "lb0jk",
+              "id": "vpLvF",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -4919,7 +4919,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "ZLymb",
+                  "id": "LYDFR",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -4928,13 +4928,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sYvI4",
+                  "id": "s0hNm",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "di5hV",
+                      "id": "T6Adv",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -4944,7 +4944,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "cCi19",
+                          "id": "cBxrP",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -4956,7 +4956,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "mkSsv",
+                      "id": "FQ8qz",
                       "name": "Library",
                       "width": 40,
                       "height": 40,
@@ -4966,7 +4966,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "ESvUV",
+                          "id": "rGLAm",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -4978,7 +4978,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "a5bD8",
+                      "id": "Q56X0x",
                       "name": "Manage",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -4992,7 +4992,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "eDE5s",
+                          "id": "C2fpw1",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -5002,7 +5002,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "bK5lK",
+                          "id": "wm7jj",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Manage",
@@ -5016,7 +5016,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "O8tYE",
+                  "id": "YZXKl",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -5030,7 +5030,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "QyVm8",
+                      "id": "a4qBN",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -5041,7 +5041,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "W6Iix",
+                          "id": "V9uo4l",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -5053,7 +5053,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "Kk2YL",
+                      "id": "ghCTs",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -5065,7 +5065,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "gt0qw",
+                  "id": "RdJ1M",
                   "name": "Manage",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -5073,7 +5073,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "B1GTLC",
+                      "id": "JpFlJ",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -5083,7 +5083,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "pITA4",
+                      "id": "e5sua",
                       "name": "Item / Members",
                       "width": "fill_container",
                       "height": 36,
@@ -5094,7 +5094,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "u4HlP7",
+                          "id": "mb0D2",
                           "name": "Icon / Lucide / users",
                           "width": 20,
                           "height": 20,
@@ -5104,7 +5104,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "RZ0fI",
+                          "id": "UvqwP",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "Members",
@@ -5115,7 +5115,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "SCRPG",
+                      "id": "TalJe",
                       "name": "Item / All rooms",
                       "width": "fill_container",
                       "height": 36,
@@ -5126,7 +5126,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "WjyN3",
+                          "id": "R1wmfB",
                           "name": "Icon / Lucide / messages-square",
                           "width": 20,
                           "height": 20,
@@ -5136,7 +5136,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "AOGo8",
+                          "id": "ngepJ",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "All rooms",
@@ -5147,7 +5147,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "U0ZYw",
+                      "id": "Oq19I",
                       "name": "Item / Runs",
                       "width": "fill_container",
                       "height": 36,
@@ -5159,7 +5159,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "W1SZeb",
+                          "id": "ATwLT",
                           "name": "Icon / Lucide / activity",
                           "width": 20,
                           "height": 20,
@@ -5169,7 +5169,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "TCIdT",
+                          "id": "XNkTG",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-primary-foreground",
                           "content": "Runs",
@@ -5183,21 +5183,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "wiZWU",
+                  "id": "F9yM5",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "Gyq7E",
+                  "id": "fkfPA",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "h4rNk",
+                      "id": "Aypmb",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -5209,7 +5209,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "X6HYwa",
+                      "id": "aNjU2",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -5221,7 +5221,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "uLKZ8",
+                      "id": "mMiER",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -5235,7 +5235,7 @@
             },
             {
               "type": "frame",
-              "id": "XFiWe",
+              "id": "SqCbx",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -5248,7 +5248,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "I3W6T",
+                  "id": "R6Ku9",
                   "name": "Header",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -5256,7 +5256,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "s5DmXf",
+                      "id": "GR2E4",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "content": "Runs",
@@ -5266,7 +5266,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "E9Jbc",
+                      "id": "tOYx4",
                       "name": "Description",
                       "fill": "$agora:color/muted-foreground",
                       "textGrowth": "fixed-width",
@@ -5280,7 +5280,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "cB0q7",
+                  "id": "VtQEV",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/4",
@@ -5288,14 +5288,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "OT4zG",
+                      "id": "KIQ48",
                       "name": "Filters",
                       "width": "fill_container",
                       "gap": "$agora:spacing/2",
                       "alignItems": "center",
                       "children": [
                         {
-                          "id": "QYfLt",
+                          "id": "Bs4nq",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Period filter",
@@ -5307,7 +5307,7 @@
                           }
                         },
                         {
-                          "id": "Sgfho",
+                          "id": "dmwD9",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Room filter",
@@ -5319,7 +5319,7 @@
                           }
                         },
                         {
-                          "id": "d397Vc",
+                          "id": "SDJz3",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Agent filter",
@@ -5331,7 +5331,7 @@
                           }
                         },
                         {
-                          "id": "OPd8g",
+                          "id": "PJoNQ",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "State filter",
@@ -5343,7 +5343,7 @@
                           }
                         },
                         {
-                          "id": "j6jeI6",
+                          "id": "lR5lp",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Decision filter",
@@ -5358,7 +5358,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "rRSjn",
+                      "id": "ZqykG",
                       "name": "Total",
                       "layout": "vertical",
                       "gap": "$agora:spacing/0.5",
@@ -5366,7 +5366,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "gsNnp",
+                          "id": "yZ6OD",
                           "name": "Label",
                           "fill": "$agora:color/muted-foreground",
                           "content": "Estimated cost",
@@ -5376,7 +5376,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "PpIC6",
+                          "id": "bv108",
                           "name": "Amount",
                           "fill": "$agora:color/foreground",
                           "content": "$0.00",
@@ -5386,7 +5386,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "R56FaJ",
+                          "id": "XFzHd",
                           "name": "Count",
                           "fill": "$agora:color/muted-foreground",
                           "content": "0 runs · Oct 16",
@@ -5399,7 +5399,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "I8It37",
+                  "id": "hwJef",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -5410,7 +5410,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "TMiHn",
+                      "id": "FfqAF",
                       "name": "Columns",
                       "width": "fill_container",
                       "gap": "$agora:spacing/3",
@@ -5421,7 +5421,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "QwNsd",
+                          "id": "Qo8GB",
                           "name": "Agent",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5433,7 +5433,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "VsOml",
+                          "id": "BRmXS",
                           "name": "Room",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5445,7 +5445,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Lv9iJ",
+                          "id": "vcSSt",
                           "name": "Asked by",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5457,7 +5457,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "wMbSx",
+                          "id": "OfoJa",
                           "name": "Duration",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5469,7 +5469,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "gdpY7",
+                          "id": "kVUfl",
                           "name": "Steps",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5481,7 +5481,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "qclAW",
+                          "id": "m7GvY",
                           "name": "Tokens",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5493,7 +5493,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "t8Twu",
+                          "id": "N9ac8Z",
                           "name": "Cost",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5505,7 +5505,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "uc5jG",
+                          "id": "OlGNj",
                           "name": "State",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5517,7 +5517,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "o1NWf",
+                          "id": "CeE90",
                           "name": "Gate",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5529,7 +5529,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "jCFZv",
+                          "id": "aKZoo",
                           "name": "Checker",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -5543,7 +5543,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "imoFW",
+                      "id": "hfiWP",
                       "name": "Empty",
                       "width": "fill_container",
                       "height": 200,
@@ -5554,7 +5554,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "v1t1j",
+                          "id": "bWrkd",
                           "name": "Icon / Lucide / shield-check",
                           "width": 20,
                           "height": 20,
@@ -5564,7 +5564,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "FSqKf",
+                          "id": "K82ovU",
                           "name": "Text",
                           "fill": "$agora:color/muted-foreground",
                           "content": "No flagged runs in this period.",
@@ -5583,7 +5583,7 @@
     },
     {
       "type": "frame",
-      "id": "cRxnA",
+      "id": "qG9p0",
       "x": 3200,
       "y": 1060,
       "name": "Manage / Runs / Alternative · Decision as tabs · pending founder approval",
@@ -5595,7 +5595,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "graPB",
+          "id": "w4G2kF",
           "x": 0,
           "y": 0,
           "name": "Page",
@@ -5605,7 +5605,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "DnJG6",
+              "id": "rUES3",
               "name": "Sidebar",
               "width": 272,
               "height": "fill_container",
@@ -5616,7 +5616,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "AsN3O",
+                  "id": "LFSJB",
                   "name": "Wordmark",
                   "fill": "$agora:color/sidebar-foreground",
                   "content": "Agora",
@@ -5625,13 +5625,13 @@
                 },
                 {
                   "type": "frame",
-                  "id": "H02kYh",
+                  "id": "YGHKp",
                   "name": "Areas",
                   "gap": "$agora:spacing/1",
                   "children": [
                     {
                       "type": "frame",
-                      "id": "XgfKb",
+                      "id": "R37zF4",
                       "name": "Work",
                       "width": 40,
                       "height": 40,
@@ -5641,7 +5641,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "Vs9lO",
+                          "id": "cZBjv",
                           "name": "Icon / Lucide / panels-top-left",
                           "width": 20,
                           "height": 20,
@@ -5653,7 +5653,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "iGXtZ",
+                      "id": "c6AJnb",
                       "name": "Library",
                       "width": 40,
                       "height": 40,
@@ -5663,7 +5663,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "SM01s",
+                          "id": "En7Ha",
                           "name": "Icon / Lucide / library",
                           "width": 20,
                           "height": 20,
@@ -5675,7 +5675,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "fGdJM",
+                      "id": "NFMgW",
                       "name": "Manage",
                       "height": 40,
                       "fill": "$agora:color/secondary",
@@ -5689,7 +5689,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "sp0Iz",
+                          "id": "l13Waw",
                           "name": "Icon / Lucide / settings-2",
                           "width": 20,
                           "height": 20,
@@ -5699,7 +5699,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "W3c2bS",
+                          "id": "t5fGOt",
                           "name": "Label",
                           "fill": "$agora:color/foreground",
                           "content": "Manage",
@@ -5713,7 +5713,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "N5qFZ",
+                  "id": "BNcEs",
                   "name": "Workspace",
                   "width": "fill_container",
                   "height": 44,
@@ -5727,7 +5727,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "ndp49",
+                      "id": "jrzoe",
                       "name": "Mark",
                       "width": 24,
                       "height": 24,
@@ -5738,7 +5738,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "kzhnG",
+                          "id": "F4stf",
                           "name": "Initials",
                           "fill": "$agora:color/foreground",
                           "content": "AC",
@@ -5750,7 +5750,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "optBr",
+                      "id": "rFi4U",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Acme",
@@ -5762,7 +5762,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "KhvQM",
+                  "id": "ziG8k",
                   "name": "Manage",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -5770,7 +5770,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "raLbf",
+                      "id": "VliRJ",
                       "name": "Label",
                       "opacity": 0.64,
                       "fill": "$agora:color/sidebar-foreground",
@@ -5780,7 +5780,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "h7ZxJ",
+                      "id": "y9lol",
                       "name": "Item / Members",
                       "width": "fill_container",
                       "height": 36,
@@ -5791,7 +5791,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "kX926",
+                          "id": "truBH",
                           "name": "Icon / Lucide / users",
                           "width": 20,
                           "height": 20,
@@ -5801,7 +5801,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "OOfw5",
+                          "id": "bAnww",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "Members",
@@ -5812,7 +5812,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "gMCqM",
+                      "id": "DOzHy",
                       "name": "Item / All rooms",
                       "width": "fill_container",
                       "height": 36,
@@ -5823,7 +5823,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "BZRNJ",
+                          "id": "xBPrI",
                           "name": "Icon / Lucide / messages-square",
                           "width": 20,
                           "height": 20,
@@ -5833,7 +5833,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Qejlp",
+                          "id": "eSSpY",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-foreground",
                           "content": "All rooms",
@@ -5844,7 +5844,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "hPkAx",
+                      "id": "te8cr",
                       "name": "Item / Runs",
                       "width": "fill_container",
                       "height": 36,
@@ -5856,7 +5856,7 @@
                       "children": [
                         {
                           "type": "icon",
-                          "id": "N5gJx",
+                          "id": "lMCoD",
                           "name": "Icon / Lucide / activity",
                           "width": 20,
                           "height": 20,
@@ -5866,7 +5866,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "hqQqJ",
+                          "id": "FmroO",
                           "name": "Name",
                           "fill": "$agora:color/sidebar-primary-foreground",
                           "content": "Runs",
@@ -5880,21 +5880,21 @@
                 },
                 {
                   "type": "frame",
-                  "id": "icVyo",
+                  "id": "Q1ULz",
                   "name": "Spacer",
                   "width": "fill_container",
                   "height": "fill_container"
                 },
                 {
                   "type": "frame",
-                  "id": "Jgve0",
+                  "id": "HyZrp",
                   "name": "Footer",
                   "width": "fill_container",
                   "gap": "$agora:spacing/2",
                   "alignItems": "center",
                   "children": [
                     {
-                      "id": "X9oB8",
+                      "id": "V4xB6U",
                       "type": "ref",
                       "ref": "agora:avatar-person",
                       "name": "Avatar",
@@ -5906,7 +5906,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "xoYRf",
+                      "id": "G1XZe",
                       "name": "Name",
                       "fill": "$agora:color/sidebar-foreground",
                       "textGrowth": "fixed-width",
@@ -5918,7 +5918,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "LAhmO",
+                      "id": "Zj1fS",
                       "name": "Sign out",
                       "fill": "$agora:color/sidebar-foreground",
                       "content": "Sign out",
@@ -5932,7 +5932,7 @@
             },
             {
               "type": "frame",
-              "id": "xoqv5",
+              "id": "qhP4j",
               "name": "Main",
               "width": "fill_container",
               "height": "fill_container",
@@ -5945,7 +5945,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "t27DwL",
+                  "id": "Dht0y",
                   "name": "Header",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -5953,7 +5953,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "s7HBF",
+                      "id": "sdGyk",
                       "name": "Title",
                       "fill": "$agora:color/foreground",
                       "content": "Runs",
@@ -5963,7 +5963,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "M8M9H",
+                      "id": "i8gyK",
                       "name": "Description",
                       "fill": "$agora:color/muted-foreground",
                       "textGrowth": "fixed-width",
@@ -5977,7 +5977,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "i81dTo",
+                  "id": "ilqXM",
                   "name": "Toolbar",
                   "width": "fill_container",
                   "gap": "$agora:spacing/4",
@@ -5985,14 +5985,14 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "x3H3U",
+                      "id": "k8mdNW",
                       "name": "Filters",
                       "width": "fill_container",
                       "gap": "$agora:spacing/2",
                       "alignItems": "center",
                       "children": [
                         {
-                          "id": "hCHiC",
+                          "id": "HuyXi",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Period filter",
@@ -6004,7 +6004,7 @@
                           }
                         },
                         {
-                          "id": "hHrEa",
+                          "id": "MdsXU",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Room filter",
@@ -6016,7 +6016,7 @@
                           }
                         },
                         {
-                          "id": "Uj8vX",
+                          "id": "lkTFD",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "Agent filter",
@@ -6028,7 +6028,7 @@
                           }
                         },
                         {
-                          "id": "GId0p",
+                          "id": "rxPfq",
                           "type": "ref",
                           "ref": "agora:select-default",
                           "name": "State filter",
@@ -6043,7 +6043,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "CDOqx",
+                      "id": "qypMJ",
                       "name": "Total",
                       "layout": "vertical",
                       "gap": "$agora:spacing/0.5",
@@ -6051,7 +6051,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "axLqH",
+                          "id": "RsFWq",
                           "name": "Label",
                           "fill": "$agora:color/muted-foreground",
                           "content": "Estimated cost",
@@ -6061,7 +6061,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "r21UM3",
+                          "id": "uF2Jj",
                           "name": "Amount",
                           "fill": "$agora:color/foreground",
                           "content": "$0.1689",
@@ -6071,7 +6071,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "WReez",
+                          "id": "Rikdw",
                           "name": "Count",
                           "fill": "$agora:color/muted-foreground",
                           "content": "3 runs · Oct 10 – Oct 16",
@@ -6084,7 +6084,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "LQITS",
+                  "id": "Hnh0h",
                   "name": "Decision tabs",
                   "fill": "$agora:color/muted",
                   "cornerRadius": "$agora:radius/lg",
@@ -6092,7 +6092,7 @@
                   "padding": "$agora:spacing/1",
                   "children": [
                     {
-                      "id": "dgBlD",
+                      "id": "ioiXu",
                       "type": "ref",
                       "ref": "agora:tab-default",
                       "name": "All runs",
@@ -6103,7 +6103,7 @@
                       }
                     },
                     {
-                      "id": "ZhYyR",
+                      "id": "o8fsx4",
                       "type": "ref",
                       "ref": "agora:tab-active",
                       "name": "Held or redone",
@@ -6114,7 +6114,7 @@
                       }
                     },
                     {
-                      "id": "CfM6f",
+                      "id": "svGr2",
                       "type": "ref",
                       "ref": "agora:tab-default",
                       "name": "Flagged",
@@ -6128,7 +6128,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "kc93d",
+                  "id": "NeBjt",
                   "name": "List",
                   "width": "fill_container",
                   "cornerRadius": "$agora:radius/lg",
@@ -6139,7 +6139,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "a2V4DZ",
+                      "id": "osAK4",
                       "name": "Columns",
                       "width": "fill_container",
                       "gap": "$agora:spacing/3",
@@ -6150,7 +6150,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "uA8qf",
+                          "id": "tTF08",
                           "name": "Agent",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6162,7 +6162,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "r1cunn",
+                          "id": "RZVKa",
                           "name": "Room",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6174,7 +6174,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "xoHnb",
+                          "id": "RkBbW",
                           "name": "Asked by",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6186,7 +6186,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "e9K4ST",
+                          "id": "YwOUa",
                           "name": "Duration",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6198,7 +6198,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "oEw2f",
+                          "id": "njLTz",
                           "name": "Steps",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6210,7 +6210,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "nfvCW",
+                          "id": "ZyICE",
                           "name": "Tokens",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6222,7 +6222,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "hZjPc",
+                          "id": "bRsIL",
                           "name": "Cost",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6234,7 +6234,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "Q5LSDk",
+                          "id": "nutD3",
                           "name": "State",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6246,7 +6246,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "YpAOP",
+                          "id": "flNQW",
                           "name": "Gate",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6258,7 +6258,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "JdzBE",
+                          "id": "DHdCH",
                           "name": "Checker",
                           "fill": "$agora:color/muted-foreground",
                           "textGrowth": "fixed-width",
@@ -6271,7 +6271,7 @@
                       ]
                     },
                     {
-                      "id": "ioEKa",
+                      "id": "E8K2u",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · launch-plan",
@@ -6302,7 +6302,7 @@
                           "content": "$0.0812"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "WaORH",
+                          "id": "HZWaJ",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -6317,7 +6317,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "H0JUc",
+                          "id": "Tiru1",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -6328,7 +6328,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "i1w3R",
+                          "id": "Mqovm",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Checker",
@@ -6341,7 +6341,7 @@
                       }
                     },
                     {
-                      "id": "D8Mi9",
+                      "id": "zapW2",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Atlas · hiring",
@@ -6372,7 +6372,7 @@
                           "content": "$0.0694"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "oB88D",
+                          "id": "IpyEe",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "State",
@@ -6387,7 +6387,7 @@
                           "content": "permissions changed"
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "S8WWg9",
+                          "id": "L0Ncb",
                           "type": "ref",
                           "ref": "agora:badge-destructive",
                           "name": "Gate",
@@ -6406,7 +6406,7 @@
                       }
                     },
                     {
-                      "id": "B5wYi",
+                      "id": "q29DpD",
                       "type": "ref",
                       "ref": "agora:run-row-default",
                       "name": "Echo · research",
@@ -6437,7 +6437,7 @@
                           "content": "$0.0183"
                         },
                         "agora:run-row-default-badge": {
-                          "id": "F63z3F",
+                          "id": "tUOY5",
                           "type": "ref",
                           "ref": "agora:badge-secondary",
                           "name": "State",
@@ -6452,7 +6452,7 @@
                           "content": ""
                         },
                         "agora:run-row-default-gate-badge": {
-                          "id": "q4udnp",
+                          "id": "lyPDy",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Gate",
@@ -6463,7 +6463,7 @@
                           }
                         },
                         "agora:run-row-default-checker-badge": {
-                          "id": "CQCa3",
+                          "id": "UJbj5",
                           "type": "ref",
                           "ref": "agora:badge-outline",
                           "name": "Checker",
@@ -6487,5 +6487,5 @@
   "imports": {
     "agora": "../spike-pen/agora.lib.pen"
   },
-  "fileToken": "2453561e-9696-4fb0-83b2-7f2085b941f0"
+  "fileToken": "de77cd3f-76a6-457a-8245-7780c945ba00"
 }

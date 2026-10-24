@@ -1,6 +1,7 @@
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { recordConnectionReconnect, recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
 export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";
+export { recordOriginRefusal } from "./origin-metrics.ts";
 export { recordRoomCollectionChange } from "./room-collection-metrics.ts";
 export { recordFinishedRun } from "./run-metrics.ts";
 export {
@@ -16,4 +17,4 @@ export {
   workflowSpans,
 } from "./telemetry.ts";
 export { recordReplyCitations } from "./tool-metrics.ts";
-export { recordUpsertEnd } from "./upsert-metrics.ts";
+export { recordUpsertEnd, recordUpsertLaunchRecovery } from "./upsert-metrics.ts";
