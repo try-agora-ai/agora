@@ -47,6 +47,23 @@ export async function findCollectionRecord(
 }
 
 /**
+ * #304: the names of the Collections of the caller's workspace by id, removed ones included: a Collection removed
+ * from the Library can still be in a Room's entry requirement (ADR-0053), and an event names what the person lacks.
+ */
+export async function findCollectionNames(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (collectionIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: collection.id, name: collection.name })
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, [...collectionIds])));
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+/**
  * The active Collection, its row locked until the transaction ends: two changes to it take turns, and a grant waits
  * for a removal in progress. It comes after the workspace row (ADR-0026, order of locks).
  */

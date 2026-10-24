@@ -8,6 +8,16 @@ export type RoomEventAuthor = { type: "user" | "agent"; id: string } | { type: "
 export type MemberChangeType = "member.added" | "member.removed" | "member.promoted" | "member.demoted";
 type MemberChange = { type: MemberChangeType; payload: { userId: string; name: string } };
 
+/**
+ * #304: a member suspended for lacking access to Collections the Room requires, or back once they read all of them;
+ * the Collections the person lacks, or those whose grant brought them back, with their names when it happened.
+ */
+export type MemberAccessChangeType = "member.suspended" | "member.reinstated";
+type MemberAccessChange = {
+  type: MemberAccessChangeType;
+  payload: { userId: string; name: string; collections: Array<{ collectionId: string; name: string }> };
+};
+
 /** Who a message mentions (#17), by id: an agent of the Room or a person of it. */
 export type Mention = { type: "agent" | "user"; id: string };
 /** Where a mention sits in the text, from `start` up to `end` (exclusive). */
@@ -113,6 +123,7 @@ type RoomEventBody =
       };
     }
   | MemberChange
+  | MemberAccessChange
   | AgentChange
   | CollectionChange
   | RoomRenamed

@@ -12690,7 +12690,7 @@
       "width": 1040,
       "height": 52,
       "layout": "horizontal",
-      "gap": "$spacing/4",
+      "gap": "$spacing/3",
       "padding": [
         "$spacing/2",
         "$spacing/3"
@@ -12732,7 +12732,7 @@
           "type": "frame",
           "id": "run-row-default-room",
           "name": "Room",
-          "width": 144,
+          "width": 120,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12763,7 +12763,7 @@
           "type": "frame",
           "id": "run-row-default-requester",
           "name": "Asked by",
-          "width": 128,
+          "width": 112,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12784,7 +12784,7 @@
           "type": "frame",
           "id": "run-row-default-duration",
           "name": "Duration",
-          "width": 72,
+          "width": 64,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12805,7 +12805,7 @@
           "type": "frame",
           "id": "run-row-default-steps",
           "name": "Steps",
-          "width": 48,
+          "width": 40,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12826,7 +12826,7 @@
           "type": "frame",
           "id": "run-row-default-tokens",
           "name": "Tokens",
-          "width": 104,
+          "width": 88,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12847,7 +12847,7 @@
           "type": "frame",
           "id": "run-row-default-cost",
           "name": "Cost",
-          "width": 72,
+          "width": 64,
           "layout": "horizontal",
           "gap": "$spacing/2",
           "alignItems": "center",
@@ -12868,10 +12868,9 @@
           "type": "frame",
           "id": "run-row-default-state",
           "name": "State",
-          "width": 176,
-          "layout": "horizontal",
-          "gap": "$spacing/2",
-          "alignItems": "center",
+          "width": 128,
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
           "children": [
             {
               "type": "ref",
@@ -12891,6 +12890,72 @@
               "content": "step limit",
               "fontFamily": "$font/sans",
               "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-gate",
+          "name": "Gate",
+          "width": 88,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "run-row-default-gate-badge",
+              "name": "Gate",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Released"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "run-row-default-gate-none",
+              "name": "None",
+              "content": "—",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "enabled": false
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "run-row-default-checker",
+          "name": "Checker",
+          "width": 88,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "run-row-default-checker-badge",
+              "name": "Checker",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Not flagged"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "run-row-default-checker-none",
+              "name": "None",
+              "content": "—",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
               "fontWeight": "400",
               "fill": "$color/muted-foreground",
               "enabled": false
@@ -19143,6 +19208,98 @@
     },
     {
       "type": "frame",
+      "id": "system-line-suspended",
+      "name": "Conversation / System line / Event=Suspended",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Suspended"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-suspended-icon",
+          "name": "Icon / Lucide / user-x",
+          "library": "lucide",
+          "icon": "user-x",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-suspended-text",
+          "name": "Text",
+          "content": "Bruno Lima lost access to Sales playbook and is suspended",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 22800
+    },
+    {
+      "type": "frame",
+      "id": "system-line-reinstated",
+      "name": "Conversation / System line / Event=Reinstated",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Reinstated"
+        }
+      },
+      "width": 720,
+      "layout": "horizontal",
+      "gap": "$spacing/1.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "justifyContent": "center",
+      "children": [
+        {
+          "type": "icon",
+          "id": "system-line-reinstated-icon",
+          "name": "Icon / Lucide / user-check",
+          "library": "lucide",
+          "icon": "user-check",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "system-line-reinstated-text",
+          "name": "Text",
+          "content": "Bruno Lima is back",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 800,
+      "y": 22800
+    },
+    {
+      "type": "frame",
       "id": "linked-collection-admin",
       "name": "Room / Linked collection / View=Admin",
       "reusable": true,
@@ -19235,7 +19392,7 @@
         }
       ],
       "x": 0,
-      "y": 22800
+      "y": 23200
     },
     {
       "type": "frame",
@@ -19319,7 +19476,7 @@
         }
       ],
       "x": 392,
-      "y": 22800
+      "y": 23200
     },
     {
       "type": "frame",
@@ -19430,7 +19587,7 @@
         }
       ],
       "x": 0,
-      "y": 23200
+      "y": 23600
     },
     {
       "type": "frame",
@@ -19550,7 +19707,7 @@
         }
       ],
       "x": 592,
-      "y": 23200
+      "y": 23600
     },
     {
       "type": "frame",
@@ -19673,7 +19830,735 @@
         }
       ],
       "x": 1184,
-      "y": 23200
+      "y": 23600
+    },
+    {
+      "type": "frame",
+      "id": "member-row-suspended",
+      "name": "Room / Member row / State=Suspended",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Member row",
+        "variant": {
+          "State": "Suspended"
+        }
+      },
+      "width": 312,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "member-row-suspended-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "opacity": 0.5
+        },
+        {
+          "type": "frame",
+          "id": "member-row-suspended-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "member-row-suspended-heading",
+              "name": "Heading",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "member-row-suspended-name",
+                  "name": "Name",
+                  "content": "Ana Souza",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "opacity": 0.5
+                },
+                {
+                  "type": "ref",
+                  "id": "member-row-suspended-badge",
+                  "name": "Badge",
+                  "ref": "badge-outline",
+                  "descendants": {
+                    "badge-outline-label": {
+                      "content": "Suspended"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "member-row-suspended-role",
+              "name": "Role",
+              "content": "Member",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "member-row-suspended-menu",
+          "name": "Row menu",
+          "ref": "button-ghost-icon"
+        }
+      ],
+      "x": 0,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "candidate-row-unchecked",
+      "name": "Room / Candidate row / State=Unchecked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Candidate row",
+        "variant": {
+          "State": "Unchecked"
+        }
+      },
+      "width": 512,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "candidate-row-unchecked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/background",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "children": []
+        },
+        {
+          "type": "ref",
+          "id": "candidate-row-unchecked-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person"
+        },
+        {
+          "type": "frame",
+          "id": "candidate-row-unchecked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "candidate-row-unchecked-name",
+              "name": "Name",
+              "content": "Bruno Lima",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "candidate-row-unchecked-email",
+              "name": "Email",
+              "content": "bruno@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "candidate-row-unchecked-missing",
+              "name": "Missing",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "enabled": false,
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "candidate-row-unchecked-missing-icon",
+                  "name": "Icon / Lucide / lock",
+                  "library": "lucide",
+                  "icon": "lock",
+                  "width": 12,
+                  "height": 12,
+                  "fill": "$color/muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "candidate-row-unchecked-missing-text",
+                  "name": "Missing text",
+                  "content": "No access to Sales playbook",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "candidate-row-unchecked-request",
+          "name": "Request access",
+          "ref": "button-outline",
+          "enabled": false,
+          "descendants": {
+            "button-outline-label": {
+              "content": "Request access"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "candidate-row-unchecked-requested",
+          "name": "Requested",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "enabled": false,
+          "children": [
+            {
+              "type": "icon",
+              "id": "candidate-row-unchecked-requested-icon",
+              "name": "Icon / Lucide / mail-check",
+              "library": "lucide",
+              "icon": "mail-check",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "candidate-row-unchecked-requested-text",
+              "name": "Requested text",
+              "content": "Requested",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 392,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "candidate-row-checked",
+      "name": "Room / Candidate row / State=Checked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Candidate row",
+        "variant": {
+          "State": "Checked"
+        }
+      },
+      "width": 512,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "candidate-row-checked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/primary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "candidate-row-checked-check",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 12,
+              "height": 12,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "candidate-row-checked-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person"
+        },
+        {
+          "type": "frame",
+          "id": "candidate-row-checked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "candidate-row-checked-name",
+              "name": "Name",
+              "content": "Bruno Lima",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "candidate-row-checked-email",
+              "name": "Email",
+              "content": "bruno@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "candidate-row-checked-missing",
+              "name": "Missing",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "enabled": false,
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "candidate-row-checked-missing-icon",
+                  "name": "Icon / Lucide / lock",
+                  "library": "lucide",
+                  "icon": "lock",
+                  "width": 12,
+                  "height": 12,
+                  "fill": "$color/muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "candidate-row-checked-missing-text",
+                  "name": "Missing text",
+                  "content": "No access to Sales playbook",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "candidate-row-checked-request",
+          "name": "Request access",
+          "ref": "button-outline",
+          "enabled": false,
+          "descendants": {
+            "button-outline-label": {
+              "content": "Request access"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "candidate-row-checked-requested",
+          "name": "Requested",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "enabled": false,
+          "children": [
+            {
+              "type": "icon",
+              "id": "candidate-row-checked-requested-icon",
+              "name": "Icon / Lucide / mail-check",
+              "library": "lucide",
+              "icon": "mail-check",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "candidate-row-checked-requested-text",
+              "name": "Requested text",
+              "content": "Requested",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 24400
+    },
+    {
+      "type": "frame",
+      "id": "candidate-row-missing-access",
+      "name": "Room / Candidate row / State=Missing access",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Candidate row",
+        "variant": {
+          "State": "Missing access"
+        }
+      },
+      "width": 512,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "candidate-row-missing-access-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/muted",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "opacity": 0.5,
+          "children": []
+        },
+        {
+          "type": "ref",
+          "id": "candidate-row-missing-access-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "opacity": 0.5
+        },
+        {
+          "type": "frame",
+          "id": "candidate-row-missing-access-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "candidate-row-missing-access-name",
+              "name": "Name",
+              "content": "Bruno Lima",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5,
+              "opacity": 0.5
+            },
+            {
+              "type": "text",
+              "id": "candidate-row-missing-access-email",
+              "name": "Email",
+              "content": "bruno@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "opacity": 0.5
+            },
+            {
+              "type": "frame",
+              "id": "candidate-row-missing-access-missing",
+              "name": "Missing",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "enabled": true,
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "candidate-row-missing-access-missing-icon",
+                  "name": "Icon / Lucide / lock",
+                  "library": "lucide",
+                  "icon": "lock",
+                  "width": 12,
+                  "height": 12,
+                  "fill": "$color/muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "candidate-row-missing-access-missing-text",
+                  "name": "Missing text",
+                  "content": "No access to Sales playbook",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "candidate-row-missing-access-request",
+          "name": "Request access",
+          "ref": "button-outline",
+          "enabled": true,
+          "descendants": {
+            "button-outline-label": {
+              "content": "Request access"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "candidate-row-missing-access-requested",
+          "name": "Requested",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "enabled": false,
+          "children": [
+            {
+              "type": "icon",
+              "id": "candidate-row-missing-access-requested-icon",
+              "name": "Icon / Lucide / mail-check",
+              "library": "lucide",
+              "icon": "mail-check",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "candidate-row-missing-access-requested-text",
+              "name": "Requested text",
+              "content": "Requested",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 592,
+      "y": 24400
+    },
+    {
+      "type": "frame",
+      "id": "candidate-row-requested",
+      "name": "Room / Candidate row / State=Requested",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Room / Candidate row",
+        "variant": {
+          "State": "Requested"
+        }
+      },
+      "width": 512,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        "$spacing/2",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "candidate-row-requested-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/muted",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "opacity": 0.5,
+          "children": []
+        },
+        {
+          "type": "ref",
+          "id": "candidate-row-requested-avatar",
+          "name": "Avatar",
+          "ref": "avatar-person",
+          "opacity": 0.5
+        },
+        {
+          "type": "frame",
+          "id": "candidate-row-requested-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "candidate-row-requested-name",
+              "name": "Name",
+              "content": "Bruno Lima",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5,
+              "opacity": 0.5
+            },
+            {
+              "type": "text",
+              "id": "candidate-row-requested-email",
+              "name": "Email",
+              "content": "bruno@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "opacity": 0.5
+            },
+            {
+              "type": "frame",
+              "id": "candidate-row-requested-missing",
+              "name": "Missing",
+              "layout": "horizontal",
+              "gap": "$spacing/1",
+              "alignItems": "center",
+              "enabled": true,
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "candidate-row-requested-missing-icon",
+                  "name": "Icon / Lucide / lock",
+                  "library": "lucide",
+                  "icon": "lock",
+                  "width": 12,
+                  "height": 12,
+                  "fill": "$color/muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "candidate-row-requested-missing-text",
+                  "name": "Missing text",
+                  "content": "No access to Sales playbook",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "candidate-row-requested-request",
+          "name": "Request access",
+          "ref": "button-outline",
+          "enabled": false,
+          "descendants": {
+            "button-outline-label": {
+              "content": "Request access"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "candidate-row-requested-requested",
+          "name": "Requested",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "alignItems": "center",
+          "enabled": true,
+          "children": [
+            {
+              "type": "icon",
+              "id": "candidate-row-requested-requested-icon",
+              "name": "Icon / Lucide / mail-check",
+              "library": "lucide",
+              "icon": "mail-check",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "candidate-row-requested-requested-text",
+              "name": "Requested text",
+              "content": "Requested",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "500",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 1184,
+      "y": 24400
     },
     {
       "type": "frame",
@@ -19772,7 +20657,512 @@
         }
       ],
       "x": 0,
-      "y": 23600
+      "y": 24800
+    },
+    {
+      "type": "frame",
+      "id": "gate-step-redone",
+      "name": "Agents / Gate step / Decision=Redone",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Gate step",
+        "variant": {
+          "Decision": "Redone"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "frame",
+          "id": "gate-step-redone-mark",
+          "name": "Mark",
+          "width": 24,
+          "height": 24,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "gate-step-redone-glyph",
+              "name": "Icon / Lucide / rotate-ccw",
+              "library": "lucide",
+              "icon": "rotate-ccw",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "gate-step-redone-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "gate-step-redone-head",
+              "name": "Head",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "gate-step-redone-title",
+                  "name": "Title",
+                  "content": "Redone",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "gate-step-redone-time",
+                  "name": "Time",
+                  "content": "14:02:11",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "gate-step-redone-reason",
+              "name": "Reason",
+              "content": "permissions changed",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 25200
+    },
+    {
+      "type": "frame",
+      "id": "gate-step-released",
+      "name": "Agents / Gate step / Decision=Released",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Gate step",
+        "variant": {
+          "Decision": "Released"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "frame",
+          "id": "gate-step-released-mark",
+          "name": "Mark",
+          "width": 24,
+          "height": 24,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/secondary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "gate-step-released-glyph",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "gate-step-released-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "gate-step-released-head",
+              "name": "Head",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "gate-step-released-title",
+                  "name": "Title",
+                  "content": "Released",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "gate-step-released-time",
+                  "name": "Time",
+                  "content": "14:02:11",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "gate-step-released-reason",
+              "name": "Reason",
+              "content": "permissions changed",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 560,
+      "y": 25200
+    },
+    {
+      "type": "frame",
+      "id": "gate-step-held",
+      "name": "Agents / Gate step / Decision=Held",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Gate step",
+        "variant": {
+          "Decision": "Held"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "frame",
+          "id": "gate-step-held-mark",
+          "name": "Mark",
+          "width": 24,
+          "height": 24,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/destructive",
+          "children": [
+            {
+              "type": "icon",
+              "id": "gate-step-held-glyph",
+              "name": "Icon / Lucide / x",
+              "library": "lucide",
+              "icon": "x",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "gate-step-held-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "frame",
+              "id": "gate-step-held-head",
+              "name": "Head",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "gate-step-held-title",
+                  "name": "Title",
+                  "content": "Held",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5384615384615385
+                },
+                {
+                  "type": "text",
+                  "id": "gate-step-held-time",
+                  "name": "Time",
+                  "content": "14:02:11",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "gate-step-held-reason",
+              "name": "Reason",
+              "content": "permissions changed",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1120,
+      "y": 25200
+    },
+    {
+      "type": "frame",
+      "id": "checker-result-flagged",
+      "name": "Agents / Checker result / Result=Flagged",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Checker result",
+        "variant": {
+          "Result": "Flagged"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "checker-result-flagged-badge",
+          "name": "Result",
+          "ref": "badge-destructive",
+          "descendants": {
+            "badge-destructive-label": {
+              "content": "Flagged"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "checker-result-flagged-detail",
+          "name": "Detail",
+          "content": "Score 0.91",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "checker-result-flagged-time",
+          "name": "Time",
+          "content": "14:02:28",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 0,
+      "y": 25600
+    },
+    {
+      "type": "frame",
+      "id": "checker-result-not-flagged",
+      "name": "Agents / Checker result / Result=Not flagged",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Checker result",
+        "variant": {
+          "Result": "Not flagged"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "checker-result-not-flagged-badge",
+          "name": "Result",
+          "ref": "badge-secondary",
+          "descendants": {
+            "badge-secondary-label": {
+              "content": "Not flagged"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "checker-result-not-flagged-detail",
+          "name": "Detail",
+          "content": "Score 0.04",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "checker-result-not-flagged-time",
+          "name": "Time",
+          "content": "14:02:28",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 560,
+      "y": 25600
+    },
+    {
+      "type": "frame",
+      "id": "checker-result-error",
+      "name": "Agents / Checker result / Result=Error",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Checker result",
+        "variant": {
+          "Result": "Error"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "ref",
+          "id": "checker-result-error-badge",
+          "name": "Result",
+          "ref": "badge-outline",
+          "descendants": {
+            "badge-outline-label": {
+              "content": "Error"
+            }
+          }
+        },
+        {
+          "type": "text",
+          "id": "checker-result-error-detail",
+          "name": "Detail",
+          "content": "timeout",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "checker-result-error-time",
+          "name": "Time",
+          "content": "14:02:28",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1120,
+      "y": 25600
+    },
+    {
+      "type": "frame",
+      "id": "checker-result-none",
+      "name": "Agents / Checker result / Result=None",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Agents / Checker result",
+        "variant": {
+          "Result": "None"
+        }
+      },
+      "width": 480,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "text",
+          "id": "checker-result-none-none",
+          "name": "None",
+          "content": "—",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        },
+        {
+          "type": "text",
+          "id": "checker-result-none-note",
+          "name": "Note",
+          "content": "The run posted nothing, so there was nothing to check.",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 1680,
+      "y": 25600
     },
     {
       "type": "frame",
@@ -19806,7 +21196,7 @@
         }
       ],
       "x": 0,
-      "y": 24000
+      "y": 26000
     },
     {
       "type": "frame",
@@ -19840,7 +21230,7 @@
         }
       ],
       "x": 120,
-      "y": 24000
+      "y": 26000
     },
     {
       "type": "frame",
@@ -19876,7 +21266,7 @@
         }
       ],
       "x": 240,
-      "y": 24000
+      "y": 26000
     },
     {
       "type": "frame",
@@ -19971,7 +21361,7 @@
         }
       ],
       "x": 360,
-      "y": 24000
+      "y": 26000
     },
     {
       "type": "frame",
@@ -20057,7 +21447,7 @@
         }
       ],
       "x": 952,
-      "y": 24000
+      "y": 26000
     },
     {
       "type": "frame",
@@ -20152,7 +21542,7 @@
         }
       ],
       "x": 1544,
-      "y": 24000
+      "y": 26000
     },
     {
       "type": "frame",
@@ -20255,7 +21645,7 @@
         }
       ],
       "x": 0,
-      "y": 24400
+      "y": 26400
     },
     {
       "type": "frame",
@@ -20381,7 +21771,7 @@
         }
       ],
       "x": 1160,
-      "y": 24400
+      "y": 26400
     },
     {
       "type": "frame",
@@ -20507,7 +21897,7 @@
         }
       ],
       "x": 2320,
-      "y": 24400
+      "y": 26400
     },
     {
       "type": "frame",
@@ -20628,7 +22018,7 @@
         }
       ],
       "x": 0,
-      "y": 24800
+      "y": 26800
     },
     {
       "type": "frame",
@@ -20754,7 +22144,7 @@
         }
       ],
       "x": 1160,
-      "y": 24800
+      "y": 26800
     },
     {
       "type": "frame",
@@ -20885,7 +22275,7 @@
         }
       ],
       "x": 2320,
-      "y": 24800
+      "y": 26800
     },
     {
       "type": "frame",
@@ -21028,7 +22418,7 @@
         }
       ],
       "x": 0,
-      "y": 25200
+      "y": 27200
     },
     {
       "type": "frame",
@@ -21145,7 +22535,7 @@
         }
       ],
       "x": 1160,
-      "y": 25200
+      "y": 27200
     },
     {
       "type": "frame",
@@ -21262,7 +22652,7 @@
         }
       ],
       "x": 2320,
-      "y": 25200
+      "y": 27200
     },
     {
       "type": "frame",
@@ -21384,7 +22774,7 @@
         }
       ],
       "x": 0,
-      "y": 25600
+      "y": 27600
     },
     {
       "type": "frame",
@@ -21501,7 +22891,7 @@
         }
       ],
       "x": 1160,
-      "y": 25600
+      "y": 27600
     },
     {
       "type": "frame",
@@ -21623,7 +23013,7 @@
         }
       ],
       "x": 2320,
-      "y": 25600
+      "y": 27600
     },
     {
       "type": "frame",
@@ -21699,7 +23089,7 @@
         }
       ],
       "x": 0,
-      "y": 26000
+      "y": 28000
     },
     {
       "type": "frame",
@@ -21775,7 +23165,7 @@
         }
       ],
       "x": 1160,
-      "y": 26000
+      "y": 28000
     },
     {
       "type": "frame",
@@ -21943,7 +23333,7 @@
         }
       ],
       "x": 0,
-      "y": 26400
+      "y": 28400
     },
     {
       "type": "frame",
@@ -22106,7 +23496,7 @@
         }
       ],
       "x": 1160,
-      "y": 26400
+      "y": 28400
     },
     {
       "type": "frame",
@@ -22274,7 +23664,7 @@
         }
       ],
       "x": 0,
-      "y": 26800
+      "y": 28800
     },
     {
       "type": "frame",
@@ -22442,7 +23832,7 @@
         }
       ],
       "x": 1160,
-      "y": 26800
+      "y": 28800
     },
     {
       "type": "frame",
@@ -22599,7 +23989,7 @@
         }
       ],
       "x": 0,
-      "y": 27200
+      "y": 29200
     },
     {
       "type": "frame",
@@ -22756,7 +24146,7 @@
         }
       ],
       "x": 1160,
-      "y": 27200
+      "y": 29200
     },
     {
       "type": "frame",
@@ -22839,7 +24229,7 @@
         }
       ],
       "x": 0,
-      "y": 27600
+      "y": 29600
     },
     {
       "type": "frame",
@@ -22938,7 +24328,7 @@
         }
       ],
       "x": 480,
-      "y": 27600
+      "y": 29600
     },
     {
       "type": "frame",
@@ -23050,7 +24440,7 @@
         }
       ],
       "x": 960,
-      "y": 27600
+      "y": 29600
     },
     {
       "type": "frame",
@@ -23178,7 +24568,7 @@
         }
       ],
       "x": 0,
-      "y": 28000
+      "y": 30000
     },
     {
       "type": "frame",
@@ -23305,7 +24695,7 @@
         }
       ],
       "x": 1160,
-      "y": 28000
+      "y": 30000
     },
     {
       "type": "frame",
@@ -23426,7 +24816,7 @@
         }
       ],
       "x": 0,
-      "y": 28400
+      "y": 30400
     },
     {
       "type": "frame",
@@ -23550,7 +24940,7 @@
         }
       ],
       "x": 592,
-      "y": 28400
+      "y": 30400
     }
   ]
 }

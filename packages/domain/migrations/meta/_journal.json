@@ -180,8 +180,15 @@
     {
       "idx": 25,
       "version": "7",
-      "when": 1792790555164,
-      "tag": "0025_output_check",
+      "when": 1792779813020,
+      "tag": "0025_room_member_suspended",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1792808524939,
+      "tag": "0026_output_check",
       "breakpoints": true
     }
   ]

@@ -112,6 +112,22 @@ export async function findOldestOwnerOtherThan(tx: Tx, auth: AuthContext, userId
 }
 
 /**
+ * #304: each workspace with the Owner of it who joined first, across workspaces on purpose: only the reconciliation of
+ * Room access, a command nobody runs in a workspace, reads it, to act in each one with an Owner's context. A workspace
+ * left with no Owner (none can be, by the trigger of ADR-0026) would be left out.
+ */
+export async function dangerouslyListWorkspaceOwners(db: Db): Promise<Array<{ workspaceId: string; userId: string }>> {
+  return db
+    .selectDistinctOn([workspaceMember.workspaceId], {
+      workspaceId: workspaceMember.workspaceId,
+      userId: workspaceMember.userId,
+    })
+    .from(workspaceMember)
+    .where(and(eq(workspaceMember.role, "owner"), isActive))
+    .orderBy(asc(workspaceMember.workspaceId), asc(workspaceMember.createdAt), asc(workspaceMember.id));
+}
+
+/**
  * Locks the caller's workspace row until the transaction ends, before any other row (ADR-0026, order of locks):
  * the changes to who is in the workspace, and with which role, take turns. `FOR NO KEY UPDATE` is the lock the
  * last-Owner trigger takes on the same row, so the change never has to upgrade it; it does not block inserts that

@@ -52,14 +52,17 @@ export async function checkCollectionChange(
 /**
  * The Collection locked for a change by the caller, who must manage the Library. The workspace row is held first, so
  * a change of role in progress finishes before (ADR-0026, order of locks). A member who does not see the Collection
- * gets `collection_not_found`; one who sees it, through a grant, `forbidden`.
+ * gets `collection_not_found`; one who sees it, through a grant, `forbidden`. `lockRooms`, when given, runs between
+ * the two, where the Rooms' locks go (#304).
  */
 export async function holdCollectionForChange(
   tx: Tx,
   auth: AuthContext,
   collectionId: string,
+  lockRooms?: () => Promise<void>,
 ): Promise<Result<CollectionRecord, ChangeRefusal>> {
   const role = await holdActiveRole(tx, auth, auth.userId);
+  await lockRooms?.();
   const record = await lockCollectionRecord(tx, auth, collectionId);
   if (!role || !record || !(await canSee(tx, auth, role, collectionId))) return err({ code: "collection_not_found" });
   if (!canManageLibrary({ role })) return err({ code: "forbidden" });

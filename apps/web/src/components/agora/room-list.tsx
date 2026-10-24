@@ -1,14 +1,14 @@
-import type { RoomListResponse } from "@agora/contracts";
 import { Hash, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ListedRoom } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
 import { Item } from "./item.tsx";
 
 type Props = {
   /** `null` while the list loads; State=Empty is an empty list. */
-  rooms: RoomListResponse["rooms"] | null;
+  rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
   error: string | null;
   selectedRoomId: string | null;
