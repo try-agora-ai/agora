@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 use tracing::{Instrument, field};
 use uuid::Uuid;
 
-use super::text::{check_length, text_hash, truncate};
-use super::{Core, CoreError};
+use super::text::{check_length, revision, truncate};
+use super::{Core, CoreError, RevisionOf};
 use crate::contract::{RemoveDocumentRequest, RemoveDocumentResponse, UpsertDocumentRequest, UpsertDocumentResponse};
 use crate::embedder::EmbedError;
 use crate::ids::{DataSourceId, WorkspaceId};
@@ -67,11 +67,10 @@ impl Core {
         request: UpsertDocumentRequest,
     ) -> Result<UpsertDocumentResponse, CoreError> {
         let (workspace, data_source, version) = (request.workspace_id, request.data_source_id, request.version);
-        let document_id = request.document_id.clone();
-        if superseded(conn, workspace, data_source, &document_id, version).await? {
+        if superseded(conn, workspace, data_source, &request.document_id, version).await? {
             tracing::Span::current().record("superseded", true);
             return Ok(UpsertDocumentResponse {
-                document_id,
+                document_id: request.document_id,
                 chunk_count: 0,
                 reused_chunks: 0,
                 embedded_chunks: 0,
@@ -80,22 +79,23 @@ impl Core {
                 superseded: true,
             });
         }
-        let response = self.write_document(conn, request).await?;
-        // Kept once the write is done: a write that failed half-way does not refuse an older one, nor its own retry.
-        if let Some(version) = version {
-            store::record_document_version(conn, workspace, data_source, &document_id, version).await?;
-        }
-        Ok(response)
+        self.write_document(conn, request).await
     }
 
+    /// #323: the chunks of the new revision go to the index next to the old ones, the row and the version are
+    /// published in one transaction, and only then the other revisions leave the index. The search shows only the
+    /// chunks of the revision the row published, so a write that fails at any step shows nothing of its text, and
+    /// the next write of the document cleans what it left. The cleanup removes only what writes older than this one
+    /// wrote: if this write lost its lock after publishing, a newer write may have published since.
     async fn write_document(
         &self,
         conn: &mut sqlx::PgConnection,
         request: UpsertDocumentRequest,
     ) -> Result<UpsertDocumentResponse, CoreError> {
-        let (workspace, data_source) = (request.workspace_id, request.data_source_id);
+        let (workspace, data_source, version) = (request.workspace_id, request.data_source_id, request.version);
         let (sections, text_bytes, truncated) = truncate(request.sections, self.max_text_bytes);
-        let text_hash = text_hash(self.embedder.model(), &request.title, &sections);
+        let text_hash = revision(self.embedder.model(), &request.title, &sections, request.updated_at_ms);
+        let generation = store::write_generation(conn).await?;
         let existing = store::find_active_document(conn, workspace, data_source, &request.document_id).await?;
 
         let mut write = DocumentWrite {
@@ -113,27 +113,46 @@ impl Core {
             truncated,
             chunk_count: 0,
         };
+        let of = RevisionOf {
+            workspace,
+            data_source,
+            document_key: write.id,
+            version,
+        };
 
+        let mut lost_chunks = false;
         if let Some(doc) = existing.as_ref().filter(|doc| doc.text_hash == text_hash) {
-            // The same text: nothing to split or embed. The parents are written to the index even when the row has
-            // them already: a move whose row write failed left them changed in Qdrant only, and this write undoes it.
-            // #319: the date too, which an edit that kept the text still moves, and which the cut by time reads there.
-            self.index
-                .set_parents_and_date(workspace, doc.id, &request.parents, request.updated_at_ms)
-                .await?;
             let chunk_count = u32::try_from(doc.chunk_count).unwrap_or(0);
-            write.chunk_count = chunk_count;
-            store::write_document(conn, &write).await?;
-            tracing::Span::current().record("embedder_tokens", 0);
-            return Ok(UpsertDocumentResponse {
-                document_id: request.document_id.clone(),
-                chunk_count,
-                reused_chunks: chunk_count,
-                embedded_chunks: 0,
-                truncated,
-                text_bytes,
-                superseded: false,
-            });
+            // #323: the row's hash says which revision was published, not that the index holds its chunks.
+            let points = self.index.count_points(workspace, doc.id, &text_hash).await?;
+            lost_chunks = points.of_revision != u64::from(chunk_count);
+            if lost_chunks {
+                self.revision_divergence(&of, "upsert", points.of_revision);
+            } else {
+                // The same text and date: nothing to split or embed. The parents are written to the index even when
+                // the row has them already: a move whose row write failed left them changed in Qdrant only, and this
+                // undoes it. A new date is a new revision (#319, #323), and takes the path below without embedding.
+                self.index.set_parents(workspace, doc.id, &request.parents).await?;
+                write.chunk_count = chunk_count;
+                publish(conn, &write, version).await?;
+                if points.all != points.of_revision {
+                    self.revision_divergence(&of, "upsert", points.all - points.of_revision);
+                    self.index
+                        .delete_other_revisions(workspace, doc.id, &text_hash, generation)
+                        .await?;
+                    self.revision_repair(&of, "stale_chunks");
+                }
+                tracing::Span::current().record("embedder_tokens", 0);
+                return Ok(UpsertDocumentResponse {
+                    document_id: request.document_id.clone(),
+                    chunk_count,
+                    reused_chunks: chunk_count,
+                    embedded_chunks: 0,
+                    truncated,
+                    text_bytes,
+                    superseded: false,
+                });
+            }
         }
 
         let tree = split::document_tree(&request.title, &sections);
@@ -189,12 +208,18 @@ impl Core {
             document_id: &request.document_id,
             parents: &request.parents,
             revision: &text_hash,
+            generation,
             updated_at_ms: request.updated_at_ms,
         };
-        // Qdrant first: until the row says this revision, a search shows the chunks of the row it reads (or none).
-        self.index.replace_document(&payload, points).await?;
+        self.index.write_revision(&payload, points).await?;
         write.chunk_count = chunk_count;
-        store::write_document(conn, &write).await?;
+        publish(conn, &write, version).await?;
+        self.index
+            .delete_other_revisions(workspace, write.id, &text_hash, generation)
+            .await?;
+        if lost_chunks {
+            self.revision_repair(&of, "missing_chunks");
+        }
         let reused_chunks = u32::try_from(reused_chunks).unwrap_or(u32::MAX);
         Ok(UpsertDocumentResponse {
             document_id: request.document_id.clone(),
@@ -254,6 +279,22 @@ impl Core {
             superseded: false,
         })
     }
+}
+
+/// #323: the row and the version in one transaction: a write is published whole or not at all. Kept once the index
+/// holds the chunks, so a write that failed half-way does not refuse an older one, nor its own retry (#288).
+async fn publish(
+    conn: &mut sqlx::PgConnection,
+    write: &DocumentWrite<'_>,
+    version: Option<i64>,
+) -> Result<(), CoreError> {
+    let mut tx = sqlx::Connection::begin(conn).await?;
+    store::write_document(&mut tx, write).await?;
+    if let Some(version) = version {
+        store::record_document_version(&mut tx, write.workspace, write.data_source, write.external_id, version).await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 /// #288: checked before any effect. `schemars(range)` only documents the limit; without this, a version below 1 was

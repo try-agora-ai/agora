@@ -6,6 +6,7 @@ export { createCoreLibraryIndex } from "./adapters/core/core-library-index.ts";
 export { createVaultConnectionCredentials } from "./adapters/credentials/vault-connection-credentials.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
+export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
@@ -79,6 +80,7 @@ export {
   changeMemberRole,
   createRoom,
   createWorkspaceWithDefaultRoom,
+  endAgentStep,
   followMentions,
   followRoom,
   getRoom,
@@ -96,6 +98,7 @@ export {
   type RoomDetail,
   type RoomEvent,
   type RoomFollow,
+  type RoomLiveState,
   type RoomView,
   type RunFailure,
   type RunLimit,
@@ -106,14 +109,17 @@ export {
   renewAgentWriting,
   renewPresence,
   signalTyping,
+  startAgentStep,
 } from "./modules/rooms/index.ts";
 export {
   afterWork,
   changeRunState,
+  checkRunReply,
   dismissRun,
   endCancelledRun,
   endRunWithoutReply,
   generateRunReply,
+  listOutputChecks,
   listRunsNeedingAttention,
   listWorkspaceRuns,
   postMessageAndRequestRuns,
@@ -137,3 +143,4 @@ export { createJsonLogger, errorFields, type Logger } from "./platform/logger.ts
 export { createRedis } from "./platform/redis.ts";
 export { type AgentRuntime, AgentRuntimeError } from "./ports/agent-runtime.ts";
 export type { LibraryFile, SourceSync } from "./ports/library-sources.ts";
+export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";

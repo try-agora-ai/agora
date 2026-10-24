@@ -139,7 +139,8 @@ async fn a_search_cut_by_time_returns_only_the_documents_edited_after_it_with_th
     assert_eq!(recent, vec![("new".to_string(), 1_760_000_000_000)]);
 }
 
-// fails if: a write of the same text with a newer date leaves the old date in the index, so the cut misses the document
+// fails if: a write of the same text with a newer date leaves the old date in the index, so the cut misses the
+// document, or embeds the text again
 #[tokio::test]
 async fn a_document_written_again_with_the_same_text_and_a_newer_date_passes_the_cut() {
     let core = TestCore::start().await;
@@ -148,9 +149,68 @@ async fn a_document_written_again_with_the_same_text_and_a_newer_date_passes_the
     let text = "The quarterly roadmap puts the launch in March.";
     upsert_at(&core, &ws, &source, "doc", text, 1_700_000_000_000).await;
     upsert_at(&core, &ws, &source, "doc", text, 1_760_000_000_000).await;
+    let embedded = core.embedder.calls();
 
     let recent = search_dated(&core, &ws, &source, Some(1_750_000_000_000)).await;
 
+    assert_eq!(recent, vec![("doc".to_string(), 1_760_000_000_000)]);
+    assert_eq!(embedded, 1);
+    assert_eq!(core.indexed_texts(&ws).await, vec![format!("Title of doc\n{text}\n")]);
+}
+
+/// Publishes the text at `published_ms`, then writes it again at `failed_ms` with Postgres refusing the row's update,
+/// after the Core wrote to Qdrant. Returns the status of the failed write.
+async fn a_new_date_whose_row_failed(
+    core: &TestCore,
+    ws: &str,
+    source: &str,
+    published_ms: i64,
+    failed_ms: i64,
+) -> u16 {
+    let text = "The quarterly roadmap puts the launch in March.";
+    upsert_at(core, ws, source, "doc", text, published_ms).await;
+    core.execute_as_admin(
+        "CREATE FUNCTION refuse_the_row() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN RAISE EXCEPTION 'the test refuses the row'; END $$;
+         CREATE TRIGGER refuse_the_row BEFORE UPDATE ON document FOR EACH ROW EXECUTE FUNCTION refuse_the_row();",
+    )
+    .await;
+    let mut body = common::document(ws, source, "doc", &["doc"], &[json!({ "level": 0, "content": text })]);
+    body["updated_at_ms"] = json!(failed_ms);
+    core.post("/v1/documents", &body).await.0
+}
+
+// fails if: a write of the same text moves the date in the index before its row publishes it, so the cut lets in a
+// document whose published date is below it
+#[tokio::test]
+async fn a_newer_date_whose_row_failed_does_not_let_the_document_past_the_cut() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let source = core.data_source(&ws, "connection").await;
+
+    let failed = a_new_date_whose_row_failed(&core, &ws, &source, 1_700_000_000_000, 1_760_000_000_000).await;
+    let all = search_dated(&core, &ws, &source, None).await;
+    let recent = search_dated(&core, &ws, &source, Some(1_750_000_000_000)).await;
+
+    assert_eq!(failed, 500);
+    assert_eq!(all, vec![("doc".to_string(), 1_700_000_000_000)]);
+    assert_eq!(recent, Vec::<(String, i64)>::new());
+}
+
+// fails if: a write of the same text moves the date in the index before its row publishes it, so the cut drops a
+// document whose published date is above it
+#[tokio::test]
+async fn an_older_date_whose_row_failed_keeps_the_document_past_the_cut() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let source = core.data_source(&ws, "connection").await;
+
+    let failed = a_new_date_whose_row_failed(&core, &ws, &source, 1_760_000_000_000, 1_700_000_000_000).await;
+    let all = search_dated(&core, &ws, &source, None).await;
+    let recent = search_dated(&core, &ws, &source, Some(1_750_000_000_000)).await;
+
+    assert_eq!(failed, 500);
+    assert_eq!(all, vec![("doc".to_string(), 1_760_000_000_000)]);
     assert_eq!(recent, vec![("doc".to_string(), 1_760_000_000_000)]);
 }
 
