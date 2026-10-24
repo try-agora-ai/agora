@@ -18,6 +18,7 @@ import {
   followMentions,
   followRoom,
   type RoomFollow,
+  type RoomLiveState,
   renewPresence,
   signalTyping,
 } from "@agora/domain";
@@ -52,6 +53,20 @@ const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as cons
  * `GET /realtime`: one SSE connection per tab, following the Rooms in `room` (ADR-0005). Authentication and the
  * membership of every Room are checked before the stream opens, so a refusal is an ordinary 401 or 404.
  */
+type TypingAuthor = RoomLiveState["typing"][number];
+
+/**
+ * #320: a step goes out as the time since it started, by this server's clock, so a browser whose clock is off still
+ * counts right from there.
+ */
+function toTypingAuthorDto(author: TypingAuthor, nowMs: number): RealtimeTyping["typing"][number] {
+  if (author.type === "user") return { type: "user", id: toPublicId("user", author.id) };
+  const id = toPublicId("agent", author.id);
+  if (!author.step) return { type: "agent", id };
+  const elapsedMs = Math.max(0, nowMs - author.step.startedAtMs);
+  return { type: "agent", id, step: { kind: author.step.kind, elapsedMs } };
+}
+
 export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
   factory
     .createApp()
@@ -127,7 +142,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
               async typing(roomId, authors) {
                 const data: RealtimeTyping = {
                   roomId: toPublicId("room", roomId),
-                  typing: authors.map((author) => ({ type: author.type, id: toPublicId(author.type, author.id) })),
+                  typing: authors.map((author) => toTypingAuthorDto(author, deps.clock.now().getTime())),
                 };
                 await stream.writeSSE({ event: "room.typing", data: JSON.stringify(data) });
               },

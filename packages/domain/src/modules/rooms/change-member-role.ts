@@ -56,7 +56,8 @@ export async function changeMemberRole(
       authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) => canManageMembers(auth, facts)),
       change: async (tx) => {
         const target = await findMembership(tx, auth, input.roomId, input.userId);
-        if (!target) return err({ code: "member_not_found" });
+        // #304: the role of a suspended member waits for their return, which gives them back the one they had.
+        if (target?.status !== "active") return err({ code: "member_not_found" });
         if (target.role === input.role) return err({ code: "role_unchanged" });
         if (input.role === "member" && (await countAdmins(tx, auth, input.roomId)) <= 1) {
           return err({ code: "last_admin" });

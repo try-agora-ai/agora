@@ -24,6 +24,12 @@ it.each<{ name: string; actor: AuthContext; facts: RunRetryFacts; expected: bool
     facts: { membership: null, requestedBy: "ada" },
     expected: false,
   },
+  {
+    name: "who asked, now suspended (#304)",
+    actor: ada,
+    facts: { membership: { role: "admin", status: "suspended" }, requestedBy: "ada" },
+    expected: false,
+  },
   { name: "an Owner who only reads", actor: owner, facts: { membership: null, requestedBy: "bea" }, expected: false },
   {
     name: "an Owner who is a member",

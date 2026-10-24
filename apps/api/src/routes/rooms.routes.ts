@@ -79,7 +79,12 @@ export const roomRoutes = (deps: Deps) =>
     .get("/", async (c) => {
       const rooms = await listRooms(deps, c.get("auth"));
       const body: RoomListResponse = {
-        rooms: rooms.map((room) => ({ ...toRoomSummaryDto(room), mentioned: room.mentioned })),
+        // #304: a Room the person is suspended in shows only its name (P5).
+        rooms: rooms.map((room) =>
+          room.suspended
+            ? { id: toPublicId("room", room.id), name: room.name, access: "suspended" as const }
+            : { ...toRoomSummaryDto(room), mentioned: room.mentioned, access: "member" as const },
+        ),
       };
       return c.json(body, 200);
     })
