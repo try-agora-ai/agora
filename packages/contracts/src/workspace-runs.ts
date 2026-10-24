@@ -46,8 +46,8 @@ const RunsCursor = z.string().refine(
 );
 
 /**
- * Query of `GET /runs`: the runs asked for from `from` (included) to `to` (not), of one Room, one agent or one state,
- * `limit` at a time.
+ * Query of `GET /runs`: the runs asked for from `from` (included) to `to` (not), of one Room, one agent, one state or,
+ * #311, one decision of the gate or the checker, `limit` at a time.
  */
 export const WorkspaceRunsQuery = z.strictObject({
   from: z.iso.datetime().optional(),
@@ -56,9 +56,53 @@ export const WorkspaceRunsQuery = z.strictObject({
   agentId: AgentId.optional(),
   status: RunStatus.optional(),
   before: RunsCursor.optional(),
+  /** #311: the runs whose reply the gate held or redid before releasing it, or those the Output Checker flagged. */
+  decision: z.enum(["held_or_redone", "flagged"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type WorkspaceRunsQuery = z.infer<typeof WorkspaceRunsQuery>;
+
+/** Why the gate redid a run's reply, or held it (#308, ADR-0060). */
+const GateReason = z.enum(["permissions_changed", "citation_outside_room"]);
+
+/** #311: the Output Checker's verdict on a run's posted reply (ADR-0057): only it observes, it never holds (P3). */
+const CheckerVerdict = z.enum(["passed", "flagged", "failed"]);
+
+/** A run of the Owner's Runs (#22), in the list and in its detail. */
+const WorkspaceRunDto = z.strictObject({
+  id: RunId,
+  roomId: RoomId,
+  roomName: z.string(),
+  agentId: AgentId,
+  agentName: z.string(),
+  agentVersion: z.number().int().positive(),
+  model: z.string(),
+  requestedBy: UserId,
+  requesterName: z.string(),
+  status: RunStatus,
+  outcome: RunOutcome.nullable(),
+  createdAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+  /** From when it was asked for to its end, its wait in the agent's queue included. */
+  durationMs: z.number().int().min(0).nullable(),
+  activeMs: z.number().int().min(0),
+  steps: z.number().int().min(0),
+  inputTokens: z.number().int().min(0),
+  outputTokens: z.number().int().min(0),
+  costMicroUsd: z.number().int().min(0),
+  /** #233: the run this one repeats, launched by "Try again"; and the run "Try again" launched for this one. */
+  retryOf: RunId.nullable(),
+  retriedBy: RunId.nullable(),
+  /**
+   * #311: what the gate decided about the reply: released at once, released after `redoCount` redos (`redone`), or
+   * held after them, nothing posted; `null` while the run works, or when it ended before the gate decided.
+   */
+  gate: z
+    .strictObject({ decision: z.enum(["released", "redone", "held"]), redoCount: z.number().int().min(0) })
+    .nullable(),
+  /** #311: the checker's verdict; `null` before it answers, and when the run posted nothing for it to read. */
+  checker: CheckerVerdict.nullable(),
+});
 
 /**
  * Response of `GET /runs`, only for Owners (#22): the workspace's runs, newest first, each with who asked, its agent's
@@ -67,34 +111,37 @@ export type WorkspaceRunsQuery = z.infer<typeof WorkspaceRunsQuery>;
  * passes the filter, not of the page; `next` is where the next page starts, or `null` on the last one.
  */
 export const WorkspaceRunsResponse = z.strictObject({
-  runs: z.array(
-    z.strictObject({
-      id: RunId,
-      roomId: RoomId,
-      roomName: z.string(),
-      agentId: AgentId,
-      agentName: z.string(),
-      agentVersion: z.number().int().positive(),
-      model: z.string(),
-      requestedBy: UserId,
-      requesterName: z.string(),
-      status: RunStatus,
-      outcome: RunOutcome.nullable(),
-      createdAt: z.iso.datetime(),
-      finishedAt: z.iso.datetime().nullable(),
-      /** From when it was asked for to its end, its wait in the agent's queue included. */
-      durationMs: z.number().int().min(0).nullable(),
-      activeMs: z.number().int().min(0),
-      steps: z.number().int().min(0),
-      inputTokens: z.number().int().min(0),
-      outputTokens: z.number().int().min(0),
-      costMicroUsd: z.number().int().min(0),
-      /** #233: the run this one repeats, launched by "Try again"; and the run "Try again" launched for this one. */
-      retryOf: RunId.nullable(),
-      retriedBy: RunId.nullable(),
-    }),
-  ),
+  runs: z.array(WorkspaceRunDto),
   next: RunsCursor.nullable(),
   total: z.strictObject({ count: z.number().int().min(0), costMicroUsd: z.number().int().min(0) }),
 });
 export type WorkspaceRunsResponse = z.infer<typeof WorkspaceRunsResponse>;
+
+/** #311: the run of `GET /runs/:runId`. */
+export const WorkspaceRunParam = z.strictObject({ runId: RunId });
+
+/**
+ * #311: response of `GET /runs/:runId`, only for Owners (epic #3, P11): the run as the list shows it, every decision of
+ * the gate in the order it was taken, with its reason and time, and the checker's verdict, with its score from 0 to 1
+ * or why it gave none (`failure`). Never the text of the request or of the reply (ADR-0014).
+ */
+export const WorkspaceRunResponse = z.strictObject({
+  run: WorkspaceRunDto,
+  gate: z.array(
+    z.strictObject({
+      decision: z.enum(["redone", "released", "held"]),
+      /** Why the reply was redone or held; a release has none. */
+      reason: GateReason.nullable(),
+      at: z.iso.datetime(),
+    }),
+  ),
+  checker: z
+    .strictObject({
+      verdict: CheckerVerdict,
+      score: z.number().min(0).max(1).nullable(),
+      failure: z.enum(["timeout", "error"]).nullable(),
+      at: z.iso.datetime(),
+    })
+    .nullable(),
+});
+export type WorkspaceRunResponse = z.infer<typeof WorkspaceRunResponse>;
