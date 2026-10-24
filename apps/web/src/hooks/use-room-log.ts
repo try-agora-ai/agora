@@ -31,6 +31,31 @@ const NOT_FOUND_TEXT = "Room not found.";
 // How long a quoted request the API did not answer waits before it is fetched again (#19).
 const QUOTE_RETRY_MS = 5_000;
 
+type TypingAuthor = RealtimeTyping["typing"][number];
+type AgentStepKind = NonNullable<Extract<TypingAuthor, { type: "agent" }>["step"]>["kind"];
+
+/** Who is writing, with the step of an agent as the moment it started by this browser's clock (#320). */
+type LiveAuthor =
+  | Extract<TypingAuthor, { type: "user" }>
+  | { type: "agent"; id: string; step?: { kind: AgentStepKind; startedAt: number } };
+
+/**
+ * #320: the start of each agent's step, kept here so the working line can mount again (scrolled up, it moves above
+ * the composer) without losing the time. The server says how long the step has been, so the start is when the line
+ * arrived minus that; a line that arrives late only puts the start later, so while the step goes on, the earliest
+ * start seen is kept, and the same step sent again neither starts the time over nor makes it jump.
+ */
+function withStepStarts(shown: LiveAuthor[], incoming: TypingAuthor[], arrivedAt: number): LiveAuthor[] {
+  return incoming.map((author) => {
+    if (author.type === "user") return author;
+    if (!author.step) return { type: "agent", id: author.id };
+    const said = arrivedAt - author.step.elapsedMs;
+    const before = shown.find((known) => known.type === "agent" && known.id === author.id);
+    const kept = before?.type === "agent" && before.step?.kind === author.step.kind ? before.step.startedAt : said;
+    return { type: "agent", id: author.id, step: { kind: author.step.kind, startedAt: Math.min(kept, said) } };
+  });
+}
+
 /** Adds events to a list kept in ascending seq, once each: the order is the Room's, never the browser's clock. */
 function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
   const bySeq = new Map(current.map((event) => [event.seq, event]));
@@ -46,7 +71,7 @@ function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
 export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut, onRefused, onEnded }: Options) {
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
-  const [typing, setTyping] = useState<RealtimeTyping["typing"]>([]);
+  const [typing, setTyping] = useState<LiveAuthor[]>([]);
   const [present, setPresent] = useState<RealtimePresence["present"]>([]);
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -158,7 +183,11 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
         event: (event) => void sync.receive([event]),
         // Founder's decision (#14): a person removed while the Room is open sees "Room not found".
         ended: (reason) => current && callbacks.current.onEnded(reason),
-        typing: (authors) => current && setTyping(authors),
+        typing: (authors) => {
+          if (!current) return;
+          const arrivedAt = Date.now();
+          setTyping((shown) => withStepStarts(shown, authors, arrivedAt));
+        },
         presence: (people) => current && setPresent(people),
       });
     });

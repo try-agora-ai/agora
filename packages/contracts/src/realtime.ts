@@ -66,10 +66,19 @@ export type RealtimeRoomEnded = z.infer<typeof RealtimeRoomEnded>;
 export const RealtimePresence = z.strictObject({ roomId: RoomId, present: z.array(UserId) });
 export type RealtimePresence = z.infer<typeof RealtimePresence>;
 
+/**
+ * #320: what the agent's run is doing, and for how long it has been, by the server's clock when the event was sent;
+ * the client counts on from there. Only the kind of step, never what the tool was asked.
+ */
+const AgentStep = z.strictObject({
+  kind: z.enum(["searching_library"]),
+  elapsedMs: z.number().int().nonnegative(),
+});
+
 /** Who is writing. Only people send it for now; an agent writing comes from its run, with the same line on screen. */
 const TypingAuthor = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("user"), id: UserId }),
-  z.strictObject({ type: z.literal("agent"), id: AgentId }),
+  z.strictObject({ type: z.literal("agent"), id: AgentId, step: AgentStep.optional() }),
 ]);
 
 /**

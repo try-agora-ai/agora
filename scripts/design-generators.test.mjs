@@ -24,6 +24,7 @@ const TARGETS = {
   "241-library-collections": ["collections", "editor", "access", "components"],
   "242-room-collections": ["collections", "citations", "components"],
   "299-room-access": ["access", "collections", "suspension", "components"],
+  "300-gate-audit": ["runs", "detail", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
@@ -479,6 +480,104 @@ test("242-room-collections citations: the card shows the passage, and a deleted 
   }
 });
 
+// The gate's or the checker's decision a run row shows: the label of the Badge the screen put in the cell, or the dash.
+const decisionIn = (row, part) => {
+  const badge = row.descendants?.[`${row.ref}-${part}-badge`];
+  if (badge?.enabled === false) return row.descendants[`${row.ref}-${part}-none`]?.enabled ? "—" : undefined;
+  return badge?.descendants && Object.values(badge.descendants)[0].content;
+};
+const runRows = (screen) => refsIn(screen, "run-row-");
+const gateAudit = (t) => [...bothDrawings(t, "300-gate-audit", "runs"), ...bothDrawings(t, "300-gate-audit", "detail")];
+
+// fails if: the list stops showing one of the gate's or the checker's decisions #300 asks for, or their columns
+test("300-gate-audit runs: the list shows every decision of the gate and of the checker", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "300-gate-audit", "runs")) {
+    const screen = screenNamed(screens, "Manage / Runs / Gate and checker");
+    const columns = framed(screen, "Columns")
+      .children.filter((n) => n.type === "text")
+      .map((n) => n.content);
+    assert.deepEqual(columns.slice(-3), ["State", "Gate", "Checker"], drawing);
+    const rows = runRows(screen);
+    assert.deepEqual(
+      [...new Set(rows.map((row) => decisionIn(row, "gate")))].sort(),
+      ["Held", "Redone ×1", "Redone ×2", "Released", "—"],
+      drawing,
+    );
+    assert.deepEqual(
+      [...new Set(rows.map((row) => decisionIn(row, "checker")))].sort(),
+      ["Error", "Flagged", "Not flagged", "—"],
+      drawing,
+    );
+  }
+});
+
+// fails if: a filter of #300 lists a run it should leave out, or its empty list stops saying so
+test("300-gate-audit runs: Held or redone and Flagged list only their runs, and say when there are none", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "300-gate-audit", "runs")) {
+    const open = screenNamed(screens, "Manage / Runs / Decision filter open");
+    assert.deepEqual(
+      instances(framed(open, "Popover"), "menu-item-", "label").map(([, label]) => label),
+      ["All decisions", "Held or redone", "Flagged"],
+      drawing,
+    );
+    const held = runRows(screenNamed(screens, "Manage / Runs / Held or redone"));
+    assert.deepEqual(
+      held.map((row) => decisionIn(row, "gate")),
+      ["Redone ×2", "Held", "Redone ×1"],
+      drawing,
+    );
+    const flagged = runRows(screenNamed(screens, "Manage / Runs / Flagged"));
+    assert.deepEqual(
+      flagged.map((row) => decisionIn(row, "checker")),
+      ["Flagged", "Flagged"],
+      drawing,
+    );
+    for (const [name, text] of [
+      ["Manage / Runs / Held or redone · Empty", "No held or redone runs in this period."],
+      ["Manage / Runs / Flagged · Empty", "No flagged runs in this period."],
+    ]) {
+      const empty = screenNamed(screens, name);
+      assert.deepEqual(runRows(empty), [], `${drawing}: ${name}`);
+      assert.ok(textsIn(empty).includes(text), `${drawing}: ${name}`);
+    }
+  }
+});
+
+// fails if: the detail stops listing the gate's decisions in order, each with its time and reason, or the checker's
+// score (#300)
+test("300-gate-audit detail: a run's detail lists the gate's decisions in order and the checker's result", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "300-gate-audit", "detail")) {
+    const redone = screenNamed(screens, "Manage / Runs / Detail · Redone and flagged");
+    assert.deepEqual(
+      instances(framed(redone, "Decisions"), "gate-step-", "time", "reason"),
+      [
+        ["redone", "14:02:11", "permissions changed"],
+        ["redone", "14:02:19", "citation outside the Room"],
+        ["released", "14:02:26", "posted to the Room"],
+      ],
+      drawing,
+    );
+    assert.deepEqual(instances(redone, "checker-result-", "detail"), [["flagged", "Score 0.91"]], drawing);
+    const held = screenNamed(screens, "Manage / Runs / Detail · Held");
+    assert.deepEqual(
+      instances(framed(held, "Decisions"), "gate-step-").map(([decision]) => decision),
+      ["redone", "redone", "held"],
+      drawing,
+    );
+    assert.deepEqual(
+      instances(held, "checker-result-").map(([result]) => result),
+      ["none"],
+      drawing,
+    );
+    const error = screenNamed(screens, "Manage / Runs / Detail · Released, checker error");
+    assert.deepEqual(
+      instances(error, "checker-result-", "detail"),
+      [["error", "timeout · no answer in 10 s"]],
+      drawing,
+    );
+  }
+});
+
 // The names of the nodes an instance shows, leaving out what its component or the screen turned off.
 const shownParts = (instance) => {
   const component = library.find((n) => n.id === instance.ref.slice("agora:".length));
@@ -562,6 +661,18 @@ test("299-room-access access: who lacks a Collection of the Room can't be added,
   }
 });
 
+// fails if: a screen of #300 shows a message of the conversation or the composer, whose text P11 keeps out
+test("300-gate-audit: no screen shows a message, an answer or the composer", (t) => {
+  for (const [drawing, screens] of gateAudit(t)) {
+    for (const screen of screens) {
+      const conversation = nodesIn(screen).filter(
+        (n) => n.type === "ref" && /^agora:(message-|composer-|reply-quote|working-line-)/.test(n.ref),
+      );
+      assert.deepEqual(conversation, [], `${drawing}: ${screen.name}`);
+    }
+  }
+});
+
 // fails if: adding a Collection that members of the Room can't read is offered, or the refusal stops listing them,
 // five at most and how many more (#299; #3, E3)
 test("299-room-access collections: a Collection some members can't read is refused with who they are", (t) => {
@@ -606,6 +717,63 @@ test("299-room-access: no screen says that people without access read the answer
           );
         }
       }
+    }
+  }
+});
+
+// The only texts a screen of #300 may show (P11): labels, columns, reasons, sample names, times, scores and the
+// figures of a run. A sentence of a message or of an answer is none of these, so it fails the test below.
+const GATE_AUDIT_TEXTS = new Set([
+  // the header, the tabs, the filters, the columns, the decisions and the notes
+  ...["", "—", "Agora", "Acme", "Manage", "Members", "Runs", "Sign out", "Load more", "Today", "Last 7 days"],
+  ...["All agents", "All decisions", "All rooms", "All runs", "All states", "Held or redone", "Flagged"],
+  ...["Agent", "Room", "Asked by", "Started", "Duration", "Steps", "Tokens", "Cost", "Estimated cost", "State"],
+  ...["Gate", "Checker", "Done", "Working", "Failed", "Held", "Redone", "Redone ×1", "Redone ×2", "Released"],
+  ...["Error", "Not flagged", "No flagged runs in this period.", "No held or redone runs in this period."],
+  "Every run of an agent in Acme: who asked for it, what it cost and what the gate and the checker decided about its answer. Costs are estimates, from the tokens the model's provider reports and the model's prices.",
+  'Each answer is checked before it reaches the Room. When a check fails, the answer is written again, up to 2 times, and the Room keeps seeing "Atlas is writing…".',
+  'Each answer is checked before it reaches the Room. When a check fails, the answer is written again, up to 2 times, and the Room keeps seeing "Echo is writing…".',
+  "Reads the answer after it's posted and records what it finds. For now it only observes: it never holds or releases an answer.",
+  "The run posted nothing, so there was nothing to check.",
+  "Only decisions, times and scores are kept here. The text of the answer is never shown.",
+  // the reasons of the gate, of a failed run and of the checker
+  ...["permissions changed", "citation outside the Room", "posted to the Room", "model refused", "step limit"],
+  ...["permissions changed · no redos left, nothing was posted", "timeout", "timeout · no answer in 10 s"],
+  // sample names: agents, people and their initials, Rooms
+  ...["Atlas", "Echo", "Scribe", "Ana Souza", "Bruno Lima", "Carla Dias", "Diego Rocha", "Elisa Prado"],
+  ...["AC", "AS", "AN", "general", "hiring", "launch-plan", "design-review", "research"],
+  // the placeholders of the library components the screens place
+  ...["Badge", "Button", "Menu item", "Select", "Tab"],
+]);
+const GATE_AUDIT_FIGURES = [
+  /^\d{2}:\d{2}:\d{2}$/, // a time
+  /^Oct \d{1,2}, \d{2}:\d{2}:\d{2}$/, // a run's start
+  /^Score \d\.\d{2}$/, // the checker's score
+  /^\$\d+\.\d{2,4}$/, // a cost
+  /^(\d+m )?\d+s$|^\d+m$/, // a duration
+  /^\d+$/, // steps
+  /^\d+(\.\d)?k? \/ \d+(\.\d)?k?$/, // tokens in / out
+  /^run_[0-9A-Z]{16}$/, // a run's id
+  /^v\d · gpt-4\.1(-mini|-nano)?$/, // an agent's version and model
+  /^\d+ runs · Oct \d{1,2}( – Oct \d{1,2})?$/, // the count of the list
+];
+const allowedGateAuditText = (text) =>
+  GATE_AUDIT_TEXTS.has(text) || GATE_AUDIT_FIGURES.some((figure) => figure.test(text));
+
+// fails if: a screen of #300, or a library component it places, shows a text that is not a label, a column, a
+// reason, a sample name, a time or a score, such as the text of an answer (review 1 of #352)
+test("300-gate-audit: every text a screen shows is a label, a reason, a sample name, a time or a score", (t) => {
+  for (const [drawing, screens] of gateAudit(t)) {
+    for (const screen of screens) {
+      const placed = nodesIn(screen)
+        .filter((n) => n.type === "ref")
+        .map((n) => library.find((c) => c.id === n.ref.slice("agora:".length)));
+      const texts = [...textsIn(screen), ...placed.flatMap((component) => textsIn(component))];
+      assert.deepEqual(
+        texts.filter((text) => !allowedGateAuditText(text)),
+        [],
+        `${drawing}: ${screen.name}`,
+      );
     }
   }
 });
