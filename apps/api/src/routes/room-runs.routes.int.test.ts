@@ -11,7 +11,7 @@ import {
   RunsNeedingAttentionResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { changeRunState, endRunWithoutReply, postRunReply } from "@agora/domain";
+import { changeRunState, endAgentStep, endRunWithoutReply, postRunReply, startAgentStep } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -273,6 +273,41 @@ it("while a run works the Room's stream says the agent writes, by its agent id, 
     .map((frame) => JSON.parse(frame.data ?? "").event)
     .filter((event) => event.type === "message.posted");
   expect(replies).toEqual([expect.objectContaining({ payload: expect.objectContaining({ text: "Friday." }) })]);
+  await sse.close();
+});
+
+// fails if: the stream does not say the agent searches the Library while its run does, with how long it has been
+// searching, or keeps saying it once the search ended (#320)
+it("while the run searches the Library the stream says so on the agent, with the time since it started", async () => {
+  const deps = makeTestDeps({ clock: { now: () => new Date("2026-01-01T00:00:18.000Z") } });
+  const app = createApp(deps);
+  const { ada: owner, roomId, atlasId } = await scenario(app, deps);
+  await post(app, owner.session, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId));
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  const sse = openSse(await stream(app, owner.session, `room=${roomId}`));
+  await sse.events(2);
+  const step = {
+    roomId: fromPublicId("room", roomId) ?? "",
+    agentId: fromPublicId("agent", atlasId) ?? "",
+    runId: launched.runId,
+    step: "searching_library" as const,
+    startedAtMs: Date.parse("2026-01-01T00:00:00.000Z"),
+  };
+
+  await startAgentStep(deps, step);
+  const [searching] = await sse.events(1);
+  await endAgentStep(deps, step);
+  const [writing] = await sse.events(1);
+
+  const typing = (frame: typeof searching) => RealtimeTyping.parse(JSON.parse(frame?.data ?? ""));
+  expect(typing(searching)).toEqual({
+    roomId,
+    typing: [{ type: "agent", id: atlasId, step: { kind: "searching_library", elapsedMs: 18_000 } }],
+  });
+  expect(typing(writing)).toEqual({ roomId, typing: [{ type: "agent", id: atlasId }] });
   await sse.close();
 });
 

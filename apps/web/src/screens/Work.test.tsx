@@ -52,6 +52,20 @@ it("Work lists the person's Rooms in the sidebar, in the API's order", async () 
   ]);
 });
 
+// fails if: a Room the person is suspended in shows in the list as one they can open, before its "No access" mark is
+// drawn (#304, #310)
+it("Work leaves out of the list the Rooms the person is suspended in", async () => {
+  const suspended = { id: ROOM_B.id, name: ROOM_B.name, access: "suspended" };
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": { status: 200, body: { rooms: [ROOM_A, suspended] } } });
+
+  const rooms = await screen.findByRole("list", { name: "Rooms" });
+  expect(
+    within(rooms)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Product launch"]);
+});
+
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
 it("choosing a Room opens its empty conversation with the name in the header and the composer ready", async () => {
   const { api } = renderApp({

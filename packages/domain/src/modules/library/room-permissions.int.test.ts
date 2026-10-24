@@ -147,7 +147,7 @@ it("a revoke of the only member's grant while the link waits for the Room: the l
     const started = await startAndWait(1, () => link(deps, bea, roomId, collectionId));
     expect(await revokeAccess(deps, ada, { collectionId, userId: cal.userId })).toEqual({
       ok: true,
-      value: { revoked: true },
+      value: { revoked: true, suspended: 0 },
     });
     return started;
   });

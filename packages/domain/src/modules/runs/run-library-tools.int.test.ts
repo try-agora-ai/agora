@@ -6,6 +6,7 @@ import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { collectionInRoom, connectedCollectionInRoom } from "../../testing/library.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { unlinkCollection } from "../library/index.ts";
+import { listRoomEvents, readRoomLiveState } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
@@ -54,7 +55,7 @@ async function queuedRun(deps: TestDeps, model?: string) {
   );
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");
-  return { owner, roomId, runId: run.runId };
+  return { owner, roomId, agentId, runId: run.runId };
 }
 
 const launchPlan = {
@@ -236,6 +237,54 @@ it("the search is logged with the tool, its duration and its results, never the 
     resultCount: 1,
     outcome: "found",
   });
+});
+
+// fails if: the Room's readers are not told the agent searches the Library while the tool runs, it stays after, or
+// the query reaches the live state or the Room's log (#320)
+it("while search_library runs, the agent's line says it searches the Library, without the query", async () => {
+  const deps = makeTestDeps({ clock: { now: () => new Date("2026-01-01T00:00:05.000Z") } });
+  const { owner, roomId, agentId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, launchPlan);
+  const working = await changeRunState(deps, owner, { runId, status: "working" });
+  if (!working.ok) throw new Error(working.error.code);
+  const logBefore = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const index = deps.libraryIndex;
+  const search = index.search.bind(index);
+  let during: unknown;
+  index.search = async (...args) => {
+    during = (await readRoomLiveState(deps, roomId)).typing;
+    return search(...args);
+  };
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "zebracanary" }, () => "Friday.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(during).toEqual([
+    {
+      type: "agent",
+      id: agentId,
+      step: { kind: "searching_library", startedAtMs: 1767225605000 },
+    },
+  ]);
+  expect(JSON.stringify(during)).not.toContain("zebracanary");
+  expect((await readRoomLiveState(deps, roomId)).typing).toEqual([{ type: "agent", id: agentId }]);
+  expect(await listRoomEvents(deps, owner, { roomId, limit: 50 })).toEqual(logBefore);
+});
+
+// fails if: a period the tool cannot read opens the searching step though no search is made, and the agent's line
+// keeps saying it searches the Library after the call returned (#320 with #319)
+it("a search with a period the tool cannot read leaves the agent's line without the searching step", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, launchPlan);
+  const working = await changeRunState(deps, owner, { runId, status: "working" });
+  if (!working.ok) throw new Error(working.error.code);
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "ship", period: "soon" }, () => "?");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(deps.libraryIndex.searches).toHaveLength(0);
+  expect((await readRoomLiveState(deps, roomId)).typing).toEqual([{ type: "agent", id: agentId }]);
 });
 
 // fails if: an address that is not a web one, which the web would open on a click, reaches the citation

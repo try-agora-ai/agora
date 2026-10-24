@@ -1,4 +1,4 @@
-import type { MeResponse, RoomListResponse } from "@agora/contracts";
+import type { MeResponse } from "@agora/contracts";
 import { Activity, Bot, Layers, Library, MessagesSquare, PanelsTopLeft, Plug, Settings2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +10,7 @@ import {
   SidebarHeader,
   SidebarMenu,
 } from "@/components/ui/sidebar";
+import type { ListedRoom } from "@/lib/api.ts";
 import { initialsOf } from "@/lib/initials.ts";
 import {
   AGENTS_PATH,
@@ -42,7 +43,7 @@ type Common = {
 type RoomsArea = {
   area: "work" | "library";
   /** `null` while the list loads; Rooms=Empty is an empty list. */
-  rooms: RoomListResponse["rooms"] | null;
+  rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
   roomsError: string | null;
   selectedRoomId: string | null;

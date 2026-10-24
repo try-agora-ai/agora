@@ -13,6 +13,12 @@ const outside: RoomAccessFacts = { membership: null };
 it.each<{ name: string; actor: AuthContext; facts: RoomAccessFacts; expected: boolean }>([
   { name: "an active admin", actor, facts: admin, expected: true },
   { name: "an active member", actor, facts: member, expected: false },
+  {
+    name: "a suspended admin (#304)",
+    actor,
+    facts: { membership: { role: "admin", status: "suspended" } },
+    expected: false,
+  },
   { name: "a person outside the Room", actor, facts: outside, expected: false },
   { name: "an Owner outside the Room", actor: owner, facts: outside, expected: false },
 ])("manage members, $name: $expected", ({ actor, facts, expected }) => {

@@ -36,7 +36,7 @@ type GeneratedRunReply =
  * `signal` aborted it.
  */
 export async function generateRunReply(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex"> & { agentRuntime: AgentRuntime },
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & { agentRuntime: AgentRuntime },
   auth: AuthContext,
   input: GenerateInput,
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
@@ -78,7 +78,7 @@ type GenerateInput = {
 };
 
 async function generate(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex"> & { agentRuntime: AgentRuntime },
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & { agentRuntime: AgentRuntime },
   auth: AuthContext,
   input: GenerateInput & { onUsage: (usage: AgentUsage) => void },
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
@@ -104,6 +104,7 @@ async function generate(
   const { tools, instructions } = await runTools(deps, auth, {
     runId: input.runId,
     roomId: run.roomId,
+    agentId: run.agentId,
     topK: topKFor(input.searchTopK, context.value.model),
     received,
     // ADR-0036: a call to a tool is a step, counted before it runs; at a limit it does not run.

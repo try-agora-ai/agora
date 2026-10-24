@@ -8,6 +8,7 @@ import {
   type CollectionChangeType,
   isRunCancellation,
   isRunLimit,
+  type MemberAccessChangeType,
   type MemberChangeType,
   type Mention,
   type MentionSpan,
@@ -19,8 +20,12 @@ import {
 import { room, roomAgent, roomEvent, roomMember } from "./rooms.schema.ts";
 
 export type RoomRole = "admin" | "member";
-// Every read below takes only `active` rows; a `removed` row is the record of a past participation (ADR-0024).
-type RoomMemberStatus = "active";
+/**
+ * Every read below takes only `active` rows, but the caller's own membership (`findRoomWithMembership`,
+ * `findMembership`), which also reads a `suspended` one (#304): the policy decides what a suspended member may do. A
+ * `removed` row is the record of a past participation (ADR-0024).
+ */
+type RoomMemberStatus = "active" | "suspended";
 
 export type RoomView = { id: string; name: string; createdAt: Date };
 export type Membership = { role: RoomRole; status: RoomMemberStatus };
@@ -32,7 +37,7 @@ const asRole = (role: string): RoomRole => {
 };
 
 const asStatus = (status: string): RoomMemberStatus => {
-  if (status === "active") return status;
+  if (status === "active" || status === "suspended") return status;
   throw new Error(`room_member.status has an unknown value: ${status}`);
 };
 
@@ -57,7 +62,12 @@ export async function insertMember(
   await tx.insert(roomMember).values({ ...values, workspaceId: auth.workspaceId });
 }
 
-/** The Room in the caller's workspace and the caller's membership in it (`null` when not a member). */
+const isLive = inArray(roomMember.status, ["active", "suspended"]);
+
+/**
+ * The Room in the caller's workspace and the caller's membership in it, active or suspended (#304); `null` when not
+ * a member.
+ */
 export async function findRoomWithMembership(
   db: Db | Tx,
   auth: AuthContext,
@@ -78,7 +88,7 @@ export async function findRoomWithMembership(
         eq(roomMember.roomId, room.id),
         inWorkspace(roomMember.workspaceId, auth),
         eq(roomMember.userId, auth.userId),
-        eq(roomMember.status, "active"),
+        isLive,
       ),
     )
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
@@ -89,10 +99,14 @@ export async function findRoomWithMembership(
 }
 
 /**
- * The Rooms the caller is an active member of, the most recent activity first (for now, the creation). `mentioned`:
- * a message after the last seq they saw mentions them, written by someone else (#17).
+ * The Rooms the caller is a member of, the most recent activity first (for now, the creation). `mentioned`: a message
+ * after the last seq they saw mentions them, written by someone else (#17). #304: a Room they are suspended in comes
+ * too, marked, and never mentioned: nothing of it reaches them.
  */
-export async function listRoomsOfCaller(db: Db, auth: AuthContext): Promise<Array<RoomView & { mentioned: boolean }>> {
+export async function listRoomsOfCaller(
+  db: Db,
+  auth: AuthContext,
+): Promise<Array<RoomView & { mentioned: boolean; suspended: boolean }>> {
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
   return db
     .select({
@@ -100,7 +114,7 @@ export async function listRoomsOfCaller(db: Db, auth: AuthContext): Promise<Arra
       name: room.name,
       createdAt: room.createdAt,
       // Read through (room_id, seq): only the events after the last one the person saw.
-      mentioned: sql<boolean>`exists (
+      mentioned: sql<boolean>`${roomMember.status} = 'active' and exists (
         select 1 from ${roomEvent}
         where ${roomEvent.workspaceId} = ${roomMember.workspaceId}
           and ${roomEvent.roomId} = ${roomMember.roomId}
@@ -109,16 +123,11 @@ export async function listRoomsOfCaller(db: Db, auth: AuthContext): Promise<Arra
           and ${roomEvent.authorId} is distinct from ${auth.userId}
           and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb
       )`,
+      suspended: sql<boolean>`${roomMember.status} = 'suspended'`,
     })
     .from(roomMember)
     .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
-    .where(
-      and(
-        inWorkspace(roomMember.workspaceId, auth),
-        eq(roomMember.userId, auth.userId),
-        eq(roomMember.status, "active"),
-      ),
-    )
+    .where(and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.userId, auth.userId), isLive))
     .orderBy(desc(room.createdAt), desc(room.id));
 }
 
@@ -170,7 +179,12 @@ const activeMember = (auth: AuthContext, roomId: string, userId: string) =>
     eq(roomMember.status, "active"),
   );
 
-/** A person's active membership in the Room, read in the transaction that holds the Room's lock. */
+const liveMember = (auth: AuthContext, roomId: string, userId: string) =>
+  and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), eq(roomMember.userId, userId), isLive);
+
+/**
+ * A person's membership in the Room, active or suspended (#304), read in the transaction that holds the Room's lock.
+ */
 export async function findMembership(
   tx: Tx,
   auth: AuthContext,
@@ -180,7 +194,7 @@ export async function findMembership(
   const [row] = await tx
     .select({ role: roomMember.role, status: roomMember.status })
     .from(roomMember)
-    .where(activeMember(auth, roomId, userId));
+    .where(liveMember(auth, roomId, userId));
   return row ? { role: asRole(row.role), status: asStatus(row.status) } : null;
 }
 
@@ -213,7 +227,10 @@ export async function updateMemberRole(
     .where(activeMember(auth, roomId, userId));
 }
 
-/** Ends the participation by marking the row, never deleting it (ADR-0024); `member.removed` tells the Room. */
+/**
+ * Ends the participation, active or suspended (#304), by marking the row, never deleting it (ADR-0024);
+ * `member.removed` tells the Room.
+ */
 export async function markMemberRemoved(
   tx: Tx,
   auth: AuthContext,
@@ -223,20 +240,83 @@ export async function markMemberRemoved(
 ): Promise<void> {
   await tx
     .update(roomMember)
-    .set({ status: "removed", removedAt })
-    .where(activeMember(auth, roomId, userId));
+    .set({ status: "removed", removedAt, suspendedAt: null })
+    .where(liveMember(auth, roomId, userId));
 }
 
-/** The Rooms the person is an active member of, by id: the order a removal locks them in, so two never deadlock. */
-export async function listRoomIdsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<string[]> {
+/**
+ * #304: suspends the active member for lacking access to Collections the Room requires; `false` when they were not
+ * active. The role stays: a suspended admin is an admin again on return (#3, P8).
+ */
+export async function markMemberSuspended(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+  suspendedAt: Date,
+): Promise<boolean> {
+  const rows = await tx
+    .update(roomMember)
+    .set({ status: "suspended", suspendedAt })
+    .where(activeMember(auth, roomId, userId))
+    .returning({ id: roomMember.id });
+  return rows.length > 0;
+}
+
+/** #304: makes the suspended member active again, with the role they had; `false` when they were not suspended. */
+export async function markMemberReinstated(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  userId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .update(roomMember)
+    .set({ status: "active", suspendedAt: null })
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.roomId, roomId),
+        eq(roomMember.userId, userId),
+        eq(roomMember.status, "suspended"),
+      ),
+    )
+    .returning({ id: roomMember.id });
+  return rows.length > 0;
+}
+
+/**
+ * The Rooms the person is a member of, active or suspended (#304), by id: the order a removal locks them in, so two
+ * never deadlock. With `status`, only those where they are so.
+ */
+export async function listRoomIdsOfPerson(
+  tx: Tx,
+  auth: AuthContext,
+  userId: string,
+  status?: RoomMemberStatus,
+): Promise<string[]> {
   const rows = await tx
     .select({ roomId: roomMember.roomId })
     .from(roomMember)
     .where(
-      and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.userId, userId), eq(roomMember.status, "active")),
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, userId),
+        status ? eq(roomMember.status, status) : isLive,
+      ),
     )
     .orderBy(asc(roomMember.roomId));
   return rows.map((row) => row.roomId);
+}
+
+/** #304: every Room of the caller's workspace, by id: the order the reconciliation of access locks them in. */
+export async function listRoomIdsOfWorkspace(db: Db | Tx, auth: AuthContext): Promise<string[]> {
+  const rows = await db
+    .select({ id: room.id })
+    .from(room)
+    .where(inWorkspace(room.workspaceId, auth))
+    .orderBy(asc(room.id));
+  return rows.map((row) => row.id);
 }
 
 /** The member who joined the Room first, if anyone is left in it. */
@@ -466,6 +546,24 @@ const MEMBER_CHANGES: ReadonlySet<string> = new Set<MemberChangeType>([
   "member.demoted",
 ]);
 const isMemberChange = (type: string): type is MemberChangeType => MEMBER_CHANGES.has(type);
+const MEMBER_ACCESS_CHANGES: ReadonlySet<string> = new Set<MemberAccessChangeType>([
+  "member.suspended",
+  "member.reinstated",
+]);
+const isMemberAccessChange = (type: string): type is MemberAccessChangeType => MEMBER_ACCESS_CHANGES.has(type);
+
+function collectionNamesOf(value: unknown[]): Array<{ collectionId: string; name: string }> {
+  return value.map((item) => {
+    const fieldOf = (name: string): unknown =>
+      typeof item === "object" && item !== null ? Object.getOwnPropertyDescriptor(item, name)?.value : undefined;
+    const collectionId = fieldOf("collectionId");
+    const name = fieldOf("name");
+    if (typeof collectionId !== "string" || typeof name !== "string") {
+      throw new Error("A Collection of a member's access change has no id or name");
+    }
+    return { collectionId, name };
+  });
+}
 const AGENT_CHANGES: ReadonlySet<string> = new Set<AgentChangeType>(["agent.added", "agent.removed"]);
 const isAgentChange = (type: string): type is AgentChangeType => AGENT_CHANGES.has(type);
 const COLLECTION_CHANGES: ReadonlySet<string> = new Set<CollectionChangeType>([
@@ -574,6 +672,15 @@ function toRoomEvent(row: EventRow): RoomEvent {
       return { ...base, type: row.type, payload: { collectionId, name, permissionsVersion } };
     }
     return { ...base, type: row.type, payload: { collectionId, name } };
+  }
+  if (isMemberAccessChange(row.type)) {
+    const userId = field("userId");
+    const name = field("name");
+    const collections = field("collections");
+    if (typeof userId !== "string" || typeof name !== "string" || !Array.isArray(collections)) {
+      throw new Error(`A ${row.type} event has no person or no Collections`);
+    }
+    return { ...base, type: row.type, payload: { userId, name, collections: collectionNamesOf(collections) } };
   }
   if (isMemberChange(row.type)) {
     const userId = field("userId");

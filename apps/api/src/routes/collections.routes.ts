@@ -23,7 +23,7 @@ import {
   revokeAccess,
   setCollectionItems,
 } from "@agora/domain";
-import { recordGrantChange } from "@agora/telemetry";
+import { recordGrantChange, recordMemberAccessChanges } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -200,6 +200,7 @@ export const collectionRoutes = (deps: Deps) =>
       });
       if (!result.ok) return collectionProblem(c, result.error);
       if (result.value.granted) recordGrantChange("grant");
+      recordMemberAccessChanges({ suspended: 0, reinstated: result.value.reinstated });
       return c.body(null, 204);
     })
     .delete("/:collectionId/grants/:userId", validate("param", CollectionGrantParam), async (c) => {
@@ -210,5 +211,6 @@ export const collectionRoutes = (deps: Deps) =>
       });
       if (!result.ok) return collectionProblem(c, result.error);
       if (result.value.revoked) recordGrantChange("revoke");
+      recordMemberAccessChanges({ suspended: result.value.suspended, reinstated: 0 });
       return c.body(null, 204);
     });
