@@ -21,7 +21,7 @@ export const syncRead = (sync: { workspaceId: string; connectorId: string; syncI
   still: (now) => now.syncId === sync.syncId,
 });
 
-/** A read an Owner asked for, of the roots or of what is under a node: while the connector is not removed. */
+/** A read while the connector is not removed: one an Owner asked for, of the roots or under a node, or a sweep. */
 export const connectionRead = (row: ConnectorRow): ReadOwner => ({
   workspaceId: row.workspaceId,
   connectorId: row.id,
