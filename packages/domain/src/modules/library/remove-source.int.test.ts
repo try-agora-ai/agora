@@ -281,6 +281,44 @@ it("a member is refused and an Owner of another workspace does not find the file
   expect(await removalEntries(owner.auth.workspaceId)).toEqual([]);
 });
 
+// fails if: the repetition of a removal checks the Rooms before it sees the file was removed, so a Collection of every
+// file linked since refuses what is already done
+it("a file removed, then all the files linked to a Room, is removed again with the same answer", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const sources = await connectedSources(deps, owner.auth);
+  const plan = await sentFile(deps, owner.auth, sources.files, "Plan.md");
+
+  const first = await removeLibraryFile(deps, owner.auth, plan);
+  const allFiles = await collectionOf(deps, owner.auth, "All files", [{ dataSourceId: sources.files }]);
+  await linkedToNewRoom(deps, owner.auth, allFiles, "Launch");
+  const again = await removeLibraryFile(deps, owner.auth, plan);
+
+  expect(first).toEqual({ ok: true, value: undefined });
+  expect(again).toEqual({ ok: true, value: undefined });
+  expect(await itemsOf(deps, owner.auth, allFiles)).toEqual([[sources.files, null]]);
+  expect(await removalEntries(owner.auth.workspaceId)).toEqual([["file.removed", plan]]);
+});
+
+// fails if: a file of another workspace is checked against the Rooms of the Owner's, and the refusal tells it exists
+it("a file of another workspace is not found, even when that Owner's files feed a Room", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const outsider = await ownerOfNewWorkspace(deps, linus, "Globex");
+  const sources = await connectedSources(deps, owner.auth);
+  const theirs = await connectedSources(deps, outsider.auth);
+  const plan = await sentFile(deps, owner.auth, sources.files, "Plan.md");
+  const allFiles = await collectionOf(deps, outsider.auth, "All files", [{ dataSourceId: theirs.files }]);
+  await linkedToNewRoom(deps, outsider.auth, allFiles, "Launch");
+
+  const byOutsider = await removeLibraryFile(deps, outsider.auth, plan);
+
+  expect(byOutsider).toEqual({ ok: false, error: { code: "file_not_found" } });
+  const listed = await listLibraryFiles(deps, owner.auth);
+  expect(listed.ok && listed.value.files.map((file) => file.name)).toEqual(["Plan.md"]);
+  expect(await removalEntries(outsider.auth.workspaceId)).toEqual([]);
+});
+
 /**
  * Atlas's reply in Ada's Room cites a file sent and a Notion page, both in the Collection Product docs, which the Room
  * uses; then the Owner takes Product docs out of the Room, so neither is in use. Returns what the tests remove.
