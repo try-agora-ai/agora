@@ -319,10 +319,36 @@ it("lists the folders of My Drive, those shared with the account and the shared 
       { node_id: handbook, kind: "folder", title: "Handbook", selected: false },
       { node_id: node(ACME_DRIVE.partners), kind: "folder", title: "Partners", selected: false },
     ],
+    // #318: Drive's roots are read on each request.
+    read_at: expect.any(String),
+    reading: false,
   });
   expect(refused.status).toBe(422);
   expect(await refused.json()).toMatchObject({ code: "root_not_found" });
   expect(service.started.syncs).toEqual([]);
+});
+
+// fails if: the choice of what to sync cannot open a folder or a shared drive to see the folders in it, lists a file
+// there, or another workspace reads them through this connector (#298)
+it("opens a folder or a shared drive into the folders it holds, and only for its workspace", async () => {
+  const service = connectors();
+  await ensureConnector(service);
+  const children = (nodeId: string, kind: string, workspace = workspaceA) =>
+    service.app.request(`/v1/connectors/children?${query(workspace)}&node_id=${nodeId}&kind=${kind}`, {
+      headers: auth,
+    });
+
+  const inHandbook = await children(handbook, "folder");
+  const inEngineering = await children(node(ACME_DRIVE.engineering), "shared_drive");
+  const other = await children(handbook, "folder", workspaceB);
+
+  expect([inHandbook.status, inEngineering.status, other.status]).toEqual([200, 200, 404]);
+  expect(ConnectorsContract.ChildListResponse.parse(await inHandbook.json())).toEqual({
+    children: [{ node_id: holidays, kind: "folder", title: "Holidays" }],
+  });
+  expect(ConnectorsContract.ChildListResponse.parse(await inEngineering.json())).toEqual({
+    children: [{ node_id: node(ACME_DRIVE.runbooks), kind: "folder", title: "Runbooks" }],
+  });
 });
 
 // fails if: a shared drive or a folder shared with the account is not read, or its files lack it in their parents

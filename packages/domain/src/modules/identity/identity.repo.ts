@@ -111,6 +111,16 @@ export async function listPeople(db: Db, auth: AuthContext): Promise<Person[]> {
     .orderBy(asc(user.name), asc(user.id));
 }
 
+/** #303: the Owners of the caller's workspace now, by name: who an access request is emailed to. */
+export async function listOwners(db: Db | Tx, auth: AuthContext): Promise<Person[]> {
+  return db
+    .select({ id: user.id, name: user.name, email: user.email })
+    .from(workspaceMember)
+    .innerJoin(user, eq(user.id, workspaceMember.userId))
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), isActive, eq(workspaceMember.role, "owner")))
+    .orderBy(asc(user.name), asc(user.id));
+}
+
 type PersonInWorkspace = { id: string; name: string; email: string; workspaceName: string | null };
 
 /**

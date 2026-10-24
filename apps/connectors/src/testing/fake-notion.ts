@@ -204,6 +204,25 @@ export class FakeNotion {
     return this;
   }
 
+  /**
+   * #318: `count` pages without blocks at the top of the workspace, each a root, titled `<prefix> <n>` from 1: a
+   * workspace of many pages, as one that took the roots' search past the API's wait.
+   */
+  addTopPages(count: number, prefix: string): this {
+    const recorded = this.#pages.find((each) => each.id === ACME.minutes);
+    for (let n = 1; n <= count; n++) {
+      const id = `70970000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+      this.#pages.push({
+        ...recorded,
+        id,
+        properties: { title: { id: "title", type: "title", title: [richText(`${prefix} ${n}`)] } },
+        url: `https://app.notion.com/p/${id.replace(/-/g, "")}`,
+      });
+      this.#blocks[id] = [];
+    }
+    return this;
+  }
+
   /** The page's text becomes `paragraphs`, edited now (#252); its child pages and databases stay where they are. */
   editPage(id: string, paragraphs: string[]): this {
     const blocks = this.#blocks[id] ?? [];

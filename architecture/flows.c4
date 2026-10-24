@@ -43,8 +43,8 @@ views {
     agora.runWorker.gate.g5 -> agora.api.roomEngine 'append condicional à v4 (CAS), idempotente por run_id' {
       notes 'Se a versão mudou depois do G4, o append é recusado: o run reavalia com a versão nova e regenera se usou Collection que saiu da Room.'
     }
-    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua em paralelo, não bloqueia o post'
-    agora.classifier -> jev 'há afirmação sem apoio nos itens permitidos?'
+    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua depois do post, não bloqueia'
+    agora.classifier -> llm 'há afirmação sem apoio nos itens permitidos? (OpenAI; o Jev depois da avaliação em português)'
     agora.api.gateway <- agora.api.roomEngine 'novo evento'
     agora.web <- agora.api.gateway 'resposta aparece completa'
   }
@@ -57,7 +57,8 @@ views {
       dela. Só entra quem tem acesso a todas essas Collections, incluindo as de
       origem do histórico (o requisito de entrada, ADR-0053). Entrar não
       muda as permissões da Room nem a versão delas; pode entrar mesmo com um
-      agent respondendo.
+      agent respondendo. Recusada, a entrada não grava nada; o admin pede acesso
+      aos Owners, que concedem pelo Access (#303, P6).
     '''
     adminRoom -> agora.web 'adiciona Maya à Room'
     agora.web -> agora.api.gateway 'POST novo membro'
@@ -69,7 +70,12 @@ views {
     agora.api.roomEngine -> agora.postgres 'member.added com seq (permissões da Room não mudam)'
     agora.api.roomEngine -> agora.redis 'após o commit'
     agora.api.gateway <- agora.redis 'Maya entra'
-    agora.web <- agora.api.gateway 'se bloqueado: "conteúdo restrito", pedir acesso'
+    agora.web <- agora.api.gateway 'se bloqueado: 409 missing_access com as Collections que faltam'
+    adminRoom -> agora.web 'Request access'
+    agora.web -> agora.api.gateway 'POST /rooms/:roomId/access-requests'
+    agora.api.gateway -> agora.api.authz 'pedido de acesso (só o admin ativo da Room; eventId idempotente)'
+    agora.api.authz -> agora.postgres 'access.requested no log de auditoria'
+    agora.api.authz -> email 'um email a cada Owner, após o commit, sem conteúdo da Room'
   }
 
   dynamic view fluxoIngestao {
@@ -228,8 +234,8 @@ views {
     agora.runWorker.gate.g4 -> agora.postgres 'versão vigente e recortes'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G5: post atômico'
     agora.runWorker.gate.g5 -> agora.api.roomEngine 'append condicional à versão (CAS), idempotente por run_id'
-    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua em paralelo, não bloqueia o post'
-    agora.classifier -> jev 'há afirmação sem apoio nos itens permitidos?'
+    agora.runWorker.gate.g4 -> agora.classifier 'em sombra (v1): pontua depois do post, não bloqueia'
+    agora.classifier -> llm 'há afirmação sem apoio nos itens permitidos? (OpenAI; o Jev depois da avaliação em português)'
     agora.runWorker.runExecutor -> agora.api.attention 'avisa conclusão'
   }
 

@@ -14,7 +14,7 @@ const MAX_TRIES = 5;
  * workspace's row `FOR SHARE`, then the Rooms whose entry requirement includes the Collection and where the person is
  * `status` (`FOR UPDATE`, by id), then the Collection's row `FOR UPDATE`, then every active grant of the person
  * (`FOR UPDATE`, by id), before `change` alters any. The Rooms are read before their locks; if,
- * once the Collection is held, another one requires it (a link, or the person's entry, committed in between), the
+ * once the grants are held, another one requires it (a link, or the person's entry, committed in between), the
  * transaction ends without writing and starts again.
  */
 export async function withRoomsRequiring<T>(
@@ -33,12 +33,14 @@ export async function withRoomsRequiring<T>(
           await lockRooms(tx, auth, roomIds);
         });
         if (!held.ok) return held;
+        // Last, and before any grant changes: two changes of the same person's grants meet here (ADR-0054).
+        await lockGrantsOfPerson(tx, auth, input.userId);
+        // Read again only now: an entry of the person, or a link, holds their grants until it commits, so one that
+        // held them while this waited has committed, and one that has not yet waits for this (ADR-0054).
         const locked = new Set(roomIds);
         const now = await findRoomsRequiring(tx, auth, input, status);
         // A Room no longer among them (the person left it, or was suspended by another revoke) is skipped later.
         if (now.some((roomId) => !locked.has(roomId))) return ok({ again: true });
-        // Last, and before any grant changes: two changes of the same person's grants meet here (ADR-0054).
-        await lockGrantsOfPerson(tx, auth, input.userId);
         const changed = await change(tx, roomIds);
         return changed.ok ? ok({ value: changed.value }) : changed;
       },

@@ -1,4 +1,4 @@
-import type { ConnectionListResponse } from "@agora/contracts";
+import { type ConnectionListResponse, type LibraryFileListResponse, ReconnectRefusedQuery } from "@agora/contracts";
 import { type ApiClient, type ApiFailure, startConnection, startReconnection } from "./api.ts";
 
 export type Connection = ConnectionListResponse["connections"][number];
@@ -28,6 +28,14 @@ export function momentText(at: Date, now: Date): string {
   return `${day} at ${timeText(at)}`;
 }
 
+/** "Oct 16", or "Oct 16, 2025" in another year than `now`'s (#298). */
+export const dayText = (at: Date, now: Date) =>
+  at.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+
 /** "just now", "5 min ago", or the moment, for what was synced last. */
 export function agoText(at: Date, now: Date): string {
   const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
@@ -54,6 +62,15 @@ export function connectedByText(connection: Connection): string {
   const account = connection.account.email ?? connection.account.name;
   const by = `Connected by ${who} on ${dateText(new Date(connection.connectedAt))}`;
   return account ? `${by} · ${account}` : by;
+}
+
+/**
+ * #298: "Connected by Ana Lima on Oct 3, 2026": who sent the first file of Files, and when; `null` while none was sent,
+ * or when the first was sent before who sent it was kept.
+ */
+export function filesConnectedText(files: LibraryFileListResponse): string | null {
+  if (files.connectedBy === null || files.connectedAt === null) return null;
+  return `Connected by ${files.connectedBy.name ?? "a former member"} on ${dateText(new Date(files.connectedAt))}`;
 }
 
 /** Where the person went to authorize (#257): the provider, and the Connection when it was a reconnection (#255). */
@@ -103,7 +120,10 @@ export function forgetAttempt(): boolean {
 export type ProviderReturn =
   | { kind: "connected"; connectionId: string }
   | { kind: "reconnected"; connectionId: string }
-  | { kind: "error"; code: string; attempt: Attempt | null };
+  | { kind: "error"; code: string; attempt: Attempt | null; refused: Refused | null };
+
+/** #298: the account a reconnection refused, as the provider names it: its workspace and its email. */
+export type Refused = { name: string | null; email: string | null };
 
 export function providerReturnOf(search: string, attempt: Attempt | null): ProviderReturn | null {
   const query = new URLSearchParams(search);
@@ -112,14 +132,25 @@ export function providerReturnOf(search: string, attempt: Attempt | null): Provi
   const reconnected = query.get("reconnected");
   if (reconnected) return { kind: "reconnected", connectionId: reconnected };
   const code = query.get("error");
-  return code ? { kind: "error", code, attempt } : null;
+  if (!code) return null;
+  const named = ReconnectRefusedQuery.safeParse(Object.fromEntries(query));
+  const refused =
+    named.success && (named.data.refused_name !== undefined || named.data.refused_email !== undefined)
+      ? { name: named.data.refused_name ?? null, email: named.data.refused_email ?? null }
+      : null;
+  return { kind: "error", code, attempt, refused };
 }
 
 /**
  * Why the return connected nothing, as the design says it (design/240-library-connections: Not authorized, Expired,
  * Reconnect refused); `connection` is the one being reconnected, when known.
  */
-export function returnErrorText(code: string, attempt: Attempt | null, connection: Connection | null): string {
+export function returnErrorText(
+  code: string,
+  attempt: Attempt | null,
+  connection: Connection | null,
+  refused: Refused | null = null,
+): string {
   const provider = attempt ? PROVIDER_NAMES[attempt.provider] : "The provider";
   const reconnecting = attempt?.connectionId != null;
   const nothing = reconnecting ? "so the Connection wasn't changed" : "so nothing was connected";
@@ -130,6 +161,14 @@ export function returnErrorText(code: string, attempt: Attempt | null, connectio
       return `The connection to ${attempt ? PROVIDER_NAMES[attempt.provider] : "the provider"} expired before it finished, ${nothing}. ${reconnecting ? "Reconnect" : "Connect"} again to start over.`;
     case "reconnect_other_workspace": {
       const workspace = connection?.account.name;
+      // #298: the account refused, by its email, and its Notion workspace, when the return named them.
+      const who = refused?.email ?? "The account you signed in with";
+      const where = refused?.name ? `in the Notion workspace ${refused.name}` : "in another Notion workspace";
+      if (refused !== null) {
+        return workspace
+          ? `${who} is ${where}, not ${workspace}, so the Connection wasn't changed. Reconnect with an account of ${workspace}.`
+          : `${who} is ${where}, so the Connection wasn't changed. Reconnect with an account of the Connection's workspace.`;
+      }
       return workspace
         ? `The account you signed in with is in another Notion workspace, not ${workspace}, so the Connection wasn't changed. Reconnect with an account of ${workspace}.`
         : "The account you signed in with is in another Notion workspace, so the Connection wasn't changed. Reconnect with an account of the Connection's workspace.";

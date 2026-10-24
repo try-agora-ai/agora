@@ -11,6 +11,7 @@ import {
 import {
   acceptInviteIntoDefaultRoom,
   type Deps,
+  entryAccess,
   type InviteRefusal,
   invitePerson,
   resendInvite,
@@ -107,6 +108,7 @@ export const inviteRoutes = (deps: Deps) =>
         { ...deps, logger: c.get("logger") },
         c.get("viewer"),
         c.req.valid("json").token,
+        entryAccess,
       );
       if (!result.ok) return refusalProblem(c, result.error);
       const body: WorkspaceResponse = {

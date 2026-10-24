@@ -2,14 +2,17 @@ import { toPublicId } from "@agora/contracts";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { closeDb, type Db } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
-import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
+import type { RootsReadInput, SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import type { UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
 import { removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { getDocumentUpsert } from "../upserts/upserts.ts";
 import { reconnectConnector } from "./connection-state.ts";
-import { ensureConnector, listConnectorRoots, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { listConnectorRoots } from "./connector-roots.ts";
+import { selectConnectorRoots } from "./connector-selection.ts";
+import { ensureConnector, readConnectorSync } from "./connectors.ts";
+import { readNotionRoots } from "./notion-roots.ts";
 import { syncNotionBatch } from "./notion-sync.ts";
 
 // #255: a credential that stopped working puts the connector in "needs reconnecting" and its sync waits, with its work
@@ -51,9 +54,13 @@ beforeEach(async () => {
 });
 afterAll(() => removeTestBucket(bucket));
 
-/** The Connectors with the fake Notion and vault; the upserts are only kept, and so are the syncs woken up. */
+/**
+ * The Connectors with the fake Notion and vault; the upserts are only kept, and so are the syncs woken up and the reads
+ * of the roots asked for (#318).
+ */
 async function service() {
   const syncs: SyncWorkflowInput[] = [];
+  const reads: RootsReadInput[] = [];
   const upserts: UpsertWorkflowInput[] = [];
   const resumed: string[] = [];
   const logs: string[] = [];
@@ -80,6 +87,11 @@ async function service() {
         resumed.push(syncId);
       },
     },
+    rootsReader: {
+      read: async (input) => {
+        reads.push(input);
+      },
+    },
     logs,
   });
   await ensureConnector(deps, { workspaceId, connectorId, provider: "notion", dataSourceId, credentialId });
@@ -87,7 +99,7 @@ async function service() {
   expect(selected.ok).toBe(true);
   const sync = syncs.at(-1);
   if (sync === undefined) throw new Error("The selection started no sync");
-  return { deps, sync, upserts, resumed, logs };
+  return { deps, sync, upserts, resumed, reads, logs };
 }
 
 /** Runs the sync's batches until one is not `more`, as the workflow does; returns that one. */
@@ -141,6 +153,25 @@ it("a credential the vault no longer gives pauses the sync where it is, and the 
   expect(changes.map(({ connectionId, reason }) => ({ connectionId, reason }))).toEqual([
     { connectionId: toPublicId("connection", connectorId), reason: "credential_invalid" },
   ]);
+});
+
+// fails if: the page cannot say since when the Connection needs reconnecting (#298), the time is not the first refusal's,
+// or a reconnection leaves it behind
+it("the connector keeps since when it needs reconnecting, a later refusal does not move it, and a reconnection clears it", async () => {
+  const { deps, sync } = await service();
+  expect(await syncNotionBatch(deps, sync)).toEqual({ ok: true, value: "more" });
+  const at = (iso: string): Deps => ({ ...deps, clock: { now: () => new Date(iso) } });
+  const since = async () => (await readConnectorSync(deps, { workspaceId, connectorId }))?.needsReconnectingSince;
+
+  vault.revoke(credential);
+  expect(await syncNotionBatch(at("2026-10-16T11:02:00.000Z"), sync)).toEqual({ ok: true, value: "paused" });
+  notion.refuseToken();
+  await listConnectorRoots(at("2026-10-17T09:00:00.000Z"), { workspaceId, connectorId });
+  const marked = await since();
+  expect(await reconnectConnector(deps, { workspaceId, connectorId })).toEqual({ ok: true });
+
+  expect(marked).toEqual(new Date("2026-10-16T11:02:00.000Z"));
+  expect(await since()).toBeNull();
 });
 
 // fails if: a token Notion refuses ends the sync instead of pausing it, or is told with the vault's reason
@@ -215,16 +246,21 @@ it("a credential that failed before a reconnection does not mark the connector r
 
 // fails if: a connector whose credential works again, with the word of the reconnection lost on its way, stays waiting
 it("a connector that reads its roots again is authorized again, and its sync is woken up", async () => {
-  const { deps, sync, resumed } = await service();
+  const { deps, sync, resumed, reads } = await service();
   expect(await syncNotionBatch(deps, sync)).toEqual({ ok: true, value: "more" });
   vault.revoke(credential);
   expect(await syncNotionBatch(deps, sync)).toEqual({ ok: true, value: "paused" });
 
   vault.replace(credential, NEW_TOKEN);
   notion.acceptToken(NEW_TOKEN);
-  const roots = await listConnectorRoots(deps, { workspaceId, connectorId });
+  // #318: the listing asks for a read of the roots, which is the one that reads Notion again.
+  const listed = await listConnectorRoots(deps, { workspaceId, connectorId });
+  const read = reads.at(-1);
+  if (read === undefined) throw new Error("The listing asked for no read of the roots");
+  const roots = await readNotionRoots(deps, read);
 
-  expect(roots.ok).toBe(true);
+  expect(listed).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(roots).toEqual({ ok: true, value: "done" });
   expect(await stateOf(deps)).toEqual({ connectionState: "authorized", reconnectReason: null, status: "syncing" });
   expect(resumed).toEqual([sync.syncId]);
 });

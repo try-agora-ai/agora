@@ -10,9 +10,17 @@ export type NotionNodeRow = typeof notionNode.$inferSelect;
 /** A node for the sync's work list: where it is in the Core's tree. */
 export type NodeToSync = { nodeId: string; kind: "page" | "database"; parents: string[] };
 
-/** Inserts the connector of a Connection unless it has one; the one that was there stays as it was. */
-export async function insertConnectorIfMissing(db: Db, row: typeof connector.$inferInsert): Promise<void> {
-  await db.insert(connector).values(row).onConflictDoNothing({ target: connector.id });
+/**
+ * Inserts the connector of a Connection unless it has one; the one that was there stays as it was. True when this
+ * call inserted it.
+ */
+export async function insertConnectorIfMissing(db: Db, row: typeof connector.$inferInsert): Promise<boolean> {
+  const inserted = await db
+    .insert(connector)
+    .values(row)
+    .onConflictDoNothing({ target: connector.id })
+    .returning({ id: connector.id });
+  return inserted.length > 0;
 }
 
 export async function findConnector(db: Db | Tx, workspaceId: string, connectorId: string) {
@@ -382,6 +390,31 @@ export async function countDocuments(
       ${options.syncId === undefined ? sql`` : sql`and n.sync_id = ${options.syncId}`}
   `);
   return rows[0] ?? { documents: 0, truncated: 0, failed: 0 };
+}
+
+/**
+ * #298: a page of the connector's documents cut at the ceiling, counted as `countDocuments` counts them, by the row's
+ * id after `after`; one more than `limit`, so the caller knows another page is left. Notion's sync skips nothing.
+ */
+export async function listCutNodes(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  page: { after: string | undefined; limit: number },
+): Promise<{ id: string; nodeId: string; kind: string; parentId: string | null }[]> {
+  const { rows } = await db.execute<{ id: string; nodeId: string; kind: string; parentId: string | null }>(sql`
+    select n.id, n.node_id as "nodeId", n.kind, n.parents[2] as "parentId"
+    from ${notionNode} as n
+    join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+    ${countedWrite}
+    where n.workspace_id = ${workspaceId} and n.connector_id = ${connectorId}
+      and n.status in ('done', 'pending') and w.status in ('indexed', 'truncated')
+      and (w.status = 'truncated' or coalesce(w.text_cut, n.text_cut))
+      ${page.after === undefined ? sql`` : sql`and n.id > ${page.after}`}
+    order by n.id
+    limit ${page.limit + 1}
+  `);
+  return rows;
 }
 
 /**

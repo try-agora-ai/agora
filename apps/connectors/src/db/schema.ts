@@ -105,6 +105,11 @@ export const uploadedFile = pgTable(
     extractionFailureCode: text("extraction_failure_code"),
     /** The text was cut at the ceiling before it went to the Core (D2 of epic #2), which then keeps it whole. */
     textCut: boolean("text_cut").notNull(),
+    /**
+     * #298: the API's user who sent the file, bare (ADR-0013); the API's database holds the person. Null for a file
+     * sent before it was kept.
+     */
+    uploadedBy: uuid("uploaded_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -166,10 +171,24 @@ export const connector = pgTable(
       .default("authorized"),
     reconnectReason: text("reconnect_reason", { enum: ["credential_invalid", "provider_unauthorized"] }),
     /**
+     * #298: when the Connection last began to need reconnecting; null while it is authorized, and for one that needed
+     * it before this was kept.
+     */
+    needsReconnectingSince: timestamp("needs_reconnecting_since", { withTimezone: true }),
+    /**
      * How many times an Owner reconnected the Connection: a batch marks it as needing reconnecting only if no
      * reconnection came after it read this, so a credential that failed before a reconnection does not undo it.
      */
     reconnections: integer("reconnections").notNull().default(0),
+    /**
+     * #318: the read of Notion's roots under way, null when none is: a refresh asked while one runs joins it. Google
+     * Drive's roots are read on each request and never stored.
+     */
+    rootsReadId: uuid("roots_read_id"),
+    /** #318: when the last read of the roots that ended began: what `notion_root` holds is Notion as of then. */
+    rootsReadAt: timestamp("roots_read_at", { withTimezone: true }),
+    /** #318: why the last read of the roots stopped, as a code; null once one ends. Never Notion's message. */
+    rootsReadErrorCode: text("roots_read_error_code"),
   },
   (table) => [
     check("connector_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
@@ -179,11 +198,43 @@ export const connector = pgTable(
       // `is not null` first: an `in` over a null reason is null, and a check lets a null through.
       sql`case when ${table.connectionState} = 'needs_reconnecting' then ${table.reconnectReason} is not null and ${table.reconnectReason} in ('credential_invalid', 'provider_unauthorized') else ${table.reconnectReason} is null end`,
     ),
+    check(
+      "connector_needs_reconnecting_since_check",
+      sql`${table.connectionState} = 'needs_reconnecting' or ${table.needsReconnectingSince} is null`,
+    ),
     check("connector_sync_status_check", sql`${table.syncStatus} in ('not_started', 'syncing', 'synced', 'error')`),
     check("connector_sync_error_check", sql`(${table.syncStatus} = 'error') = (${table.syncErrorCode} is not null)`),
     // The target of the composite foreign keys of `notion_node` and `drive_node`: a node belongs to a connector of its
     // workspace.
     unique("connector_workspace_id_id_key").on(table.workspaceId, table.id),
+  ],
+);
+
+/**
+ * #318: a root of Notion, a page or a database at the top of what the integration sees, as the last read of the roots
+ * found it: the dialog lists these instead of following Notion's search on each opening, and a read that ends replaces
+ * them all. Its title is kept to list it and never goes to a log; nothing of its text is.
+ */
+export const notionRoot = pgTable(
+  "notion_root",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectorId: uuid("connector_id").notNull(),
+    /** The node id in the Core: `notion-<page>` or `notion-database-<database>`. */
+    nodeId: text("node_id").notNull(),
+    kind: text("kind", { enum: ["page", "database"] }).notNull(),
+    title: text("title").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check("notion_root_kind_check", sql`${table.kind} in ('page', 'database')`),
+    unique("notion_root_connector_node_key").on(table.workspaceId, table.connectorId, table.nodeId),
+    foreignKey({
+      name: "notion_root_connector_fk",
+      columns: [table.workspaceId, table.connectorId],
+      foreignColumns: [connector.workspaceId, connector.id],
+    }),
   ],
 );
 
@@ -285,6 +336,11 @@ export const driveNode = pgTable(
     /** Why the sync does not read the file (`unsupported_type`, `too_large`). */
     skipReason: text("skip_reason", { enum: ["unsupported_type", "too_large"] }),
     /**
+     * #298: the name of a file the sync skips, so the Connection's page can list it: Drive's name is in the Core only
+     * for what the sync read. Kept only while the node is `skipped`, and never logged.
+     */
+    skippedName: text("skipped_name"),
+    /**
      * #254: Drive's `modifiedTime` of the version the sync last took to the Core. A change of the same version (a move,
      * a share) takes that document again with its parents now, without reading Drive's text again.
      */
@@ -312,6 +368,7 @@ export const driveNode = pgTable(
       "drive_node_skip_check",
       sql`(${table.status} = 'skipped') = (${table.skipReason} is not null) and ${table.skipReason} in ('unsupported_type', 'too_large')`,
     ),
+    check("drive_node_skipped_name_check", sql`${table.status} = 'skipped' or ${table.skippedName} is null`),
     unique("drive_node_connector_node_key").on(table.workspaceId, table.connectorId, table.nodeId),
     index("drive_node_pending_idx").on(table.workspaceId, table.connectorId, table.syncId, table.status),
     foreignKey({

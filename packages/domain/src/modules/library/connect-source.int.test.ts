@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { changeWorkspaceRole } from "../identity/index.ts";
+import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { completeConnection } from "./complete-connection.ts";
 import { listConnections } from "./list-connections.ts";
 import { startConnection } from "./start-connection.ts";

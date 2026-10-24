@@ -140,8 +140,8 @@ it("Add people lists the workspace's people outside the Room, filters by name or
       status: 200,
       body: {
         people: [
-          { userId: CY_ID, name: "Cy Prado", email: "cy@example.com" },
-          { userId: DAN_ID, name: "Dan Reis", email: "dan@example.com" },
+          { userId: CY_ID, name: "Cy Prado", email: "cy@example.com", missingCollections: [] },
+          { userId: DAN_ID, name: "Dan Reis", email: "dan@example.com", missingCollections: [] },
         ],
       },
     },
@@ -448,7 +448,10 @@ it("trying again after a lost answer sends the same eventId, and the stored add 
   const CY = { id: CY_ID, name: "Cy Prado" };
   const api = renderRoom({
     [EVENTS]: EMPTY,
-    [CANDIDATES]: { status: 200, body: { people: [{ userId: CY_ID, name: CY.name, email: "cy@example.com" }] } },
+    [CANDIDATES]: {
+      status: 200,
+      body: { people: [{ userId: CY_ID, name: CY.name, email: "cy@example.com", missingCollections: [] }] },
+    },
     // The first add was stored, but its answer never arrived; the retry finds the stored event (200).
     [MEMBERS]: [new Error("connection lost"), { status: 200, body: change(1, "member.added", ADA.id, CY) }],
   });

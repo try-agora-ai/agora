@@ -7,7 +7,18 @@ export type FakeOpenAiAnswer =
   /** Streams the text a piece at a time and never finishes: the caller has to abort. */
   | { kind: "endless"; piece: string }
   /** #250: asks to call the function `name` with `args`, as the model does to use a tool. */
-  | { kind: "tool_call"; name: string; args: Record<string, unknown>; usage: { input: number; output: number } };
+  | { kind: "tool_call"; name: string; args: Record<string, unknown>; usage: { input: number; output: number } }
+  /**
+   * #302: as `reply`, with ` :cite[<ref>]` after `text`, `<ref>` the first chunk's ref the request carries: a reply
+   * that cites what the agent's search found, whose refs the server draws.
+   */
+  | { kind: "citing_reply"; text: string; usage: { input: number; output: number } }
+  /** #302: a whole response, not streamed, whose text is `text`: a structured output is the JSON of its object. */
+  | { kind: "json"; text: string }
+  /** #302: a whole response in which the model refuses, with no text. */
+  | { kind: "refusal" }
+  /** #302: never answers; the caller has to abort. */
+  | { kind: "silent" };
 
 type ReceivedRequest = { path: string; authorization: string | undefined; body: unknown };
 
@@ -62,6 +73,28 @@ export class FakeOpenAiResponses {
       response.end(JSON.stringify({ error: { message: `fake status ${answer.status}`, type: "test", code: null } }));
       return;
     }
+    if (answer.kind === "silent") {
+      this.streams.add(response);
+      response.on("close", () => this.streams.delete(response));
+      return;
+    }
+    if (answer.kind === "json" || answer.kind === "refusal") {
+      const content =
+        answer.kind === "json"
+          ? { type: "output_text", text: answer.text, annotations: [] }
+          : { type: "refusal", refusal: "I can't help with that." };
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          id: "resp_fake",
+          object: "response",
+          status: "completed",
+          output: [{ id: "msg_fake", type: "message", role: "assistant", status: "completed", content: [content] }],
+          usage: { input_tokens: 100, output_tokens: 10, total_tokens: 110 },
+        }),
+      );
+      return;
+    }
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
     this.streams.add(response);
     response.on("close", () => {
@@ -113,11 +146,15 @@ export class FakeOpenAiResponses {
       response.on("close", () => clearInterval(timer));
       return;
     }
-    send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: answer.text });
+    const text =
+      answer.kind === "citing_reply"
+        ? `${answer.text} :cite[${/ref=\\"([^"\\]+)\\"/.exec(JSON.stringify(this.requests.at(-1)?.body))?.[1]}]`
+        : answer.text;
+    send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text });
     send({
       type: "response.output_item.done",
       output_index: 0,
-      item: { ...item, status: "completed", content: [{ type: "output_text", text: answer.text, annotations: [] }] },
+      item: { ...item, status: "completed", content: [{ type: "output_text", text, annotations: [] }] },
     });
     completed(answer.usage);
   }

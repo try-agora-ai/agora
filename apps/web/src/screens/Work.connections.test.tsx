@@ -23,6 +23,7 @@ const NOT_STARTED = {
   startedAt: null,
   finishedAt: null,
   errorCode: null,
+  needsReconnectingSince: null,
 };
 const ROOTS = {
   status: 200,
@@ -36,9 +37,12 @@ const ROOTS = {
         selected: false,
       },
     ],
+    readAt: "2026-10-23T09:00:00.000Z",
+    reading: false,
   },
 };
-const NO_FILES = { status: 200, body: { files: [] } };
+const NO_DOCUMENTS = { status: 200, body: { documents: [], nextCursor: null } };
+const NO_FILES = { status: 200, body: { files: [], connectedBy: null, connectedAt: null } };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -201,6 +205,34 @@ it("back from Notion, the row is Connecting until the roots come, and Start sync
   ]);
 });
 
+// fails if: the first opening shows an empty choice, as if Notion shared nothing, while the first read of the roots
+// is under way (#318), or never asks again
+it("the first opening waits for the first read of the roots to end, and opens with them", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const unread = { status: 200, body: { roots: [], readAt: null, reading: true } };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+      [`/api/library/connections/${NOTION.id}/roots`]: [unread, unread, ROOTS],
+      "/api/library/files": NO_FILES,
+    },
+    `/library/connections?connected=${NOTION.id}`,
+  );
+
+  const row = await screen.findByRole("listitem", { name: "Notion" });
+  expect(within(row).getByText("Connecting")).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  expect(within(dialog).getByRole("checkbox", { name: "Product wiki" })).toBeVisible();
+  expect(within(dialog).queryByText(/shares nothing/)).toBeNull();
+});
+
 const DRIVE = {
   ...NOTION,
   id: "connection_0199e5c2-7f3a-7b4c-8d5e-6f708192a5c2",
@@ -226,6 +258,8 @@ it("choosing what to sync from Google Drive lists folders and shared drives and 
             { id: "gdrive-board", kind: "folder", title: "Board", selected: false },
             { id: "gdrive-marketing", kind: "shared_drive", title: "Marketing", selected: true },
           ],
+          readAt: "2026-10-23T09:00:00.000Z",
+          reading: false,
         },
       },
       "/api/library/files": NO_FILES,
@@ -249,7 +283,7 @@ it("choosing what to sync from Google Drive lists folders and shared drives and 
 
 const SELECTED_ROOTS = {
   status: 200,
-  body: { roots: ROOTS.body.roots.map((root) => ({ ...root, selected: true })) },
+  body: { ...ROOTS.body, roots: ROOTS.body.roots.map((root) => ({ ...root, selected: true })) },
 };
 const syncOf = (overrides: Record<string, unknown>) => ({
   status: 200,
@@ -276,6 +310,8 @@ it("the page of a syncing Connection shows the counts and follows them until it 
         }),
       ],
       [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [`/api/library/connections/${NOTION.id}/documents?list=cut&limit=3`]: NO_DOCUMENTS,
+      [`/api/library/connections/${NOTION.id}/documents?list=skipped&limit=3`]: NO_DOCUMENTS,
     },
     `/library/connections/${NOTION.id}`,
   );
@@ -303,12 +339,14 @@ it("the page of a syncing Connection shows the counts and follows them until it 
 const NEEDS_RECONNECTING = syncOf({
   connectionState: "needs_reconnecting",
   reconnectReason: "provider_unauthorized",
+  needsReconnectingSince: "2026-10-16T14:02:00.000Z",
   status: "synced",
   documents: 1284,
   finishedAt: "2026-10-16T14:02:00.000Z",
 });
 
-// fails if: a Connection that needs reconnecting does not offer Reconnect, or a refused reconnection says nothing
+// fails if: a Connection that needs reconnecting does not offer Reconnect nor say since when (#298), or a refused
+// reconnection does not name the account it refused (#298)
 it("a Connection that needs reconnecting offers Reconnect, and a Notion account of another workspace is refused on its page", async () => {
   const authorizationUrl = "https://oauth.fake.test/notion/authorize?state=s2";
   const { api, visited } = renderApp(
@@ -325,6 +363,7 @@ it("a Connection that needs reconnecting offers Reconnect, and a Notion account 
 
   const row = await screen.findByRole("listitem", { name: "Notion" });
   expect(await within(row).findByText("Needs reconnecting")).toBeVisible();
+  expect(within(row).getByText("Since Oct 16 · nothing new syncs")).toBeVisible();
   fireEvent.click(within(row).getByRole("button", { name: "Reconnect" }));
   const dialog = await screen.findByRole("dialog", { name: "Reconnect Notion" });
   expect(dialog).toHaveTextContent("Sign in with an account of Acme HQ, the Notion workspace this Connection syncs.");
@@ -334,7 +373,8 @@ it("a Connection that needs reconnecting offers Reconnect, and a Notion account 
   expect(visited).toEqual([authorizationUrl]);
   cleanup();
 
-  window.history.replaceState(null, "", "/library/connections?error=reconnect_other_workspace");
+  const refused = "error=reconnect_other_workspace&refused_name=Globex&refused_email=agora-admin%40globex.com";
+  window.history.replaceState(null, "", `/library/connections?${refused}`);
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -343,7 +383,7 @@ it("a Connection that needs reconnecting offers Reconnect, and a Notion account 
       [`/api/library/connections/${NOTION.id}/sync`]: NEEDS_RECONNECTING,
       [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
     },
-    "/library/connections?error=reconnect_other_workspace",
+    `/library/connections?${refused}`,
   );
 
   expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
@@ -351,7 +391,7 @@ it("a Connection that needs reconnecting offers Reconnect, and a Notion account 
   const notices = await screen.findAllByRole("alert");
   // As the design's Reconnect refused: the refusal in place of the notice of needing to reconnect, not under it.
   expect(notices.map((notice) => notice.textContent)).toEqual([
-    "The account you signed in with is in another Notion workspace, not Acme HQ, so the Connection wasn't changed. Reconnect with an account of Acme HQ.",
+    "agora-admin@globex.com is in the Notion workspace Globex, not Acme HQ, so the Connection wasn't changed. Reconnect with an account of Acme HQ.",
   ]);
   expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
 });
@@ -458,7 +498,10 @@ it("Edit selection opens with what syncs, forgets what was undone when closed, a
         SELECTED_ROOTS,
         {
           status: 200,
-          body: { roots: [{ ...SELECTED_ROOTS.body.roots[0] }, { ...SELECTED_ROOTS.body.roots[1], selected: false }] },
+          body: {
+            ...SELECTED_ROOTS.body,
+            roots: [{ ...SELECTED_ROOTS.body.roots[0] }, { ...SELECTED_ROOTS.body.roots[1], selected: false }],
+          },
         },
       ],
       [`PUT /api/library/connections/${NOTION.id}/selection`]: {
@@ -637,6 +680,10 @@ it("after a failed reading of the Connection the page reads it again and offers 
   expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
   expect(within(screen.getByRole("region", { name: "Sync" })).getByText("Needs reconnecting")).toBeVisible();
   expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
+  // #298: since when, as the design's Notion · Needs reconnecting.
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Notion stopped accepting the access of agora-admin@acme.com on Oct 16. What was synced stays searchable, but nothing new syncs until an Owner reconnects.",
+  );
 });
 
 // fails if: a reading of the sync asked before the selection was saved, answered after, puts back the state before it
@@ -669,4 +716,372 @@ it("a reading of the sync asked before saving the selection does not undo what s
   });
   expect(within(summary).getByText("Syncing")).toBeVisible();
   expect(within(summary).getByText("10")).toBeVisible();
+});
+
+const documentsPath = (list: string, query = "limit=3") =>
+  `/api/library/connections/${NOTION.id}/documents?list=${list}&${query}`;
+const cutPage = (id: string, title: string, parentTitle: string | null) => ({
+  id: `notion-0199e5c2-7f3a-7b4c-8d5e-6f708192a8${id}`,
+  kind: "page",
+  title,
+  parentTitle,
+  reason: "cut",
+});
+const AFTER = "0199e5c2-7f3a-7b4c-8d5e-6f708192a9f1";
+
+// fails if: the page of a Connection does not list its documents cut and skipped, with where each sits and why, or
+// "Show all" does not page through the rest (#298)
+it("the page of a Connection lists the cut and the skipped with why, and Show all reads the rest page by page", async () => {
+  const skippedFile = (n: string, name: string, reason: string) => ({
+    id: `gdrive-1Skipped${n}`,
+    kind: "file",
+    title: name,
+    parentTitle: "Roadmap",
+    reason,
+  });
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: syncOf({
+        status: "synced",
+        documents: 1284,
+        truncated: 1,
+        skipped: { unsupportedType: 3, tooLarge: 1 },
+        finishedAt: "2026-10-22T12:40:00.000Z",
+      }),
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("cut")]: {
+        status: 200,
+        body: { documents: [cutPage("01", "All-hands transcripts 2025", "Meeting notes")], nextCursor: null },
+      },
+      [documentsPath("skipped")]: {
+        status: 200,
+        body: {
+          documents: [
+            skippedFile("1", "Office floor plan.png", "unsupported_type"),
+            skippedFile("2", "Market study 2026.pdf", "too_large"),
+            skippedFile("3", "deploy.py", "unsupported_type"),
+          ],
+          nextCursor: AFTER,
+        },
+      },
+      [documentsPath("skipped", `after=${AFTER}&limit=50`)]: {
+        status: 200,
+        body: { documents: [skippedFile("4", "all-hands.m4a", "unsupported_type")], nextCursor: null },
+      },
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  expect(screen.getByRole("heading", { name: "Cut at the text limit · 1" })).toBeVisible();
+  expect(
+    within(cut)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent),
+  ).toEqual([
+    "All-hands transcripts 2025Page in Meeting notesIndexed · cutOver the text limit: only the start of its text is searchable.",
+  ]);
+  const skipped = await screen.findByRole("list", { name: "Skipped" });
+  expect(screen.getByRole("heading", { name: "Skipped · 4" })).toBeVisible();
+  expect(
+    within(skipped)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent),
+  ).toEqual([
+    "Office floor plan.pngFile in RoadmapSkippedImages aren't supported.",
+    "Market study 2026.pdfFile in RoadmapSkippedOver 50 MB, the limit for a file.",
+    "deploy.pyFile in RoadmapSkippedIts type isn't supported.",
+  ]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
+
+  await waitFor(() => expect(within(skipped).getAllByRole("listitem")).toHaveLength(4));
+  expect(within(skipped).getAllByRole("listitem")[3]).toHaveTextContent("all-hands.m4aFile in RoadmapSkipped");
+  expect(screen.queryByRole("button", { name: "Show all 4" })).toBeNull();
+  expect(api.requests.filter((request) => request.includes("/documents"))).toEqual([
+    `GET ${documentsPath("cut")}`,
+    `GET ${documentsPath("skipped")}`,
+    `GET ${documentsPath("skipped", `after=${AFTER}&limit=50`)}`,
+  ]);
+});
+
+// fails if: a page of "Show all" asked before the sync changed the list, answered after, puts back documents the list
+// no longer has (#298, review of #353)
+it("a page of Show all asked before the list changed does not come back into the new list", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const stale = held();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 4 }),
+        syncOf({ status: "syncing", documents: 900, truncated: 2 }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("skipped")]: NO_DOCUMENTS,
+      [documentsPath("cut")]: [
+        {
+          status: 200,
+          body: {
+            documents: [
+              cutPage("01", "Standup 1", "Meeting notes"),
+              cutPage("02", "Standup 2", "Meeting notes"),
+              cutPage("03", "Standup 3", "Meeting notes"),
+            ],
+            nextCursor: AFTER,
+          },
+        },
+        {
+          status: 200,
+          body: {
+            documents: [cutPage("01", "Standup 1", "Meeting notes"), cutPage("02", "Standup 2", "Meeting notes")],
+            nextCursor: null,
+          },
+        },
+      ],
+      [documentsPath("cut", `after=${AFTER}&limit=50`)]: stale.promise,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(3));
+  fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 2" })).toBeVisible();
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(2));
+
+  await act(async () => {
+    stale.answer({ status: 200, body: { documents: [cutPage("04", "Standup 4", "Meeting notes")], nextCursor: null } });
+  });
+  expect(
+    within(screen.getByRole("list", { name: "Cut at the text limit" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent?.slice(0, 9)),
+  ).toEqual(["Standup 1", "Standup 2"]);
+});
+
+// fails if: while the first page of a changed list is still loading, "Show all" pages on with the cursor of the old list
+// and adds a document the new first page already has (#298, 2nd review of #353)
+it("Show all waits for the first page of a changed list instead of paging on with the old cursor", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const firstMore = held();
+  const secondMore = held();
+  const changed = held();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 4 }),
+        syncOf({ status: "syncing", documents: 900, truncated: 2 }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("skipped")]: NO_DOCUMENTS,
+      [documentsPath("cut")]: [
+        {
+          status: 200,
+          body: {
+            documents: [
+              cutPage("01", "Standup 1", "Meeting notes"),
+              cutPage("02", "Standup 2", "Meeting notes"),
+              cutPage("03", "Standup 3", "Meeting notes"),
+            ],
+            nextCursor: AFTER,
+          },
+        },
+        changed.promise,
+      ],
+      [documentsPath("cut", `after=${AFTER}&limit=50`)]: [firstMore.promise, secondMore.promise],
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(3));
+  fireEvent.click(screen.getByRole("button", { name: "Show all 4" }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 2" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Show all 2" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 2" }));
+
+  await act(async () => {
+    changed.answer({
+      status: 200,
+      body: {
+        documents: [cutPage("03", "Standup 3", "Meeting notes"), cutPage("04", "Standup 4", "Meeting notes")],
+        nextCursor: null,
+      },
+    });
+  });
+  await act(async () => {
+    secondMore.answer({
+      status: 200,
+      body: { documents: [cutPage("04", "Standup 4", "Meeting notes")], nextCursor: null },
+    });
+    firstMore.answer({
+      status: 200,
+      body: { documents: [cutPage("04", "Standup 4", "Meeting notes")], nextCursor: null },
+    });
+  });
+  expect(
+    within(screen.getByRole("list", { name: "Cut at the text limit" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent?.slice(0, 9)),
+  ).toEqual(["Standup 3", "Standup 4"]);
+});
+
+// fails if: when the first page of a changed list cannot be read, "Show all" stays with the cursor of the old list
+// (#298, 2nd review of #353)
+it("a changed list that cannot be read leaves no Show all with the old cursor", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 4 }),
+        syncOf({ status: "syncing", documents: 900, truncated: 2 }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("skipped")]: NO_DOCUMENTS,
+      [documentsPath("cut")]: [
+        {
+          status: 200,
+          body: {
+            documents: [
+              cutPage("01", "Standup 1", "Meeting notes"),
+              cutPage("02", "Standup 2", "Meeting notes"),
+              cutPage("03", "Standup 3", "Meeting notes"),
+            ],
+            nextCursor: AFTER,
+          },
+        },
+        new Error("network down"),
+      ],
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(3));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 2" })).toBeVisible();
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+});
+
+// fails if: across two syncs in a row, a page of "Show all" asked in the middle of each, with the cursor of the list
+// before it, adds documents to the list after it (#298, 2nd review of #353)
+it("Show all in the middle of two syncs in a row leaves only the newest list", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const LATER = "0199e5c2-7f3a-7b4c-8d5e-6f708192a9f2";
+  const second = held();
+  const third = held();
+  const fromFirst = held();
+  const fromSecond = [held(), held()];
+  const standups = (...numbers: number[]) => numbers.map((n) => cutPage(`0${n}`, `Standup ${n}`, "Meeting notes"));
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: [
+        syncOf({ status: "syncing", documents: 812, truncated: 4 }),
+        syncOf({ status: "syncing", documents: 900, truncated: 3 }),
+        syncOf({ status: "syncing", documents: 950, truncated: 2 }),
+      ],
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [documentsPath("skipped")]: NO_DOCUMENTS,
+      [documentsPath("cut")]: [
+        { status: 200, body: { documents: standups(1, 2, 3), nextCursor: AFTER } },
+        second.promise,
+        third.promise,
+      ],
+      [documentsPath("cut", `after=${AFTER}&limit=50`)]: [fromFirst.promise],
+      [documentsPath("cut", `after=${LATER}&limit=50`)]: fromSecond.map((more) => more.promise),
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  const cut = await screen.findByRole("list", { name: "Cut at the text limit" });
+  await waitFor(() => expect(within(cut).getAllByRole("listitem")).toHaveLength(3));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 3" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 3" }));
+  await act(async () => {
+    second.answer({ status: 200, body: { documents: standups(1, 2, 3), nextCursor: LATER } });
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Show all 3" }));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(await screen.findByRole("heading", { name: "Cut at the text limit · 2" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show all 2" }));
+
+  await act(async () => {
+    third.answer({ status: 200, body: { documents: standups(2, 3), nextCursor: null } });
+  });
+  await act(async () => {
+    for (const more of [fromFirst, ...fromSecond]) {
+      more.answer({ status: 200, body: { documents: standups(3), nextCursor: null } });
+    }
+  });
+  expect(
+    within(screen.getByRole("list", { name: "Cut at the text limit" }))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent?.slice(0, 9)),
+  ).toEqual(["Standup 2", "Standup 3"]);
+});
+
+// fails if: the choice of what to sync cannot open a page to show what is under it, or lets a page under a root be
+// chosen apart from it (#298)
+it("choosing what to sync opens a page into what is under it, which follows the root's choice", async () => {
+  const wiki = ROOTS.body.roots[0];
+  const roadmap = { id: "notion-0199e5c2-7f3a-7b4c-8d5e-6f708192a6d1", kind: "page", title: "Roadmap" };
+  const specs = { id: "notion-database-0199e5c2-7f3a-7b4c-8d5e-6f708192a6d2", kind: "database", title: "Specs" };
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+      [`/api/library/connections/${NOTION.id}/roots`]: ROOTS,
+      [`/api/library/connections/${NOTION.id}/children?nodeId=${wiki?.id}&kind=page`]: {
+        status: 200,
+        body: { children: [roadmap, specs] },
+      },
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit selection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  expect(within(dialog).queryByRole("button", { name: "Expand Meeting notes" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Expand Product wiki" }));
+
+  const under = await within(dialog).findByRole("checkbox", { name: "Roadmap" });
+  expect(under).not.toBeChecked();
+  expect(under).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Product wiki" }));
+  expect(within(dialog).getByRole("checkbox", { name: "Roadmap" })).toBeChecked();
+  expect(within(dialog).getByRole("checkbox", { name: "Specs" })).toBeChecked();
+  expect(within(dialog).getByRole("button", { name: "Expand Roadmap" })).toBeVisible();
+  expect(within(dialog).queryByRole("button", { name: "Expand Specs" })).toBeNull();
+  expect(api.requests.filter((request) => request.includes("/children"))).toHaveLength(1);
 });

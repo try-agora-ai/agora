@@ -1,14 +1,27 @@
-import type { ConnectionRootListResponse, ConnectionSyncResponse } from "@agora/contracts";
+import type { ConnectionChildListResponse, ConnectionRootListResponse, ConnectionSyncResponse } from "@agora/contracts";
 import { Database, FileText, Folder, HardDrive, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { type ApiClient, type ApiFailure, fetchConnectionRoots, selectConnectionRoots } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  fetchConnectionChildren,
+  fetchConnectionRoots,
+  selectConnectionRoots,
+} from "@/lib/api.ts";
 import { type Connection, countText, PROVIDER_NAMES, rootsText } from "@/lib/connections.ts";
 import { FormDialog } from "./form-dialog.tsx";
 import { SyncOption } from "./sync-option.tsx";
 
 type Root = ConnectionRootListResponse["roots"][number];
+type Child = ConnectionChildListResponse["children"][number];
+
+/** #298: what is under a node, once asked: its children, still on the way, or why not. */
+type Opened = { kind: "loading" } | { kind: "children"; children: Child[] } | { kind: "error"; message: string };
+
+/** A page of Notion, a folder or a shared drive of Drive open into what is under them; a database does not here. */
+const opens = (kind: Root["kind"]) => kind !== "database";
 
 const KINDS = {
   page: { icon: FileText, label: "Page" },
@@ -34,9 +47,13 @@ const selectedText = (roots: Root[]) =>
 /**
  * pen.dev: Overlay / Dialog (Kind=Form, Size=Medium), "Choose what to sync from Notion" and "…from Google Drive"
  * (design/240-library-connections): the roots the Connection's account sees, with Library / Sync option. A root
- * syncs everything under it, also what is added there later (#2). The API lists only the roots, so the list is flat:
- * nothing under a root opens. Mounted for one opening: what was picked does not outlive it.
+ * syncs everything under it, also what is added there later (#2). A page, a folder or a shared drive opens into what
+ * is under it, asked when opened (#298): shown as the root's choice holds it, and not chosen apart from the root, since
+ * a selection is of roots. Mounted for one opening: what was picked does not outlive it.
  */
+/** How long the dialog waits before it asks again for roots whose first read is under way (#318). */
+const FIRST_READ_WAIT_MS = 1_000;
+
 export function SyncSelectionDialog({ client, connection, failureText, onSignedOut, onClose, onSaved }: Props) {
   const provider = PROVIDER_NAMES[connection.kind];
   const [roots, setRoots] = useState<Root[] | null>(null);
@@ -46,15 +63,24 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
   const [query, setQuery] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [opened, setOpened] = useState<ReadonlyMap<string, Opened>>(new Map());
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
   const unavailable = `${provider} didn't answer. Try again in a few minutes.`;
 
   useEffect(() => {
-    // `reads` is what asks for the roots again, after "Try again".
+    // `reads` is what asks for the roots again, after "Try again" or while their first read is under way.
     void reads;
     let current = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
     void fetchConnectionRoots(client, connection.id).then((result) => {
       if (!current) return;
+      // #318: Notion's roots are read in the background; until the first read ends there is nothing to choose from,
+      // and the dialog waits to open, as it waits for any answer, instead of saying Notion shares nothing.
+      if (result.ok && result.value.readAt === null && result.value.reading) {
+        again = setTimeout(() => setReads((count) => count + 1), FIRST_READ_WAIT_MS);
+        return;
+      }
       if (result.ok) {
         setRoots(result.value.roots);
         setChosen(result.value.roots.filter((root) => root.selected).map((root) => root.id));
@@ -66,6 +92,7 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
     });
     return () => {
       current = false;
+      clearTimeout(again);
     };
   }, [client, connection.id, failureText, onSignedOut, reads, unavailable]);
 
@@ -85,6 +112,87 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
       ? `Only what ${account} can see in Notion shows here; share more with it in Notion to add it.`
       : // Founder's decision (#257, 2026-10-20): in Drive only folders can be roots, never a loose file of My Drive.
         "Only folders and shared drives can be chosen: files at the top of My Drive aren't synced, so put them in a folder. Docs, Sheets, Slides, PDF, DOCX, PPTX, TXT, MD and CSV are synced; other files are skipped.";
+
+  async function expand(node: { id: string; kind: Root["kind"] }) {
+    const open = !expanded.has(node.id);
+    setExpanded((shown) => {
+      const next = new Set(shown);
+      if (open) next.add(node.id);
+      else next.delete(node.id);
+      return next;
+    });
+    if (!open || opened.has(node.id)) return;
+    setOpened((known) => new Map(known).set(node.id, { kind: "loading" }));
+    const result = await fetchConnectionChildren(client, connection.id, node);
+    let answer: Opened;
+    if (result.ok) answer = { kind: "children", children: result.value.children };
+    else if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return;
+    } else if (result.failure === "refused") {
+      const message =
+        result.code === "source_unavailable" ? unavailable : `${provider} no longer shares this with Agora.`;
+      answer = { kind: "error", message };
+    } else answer = { kind: "error", message: failureText(result.failure) };
+    setOpened((known) => new Map(known).set(node.id, answer));
+  }
+
+  /** What is under an open node, each as its root's choice holds it, deeper as each opens. */
+  function under(id: string, chosenRoot: boolean, depth: number) {
+    if (!expanded.has(id)) return undefined;
+    const open = opened.get(id);
+    if (open === undefined || open.kind === "loading") {
+      return (
+        <p
+          className="py-1 text-13 leading-normal text-muted-foreground"
+          style={{ paddingLeft: `${32 + depth * 16}px` }}
+        >
+          Loading…
+        </p>
+      );
+    }
+    if (open.kind === "error") {
+      return (
+        <p
+          role="alert"
+          className="py-1 text-13 leading-normal text-destructive"
+          style={{ paddingLeft: `${32 + depth * 16}px` }}
+        >
+          {open.message}
+        </p>
+      );
+    }
+    if (open.children.length === 0) {
+      return (
+        <p
+          className="py-1 text-13 leading-normal text-muted-foreground"
+          style={{ paddingLeft: `${32 + depth * 16}px` }}
+        >
+          Nothing inside.
+        </p>
+      );
+    }
+    return (
+      <ul>
+        {open.children.map((child) => (
+          <SyncOption
+            key={child.id}
+            name={child.title}
+            kind={KINDS[child.kind].label}
+            icon={KINDS[child.kind].icon}
+            state={chosenRoot ? "checked" : "unchecked"}
+            included
+            onToggle={() => undefined}
+            depth={depth}
+            expanded={opens(child.kind) ? expanded.has(child.id) : null}
+            onExpand={() => void expand(child)}
+          >
+            {under(child.id, chosenRoot, depth + 1)}
+          </SyncOption>
+        ))}
+      </ul>
+    );
+  }
 
   function toggle(id: string) {
     setChosen((picked) => (picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id]));
@@ -171,9 +279,11 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
                   included={false}
                   onToggle={() => toggle(root.id)}
                   depth={0}
-                  expanded={null}
-                  onExpand={() => undefined}
-                />
+                  expanded={opens(root.kind) ? expanded.has(root.id) : null}
+                  onExpand={() => void expand(root)}
+                >
+                  {under(root.id, chosen.includes(root.id), 1)}
+                </SyncOption>
               ))}
               {shown.length === 0 && (
                 <li className="p-2 text-13 leading-normal text-muted-foreground">Nothing matches "{query.trim()}".</li>

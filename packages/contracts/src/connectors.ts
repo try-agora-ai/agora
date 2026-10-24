@@ -2,7 +2,7 @@ import { z } from "zod";
 import { SourceNodeId, SourceRootKind } from "./connections.ts";
 import { CoreContract } from "./core.generated.ts";
 import { CredentialsContract } from "./credentials.generated.ts";
-import { ConnectionId, FileId } from "./ids.ts";
+import { ConnectionId, FileId, UserId } from "./ids.ts";
 
 // The bodies of the Connectors' internal HTTP (ADR-0044), which only the API calls. They are in the Core's form
 // (snake_case), because an upsert request is forwarded to the Core as it is.
@@ -21,6 +21,8 @@ const FileMetadata = z.strictObject({
   data_source_id: CoreContract.DataSourceId,
   name: z.string().min(1).max(255),
   kind: FileKind,
+  /** #298: the person who sent the file, as the API authenticated them. */
+  uploaded_by: UserId,
 });
 
 /** A file the Connectors keep, with the state of its last trip to the Core. */
@@ -35,9 +37,22 @@ const StoredFile = z.strictObject({
   /** Why it failed, as a code: never the Core's message, which may quote the file. */
   failure_code: z.string().nullable(),
   created_at: z.iso.datetime(),
+  /** #298: who sent the file; null for a file sent before the Connectors kept it. */
+  uploaded_by: UserId.nullable(),
 });
 
-const FileListQuery = z.object({ workspace_id: CoreContract.WorkspaceId, connection_id: ConnectionId });
+/**
+ * Query of `GET /v1/files`: the files of a Connection, or, with `file_ids` (#298), only those among them, comma
+ * separated, at most the Core's 256 ids of a lookup.
+ */
+const FileListQuery = z.object({
+  workspace_id: CoreContract.WorkspaceId,
+  connection_id: ConnectionId,
+  file_ids: z
+    .string()
+    .regex(/^file_[0-9a-f-]{36}(,file_[0-9a-f-]{36}){0,255}$/)
+    .optional(),
+});
 
 const FileListResponse = z.strictObject({ files: z.array(StoredFile) });
 
@@ -83,7 +98,18 @@ const SourceRoot = z.strictObject({
   selected: z.boolean(),
 });
 
-const RootListResponse = z.strictObject({ roots: z.array(SourceRoot) });
+/**
+ * #318: the roots as the Connectors last read them, and when that read began (null before the first one ends), and
+ * whether a read is under way. Google Drive's are read on each request.
+ */
+const RootListResponse = z.strictObject({
+  roots: z.array(SourceRoot),
+  read_at: z.iso.datetime().nullable(),
+  reading: z.boolean(),
+});
+
+/** #318: body of `POST /v1/connectors/roots/refresh`: read Notion's roots again; the answer is the list as kept. */
+const RootsRefreshRequest = z.strictObject({ workspace_id: CoreContract.WorkspaceId, connection_id: ConnectionId });
 
 /** Body of `PUT /v1/connectors/selection`: the roots to sync, which replace the ones before. */
 const SelectionRequest = z.strictObject({
@@ -121,6 +147,53 @@ const SyncResponse = z.strictObject({
   started_at: z.iso.datetime().nullable(),
   finished_at: z.iso.datetime().nullable(),
   error_code: z.string().nullable(),
+  /** #298: since when the connector needs reconnecting; null while authorized, or when that was not kept. */
+  needs_reconnecting_since: z.iso.datetime().nullable(),
+});
+
+/**
+ * Query of `GET /v1/connectors/documents` (#298): one page of the connector's documents cut at the ceiling of text, or of
+ * the files its sync skipped, after the `next_cursor` of the page before.
+ */
+const DocumentListQuery = z.object({
+  workspace_id: CoreContract.WorkspaceId,
+  connection_id: ConnectionId,
+  list: z.enum(["cut", "skipped"]),
+  after: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+/**
+ * A document cut or a file skipped, never its text: its node and the one it sits in, which the Core names, and why. A
+ * skipped file has a name of its own, since the Core never had it; a cut document is named by the Core.
+ */
+const ListedDocument = z.strictObject({
+  node_id: SourceNodeId,
+  kind: z.string(),
+  parent_id: SourceNodeId.nullable(),
+  name: z.string().nullable(),
+  reason: z.enum(["cut", "unsupported_type", "too_large"]),
+});
+
+const DocumentListResponse = z.strictObject({
+  documents: z.array(ListedDocument),
+  next_cursor: z.uuid().nullable(),
+});
+
+/**
+ * Query of `GET /v1/connectors/children` (#298): what is under a node of what the Connection's account sees, as the
+ * source gives it now: a page of Notion, a folder or a shared drive of Google Drive. Its kind says where to look.
+ */
+const ChildListQuery = z.object({
+  workspace_id: CoreContract.WorkspaceId,
+  connection_id: ConnectionId,
+  node_id: SourceNodeId,
+  kind: SourceRootKind,
+});
+
+/** The pages and databases under a page, or the folders under a folder or a shared drive, by title. */
+const ChildListResponse = z.strictObject({
+  children: z.array(z.strictObject({ node_id: SourceNodeId, kind: SourceRootKind, title: z.string() })),
 });
 
 /** The requests and responses of the Connectors' internal HTTP API, by route. */
@@ -137,7 +210,12 @@ export const ConnectorsContract = {
   ConnectorRequest,
   ConnectorQuery,
   RootListResponse,
+  RootsRefreshRequest,
   SelectionRequest,
   SyncResponse,
   ReconnectedRequest,
+  DocumentListQuery,
+  DocumentListResponse,
+  ChildListQuery,
+  ChildListResponse,
 } as const;

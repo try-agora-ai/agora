@@ -28,6 +28,8 @@ type StoreFileInput = {
   name: string;
   kind: FileKind;
   bytes: Uint8Array;
+  /** #298: the API's user who sent the file, bare. */
+  uploadedBy: string;
 };
 
 /**
@@ -59,6 +61,7 @@ export async function storeFile(
     kind: input.kind,
     sizeBytes: input.bytes.byteLength,
     blobKey,
+    uploadedBy: input.uploadedBy,
     createdAt: now,
   };
   const view = {
@@ -67,6 +70,7 @@ export async function storeFile(
     kind: input.kind,
     sizeBytes: input.bytes.byteLength,
     textBytes: null,
+    uploadedBy: input.uploadedBy,
     createdAt: now,
   };
   if (!text.ok) {

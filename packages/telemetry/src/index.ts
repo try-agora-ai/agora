@@ -1,3 +1,4 @@
+export { recordAccessRequest } from "./access-request-metrics.ts";
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { recordConnectionReconnect, recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
 export { recordMemberAccessChanges } from "./member-access-metrics.ts";
@@ -14,6 +15,7 @@ export {
   traceFields,
   traceHeaders,
   traceModelCall,
+  traceOutputCheck,
   traceRequest,
   traceToolCall,
   workflowSpans,

@@ -20,7 +20,7 @@ use serde::de::DeserializeOwned;
 use tracing::{Instrument, field};
 
 use crate::config::Caller;
-use crate::contract::{ErrorCode, HealthResponse, Problem};
+use crate::contract::{ConnectedAccount, ErrorCode, HealthResponse, Problem};
 use crate::policy::{self, Operation, Service};
 use crate::service::{Vault, VaultError};
 
@@ -91,6 +91,7 @@ struct ApiError {
     code: ErrorCode,
     title: &'static str,
     detail: Option<String>,
+    account: Option<ConnectedAccount>,
 }
 
 impl ApiError {
@@ -100,6 +101,7 @@ impl ApiError {
             code,
             title,
             detail,
+            account: None,
         }
     }
 
@@ -121,6 +123,7 @@ impl IntoResponse for ApiError {
             status: self.status.as_u16(),
             code: self.code,
             detail: self.detail,
+            account: self.account,
         };
         let mut response = (self.status, Json(problem)).into_response();
         response.headers_mut().insert(
@@ -166,12 +169,16 @@ impl From<VaultError> for ApiError {
                 "The provider refused the code",
                 None,
             ),
-            VaultError::AccountMismatch => Self::new(
-                StatusCode::CONFLICT,
-                ErrorCode::AccountMismatch,
-                "The provider authorized another account",
-                Some("reconnect with the account the credential was connected with".to_string()),
-            ),
+            // #298: the account refused is named, for the Owner to see which one it was; the tokens are dropped.
+            VaultError::AccountMismatch(account) => Self {
+                account: Some(account),
+                ..Self::new(
+                    StatusCode::CONFLICT,
+                    ErrorCode::AccountMismatch,
+                    "The provider authorized another account",
+                    Some("reconnect with the account the credential was connected with".to_string()),
+                )
+            },
             VaultError::ProviderUnavailable(reason) => {
                 // The reason is one of ours, never the provider's answer, which can quote the code.
                 tracing::warn!(reason, "provider unavailable");

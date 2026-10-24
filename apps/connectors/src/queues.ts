@@ -14,3 +14,6 @@ export const CONNECTORS_TASK_QUEUE = "connectors";
 
 /** ADR-0013: the sync's id with its readable prefix, as the workflow's id and in the logs. */
 export const syncWorkflowId = (syncId: string): string => toPublicId("sync", syncId);
+
+/** #318: a read of a Notion connector's roots with its readable prefix, as the workflow's id and in the logs. */
+export const rootsReadWorkflowId = (readId: string): string => toPublicId("rootsRead", readId);

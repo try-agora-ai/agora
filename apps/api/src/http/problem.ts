@@ -14,6 +14,8 @@ export type ProblemInput<S extends ContentfulStatusCode> = {
   roomCount?: number;
   /** Only with `members_without_access` (#301): who lacks access, with their public ids. */
   userIds?: string[];
+  /** Only with `missing_access` (#303): the Collections the person lacks, with their public ids. */
+  collections?: Array<{ collectionId: string; name: string }>;
 };
 
 /** The only way to answer an error: RFC 9457, with a `code` from the closed list in `@agora/contracts`. */
@@ -27,6 +29,7 @@ export function problem<S extends ContentfulStatusCode, E extends AppEnv>(c: Con
     ...(input.mention === undefined ? {} : { mention: input.mention }),
     ...(input.roomCount === undefined ? {} : { roomCount: input.roomCount }),
     ...(input.userIds === undefined ? {} : { userIds: input.userIds }),
+    ...(input.collections === undefined ? {} : { collections: input.collections }),
     requestId: c.get("requestId"),
   };
   return c.json(body, input.status, { "content-type": "application/problem+json" });

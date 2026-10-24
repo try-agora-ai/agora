@@ -146,3 +146,18 @@ it("the Core's address and the run worker's token go together, and without them 
     "CORE_RUN_WORKER_TOKEN is invalid",
   );
 });
+
+// fails if: the Output Checker is on without its model, its model or time limit are not read from the environment, or
+// a time limit that would outlast its step's 10 s is accepted (#302)
+it("the Output Checker is on only with OUTPUT_CHECKER_MODEL, its time limit under its step's 10 s", () => {
+  const off = loadConfig(required);
+  const on = loadConfig({ ...required, OUTPUT_CHECKER_MODEL: "gpt-4.1-mini" });
+  const quicker = loadConfig({ ...required, OUTPUT_CHECKER_MODEL: "gpt-4.1-mini", OUTPUT_CHECKER_TIMEOUT_MS: "2000" });
+
+  expect([off.outputCheckerModel, off.run.outputCheck]).toEqual([undefined, undefined]);
+  expect([on.outputCheckerModel, on.run.outputCheck]).toEqual(["gpt-4.1-mini", { timeoutMs: 8_000 }]);
+  expect(quicker.run.outputCheck).toEqual({ timeoutMs: 2_000 });
+  expect(() =>
+    loadConfig({ ...required, OUTPUT_CHECKER_MODEL: "gpt-4.1-mini", OUTPUT_CHECKER_TIMEOUT_MS: "10000" }),
+  ).toThrow("OUTPUT_CHECKER_TIMEOUT_MS is invalid");
+});

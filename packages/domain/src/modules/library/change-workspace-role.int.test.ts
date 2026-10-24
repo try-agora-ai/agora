@@ -5,9 +5,9 @@ import { joinRoom } from "../../testing/join-room.ts";
 import { holdingRoom, holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { listMembers } from "../identity/index.ts";
 import { createRoom, removeFromWorkspace } from "../rooms/index.ts";
 import { changeWorkspaceRole } from "./change-workspace-role.ts";
-import { listMembers } from "./list-members.ts";
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };

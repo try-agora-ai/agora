@@ -156,6 +156,15 @@ export async function listMembers(
   return rows.map((row) => ({ userId: row.userId, role: asRole(row.role) }));
 }
 
+/** #303: the people in the Room, active or suspended: those "Add people" does not offer. */
+export async function listParticipantIds(db: Db, auth: AuthContext, roomId: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: roomMember.userId })
+    .from(roomMember)
+    .where(and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.roomId, roomId), isLive));
+  return rows.map((row) => row.userId);
+}
+
 /**
  * #310: the people active or suspended in the Room (#304), the oldest first, each with their status: who the Members
  * panel shows. Who the Room's agents, its permissions or its candidates count reads `listMembers`.

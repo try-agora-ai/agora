@@ -207,6 +207,20 @@ export const ATTR_AGORA_TOOL_RESULT = "agora.tool.result";
 export const METRIC_RUN_CITATION_COUNT = "agora.run.citation.count";
 export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
 
+/**
+ * #302: the Output Checker's step, in shadow (ADR-0057): a span named `output_check` with how it judged the reply
+ * (`passed`, `flagged`, `failed`), its score, its latency and, for a failure, why (`timeout`, `error`); and the
+ * verdicts recorded, counted by verdict, with a histogram of their latency. Never the reply nor a chunk, nor the run,
+ * the Room or the workspace in a metric (ADR-0014): the span carries the run's id, as every span of a run.
+ */
+export const SPAN_OUTPUT_CHECK = "output_check";
+export const ATTR_AGORA_OUTPUT_CHECK_VERDICT = "agora.output_check.verdict";
+export const ATTR_AGORA_OUTPUT_CHECK_SCORE = "agora.output_check.score";
+export const ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS = "agora.output_check.latency_ms";
+export const ATTR_AGORA_OUTPUT_CHECK_REASON = "agora.output_check.reason";
+export const METRIC_OUTPUT_CHECK_COUNT = "agora.output_check.count";
+export const METRIC_OUTPUT_CHECK_DURATION = "agora.output_check.duration";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";
@@ -241,6 +255,11 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_AGORA_TOOL_RESULT_COUNT,
   ATTR_AGORA_TOOL_TOP_K,
   ATTR_AGORA_TOOL_TIME_CUT,
+  // The Output Checker's verdict, as codes and numbers; never the reply nor the chunks it read (#302).
+  ATTR_AGORA_OUTPUT_CHECK_VERDICT,
+  ATTR_AGORA_OUTPUT_CHECK_SCORE,
+  ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS,
+  ATTR_AGORA_OUTPUT_CHECK_REASON,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */
@@ -285,3 +304,7 @@ export const PG_QUERY_SPAN_PREFIX = "pg.query";
 
 /** The name a span gets when its own name is not one of the known shapes. */
 export const UNKNOWN_SPAN_NAME = "span";
+
+/** #303: the requests of access to the Owners, by result: `ok`, `resent` or the code of the refusal. */
+export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
+export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";

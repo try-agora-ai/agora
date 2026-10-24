@@ -5,6 +5,8 @@ import type {
   LibraryFileStatus,
   LibrarySources,
   ReconnectReason,
+  SourceChild,
+  SourceDocument,
   SourceRoot,
   SourceSync,
 } from "../../ports/library-sources.ts";
@@ -13,6 +15,9 @@ type StoreFileInput = Parameters<LibrarySources["storeFile"]>[0];
 type StoredFile = LibraryFile & { workspaceId: string; connectionId: string; dataSourceId: string };
 type ConnectorInput = Parameters<LibrarySources["ensureConnector"]>[0];
 type Root = Omit<SourceRoot, "selected">;
+
+/** #318: when the fake Connectors read every Connection's roots. */
+export const ROOTS_READ_AT = new Date("2026-10-23T09:00:00.000Z");
 
 /**
  * The Connectors faked in memory: what reached them is in `received`, and a file's trip to the Core ends when the
@@ -24,11 +29,16 @@ export class FakeLibrarySources implements LibrarySources {
   readonly connectors: ConnectorInput[] = [];
   private readonly files: StoredFile[] = [];
   private readonly roots = new Map<string, Root[]>();
+  /** #318: the Connections whose roots an Owner asked to read again, in order. */
+  readonly refreshes: string[] = [];
   private readonly syncs = new Map<string, SourceSync>();
   private unavailable = false;
   /** The Connections whose reconnection reached the Connectors (#255), in order. */
   readonly reconnections: Array<{ workspaceId: string; connectionId: string; accountChanged: boolean }> = [];
-  private readonly needingReconnection = new Map<string, ReconnectReason>();
+  private readonly needingReconnection = new Map<string, { reason: ReconnectReason; since: Date | null }>();
+  private readonly children = new Map<string, SourceChild[]>();
+  /** #298: the cut and skipped documents of each Connection, each with the cursor that pages after it. */
+  private readonly documents = new Map<string, Array<SourceDocument & { cursor: string }>>();
   private connectorsDown = false;
 
   async storeFile(input: StoreFileInput): Promise<LibraryFile> {
@@ -42,6 +52,7 @@ export class FakeLibrarySources implements LibrarySources {
       status: "queued",
       textBytes: null,
       failureCode: null,
+      uploadedBy: input.uploadedBy,
       createdAt: now,
       workspaceId: input.workspaceId,
       connectionId: input.connectionId,
@@ -51,9 +62,10 @@ export class FakeLibrarySources implements LibrarySources {
     return this.toFile(file);
   }
 
-  async listFiles(workspaceId: string, connectionId: string): Promise<LibraryFile[]> {
+  async listFiles(workspaceId: string, connectionId: string, fileIds?: string[]): Promise<LibraryFile[]> {
     return this.files
       .filter((file) => file.workspaceId === workspaceId && file.connectionId === connectionId)
+      .filter((file) => fileIds === undefined || fileIds.includes(file.id))
       .reverse()
       .map((file) => this.toFile(file));
   }
@@ -87,9 +99,52 @@ export class FakeLibrarySources implements LibrarySources {
     this.unavailable = true;
   }
 
-  /** The Connectors found the Connection's credential no longer works, for `reason`, and paused its cycles. */
-  needReconnecting(connectionId: string, reason: ReconnectReason): void {
-    this.needingReconnection.set(connectionId, reason);
+  /**
+   * The Connectors found the Connection's credential no longer works, for `reason`, and paused its cycles, `since` then
+   * (#298), or since a time they did not keep.
+   */
+  needReconnecting(connectionId: string, reason: ReconnectReason, since: Date | null = null): void {
+    this.needingReconnection.set(connectionId, { reason, since });
+  }
+
+  /** #298: what the source shows under the node `nodeId` of the Connection, from now on. */
+  willListChildren(connectionId: string, nodeId: string, children: SourceChild[]): void {
+    this.children.set(`${connectionId}/${nodeId}`, children);
+  }
+
+  /** #298: the documents the Connection's sync cut or skipped, in the order the Connectors page them. */
+  willListDocuments(connectionId: string, documents: SourceDocument[]): void {
+    this.documents.set(
+      connectionId,
+      documents.map((document) => ({ ...document, cursor: uuidv7(new Date()) })),
+    );
+  }
+
+  async listChildren(workspaceId: string, connectionId: string, node: { id: string; kind: SourceRoot["kind"] }) {
+    this.connectorOf(workspaceId, connectionId);
+    if (this.unavailable) return err({ code: "source_unavailable" as const });
+    const children = this.children.get(`${connectionId}/${node.id}`);
+    return children === undefined ? err({ code: "node_not_found" as const }) : ok(children);
+  }
+
+  async listDocuments(
+    workspaceId: string,
+    connectionId: string,
+    page: { list: "cut" | "skipped"; after?: string | undefined; limit: number },
+  ) {
+    const known = this.connectors.some(
+      (each) => each.workspaceId === workspaceId && each.connectionId === connectionId,
+    );
+    if (!known) return undefined;
+    const listed = (this.documents.get(connectionId) ?? []).filter((document) =>
+      page.list === "cut" ? document.reason === "cut" : document.reason !== "cut",
+    );
+    const start = page.after === undefined ? 0 : listed.findIndex((document) => document.cursor === page.after) + 1;
+    const shown = listed.slice(start, start + page.limit);
+    return {
+      documents: shown.map(({ cursor: _, ...document }) => document),
+      nextCursor: start + page.limit < listed.length ? (shown.at(-1)?.cursor ?? null) : null,
+    };
   }
 
   /** The Connectors stop answering the reconnection, as when they are down. */
@@ -112,11 +167,17 @@ export class FakeLibrarySources implements LibrarySources {
   }
 
   /** How the Connection stands for the Connectors: needing reconnecting, or authorized. */
-  private stateOf(connectionId: string): Pick<SourceSync, "connectionState" | "reconnectReason"> {
-    const reason = this.needingReconnection.get(connectionId);
-    return reason === undefined
-      ? { connectionState: "authorized", reconnectReason: null }
-      : { connectionState: "needs_reconnecting", reconnectReason: reason };
+  private stateOf(
+    connectionId: string,
+  ): Pick<SourceSync, "connectionState" | "reconnectReason" | "needsReconnectingSince"> {
+    const needing = this.needingReconnection.get(connectionId);
+    return needing === undefined
+      ? { connectionState: "authorized", reconnectReason: null, needsReconnectingSince: null }
+      : {
+          connectionState: "needs_reconnecting",
+          reconnectReason: needing.reason,
+          needsReconnectingSince: needing.since,
+        };
   }
 
   async ensureConnector(input: ConnectorInput): Promise<void> {
@@ -130,7 +191,19 @@ export class FakeLibrarySources implements LibrarySources {
     const connector = this.connectorOf(workspaceId, connectionId);
     if (this.unavailable) return err({ code: "source_unavailable" as const });
     const selection = this.syncs.get(connector.connectionId)?.selection ?? [];
-    return ok((this.roots.get(connectionId) ?? []).map((root) => ({ ...root, selected: selection.includes(root.id) })));
+    return ok({
+      roots: (this.roots.get(connectionId) ?? []).map((root) => ({ ...root, selected: selection.includes(root.id) })),
+      readAt: ROOTS_READ_AT,
+      reading: this.refreshes.includes(connectionId),
+    });
+  }
+
+  /** #318: the read asked for stays under way: the roots answer as they were. */
+  async refreshRoots(workspaceId: string, connectionId: string) {
+    this.connectorOf(workspaceId, connectionId);
+    if (this.unavailable) return err({ code: "source_unavailable" as const });
+    this.refreshes.push(connectionId);
+    return this.listRoots(workspaceId, connectionId);
   }
 
   async selectRoots(workspaceId: string, connectionId: string, rootIds: string[]) {

@@ -58,6 +58,7 @@ export async function leaveRoomsOfWorkspace(
 
   for (const roomId of await listRoomIdsOfPerson(tx, auth, userId)) {
     await lockRoom(tx, auth, roomId);
+    // A suspended member leaves too (#303): only a removed row ends a participation.
     const leaving = await findMembership(tx, auth, roomId, userId);
     if (!leaving) continue;
     await record(roomId, "member.removed", userId);
@@ -74,11 +75,16 @@ export async function leaveRoomsOfWorkspace(
     // database refuses the removal (ADR-0026) and this transaction rolls back.
     const heir = auth.userId !== userId ? auth.userId : await findOldestOwnerOtherThan(tx, auth, userId);
     if (!heir) continue;
-    // Every entry goes through canJoin (#14). Today an active Owner of the workspace always may enter a Room left
-    // with nobody; a later entry rule that refuses them must decide who keeps the Room, so it fails loudly here.
+    // Every entry goes through canJoin (#14). An active Owner of the workspace always may enter a Room left with
+    // nobody: they read every Collection by role, so the Room's entry requirement cannot refuse them and is not read
+    // (ADR-0053). A later entry rule that refuses them must decide who keeps the Room, so it fails loudly here.
     const entry = canJoin(
-      { workspaceId: auth.workspaceId, membership: await findMembership(tx, auth, roomId, heir) },
-      { workspaceId: auth.workspaceId },
+      {
+        workspaceId: auth.workspaceId,
+        membership: await findMembership(tx, auth, roomId, heir),
+        access: { role: "owner", grantedCollectionIds: [] },
+      },
+      { workspaceId: auth.workspaceId, entryRequirement: [] },
     );
     if (!entry.allowed) throw new Error(`the Owner who keeps a Room left with nobody cannot enter it: ${entry.reason}`);
     const now = deps.clock.now();

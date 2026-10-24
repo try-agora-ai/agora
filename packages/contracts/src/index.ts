@@ -29,11 +29,16 @@ export {
 } from "./collections.ts";
 export {
   ConnectionCallbackQuery,
+  ConnectionChildListQuery,
+  ConnectionChildListResponse,
+  ConnectionDocumentListQuery,
+  ConnectionDocumentListResponse,
   ConnectionErrorCode,
   ConnectionListResponse,
   ConnectionParam,
   ConnectionRootListResponse,
   ConnectionSyncResponse,
+  ReconnectRefusedQuery,
   SelectConnectionRootsBody,
   StartConnectionBody,
   StartConnectionResponse,
@@ -84,6 +89,7 @@ export {
 export {
   AccessLogQuery,
   AccessLogResponse,
+  AccessRequestResponse,
   AddRoomAgentBody,
   AddRoomMemberBody,
   AllRoomsResponse,
@@ -99,6 +105,7 @@ export {
   RemoveRoomAgentBody,
   RemoveRoomMemberBody,
   RenameRoomBody,
+  RequestAccessBody,
   RetryRunResponse,
   RoomAgentParam,
   RoomCandidatesResponse,

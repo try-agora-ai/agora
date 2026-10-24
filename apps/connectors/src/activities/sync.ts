@@ -70,12 +70,12 @@ export function createSyncActivities(deps: Deps) {
       return swept.value;
     },
 
-    /** #252: the sweep ended: one log line with its counts. */
+    /** #252: the sweep ended: one log line with its counts; and the roots are read again (#318). */
     async endNotionSweep(
       input: SyncWorkflowInput,
       sweep: { startedAtMs: number; checked: number; removed: number },
     ): Promise<void> {
-      endNotionSweep(deps, { ...input, ...sweep });
+      await endNotionSweep(deps, { ...input, ...sweep });
     },
 
     /** The sync ends, synced or with the code of why it stopped. */

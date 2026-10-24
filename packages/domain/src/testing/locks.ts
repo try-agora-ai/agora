@@ -44,11 +44,23 @@ export async function holdingWorkspace<T>(workspaceId: string, race: () => Promi
   return holdingRow("select id from workspace where id = $1 for no key update", workspaceId, race);
 }
 
-async function holdingRow<T>(lockSql: string, id: string, race: () => Promise<T>): Promise<T> {
+/**
+ * The same as `holdingRoom`, on a person's workspace row: a write that points to them (an audit entry about them)
+ * waits at its foreign key, after everything it reads without a lock.
+ */
+export async function holdingPerson<T>(auth: { workspaceId: string; userId: string }, race: () => Promise<T>) {
+  return holdingRow(
+    "select user_id from workspace_member where workspace_id = $1 and user_id = $2 for update",
+    [auth.workspaceId, auth.userId],
+    race,
+  );
+}
+
+async function holdingRow<T>(lockSql: string, params: string | string[], race: () => Promise<T>): Promise<T> {
   const holder = await testWorker().db.$client.connect();
   try {
     await holder.query("begin");
-    await holder.query(lockSql, [id]);
+    await holder.query(lockSql, Array.isArray(params) ? params : [params]);
     let raced: T;
     try {
       raced = await race();

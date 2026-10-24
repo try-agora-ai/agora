@@ -7,6 +7,9 @@ import { roomWithAgent } from "../../testing/runs.ts";
 import { listRoomEvents } from "../rooms/index.ts";
 import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { listCitationStates } from "./list-citation-states.ts";
+import { uploadLibraryFile } from "./upload-library-file.ts";
+
+const encode = (text: string) => new TextEncoder().encode(text);
 
 // #285: what a citation of an agent's reply is now, read when asked and never written into the event (events do not
 // change): where the document is, and whether it left its source.
@@ -95,9 +98,9 @@ it("a citation of a document gone from the index reads as deleted at the source,
       {
         seq: replySeq,
         citations: [
-          { number: 1, location: "Product wiki", deletedAtSource: true },
-          { number: 2, location: "agora-admin@acme.test", deletedAtSource: false },
-          { number: 3, location: null, deletedAtSource: false },
+          { number: 1, location: "Product wiki", deletedAtSource: true, uploadedBy: null },
+          { number: 2, location: "agora-admin@acme.test", deletedAtSource: false, uploadedBy: null },
+          { number: 3, location: null, deletedAtSource: false, uploadedBy: null },
         ],
       },
     ],
@@ -172,4 +175,54 @@ it("who does not read the Room, or is of another workspace, gets room_not_found"
     });
   }
   expect(deps.libraryIndex.finds).toEqual([]);
+});
+
+// fails if: the citation of a file sent does not say who sent it, a citation of another document says someone, or a
+// file of another workspace with the same id names its sender here (#298)
+it("a citation of a file sent says who sent it, and nothing of a file of another workspace", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  const { notion, files } = await connectedCollectionInRoom(deps, owner, roomId);
+  const sent = await uploadLibraryFile(deps, owner, { name: "Support plan.md", content: encode("Runbook") });
+  if (!sent.ok) throw new Error(sent.error.code);
+  const elsewhere = await ownerOfNewWorkspace(deps, carl, "Globex");
+  const foreign = await uploadLibraryFile(deps, elsewhere.auth, { name: "Theirs.md", content: encode("Theirs") });
+  if (!foreign.ok) throw new Error(foreign.error.code);
+  deps.libraryIndex.addDocument(notion, { documentId: "page-pricing", title: "Pricing 2025", text: "Annual plans" });
+  for (const file of [sent.value, foreign.value]) {
+    deps.libraryIndex.addDocument(files, { documentId: `file_${file.id}`, title: file.name, text: "Runbook" });
+  }
+  const cite = (ref: string, documentId: string, dataSourceId: string, fileId: string | null) => ({
+    ref,
+    sourceKind: fileId === null ? ("notion" as const) : ("file" as const),
+    title: documentId,
+    sourceUrl: fileId === null ? `https://source.test/${documentId}` : null,
+    fileId,
+    snippet: "The passage the agent read.",
+    documentId,
+    dataSourceId,
+  });
+  await reply(
+    deps,
+    owner,
+    { roomId, agentId },
+    "Annual :cite[aaa], runbook :cite[bbb], theirs :cite[ccc].",
+    [
+      cite("aaa", "page-pricing", notion, null),
+      cite("bbb", `file_${sent.value.id}`, files, sent.value.id),
+      cite("ccc", `file_${foreign.value.id}`, files, foreign.value.id),
+    ],
+    requestSeq,
+  );
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const replySeq = log.ok ? log.value.events.find((e) => e.author.type === "agent")?.seq : undefined;
+  if (replySeq === undefined) throw new Error("no reply was posted");
+
+  const states = await listCitationStates(deps, owner, { roomId, seqs: [replySeq] });
+
+  expect(states.ok && states.value[0]?.citations.map(({ number, uploadedBy }) => ({ number, uploadedBy }))).toEqual([
+    { number: 1, uploadedBy: null },
+    { number: 2, uploadedBy: "Ada" },
+    { number: 3, uploadedBy: null },
+  ]);
 });

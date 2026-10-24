@@ -12,12 +12,18 @@ import { fileUrl } from "../files/file-url.ts";
 import { type FileView, listFiles } from "../files/list-files.ts";
 import { storeFile } from "../files/store-file.ts";
 import {
-  ensureConnector,
+  listConnectorChildren,
   listConnectorRoots,
+  type RootList,
+  refreshConnectorRoots,
+} from "../sync/connector-roots.ts";
+import { selectConnectorRoots } from "../sync/connector-selection.ts";
+import {
+  ensureConnector,
+  listConnectorDocuments,
   readConnectorSync,
   reconnectConnection,
   type SyncView,
-  selectConnectorRoots,
 } from "../sync/connectors.ts";
 import { enqueueUpsert, getDocumentUpsert } from "../upserts/upserts.ts";
 
@@ -51,6 +57,7 @@ const toStoredFile = (file: FileView): z.infer<typeof ConnectorsContract.StoredF
   text_bytes: file.textBytes,
   failure_code: file.failureCode,
   created_at: file.createdAt.toISOString(),
+  uploaded_by: file.uploadedBy === null ? null : toPublicId("user", file.uploadedBy),
 });
 
 const toSyncResponse = (sync: SyncView): z.infer<typeof ConnectorsContract.SyncResponse> => ({
@@ -65,6 +72,18 @@ const toSyncResponse = (sync: SyncView): z.infer<typeof ConnectorsContract.SyncR
   started_at: sync.startedAt?.toISOString() ?? null,
   finished_at: sync.finishedAt?.toISOString() ?? null,
   error_code: sync.errorCode,
+  needs_reconnecting_since: sync.needsReconnectingSince?.toISOString() ?? null,
+});
+
+const toRootListResponse = (list: RootList): z.infer<typeof ConnectorsContract.RootListResponse> => ({
+  roots: list.roots.map((root) => ({
+    node_id: root.nodeId,
+    kind: root.kind,
+    title: root.title,
+    selected: root.selected,
+  })),
+  read_at: list.readAt?.toISOString() ?? null,
+  reading: list.reading,
 });
 
 /** The bare ids of a connector's query, or undefined when they are not a workspace's and a Connection's. */
@@ -144,8 +163,15 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       const file = form?.file;
       const workspaceId = metadata.success ? fromPublicId("workspace", metadata.data.workspace_id) : undefined;
       const connectionId = metadata.success ? fromPublicId("connection", metadata.data.connection_id) : undefined;
+      const uploadedBy = metadata.success ? fromPublicId("user", metadata.data.uploaded_by) : undefined;
       // ADR-0014: neither the name nor the text is echoed or logged.
-      if (!metadata.success || workspaceId === undefined || connectionId === undefined || !(file instanceof File)) {
+      if (
+        !metadata.success ||
+        workspaceId === undefined ||
+        connectionId === undefined ||
+        uploadedBy === undefined ||
+        !(file instanceof File)
+      ) {
         return problem(c, 400, "invalid_request", "Invalid file");
       }
       const stored = await storeFile(deps, {
@@ -155,6 +181,7 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
         name: metadata.data.name,
         kind: metadata.data.kind,
         bytes: new Uint8Array(await file.arrayBuffer()),
+        uploadedBy,
       });
       if (!stored.ok) {
         // #249: the Core could not read the file now; nothing was recorded, and the API's caller sends it again.
@@ -188,15 +215,29 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       if (!key) return problem(c, 400, "invalid_request", "Invalid query");
       const roots = await listConnectorRoots(deps, key);
       if (!roots.ok) return connectorProblem(c, roots.error.code);
-      const body: z.infer<typeof ConnectorsContract.RootListResponse> = {
-        roots: roots.value.map((root) => ({
-          node_id: root.nodeId,
-          kind: root.kind,
-          title: root.title,
-          selected: root.selected,
-        })),
-      };
-      return c.json(body);
+      return c.json(toRootListResponse(roots.value));
+    })
+    // #318: an Owner asks for the roots to be read again; the answer is the list as kept, with the read under way.
+    .post("/connectors/roots/refresh", async (c) => {
+      const body = ConnectorsContract.RootsRefreshRequest.safeParse(await c.req.json().catch(() => undefined));
+      const key = body.success ? connectorKey(body.data) : undefined;
+      if (!body.success || !key) return problem(c, 400, "invalid_request", "Invalid refresh");
+      const roots = await refreshConnectorRoots(deps, key);
+      if (!roots.ok) return connectorProblem(c, roots.error.code);
+      return c.json(toRootListResponse(roots.value), 202);
+    })
+    // #298: what is under a node of the source, for the choice of what to sync; a node the account does not see is one
+    // that does not exist.
+    .get("/connectors/children", async (c) => {
+      const query = ConnectorsContract.ChildListQuery.safeParse(c.req.query());
+      const key = query.success ? connectorKey(query.data) : undefined;
+      if (!query.success || !key) return problem(c, 400, "invalid_request", "Invalid query");
+      const children = await listConnectorChildren(deps, { ...key, nodeId: query.data.node_id, kind: query.data.kind });
+      if (!children.ok)
+        return connectorProblem(c, children.error.code === "node_not_found" ? "not_found" : children.error.code);
+      return c.json({
+        children: children.value.map((child) => ({ node_id: child.nodeId, kind: child.kind, title: child.title })),
+      } satisfies z.infer<typeof ConnectorsContract.ChildListResponse>);
     })
     .put("/connectors/selection", async (c) => {
       const body = ConnectorsContract.SelectionRequest.safeParse(await c.req.json().catch(() => undefined));
@@ -221,13 +262,42 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       if (!sync) return problem(c, 404, "not_found", "Not found");
       return c.json(toSyncResponse(sync));
     })
+    // #298: the documents of a Connection cut at the ceiling of text, or the files its sync skipped, a page at a time.
+    .get("/connectors/documents", async (c) => {
+      const query = ConnectorsContract.DocumentListQuery.safeParse(c.req.query());
+      const key = query.success ? connectorKey(query.data) : undefined;
+      if (!query.success || !key) return problem(c, 400, "invalid_request", "Invalid query");
+      const page = await listConnectorDocuments(deps, {
+        ...key,
+        list: query.data.list,
+        after: query.data.after,
+        limit: query.data.limit,
+      });
+      if (!page) return problem(c, 404, "not_found", "Not found");
+      return c.json({
+        documents: page.documents.map((document) => ({
+          node_id: document.nodeId,
+          kind: document.kind,
+          parent_id: document.parentId,
+          name: document.name,
+          reason: document.reason,
+        })),
+        next_cursor: page.nextCursor,
+      } satisfies z.infer<typeof ConnectorsContract.DocumentListResponse>);
+    })
     .get("/files", async (c) => {
       const query = ConnectorsContract.FileListQuery.safeParse(c.req.query());
       const workspaceId = query.success ? fromPublicId("workspace", query.data.workspace_id) : undefined;
       const connectionId = query.success ? fromPublicId("connection", query.data.connection_id) : undefined;
-      if (workspaceId === undefined || connectionId === undefined)
+      // #298: the ids of a lookup, bare; the pattern of the query admits only well-formed ones.
+      const fileIds = query.data?.file_ids?.split(",").map((id) => fromPublicId("file", id));
+      if (workspaceId === undefined || connectionId === undefined || fileIds?.includes(undefined))
         return problem(c, 400, "invalid_request", "Invalid query");
-      const files = await listFiles(deps, { workspaceId, connectionId });
+      const files = await listFiles(deps, {
+        workspaceId,
+        connectionId,
+        fileIds: fileIds?.flatMap((id) => (id === undefined ? [] : [id])),
+      });
       return c.json({ files: files.map(toStoredFile) } satisfies z.infer<typeof ConnectorsContract.FileListResponse>);
     })
     // #250: an address that downloads a file sent, for a few minutes: the API redirects to it whoever may open the

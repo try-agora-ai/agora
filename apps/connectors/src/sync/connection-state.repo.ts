@@ -17,12 +17,12 @@ export async function markNeedsReconnecting(
   db: Db,
   workspaceId: string,
   connectorId: string,
-  mark: { reason: ReconnectReason; seen: number },
+  mark: { reason: ReconnectReason; seen: number; now: Date },
 ): Promise<"marked" | "already" | "reconnected"> {
   const key = and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId));
   const [updated] = await db
     .update(connector)
-    .set({ connectionState: "needs_reconnecting", reconnectReason: mark.reason })
+    .set({ connectionState: "needs_reconnecting", reconnectReason: mark.reason, needsReconnectingSince: mark.now })
     .where(and(key, eq(connector.reconnections, mark.seen), eq(connector.connectionState, "authorized")))
     .returning({ id: connector.id });
   if (updated) return "marked";
@@ -41,6 +41,7 @@ export async function markReconnected(
     .set({
       connectionState: "authorized",
       reconnectReason: null,
+      needsReconnectingSince: null,
       reconnections: sql`${connector.reconnections} + 1`,
     })
     .where(and(eq(connector.workspaceId, workspaceId), eq(connector.id, connectorId)))

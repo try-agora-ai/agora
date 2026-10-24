@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { ConnectedAccount, OAuthProvider } from "../../ports/connection-credentials.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { changeWorkspaceRole } from "../identity/index.ts";
+import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { completeConnection } from "./complete-connection.ts";
 import { getConnectionSync } from "./connection-sync.ts";
 import { listConnections } from "./list-connections.ts";
@@ -51,7 +51,14 @@ it("reconnecting Notion with an account of another Notion workspace is refused a
 
   const result = await reconnectAs(deps, owner.auth, connectionId, otherWiki);
 
-  expect(result).toEqual({ ok: false, error: { code: "reconnect_other_workspace", reconnect: "notion" } });
+  expect(result).toEqual({
+    ok: false,
+    error: {
+      code: "reconnect_other_workspace",
+      reconnect: "notion",
+      refused: { name: "Other wiki", email: "admin@other.test" },
+    },
+  });
   expect(
     deps.connectionCredentials.credentials.map(({ connectionId, account, status }) => ({
       connectionId,

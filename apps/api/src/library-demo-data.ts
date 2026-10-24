@@ -1,4 +1,4 @@
-import { addRoomAgent, addRoomMember, createRoom, type Deps, listRooms } from "@agora/domain";
+import { addRoomAgent, addRoomMember, createRoom, type Deps, entryAccess, listRooms } from "@agora/domain";
 import { seedDemoData } from "./demo-data.ts";
 import { messageEventId } from "./sample-data.ts";
 
@@ -24,11 +24,12 @@ export async function seedLibraryDemoData(deps: Deps): Promise<void> {
     if (!created.ok) throw new Error(`The Library's Room was refused: ${created.error.code}`);
     roomId = created.value.id;
   }
-  const added = await addRoomMember(deps, julia, {
-    roomId,
-    eventId: messageEventId("igor@northwind.test", `${ROOM}\nmember`, 0),
-    userId: igor.userId,
-  });
+  const added = await addRoomMember(
+    deps,
+    julia,
+    { roomId, eventId: messageEventId("igor@northwind.test", `${ROOM}\nmember`, 0), userId: igor.userId },
+    entryAccess,
+  );
   if (!added.ok && added.error.code !== "already_a_member") {
     throw new Error(`Igor was refused in the Library's Room: ${added.error.code}`);
   }
