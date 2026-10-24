@@ -85,6 +85,13 @@
       "when": 1792768676165,
       "tag": "0011_upsert_version",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792801332215,
+      "tag": "0012_upsert_launch_recovery",
+      "breakpoints": true
     }
   ]
 }

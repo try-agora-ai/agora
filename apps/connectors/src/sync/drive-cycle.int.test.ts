@@ -12,7 +12,7 @@ import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { nextCoreVersion } from "../upserts/upserts.repo.ts";
-import { failUpsert, payloadOfUpsert, sendUpsert } from "../upserts/upserts.ts";
+import { failUpsert, payloadOfUpsert, recoverUpsertLaunches, sendUpsert } from "../upserts/upserts.ts";
 import { reconnectConnector } from "./connection-state.ts";
 import { ensureConnector, listConnectorRoots, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
 import { driveCursorsOf, driveNodesByNodeId } from "./drive.repo.ts";
@@ -452,9 +452,9 @@ it("an attempt that read a page of changes after a later attempt moved the curso
   expect(core.search("35 days off")).toEqual([]);
 });
 
-// fails if: a file moved inside the selection counts as read before the queue took its document, so the batch's next
-// attempt skips it and the Core keeps its old parents
-it("a launch that fails for a file moved inside the selection leaves it for the batch's next attempt", async () => {
+// fails if: the document of a file moved inside the selection whose launch failed never reaches the Core, which keeps
+// its old parents (#325: the sync goes on, and the recovery launches the upsert again)
+it("a launch that fails for a file moved inside the selection is launched again by the recovery", async () => {
   let refusals = 0;
   const ownService = await service({
     launch: async () => {
@@ -466,9 +466,17 @@ it("a launch that fails for a file moved inside the selection leaves it for the 
   await changes(ownService.deps, sync);
 
   refusals = 1;
-  await expect(syncDriveBatch(ownService.deps, sync)).rejects.toThrow("Temporal refused the launch");
-  expect((await nodeOf(ownService.deps, vacation))?.status).toBe("pending");
   expect(await drain(ownService.deps, sync)).toEqual({ ok: true, value: "done" });
+  await ownService.deliver();
+  // The refused launch left the moved file's document on the queue, unlaunched: the Core still has its old parents.
+  expect(core.search("30 days of vacation")).toEqual([
+    { document_id: vacation, kind: "file", parents: [vacation, handbook] },
+  ]);
+  const deps = ownService.deps;
+  expect(await recoverUpsertLaunches({ ...deps, clock: { now: () => new Date(Date.now() + 60_000) } })).toEqual({
+    launched: 1,
+    uncertain: 0,
+  });
   await ownService.deliver();
 
   expect(core.search("30 days of vacation")).toEqual([

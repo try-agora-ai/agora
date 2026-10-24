@@ -114,13 +114,25 @@ export const GEN_AI_TOKEN_TYPE_INPUT = "input";
 export const GEN_AI_TOKEN_TYPE_OUTPUT = "output";
 
 /**
- * #244: the metrics of the Connectors' upsert queue. The only attribute is how the upsert ended, a code of our own;
- * never the document's text, title or key.
+ * #244: the metrics of the Connectors' upsert queue. The attributes are how the upsert ended and, when it failed, the
+ * code of its reason, codes of our own; never the document's text, title or key.
  */
 export const METRIC_UPSERT_COUNT = "agora.upsert.count";
 export const METRIC_UPSERT_ATTEMPTS = "agora.upsert.attempts";
 export const METRIC_UPSERT_QUEUE_DURATION = "agora.upsert.queue.duration";
 export const ATTR_AGORA_UPSERT_STATUS = "agora.upsert.status";
+/** #325: why an upsert failed for good, on its count: a code of our own or of the Core's, never the Core's message. */
+export const ATTR_AGORA_UPSERT_FAILURE_CODE = "agora.upsert.failure_code";
+
+/**
+ * #325: the recovery of upsert launches. The upserts it launched again, by result (`launched`, `uncertain`), and the
+ * queued upserts whose launch Temporal has not confirmed, by number and by the age of the oldest in seconds: counts of
+ * the whole queue, never a workspace nor an upsert (ADR-0014).
+ */
+export const METRIC_UPSERT_LAUNCH_RECOVERIES = "agora.upsert.launch.recoveries";
+export const ATTR_AGORA_UPSERT_LAUNCH_RESULT = "agora.upsert.launch.result";
+export const METRIC_UPSERT_LAUNCH_UNCONFIRMED = "agora.upsert.launch.unconfirmed";
+export const METRIC_UPSERT_LAUNCH_UNCONFIRMED_AGE = "agora.upsert.launch.unconfirmed.age";
 
 /**
  * #251: the calls the Connectors make to Notion, by result (`ok`, `rate_limited`, `unauthorized`, `not_found`,
