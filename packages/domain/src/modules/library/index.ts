@@ -11,6 +11,7 @@ export {
   selectConnectionRoots,
 } from "./connection-sync.ts";
 export { createCollection } from "./create-collection.ts";
+export { entryAccess } from "./entry-requirement.ts";
 export { getCollection } from "./get-collection.ts";
 export { grantAccess } from "./grant-access.ts";
 export { linkCollection } from "./link-collection.ts";
@@ -25,6 +26,7 @@ export { openCitedFile } from "./open-cited-file.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { renameCollection } from "./rename-collection.ts";
+export { requestAccess } from "./request-access.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
 export { type RoomLibraryHit, searchRoomLibrary } from "./search-room-library.ts";

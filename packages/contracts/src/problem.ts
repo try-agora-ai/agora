@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UserId } from "./ids.ts";
+import { CollectionId, UserId } from "./ids.ts";
 
 /** Closed list of API error codes. The web decides by `code`, never by the text. */
 export const ProblemCode = z.enum([
@@ -61,6 +61,10 @@ export const ProblemCode = z.enum([
   "collection_in_use",
   // #301: linking the Collection would leave active members of the Room unable to read it; `userIds` says who.
   "members_without_access",
+  // #303: the person does not read every Collection the Room requires to enter it; `collections` says which.
+  "missing_access",
+  // #303: an access request for a person who already reads every Collection the Room requires.
+  "nothing_to_request",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
@@ -78,5 +82,10 @@ export const Problem = z.strictObject({
   roomCount: z.number().int().positive().optional(),
   // An extension member of `members_without_access` (#301): the active members of the Room who lack access.
   userIds: z.array(UserId).min(1).optional(),
+  // An extension member of `missing_access` (#303): the Collections of the Room's entry requirement the person lacks.
+  collections: z
+    .array(z.strictObject({ collectionId: CollectionId, name: z.string() }))
+    .min(1)
+    .optional(),
 });
 export type Problem = z.infer<typeof Problem>;

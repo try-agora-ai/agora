@@ -53,7 +53,7 @@ model {
 
   email = externo 'Provedor de email' {
     technology 'Resend, pela API HTTP (#134)'
-    description 'Entrega o link de entrada por email e o convite para o workspace, do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
+    description 'Entrega o link de entrada por email, o convite para o workspace e o pedido de acesso aos Owners (#303), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
   }
 
   llm = externo 'Provedores de LLM' {
@@ -232,6 +232,11 @@ model {
           owner.room_opened no log de auditoria (audit_entry, só inserções), uma por
           janela de leitura, e "Join Room" o põe na Room pelo mesmo canJoin, com
           member.added de autoria dele (#21, ADR-0031).
+          Toda entrada (adicionar, "Join Room", aceite do convite na Room padrão)
+          confere no canJoin o requisito de entrada, que a Library lê sob a mesma
+          trava: quem não lê alguma Collection é recusado com missing_access e a
+          lista delas; no aceite do convite, entra na Room padrão e é suspenso na
+          mesma transação, pela suspensão da #304, e o aceite segue (#303, ADR-0053).
           A indicação de agent escrevendo (#19) vive só no Redis, com expiração curta
           renovada pelo Run Worker enquanto o run trabalha, como presença e digitando,
           e chega a todos que leem a Room; nada dela entra no log.
@@ -271,7 +276,11 @@ model {
           Responde ao admin da Room, e a quem a lê sobre si, o requisito de entrada: as
           Collections vinculadas e as desvinculadas que tiveram resposta de agent
           postada enquanto vinculadas, calculado na hora sob a trava da Room, sem
-          tabela nem cache; e quais delas faltam à pessoa (#301, ADR-0053). Entradas e saídas não mudam as
+          tabela nem cache; e quais delas faltam à pessoa (#301, ADR-0053). A lista de
+          candidatos da Room traz o que falta a cada pessoa, e o admin da Room pede
+          acesso aos Owners: um email a cada um pela porta Mailer, sem conteúdo da
+          Room, e access.requested no log de auditoria, uma vez por eventId; não há
+          fila de pedidos (#303, P6). Entradas e saídas não mudam as
           permissões da Room. Revogar ou conceder grava access.revoked ou
           access.granted e, na mesma transação, sem outbox nem job, suspende a pessoa
           ou a devolve nas Rooms cujo requisito de entrada inclui a Collection,
@@ -738,6 +747,7 @@ model {
   agora.api.identity -[dados]-> agora.postgres 'pessoas, sessões, contas, workspaces e workspace_member'
   agora.api.identity -[dados]-> agora.redis 'contador do rate limit do login'
   agora.api.identity -> email 'link de entrada e convite (porta Mailer, HTTPS)'
+  agora.api.authz -> email 'pedido de acesso aos Owners (porta Mailer, HTTPS, #303)'
   agora.api.gateway -> agora.api.identity 'login, logout; lê a sessão: pessoa, workspace e papel'
   agora.api.gateway -> agora.api.roomEngine 'criação do workspace e aceite do convite, com a Room padrão'
   owner -> agora.web 'conecta fontes, cria Collections e concede acesso'

@@ -130,7 +130,9 @@ it("the candidates are the people of the workspace not in the Room, only for an 
     RoomCandidatesResponse,
   );
 
-  expect(candidates).toEqual({ people: [{ userId: c.userId, name: "Cy", email: "cy@acme.test" }] });
+  expect(candidates).toEqual({
+    people: [{ userId: c.userId, name: "Cy", email: "cy@acme.test", missingCollections: [] }],
+  });
   const asMember = await app.request(`/rooms/${roomId}/candidates`, { headers: b.session });
   expect((await expectJson(asMember, 403, Problem)).code).toBe("forbidden");
   const asOutsider = await app.request(`/rooms/${roomId}/candidates`, { headers: z.session });

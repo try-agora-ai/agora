@@ -89,6 +89,7 @@ export {
 export {
   AccessLogQuery,
   AccessLogResponse,
+  AccessRequestResponse,
   AddRoomAgentBody,
   AddRoomMemberBody,
   AllRoomsResponse,
@@ -104,6 +105,7 @@ export {
   RemoveRoomAgentBody,
   RemoveRoomMemberBody,
   RenameRoomBody,
+  RequestAccessBody,
   RetryRunResponse,
   RoomAgentParam,
   RoomCandidatesResponse,

@@ -6,6 +6,7 @@ import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { signIn } from "../../testing/sign-in.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { invitePerson, resolveViewer, type Viewer } from "../identity/index.ts";
+import { entryAccess } from "../library/index.ts";
 import { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
 import { getRoom } from "./get-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
@@ -38,7 +39,7 @@ async function invited(deps: TestDeps, owner: AuthContext, account: typeof grace
 /** `account` joins `owner`'s workspace through an invite; returns who they act as in it. */
 async function member(deps: TestDeps, owner: AuthContext, account: typeof grace): Promise<AuthContext> {
   const { headers, viewer, token } = await invited(deps, owner, account);
-  const joined = await acceptInviteIntoDefaultRoom(deps, viewer, token);
+  const joined = await acceptInviteIntoDefaultRoom(deps, viewer, token, entryAccess);
   if (!joined.ok) throw new Error(joined.error.code);
   const auth = (await viewerOf(deps, headers)).auth;
   if (!auth) throw new Error("the invitee acts in no workspace");
@@ -81,7 +82,7 @@ it("an invite accepted while a removal holds the workspace waits for it, then jo
       removeFromWorkspace(deps, owner.auth, { userId: leaving.userId }),
     );
     const { pending: accepting } = await startAndWait(2, () =>
-      acceptInviteIntoDefaultRoom(deps, coming.viewer, coming.token),
+      acceptInviteIntoDefaultRoom(deps, coming.viewer, coming.token, entryAccess),
     );
     return [removing, accepting];
   });
@@ -106,7 +107,7 @@ it("a removal while an invite is being accepted waits for the acceptance, then t
   // The acceptance waits at the default Room, holding its invite and the workspace row FOR SHARE.
   const [accepting, removing] = await holdingRoom(roomId, async () => {
     const { pending: accepting } = await startAndWait(1, () =>
-      acceptInviteIntoDefaultRoom(deps, coming.viewer, coming.token),
+      acceptInviteIntoDefaultRoom(deps, coming.viewer, coming.token, entryAccess),
     );
     const { pending: removing } = await startAndWait(2, () =>
       removeFromWorkspace(deps, owner.auth, { userId: leaving.userId }),
@@ -138,7 +139,7 @@ it("an invite accepted while a removal holds the workspace takes no lock on the 
     await removal.query("select id from workspace where id = $1 for no key update", [owner.auth.workspaceId]);
     let settled = false;
     const { pending: accepting } = await startAndWait(1, () =>
-      acceptInviteIntoDefaultRoom(deps, coming.viewer, coming.token).finally(() => {
+      acceptInviteIntoDefaultRoom(deps, coming.viewer, coming.token, entryAccess).finally(() => {
         settled = true;
       }),
     );
