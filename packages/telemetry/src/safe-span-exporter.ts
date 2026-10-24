@@ -5,6 +5,7 @@ import {
   ALLOWED_EVENT_ATTRIBUTES,
   ALLOWED_SPAN_ATTRIBUTES,
   ATTR_AGORA_GATE_DECISION,
+  ATTR_AGORA_GATE_REASON,
   ATTR_AGORA_GATE_REDO_COUNT,
   ATTR_AGORA_RUN_ID,
   ATTR_AGORA_RUN_OUTCOME,
@@ -54,8 +55,8 @@ function runEndOf(attributes: Attributes): Attributes {
   const kept: Attributes = {};
   const retryOf = attributes[ATTR_AGORA_RUN_RETRY_OF];
   if (typeof retryOf === "string" && RUN_ID.test(retryOf)) kept[ATTR_AGORA_RUN_RETRY_OF] = retryOf;
-  // #305: the gate's decision on a post is a code too, and its redos a whole count.
-  for (const key of [ATTR_AGORA_RUN_STATUS, ATTR_AGORA_RUN_OUTCOME, ATTR_AGORA_GATE_DECISION]) {
+  // #305: the gate's decision on a post is a code too, and its redos a whole count; #308: and why it redid or held.
+  for (const key of [ATTR_AGORA_RUN_STATUS, ATTR_AGORA_RUN_OUTCOME, ATTR_AGORA_GATE_DECISION, ATTR_AGORA_GATE_REASON]) {
     const value = attributes[key];
     if (typeof value === "string" && CODE.test(value)) kept[key] = value;
   }

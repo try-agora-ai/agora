@@ -89,6 +89,12 @@ export type RunEnd = { outcome: RunOutcome };
 /** #305: the gate refused the post because the Room's permissions changed; the run is still working, nothing posted. */
 type Redo = { redo: "permissions_changed" };
 
+/** #308: why the gate refused the post: the Room's permissions changed, or the reply cites outside the Room's slices. */
+type RedoReason = "permissions_changed" | "citation_outside_room";
+
+/** #308: the gate refused the post, and why; the run is still working, nothing posted. */
+type RedoWithReason = { redo: RedoReason };
+
 export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "libraryIndex"> & {
   agentRuntime: AgentRuntime;
   /** #302: the Output Checker, when OUTPUT_CHECKER_MODEL is set; without it no reply is scored. */
@@ -105,26 +111,44 @@ const authOf = (request: RunRequest): AuthContext => ({
 /** The run's writing signal (#19, item 2), by the ids the request carries. */
 const writingOf = (request: RunRequest) => ({ roomId: request.roomId, agentId: request.agentId, runId: request.runId });
 
-/** #305, G5: both versions of the post through the gate; `reportEnd` reports the run that ended. */
+/**
+ * #305, G5: every version of the post through the gate; `reportEnd` reports the run that ended. #308: a refusal says
+ * why, G5's change of permissions or G4's citation outside the Room.
+ */
 async function postThroughGate(
   deps: ActivityDeps,
   reportEnd: (request: RunRequest) => Promise<void>,
   request: RunRequest,
   reply: { text: string; sources: RetrievedSource[]; permissionsVersion?: number },
   redoCount: number,
-): Promise<RunEnd | Redo> {
+): Promise<RunEnd | RedoWithReason> {
   const posted = await postRunReply(deps, authOf(request), { runId: request.runId, ...reply });
   if (!posted.ok) {
-    if (posted.error.code === "permissions_changed") {
-      markGateDecision({ decision: "redone", redoCount });
-      return { redo: "permissions_changed" };
+    const { code } = posted.error;
+    if (code === "permissions_changed" || code === "citation_outside_room") {
+      markGateDecision({ decision: "redone", redoCount, reason: code });
+      return { redo: code };
     }
-    throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
+    throw ApplicationFailure.nonRetryable("The run's reply could not be posted", code);
   }
   if (posted.value.outcome === "posted" && !posted.value.resent) markGateDecision({ decision: "released", redoCount });
   if (posted.value.citations) recordReplyCitations(posted.value.citations);
   await reportEnd(request);
   return { outcome: posted.value.outcome };
+}
+
+/**
+ * #308: the answer of a post as a workflow from before `CITATION_GATE_PATCH` reads it, which knows only one reason to
+ * redo: G4's refusal is a redo for it too, and a run of it that runs out of redos ends `permissions_changed`.
+ */
+const asBefore308 = (posted: RunEnd | RedoWithReason): RunEnd | Redo =>
+  "redo" in posted ? { redo: "permissions_changed" } : posted;
+
+/** #308: why the gate held the reply of a run that ended with `outcome`, when it ran out of redos. */
+function heldByOf(outcome: RunOutcome): RedoReason | undefined {
+  if (outcome === "permissions_changed") return "permissions_changed";
+  if (outcome === "held_by_gate") return "citation_outside_room";
+  return undefined;
 }
 
 export function createActivities(deps: ActivityDeps, settings: RunSettings) {
@@ -159,6 +183,20 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     },
 
     /**
+     * #308: G0 of a generation the gate had redone: `redo` is which redo it is, from 1, and why the gate refused the
+     * one before, recorded in the log of audit as `gate.redone`, once, before the version is read. A workflow from
+     * before `CITATION_GATE_PATCH` begins every generation with `beginGeneration`, and records no redo.
+     */
+    async beginRedoneGeneration(
+      request: RunRequest,
+      redo: { count: number; reason: RedoReason },
+    ): Promise<{ permissionsVersion: number }> {
+      const begun = await beginGeneration(deps, authOf(request), { runId: request.runId, redo });
+      if (!begun.ok) throw ApplicationFailure.nonRetryable("The run's generation could not begin", begun.error.code);
+      return begun.value;
+    },
+
+    /**
      * #305, G5: the post of a run whose generations began with G0. The gate compares the versions under the Room's
      * lock: the same, the reply enters as in `postReply`; another, nothing is written and the workflow generates it
      * again. `redoCount`, the redos made before this post, goes on the post's span with the decision.
@@ -171,6 +209,20 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       reply: { text: string; sources: RetrievedSource[]; permissionsVersion: number },
       redoCount: number,
     ): Promise<RunEnd | Redo> {
+      return asBefore308(await postThroughGate(deps, reportEnd, request, reply, redoCount));
+    },
+
+    /**
+     * #308: the post through the gate of a workflow from `CITATION_GATE_PATCH` on, as `postGatedReplyV2`, with G4 too:
+     * a refusal says why, so the run that runs out of redos ends with its reason (`permissions_changed` or
+     * `held_by_gate`). A new name, not a new answer of `postGatedReplyV2`: a workflow from before reads only
+     * `permissions_changed` from that one.
+     */
+    async postGatedReplyV3(
+      request: RunRequest,
+      reply: { text: string; sources: RetrievedSource[]; permissionsVersion: number },
+      redoCount: number,
+    ): Promise<RunEnd | RedoWithReason> {
       return await postThroughGate(deps, reportEnd, request, reply, redoCount);
     },
 
@@ -185,7 +237,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       sources: RetrievedSource[],
       redoCount: number,
     ): Promise<RunEnd | Redo> {
-      return await postThroughGate(deps, reportEnd, request, { text, sources }, redoCount);
+      return asBefore308(await postThroughGate(deps, reportEnd, request, { text, sources }, redoCount));
     },
 
     /** The run works, and the Room sees its agent writing. */
@@ -273,6 +325,11 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       const spent = lastHeartbeat === undefined ? undefined : leftBy(heartbeatOf(lastHeartbeat));
       const ended = await endRunWithoutReply(deps, authOf(request), { runId: request.runId, outcome, spent });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The run could not end", ended.error.code);
+      // #308: the run ran out of redos, and the gate held its reply for the last refusal's reason.
+      const heldBy = heldByOf(ended.value.outcome);
+      if (heldBy !== undefined && !ended.value.resent) {
+        markGateDecision({ decision: "held", redoCount: settings.permissionsMaxRedos, reason: heldBy });
+      }
       await reportEnd(request);
       return { outcome: ended.value.outcome };
     },
@@ -399,10 +456,18 @@ async function postedReplyOf(context: Context): Promise<{ text: string; sources:
   for (const event of history.events ?? []) {
     const scheduled = event.activityTaskScheduledEventAttributes;
     const name = scheduled?.activityType?.name;
-    if (name !== "postReply" && name !== "postGatedReply" && name !== "postGatedReplyV2") continue;
+    if (
+      name !== "postReply" &&
+      name !== "postGatedReply" &&
+      name !== "postGatedReplyV2" &&
+      name !== "postGatedReplyV3"
+    ) {
+      continue;
+    }
     const input = (scheduled?.input?.payloads ?? []).map((payload) => defaultPayloadConverter.fromPayload(payload));
-    // The workflow wrote them, with the types of each post: `postGatedReplyV2` takes them in one object.
-    const [text, sources] = name === "postGatedReplyV2" ? replyFields(input[1]) : [input[1], input[2]];
+    // The workflow wrote them, with the types of each post: `postGatedReplyV2` and `V3` take them in one object.
+    const [text, sources] =
+      name === "postGatedReplyV2" || name === "postGatedReplyV3" ? replyFields(input[1]) : [input[1], input[2]];
     if (typeof text === "string" && isRetrievedSources(sources)) posted = { text, sources };
   }
   if (posted === undefined) {

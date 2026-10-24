@@ -216,6 +216,8 @@ export const METRIC_RUN_CITATION_DROPPED = "agora.run.citation.dropped";
 export const METRIC_GATE_DECISION_COUNT = "agora.gate.decision.count";
 export const ATTR_AGORA_GATE_DECISION = "agora.gate.decision";
 export const ATTR_AGORA_GATE_REDO_COUNT = "agora.gate.redo_count";
+/** #308: why the gate redid or held a reply: `permissions_changed` or `citation_outside_room`. */
+export const ATTR_AGORA_GATE_REASON = "agora.gate.reason";
 /** #307: the results of the runs' tool calls that G2 left out, none of the Room's Collections covering them, by tool. */
 export const METRIC_GATE_TOOL_RESULT_DROPPED = "agora.gate.tool_result.dropped";
 

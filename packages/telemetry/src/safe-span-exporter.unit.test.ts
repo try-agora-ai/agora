@@ -255,3 +255,20 @@ it("the span of a post leaves with the gate's decision as a code and the redos a
     {},
   ]);
 });
+
+// fails if: why the gate redid or held a reply leaves as anything but a code (#308)
+it("the span of a post leaves with why the gate redid or held the reply as a code", () => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  const redone = tracer.startSpan("RunActivity:postGatedReplyV3");
+  redone.setAttributes({ "agora.gate.decision": "redone", "agora.gate.reason": "citation_outside_room" });
+  redone.end();
+  const tampered = tracer.startSpan("RunActivity:postGatedReplyV3");
+  tampered.setAttributes({ "agora.gate.decision": "held", "agora.gate.reason": `citation ${canary}` });
+  tampered.end();
+
+  expect(exported().map((span) => span.attributes)).toEqual([
+    { "agora.gate.decision": "redone", "agora.gate.reason": "citation_outside_room" },
+    { "agora.gate.decision": "held" },
+  ]);
+});

@@ -2,20 +2,20 @@
   "events": [
     {
       "eventId": "1",
-      "eventTime": "2026-10-24T05:06:39.287870601Z",
+      "eventTime": "2026-10-24T18:41:41.611263110Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
-      "taskId": "1049227",
+      "taskId": "1049153",
       "workflowExecutionStartedEventAttributes": {
         "workflowType": {
           "name": "agentRunWorkflow"
         },
         "parentWorkflowNamespace": "default",
-        "parentWorkflowNamespaceId": "01a16c4d-c0a9-7dbb-8602-371e5ffd20b8",
+        "parentWorkflowNamespaceId": "01a16f37-dde4-76bd-860c-c8ab11213ab3",
         "parentWorkflowExecution": {
           "workflowId": "queue_room_0199e5c2-0000-7000-8000-000000000210_agent_0199e5c2-0000-7000-8000-000000000510",
-          "runId": "998b05bd-f775-40ad-afb6-0ab2c234907d"
+          "runId": "e88561d7-74dc-4334-b651-8f3983d62a77"
         },
-        "parentInitiatedEventId": "54",
+        "parentInitiatedEventId": "57",
         "taskQueue": {
           "name": "agent-runs",
           "kind": "TASK_QUEUE_KIND_NORMAL"
@@ -32,8 +32,8 @@
         },
         "workflowRunTimeout": "0s",
         "workflowTaskTimeout": "10s",
-        "originalExecutionRunId": "01a16c4d-c837-7d45-992c-bbcbf2a31dd7",
-        "firstExecutionRunId": "01a16c4d-c837-7d45-992c-bbcbf2a31dd7",
+        "originalExecutionRunId": "01a16f37-f8eb-73ff-8c16-d3d36d723ac1",
+        "firstExecutionRunId": "01a16f37-f8eb-73ff-8c16-d3d36d723ac1",
         "attempt": 1,
         "firstWorkflowTaskBackoff": "0s",
         "header": {
@@ -42,22 +42,22 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWI0MjRmNDU0YTMwMDU4NDRhNjZmMTM2MmY1NjFkZmUwLTQ3MzUyNGM0NjEwNTgyNTItMDEifQ=="
+              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWU4ZDc2MjM3ZWUxNjg5MzM3ZWZlNjJmMDMzYWE0NzQ2LWY2ODVjMjk4MmM1Y2E2ZDAtMDEifQ=="
             }
           }
         },
         "workflowId": "run_0199e5c2-0000-7000-8000-000000000117",
         "rootWorkflowExecution": {
           "workflowId": "queue_room_0199e5c2-0000-7000-8000-000000000210_agent_0199e5c2-0000-7000-8000-000000000510",
-          "runId": "998b05bd-f775-40ad-afb6-0ab2c234907d"
+          "runId": "e88561d7-74dc-4334-b651-8f3983d62a77"
         }
       }
     },
     {
       "eventId": "2",
-      "eventTime": "2026-10-24T05:06:39.292537557Z",
+      "eventTime": "2026-10-24T18:41:41.622975304Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
-      "taskId": "1049251",
+      "taskId": "1049183",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
           "name": "agent-runs",
@@ -69,33 +69,37 @@
     },
     {
       "eventId": "3",
-      "eventTime": "2026-10-24T05:06:39.338419081Z",
+      "eventTime": "2026-10-24T18:41:41.662061641Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
-      "taskId": "1049289",
+      "taskId": "1049207",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "2",
         "identity": "agora-histories",
-        "requestId": "73765126-597f-4873-a0d1-c3818824d0de",
+        "requestId": "5bb1f354-94c7-4fcd-bb75-3c8a41f2d701",
         "historySizeBytes": "980",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
       "eventId": "4",
-      "eventTime": "2026-10-24T05:06:39.371567373Z",
+      "eventTime": "2026-10-24T18:41:41.789396843Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
-      "taskId": "1049321",
+      "taskId": "1049273",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "2",
         "startedEventId": "3",
         "identity": "agora-histories",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         },
         "sdkMetadata": {
-          "coreUsedFlags": [1, 3, 2],
+          "coreUsedFlags": [
+            3,
+            2,
+            1
+          ],
           "sdkName": "temporal-typescript",
           "sdkVersion": "1.24.0"
         },
@@ -104,9 +108,9 @@
     },
     {
       "eventId": "5",
-      "eventTime": "2026-10-24T05:06:39.371610191Z",
+      "eventTime": "2026-10-24T18:41:41.789750448Z",
       "eventType": "EVENT_TYPE_MARKER_RECORDED",
-      "taskId": "1049322",
+      "taskId": "1049274",
       "markerRecordedEventAttributes": {
         "markerName": "core_patch",
         "details": {
@@ -126,9 +130,9 @@
     },
     {
       "eventId": "6",
-      "eventTime": "2026-10-24T05:06:39.372626853Z",
+      "eventTime": "2026-10-24T18:41:41.799948945Z",
       "eventType": "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
-      "taskId": "1049323",
+      "taskId": "1049275",
       "upsertWorkflowSearchAttributesEventAttributes": {
         "workflowTaskCompletedEventId": "4",
         "searchAttributes": {
@@ -146,9 +150,9 @@
     },
     {
       "eventId": "7",
-      "eventTime": "2026-10-24T05:06:39.372656263Z",
+      "eventTime": "2026-10-24T18:41:41.800009449Z",
       "eventType": "EVENT_TYPE_MARKER_RECORDED",
-      "taskId": "1049324",
+      "taskId": "1049276",
       "markerRecordedEventAttributes": {
         "markerName": "core_patch",
         "details": {
@@ -168,17 +172,17 @@
     },
     {
       "eventId": "8",
-      "eventTime": "2026-10-24T05:06:39.372946627Z",
+      "eventTime": "2026-10-24T18:41:41.800952055Z",
       "eventType": "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
-      "taskId": "1049325",
+      "taskId": "1049277",
       "upsertWorkflowSearchAttributesEventAttributes": {
         "workflowTaskCompletedEventId": "4",
         "searchAttributes": {
           "indexedFields": {
             "TemporalChangeVersion": {
               "metadata": {
-                "encoding": "anNvbi9wbGFpbg==",
-                "type": "S2V5d29yZExpc3Q="
+                "type": "S2V5d29yZExpc3Q=",
+                "encoding": "anNvbi9wbGFpbg=="
               },
               "data": "WyJwZXJtaXNzaW9ucy1nYXRlLTMwNSIsInJ1bi1vdXRjb21lcy0zNyJd"
             }
@@ -188,9 +192,9 @@
     },
     {
       "eventId": "9",
-      "eventTime": "2026-10-24T05:06:39.372964137Z",
+      "eventTime": "2026-10-24T18:41:41.800996699Z",
       "eventType": "EVENT_TYPE_MARKER_RECORDED",
-      "taskId": "1049326",
+      "taskId": "1049278",
       "markerRecordedEventAttributes": {
         "markerName": "core_patch",
         "details": {
@@ -210,9 +214,9 @@
     },
     {
       "eventId": "10",
-      "eventTime": "2026-10-24T05:06:39.373106601Z",
+      "eventTime": "2026-10-24T18:41:41.803395074Z",
       "eventType": "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
-      "taskId": "1049327",
+      "taskId": "1049279",
       "upsertWorkflowSearchAttributesEventAttributes": {
         "workflowTaskCompletedEventId": "4",
         "searchAttributes": {
@@ -230,12 +234,22 @@
     },
     {
       "eventId": "11",
-      "eventTime": "2026-10-24T05:06:39.373118490Z",
+      "eventTime": "2026-10-24T18:41:41.803460845Z",
       "eventType": "EVENT_TYPE_MARKER_RECORDED",
-      "taskId": "1049328",
+      "taskId": "1049280",
       "markerRecordedEventAttributes": {
         "markerName": "core_local_activity",
         "details": {
+          "data": {
+            "payloads": [
+              {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg=="
+                },
+                "data": "eyJzZXEiOjEsImF0dGVtcHQiOjEsImFjdGl2aXR5X2lkIjoiMSIsImFjdGl2aXR5X3R5cGUiOiJydW5TZXR0aW5ncyIsImNvbXBsZXRlX3RpbWUiOnsic2Vjb25kcyI6MTc5Mjg2NzMwMSwibmFub3MiOjY2MzY2NzQ3M30sImJhY2tvZmYiOm51bGwsIm9yaWdpbmFsX3NjaGVkdWxlX3RpbWUiOnsic2Vjb25kcyI6MTc5Mjg2NzMwMSwibmFub3MiOjc2NzAyMjIyOX19"
+              }
+            ]
+          },
           "result": {
             "payloads": [
               {
@@ -245,16 +259,6 @@
                 "data": "eyJoZWFydGJlYXRJbnRlcnZhbE1zIjoyMDAwLCJoZWFydGJlYXRUaW1lb3V0TXMiOjMwMDAwLCJtb2RlbFRpbWVvdXRNcyI6NjAwMDAwLCJzdHJlYW1JZGxlVGltZW91dE1zIjo2MDAwMCwibW9kZWxNYXhBdHRlbXB0cyI6NCwibW9kZWxSZXRyeUluaXRpYWxNcyI6MjAwMCwiY29udGV4dFRva2VucyI6MTYwMDAsInNlYXJjaFRvcEsiOnsiZmFsbGJhY2siOjE2LCJieU1vZGVsIjp7ImdwdC01IjozMiwiZ3B0LTUtbWluaSI6MzIsImdwdC00LjEiOjMyfX0sImxpbWl0cyI6eyJtYXhTdGVwcyI6NjQsIm1heEFjdGl2ZU1zIjoxODAwMDAwLCJtYXhDb3N0TWljcm9Vc2QiOjUwMDAwMDB9LCJtYXhEdXJhdGlvbk1zIjoyNzAwMDAwLCJwZXJtaXNzaW9uc01heFJlZG9zIjoyLCJkYWlseUNvc3RBbGVydE1pY3JvVXNkIjoyMDAwMDAwMCwib3V0cHV0Q2hlY2siOnsidGltZW91dE1zIjo4MDAwfX0="
               }
             ]
-          },
-          "data": {
-            "payloads": [
-              {
-                "metadata": {
-                  "encoding": "anNvbi9wbGFpbg=="
-                },
-                "data": "eyJzZXEiOjEsImF0dGVtcHQiOjEsImFjdGl2aXR5X2lkIjoiMSIsImFjdGl2aXR5X3R5cGUiOiJydW5TZXR0aW5ncyIsImNvbXBsZXRlX3RpbWUiOnsic2Vjb25kcyI6MTc5MjgxODM5OSwibmFub3MiOjMzODkzMjQ4M30sImJhY2tvZmYiOm51bGwsIm9yaWdpbmFsX3NjaGVkdWxlX3RpbWUiOnsic2Vjb25kcyI6MTc5MjgxODM5OSwibmFub3MiOjM2NzQ2NjQwMH19"
-              }
-            ]
           }
         },
         "workflowTaskCompletedEventId": "4"
@@ -262,9 +266,9 @@
     },
     {
       "eventId": "12",
-      "eventTime": "2026-10-24T05:06:39.373131372Z",
+      "eventTime": "2026-10-24T18:41:41.803494616Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
-      "taskId": "1049329",
+      "taskId": "1049281",
       "activityTaskScheduledEventAttributes": {
         "activityId": "2",
         "activityType": {
@@ -280,7 +284,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWI0MjRmNDU0YTMwMDU4NDRhNjZmMTM2MmY1NjFkZmUwLTJjNmRkOWRmMTRmOTY5ZTctMDEifQ=="
+              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWU4ZDc2MjM3ZWUxNjg5MzM3ZWZlNjJmMDMzYWE0NzQ2LTYyMGFkMDhiMzUxMDAyYjktMDEifQ=="
             }
           }
         },
@@ -309,24 +313,24 @@
     },
     {
       "eventId": "13",
-      "eventTime": "2026-10-24T05:06:39.373153468Z",
+      "eventTime": "2026-10-24T18:41:41.803564430Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
-      "taskId": "1049339",
+      "taskId": "1049285",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "12",
         "identity": "agora-histories",
-        "requestId": "ec3f3ffe-9705-4e38-9320-f3b74617566c",
+        "requestId": "3b12bccc-c1a1-4246-a027-d289c49a3821",
         "attempt": 1,
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
       "eventId": "14",
-      "eventTime": "2026-10-24T05:06:39.378524982Z",
+      "eventTime": "2026-10-24T18:41:41.814843480Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
-      "taskId": "1049340",
+      "taskId": "1049286",
       "activityTaskCompletedEventAttributes": {
         "result": {
           "payloads": [
@@ -344,12 +348,12 @@
     },
     {
       "eventId": "15",
-      "eventTime": "2026-10-24T05:06:39.378539423Z",
+      "eventTime": "2026-10-24T18:41:41.814874556Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
-      "taskId": "1049341",
+      "taskId": "1049287",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "agora-histories-1ac7cce28ac847cf9d25714cba513bd9",
+          "name": "agora-histories-4d73fc870a8b46638329a1ff8e57dec8",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "agent-runs"
         },
@@ -359,30 +363,30 @@
     },
     {
       "eventId": "16",
-      "eventTime": "2026-10-24T05:06:39.388574898Z",
+      "eventTime": "2026-10-24T18:41:41.861702302Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
-      "taskId": "1049347",
+      "taskId": "1049350",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "15",
         "identity": "agora-histories",
-        "requestId": "6bd1ba77-a0e1-4f21-9842-dd4dadb6c27f",
+        "requestId": "e26dd637-3bb1-4103-9b53-4b7937d27bf2",
         "historySizeBytes": "3863",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
       "eventId": "17",
-      "eventTime": "2026-10-24T05:06:39.398361957Z",
+      "eventTime": "2026-10-24T18:41:41.958748515Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
-      "taskId": "1049366",
+      "taskId": "1049371",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "15",
         "startedEventId": "16",
         "identity": "agora-histories",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         },
         "sdkMetadata": {},
         "meteringMetadata": {}
@@ -390,9 +394,9 @@
     },
     {
       "eventId": "18",
-      "eventTime": "2026-10-24T05:06:39.398399679Z",
+      "eventTime": "2026-10-24T18:41:41.958801060Z",
       "eventType": "EVENT_TYPE_TIMER_STARTED",
-      "taskId": "1049367",
+      "taskId": "1049372",
       "timerStartedEventAttributes": {
         "timerId": "1",
         "startToFireTimeout": "2700s",
@@ -401,9 +405,9 @@
     },
     {
       "eventId": "19",
-      "eventTime": "2026-10-24T05:06:39.398418147Z",
+      "eventTime": "2026-10-24T18:41:41.958850757Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
-      "taskId": "1049368",
+      "taskId": "1049373",
       "activityTaskScheduledEventAttributes": {
         "activityId": "3",
         "activityType": {
@@ -419,7 +423,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWI0MjRmNDU0YTMwMDU4NDRhNjZmMTM2MmY1NjFkZmUwLTU3ZjU0YzY3YjBkZTEyOTQtMDEifQ=="
+              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWU4ZDc2MjM3ZWUxNjg5MzM3ZWZlNjJmMDMzYWE0NzQ2LTA5ZWQ5NjQ2ZDU0OWVlYzQtMDEifQ=="
             }
           }
         },
@@ -448,24 +452,24 @@
     },
     {
       "eventId": "20",
-      "eventTime": "2026-10-24T05:06:39.398445125Z",
+      "eventTime": "2026-10-24T18:41:41.958898461Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
-      "taskId": "1049386",
+      "taskId": "1049396",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "19",
         "identity": "agora-histories",
-        "requestId": "f6a944d3-5afa-442c-ac3e-02bbbecd8d2e",
+        "requestId": "2592b72b-da6a-4699-af25-ffe2c19fd165",
         "attempt": 1,
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
       "eventId": "21",
-      "eventTime": "2026-10-24T05:06:39.401699212Z",
+      "eventTime": "2026-10-24T18:41:41.966548590Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
-      "taskId": "1049387",
+      "taskId": "1049397",
       "activityTaskCompletedEventAttributes": {
         "result": {
           "payloads": [
@@ -484,12 +488,12 @@
     },
     {
       "eventId": "22",
-      "eventTime": "2026-10-24T05:06:39.401712872Z",
+      "eventTime": "2026-10-24T18:41:41.966602454Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
-      "taskId": "1049388",
+      "taskId": "1049398",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "agora-histories-1ac7cce28ac847cf9d25714cba513bd9",
+          "name": "agora-histories-4d73fc870a8b46638329a1ff8e57dec8",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "agent-runs"
         },
@@ -499,30 +503,30 @@
     },
     {
       "eventId": "23",
-      "eventTime": "2026-10-24T05:06:39.438853222Z",
+      "eventTime": "2026-10-24T18:41:42.013703691Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
-      "taskId": "1049397",
+      "taskId": "1049440",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "22",
         "identity": "agora-histories",
-        "requestId": "333b1cb7-a642-4a66-8974-9557ac189c20",
+        "requestId": "da1a2f7b-c161-4f68-9d0f-e5dd5107b5eb",
         "historySizeBytes": "5127",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
       "eventId": "24",
-      "eventTime": "2026-10-24T05:06:39.446651458Z",
+      "eventTime": "2026-10-24T18:41:42.035940720Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
-      "taskId": "1049409",
+      "taskId": "1049450",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "22",
         "startedEventId": "23",
         "identity": "agora-histories",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         },
         "sdkMetadata": {},
         "meteringMetadata": {}
@@ -530,9 +534,9 @@
     },
     {
       "eventId": "25",
-      "eventTime": "2026-10-24T05:06:39.446686424Z",
+      "eventTime": "2026-10-24T18:41:42.036019340Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
-      "taskId": "1049410",
+      "taskId": "1049451",
       "activityTaskScheduledEventAttributes": {
         "activityId": "4",
         "activityType": {
@@ -548,7 +552,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWI0MjRmNDU0YTMwMDU4NDRhNjZmMTM2MmY1NjFkZmUwLTBjZWQxZTk5YzQ5YWUxZWYtMDEifQ=="
+              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWU4ZDc2MjM3ZWUxNjg5MzM3ZWZlNjJmMDMzYWE0NzQ2LTdjYmE3ZGEwODZlNDgyYzUtMDEifQ=="
             }
           }
         },
@@ -584,24 +588,24 @@
     },
     {
       "eventId": "26",
-      "eventTime": "2026-10-24T05:06:39.446728571Z",
+      "eventTime": "2026-10-24T18:41:42.036064855Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
-      "taskId": "1049425",
+      "taskId": "1049464",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "25",
         "identity": "agora-histories",
-        "requestId": "23c1f85b-99d2-4b11-b069-7a26bd407a98",
+        "requestId": "0d23cb62-604b-42a0-a684-3b07250d9926",
         "attempt": 1,
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
       "eventId": "27",
-      "eventTime": "2026-10-24T05:06:39.449213739Z",
+      "eventTime": "2026-10-24T18:41:42.044670594Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
-      "taskId": "1049426",
+      "taskId": "1049465",
       "activityTaskCompletedEventAttributes": {
         "result": {
           "payloads": [
@@ -620,12 +624,12 @@
     },
     {
       "eventId": "28",
-      "eventTime": "2026-10-24T05:06:39.449223267Z",
+      "eventTime": "2026-10-24T18:41:42.044698582Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
-      "taskId": "1049427",
+      "taskId": "1049466",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "agora-histories-1ac7cce28ac847cf9d25714cba513bd9",
+          "name": "agora-histories-4d73fc870a8b46638329a1ff8e57dec8",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "agent-runs"
         },
@@ -635,30 +639,30 @@
     },
     {
       "eventId": "29",
-      "eventTime": "2026-10-24T05:06:39.488226448Z",
+      "eventTime": "2026-10-24T18:41:42.061588622Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
-      "taskId": "1049438",
+      "taskId": "1049500",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "28",
         "identity": "agora-histories",
-        "requestId": "07ee6e85-b1b7-43a0-9856-3e3711220838",
-        "historySizeBytes": "6863",
+        "requestId": "feaf7832-c56f-45bd-b301-7f65e4503de6",
+        "historySizeBytes": "6857",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
       "eventId": "30",
-      "eventTime": "2026-10-24T05:06:39.497863585Z",
+      "eventTime": "2026-10-24T18:41:42.084840347Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
-      "taskId": "1049455",
+      "taskId": "1049518",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "28",
         "startedEventId": "29",
         "identity": "agora-histories",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         },
         "sdkMetadata": {},
         "meteringMetadata": {}
@@ -666,13 +670,55 @@
     },
     {
       "eventId": "31",
-      "eventTime": "2026-10-24T05:06:39.497903453Z",
+      "eventTime": "2026-10-24T18:41:42.084886829Z",
+      "eventType": "EVENT_TYPE_MARKER_RECORDED",
+      "taskId": "1049519",
+      "markerRecordedEventAttributes": {
+        "markerName": "core_patch",
+        "details": {
+          "patch-data": {
+            "payloads": [
+              {
+                "metadata": {
+                  "encoding": "anNvbi9wbGFpbg=="
+                },
+                "data": "eyJpZCI6ImNpdGF0aW9uLWdhdGUtMzA4IiwiZGVwcmVjYXRlZCI6ZmFsc2V9"
+              }
+            ]
+          }
+        },
+        "workflowTaskCompletedEventId": "30"
+      }
+    },
+    {
+      "eventId": "32",
+      "eventTime": "2026-10-24T18:41:42.087592079Z",
+      "eventType": "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
+      "taskId": "1049520",
+      "upsertWorkflowSearchAttributesEventAttributes": {
+        "workflowTaskCompletedEventId": "30",
+        "searchAttributes": {
+          "indexedFields": {
+            "TemporalChangeVersion": {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg==",
+                "type": "S2V5d29yZExpc3Q="
+              },
+              "data": "WyJjaXRhdGlvbi1nYXRlLTMwOCIsInBlcm1pc3Npb25zLWdhdGUtMzA1IiwicG9zdC1nZW5lcmF0aW9uLXZlcnNpb24tMzA1IiwicnVuLW91dGNvbWVzLTM3Il0="
+            }
+          }
+        }
+      }
+    },
+    {
+      "eventId": "33",
+      "eventTime": "2026-10-24T18:41:42.087648475Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
-      "taskId": "1049456",
+      "taskId": "1049521",
       "activityTaskScheduledEventAttributes": {
         "activityId": "5",
         "activityType": {
-          "name": "postGatedReplyV2"
+          "name": "postGatedReplyV3"
         },
         "taskQueue": {
           "name": "agent-runs",
@@ -684,7 +730,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWI0MjRmNDU0YTMwMDU4NDRhNjZmMTM2MmY1NjFkZmUwLWI5MTQ3ZDA5OWNjMzA2NjItMDEifQ=="
+              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWU4ZDc2MjM3ZWUxNjg5MzM3ZWZlNjJmMDMzYWE0NzQ2LThkY2NjYzljZmQ5ZDhkMzEtMDEifQ=="
             }
           }
         },
@@ -724,25 +770,25 @@
       }
     },
     {
-      "eventId": "32",
-      "eventTime": "2026-10-24T05:06:39.497933919Z",
+      "eventId": "34",
+      "eventTime": "2026-10-24T18:41:42.087689639Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
-      "taskId": "1049470",
+      "taskId": "1049531",
       "activityTaskStartedEventAttributes": {
-        "scheduledEventId": "31",
+        "scheduledEventId": "33",
         "identity": "agora-histories",
-        "requestId": "71007e90-0109-4e57-bed5-0cfec3ae076b",
+        "requestId": "969c855b-6d21-49f2-940a-d9b21af42203",
         "attempt": 1,
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
-      "eventId": "33",
-      "eventTime": "2026-10-24T05:06:39.500541001Z",
+      "eventId": "35",
+      "eventTime": "2026-10-24T18:41:42.092809064Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
-      "taskId": "1049471",
+      "taskId": "1049532",
       "activityTaskCompletedEventAttributes": {
         "result": {
           "payloads": [
@@ -754,19 +800,19 @@
             }
           ]
         },
-        "scheduledEventId": "31",
-        "startedEventId": "32",
+        "scheduledEventId": "33",
+        "startedEventId": "34",
         "identity": "agora-histories"
       }
     },
     {
-      "eventId": "34",
-      "eventTime": "2026-10-24T05:06:39.500548462Z",
+      "eventId": "36",
+      "eventTime": "2026-10-24T18:41:42.092829276Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
-      "taskId": "1049472",
+      "taskId": "1049533",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "agora-histories-1ac7cce28ac847cf9d25714cba513bd9",
+          "name": "agora-histories-4d73fc870a8b46638329a1ff8e57dec8",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "agent-runs"
         },
@@ -775,41 +821,41 @@
       }
     },
     {
-      "eventId": "35",
-      "eventTime": "2026-10-24T05:06:39.538586552Z",
+      "eventId": "37",
+      "eventTime": "2026-10-24T18:41:42.116469660Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
-      "taskId": "1049486",
+      "taskId": "1049543",
       "workflowTaskStartedEventAttributes": {
-        "scheduledEventId": "34",
+        "scheduledEventId": "36",
         "identity": "agora-histories",
-        "requestId": "8129ec85-e519-448e-9d3c-b51ae3ede270",
-        "historySizeBytes": "8452",
+        "requestId": "b7db897b-e74c-4691-bad3-5db5ae52abd8",
+        "historySizeBytes": "8770",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
-      "eventId": "36",
-      "eventTime": "2026-10-24T05:06:39.549155861Z",
+      "eventId": "38",
+      "eventTime": "2026-10-24T18:41:42.152612925Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
-      "taskId": "1049504",
+      "taskId": "1049574",
       "workflowTaskCompletedEventAttributes": {
-        "scheduledEventId": "34",
-        "startedEventId": "35",
+        "scheduledEventId": "36",
+        "startedEventId": "37",
         "identity": "agora-histories",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         },
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
-      "eventId": "37",
-      "eventTime": "2026-10-24T05:06:39.549194546Z",
+      "eventId": "39",
+      "eventTime": "2026-10-24T18:41:42.152743471Z",
       "eventType": "EVENT_TYPE_MARKER_RECORDED",
-      "taskId": "1049505",
+      "taskId": "1049575",
       "markerRecordedEventAttributes": {
         "markerName": "core_patch",
         "details": {
@@ -824,16 +870,16 @@
             ]
           }
         },
-        "workflowTaskCompletedEventId": "36"
+        "workflowTaskCompletedEventId": "38"
       }
     },
     {
-      "eventId": "38",
-      "eventTime": "2026-10-24T05:06:39.549645260Z",
+      "eventId": "40",
+      "eventTime": "2026-10-24T18:41:42.154447787Z",
       "eventType": "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
-      "taskId": "1049506",
+      "taskId": "1049576",
       "upsertWorkflowSearchAttributesEventAttributes": {
-        "workflowTaskCompletedEventId": "36",
+        "workflowTaskCompletedEventId": "38",
         "searchAttributes": {
           "indexedFields": {
             "TemporalChangeVersion": {
@@ -841,17 +887,17 @@
                 "encoding": "anNvbi9wbGFpbg==",
                 "type": "S2V5d29yZExpc3Q="
               },
-              "data": "WyJvdXRwdXQtY2hlY2stMzAyIiwicGVybWlzc2lvbnMtZ2F0ZS0zMDUiLCJwb3N0LWdlbmVyYXRpb24tdmVyc2lvbi0zMDUiLCJydW4tb3V0Y29tZXMtMzciXQ=="
+              "data": "WyJjaXRhdGlvbi1nYXRlLTMwOCIsIm91dHB1dC1jaGVjay0zMDIiLCJwZXJtaXNzaW9ucy1nYXRlLTMwNSIsInBvc3QtZ2VuZXJhdGlvbi12ZXJzaW9uLTMwNSIsInJ1bi1vdXRjb21lcy0zNyJd"
             }
           }
         }
       }
     },
     {
-      "eventId": "39",
-      "eventTime": "2026-10-24T05:06:39.549668472Z",
+      "eventId": "41",
+      "eventTime": "2026-10-24T18:41:42.154513917Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
-      "taskId": "1049507",
+      "taskId": "1049577",
       "activityTaskScheduledEventAttributes": {
         "activityId": "6",
         "activityType": {
@@ -867,7 +913,7 @@
               "metadata": {
                 "encoding": "anNvbi9wbGFpbg=="
               },
-              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWI0MjRmNDU0YTMwMDU4NDRhNjZmMTM2MmY1NjFkZmUwLTA1YThiMTBmZmE3YTg2ZWYtMDEifQ=="
+              "data": "eyJ0cmFjZXBhcmVudCI6IjAwLWU4ZDc2MjM3ZWUxNjg5MzM3ZWZlNjJmMDMzYWE0NzQ2LTMxZWUyNTYyMTI2YzZkNDktMDEifQ=="
             }
           }
         },
@@ -885,7 +931,7 @@
         "scheduleToStartTimeout": "0s",
         "startToCloseTimeout": "10s",
         "heartbeatTimeout": "0s",
-        "workflowTaskCompletedEventId": "36",
+        "workflowTaskCompletedEventId": "38",
         "retryPolicy": {
           "initialInterval": "1s",
           "backoffCoefficient": 2,
@@ -896,25 +942,25 @@
       }
     },
     {
-      "eventId": "40",
-      "eventTime": "2026-10-24T05:06:39.549684638Z",
+      "eventId": "42",
+      "eventTime": "2026-10-24T18:41:42.154549763Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
-      "taskId": "1049522",
+      "taskId": "1049594",
       "activityTaskStartedEventAttributes": {
-        "scheduledEventId": "39",
+        "scheduledEventId": "41",
         "identity": "agora-histories",
-        "requestId": "457cf701-bb9b-4198-9b1e-d98cfd75cfcd",
+        "requestId": "5665b53d-1709-4e06-a26e-bcf9c2a03bed",
         "attempt": 1,
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
-      "eventId": "41",
-      "eventTime": "2026-10-24T05:06:39.552489222Z",
+      "eventId": "43",
+      "eventTime": "2026-10-24T18:41:42.162857003Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
-      "taskId": "1049523",
+      "taskId": "1049595",
       "activityTaskCompletedEventAttributes": {
         "result": {
           "payloads": [
@@ -925,19 +971,19 @@
             }
           ]
         },
-        "scheduledEventId": "39",
-        "startedEventId": "40",
+        "scheduledEventId": "41",
+        "startedEventId": "42",
         "identity": "agora-histories"
       }
     },
     {
-      "eventId": "42",
-      "eventTime": "2026-10-24T05:06:39.552499513Z",
+      "eventId": "44",
+      "eventTime": "2026-10-24T18:41:42.162881793Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
-      "taskId": "1049524",
+      "taskId": "1049596",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
-          "name": "agora-histories-1ac7cce28ac847cf9d25714cba513bd9",
+          "name": "agora-histories-4d73fc870a8b46638329a1ff8e57dec8",
           "kind": "TASK_QUEUE_KIND_STICKY",
           "normalName": "agent-runs"
         },
@@ -946,53 +992,53 @@
       }
     },
     {
-      "eventId": "43",
-      "eventTime": "2026-10-24T05:06:39.588459840Z",
+      "eventId": "45",
+      "eventTime": "2026-10-24T18:41:42.212527833Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
-      "taskId": "1049531",
+      "taskId": "1049623",
       "workflowTaskStartedEventAttributes": {
-        "scheduledEventId": "42",
+        "scheduledEventId": "44",
         "identity": "agora-histories",
-        "requestId": "499a3535-fec0-4f52-8088-9415e0d6a734",
-        "historySizeBytes": "9981",
+        "requestId": "7b8e4eae-541e-461a-a64a-ade0b3d82393",
+        "historySizeBytes": "10311",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         }
       }
     },
     {
-      "eventId": "44",
-      "eventTime": "2026-10-24T05:06:39.596738710Z",
+      "eventId": "46",
+      "eventTime": "2026-10-24T18:41:42.244729390Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
-      "taskId": "1049546",
+      "taskId": "1049641",
       "workflowTaskCompletedEventAttributes": {
-        "scheduledEventId": "42",
-        "startedEventId": "43",
+        "scheduledEventId": "44",
+        "startedEventId": "45",
         "identity": "agora-histories",
         "workerVersion": {
-          "buildId": "@temporalio/worker@1.24.0+52eacb5ab292c4a43c8001515e4074d38a896721b0f3f62b268d855c291af919"
+          "buildId": "@temporalio/worker@1.24.0+24c2b229b892f46a36a2e18d3d3a69f25af2bd44133d9b38706ac8e3da9be5db"
         },
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
-      "eventId": "45",
-      "eventTime": "2026-10-24T05:06:39.596753967Z",
+      "eventId": "47",
+      "eventTime": "2026-10-24T18:41:42.244761484Z",
       "eventType": "EVENT_TYPE_TIMER_CANCELED",
-      "taskId": "1049547",
+      "taskId": "1049642",
       "timerCanceledEventAttributes": {
         "timerId": "1",
         "startedEventId": "18",
-        "workflowTaskCompletedEventId": "44",
+        "workflowTaskCompletedEventId": "46",
         "identity": "agora-histories"
       }
     },
     {
-      "eventId": "46",
-      "eventTime": "2026-10-24T05:06:39.596762612Z",
+      "eventId": "48",
+      "eventTime": "2026-10-24T18:41:42.244774755Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED",
-      "taskId": "1049548",
+      "taskId": "1049643",
       "workflowExecutionCompletedEventAttributes": {
         "result": {
           "payloads": [
@@ -1004,7 +1050,7 @@
             }
           ]
         },
-        "workflowTaskCompletedEventId": "44"
+        "workflowTaskCompletedEventId": "46"
       }
     }
   ]

@@ -33,7 +33,7 @@ async function adaAsked(deps: TestDeps) {
   const dataSourceId = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Acme Notion", kind: "notion" });
   for (const page of [
     { documentId: "page-launch-plan", title: "Launch plan", text: "We ship on Friday." },
-    { documentId: "page-roadmap", title: "Roadmap", text: "The beta ships in March." },
+    { documentId: "page-roadmap", title: "Roadmap", text: "We ship the beta in March." },
   ]) {
     deps.libraryIndex.addNode(dataSourceId, { id: page.documentId, title: page.title, kind: "page" });
     deps.libraryIndex.addDocument(dataSourceId, page);
