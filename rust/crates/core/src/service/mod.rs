@@ -131,6 +131,7 @@ impl Core {
             config.qdrant_api_key.as_deref(),
             collection,
             embedder.dimensions(),
+            config.qdrant_creation_wait,
         )?;
         index.ensure_collection().await?;
         let search_duration = opentelemetry::global::meter("agora-core")
