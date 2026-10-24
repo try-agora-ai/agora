@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { holdingRoom, startAndWait } from "../../testing/locks.ts";
+import { holdingPerson, holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, mentionOf } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
@@ -454,6 +454,30 @@ it("a revoke racing the member's entry into another Room that requires the Colle
   });
 
   expect(await pending).toEqual({ ok: true, value: { revoked: true, suspended: 2 } });
+  expect(await activeMembersWithoutAccess(second)).toEqual([]);
+  expect(codeOf(await listRoomEvents(deps, cal, { roomId: second, limit: 50 }))).toBe("room_not_found");
+  expect(codeOf(await listRoomEvents(deps, cal, { roomId, limit: 50 }))).toBe("room_not_found");
+});
+
+// fails if: a revoke reads the Rooms requiring the Collection while an entry of the person into one of them, already
+// holding their grants, is in progress, and suspends them only in the Rooms of before the entry committed
+it("a revoke waiting for an entry that holds the member's grants: they end suspended in the Room entered", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, cal, roomId, collectionId } = await scenario(deps);
+  const second = await newRoom(deps, bea, "Pricing", []);
+  await link(deps, bea, second, collectionId);
+
+  // The entry holds Cal's grants and waits at the foreign key of the membership it writes; the revoke comes after.
+  const { added, revoked } = await holdingPerson(cal, async () => {
+    const adding = await startAndWait(1, () =>
+      addRoomMember(deps, bea, { roomId: second, eventId: randomUUID(), userId: cal.userId }, entryAccess),
+    );
+    const revoking = await startAndWait(2, () => revokeAccess(deps, ada, { collectionId, userId: cal.userId }));
+    return { added: adding.pending, revoked: revoking.pending };
+  });
+
+  expect(codeOf(await added)).toBe("ok");
+  expect(await revoked).toEqual({ ok: true, value: { revoked: true, suspended: 2 } });
   expect(await activeMembersWithoutAccess(second)).toEqual([]);
   expect(codeOf(await listRoomEvents(deps, cal, { roomId: second, limit: 50 }))).toBe("room_not_found");
   expect(codeOf(await listRoomEvents(deps, cal, { roomId, limit: 50 }))).toBe("room_not_found");

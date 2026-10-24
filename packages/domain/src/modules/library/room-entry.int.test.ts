@@ -6,6 +6,7 @@ import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { signIn } from "../../testing/sign-in.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { invitePerson, resolveViewer } from "../identity/index.ts";
 import {
   acceptInviteIntoDefaultRoom,
@@ -292,6 +293,65 @@ it("accepting an invite into General with Collections goes through the suspensio
   expect((await eventTypes(deps, owner.auth, general)).at(-1)).toBe("member.reinstated");
   expect((await listRooms(deps, auth)).map((room) => room.id)).toEqual([general]);
 });
+
+// fails if: a grant reads the Rooms where the person is suspended while their return to the workspace, holding the
+// grants they kept, enters General suspended, and leaves them suspended there with the grant it asks for
+it("a grant waiting for a return into General suspended, which holds the grants the person kept, brings them back", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const general = await generalOf(deps, owner.auth);
+  const sales = await newCollection(deps, owner.auth, "Sales playbook");
+  const pricing = await newCollection(deps, owner.auth, "Pricing");
+  const first = await acceptsInvite(deps, owner.auth, cal);
+  if (!first.auth) throw new Error("the invitee acts in no workspace");
+  const userId = first.auth.userId;
+  // Leaving the workspace revokes no grant: Cal comes back holding the one to Pricing.
+  await grant(deps, owner.auth, pricing, first.auth);
+  expect(codeOf(await removeFromWorkspace(deps, owner.auth, { userId }))).toBe("ok");
+  await link(deps, owner.auth, general, sales);
+  const sent = await invitePerson(deps, owner.auth, { email: cal.email });
+  if (!sent.ok) throw new Error(sent.error.code);
+  const token = new URL(deps.mailer.lastLinkTo(cal.email)).hash.replace(/^#token=/, "");
+  const headers = await signIn(deps, "google", cal);
+  const viewer = await resolveViewer(deps, headers);
+  if (!viewer) throw new Error("not signed in");
+
+  // A change to the grant to Pricing, in progress, holds it: the acceptance waits there for Cal's grants, then the
+  // grant to Sales, which already read the Rooms where Cal is suspended.
+  const { accepted, granted } = await holdingGrant(pricing, userId, async () => {
+    const accepting = await startAndWait(1, () => acceptInviteIntoDefaultRoom(deps, viewer, token, entryAccess));
+    const granting = await startAndWait(2, () => grantAccess(deps, owner.auth, { collectionId: sales, userId }));
+    return { accepted: accepting.pending, granted: granting.pending };
+  });
+
+  expect(codeOf(await accepted)).toBe("ok");
+  expect(await granted).toEqual({ ok: true, value: { granted: true, reinstated: 1 } });
+  const auth = (await resolveViewer(deps, headers))?.auth;
+  if (!auth) throw new Error("the invitee acts in no workspace");
+  expect(codeOf(await listRoomEvents(deps, auth, { roomId: general, limit: 50 }))).toBe("ok");
+  expect((await eventTypes(deps, owner.auth, general)).slice(-3)).toEqual([
+    "member.added",
+    "member.suspended",
+    "member.reinstated",
+  ]);
+});
+
+/** Runs `race` while a test connection holds `FOR UPDATE` on the person's grant to the Collection. */
+async function holdingGrant<T>(collectionId: string, userId: string, race: () => Promise<T>): Promise<T> {
+  const holder = await testWorker().db.$client.connect();
+  try {
+    await holder.query("begin");
+    await holder.query(
+      "select id from collection_grant where collection_id = $1 and user_id = $2 and status = 'active' for update",
+      [collectionId, userId],
+    );
+    const raced = await race();
+    await holder.query("rollback");
+    return raced;
+  } finally {
+    holder.release();
+  }
+}
 
 // fails if: a default Room without Collections no longer takes the person in as an active member
 it("accepting an invite with no Collection in General puts the person in it as an active member, as before", async () => {
