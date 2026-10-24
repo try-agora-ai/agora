@@ -43,6 +43,17 @@ export const documentUpsert = pgTable(
     textBytes: bigint("text_bytes", { mode: "number" }),
     /** The attempts of the call to the Core so far. */
     attempts: integer("attempts").notNull().default(0),
+    /**
+     * #337: whether a sync cut the text at the ceiling before putting it on the queue, so a node counts as cut by the
+     * write the Core holds, not by its own read. Null when the caller does not say (the API, an uploaded file, whose
+     * row keeps it) and in the rows from before it.
+     */
+    textCut: boolean("text_cut"),
+    /**
+     * #337: the version the upsert goes to the Core with, as its payload keeps it (#288), so a node counts by the
+     * highest write the Core accepted, whatever order the writes went on the queue in. Null in the rows from before it.
+     */
+    version: bigint("version", { mode: "number" }),
     /** Why it failed, as a code: never the Core's message, which may quote the document. */
     failureCode: text("failure_code"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),

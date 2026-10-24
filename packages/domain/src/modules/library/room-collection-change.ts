@@ -11,6 +11,8 @@ export type RoomCollectionRefusal =
   | { code: "collection_not_found" }
   | { code: "collection_already_in_room" }
   | { code: "collection_not_in_room" }
+  // #301: the link would leave these active members of the Room unable to read the Collection.
+  | { code: "members_without_access"; userIds: string[] }
   | { code: "event_id_conflict" };
 
 export type RoomCollectionResult<E extends RoomCollectionRefusal> = Result<{ event: RoomEvent; resent: boolean }, E>;
@@ -33,5 +35,10 @@ export function logRoomCollectionChange(
   };
   if (outcome.ok) {
     if (!outcome.value.resent) deps.logger.info("room collection changed", { ...fields, seq: outcome.value.event.seq });
-  } else deps.logger.info("room collection change refused", { ...fields, reason: outcome.error.code });
+  } else {
+    // #301: how many people lack access, never who they are by name.
+    const missing =
+      outcome.error.code === "members_without_access" ? { missingCount: outcome.error.userIds.length } : {};
+    deps.logger.info("room collection change refused", { ...fields, reason: outcome.error.code, ...missing });
+  }
 }
