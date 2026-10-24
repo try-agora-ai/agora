@@ -10,6 +10,7 @@ import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { connectionsPageOf } from "@/components/agora/connections-area.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
+import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
@@ -22,6 +23,7 @@ import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import type { ListedRoom } from "@/lib/api.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
+import { forgetOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { AGENTS_PATH, COLLECTIONS_PATH, CONNECTIONS_PATH, collectionPath, roomPath, routeOf } from "@/lib/route.ts";
 
@@ -45,7 +47,7 @@ type Props = {
   onOpenManage: () => void;
 };
 
-// How often the list of Rooms is read again while no Room is open (#17).
+// How often the list of Rooms is read again while no Room is open (#17), or the one open is without access (#310).
 const LIST_POLL_MS = 30_000;
 
 // pen.dev: Navigation / AppSidebar is 272 px wide.
@@ -81,6 +83,8 @@ export function Work({
   const [signOutError, setSignOutError] = useState<string | null>(null);
   // Bumped to read the open Room again from the API: an Owner who left it goes back to reading it (#21).
   const [roomReads, setRoomReads] = useState(0);
+  // #310: the Room whose stream ended with `suspended` while it was open; its No access screen says so (#3, E5).
+  const [lostWhileOpen, setLostWhileOpen] = useState<{ roomId: string; name: string } | null>(null);
   // Here, not in the Room: outside one the band still shows the browser being offline. Another Room opens a new
   // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
   const connection = useConnectionBanner(realtime);
@@ -88,7 +92,15 @@ export function Work({
   const roomId = route.kind === "room" ? route.roomId : null;
   // Founder's decision (#108): Work opens the last Room opened, while the person is still a member of it.
   const lastRoomId = readLastRoom(user.id, workspace.id);
-  const reopen = route.kind === "home" && rooms?.some((listed) => listed.id === lastRoomId) ? lastRoomId : null;
+  const reopen =
+    route.kind === "home" && rooms?.some((listed) => listed.id === lastRoomId && listed.access === "member")
+      ? lastRoomId
+      : null;
+  // #310 (#3, P5): a Room the person is suspended in opens on its name alone, without reading the Room or its log. Until
+  // the list arrives, the one whose stream just ended that way counts as such.
+  const listedRoom = roomId === null ? undefined : rooms?.find((listed) => listed.id === roomId);
+  const roomSuspended =
+    listedRoom === undefined ? roomId !== null && lostWhileOpen?.roomId === roomId : listedRoom.access === "suspended";
 
   /** Sets the "@" of a Room in the list (#17). Only the state setter inside: stable for the effects that call it. */
   const markMentioned = useCallback(
@@ -106,6 +118,8 @@ export function Work({
   const known = useRef(new Map<string, { mentioned: boolean; at: number | null }>());
   // When this tab last saw each Room join its list (created, or joined by an Owner, #21) or leave it.
   const membership = useRef(new Map<string, { member: boolean; at: number }>());
+  // #310: when this tab heard the stream of each Room end with `suspended`.
+  const suspension = useRef(new Map<string, number>());
   /** The list the API answered for a request made at `askedAt`, with the changes it could not know yet. */
   const fromList = useCallback((listed: ListedRoom[], askedAt: number, shown: ListedRoom[]) => {
     const after = (at: number | null | undefined) => at !== undefined && (at === null || at > askedAt);
@@ -115,7 +129,9 @@ export function Work({
     };
     const fresh = listed
       .filter((other) => !changedSince(other.id, false))
-      .map((other) => {
+      .map((other): ListedRoom => {
+        // A suspension heard since is newer than the list: the Room stays without access until a later list.
+        if (after(suspension.current.get(other.id))) return { ...other, mentioned: false, access: "suspended" };
         const fact = known.current.get(other.id);
         return fact && after(fact.at) ? { ...other, mentioned: fact.mentioned } : other;
       });
@@ -177,6 +193,9 @@ export function Work({
     const result = await fetchRooms(client);
     if (ask !== asked.current) return;
     if (result.ok) {
+      // #310 (#3, P5): a Room listed without access keeps nothing the person wrote in it, even when its stream never
+      // told this tab, as with a Room not open when the suspension came.
+      for (const listed of result.value.rooms) if (listed.access === "suspended") forgetOutbox(client, listed.id);
       listShown.current = true;
       setRoomsError(null);
       setRooms((shown) => fromList(result.value.rooms, askedAt, shown ?? []));
@@ -194,9 +213,11 @@ export function Work({
   }, [loadRooms]);
 
   // #17: the "@" of a mention comes live only through the connection of an open Room. The home screen opens none
-  // (#122): while no Room is open, the list is read again when the tab comes back and every LIST_POLL_MS.
+  // (#122): while no Room is open, the list is read again when the tab comes back and every LIST_POLL_MS. #310: neither
+  // does a Room without access, whose stream ended; the list is how the person learns their access is back (#3, P5).
+  const listWithoutStream = roomId === null || roomSuspended;
   useEffect(() => {
-    if (roomId !== null) return;
+    if (!listWithoutStream) return;
     const refresh = () => {
       if (document.visibilityState === "visible") void loadRooms();
     };
@@ -208,10 +229,10 @@ export function Work({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [roomId, loadRooms]);
+  }, [listWithoutStream, loadRooms]);
 
   useEffect(() => {
-    if (roomId === null) {
+    if (roomId === null || roomSuspended) {
       setRoom(null);
       return;
     }
@@ -229,7 +250,12 @@ export function Work({
     return () => {
       current = false;
     };
-  }, [client, roomId, user.id, workspace.id, failureText, onSignedOut, roomReads]);
+  }, [client, roomId, roomSuspended, user.id, workspace.id, failureText, onSignedOut, roomReads]);
+
+  // The notice of a stream that ended is about that opening only: another Room, or this one opened again, goes without it.
+  useEffect(() => {
+    setLostWhileOpen((lost) => (lost?.roomId === roomId ? lost : null));
+  }, [roomId]);
 
   function go(next: string) {
     dismiss();
@@ -245,7 +271,7 @@ export function Work({
       membership.current.set(result.value.id, { member: true, at: ++clock.current });
       // The new Room has the most recent activity, so it goes first, as the API would list it.
       setRooms((listed) => [
-        { ...result.value, mentioned: false },
+        { id: result.value.id, name: result.value.name, mentioned: false, access: "member" },
         ...(listed ?? []).filter((other) => other.id !== result.value.id),
       ]);
       openRoom(result.value.id);
@@ -277,13 +303,30 @@ export function Work({
   }
 
   /**
+   * #310: the stream of the open Room ended because the person was suspended in it (#3, P5). The conversation goes at
+   * once, with nothing kept of it in this tab, not even what they wrote and was not sent; the Room stays in the list,
+   * without access, and a list asked before does not give it back.
+   */
+  function lostAccess(id: string, name: string) {
+    suspension.current.set(id, ++clock.current);
+    forgetOutbox(client, id);
+    setLostWhileOpen({ roomId: id, name });
+    setRooms(
+      (listed) =>
+        listed?.map(
+          (other): ListedRoom => (other.id === id ? { ...other, mentioned: false, access: "suspended" } : other),
+        ) ?? null,
+    );
+  }
+
+  /**
    * An Owner joined the Room they were reading (#21), here or in another tab: it joins their Rooms, first, as one just
    * created, and a list asked before does not take it out.
    */
   function joinedRoom(joined: RoomResponse) {
     membership.current.set(joined.id, { member: true, at: ++clock.current });
     // Nobody could mention them before they joined (#17): the Room comes without the "@".
-    const listed = { id: joined.id, name: joined.name, createdAt: joined.createdAt, mentioned: false };
+    const listed: ListedRoom = { id: joined.id, name: joined.name, mentioned: false, access: "member" };
     setRooms((current) => [listed, ...(current ?? []).filter((other) => other.id !== joined.id)]);
   }
 
@@ -352,6 +395,7 @@ export function Work({
   const connectionsPage = connectionsPageOf({
     route,
     role: workspace.role,
+    user,
     client,
     failureText,
     onSignedOut,
@@ -360,7 +404,7 @@ export function Work({
     go,
     banner,
   });
-  const notFound = route.kind === "room-not-found" || room?.kind === "not-found";
+  const notFound = route.kind === "room-not-found" || (room?.kind === "not-found" && !roomSuspended);
   const library = route.kind === "agents" || collectionsPage !== null || connectionsPage !== null;
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
@@ -371,7 +415,9 @@ export function Work({
   return (
     <SidebarProvider className="min-h-svh" style={SIDEBAR_WIDTH}>
       {/* Before the sidebar, so it is the first Tab; only with a Room open is there a conversation to skip to. */}
-      {room?.kind === "loaded" && <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>}
+      {room?.kind === "loaded" && !roomSuspended && (
+        <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>
+      )}
       <AppSidebar
         area={library ? "library" : "work"}
         library={
@@ -400,7 +446,14 @@ export function Work({
       />
       <main className="min-w-0 flex-1 bg-background">
         {room?.kind === "loading" && <Skeleton className="m-7 h-13" />}
-        {room?.kind === "loaded" && (
+        {roomSuspended && (
+          <RoomNoAccess
+            roomName={listedRoom?.name ?? lostWhileOpen?.name ?? ""}
+            changedWhileOpen={lostWhileOpen !== null && lostWhileOpen.roomId === roomId}
+            banner={banner}
+          />
+        )}
+        {room?.kind === "loaded" && !roomSuspended && (
           <RoomView
             key={`${room.room.id}:${roomReads}`}
             client={client}
@@ -411,6 +464,7 @@ export function Work({
             failureText={failureText}
             onSignedOut={onSignedOut}
             onRemoved={() => leftRoom(room.room.id)}
+            onSuspended={() => lostAccess(room.room.id, room.room.name)}
             onJoined={() => joinedRoom(room.room)}
             onRenamed={(name) => renamedRoom(room.room.id, name)}
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
@@ -423,7 +477,7 @@ export function Work({
         )}
         {collectionsPage}
         {connectionsPage}
-        {!library && (room === null || notFound || room.kind === "failed") && (
+        {!library && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />
             {banner}

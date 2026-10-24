@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./avatar.tsx";
+import { Badge } from "./badge.tsx";
 
 export type MemberAction = "make-admin" | "remove-admin-role" | "remove" | "leave";
 
@@ -20,6 +21,8 @@ type Props = {
   /** The name as the panel shows it, "(you)" included. */
   name: string;
   role: "admin" | "member";
+  /** pen.dev: State=Suspended (#299), a member who lost access to a Collection of the Room: dimmed and marked. */
+  state?: "default" | "suspended";
   presence: "none" | "online";
   /** What the viewer may do to this person; without items, there is no menu. */
   items: MemberRowItem[];
@@ -36,16 +39,26 @@ const ITEMS: Record<MemberAction, { label: string; icon: LucideIcon; destructive
 };
 
 /**
- * pen.dev: Room / Member row (State=Default|Active). One person of the Room: avatar, name, role and the menu of what
- * the viewer may do to them. State=Active is the row whose menu is open.
+ * pen.dev: Room / Member row (State=Default|Active|Suspended). One person of the Room: avatar, name, role and the menu
+ * of what the viewer may do to them. State=Active is the row whose menu is open.
  */
-export function MemberRow({ name, role, presence, items, busy, onAction }: Props) {
+export function MemberRow({ name, role, state = "default", presence, items, busy, onAction }: Props) {
   const [open, setOpen] = useState(false);
+  const suspended = state === "suspended";
   return (
     <li aria-label={name} className={cn("flex h-13 items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
-      <Avatar kind="person" name={name} presence={presence} />
+      <span className={cn("contents", suspended && "[&>*]:opacity-50")}>
+        <Avatar kind="person" name={name} presence={presence} />
+      </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm leading-normal font-medium">{name}</span>
+        {suspended ? (
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm leading-normal font-medium opacity-50">{name}</span>
+            <Badge variant="outline">Suspended</Badge>
+          </span>
+        ) : (
+          <span className="truncate text-sm leading-normal font-medium">{name}</span>
+        )}
         <span className="truncate text-xs leading-normal text-muted-foreground">
           {role === "admin" ? "Admin" : "Member"}
         </span>

@@ -7,7 +7,7 @@ const rooms = [
   { id: "room_01a149ef-68cc-745b-8e55-086b22242784", name: "Weekly sync", mentioned: true },
   { id: "room_01a149ef-6823-7b03-b68c-97fd680ae6d8", name: "Launch plan", mentioned: false },
   { id: "room_01a149ef-6833-7b03-b68c-97fd680ae6d9", name: "General", mentioned: false },
-].map((room) => ({ ...room, createdAt: "2026-10-17T12:00:00.000Z" }));
+].map((room) => ({ ...room, access: "member" as const }));
 
 const renderList = (props: Partial<Parameters<typeof RoomList>[0]> = {}) => {
   const onOpenRoom = vi.fn();

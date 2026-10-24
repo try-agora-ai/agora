@@ -19,7 +19,9 @@ import { runTools, type SearchTopK, topKFor } from "./tool-gateway.ts";
 type GeneratedRunReply =
   | { kind: "finished"; text: string; usage: AgentUsage; spent: RunSpent; sources?: RetrievedSource[] }
   | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent }
-  | { kind: "aborted"; text: string; spent: RunSpent };
+  | { kind: "aborted"; text: string; spent: RunSpent }
+  /** #305: the Room's permissions changed before a call to a tool; the reply is generated again, nothing posted. */
+  | { kind: "permissions_changed"; spent: RunSpent };
 
 /**
  * The agent's reply for a run (#18): its context sent to the model through the agent runtime. It posts nothing:
@@ -101,12 +103,18 @@ async function generate(
   };
   // #250: what the searches of this attempt gave the model, by ref; a retry searches again, with refs of its own.
   const received: RetrievedSource[] = [];
+  // #305: set by the Tool Gateway when the Room's permissions are no longer the version this generation began with.
+  let permissionsChangedTo: number | null = null;
   const { tools, instructions } = await runTools(deps, auth, {
     runId: input.runId,
     roomId: run.roomId,
     agentId: run.agentId,
     topK: topKFor(input.searchTopK, context.value.model),
     received,
+    permissionsVersion: run.permissionsVersion,
+    onPermissionsChanged: (current) => {
+      permissionsChangedTo = current;
+    },
     // ADR-0036: a call to a tool is a step, counted before it runs; at a limit it does not run.
     step: () => {
       if (reachedLimit(spent, input.limits) !== null) return false;
@@ -132,7 +140,7 @@ async function generate(
       // ADR-0036: the time the tools took counts before the next call; the last record is from before they ran.
       mayCallModelAgain: () => {
         record(spent);
-        return reachedLimit(spent, input.limits) === null;
+        return permissionsChangedTo === null && reachedLimit(spent, input.limits) === null;
       },
     });
   } finally {
@@ -140,6 +148,18 @@ async function generate(
   }
   // #37: stopped from outside, whether it passed a limit or not; the caller knows why.
   if (reply.kind === "aborted") return ok({ kind: "aborted", text: reply.text, spent });
+  if (permissionsChangedTo !== null) {
+    // ADR-0014: ids and versions. The source of the gate's redone decisions taken before a tool.
+    deps.logger.info("run redone after permissions changed", {
+      runId: toPublicId("run", input.runId),
+      roomId: toPublicId("room", run.roomId),
+      agentId: toPublicId("agent", run.agentId),
+      runPermissionsVersion: run.permissionsVersion,
+      roomPermissionsVersion: permissionsChangedTo,
+      at: "tool",
+    });
+    return ok({ kind: "permissions_changed", spent });
+  }
   if (reply.kind === "stopped") {
     const limit = reachedLimit(spent, input.limits);
     if (limit === null) throw new Error("The agent runtime stopped a reply below every limit");

@@ -25,9 +25,10 @@ type CompleteConnectionCode =
   | { code: "oauth_code_refused" }
   | { code: "provider_unavailable" }
   | { code: "forbidden" }
-  // #255: the Connection the state reconnects is gone, or Notion authorized another of its workspaces.
+  // #255: the Connection the state reconnects is gone, or Notion authorized another of its workspaces, whose account
+  // the refusal names (#298).
   | { code: "connection_not_found" }
-  | { code: "reconnect_other_workspace" };
+  | { code: "reconnect_other_workspace"; refused: { name: string | null; email: string | null } };
 
 /** Why the return did not connect; a reconnection's refusal names its provider, so it is counted apart (#255). */
 export type CompleteConnectionError = CompleteConnectionCode & { reconnect?: OAuthProvider };
@@ -158,7 +159,10 @@ async function reconnect(
   if (!replaced.ok) {
     switch (replaced.error.code) {
       case "account_mismatch":
-        return err({ code: "reconnect_other_workspace" });
+        return err({
+          code: "reconnect_other_workspace",
+          refused: { name: replaced.error.account.name, email: replaced.error.account.email },
+        });
       case "code_refused":
         return err({ code: "oauth_code_refused" });
       case "provider_unavailable":
@@ -166,7 +170,7 @@ async function reconnect(
       case "credential_not_found":
         return err({ code: "connection_not_found" });
       default:
-        return assertNever(replaced.error.code);
+        return assertNever(replaced.error);
     }
   }
   const now = deps.clock.now();

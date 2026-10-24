@@ -282,6 +282,7 @@ it("an uploaded file whose launch was lost keeps its upsert, and is listed index
     dataSourceId,
     name: "Plan.md",
     kind: "md",
+    uploadedBy: "0199e5c2-0000-7000-8000-0000000000d1",
     bytes: new TextEncoder().encode("# Plan\n\nFriday, as planned."),
   });
   const { upsertId } = await dying.reached;

@@ -9,7 +9,7 @@ import { useRunsNeedingAttention } from "@/hooks/use-runs-needing-attention.ts";
 import { type ApiClient, type ApiFailure, joinRoom, type RefusedMention, renameRoom } from "@/lib/api.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { nameAfter } from "@/lib/room-members.ts";
+import { nameAfter, type OpenedMember } from "@/lib/room-members.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
@@ -30,14 +30,16 @@ type Props = {
   client: ApiClient;
   /** The tab's realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
-  /** The Room as opened; one read before #17 has no agents. */
-  room: Omit<RoomResponse, "agents"> & { agents?: RoomResponse["agents"] };
+  /** The Room as opened; one read before #17 has no agents, and one before #310 no member status. */
+  room: Omit<RoomResponse, "agents" | "members"> & { agents?: RoomResponse["agents"]; members: OpenedMember[] };
   workspaceName: string;
   user: MeResponse["user"];
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** The person is no longer a member: they left, or were removed while the Room was open (#14). */
   onRemoved: () => void;
+  /** #310: the stream of the open Room ended because the person was suspended in it (#3, P5). */
+  onSuspended?: () => void;
   /** An Owner who read the Room joined it (#21), here or in another tab: it now belongs in their Rooms. */
   onJoined?: () => void;
   /** The Room has a new name, renamed here or by someone else while it was open (#115). */
@@ -64,6 +66,7 @@ export function RoomView({
   failureText,
   onSignedOut,
   onRemoved,
+  onSuspended,
   onJoined,
   onRenamed,
   banner,
@@ -88,6 +91,8 @@ export function RoomView({
   // Read through a ref, so a new callback from the parent does not reload the Room.
   const removedRef = useRef(onRemoved);
   removedRef.current = onRemoved;
+  const suspendedRef = useRef(onSuspended);
+  suspendedRef.current = onSuspended;
   const renamedRef = useRef(onRenamed);
   renamedRef.current = onRenamed;
   const joinedRef = useRef(onJoined);
@@ -103,7 +108,14 @@ export function RoomView({
   const seenRef = useRef(onSeen);
   seenRef.current = onSeen;
 
-  const onEnded = removed;
+  const onEnded = useCallback(
+    (reason: "not_a_member" | "suspended") => {
+      const suspended = suspendedRef.current;
+      if (reason === "suspended" && suspended) suspended();
+      else removed();
+    },
+    [removed],
+  );
   // Names come through a ref: the refusal of a mention says who, by the name the Room knows now (#17).
   const mentionName = useRef<(mention: { type: "agent" | "user"; id: string }) => string | undefined>(() => undefined);
   const onRefused = useCallback((outgoing: Outgoing, message: string, mention?: RefusedMention) => {
@@ -180,6 +192,8 @@ export function RoomView({
   const present = new Set(log.present);
   const stickToBottom = useRef(true);
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
+  // #310: a suspended member stays in the panel, marked, but is neither mentioned (#3, E5) nor counted among who is here.
+  const active = people.members.filter((member) => member.status === "active");
   // Who left keeps a name in the lines that mention them: the name recorded by each change of members.
   for (const event of log.events) {
     if (event.type.startsWith("member.") && "userId" in event.payload && !names.has(event.payload.userId)) {
@@ -218,7 +232,7 @@ export function RoomView({
     ...people.agents
       .filter((agent) => !agent.archived)
       .map((agent) => ({ type: "agent" as const, id: agent.agentId, name: agent.name })),
-    ...people.members.map((member) => ({ type: "user" as const, id: member.userId, name: member.name })),
+    ...active.map((member) => ({ type: "user" as const, id: member.userId, name: member.name })),
   ];
 
   // #17: the last seq on screen counts as seen while the tab is visible; a hidden tab tells it when it shows again.
@@ -287,7 +301,7 @@ export function RoomView({
         <WorkHeader
           context="Room"
           title={roomName}
-          online={people.members.filter((member) => member.userId !== user.id && present.has(member.userId))}
+          online={active.filter((member) => member.userId !== user.id && present.has(member.userId))}
           rename={people.isAdmin ? () => setRenaming(true) : undefined}
           collectionsOpen={panel === "collections"}
           toggleCollections={() => setPanel((shown) => (shown === "collections" ? null : "collections"))}
@@ -309,7 +323,7 @@ export function RoomView({
           emptyPeople={
             <PeopleGroup
               who="room"
-              people={people.members}
+              people={active}
               agents={people.agents.filter((agent) => !agent.archived)}
               onOpen={showMembers}
             />

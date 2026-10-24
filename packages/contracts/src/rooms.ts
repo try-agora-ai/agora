@@ -37,8 +37,9 @@ export const CitationStatesQuery = z.strictObject({
 /**
  * #285: response of `GET /rooms/:roomId/citations`: what each citation of the replies asked for is now, read when
  * asked and never kept in the event. `location`: where the document is (the workspace of Notion, the Google account of
- * Drive), `null` for a file sent. `deletedAtSource`: the document left its source, and the citation opens nothing. A
- * seq that is not an agent's reply with citations is left out.
+ * Drive), `null` for a file sent. `deletedAtSource`: the document left its source, and the citation opens nothing.
+ * `uploadedBy` (#298): the name of who sent a file, null for any other document or when not known. A seq that is not
+ * an agent's reply with citations is left out.
  */
 export const CitationStatesResponse = z.strictObject({
   messages: z.array(
@@ -49,6 +50,7 @@ export const CitationStatesResponse = z.strictObject({
           number: z.number().int().positive(),
           location: z.string().nullable(),
           deletedAtSource: z.boolean(),
+          uploadedBy: z.string().nullable(),
         }),
       ),
     }),
@@ -87,10 +89,19 @@ const RoomRole = z.enum(["admin", "member"]);
 /**
  * Response of `GET /rooms/:roomId`, for an active member of the Room and for an Owner of the workspace, who reads it
  * without being a member (#21) and so is not in `members`. `agents`: the agents put in it (#17), with their current
- * name; an archived one stays, and cannot be mentioned until it is restored.
+ * name; an archived one stays, and cannot be mentioned until it is restored. #310: a member suspended in it (#304)
+ * stays in `members` with `status: "suspended"`, for the "Suspended" of the Members panel (P5).
  */
 export const RoomResponse = RoomSummary.extend({
-  members: z.array(z.strictObject({ userId: UserId, name: z.string(), role: RoomRole })),
+  members: z.array(
+    z.strictObject({
+      userId: UserId,
+      name: z.string(),
+      role: RoomRole,
+      // The default reads an answer of an API from before #310, while the web and the API are deployed apart.
+      status: z.enum(["active", "suspended"]).default("active"),
+    }),
+  ),
   agents: z.array(z.strictObject({ agentId: AgentId, name: z.string(), archived: z.boolean() })).default([]),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;

@@ -64,6 +64,7 @@ export {
   findEventBySeq,
   findEventsBySeqs,
   findMembership,
+  findPermissionsVersion,
   incrementPermissionsVersion,
   listActiveMemberIds,
   listMessagesUpTo,

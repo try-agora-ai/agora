@@ -1,10 +1,10 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../deps.ts";
-import { listDriveRoots } from "../drive/read.ts";
+import { listDriveRoots, listFolderChildren } from "../drive/read.ts";
 import { byTitle } from "../notion/parents.ts";
-import { listRoots as listNotionRoots } from "../notion/read.ts";
-import { DriveApiError } from "../ports/drive-api.ts";
-import { NotionApiError } from "../ports/notion-api.ts";
+import { listRoots as listNotionRoots, listPageChildren } from "../notion/read.ts";
+import { type DriveApi, DriveApiError } from "../ports/drive-api.ts";
+import { type NotionApi, NotionApiError } from "../ports/notion-api.ts";
 import { needReconnecting } from "./connection-state.ts";
 import { type ConnectorKey, type NotFound, reconnectConnection } from "./connectors.ts";
 import { driveFor } from "./drive-sync.ts";
@@ -14,8 +14,8 @@ import { notionFor } from "./notion-sync.ts";
 import { type ConnectorRow, findConnector } from "./sync.repo.ts";
 
 // #251, #253, #318: the roots of a connector's source as the API lists them, Notion's as the Connectors keep them and
-// Google Drive's read now, and an Owner's refresh of Notion's. As in connectors.ts, every read is limited to the
-// workspace the API names.
+// Google Drive's read now, and an Owner's refresh of Notion's; #298: what is under a node of the source. As in
+// connectors.ts, every read is limited to the workspace the API names.
 
 /** A root of a source: a page or a database of Notion, a folder or a shared drive of Google Drive. */
 export type Root = { nodeId: string; kind: "page" | "database" | "folder" | "shared_drive"; title: string };
@@ -35,28 +35,43 @@ export async function notionOf(deps: Deps, row: ConnectorRow) {
   return notion;
 }
 
-/** The roots of Drive through the connector's token, or the source unavailable (token refused, Google down). */
-async function driveRootsOf(
+/**
+ * A read of the connector's source through its token: Notion's or Drive's, by its provider. A token the vault no longer
+ * gives, or the provider refuses, marks the connector as needing reconnecting (#255); either, or the source down, is
+ * the source unavailable. A node the source does not give (gone, or not seen by the account) is `node_not_found`.
+ */
+async function readSource<T>(
   deps: Deps,
   row: ConnectorRow,
-): Promise<{ ok: true; value: Root[] } | { ok: false; error: SourceUnavailable }> {
+  what: "roots" | "children",
+  read: { notion: (api: NotionApi) => Promise<T>; drive: (api: DriveApi) => Promise<T> },
+): Promise<{ ok: true; value: T } | { ok: false; error: SourceUnavailable | { code: "node_not_found" } }> {
+  const source = row.provider === "google_drive" ? "drive" : "notion";
   const fields = {
     workspaceId: toPublicId("workspace", row.workspaceId),
     connectionId: toPublicId("connection", row.id),
   };
-  const drive = await driveFor(deps, row);
-  if (!drive.ok) {
-    deps.logger.warn("drive source unavailable", { ...fields, code: drive.error.code });
-    if (drive.error.code === "credential_invalid") await needReconnecting(deps, row, "credential_invalid");
+  const api =
+    row.provider === "google_drive"
+      ? await driveFor(deps, row).then((drive) =>
+          drive.ok ? { ok: true as const, run: () => read.drive(drive.value) } : drive,
+        )
+      : await notionFor(deps, row).then((notion) =>
+          notion.ok ? { ok: true as const, run: () => read.notion(notion.value) } : notion,
+        );
+  if (!api.ok) {
+    deps.logger.warn(`${source} source unavailable`, { ...fields, code: api.error.code });
+    if (api.error.code === "credential_invalid") await needReconnecting(deps, row, "credential_invalid");
     return { ok: false, error: { code: "source_unavailable" } };
   }
   try {
-    return { ok: true, value: await listDriveRoots(drive.value) };
+    return { ok: true, value: await api.run() };
   } catch (error) {
-    if (!(error instanceof DriveApiError)) throw error;
+    if (!(error instanceof DriveApiError) && !(error instanceof NotionApiError)) throw error;
     // ADR-0014: the code only; the message names the path, and the token never is in it.
-    deps.logger.warn("drive roots unavailable", { ...fields, code: error.code });
+    deps.logger.warn(`${source} ${what} unavailable`, { ...fields, code: error.code });
     if (error.code === "unauthorized") await needReconnecting(deps, row, "provider_unauthorized");
+    if (error.code === "not_found") return { ok: false, error: { code: "node_not_found" } };
     return { ok: false, error: { code: "source_unavailable" } };
   }
 }
@@ -66,25 +81,8 @@ async function rootsOf(
   deps: Deps,
   row: ConnectorRow,
 ): Promise<{ ok: true; value: Root[] } | { ok: false; error: SourceUnavailable }> {
-  if (row.provider === "google_drive") return driveRootsOf(deps, row);
-  const notion = await notionOf(deps, row);
-  if (!notion.ok) {
-    if (notion.error.code === "credential_invalid") await needReconnecting(deps, row, "credential_invalid");
-    return { ok: false as const, error: { code: "source_unavailable" as const } };
-  }
-  try {
-    return { ok: true as const, value: await listNotionRoots(notion.value) };
-  } catch (error) {
-    if (!(error instanceof NotionApiError)) throw error;
-    // ADR-0014: the code only; the message names the path, and the token never is in it.
-    deps.logger.warn("notion roots unavailable", {
-      workspaceId: toPublicId("workspace", row.workspaceId),
-      connectionId: toPublicId("connection", row.id),
-      code: error.code,
-    });
-    if (error.code === "unauthorized") await needReconnecting(deps, row, "provider_unauthorized");
-    return { ok: false as const, error: { code: "source_unavailable" as const } };
-  }
+  const roots = await readSource<Root[]>(deps, row, "roots", { notion: listNotionRoots, drive: listDriveRoots });
+  return roots.ok ? roots : { ok: false, error: { code: "source_unavailable" } };
 }
 
 /**
@@ -179,4 +177,26 @@ export async function refreshConnectorRoots(
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (row?.provider === "notion") await requestRootsRead(deps, input);
   return listConnectorRoots(deps, input);
+}
+
+/**
+ * #298: what is under a node of the connector's source, as its account sees it now, for the choice of what to sync: the
+ * pages and databases among a page's blocks, or the folders of a folder or a shared drive. A database opens into
+ * nothing there, nor a node of the other provider's kind; a node the account does not see is `node_not_found`.
+ */
+export async function listConnectorChildren(
+  deps: Deps,
+  input: ConnectorKey & { nodeId: string; kind: Root["kind"] },
+): Promise<
+  { ok: true; value: Root[] } | { ok: false; error: NotFound | SourceUnavailable | { code: "node_not_found" } }
+> {
+  const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
+  if (!row) return { ok: false, error: { code: "not_found" } };
+  const { kind, nodeId } = input;
+  const opens = row.provider === "google_drive" ? kind === "folder" || kind === "shared_drive" : kind === "page";
+  if (!opens) return { ok: true, value: [] };
+  return readSource<Root[]>(deps, row, "children", {
+    notion: (api) => listPageChildren(api, nodeId),
+    drive: (api) => listFolderChildren(api, { nodeId, kind: kind === "shared_drive" ? kind : "folder" }),
+  });
 }

@@ -4,6 +4,8 @@ export type { CollectionView } from "./collection-view.ts";
 export { type CompleteConnectionError, completeConnection } from "./complete-connection.ts";
 export {
   getConnectionSync,
+  listConnectionChildren,
+  listConnectionDocuments,
   listConnectionRoots,
   refreshConnectionRoots,
   selectConnectionRoots,
@@ -17,7 +19,7 @@ export { listCitationStates } from "./list-citation-states.ts";
 export { listCollections } from "./list-collections.ts";
 export { listConnections, type SourceConnectionView } from "./list-connections.ts";
 export { listGrants } from "./list-grants.ts";
-export { listLibraryFiles } from "./list-library-files.ts";
+export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts";
 export { listLinkableCollections } from "./list-linkable-collections.ts";
 export { listRoomCollections } from "./list-room-collections.ts";
 export { openCitedFile } from "./open-cited-file.ts";

@@ -397,6 +397,8 @@ model {
           revalidação da versão das permissões da Room a cada step e em toda retomada
           (aprovação, wakeup), contra a versão sob a qual o contexto acumulado do run
           foi validado. Entradas, saídas e suspensões não entram nessa checagem (DEC-050).
+          #305 (ADR-0056): G0 antes de cada geração e, quando as permissões mudaram, a
+          geração refeita dentro do mesmo run, com os mesmos limites e o mesmo tempo total.
           Cada desfecho tem um estado final e o que a Room mostra, numa tabela só (ADR-0037):
           cancelado pelo Temporal, o run posta o texto parcial com o aviso fixo, ou nada, e
           termina cancelled; um stream do modelo sem eventos além do limite de inatividade é
@@ -476,8 +478,13 @@ model {
         }
 
         g0 = etapa 'G0 · Permissões da Room' {
-          #gate #e3
+          #gate #e3 #construindo
           description '''
+            #305 (ADR-0056): a cada geração, a activity beginGeneration lê a versão vigente
+            e a grava em run.permissions_version; o Tool Gateway a confere antes de cada
+            tool e, se mudou, a tool devolve um aviso fixo e a geração para sem chamar o
+            modelo de novo. Postgres fora derruba a activity, que segue as tentativas do
+            Temporal. Ainda não: o conjunto de Collections e a capability do run.
             Lê do Postgres a versão vigente das permissões da Room e o conjunto de
             Collections dela, sem cache no Redis (ADR-0053); Postgres indisponível →
             o run não segue (falha fechada). Roda como local activity e aplica as
@@ -514,6 +521,10 @@ model {
         g5 = etapa 'G5 · Post atômico' {
           #gate #e1 #construindo
           description '''
+            #305 (ADR-0056): checkBeforePost compara, no authorize do appendEvent e sob a
+            trava da Room, a versão do run com a vigente; diferente, nada é gravado e o
+            workflow refaz a geração, até RUN_PERMISSIONS_MAX_REDOS vezes; esgotadas, o
+            run termina failed com permissions_changed. Ainda não: rótulo e origens.
             No épico 1 (#19): o message.posted do agent, com reply_to_seq, e a passagem
             do run a done na mesma transação do escritor único, idempotente pelo eventId
             derivado do run_id; sem a versão das permissões, que vem no épico 3.
@@ -782,9 +793,9 @@ model {
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.oauth 'reconexão: troca o código na credencial da Connection, com a mesma conta no Notion, e marca inválida pela versão a de um Owner rebaixado (#255, ADR-0051)'
   agora.api.library -> agora.connectors 'avisa que um Owner reconectou a Connection e lê se ela precisa de reconexão (#255, ADR-0051)'
-  agora.api.library -> agora.connectors 'envia arquivos e lista o estado de cada um (HTTP interno, com token; ADR-0046)'
+  agora.api.library -> agora.connectors 'envia arquivos com quem enviou e lista o estado de cada um (HTTP interno, com token; ADR-0046, ADR-0058)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'
-  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes guardadas e pede que sejam lidas de novo, grava a seleção e lê o estado do sync (HTTP interno, com token; ADR-0049)'
+  agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes guardadas e pede que sejam lidas de novo, lista os filhos de um nó, grava a seleção, lê o estado do sync e pagina os cortados e ignorados (HTTP interno, com token; ADR-0049, ADR-0058)'
   agora.web -> agora.blob 'abre o arquivo citado pelo endereço assinado por 5 minutos (ADR-0048)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'

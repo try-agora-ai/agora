@@ -63,8 +63,8 @@ async fn metadata(vault: &TestVault, ws: &str, credential: &str) -> Value {
     body
 }
 
-// fails if: a reconnection held to the credential's account takes another one, or changes the credential on its way to
-// the refusal
+// fails if: a reconnection held to the credential's account takes another one, changes the credential on its way to
+// the refusal, or does not name the account it refused (#298), without its tokens
 #[tokio::test]
 async fn another_account_is_refused_when_the_same_one_is_asked_and_the_credential_keeps_its_tokens() {
     let (provider, vault) = setup().await;
@@ -75,6 +75,11 @@ async fn another_account_is_refused_when_the_same_one_is_asked_and_the_credentia
     let (status, body) = reconnect(&vault, &reconnect_body(&ws, &credential, "notion", &code, true)).await;
 
     assert_eq!((status, body["code"].as_str()), (409, Some("account_mismatch")));
+    assert_eq!(
+        body["account"],
+        json!({ "id": "notion-ws-other", "name": "notion-ws-other name", "email": "notion-ws-other@acme.test" })
+    );
+    assert!(!body.to_string().contains("access_token"), "{body}");
     let (read, after) = vault.read_token(&ws, &credential).await;
     assert_eq!((read, &after["access_token"]), (200, &before["access_token"]));
     assert!(provider.takes(after["access_token"].as_str().expect("token")));

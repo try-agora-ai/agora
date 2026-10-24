@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-19
-Origem: #246; emendado pela #249 (PDF, DOCX, PPTX e CSV). Aplica o épico #2 ("Decisões já tomadas": só o Owner gerencia a Library; até 50 MB por arquivo e teto de cerca de 2 MB de texto extraído; fila de upsert e arquivos enviados nos Connectors), o ADR-0044 e o ADR-0045.
+Origem: #246; emendado pela #249 (PDF, DOCX, PPTX e CSV) e pela #298 (quem enviou cada arquivo fica nos Connectors, ADR-0058). Aplica o épico #2 ("Decisões já tomadas": só o Owner gerencia a Library; até 50 MB por arquivo e teto de cerca de 2 MB de texto extraído; fila de upsert e arquivos enviados nos Connectors), o ADR-0044 e o ADR-0045.
 
 ## Contexto
 

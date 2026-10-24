@@ -14,7 +14,7 @@ import {
   removeRoomMember,
   requestRoomAccess,
 } from "@/lib/api.ts";
-import { agentsAfter, membersAfter } from "@/lib/room-members.ts";
+import { agentsAfter, membersAfter, type OpenedMember } from "@/lib/room-members.ts";
 
 type Member = RoomResponse["members"][number];
 /** What "Add people" lists (#309): who can be added, and the Collections the Room requires to join it, by name. */
@@ -22,8 +22,8 @@ export type Candidates = { people: RoomCandidatesResponse["people"]; requirement
 /** Why a person was not added: the message to show, or the Collections they lost access to after being chosen. */
 export type AddFailure = string | { missing: RoomCandidatesResponse["people"][number]["missingCollections"] };
 type Agent = RoomResponse["agents"][number];
-/** The Room as opened; one read before #17 has no agents. */
-type OpenedRoom = Omit<RoomResponse, "agents"> & { agents?: Agent[] };
+/** The Room as opened; one read before #17 has no agents, and one before #310 no member status. */
+type OpenedRoom = Omit<RoomResponse, "agents" | "members"> & { agents?: Agent[]; members: OpenedMember[] };
 /** A destructive change waiting for the person to confirm it. */
 type Confirming = { action: "remove" | "leave"; member: Member };
 

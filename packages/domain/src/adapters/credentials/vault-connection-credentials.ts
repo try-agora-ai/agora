@@ -53,7 +53,13 @@ export function createVaultConnectionCredentials(
     }
     if (response.ok) return { ok: true as const, value: schema.parse(json) };
     const problem = CredentialsContract.Problem.safeParse(json);
-    return { ok: false as const, status: response.status, code: problem.success ? problem.data.code : "unknown" };
+    return {
+      ok: false as const,
+      status: response.status,
+      code: problem.success ? problem.data.code : "unknown",
+      // #298: the account an `account_mismatch` refused.
+      account: problem.success ? (problem.data.account ?? undefined) : undefined,
+    };
   }
 
   return {
@@ -104,7 +110,15 @@ export function createVaultConnectionCredentials(
       };
       const answer = await post("/v1/oauth/reconnect", body, CredentialsContract.ReconnectResponse);
       if (!answer.ok) {
-        if (answer.code === "account_mismatch") return err({ code: "account_mismatch" as const });
+        if (answer.code === "account_mismatch") {
+          const refused = answer.account;
+          // The vault names the account it refused (#298); one that does not is a broken vault.
+          if (refused === undefined) throw new VaultError("The vault refused an account without naming it");
+          return err({
+            code: "account_mismatch" as const,
+            account: { id: refused.id, name: refused.name ?? null, email: refused.email ?? null },
+          });
+        }
         if (answer.code === "code_refused") return err({ code: "code_refused" as const });
         if (answer.code === "credential_not_found") return err({ code: "credential_not_found" as const });
         // As in `connect` (#281): the vault down is the provider down to the Owner, and nothing was replaced.

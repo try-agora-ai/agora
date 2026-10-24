@@ -237,7 +237,12 @@ it("the last active admin suspended leaves the Room without an active admin, and
   );
   const room = await getRoom(deps, cal, roomId);
   if (!room.ok) throw new Error(room.error.code);
-  expect(room.value.members.map((member) => [member.userId, member.role])).toEqual([[cal.userId, "member"]]);
+  // #310: the suspended admin stays among the members, marked, still an admin by role; nobody else became one.
+  const members = room.value.members.map((member) => [member.userId, member.role, member.status]);
+  expect(members.sort((a, b) => String(a[1]).localeCompare(String(b[1])))).toEqual([
+    [bea.userId, "admin", "suspended"],
+    [cal.userId, "member", "active"],
+  ]);
 
   await grant(deps, ada, collectionId, bea);
 

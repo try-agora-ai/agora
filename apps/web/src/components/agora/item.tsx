@@ -15,6 +15,11 @@ type Props = {
   mentioned?: boolean;
   /** An agent has a run working in the Room (#176): the working dots after the label. */
   working?: boolean;
+  /**
+   * #310: a Room the person is suspended in (design/299-room-access, Work / No access / Room list): the label dimmed
+   * and "No access" at the right edge, for the eye and for a screen reader.
+   */
+  noAccess?: boolean;
 };
 
 /** A plain click stays in the page; a click with a modifier opens a new tab, as any link. */
@@ -27,20 +32,43 @@ const inPage = (go: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
 /**
  * pen.dev: Navigation / Item (State=Default|Active, Mentioned=No|Yes, Working=No|Yes), one link of the AppSidebar: a
  * page of Manage or a Room of Work. It sits in a SidebarMenu. The signals are symbols for the eye and words for a
- * screen reader; with both, the dots come first and the "@" keeps the right edge (#176).
+ * screen reader; with both, the dots come first and the "@" keeps the right edge (#176). No access is #299's mark.
  */
-export function Item({ state, icon: Icon, label, href, onOpen, mentioned = false, working = false }: Props) {
+export function Item({
+  state,
+  icon: Icon,
+  label,
+  href,
+  onOpen,
+  mentioned = false,
+  working = false,
+  noAccess = false,
+}: Props) {
   const active = state === "active";
+  // design/299-room-access, Work / No access: open or not, a Room without access keeps the dimmed sidebar foreground,
+  // and open, it sits on the sidebar accent instead of the primary fill of a Room the person can read.
+  const dimmed = "text-sidebar-foreground/64";
+  const fill = noAccess
+    ? "data-active:bg-sidebar-accent data-active:text-sidebar-foreground/64"
+    : "data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground";
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         asChild
         isActive={active}
-        className="h-9 gap-2 rounded-lg p-2 text-13 font-medium data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground [&_svg]:size-5"
+        className={cn("h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-5", fill)}
       >
         <a href={href} aria-current={active ? "page" : undefined} onClick={inPage(onOpen)}>
-          <Icon aria-hidden />
-          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <Icon aria-hidden className={cn(noAccess && dimmed)} />
+          <span className={cn("min-w-0 flex-1 truncate", noAccess && dimmed)}>{label}</span>
+          {noAccess && (
+            <>
+              <span aria-hidden className={cn("shrink-0 text-xs leading-normal font-normal", dimmed)}>
+                No access
+              </span>
+              <span className="sr-only">, no access</span>
+            </>
+          )}
           {working && (
             <>
               <WorkingDots dotClassName={active ? "bg-sidebar-primary-foreground" : "bg-sidebar-foreground"} />

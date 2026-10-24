@@ -11,6 +11,8 @@ import { FilesPage } from "./files-page.tsx";
 type Props = {
   route: Route;
   role: NonNullable<MeResponse["workspace"]>["role"];
+  /** Who is signed in: who sends the files uploaded on Files (#298). */
+  user: MeResponse["user"];
   client: ApiClient;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
@@ -28,7 +30,7 @@ type Props = {
  * Connections, which is how Work knows the area is open. Only an Owner manages them: to anyone else every address of
  * Connections reads "Page not found", as a Connection that does not exist (design/240-library-connections, 6).
  */
-export function connectionsPageOf({ route, role, navigate, providerReturn, go, ...common }: Props): ReactNode {
+export function connectionsPageOf({ route, role, user, navigate, providerReturn, go, ...common }: Props): ReactNode {
   const ofConnections = route.kind === "connections" || route.kind === "files" || route.kind === "connection";
   if (ofConnections && role !== "owner") {
     return (
@@ -53,7 +55,7 @@ export function connectionsPageOf({ route, role, navigate, providerReturn, go, .
         />
       );
     case "files":
-      return <FilesPage {...common} onBack={() => go(CONNECTIONS_PATH)} />;
+      return <FilesPage {...common} user={user} onBack={() => go(CONNECTIONS_PATH)} />;
     case "connection":
       // The `key` remounts the page when the address names another Connection, so nothing read for it stays.
       return (

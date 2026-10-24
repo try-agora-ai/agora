@@ -8,7 +8,7 @@ import {
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
-import { openOutbox } from "@/lib/outbox.ts";
+import { forgetWrittenUpTo, openOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
@@ -23,8 +23,8 @@ type Options = {
   onSignedOut: () => void;
   /** The API refused a message the person wrote: the message, what to fix and, for a mention, which one (#17). */
   onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention) => void;
-  /** The person stopped being a member while the Room is open (#14). */
-  onEnded: () => void;
+  /** The person stopped being a member while the Room is open (#14), or was suspended in it (#310). */
+  onEnded: (reason: "not_a_member" | "suspended") => void;
 };
 
 const NOT_FOUND_TEXT = "Room not found.";
@@ -141,6 +141,10 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
             callbacks.current.onSignedOut();
             return { kind: "stop" };
           case "not_found":
+            // #310 (#3, P5): the person is no longer in the Room, removed or suspended. What they wrote until then goes
+            // with it, here or while another Room is open, so it neither shows again nor is sent if the Room opens
+            // once more; what they wrote after access came back stays, so a late 404 does not take it.
+            forgetWrittenUpTo(client, roomId, eventId);
             return { kind: "stop" };
           default:
             return result satisfies never;
@@ -164,7 +168,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
         // The Room was read a moment ago: a 404 now means the person was removed in between, the same end as a
         // removal while the Room is open (#14).
         if (result.failure === "not_found") {
-          callbacks.current.onEnded();
+          callbacks.current.onEnded("not_a_member");
           return;
         }
         const message = failureMessage(result.failure);
@@ -179,7 +183,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
         position: () => sync.position(),
         event: (event) => void sync.receive([event]),
         // Founder's decision (#14): a person removed while the Room is open sees "Room not found".
-        ended: () => current && callbacks.current.onEnded(),
+        ended: (reason) => current && callbacks.current.onEnded(reason),
         typing: (authors) => {
           if (!current) return;
           const arrivedAt = Date.now();

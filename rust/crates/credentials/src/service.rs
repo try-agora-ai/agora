@@ -44,8 +44,9 @@ pub enum VaultError {
     CodeRefused,
     /// The provider did not answer as OAuth says; the reason, never the answer.
     ProviderUnavailable(&'static str),
-    /// A reconnection asked for the credential's account, and the provider authorized another (#255).
-    AccountMismatch,
+    /// A reconnection asked for the credential's account, and the provider authorized another (#255), which the refusal
+    /// names (#298): its id, name and email, never a token.
+    AccountMismatch(ConnectedAccount),
 }
 
 impl fmt::Display for VaultError {
@@ -61,7 +62,7 @@ impl fmt::Display for VaultError {
             Self::ProviderNotConfigured => write!(f, "the provider is not configured"),
             Self::CodeRefused => write!(f, "the provider refused the code"),
             Self::ProviderUnavailable(reason) => write!(f, "provider unavailable: {reason}"),
-            Self::AccountMismatch => write!(f, "the provider authorized another account"),
+            Self::AccountMismatch(_) => write!(f, "the provider authorized another account"),
         }
     }
 }

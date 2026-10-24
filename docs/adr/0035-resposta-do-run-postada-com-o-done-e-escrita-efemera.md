@@ -1,6 +1,6 @@
 # ADR-0035: A resposta do run fica retida no workflow e entra na Room com o done, numa transação, e a indicação de escrita é efêmera e renovada pelo heartbeat
 
-Status: proposta; emendada (ADR-0054)
+Status: proposta; emendada (ADR-0054, ADR-0056)
 Data: 2026-10-16
 Origem: #19 (e as decisões do orquestrador de 2026-10-16 na issue: revalidar o acesso antes de gerar e de postar; responder sucesso quando a mensagem foi gravada e o lançamento falhou). Emendado pela #320 (2026-10-23): a indicação de escrita leva o passo do run, hoje só a busca na Library, e o tempo desde que ele começou.
 
@@ -33,7 +33,7 @@ O run da #18 gera a resposta inteira numa activity e a devolve ao workflow. A #1
 
 - Mudança no workflow `agentRunWorkflow` (a activity `markRunDone` deu lugar a `postReply` e `endRun`) sem `patched()`: a #18 acabou de entrar e o repositório não tem pipeline que implante o Run Worker, então não se espera execução aberta. Uma execução aberta da versão anterior, se houver, falha no replay e precisa ser encerrada.
 - O workflow devolve só como o run terminou (`{ outcome }`), não mais o texto.
-- O épico 3 troca o corpo de `checkBeforePost` e acrescenta a versão das permissões ao post (G4 e G5 do modelo), sem mudar quem o chama.
+- O épico 3 troca o corpo de `checkBeforePost` e acrescenta a versão das permissões ao post (G4 e G5 do modelo), sem mudar quem o chama. Emenda do ADR-0056 (#305): `checkBeforePost` recebe a versão vigente e passa a rodar no `authorize` do `appendEvent`, sob a trava da Room, e pode pedir que a geração seja refeita (`redo`); o workflow mudou com `patched()`.
 - A expiração de 10 s e a renovação a cada heartbeat são valores iniciais, a calibrar.
 
 ## Como é conferido
