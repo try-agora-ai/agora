@@ -15,6 +15,12 @@ it.each<{ name: string; actor: AuthContext; facts: RoomAccessFacts; expected: bo
   { name: "an Owner who is an admin of the Room", actor: owner, facts: admin, expected: true },
   { name: "an active member", actor: member, facts: roomMember, expected: false },
   { name: "an Owner who is a member of the Room", actor: owner, facts: roomMember, expected: false },
+  {
+    name: "a suspended admin (#304)",
+    actor: member,
+    facts: { membership: { role: "admin", status: "suspended" } },
+    expected: false,
+  },
   { name: "a person outside the Room", actor: member, facts: outside, expected: false },
   { name: "an Owner outside the Room", actor: owner, facts: outside, expected: false },
 ])("rename, $name: $expected", ({ actor, facts, expected }) => {
