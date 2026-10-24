@@ -111,6 +111,10 @@ export const BOUNDARIES = {
       "tw-animate-css",
       "@fontsource-variable/dm-sans",
       "@fontsource/instrument-serif",
+      // #314: the Markdown of an agent's reply, read into a tree the web renders itself, never as HTML.
+      "mdast-util-from-markdown",
+      "mdast-util-gfm",
+      "micromark-extension-gfm",
     ],
     // The API client type is type-only, so @agora/api is a devDependency; @agora/domain is never one.
     devDependencies: [
@@ -122,6 +126,7 @@ export const BOUNDARIES = {
       "@testing-library/jest-dom",
       "@testing-library/react",
       "@types/react",
+      "@types/mdast",
       "@types/react-dom",
       "shadcn",
     ],
