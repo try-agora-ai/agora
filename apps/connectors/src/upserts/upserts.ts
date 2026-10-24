@@ -23,8 +23,8 @@ type UpsertFailureCode = CoreFailureCode | "upsert_not_found" | "payload_missing
 
 /**
  * #288: the failure code of an upsert the Core refused because it already applied a newer write of the document. The
- * row ends `failed` with it, but it is no failure of the document: the counts leave such an upsert out, as one that
- * says nothing of what the Core holds.
+ * row ends `failed` with it, but it is no failure of the document: the counts take the newer write the Core accepted in
+ * its place (#337).
  */
 const SUPERSEDED = "superseded";
 
@@ -59,7 +59,8 @@ function workspaceOf(request: CoreUpsertRequest): string {
 /**
  * Puts a document on the queue: its payload in the object storage, its row, and its workflow. The payload is written
  * first, so a workflow never looks for one that is not there yet. `alongside` writes, in the same transaction as the
- * upsert's row, the row of what the document came from (an uploaded file, #246), before the workflow starts.
+ * upsert's row, the row of what the document came from (an uploaded file, #246), before the workflow starts. `textCut`
+ * says a sync cut the text at the ceiling (#337).
  *
  * #288: every upsert goes with a version. A sync gives the one it took when its read of the source began; any other
  * caller (an uploaded file, the API) gets one now. The payload keeps it, so each attempt sends the same.
@@ -67,7 +68,7 @@ function workspaceOf(request: CoreUpsertRequest): string {
 export async function enqueueUpsert(
   deps: Deps,
   request: CoreUpsertRequest,
-  alongside?: (tx: Tx, upsertId: string) => Promise<void>,
+  options: { textCut?: boolean; alongside?: (tx: Tx, upsertId: string) => Promise<void> } = {},
 ): Promise<{ upsertId: string }> {
   const workspaceId = workspaceOf(request);
   const versioned = { ...request, version: request.version ?? (await nextCoreVersion(deps.db)) };
@@ -83,9 +84,11 @@ export async function enqueueUpsert(
       documentId: request.document_id,
       payloadKey,
       status: "queued",
+      textCut: options.textCut,
+      version: versioned.version,
       createdAt: now,
     });
-    await alongside?.(tx, upsertId);
+    await options.alongside?.(tx, upsertId);
   });
   try {
     await deps.launcher.launch({ upsertId, workspaceId, retry: deps.upsertRetry });

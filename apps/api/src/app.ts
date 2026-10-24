@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 import { secureHeaders } from "hono/secure-headers";
 import { factory } from "./http/factory.ts";
+import { requireAppOrigin } from "./http/middlewares/origin-check.ts";
 import { requestContext } from "./http/middlewares/request-context.ts";
 import { clientErrorProblem, problem } from "./http/problem.ts";
 import { agentRoutes } from "./routes/agents.routes.ts";
@@ -35,6 +36,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       }),
     )
     .use(requestContext(deps))
+    .use(requireAppOrigin(deps))
     .notFound((c) => problem(c, { status: 404, code: "not_found", title: "Not found" }))
     .onError((error, c) => {
       if (error instanceof HTTPException && error.status >= 400 && error.status < 500) {

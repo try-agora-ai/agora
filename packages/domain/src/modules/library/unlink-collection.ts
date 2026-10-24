@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
 import { canManageRoomCollections } from "../policy/index.ts";
-import { appendEvent, requireRoomAccess } from "../rooms/index.ts";
+import { appendEvent, incrementPermissionsVersion, requireRoomAccess } from "../rooms/index.ts";
 import { holdCollectionRecord } from "./library.repo.ts";
 import {
   logRoomCollectionChange,
@@ -31,7 +31,7 @@ export async function unlinkCollection(
   if (!access.ok) return access;
   // Filled under the Collection's lock, as in `linkCollection`: a linked Collection is never removed (#248), so its
   // row is there while the link is.
-  const payload = { collectionId: input.collectionId, name: "" };
+  const payload = { collectionId: input.collectionId, name: "", permissionsVersion: 0 };
 
   const outcome = await appendEvent<UnlinkCollectionError>(
     deps,
@@ -55,7 +55,10 @@ export async function unlinkCollection(
         payload.name = (await holdCollectionRecord(tx, auth, input.collectionId))?.name ?? "";
         const now = deps.clock.now();
         const removed = await markRoomCollectionRemoved(tx, auth, { ...input, now });
-        return removed ? ok(undefined) : err({ code: "collection_not_in_room" });
+        if (!removed) return err({ code: "collection_not_in_room" });
+        // #301: narrowing the Room's permissions is a new version too, in the same transaction as its event.
+        payload.permissionsVersion = await incrementPermissionsVersion(tx, auth, input.roomId);
+        return ok(undefined);
       },
     },
   );
