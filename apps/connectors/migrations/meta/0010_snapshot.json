@@ -1,5 +1,5 @@
 {
-  "id": "27c57f30-52ac-498b-9f61-0de841f37f4c",
+  "id": "bb57e1c5-6484-4eda-ae7b-2497415ab049",
   "prevId": "126ad52a-6e11-45b5-a5db-a566cda40d54",
   "version": "7",
   "dialect": "postgresql",
@@ -106,24 +106,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "roots_read_id": {
-          "name": "roots_read_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "roots_read_at": {
-          "name": "roots_read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "roots_read_error_code": {
-          "name": "roots_read_error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -216,6 +198,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "text_cut": {
+          "name": "text_cut",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
         },
         "failure_code": {
           "name": "failure_code",
@@ -773,92 +761,6 @@
         "notion_node_failure_check": {
           "name": "notion_node_failure_check",
           "value": "(\"notion_node\".\"status\" = 'failed') = (\"notion_node\".\"failure_code\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.notion_root": {
-      "name": "notion_root",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "connector_id": {
-          "name": "connector_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "node_id": {
-          "name": "node_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "notion_root_connector_fk": {
-          "name": "notion_root_connector_fk",
-          "tableFrom": "notion_root",
-          "tableTo": "connector",
-          "columnsFrom": [
-            "workspace_id",
-            "connector_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "notion_root_connector_node_key": {
-          "name": "notion_root_connector_node_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "connector_id",
-            "node_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "notion_root_kind_check": {
-          "name": "notion_root_kind_check",
-          "value": "\"notion_root\".\"kind\" in ('page', 'database')"
         }
       },
       "isRLSEnabled": false

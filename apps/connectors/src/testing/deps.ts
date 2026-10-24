@@ -17,7 +17,7 @@ import { createDb, type Db } from "../db/db.ts";
 import { type Deps, type NotionCadence, systemClock } from "../deps.ts";
 import type { RootsReader, SyncLauncher, SyncResumer } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
-import type { FinishedUpsert } from "../upserts/upserts.ts";
+import type { FinishedUpsert, LaunchRecovery } from "../upserts/upserts.ts";
 import { NOTION_VERSION } from "./fake-notion.ts";
 import { VAULT_TOKEN } from "./fake-vault.ts";
 
@@ -90,6 +90,8 @@ export function testDeps(options: {
   launcher: UpsertLauncher;
   retry?: UpsertRetry;
   ended?: FinishedUpsert[];
+  /** #325: each round of the recovery of launches, instead of the metrics. */
+  recoveries?: LaunchRecovery[];
   vaultUrl?: string;
   notionUrl?: string;
   syncLauncher?: SyncLauncher;
@@ -161,6 +163,7 @@ export function testDeps(options: {
     logger: createJsonLogger({ level: "debug", write: (line) => options.logs?.push(line) }),
     upsertRetry: options.retry ?? FAST_RETRY,
     recordUpsertEnd: (upsert) => options.ended?.push(upsert),
+    recordLaunchRecovery: (recovery) => options.recoveries?.push(recovery),
     recordDriveCycleLag: (lagMs) => options.driveCycleLags?.push(lagMs),
     recordNotionCycleLag: (lagMs) => options.cycleLags?.push(lagMs),
   };

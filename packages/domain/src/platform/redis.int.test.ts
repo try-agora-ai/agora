@@ -287,3 +287,30 @@ it("leaving a channel while the connection is down does not subscribe to it agai
     await proxy.close();
   }
 });
+
+/** The class the client library built for `client`: it returns an object whose prototype is an instance of it. */
+const classOf = (client: Client): unknown => Object.getPrototypeOf(Object.getPrototypeOf(client)).constructor;
+
+// fails if: a connection that does not reconnect has other options than one that does. The library keeps one client
+// class, for the last options it saw, and builds another, attaching every command, about 20 ms of CPU, whenever they
+// change; every integration test opens one of each, and paid it twice (#335)
+it("a connection that does not reconnect is built from the same client class as one that does", () => {
+  const url = testWorker().redisUrl;
+
+  const reconnecting = classOf(createRedisClient(url));
+  const notReconnecting = classOf(createRedisClient(url, { reconnect: false }));
+
+  expect(notReconnecting).toBe(reconnecting);
+});
+
+// fails if: the connection of the test cleanup retries while Redis is down, and the cleanup waits instead of failing
+it("a connection that does not reconnect fails with the connection error when Redis is down", async () => {
+  const client = createRedisClient("redis://127.0.0.1:1", { reconnect: false });
+  client.on("error", () => undefined);
+  opened.push(client);
+
+  const connected = await settledWithin(client.connect(), 1_000);
+
+  expect(connected).toEqual({ status: "rejected", message: expect.stringContaining("ECONNREFUSED") });
+  expect(client.isOpen).toBe(false);
+});

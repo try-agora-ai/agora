@@ -12,13 +12,13 @@ import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { nextCoreVersion } from "../upserts/upserts.repo.ts";
-import { getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
+import { failUpsert, getDocumentUpsert, payloadOfUpsert, sendUpsert } from "../upserts/upserts.ts";
 import { reconnectConnector } from "./connection-state.ts";
 import { selectConnectorRoots } from "./connector-selection.ts";
 import { ensureConnector, readConnectorSync } from "./connectors.ts";
 import { findNotionChanges } from "./notion-cycle.ts";
 import { sweepNotionBatch } from "./notion-sweep.ts";
-import { syncNotionBatch } from "./notion-sync.ts";
+import { queuedSyncUpserts, syncNotionBatch } from "./notion-sync.ts";
 
 // #252: the cycle's look at Notion, the sweep and the sync's batches, called one by one as the workflow calls them, so
 // a test puts a newer selection, a document still on the queue or a second cycle exactly where it wants. The upserts
@@ -100,7 +100,7 @@ async function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
       expect(sent.ok).toBe(true);
     }
   };
-  return { deps, syncs, deliver };
+  return { deps, syncs, upserts, deliver };
 }
 
 /** The Owner selects `rootIds`; returns the sync it started. */
@@ -233,6 +233,169 @@ it("two cycles that run at once leave a new page once on the work list and once 
   ]);
   expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 7, failed: 0 });
 });
+
+const leave = "1a2b3c4d-0005-4000-8000-000000000005";
+
+/**
+ * #337: two attempts of a batch that read the page Parental leave in crossed order. The older reads it; the newer,
+ * started past the older's deadline, takes a higher version and waits at its own read, so the older marks the node done
+ * first. `newerReads` lets the newer read the page as it is then and put its upsert on the queue after the older's;
+ * it returns that upsert. `during: "load"` crosses them in the initial load, with the page there from the start;
+ * `"cycle"`, in a cycle after the initial load, which put the page alone on the work list.
+ */
+async function crossedReads(options: { during: "load" | "cycle"; paragraphs: string[]; wholeRead?: boolean }) {
+  let newerReading: () => void = () => undefined;
+  let releaseNewer: () => void = () => undefined;
+  const newerRead = new Promise<void>((resolve) => {
+    newerReading = resolve;
+  });
+  const newerMayRead = new Promise<void>((resolve) => {
+    releaseNewer = resolve;
+  });
+  let reads = 0;
+  let newer: Promise<unknown> | undefined;
+  const connectors = await service({
+    wrap: (api) => ({
+      ...api,
+      page: async (pageId) => {
+        if (pageId === leave) {
+          reads += 1;
+          if (reads === 1 && options.wholeRead === true) {
+            // The newer attempt reads the page and marks the node before the older one goes on with its read.
+            expect(await syncNotionBatch(connectors.deps, sync)).toMatchObject({ ok: true });
+          } else if (reads === 1) {
+            // The older attempt reads the page; the newer one, past its deadline, starts and takes a higher version.
+            newer = syncNotionBatch(connectors.deps, sync);
+            await newerRead;
+          } else if (reads === 2 && options.wholeRead !== true) {
+            newerReading();
+            await newerMayRead;
+          }
+        }
+        return api.page(pageId);
+      },
+    }),
+  });
+  const page = { id: leave, parentId: ACME.holidays, title: "Parental leave", paragraphs: options.paragraphs };
+  if (options.during === "load") notion.addPage(page);
+  const sync = await select(connectors.deps, connectors.syncs, [node(ACME.handbook)]);
+  if (options.during === "cycle") {
+    expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+    await connectors.deliver();
+    notion.addPage(page);
+    expect((await findNotionChanges(connectors.deps, sync)).ok).toBe(true);
+  }
+  expect(await drain(connectors.deps, sync)).toEqual({ ok: true, value: "done" });
+  const newerReads = async (): Promise<UpsertWorkflowInput> => {
+    const launched = connectors.upserts.length;
+    releaseNewer();
+    expect(await newer).toMatchObject({ ok: true });
+    expect(reads).toBe(2);
+    // The newer attempt's work list starts at the page, so its first upsert is the page's.
+    const upsert = connectors.upserts[launched];
+    if (upsert === undefined) throw new Error("The newer attempt put nothing on the queue");
+    return upsert;
+  };
+  return { ...connectors, sync, newerReads };
+}
+
+/** The Core gets `upsert` and applies it, but its answer is lost: the upsert stays on the queue for another attempt. */
+async function lostAnswer(deps: Deps, upserts: UpsertWorkflowInput[], upsert: UpsertWorkflowInput) {
+  upserts.splice(upserts.indexOf(upsert), 1);
+  const payload = await payloadOfUpsert(deps, workspaceId, upsert.upsertId);
+  if (payload === undefined) throw new Error("The upsert has no payload");
+  expect((await deps.core.upsertDocument(payload)).ok).toBe(true);
+}
+
+/** How many documents the Core holds now. */
+const coreDocuments = () => new Set(core.kept.map((document) => document.document_id)).size;
+
+// fails if: of two attempts of a batch that read the same page in crossed order, the older marking the node first and
+// the newer reaching the Core first, the older's superseded upsert makes the page count as failed, though the Core has
+// the newer version (#337)
+it("two attempts of a batch that read a page in crossed order leave it counted as a document, not as failed", async () => {
+  const connectors = await crossedReads({ during: "cycle", paragraphs: ["Twenty weeks."] });
+  await connectors.newerReads();
+  // The newer upsert reaches the Core first, and the Core refuses the older one as superseded.
+  await connectors.deliver("newestFirst");
+
+  expect(await upsertOf(connectors.deps, node(leave))).toBe("indexed");
+  expect(core.search("twenty weeks")).toHaveLength(1);
+  expect(await readConnectorSync(connectors.deps, { workspaceId, connectorId })).toMatchObject({
+    documents: 7,
+    failed: 0,
+  });
+});
+
+// fails if: the sync's end does not wait for the newer write of a node whose own upsert the Core refused as superseded,
+// so the initial load ends synced with that node counted neither as a document nor as failed (#337)
+it("an initial load whose crossed page's newer write is still on the queue waits for it, and counts 7 of 7", async () => {
+  const connectors = await crossedReads({ during: "load", paragraphs: ["Twenty weeks."] });
+  const newer = await connectors.newerReads();
+  await lostAnswer(connectors.deps, connectors.upserts, newer);
+  await connectors.deliver();
+  expect(coreDocuments()).toBe(7);
+
+  expect(await queuedSyncUpserts(connectors.deps, connectors.sync)).toBe(1);
+  expect((await sendUpsert(connectors.deps, { workspaceId, upsertId: newer.upsertId, attempt: 2 })).ok).toBe(true);
+  expect(await queuedSyncUpserts(connectors.deps, connectors.sync)).toBe(0);
+  expect(await readConnectorSync(connectors.deps, { workspaceId, connectorId })).toMatchObject({
+    documents: 7,
+    failed: 0,
+  });
+});
+
+// fails if: a crossed page whose newer write ends failed counts neither as a document nor as failed (#337)
+it("a crossed page whose newer write ends failed counts as failed", async () => {
+  const connectors = await crossedReads({ during: "load", paragraphs: ["Twenty weeks."] });
+  const newer = await connectors.newerReads();
+  await lostAnswer(connectors.deps, connectors.upserts, newer);
+  await connectors.deliver();
+  // The queue gives up on the newer write, its answers lost each time.
+  const failed = { workspaceId, upsertId: newer.upsertId, failureCode: "core_unavailable" };
+  expect(await failUpsert(connectors.deps, failed)).toBeDefined();
+
+  expect(await queuedSyncUpserts(connectors.deps, connectors.sync)).toBe(0);
+  expect(await readConnectorSync(connectors.deps, { workspaceId, connectorId })).toMatchObject({
+    documents: 6,
+    failed: 1,
+  });
+});
+
+// fails if: a crossed page counts as cut by the older read's text, which the Core refused, though the newer text the
+// Core holds was not cut (#337)
+it("a crossed page counts as cut by the read whose text the Core holds", async () => {
+  const connectors = await crossedReads({ during: "cycle", paragraphs: longParagraphs() });
+  notion.editPage(leave, ["Twenty weeks."]);
+  await connectors.newerReads();
+  await connectors.deliver("newestFirst");
+
+  expect(core.search("twenty weeks")).toHaveLength(1);
+  expect(await readConnectorSync(connectors.deps, { workspaceId, connectorId })).toMatchObject({
+    documents: 7,
+    truncated: 0,
+    failed: 0,
+  });
+});
+
+// fails if: a node on its way to the Core again counts by the last upsert of its document that ended, though the Core
+// refused it as superseded, rather than by the newer one the Core holds (#337)
+it("an edited page whose last ended upsert was refused as superseded still counts while its new text waits", async () => {
+  const connectors = await crossedReads({ during: "cycle", paragraphs: ["Twenty weeks."], wholeRead: true });
+  // The newer upsert went on the queue first; the older one, after it, reaches the Core last and is refused.
+  await connectors.deliver();
+  expect(await upsertOf(connectors.deps, node(leave))).toBe("failed");
+  notion.editPage(leave, ["Twenty-four weeks."]);
+  expect(await cycle(connectors.deps, connectors.sync)).toEqual({ ok: true, value: "done" });
+
+  expect(await readConnectorSync(connectors.deps, { workspaceId, connectorId })).toMatchObject({
+    documents: 7,
+    failed: 0,
+  });
+});
+
+/** Paragraphs of about 2.1 MB in all: past the ceiling of a document's text. */
+const longParagraphs = () => Array.from({ length: 21 }, (_, index) => `Paragraph ${index}. ${"leave ".repeat(16_667)}`);
 
 /** How many transactions of this worker's database Postgres shows waiting on a lock. */
 async function lockWaiters(): Promise<number> {

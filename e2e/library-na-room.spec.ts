@@ -32,8 +32,9 @@ let telemetry: Awaited<ReturnType<typeof startOtlpReceiver>> | undefined;
 
 test.beforeAll(async () => {
   modelUrl = await model.start();
-  telemetry = await startOtlpReceiver();
-  // The run's spans go to the test's receiver, sent every 200 ms instead of every 5 s.
+  // The run's spans and the Core's go to the test's receiver, sent every 200 ms instead of every 5 s: the Core's, to
+  // the port the stack told it (#332).
+  telemetry = await startOtlpReceiver({ port: stackInfo().coreTelemetryPort });
   worker = await startRunWorker(modelUrl, {
     OTEL_EXPORTER_OTLP_ENDPOINT: telemetry.endpoint,
     OTEL_SERVICE_NAME: "agora-run-worker",
@@ -206,7 +207,31 @@ test("the six steps of the Library demo", async ({ browser }) => {
     ).toBeVisible();
   });
 
-  // fails if: the admin of the Room, with the grant, cannot link the Collection, or the Room does not say so
+  // fails if: a member of the Room without access does not stop the link (#301), or the dialog closes or does not say
+  // why; the refusal names no one yet, that is the screens' (#309)
+  await test.step("the link is refused while a member of the Room has no access", async () => {
+    const dialog = await openAddCollections(julia.page);
+    await tick(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) }));
+    await dialog.getByRole("button", { name: "Add 1 Collection" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("A member of the Room cannot read this Collection.");
+    await expect(dialog).toHaveCount(1);
+    await julia.page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${COLLECTION}`)).toHaveCount(0);
+
+    // Igor is in the Room: the Owner gives him access too, so everyone in it reads the Collection.
+    await helena.page.getByRole("button", { name: "Give access" }).click();
+    const access = helena.page.getByRole("dialog", { name: `Give access to ${COLLECTION}` });
+    await tick(access.getByRole("checkbox", { name: /Igor Santos/ }));
+    await access.getByRole("button", { name: "Give access" }).click();
+    await expect(access).toHaveCount(0);
+    await expect(
+      helena.page.getByRole("list", { name: "People with access" }).getByRole("listitem", { name: "Igor Santos" }),
+    ).toBeVisible();
+  });
+
+  // fails if: the admin of the Room, with everyone in it given access, cannot link the Collection, or the Room does
+  // not say so
   await test.step("3. the admin of the Room links the Collection to it", async () => {
     const dialog = await openAddCollections(julia.page);
     await tick(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) }));
@@ -216,7 +241,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
   });
 
   // fails if: the reply is not the agent's one answer, without the citation of the document that has it, its passage
-  // on hover and its origin on a click; or the run's model call and its search are not in one trace with its id
+  // on hover and its origin on a click; or the run's model call, its search and the Core's search under it are not in
+  // one trace with its id
   await test.step("4. a question gets the answer, with the citation, its passage on hover and its origin", async () => {
     const read = willSearch(
       "partner discount",
@@ -258,6 +284,19 @@ test("the six steps of the Library demo", async ({ browser }) => {
     const ofTheRun = spans().filter((span) => span.attributes["agora.run.id"] === runId);
     expect(new Set(ofTheRun.map((span) => span.traceId)).size).toBe(1);
     expect(ofTheRun.map((span) => span.name)).toContain("RunActivity:generateReply");
+    // #332: the search in the Core, its request's span a child of the tool's, in the run's trace and with its id.
+    const ofTheCore = () => spans().filter((span) => span.service === "agora-core" && span.traceId === tool?.traceId);
+    await expect
+      .poll(() =>
+        ofTheCore()
+          .map((span) => span.name)
+          .sort(),
+      )
+      .toEqual(["POST /v1/search", "core.search"]);
+    const request = ofTheCore().find((span) => span.name === "POST /v1/search");
+    const search = ofTheCore().find((span) => span.name === "core.search");
+    expect(request).toMatchObject({ parentSpanId: tool?.spanId, attributes: { "agora.run.id": runId } });
+    expect(search).toMatchObject({ parentSpanId: request?.spanId, attributes: { "agora.run.id": runId } });
   });
 
   // fails if: a page created under a root that syncs is not found by the agent once the Connectors read it

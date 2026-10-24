@@ -15,6 +15,7 @@ use axum::{Json, Router};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::{Instrument, field};
+use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 use crate::config::Caller;
 use crate::contract::{
@@ -24,6 +25,7 @@ use crate::contract::{
 use crate::extract::ExtractError;
 use crate::filter::{FilterError, SearchFilter};
 use crate::service::{Core, CoreError};
+use crate::telemetry::caller_context;
 
 /// Connectors send the whole extracted text and the Core cuts it at the limit per document, so a body may be far
 /// larger than what is kept. A file sent to the extraction is at most the API's 50 MB.
@@ -232,16 +234,19 @@ async fn search(State(state): State<AppState>, body: Bytes) -> Result<Response, 
         ));
     }
     let request: SearchRequest = serde_json::from_value(json).map_err(|error| ApiError::invalid(error.to_string()))?;
-    let filter = SearchFilter::new(request.filter.workspace_id, request.filter.slices.clone()).map_err(
-        |FilterError::Empty| {
-            ApiError::new(
-                StatusCode::BAD_REQUEST,
-                ErrorCode::FilterEmpty,
-                "The filter allows nothing",
-                Some("filter.slices needs at least one slice, and descends_from at least one node".to_string()),
-            )
-        },
-    )?;
+    let filter = SearchFilter::new(
+        request.filter.workspace_id,
+        request.filter.slices.clone(),
+        request.filter.updated_after_ms,
+    )
+    .map_err(|FilterError::Empty| {
+        ApiError::new(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::FilterEmpty,
+            "The filter allows nothing",
+            Some("filter.slices needs at least one slice, and descends_from at least one node".to_string()),
+        )
+    })?;
     let chunks = state.core.search(&request, filter).await?;
     Ok(ok(StatusCode::OK, SearchResponse { chunks }))
 }
@@ -276,7 +281,8 @@ async fn authenticate(State(state): State<AppState>, request: Request, next: Nex
     }
 }
 
-/// The span of each request: method, route pattern (never the path's values), status and the calling service.
+/// The span of each request: method, route pattern (never the path's values), status and the calling service; a child
+/// of the caller's span when the caller sends its trace (#332).
 async fn trace_request(request: Request, next: Next) -> Response {
     let route = request
         .extensions()
@@ -292,6 +298,9 @@ async fn trace_request(request: Request, next: Next) -> Response {
         http.response.status_code = field::Empty,
         caller = field::Empty,
     );
+    // Before anything opens inside it: a span takes its trace from its parent's when it opens. A refused parent leaves
+    // the request in a trace of its own.
+    let _ = span.set_parent(caller_context(request.headers()));
     let started = Instant::now();
     let response = next.run(request).instrument(span.clone()).await;
     let status = response.status().as_u16();

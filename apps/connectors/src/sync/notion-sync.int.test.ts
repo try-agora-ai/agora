@@ -8,7 +8,7 @@ import type { UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
 import { removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
-import { getDocumentUpsert } from "../upserts/upserts.ts";
+import { getDocumentUpsert, recoverUpsertLaunches } from "../upserts/upserts.ts";
 import { selectConnectorRoots } from "./connector-selection.ts";
 import { ensureConnector, readConnectorSync } from "./connectors.ts";
 import { syncNotionBatch } from "./notion-sync.ts";
@@ -218,19 +218,23 @@ it("a newer selection waits for an older batch that checked it owns the sync to 
   ]);
 });
 
-// fails if: a node counts as done before its upsert was launched, so the batch's next attempt skips the page
-it("a launch of an upsert that fails leaves the page for the batch's next attempt", async () => {
+// fails if: a page whose upsert's launch failed is never launched, so its document never reaches the Core (#325: the
+// sync goes on, and the recovery launches the upsert again)
+it("a launch of an upsert that fails does not stop the sync, and the recovery launches the page's upsert", async () => {
   let refusals = 1;
-  const { deps, syncs } = await service({
+  const { deps, syncs, upserts } = await service({
     launch: async () => {
       if (refusals-- > 0) throw new Error("Temporal refused the launch");
     },
   });
   const sync = await select(deps, syncs, [node(ACME.handbook)]);
 
-  await expect(syncNotionBatch(deps, sync)).rejects.toThrow("Temporal refused the launch");
   expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+  const launchedBySync = upserts.length;
+  const recovered = await recoverUpsertLaunches({ ...deps, clock: { now: () => new Date(Date.now() + 60_000) } });
 
+  expect(recovered).toEqual({ launched: 1, uncertain: 0 });
+  expect(upserts).toHaveLength(launchedBySync + 1);
   expect(await upsertOf(deps, node(ACME.handbook))).toBe("queued");
   expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ failed: 0 });
 });

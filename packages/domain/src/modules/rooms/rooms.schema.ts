@@ -6,6 +6,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -34,6 +35,11 @@ export const room = pgTable(
     // because pg returns bigint as text, and "10" would sort before "9".
     lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
     /**
+     * #301: the version of the Room's permissions, its set of Collections. Incremented with each `collection.added`
+     * and `collection.removed`, in the same transaction, under this row's lock; never by people joining or leaving.
+     */
+    permissionsVersion: integer("permissions_version").notNull().default(0),
+    /**
      * The workspace's default Room (#115): created with the workspace, everyone who joins the workspace joins it.
      * A trigger in migration 0007 refuses to delete it or to take the mark off.
      */
@@ -59,6 +65,8 @@ export const roomMember = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     // ADR-0024: removing or leaving marks the row; it is never deleted. Set exactly when status is `removed`.
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    // #304: when the person lost access to a Collection the Room requires. Set exactly when status is `suspended`.
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     // #17: the seq of the last event the person saw in the Room. It only grows (`markRoomRead`); a mention after it
     // shows the "@" beside the Room in their list.
     lastReadSeq: bigint("last_read_seq", { mode: "number" }).notNull().default(0),
@@ -75,15 +83,17 @@ export const roomMember = pgTable(
       columns: [table.workspaceId, table.userId],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    // One active participation per person; the removed ones stay beside it, so a person can come back (ADR-0024).
+    // One live participation per person, active or suspended (#304); the removed ones stay beside it, so a person
+    // can come back (ADR-0024).
     uniqueIndex("room_member_room_id_user_id_active_key")
       .on(table.roomId, table.userId)
-      .where(sql`${table.status} = 'active'`),
+      .where(sql`${table.status} in ('active', 'suspended')`),
     // The list of a person's Rooms starts from their memberships.
     index("room_member_workspace_id_user_id_idx").on(table.workspaceId, table.userId),
     check("room_member_role_check", sql`${table.role} in ('admin', 'member')`),
-    check("room_member_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("room_member_status_check", sql`${table.status} in ('active', 'suspended', 'removed')`),
     check("room_member_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+    check("room_member_suspended_at_check", sql`(${table.status} = 'suspended') = (${table.suspendedAt} is not null)`),
   ],
 );
 

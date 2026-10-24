@@ -47,9 +47,13 @@ export const composers = ["Empty", "Refused"].map((state) => {
 });
 
 // One person of the Room: the role is the secondary line, and the menu holds what the viewer may do to them.
-// A row without actions turns the menu off; State=Active is the row whose menu is open.
-export const memberRows = ["Default", "Active"].map((state) => {
+// A row without actions turns the menu off; State=Active is the row whose menu is open. #299 (proposal, founder's
+// acceptance pending): State=Suspended is a member who lost access to a Collection of the Room, dimmed and marked
+// "Suspended"; an admin still has the menu, to remove them.
+const memberRow = (state) => {
   const id = `member-row-${state.toLowerCase()}`;
+  const suspended = state === "Suspended";
+  const name = text(`${id}-name`, "Name", "Ana Souza", 14, "500", "$color/foreground");
   return component(
     id,
     "Room",
@@ -64,7 +68,7 @@ export const memberRows = ["Default", "Active"].map((state) => {
       cornerRadius: "$radius/md",
       ...(state === "Active" && { fill: "$color/muted" }),
       children: [
-        { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-person" },
+        { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-person", ...(suspended && { opacity: 0.5 }) },
         {
           type: "frame",
           id: `${id}-texts`,
@@ -73,7 +77,26 @@ export const memberRows = ["Default", "Active"].map((state) => {
           layout: "vertical",
           gap: "$spacing/0.5",
           children: [
-            text(`${id}-name`, "Name", "Ana Souza", 14, "500", "$color/foreground"),
+            suspended
+              ? {
+                  type: "frame",
+                  id: `${id}-heading`,
+                  name: "Heading",
+                  layout: "horizontal",
+                  gap: "$spacing/2",
+                  alignItems: "center",
+                  children: [
+                    { ...name, opacity: 0.5 },
+                    {
+                      type: "ref",
+                      id: `${id}-badge`,
+                      name: "Badge",
+                      ref: "badge-outline",
+                      descendants: { "badge-outline-label": { content: "Suspended" } },
+                    },
+                  ],
+                }
+              : name,
             text(`${id}-role`, "Role", "Member", 12, "400", "$color/muted-foreground"),
           ],
         },
@@ -87,7 +110,9 @@ export const memberRows = ["Default", "Active"].map((state) => {
       ],
     },
   );
-});
+};
+
+export const memberRows = ["Default", "Active"].map(memberRow);
 
 // #21 (proposal): a workspace Owner reads a Room they are not in. The band takes the place of the composer, says
 // why nothing can be written and offers to join; Joining and Failed follow the dialogs ("Enviando", "Erro da
@@ -736,5 +761,119 @@ const collectionOptions = Object.entries(optionLook).map(([state, look]) => {
   );
 });
 
-// #242: the rows of Room; the areas after it in build-lib.mjs move down, and nothing above them moves.
-export const rows = [linkedCollections, collectionOptions];
+// #299 (proposal, founder's acceptance pending): a person of the workspace in Add people (design/299-room-access/).
+// Only who has access to every Collection of the Room can join it (#3, P1), so Missing access is dimmed, can't be
+// checked, names the Collections the person lacks and offers Request access, which emails the Owners (P6);
+// Requested is the same row once the email went out.
+const candidateLook = {
+  Unchecked: { fill: "$color/background", stroke: "$color/input" },
+  Checked: { fill: "$color/primary", glyph: "check" },
+  "Missing access": { fill: "$color/muted", stroke: "$color/input", dim: true, missing: true, action: "request" },
+  Requested: { fill: "$color/muted", stroke: "$color/input", dim: true, missing: true, action: "requested" },
+};
+
+const candidateRows = Object.entries(candidateLook).map(([state, look]) => {
+  const id = `candidate-row-${state.toLowerCase().replace(" ", "-")}`;
+  const dim = look.dim ? { opacity: 0.5 } : {};
+  return component(
+    id,
+    "Room",
+    "Candidate row",
+    { State: state },
+    {
+      width: 512,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: ["$spacing/2", "$spacing/2"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-box`,
+          name: "Checkbox",
+          width: 16,
+          height: 16,
+          layout: "horizontal",
+          justifyContent: "center",
+          alignItems: "center",
+          cornerRadius: "$radius/sm",
+          fill: look.fill,
+          ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+          ...dim,
+          children: look.glyph ? [icon(`${id}-check`, look.glyph, 12, "$color/primary-foreground")] : [],
+        },
+        { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-person", ...dim },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/0.5",
+          children: [
+            text(`${id}-name`, "Name", "Bruno Lima", 14, "500", "$color/foreground", { lineHeight: 1.5, ...dim }),
+            text(`${id}-email`, "Email", "bruno@acme.com", 12, "400", "$color/muted-foreground", {
+              lineHeight: LINE_12,
+              ...dim,
+            }),
+            {
+              type: "frame",
+              id: `${id}-missing`,
+              name: "Missing",
+              layout: "horizontal",
+              gap: "$spacing/1",
+              alignItems: "center",
+              enabled: look.missing === true,
+              children: [
+                icon(`${id}-missing-icon`, "lock", 12, "$color/muted-foreground"),
+                text(
+                  `${id}-missing-text`,
+                  "Missing text",
+                  "No access to Sales playbook",
+                  12,
+                  "400",
+                  "$color/muted-foreground",
+                  {
+                    lineHeight: LINE_12,
+                  },
+                ),
+              ],
+            },
+          ],
+        },
+        {
+          type: "ref",
+          id: `${id}-request`,
+          name: "Request access",
+          ref: "button-outline",
+          enabled: look.action === "request",
+          descendants: { "button-outline-label": { content: "Request access" } },
+        },
+        {
+          type: "frame",
+          id: `${id}-requested`,
+          name: "Requested",
+          layout: "horizontal",
+          gap: "$spacing/1",
+          alignItems: "center",
+          enabled: look.action === "requested",
+          children: [
+            icon(`${id}-requested-icon`, "mail-check", 14, "$color/muted-foreground"),
+            text(`${id}-requested-text`, "Requested text", "Requested", 12, "500", "$color/muted-foreground", {
+              lineHeight: LINE_12,
+            }),
+          ],
+        },
+      ],
+    },
+  );
+});
+
+// #242 and #299: the rows of Room; the areas after it in build-lib.mjs move down, and nothing above them moves.
+export const rows = [
+  linkedCollections,
+  collectionOptions,
+  [memberRow("Suspended"), ...candidateRows.slice(0, 1)],
+  candidateRows.slice(1),
+];

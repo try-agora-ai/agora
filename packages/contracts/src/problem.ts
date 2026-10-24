@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UserId } from "./ids.ts";
 
 /** Closed list of API error codes. The web decides by `code`, never by the text. */
 export const ProblemCode = z.enum([
@@ -58,6 +59,8 @@ export const ProblemCode = z.enum([
   "provider_unavailable",
   // #248: the Collection is linked to at least one Room and cannot be removed; `roomCount` says to how many.
   "collection_in_use",
+  // #301: linking the Collection would leave active members of the Room unable to read it; `userIds` says who.
+  "members_without_access",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
@@ -73,5 +76,7 @@ export const Problem = z.strictObject({
   mention: z.strictObject({ type: z.enum(["agent", "user"]), id: z.string() }).optional(),
   // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to.
   roomCount: z.number().int().positive().optional(),
+  // An extension member of `members_without_access` (#301): the active members of the Room who lack access.
+  userIds: z.array(UserId).min(1).optional(),
 });
 export type Problem = z.infer<typeof Problem>;
