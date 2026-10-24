@@ -315,7 +315,8 @@ model {
           canJoin, canChangeRoomPermissions e suspensão são decididos dentro do
           escritor único da Room, sob o lock curto do append (nenhum run segura esse
           lock); leituras dentro dele vão ao Postgres; linhas de grant lidas com
-          FOR SHARE. Toda decisão gera AuditEvent.
+          FOR SHARE. Toda decisão gera AuditEvent; as do gate vão ao audit_entry como
+          gate.released, gate.redone e gate.held, com o run_id (#308, ADR-0060).
           A versão das permissões é uma coluna da Room, incrementada a cada vínculo
           e desvínculo de Collection; não há cache no Redis do conjunto permitido:
           quem precisa dele lê do Postgres pela chave da Room (ADR-0053). Ampliar as
@@ -529,8 +530,15 @@ model {
           description 'O modelo gera a resposta em buffer interno. A Room vê só a indicação de digitação.'
         }
         g4 = etapa 'G4 · Checagem pós-geração' {
-          #gate #e3
+          #gate #e3 #construindo
           description '''
+            #308 (ADR-0060): no post, sob a trava da Room e com as Collections da Room em
+            FOR SHARE, cada documento citado é conferido contra os recortes vigentes pelo
+            data source e pelos parents guardados na fonte (collectionsCovering); um fora
+            não é postado e o run é refeito no mesmo orçamento do G5; esgotado, termina
+            failed com held_by_gate. Cada decisão vai ao audit_entry (gate.released,
+            gate.redone com o motivo, gate.held), sem texto. Ainda não: a revalidação
+            de rótulos sem regenerar (gate.label_revalidated).
             Pré-checagem da versão das permissões da Room, lida do Postgres: se é a
             do run, segue; se mudou, recalcula a compatibilidade das origens de todos
             os itens acumulados com as permissões vigentes (pelo recorte atual):

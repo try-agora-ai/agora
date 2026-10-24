@@ -21,7 +21,7 @@ export async function collectionInRoom(
   deps: TestDeps,
   owner: AuthContext,
   roomId: string,
-  input: { name: string; source: { name: string; kind: DataSourceKind }; documents: IndexedDocument[] },
+  input: { name: string; source: { name: string; kind: DataSourceKind; id?: string }; documents: IndexedDocument[] },
 ): Promise<{ collectionId: string; dataSourceId: string }> {
   const dataSourceId = deps.libraryIndex.addDataSource(owner.workspaceId, input.source);
   for (const document of input.documents) deps.libraryIndex.addDocument(dataSourceId, document);

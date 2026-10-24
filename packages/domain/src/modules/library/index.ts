@@ -29,7 +29,12 @@ export { renameCollection } from "./rename-collection.ts";
 export { requestAccess } from "./request-access.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
-export { type RoomLibraryHit, readRoomSearchScope, searchRoomLibrary } from "./search-room-library.ts";
+export {
+  countOutsideRoomSlices,
+  type RoomLibraryHit,
+  readRoomSearchScope,
+  searchRoomLibrary,
+} from "./search-room-library.ts";
 export { setCollectionItems } from "./set-collection-items.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";

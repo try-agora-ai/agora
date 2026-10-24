@@ -43,20 +43,60 @@ it("each decision of the gate is counted by decision, and the post's span says i
     ["released", 2],
   ] as const) {
     tracer.startActiveSpan("RunActivity:postReply", (span) => {
-      markGateDecision({ decision, redoCount });
+      markGateDecision(
+        decision === "released" ? { decision, redoCount } : { decision, redoCount, reason: "permissions_changed" },
+      );
       span.end();
     });
   }
 
   expect(spans.getFinishedSpans().map((span) => span.attributes)).toEqual([
-    { "agora.gate.decision": "redone", "agora.gate.redo_count": 0 },
-    { "agora.gate.decision": "redone", "agora.gate.redo_count": 1 },
+    { "agora.gate.decision": "redone", "agora.gate.redo_count": 0, "agora.gate.reason": "permissions_changed" },
+    { "agora.gate.decision": "redone", "agora.gate.redo_count": 1, "agora.gate.reason": "permissions_changed" },
     { "agora.gate.decision": "released", "agora.gate.redo_count": 2 },
   ]);
   expect(await points()).toEqual([
-    { name: "agora.gate.decision.count", attributes: { "agora.gate.decision": "redone" }, value: 2 },
+    {
+      name: "agora.gate.decision.count",
+      attributes: { "agora.gate.decision": "redone", "agora.gate.reason": "permissions_changed" },
+      value: 2,
+    },
     { name: "agora.gate.decision.count", attributes: { "agora.gate.decision": "released" }, value: 1 },
   ]);
+});
+
+// fails if: a decision of G4 is not counted by decision and reason, or a hold is not counted at all (#308)
+it("a redo and a hold are counted with their reason, and the span says it", async () => {
+  for (const decision of ["redone", "held"] as const) {
+    tracer.startActiveSpan("RunActivity:postGatedReplyV3", (span) => {
+      markGateDecision({ decision, redoCount: 2, reason: "citation_outside_room" });
+      span.end();
+    });
+  }
+
+  expect(
+    spans
+      .getFinishedSpans()
+      .slice(-2)
+      .map((span) => span.attributes),
+  ).toEqual([
+    { "agora.gate.decision": "redone", "agora.gate.redo_count": 2, "agora.gate.reason": "citation_outside_room" },
+    { "agora.gate.decision": "held", "agora.gate.redo_count": 2, "agora.gate.reason": "citation_outside_room" },
+  ]);
+  expect((await points()).filter((point) => point.attributes["agora.gate.reason"] === "citation_outside_room")).toEqual(
+    [
+      {
+        name: "agora.gate.decision.count",
+        attributes: { "agora.gate.decision": "redone", "agora.gate.reason": "citation_outside_room" },
+        value: 1,
+      },
+      {
+        name: "agora.gate.decision.count",
+        attributes: { "agora.gate.decision": "held", "agora.gate.reason": "citation_outside_room" },
+        value: 1,
+      },
+    ],
+  );
 });
 
 // fails if: the chunks G2 left out are not counted by tool, or a search that left none out adds a point (#307)

@@ -11,6 +11,8 @@ import {
   startAgentWriting,
   stopAgentWriting,
 } from "../rooms/index.ts";
+import type { RedoReason } from "./check-before-post.ts";
+import { recordGateDecision } from "./gate-audit.ts";
 import { stateEventId } from "./run-event-id.ts";
 import { type DoneOutcome, findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
 
@@ -51,11 +53,13 @@ function payloadOf(run: RunRecord, change: RunChange): Extract<RoomEvent, { type
  * `resent`; a change out of order (done before working) is refused. `outcome` says how the run ended (#19); a run
  * ends done, or limit_reached or failed, which post nothing (#20), or cancelled with nothing written (#37). A run
  * whose reply, whole or partial, was posted is moved by `postRunReply`, with its message, before it comes here.
+ *
+ * #308: `heldBy`, why the gate held the reply of a run that ends here: its `gate.held` is written with the change.
  */
 export async function changeRunState(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: RunChange,
+  input: RunChange & { heldBy?: RedoReason | undefined },
 ): Promise<Result<{ resent: boolean }, ChangeRunStateError>> {
   const found = await findRun(deps.db, auth, input.runId);
   if (!found) return err({ code: "run_not_found" });
@@ -82,7 +86,12 @@ export async function changeRunState(
             ? { runId: found.id, from: "queued", to: "working", at }
             : { runId: found.id, from: "working", to: input.status, at, outcome: input.outcome },
         );
-        return moved ? ok(undefined) : err({ code: "run_not_in_state" });
+        if (!moved) return err({ code: "run_not_in_state" });
+        // #308, ADR-0060: the gate held the run's reply; the decision commits with the run's end, once.
+        if (input.heldBy !== undefined) {
+          await recordGateDecision(tx, deps, auth, found, { type: "gate.held", redoCount: null, reason: input.heldBy });
+        }
+        return ok(undefined);
       },
     },
   );
@@ -104,6 +113,15 @@ export async function changeRunState(
       ...(input.status !== "working" && { outcome: input.outcome }),
       // #233: a run launched again by "Try again" says, in each of its lines, the run it repeats.
       ...(found.retryOf !== null && { retryOf: toPublicId("run", found.retryOf) }),
+    });
+  }
+  if (!outcome.value.resent && input.heldBy !== undefined) {
+    // #308, ADR-0014: ids and the reason, never the reply. The source of the gate's held decisions.
+    deps.logger.info("reply held by the gate", {
+      runId: toPublicId("run", found.id),
+      roomId: toPublicId("room", found.roomId),
+      agentId: toPublicId("agent", found.agentId),
+      reason: input.heldBy,
     });
   }
   // #19, item 2: after the commit, and again on a repeated change, so a retried step puts back a signal it lost.

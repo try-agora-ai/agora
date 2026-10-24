@@ -258,6 +258,23 @@ it("the span of a post leaves with the gate's decision as a code and the redos a
   ]);
 });
 
+// fails if: why the gate redid or held a reply leaves as anything but a code (#308)
+it("the span of a post leaves with why the gate redid or held the reply as a code", () => {
+  const { tracer, exported } = tracerThroughSafeExporter();
+
+  const redone = tracer.startSpan("RunActivity:postGatedReplyV3");
+  redone.setAttributes({ "agora.gate.decision": "redone", "agora.gate.reason": "citation_outside_room" });
+  redone.end();
+  const tampered = tracer.startSpan("RunActivity:postGatedReplyV3");
+  tampered.setAttributes({ "agora.gate.decision": "held", "agora.gate.reason": `citation ${canary}` });
+  tampered.end();
+
+  expect(exported().map((span) => span.attributes)).toEqual([
+    { "agora.gate.decision": "redone", "agora.gate.reason": "citation_outside_room" },
+    { "agora.gate.decision": "held" },
+  ]);
+});
+
 // fails if: a caller's `tracestate`, free text the span context keeps in every span of its trace and in a link, leaves
 // in the OTLP export, or the span leaves the caller's trace with it (#360, ADR-0014)
 it("a span under a parent with a tracestate leaves in the parent's trace, and the OTLP export carries no tracestate", async () => {

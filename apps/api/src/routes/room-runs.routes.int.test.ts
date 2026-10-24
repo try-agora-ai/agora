@@ -12,7 +12,7 @@ import {
   WorkspaceResponse,
 } from "@agora/contracts";
 import { changeRunState, endAgentStep, endRunWithoutReply, postRunReply, startAgentStep } from "@agora/domain";
-import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { collectionInRoom, joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -184,6 +184,12 @@ it("the reply of a run reads in the log with its citations, in the ids of the AP
   await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
   const dataSourceId = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
   const fileId = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2";
+  // The gate posts only citations the Room's slices cover (#308): a Collection of the whole data source.
+  await collectionInRoom(deps, auth, launched.roomId, {
+    name: "Acme",
+    source: { name: "Acme Notion", kind: "notion", id: dataSourceId },
+    documents: [],
+  });
   await postRunReply(deps, auth, {
     runId: launched.runId,
     text: "Friday :cite[k3x] :cite[m7q].",
