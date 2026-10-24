@@ -207,16 +207,23 @@ test("the six steps of the Library demo", async ({ browser }) => {
     ).toBeVisible();
   });
 
-  // fails if: a member of the Room without access does not stop the link (#301), or the dialog closes or does not say
-  // why; the refusal names no one yet, that is the screens' (#309)
+  // fails if: a member of the Room without access does not stop the link (#301), or the refusal does not name who lacks
+  // it and say what to do, as collections.pen's Add refused (#309)
   await test.step("the link is refused while a member of the Room has no access", async () => {
     const dialog = await openAddCollections(julia.page);
     await tick(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) }));
     await dialog.getByRole("button", { name: "Add 1 Collection" }).click();
-    await expect(dialog.getByRole("alert")).toHaveText("A member of the Room cannot read this Collection.");
-    await expect(dialog).toHaveCount(1);
-    await julia.page.keyboard.press("Escape");
+    const refused = julia.page.getByRole("dialog", { name: `Can't add ${COLLECTION}` });
+    await expect(refused).toBeVisible();
     await expect(dialog).toHaveCount(0);
+    await expect(
+      refused.getByText(
+        `Everyone in ${ROOM} needs access to a Collection before agents here can search it. 1 member doesn't have access to ${COLLECTION}.`,
+      ),
+    ).toBeVisible();
+    await expect(refused.getByRole("listitem")).toHaveText(["ISIgor Santos"]);
+    await refused.getByRole("button", { name: "Close" }).first().click();
+    await expect(refused).toHaveCount(0);
     await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${COLLECTION}`)).toHaveCount(0);
 
     // Igor is in the Room: the Owner gives him access too, so everyone in it reads the Collection.
