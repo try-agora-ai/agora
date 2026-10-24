@@ -1,10 +1,10 @@
-import { ChevronDown } from "lucide-react";
+import { CheckIcon, ChevronDown } from "lucide-react";
+import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils.ts";
@@ -43,9 +43,19 @@ export function FilterSelect({
       <DropdownMenuContent align="start" className={width}>
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
           {options.map((option) => (
-            <DropdownMenuRadioItem key={option.value} value={option.value}>
+            // Overlay / Menu item draws the mark left of the name; the shadcn item puts it on the right.
+            <DropdownMenuPrimitive.RadioItem
+              key={option.value}
+              value={option.value}
+              className="relative flex h-8.75 cursor-default items-center rounded-md pr-2 pl-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground"
+            >
+              <span className="pointer-events-none absolute left-2.5 flex items-center">
+                <DropdownMenuPrimitive.ItemIndicator>
+                  <CheckIcon aria-hidden className="size-4" />
+                </DropdownMenuPrimitive.ItemIndicator>
+              </span>
               {option.name}
-            </DropdownMenuRadioItem>
+            </DropdownMenuPrimitive.RadioItem>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
