@@ -9,7 +9,7 @@ import { appendEvent } from "./append-event.ts";
 import type { EntryAccess } from "./entry-access.ts";
 import { logMemberChange, type MemberChangeRefusal, type MemberChangeResult } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
-import { findParticipation, insertMember } from "./rooms.repo.ts";
+import { findMembership, insertMember } from "./rooms.repo.ts";
 
 type JoinRoomError = Extract<
   MemberChangeRefusal,
@@ -58,7 +58,7 @@ export async function joinRoom(
         const decision = canJoin(
           {
             workspaceId: workspaceRole === null ? null : auth.workspaceId,
-            membership: await findParticipation(tx, auth, input.roomId, auth.userId),
+            membership: await findMembership(tx, auth, input.roomId, auth.userId),
             access: facts.person,
           },
           { workspaceId: auth.workspaceId, entryRequirement: facts.required },

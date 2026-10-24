@@ -1,5 +1,5 @@
 {
-  "id": "758578af-47e4-4d93-9775-80533f6c24d1",
+  "id": "62545097-f141-4563-b9a4-19ba2ac5556e",
   "prevId": "bef30bb4-1552-4d89-85ab-5cb42eb0fa20",
   "version": "7",
   "dialect": "postgresql",
@@ -2027,12 +2027,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2094,33 +2088,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "audit_entry_workspace_id_event_id_collection_id_key": {
-          "name": "audit_entry_workspace_id_event_id_collection_id_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "collection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2176,15 +2143,11 @@
       "checkConstraints": {
         "audit_entry_type_check": {
           "name": "audit_entry_type_check",
-          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested')"
+          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked')"
         },
         "audit_entry_subject_check": {
           "name": "audit_entry_subject_check",
-          "value": "case \"audit_entry\".\"type\"\n        when 'owner.room_opened'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        when 'access.requested'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        else \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null end"
-        },
-        "audit_entry_event_id_check": {
-          "name": "audit_entry_event_id_check",
-          "value": "(\"audit_entry\".\"type\" = 'access.requested') = (\"audit_entry\".\"event_id\" is not null)"
+          "value": "case when \"audit_entry\".\"type\" = 'owner.room_opened'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null end"
         }
       },
       "isRLSEnabled": false
@@ -2602,7 +2565,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",

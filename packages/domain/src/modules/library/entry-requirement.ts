@@ -4,7 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole, findActiveRoles } from "../identity/index.ts";
-import { canSeeEntryRequirement, missingCollections } from "../policy/index.ts";
+import { type CollectionAccessFacts, canSeeEntryRequirement, missingCollections } from "../policy/index.ts";
 import {
   type EntryAccess,
   type EntryFacts,
@@ -17,27 +17,14 @@ import { findGrantedCollectionIdsOfEach, holdGrantedCollectionIds } from "./gran
 import { findCollectionNames } from "./library.repo.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
 
-/**
- * The Room's entry requirement, by id (ADR-0053): the Collections linked now, and the unlinked ones an agent answered
- * with while they were linked (#3, P9). Computed at each call, from the log and the links.
- */
-async function readRequirement(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string[]> {
-  const linked = (await listRoomCollectionRecords(db, auth, roomId)).map((record) => record.collectionId);
-  const answered = await findCollectionsAnsweredWith(db, auth, roomId);
-  return [...new Set([...linked, ...answered])].sort();
-}
-
 /** In the transaction that holds the Room's lock: the requirement and what the person reads, grants held `FOR SHARE`. */
 async function holdEntryFacts(
   tx: Tx,
   auth: AuthContext,
   input: { roomId: string; userId: string },
 ): Promise<EntryFacts> {
-  const required = await readRequirement(tx, auth, input.roomId);
-  const role = await findActiveRole(tx, auth, input.userId);
-  // An Owner reads every Collection by role: their grants are not read.
-  const granted = role === "member" ? await holdGrantedCollectionIds(tx, auth, input.userId) : [];
-  return { required, person: { role, grantedCollectionIds: granted } };
+  const required = await findRequiredCollectionIds(tx, auth, input.roomId);
+  return { required, person: await holdPersonAccess(tx, auth, input.userId) };
 }
 
 async function nameCollections(db: Db | Tx, auth: AuthContext, collectionIds: readonly string[]) {
@@ -52,7 +39,7 @@ async function nameCollections(db: Db | Tx, auth: AuthContext, collectionIds: re
 export const entryAccess: EntryAccess = {
   hold: holdEntryFacts,
   async missingForEach(db, auth, roomId, userIds) {
-    const required = await readRequirement(db, auth, roomId);
+    const required = await findRequiredCollectionIds(db, auth, roomId);
     const roles = await findActiveRoles(db, auth, userIds);
     const grants = await findGrantedCollectionIdsOfEach(db, auth, userIds);
     const missing = new Map<string, NamedCollection[]>();
@@ -86,6 +73,37 @@ export async function findEntryRequirement(
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
   if (!canSeeEntryRequirement(auth, access.value, input.userId)) return err({ code: "room_not_found" });
-  const { required, person } = await holdEntryFacts(deps.db, auth, input);
-  return ok({ required, missing: missingCollections(person, required) });
+  const tx = deps.db;
+  const required = await findRequiredCollectionIds(tx, auth, input.roomId);
+  return ok({ required, missing: await findMissingCollections(tx, auth, input.userId, required) });
+}
+
+/**
+ * The Room's entry requirement by id, in order, without asking who wants it (ADR-0053): the Collections linked now,
+ * and the unlinked ones an agent answered with while they were linked (#3, P9). For the callers in this module that
+ * already decided, under the Room's lock, as the suspension and the return of a member (#304) and an entry (#303), or
+ * for a list read without a lock.
+ */
+export async function findRequiredCollectionIds(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string[]> {
+  const linked = (await listRoomCollectionRecords(db, auth, roomId)).map((record) => record.collectionId);
+  const answered = await findCollectionsAnsweredWith(db, auth, roomId);
+  return [...new Set([...linked, ...answered])].sort();
+}
+
+/** What the person reads now, with their grants held `FOR SHARE` until the transaction ends. */
+async function holdPersonAccess(tx: Tx, auth: AuthContext, userId: string): Promise<CollectionAccessFacts> {
+  const role = await findActiveRole(tx, auth, userId);
+  // An Owner reads every Collection by role: their grants are not read.
+  const granted = role === "member" ? await holdGrantedCollectionIds(tx, auth, userId) : [];
+  return { role, grantedCollectionIds: granted };
+}
+
+/** Those of `required` the person does not read now, with their grants held `FOR SHARE` until the transaction ends. */
+export async function findMissingCollections(
+  tx: Tx,
+  auth: AuthContext,
+  userId: string,
+  required: readonly string[],
+): Promise<string[]> {
+  return missingCollections(await holdPersonAccess(tx, auth, userId), required);
 }

@@ -180,8 +180,15 @@
     {
       "idx": 25,
       "version": "7",
-      "when": 1792780119844,
-      "tag": "0025_room_entry_access",
+      "when": 1792779813020,
+      "tag": "0025_room_member_suspended",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1792806455982,
+      "tag": "0026_room_entry_access",
       "breakpoints": true
     }
   ]

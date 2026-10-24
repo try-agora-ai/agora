@@ -126,19 +126,24 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       payload: { text, mentions: mentions.map(toMentionDto), mentionSpans: (mentionSpans ?? []).map(toMentionDto) },
     };
   }
-  // #303, #304: written by the person who caused it, or by the system for the reconciliation of epic 2's data.
-  if (event.type === "member.suspended") {
+  // #304: a suspension or a return, by who changed the access, or by the system for the reconciliation.
+  if (event.type === "member.suspended" || event.type === "member.reinstated") {
+    if (event.author.type === "agent") throw new Error(`A ${event.type} event has an agent as its author`);
+    const author =
+      event.author.type === "system"
+        ? { type: "system" as const }
+        : { type: event.author.type, id: toPublicId("user", event.author.id) };
+    const { userId, name, collections } = event.payload;
     return {
       ...header,
       type: event.type,
-      author:
-        event.author.type === "system" ? { type: "system" } : { type: "user", id: toPublicId("user", event.author.id) },
+      author,
       payload: {
-        userId: toPublicId("user", event.payload.userId),
-        name: event.payload.name,
-        collections: event.payload.collections.map((collection) => ({
-          collectionId: toPublicId("collection", collection.collectionId),
-          name: collection.name,
+        userId: toPublicId("user", userId),
+        name,
+        collections: collections.map((one) => ({
+          collectionId: toPublicId("collection", one.collectionId),
+          name: one.name,
         })),
       },
     };

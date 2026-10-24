@@ -65,8 +65,7 @@ export const roomMember = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     // ADR-0024: removing or leaving marks the row; it is never deleted. Set exactly when status is `removed`.
     removedAt: timestamp("removed_at", { withTimezone: true }),
-    // #303, #304: a suspended member stays in the Room without reading it, until they read every Collection of its
-    // entry requirement. Set exactly when status is `suspended`.
+    // #304: when the person lost access to a Collection the Room requires. Set exactly when status is `suspended`.
     suspendedAt: timestamp("suspended_at", { withTimezone: true }),
     // #17: the seq of the last event the person saw in the Room. It only grows (`markRoomRead`); a mention after it
     // shows the "@" beside the Room in their list.
@@ -84,8 +83,8 @@ export const roomMember = pgTable(
       columns: [table.workspaceId, table.userId],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    // One participation per person, active or suspended; the removed ones stay beside it, so a person can come back
-    // (ADR-0024).
+    // One live participation per person, active or suspended (#304); the removed ones stay beside it, so a person
+    // can come back (ADR-0024).
     uniqueIndex("room_member_room_id_user_id_active_key")
       .on(table.roomId, table.userId)
       .where(sql`${table.status} in ('active', 'suspended')`),

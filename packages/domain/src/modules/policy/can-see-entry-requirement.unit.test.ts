@@ -31,6 +31,20 @@ it.each<{ name: string; actor: AuthContext; facts: RoomReadFacts; userId: string
     expected: false,
   },
   {
+    name: "a suspended admin, about another person (#304)",
+    actor: member,
+    facts: { membership: { role: "admin", status: "suspended" }, workspaceRole: null },
+    userId: "u9",
+    expected: false,
+  },
+  {
+    name: "a suspended member, about themself (#304)",
+    actor: member,
+    facts: { membership: { role: "member", status: "suspended" }, workspaceRole: null },
+    userId: "u2",
+    expected: false,
+  },
+  {
     name: "an Owner outside the Room, about themself",
     actor: owner,
     facts: { membership: null, workspaceRole: "owner" },

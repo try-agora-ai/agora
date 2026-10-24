@@ -318,14 +318,13 @@ views {
     }
     agora.web -> agora.api.gateway 'POST revogação'
     agora.api.gateway -> agora.api.authz 'revoga'
-    agora.api.authz -> agora.postgres 'grava revogação + auditoria + access.revoked (outbox na mesma transação)'
-    agora.api.authz -> agora.api.policy 'access.revoked (após commit)'
-    agora.api.policy -> agora.postgres 'Rooms em que a pessoa está ativa e cuja exigência (declaradas + origens do histórico) inclui a Collection'
-    agora.api.roomEngine <- agora.api.policy 'suspende (o job reconfere sob o lock de cada Room)'
-    agora.api.roomEngine -> agora.postgres 'member.suspended com seq (escritor único), sem mudar permissões nem versão'
+    agora.api.authz -> agora.postgres 'trava workspace (FOR SHARE), as Rooms em que a pessoa está ativa e cujo requisito de entrada inclui a Collection (FOR UPDATE, por id) e a Collection (FOR UPDATE)'
+    agora.api.authz -> agora.api.policy 'falta alguma Collection do requisito à pessoa? (grants FOR SHARE)'
+    agora.api.roomEngine <- agora.api.authz 'suspende, na mesma transação, sem outbox nem job'
+    agora.api.roomEngine -> agora.postgres 'grant revogado + auditoria + member.suspended com seq em cada Room, no mesmo commit, sem mudar permissões nem versão'
     agora.api.roomEngine -> agora.redis 'publica após o commit'
-    agora.api.gateway <- agora.redis 'encerra o stream SSE dessa pessoa nessa Room; a retomada por seq e as leituras por HTTP passam a ser recusadas' {
-      notes 'Volta: access.granted → Policy Kernel roda canJoin completo → member.reinstated. Remoção pelo admin da Room → member.removed encerra a suspensão.'
+    agora.api.gateway <- agora.redis 'a próxima página da pessoa já não lê a Room: room.ended (suspended), sem o member.suspended; a retomada por seq e as leituras por HTTP passam a ser 404' {
+      notes 'Volta: concessão do grant, na mesma transação, devolve a pessoa (member.reinstated) só nas Rooms cujo requisito ela cumpre inteiro (P1). Remoção pelo admin da Room → member.removed encerra a suspensão. ADR-0054.'
     }
   }
 

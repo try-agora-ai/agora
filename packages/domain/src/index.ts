@@ -61,6 +61,7 @@ export {
   listLinkableCollections,
   listRoomCollections,
   openCitedFile,
+  reconcileRoomAccess,
   removeCollection,
   renameCollection,
   requestAccess,

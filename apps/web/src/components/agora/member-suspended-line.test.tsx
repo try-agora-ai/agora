@@ -57,7 +57,7 @@ it("a member sees a line for a person suspended in the Room, naming the Collecti
   );
 
   expect((await screen.findAllByRole("note")).map((note) => note.textContent)).toEqual([
-    "Cal Rocha lost access to Sales playbook and Pricing and is suspended",
-    "Cal Rocha lost access to Sales playbook and Pricing and is suspended",
+    "Cal Rocha lost access to Sales playbook, Pricing and is suspended",
+    "Cal Rocha lost access to Sales playbook, Pricing and is suspended",
   ]);
 });

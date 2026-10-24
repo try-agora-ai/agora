@@ -7,15 +7,22 @@ import { acceptInvite, findPeopleNames, type Viewer } from "../identity/index.ts
 import { canJoin } from "../policy/index.ts";
 import { appendEventIn } from "./append-event.ts";
 import type { EntryAccess } from "./entry-access.ts";
+import { announceMemberAccessChanges, changeMemberAccessIn } from "./member-access.ts";
 import { announceRoomEvent, type RoomNotice } from "./room-channel.ts";
-import { findParticipation, insertMember, insertSuspendedMember, lockDefaultRoom } from "./rooms.repo.ts";
+import { findMembership, insertMember, lockDefaultRoom } from "./rooms.repo.ts";
+
+/** What the entry into the default Room wrote, to announce after the commit. */
+type Entered = {
+  added: RoomNotice;
+  suspended: { notice: RoomNotice; auth: AuthContext; collectionIds: string[] } | null;
+};
 
 /**
  * Runs in the transaction of the acceptance, which already holds the workspace row `FOR SHARE` (ADR-0026): locks
  * the default Room, has the person `join` the workspace, then writes their membership and `member.added`, which
- * they author. #303 (P7): a person who lacks a Collection of the Room's entry requirement enters it suspended
- * instead, with `member.suspended`, and the acceptance goes on. Returns what to announce after the commit;
- * `undefined` when `join` changed nothing (the person was already in) or the workspace predates default Rooms.
+ * they author. #303 (P7): a person who lacks a Collection of the Room's entry requirement is then suspended in it, in
+ * the same transaction and by the suspension of #304 (ADR-0054), and the acceptance goes on. `undefined` when `join`
+ * changed nothing (the person was already in) or the workspace predates default Rooms.
  */
 async function enterDefaultRoom(
   tx: Tx,
@@ -23,7 +30,7 @@ async function enterDefaultRoom(
   auth: AuthContext,
   join: () => Promise<boolean>,
   entry: EntryAccess,
-): Promise<RoomNotice | undefined> {
+): Promise<Entered | undefined> {
   const roomId = await lockDefaultRoom(tx, auth);
   // The person's workspace row comes before their Room membership, which points to it with a foreign key. The row is
   // new, or one kept removed that no other operation touches, so writing it under the Room's lock closes no cycle.
@@ -33,7 +40,7 @@ async function enterDefaultRoom(
   const decision = canJoin(
     {
       workspaceId: auth.workspaceId,
-      membership: await findParticipation(tx, auth, roomId, auth.userId),
+      membership: await findMembership(tx, auth, roomId, auth.userId),
       access: facts.person,
     },
     { workspaceId: auth.workspaceId, entryRequirement: facts.required },
@@ -45,61 +52,46 @@ async function enterDefaultRoom(
   }
   const now = deps.clock.now();
   const name = (await findPeopleNames(tx, auth, [auth.userId])).get(auth.userId) ?? "";
-  // Entry was decided by canJoin above; the eventId is new, so there is no resend to answer (#162).
-  const authorize = async () => ok(undefined);
-  const appended = decision.allowed
-    ? await appendEventIn(
-        tx,
-        deps,
-        auth,
-        {
+  const appended = await appendEventIn(
+    tx,
+    deps,
+    auth,
+    {
+      roomId,
+      eventId: uuidv7(now),
+      type: "member.added",
+      author: { type: "user", id: auth.userId },
+      payload: { userId: auth.userId, name },
+    },
+    {
+      // Entry was decided by canJoin above; the eventId is new, so there is no resend to answer (#162).
+      authorize: async () => ok(undefined),
+      change: async (changing) => {
+        await insertMember(changing, auth, {
+          id: uuidv7(now),
           roomId,
-          eventId: uuidv7(now),
-          type: "member.added",
-          author: { type: "user", id: auth.userId },
-          payload: { userId: auth.userId, name },
-        },
-        {
-          authorize,
-          change: async (changing) => {
-            await insertMember(changing, auth, {
-              id: uuidv7(now),
-              roomId,
-              userId: auth.userId,
-              role: "member",
-              status: "active",
-              createdAt: now,
-            });
-            return ok(undefined);
-          },
-        },
-      )
-    : await appendEventIn(
-        tx,
-        deps,
-        auth,
-        {
-          roomId,
-          eventId: uuidv7(now),
-          type: "member.suspended",
-          author: { type: "user", id: auth.userId },
-          payload: { userId: auth.userId, name, collections: await entry.name(tx, auth, decision.collectionIds) },
-        },
-        {
-          authorize,
-          change: async (changing) => {
-            await insertSuspendedMember(changing, auth, {
-              id: uuidv7(now),
-              roomId,
-              userId: auth.userId,
-              createdAt: now,
-            });
-            return ok(undefined);
-          },
-        },
-      );
+          userId: auth.userId,
+          role: "member",
+          status: "active",
+          createdAt: now,
+        });
+        return ok(undefined);
+      },
+    },
+  );
   if (!appended.ok) throw new Error("the default Room locked by this transaction is gone");
-  return { roomId, seq: appended.value.event.seq };
+  const added = { roomId, seq: appended.value.event.seq };
+  if (decision.allowed) return { added, suspended: null };
+  // ADR-0054: only changeMemberAccessIn suspends; the row was written active just above, under the same lock.
+  const notice = await changeMemberAccessIn(tx, deps, auth, "member.suspended", {
+    roomId,
+    userId: auth.userId,
+    name,
+    collections: await entry.name(tx, auth, decision.collectionIds),
+    author: { type: "user", id: auth.userId },
+  });
+  if (!notice) throw new Error("the member just added to the default Room is not active");
+  return { added, suspended: { notice, auth, collectionIds: decision.collectionIds } };
 }
 
 /**
@@ -117,6 +109,15 @@ export async function acceptInviteIntoDefaultRoom(
     enterDefaultRoom(tx, deps, auth, join, entry),
   );
   if (!accepted.ok) return accepted;
-  if (accepted.value.entered) await announceRoomEvent(deps, accepted.value.entered);
+  const entered = accepted.value.entered;
+  if (entered) {
+    await announceRoomEvent(deps, entered.added);
+    if (entered.suspended) {
+      const { notice, auth, collectionIds } = entered.suspended;
+      await announceMemberAccessChanges(deps, auth, "member.suspended", [
+        { notice, userId: auth.userId, collectionIds },
+      ]);
+    }
+  }
   return ok(accepted.value.workspace);
 }

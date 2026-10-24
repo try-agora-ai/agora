@@ -1,6 +1,7 @@
 export { recordAccessRequest } from "./access-request-metrics.ts";
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { recordConnectionReconnect, recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
+export { recordMemberAccessChanges } from "./member-access-metrics.ts";
 export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";
 export { recordOriginRefusal } from "./origin-metrics.ts";
 export { recordRoomCollectionChange } from "./room-collection-metrics.ts";

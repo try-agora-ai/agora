@@ -10,8 +10,8 @@ import type { RoomNotice } from "./room-channel.ts";
 import type { MemberChangeType } from "./room-event.ts";
 import {
   countAdmins,
+  findMembership,
   findOldestMember,
-  findParticipation,
   insertMember,
   listRoomIdsOfPerson,
   lockRoom,
@@ -59,7 +59,7 @@ export async function leaveRoomsOfWorkspace(
   for (const roomId of await listRoomIdsOfPerson(tx, auth, userId)) {
     await lockRoom(tx, auth, roomId);
     // A suspended member leaves too (#303): only a removed row ends a participation.
-    const leaving = await findParticipation(tx, auth, roomId, userId);
+    const leaving = await findMembership(tx, auth, roomId, userId);
     if (!leaving) continue;
     await record(roomId, "member.removed", userId);
     await markMemberRemoved(tx, auth, roomId, userId, deps.clock.now());
@@ -81,7 +81,7 @@ export async function leaveRoomsOfWorkspace(
     const entry = canJoin(
       {
         workspaceId: auth.workspaceId,
-        membership: await findParticipation(tx, auth, roomId, heir),
+        membership: await findMembership(tx, auth, roomId, heir),
         access: { role: "owner", grantedCollectionIds: [] },
       },
       { workspaceId: auth.workspaceId, entryRequirement: [] },

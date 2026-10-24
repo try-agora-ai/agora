@@ -9,6 +9,7 @@ import {
   Pencil,
   ShieldMinus,
   ShieldPlus,
+  UserCheck,
   UserMinus,
   UserPlus,
   UserX,
@@ -22,13 +23,6 @@ type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.state_chan
  * The Collections' lines are design/242-room-collections: `layers-minus` where the pen.dev's Lucide only had
  * `circle-minus`.
  */
-/** "A", "A and B", "A, B and C": the names of the Collections, as a sentence says them. */
-function listOf(collections: Array<{ name: string }>): string {
-  const names = collections.map((collection) => collection.name);
-  const last = names.pop() ?? "";
-  return names.length === 0 ? last : `${names.join(", ")} and ${last}`;
-}
-
 function lineOf(event: SystemEvent, authorName: string): { icon: LucideIcon; text: string } {
   if (event.type === "room.renamed") {
     return { icon: Pencil, text: `${authorName} renamed the Room to ${event.payload.name}` };
@@ -41,9 +35,13 @@ function lineOf(event: SystemEvent, authorName: string): { icon: LucideIcon; tex
   }
   const person = event.payload.name;
   switch (event.type) {
-    // #303, #304: design/299-room-access, decision 7 (pending the founder's approval); `user-x`.
-    case "member.suspended":
-      return { icon: UserX, text: `${person} lost access to ${listOf(event.payload.collections)} and is suspended` };
+    // #304: the texts of #3, P5; the screens of the suspension, with their design, are #310.
+    case "member.suspended": {
+      const lacking = event.payload.collections.map((collection) => collection.name).join(", ");
+      return { icon: UserX, text: `${person} lost access to ${lacking} and is suspended` };
+    }
+    case "member.reinstated":
+      return { icon: UserCheck, text: `${person} is back` };
     case "agent.added":
       return { icon: Bot, text: `${authorName} added ${event.payload.name}` };
     case "agent.removed":

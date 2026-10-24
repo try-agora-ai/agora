@@ -14,7 +14,7 @@ import {
   type MemberChangeResult,
 } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
-import { findParticipation, insertMember } from "./rooms.repo.ts";
+import { findMembership, insertMember } from "./rooms.repo.ts";
 
 type AddRoomMemberError = Extract<
   MemberChangeRefusal,
@@ -73,7 +73,7 @@ export async function addRoomMember(
           {
             // Anyone else reaches canJoin as from no workspace.
             workspaceId: name !== undefined && inWorkspace ? auth.workspaceId : null,
-            membership: await findParticipation(tx, auth, input.roomId, input.userId),
+            membership: await findMembership(tx, auth, input.roomId, input.userId),
             access: facts.person,
           },
           { workspaceId: auth.workspaceId, entryRequirement: facts.required },

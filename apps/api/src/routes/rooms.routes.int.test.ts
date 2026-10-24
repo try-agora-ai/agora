@@ -103,7 +103,7 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
   });
   // Beside the workspace's default Room (#115), created at the same instant of the test clock.
   expect(list.rooms.map((room) => room.name).sort()).toEqual(["General", "Product launch"]);
-  expect(list.rooms).toContainEqual({ ...created, mentioned: false });
+  expect(list.rooms).toContainEqual({ ...created, mentioned: false, access: "member" });
   expect(opened).toEqual({
     ...created,
     members: [{ userId: expect.stringMatching(/^user_/), name: "Ada", role: "admin" }],
@@ -213,7 +213,7 @@ it("the list shows the most recently created Room first", async () => {
   }
 
   const list = await expectJson(await app.request("/rooms", { headers: acme.session }), 200, RoomListResponse);
-  expect(list.rooms.map((room) => [room.name, room.createdAt])).toEqual([
+  expect(list.rooms.map((room) => [room.name, room.access === "member" && room.createdAt])).toEqual([
     ["Third", "2026-03-01T10:03:00.000Z"],
     ["Second", "2026-03-01T10:02:00.000Z"],
     ["First", "2026-03-01T10:01:00.000Z"],

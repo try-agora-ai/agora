@@ -67,12 +67,18 @@ export const RoomCreatedResponse = RoomSummary;
 export type RoomCreatedResponse = z.infer<typeof RoomCreatedResponse>;
 
 /**
- * Response of `GET /rooms`: the Rooms the person is an active member of, the most recent activity first. `mentioned`:
- * a message after the last one they saw mentions them (#17), and the list shows "@" beside the Room.
+ * Response of `GET /rooms`: the Rooms the person is a member of, the most recent activity first. `mentioned`: a
+ * message after the last one they saw mentions them (#17), and the list shows "@" beside the Room. #304: a Room the
+ * person is suspended in comes with `access: "suspended"` and only its id and name, for the "No access" mark (P5).
  */
 export const RoomListResponse = z.strictObject({
-  // The default reads an answer of an API from before #17, while the web and the API are deployed apart.
-  rooms: z.array(RoomSummary.extend({ mentioned: z.boolean().default(false) })),
+  rooms: z.array(
+    z.union([
+      // The defaults read an answer of an API from before #17 and #304, while the web and the API are deployed apart.
+      RoomSummary.extend({ mentioned: z.boolean().default(false), access: z.literal("member").default("member") }),
+      z.strictObject({ id: RoomId, name: z.string(), access: z.literal("suspended") }),
+    ]),
+  ),
 });
 export type RoomListResponse = z.infer<typeof RoomListResponse>;
 
@@ -108,8 +114,9 @@ export const RoomEventType = z.enum([
   // #248: a Collection linked to the Room or unlinked from it.
   "collection.added",
   "collection.removed",
-  // #303, #304: a person in the Room who does not read every Collection of its entry requirement.
+  // #304: a member who lost access to a Collection the Room requires, and their return when they have it again.
   "member.suspended",
+  "member.reinstated",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -281,21 +288,28 @@ const collectionChange = <T extends "collection.added" | "collection.removed">(t
 const NamedCollection = z.strictObject({ collectionId: CollectionId, name: z.string() });
 
 /**
- * #303, #304: the person is in the Room suspended, without reading it, because they lack `collections` of its entry
- * requirement. The author is who caused it: the person who entered the default Room on accepting an invite (#303),
- * the Owner who revoked a grant, or the system, for the reconciliation of epic 2's data (#304).
+ * #304: a member suspended in the Room for lacking access to Collections it requires, or back once they read all of
+ * them (#3, P1, P5, P10). `collections`: on a suspension, those the person lacks; on a return, those whose grant
+ * brought them back; each with its name when it happened. The author is who changed the access, or the system for the
+ * reconciliation, which nobody typed; on entering the default Room suspended (#303), the person
+ * who accepted the invite.
  */
-const MemberSuspended = z.strictObject({
-  seq: z.number().int().positive(),
-  eventId: EventId,
-  type: z.literal("member.suspended"),
-  author: z.discriminatedUnion("type", [
-    z.strictObject({ type: z.literal("user"), id: UserId }),
-    z.strictObject({ type: z.literal("system") }),
-  ]),
-  payload: z.strictObject({ userId: UserId, name: z.string(), collections: z.array(NamedCollection).min(1) }),
-  createdAt: z.iso.datetime(),
-});
+const memberAccessChange = <T extends "member.suspended" | "member.reinstated">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: z.uuid(),
+    type: z.literal(type),
+    author: z.discriminatedUnion("type", [
+      z.strictObject({ type: z.literal("user"), id: UserId }),
+      z.strictObject({ type: z.literal("system") }),
+    ]),
+    payload: z.strictObject({
+      userId: UserId,
+      name: z.string(),
+      collections: z.array(z.strictObject({ collectionId: CollectionId, name: z.string() })),
+    }),
+    createdAt: z.iso.datetime(),
+  });
 
 /** An admin renamed the Room (#115): `name` is the Room's name from this event on. */
 const RoomRenamed = z.strictObject({
@@ -378,11 +392,12 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memberChange("member.removed"),
   memberChange("member.promoted"),
   memberChange("member.demoted"),
-  MemberSuspended,
   agentChange("agent.added"),
   agentChange("agent.removed"),
   collectionChange("collection.added"),
   collectionChange("collection.removed"),
+  memberAccessChange("member.suspended"),
+  memberAccessChange("member.reinstated"),
   RoomRenamed,
   RunStateChanged,
   RunDismissed,

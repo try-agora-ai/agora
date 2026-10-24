@@ -32,23 +32,6 @@ export async function listCollectionRecords(db: Db | Tx, auth: AuthContext): Pro
     .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id));
 }
 
-/**
- * #303: the names of the Collections of `collectionIds` in the caller's workspace, removed ones included: a Collection
- * unlinked after an agent answered with it stays in a Room's entry requirement after it leaves the Library (ADR-0053).
- */
-export async function findCollectionNames(
-  db: Db | Tx,
-  auth: AuthContext,
-  collectionIds: readonly string[],
-): Promise<Map<string, string>> {
-  if (collectionIds.length === 0) return new Map();
-  const rows = await db
-    .select({ id: collection.id, name: collection.name })
-    .from(collection)
-    .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, [...collectionIds])));
-  return new Map(rows.map((row) => [row.id, row.name]));
-}
-
 /** The active Collection of the caller's workspace; `undefined` when there is none with this id in it. */
 export async function findCollectionRecord(
   db: Db | Tx,
@@ -61,6 +44,23 @@ export async function findCollectionRecord(
     .where(and(inWorkspace(collection.workspaceId, auth), isActive, eq(collection.id, collectionId)))
     .limit(1);
   return row;
+}
+
+/**
+ * #304: the names of the Collections of the caller's workspace by id, removed ones included: a Collection removed
+ * from the Library can still be in a Room's entry requirement (ADR-0053), and an event names what the person lacks.
+ */
+export async function findCollectionNames(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (collectionIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: collection.id, name: collection.name })
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, [...collectionIds])));
+  return new Map(rows.map((row) => [row.id, row.name]));
 }
 
 /**

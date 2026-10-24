@@ -246,7 +246,10 @@ it("accepting an invite with Collections in General puts the person in it suspen
 
   expect(codeOf(accepted)).toBe("ok");
   if (!auth) throw new Error("the invitee acts in no workspace");
-  expect(await listRooms(deps, auth)).toEqual([]);
+  // ADR-0054: a Room the person is suspended in comes in their list, marked, and nothing of it reaches them.
+  expect((await listRooms(deps, auth)).map(({ id, suspended }) => ({ id, suspended }))).toEqual([
+    { id: general, suspended: true },
+  ]);
   expect(await memberNames(deps, owner.auth, general)).toEqual(["Ada"]);
   const page = await listRoomEvents(deps, owner.auth, { roomId: general, limit: 50 });
   if (!page.ok) throw new Error(page.error.code);
@@ -258,6 +261,36 @@ it("accepting an invite with Collections in General puts the person in it suspen
   const candidates = await listRoomCandidates(deps, owner.auth, general, entryAccess);
   expect(candidates.ok && candidates.value.map((person) => person.name)).toEqual([]);
   expect(codeOf(await add(deps, owner.auth, general, auth))).toBe("already_a_member");
+});
+
+// fails if: the entry into General suspended uses a way of its own instead of #304's suspension (ADR-0054): the Room
+// does not read the person entering and then suspended, the suspension writes no log line with ids, or a grant to
+// what they lack does not bring them back
+it("accepting an invite into General with Collections goes through the suspension of #304, and a grant brings the person back", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const general = await generalOf(deps, owner.auth);
+  const sales = await newCollection(deps, owner.auth, "Sales playbook");
+  await link(deps, owner.auth, general, sales);
+
+  const { auth } = await acceptsInvite(deps, owner.auth, cal);
+  if (!auth) throw new Error("the invitee acts in no workspace");
+
+  expect((await eventTypes(deps, owner.auth, general)).slice(-2)).toEqual(["member.added", "member.suspended"]);
+  expect(
+    deps.logger.lines
+      .filter((line) => line.msg === "room member suspended")
+      .map(({ roomId, userId, collectionIds }) => ({ roomId, userId, collectionIds })),
+  ).toEqual([
+    {
+      roomId: `room_${general}`,
+      userId: `user_${auth.userId}`,
+      collectionIds: [`collection_${sales}`],
+    },
+  ]);
+  await grant(deps, owner.auth, sales, auth);
+  expect((await eventTypes(deps, owner.auth, general)).at(-1)).toBe("member.reinstated");
+  expect((await listRooms(deps, auth)).map((room) => room.id)).toEqual([general]);
 });
 
 // fails if: a default Room without Collections no longer takes the person in as an active member
