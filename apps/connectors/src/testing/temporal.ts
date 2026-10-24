@@ -58,6 +58,12 @@ export async function failedActivities(handle: Pick<WorkflowHandle, "fetchHistor
   });
 }
 
+/** #317: how many of a workflow's timers its history shows canceled before they fired. */
+export async function canceledTimers(handle: Pick<WorkflowHandle, "fetchHistory">): Promise<number> {
+  const events = (await handle.fetchHistory()).events ?? [];
+  return events.filter((event) => event.timerCanceledEventAttributes).length;
+}
+
 /**
  * Everything a workflow's history holds as text: every string, and every payload decoded as UTF-8 (the history keeps
  * them as bytes, which a JSON of it would not show).

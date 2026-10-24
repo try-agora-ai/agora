@@ -143,7 +143,7 @@ views {
     agora.core.index -> agora.postgres 'apaga nó'
     agora.core.index -> agora.blob 'apaga texto e versões'
     temporal -> agora.connectors 'limpeza periódica (~12 h): remove o que sumiu sem aviso'
-    agora.connectors -> agora.connectors 'fonte ou Core fora além das tentativas de um passo: o sync fica atrasado, o workflow dorme e repete o passo; o documento cujo upsert falhou com o Core fora volta à lista no ciclo seguinte (#317, ADR-0049)'
+    agora.connectors -> agora.connectors 'fonte ou Core fora além das tentativas de um passo: o sync fica atrasado, o workflow dorme, ou espera a reconexão se ela vier antes, e repete o passo; o documento cujo upsert falhou com o Core fora volta à lista no ciclo seguinte (#317, ADR-0049)'
     agora.connectors -> agora.oauth 'credencial inválida, ou 401 do provedor: o connector precisa de reconexão e o ciclo espera, sem tirar nada do índice (#255)'
     agora.api.library -> agora.connectors 'o estado do sync diz needs reconnecting'
     agora.web <- agora.api.gateway 'Reconnect: o mesmo fluxo OAuth, com o state ligado à Connection'

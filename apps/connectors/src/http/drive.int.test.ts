@@ -11,6 +11,7 @@ import { syncWorkflowId, upsertWorkflowId } from "../queues.ts";
 import {
   CORE_TOKEN,
   FAST_SYNC_RETRY,
+  LONG_DELAY_SYNC_RETRY,
   removeTestBucket,
   SYNC_RETRY,
   testBucket,
@@ -21,6 +22,7 @@ import { FakeCore } from "../testing/fake-core.ts";
 import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import {
+  canceledTimers,
   failedActivities,
   firstTimer,
   historyText,
@@ -53,6 +55,8 @@ let upsertLauncher: UpsertLauncher;
 let realSyncLauncher: ReturnType<typeof createTemporalSyncLauncher>;
 /** #317: the syncs of a test of a delay, whose batches give up after two attempts. */
 let fastSyncLauncher: ReturnType<typeof createTemporalSyncLauncher>;
+/** #317: the syncs of a test of a delay cut short, whose batches give up after two attempts and then sleep 10 minutes. */
+let longDelaySyncLauncher: ReturnType<typeof createTemporalSyncLauncher>;
 let bucket: Awaited<ReturnType<typeof testBucket>>;
 let db: Db;
 let core: FakeCore;
@@ -64,6 +68,7 @@ beforeAll(async () => {
   upsertLauncher = createTemporalUpsertLauncher(address);
   realSyncLauncher = createTemporalSyncLauncher({ ...address, retry: SYNC_RETRY });
   fastSyncLauncher = createTemporalSyncLauncher({ ...address, retry: FAST_SYNC_RETRY });
+  longDelaySyncLauncher = createTemporalSyncLauncher({ ...address, retry: LONG_DELAY_SYNC_RETRY });
   bucket = await testBucket();
 });
 beforeEach(async () => {
@@ -81,6 +86,7 @@ afterAll(async () => {
   await upsertLauncher?.close();
   await realSyncLauncher?.close();
   await fastSyncLauncher?.close();
+  await longDelaySyncLauncher?.close();
   await env?.teardown();
 });
 
@@ -94,7 +100,7 @@ afterEach(async () => {
 });
 
 /** The Connectors with the fakes, and the ids of every sync and upsert they started, to wait for their ends. */
-function connectors(options: { driveCycleMs?: number; fastRetry?: boolean } = {}) {
+function connectors(options: { driveCycleMs?: number; fastRetry?: boolean; longDelay?: boolean } = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
     credentialId: toPublicId("credential", credentialId),
@@ -122,7 +128,12 @@ function connectors(options: { driveCycleMs?: number; fastRetry?: boolean } = {}
       launch: async (input) => {
         started.syncs.push(input.syncId);
         startedSyncs.push(input.syncId);
-        await (options.fastRetry ? fastSyncLauncher : realSyncLauncher).launch(input);
+        const launcher = options.longDelay
+          ? longDelaySyncLauncher
+          : options.fastRetry
+            ? fastSyncLauncher
+            : realSyncLauncher;
+        await launcher.launch(input);
       },
       close: () => Promise.resolve(),
     },
@@ -741,6 +752,38 @@ it("Google down during the cycles past the batch's attempts delays the synced sy
     delayed_code: null,
     delayed_since: null,
     documents: 10,
+  });
+});
+
+// fails if: a reconnection while the sync is delayed waits for the delay's sleep, up to an hour, instead of taking the
+// step again at once (#317)
+it("a reconnection while the sync is delayed cuts the delay's sleep short, and the sync takes its step again at once", async () => {
+  const service = connectors({ longDelay: true });
+  await ensureConnector(service);
+  expect((await select(service, [handbook])).status).toBe(202);
+  drive.goDown();
+  const syncId = service.started.syncs[0] ?? "";
+
+  const delayed = await running(service, async () => {
+    await expect
+      .poll(async () => (await readSync(service)).delayed_code, { timeout: 30_000, interval: 50 })
+      .toBe("drive_unavailable");
+    const state = await readSync(service);
+    drive.comeBack();
+    await realSyncLauncher.resume({ syncId });
+    // The delay sleeps 10 minutes: the sync reaches synced well before only if the signal ended its sleep.
+    await expect.poll(async () => (await readSync(service)).status, { timeout: 20_000, interval: 100 }).toBe("synced");
+    return state;
+  });
+
+  expect(delayed).toMatchObject({ status: "syncing", delayed_code: "drive_unavailable" });
+  expect(await canceledTimers(env.client.workflow.getHandle(syncWorkflowId(syncId)))).toBe(1);
+  expect(await readSync(service)).toMatchObject({
+    status: "synced",
+    error_code: null,
+    delayed_code: null,
+    delayed_since: null,
+    documents: 11,
   });
 });
 

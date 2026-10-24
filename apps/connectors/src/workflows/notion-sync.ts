@@ -178,10 +178,12 @@ export async function notionSyncWorkflow(
       if (!(error instanceof ActivityFailure)) throw error;
       const errorCode = failureCode(error);
       if (delays(error)) {
-        // The sync waits, durably, and takes the same step again: the stage is where it was.
+        // The sync waits, durably, and takes the same step again: the stage is where it was. A reconnection ends the
+        // wait: the Owner acted on the Connection, and the step is taken again now rather than up to an hour later.
         await delaySync(input, errorCode);
         delay = nextDelay(delay, input);
-        await sleep(delay.waitMs);
+        await condition(() => reconnected, delay.waitMs);
+        reconnected = false;
         continue;
       }
       await finishNotionSync(input, errorCode);

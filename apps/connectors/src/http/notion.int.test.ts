@@ -6,12 +6,13 @@ import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.t
 import { createTemporalUpsertLauncher } from "../adapters/temporal-upsert-launcher.ts";
 import { closeDb, type Db } from "../db/db.ts";
 import type { Deps, NotionCadence } from "../deps.ts";
-import type { RootsReader, SyncLauncher } from "../ports/sync-launcher.ts";
+import type { RootsReader, SyncLauncher, SyncResumer } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { rootsReadWorkflowId, syncWorkflowId, upsertWorkflowId } from "../queues.ts";
 import {
   CORE_TOKEN,
   FAST_SYNC_RETRY,
+  LONG_DELAY_SYNC_RETRY,
   removeTestBucket,
   SYNC_RETRY,
   testBucket,
@@ -22,6 +23,7 @@ import { FakeCore } from "../testing/fake-core.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import {
+  canceledTimers,
   failedActivities,
   firstTimer,
   historyText,
@@ -54,9 +56,11 @@ const databaseNode = (id: string) => `notion-database-${id}`;
 
 let env: TestWorkflowEnvironment;
 let upsertLauncher: UpsertLauncher;
-let realSyncLauncher: SyncLauncher & RootsReader;
+let realSyncLauncher: SyncLauncher & RootsReader & SyncResumer;
 /** #317: the syncs of a test of a delay, whose batches give up after two attempts. */
 let fastSyncLauncher: SyncLauncher;
+/** #317: the syncs of a test of a delay cut short, whose batches give up after two attempts and then sleep 10 minutes. */
+let longDelaySyncLauncher: SyncLauncher;
 let bucket: Awaited<ReturnType<typeof testBucket>>;
 let db: Db;
 let core: FakeCore;
@@ -68,6 +72,7 @@ beforeAll(async () => {
   upsertLauncher = createTemporalUpsertLauncher(address);
   realSyncLauncher = createTemporalSyncLauncher({ ...address, retry: SYNC_RETRY });
   fastSyncLauncher = createTemporalSyncLauncher({ ...address, retry: FAST_SYNC_RETRY });
+  longDelaySyncLauncher = createTemporalSyncLauncher({ ...address, retry: LONG_DELAY_SYNC_RETRY });
   bucket = await testBucket();
 });
 beforeEach(async () => {
@@ -85,6 +90,7 @@ afterAll(async () => {
   await upsertLauncher?.close();
   await realSyncLauncher?.close();
   await fastSyncLauncher?.close();
+  await longDelaySyncLauncher?.close();
   await env?.teardown();
 });
 
@@ -109,6 +115,7 @@ afterEach(async () => {
 function connectors({
   readRoots = false,
   fastRetry = false,
+  longDelay = false,
   ...options
 }: {
   notionInlineWaitMs?: number;
@@ -116,6 +123,8 @@ function connectors({
   readRoots?: boolean;
   /** #317: the sync's batches give up after two attempts, 50 ms apart. */
   fastRetry?: boolean;
+  /** #317: the sync's batches give up after two attempts, and the delay that follows sleeps 10 minutes. */
+  longDelay?: boolean;
 } = {}) {
   vault.keep({
     workspaceId: toPublicId("workspace", workspaceA),
@@ -144,7 +153,7 @@ function connectors({
       launch: async (input) => {
         started.syncs.push(input.syncId);
         startedSyncs.push(input.syncId);
-        await (fastRetry ? fastSyncLauncher : realSyncLauncher).launch(input);
+        await (longDelay ? longDelaySyncLauncher : fastRetry ? fastSyncLauncher : realSyncLauncher).launch(input);
       },
       close: () => Promise.resolve(),
     },
@@ -816,6 +825,38 @@ it("Notion down past the batch's attempts delays the sync, which reaches synced 
 
   expect(delayed).toMatchObject({ status: "syncing", error_code: null, delayed_code: "notion_unavailable" });
   expect(delayed.delayed_since).not.toBeNull();
+  expect(await readSync(service)).toMatchObject({
+    status: "synced",
+    error_code: null,
+    delayed_code: null,
+    delayed_since: null,
+    documents: 6,
+  });
+});
+
+// fails if: a reconnection while the sync is delayed waits for the delay's sleep, up to an hour, instead of taking the
+// step again at once (#317)
+it("a reconnection while the sync is delayed cuts the delay's sleep short, and the sync takes its step again at once", async () => {
+  const service = connectors({ longDelay: true });
+  await ensureConnector(service);
+  expect((await select(service, [node(ACME.handbook)])).status).toBe(202);
+  notion.goDown();
+  const syncId = service.started.syncs[0] ?? "";
+
+  const delayed = await running(service, async () => {
+    await expect
+      .poll(async () => (await readSync(service)).delayed_code, { timeout: 30_000, interval: 50 })
+      .toBe("notion_unavailable");
+    const state = await readSync(service);
+    notion.comeBack();
+    await realSyncLauncher.resume({ syncId });
+    // The delay sleeps 10 minutes: the sync reaches synced well before only if the signal ended its sleep.
+    await expect.poll(async () => (await readSync(service)).status, { timeout: 20_000, interval: 100 }).toBe("synced");
+    return state;
+  });
+
+  expect(delayed).toMatchObject({ status: "syncing", delayed_code: "notion_unavailable" });
+  expect(await canceledTimers(env.client.workflow.getHandle(syncWorkflowId(syncId)))).toBe(1);
   expect(await readSync(service)).toMatchObject({
     status: "synced",
     error_code: null,

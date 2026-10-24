@@ -34,6 +34,12 @@ export const SYNC_RETRY: SyncRetry = { maxAttempts: 12, initialMs: 5_000, maxMs:
 export const FAST_SYNC_RETRY: SyncRetry = { maxAttempts: 2, initialMs: 50, maxMs: 50 };
 
 /**
+ * #317: a sync's batches retried twice, 50 ms apart, whose delay then sleeps 10 minutes, the longest wait between two
+ * attempts: a test sees a signal cut the delay's sleep short.
+ */
+export const LONG_DELAY_SYNC_RETRY: SyncRetry = { maxAttempts: 2, initialMs: 50, maxMs: 600_000 };
+
+/**
  * A bucket of its own on the test S3 server (compose.yaml, `s3`), for one test file: its name carries a random id, so
  * two runs never share one. The file removes it at its end with `removeTestBucket`.
  */
