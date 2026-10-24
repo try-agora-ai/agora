@@ -188,6 +188,7 @@ const WRITE_ROUTES = [
   "DELETE /rooms/:roomId/collections/:collectionId",
   "POST /rooms/:roomId/join",
   "POST /rooms/:roomId/members",
+  "POST /rooms/:roomId/access-requests",
   "PATCH /rooms/:roomId/members/:userId",
   "DELETE /rooms/:roomId/members/:userId",
   "POST /rooms/:roomId/runs/:runId/dismiss",
