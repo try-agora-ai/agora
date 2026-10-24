@@ -108,6 +108,13 @@ impl Core {
         let text_hash = revision(self.embedder.model(), &request.title, &sections, request.updated_at_ms);
         let generation = store::write_generation(conn).await?;
         let existing = store::find_active_document(conn, workspace, data_source, &request.document_id).await?;
+        let collection = self.index.collection();
+        // #372: the published revision's chunks are in another collection, the one of the model or prefix before. This
+        // write puts the new ones in this collection, and they leave that one once the row says so.
+        let moved_from = existing
+            .as_ref()
+            .and_then(|doc| doc.collection.as_deref())
+            .filter(|old| *old != collection);
 
         let mut write = DocumentWrite {
             id: existing.as_ref().map_or_else(Uuid::now_v7, |doc| doc.id),
@@ -123,6 +130,7 @@ impl Core {
             text_bytes,
             truncated,
             chunk_count: 0,
+            collection,
         };
         let of = RevisionOf {
             workspace,
@@ -132,6 +140,8 @@ impl Core {
         };
 
         let mut lost_chunks = false;
+        // #372: after a change of prefix only, the hash is the same, and the count below finds the chunks missing from
+        // this collection: the write takes the full path, which also moves the document.
         if let Some(doc) = existing.as_ref().filter(|doc| doc.text_hash == text_hash) {
             let chunk_count = u32::try_from(doc.chunk_count).unwrap_or(0);
             // #323: the row's hash says which revision was published, not that the index holds its chunks.
@@ -145,7 +155,7 @@ impl Core {
                 // undoes it. A new date is a new revision (#319, #323), and takes the path below without embedding.
                 self.index.set_parents(workspace, doc.id, &request.parents).await?;
                 write.chunk_count = chunk_count;
-                publish(conn, &write, version).await?;
+                publish(conn, &write, version, None).await?;
                 if points.all != points.of_revision {
                     self.revision_divergence(&of, "upsert", points.all - points.of_revision);
                     self.index
@@ -224,10 +234,17 @@ impl Core {
         };
         self.index.write_revision(&payload, points).await?;
         write.chunk_count = chunk_count;
-        publish(conn, &write, version).await?;
+        publish(conn, &write, version, moved_from.map(|old| (old, generation))).await?;
         self.index
             .delete_other_revisions(workspace, write.id, &text_hash, generation)
             .await?;
+        if moved_from.is_some() {
+            let cleanups = self
+                .finish_index_cleanups(conn, workspace, data_source, &request.document_id)
+                .await;
+            self.measure_pending_cleanups().await;
+            cleanups?;
+        }
         if lost_chunks {
             self.revision_repair(&of, "missing_chunks");
         }
@@ -310,7 +327,7 @@ impl Core {
         let pending = store::pending_index_cleanups(conn, workspace, data_source, external_id).await?;
         for cleanup in &pending {
             self.index
-                .delete_document(&cleanup.collection, workspace, cleanup.document_key)
+                .delete_document(&cleanup.collection, workspace, cleanup.document_key, cleanup.generation)
                 .await?;
             store::finish_index_cleanup(conn, workspace, cleanup.id).await?;
             tracing::info!(
@@ -326,14 +343,20 @@ impl Core {
 }
 
 /// #323: the row and the version in one transaction: a write is published whole or not at all. Kept once the index
-/// holds the chunks, so a write that failed half-way does not refuse an older one, nor its own retry (#288).
+/// holds the chunks, so a write that failed half-way does not refuse an older one, nor its own retry (#288). #372: a
+/// write that moves the document to this collection records, in the same transaction, the cleanup of the collection
+/// it leaves, with its generation: from the commit on, no write of the document forgets those chunks.
 async fn publish(
     conn: &mut sqlx::PgConnection,
     write: &DocumentWrite<'_>,
     version: Option<i64>,
+    moved_from: Option<(&str, i64)>,
 ) -> Result<(), CoreError> {
     let mut tx = sqlx::Connection::begin(conn).await?;
     store::write_document(&mut tx, write).await?;
+    if let Some((collection, generation)) = moved_from {
+        store::record_move_cleanup(&mut tx, write, collection, generation).await?;
+    }
     if let Some(version) = version {
         store::record_document_version(&mut tx, write.workspace, write.data_source, write.external_id, version).await?;
     }

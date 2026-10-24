@@ -131,6 +131,8 @@ pub struct DocumentRow {
     pub id: Uuid,
     pub text_hash: String,
     pub chunk_count: i32,
+    /// #372: the Qdrant collection that holds its chunks; `None` only for a row a Core older than the column wrote.
+    pub collection: Option<String>,
 }
 
 pub async fn find_active_document(
@@ -140,7 +142,7 @@ pub async fn find_active_document(
     external_id: &str,
 ) -> Result<Option<DocumentRow>, StoreError> {
     sqlx::query_as(
-        "SELECT id, text_hash, chunk_count FROM document
+        "SELECT id, text_hash, chunk_count, collection FROM document
          WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'",
     )
     .bind(workspace.uuid())
@@ -166,19 +168,21 @@ pub struct DocumentWrite<'a> {
     pub text_bytes: u64,
     pub truncated: bool,
     pub chunk_count: u32,
+    /// #372: the Qdrant collection that holds the chunks of this revision.
+    pub collection: &'a str,
 }
 
 /// Inserts the document, or updates the active row with the same id.
 pub async fn write_document(conn: &mut PgConnection, doc: &DocumentWrite<'_>) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO document (id, workspace_id, data_source_id, external_id, title, parents, kind, source_url,
-                               source_updated_at, text_hash, text_bytes, truncated, chunk_count)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, to_timestamp($9::double precision / 1000), $10, $11, $12, $13)
+                               source_updated_at, text_hash, text_bytes, truncated, chunk_count, collection)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, to_timestamp($9::double precision / 1000), $10, $11, $12, $13, $14)
          ON CONFLICT (id) DO UPDATE SET
            title = excluded.title, parents = excluded.parents, kind = excluded.kind, source_url = excluded.source_url,
            source_updated_at = excluded.source_updated_at, text_hash = excluded.text_hash,
            text_bytes = excluded.text_bytes, truncated = excluded.truncated, chunk_count = excluded.chunk_count,
-           updated_at = now()
+           collection = excluded.collection, updated_at = now()
          WHERE document.workspace_id = excluded.workspace_id AND document.status = 'active'",
     )
     .bind(doc.id)
@@ -194,6 +198,7 @@ pub async fn write_document(conn: &mut PgConnection, doc: &DocumentWrite<'_>) ->
     .bind(i64::try_from(doc.text_bytes).unwrap_or(i64::MAX))
     .bind(doc.truncated)
     .bind(i32::try_from(doc.chunk_count).unwrap_or(i32::MAX))
+    .bind(doc.collection)
     .execute(conn)
     .await?;
     Ok(())
@@ -251,31 +256,55 @@ pub async fn record_document_version(
 }
 
 /// Marks the active document as removed and returns its key, or `None` when there was none (ADR-0024). #324: the
-/// same statement records the cleanup of its chunks in `collection` as pending, so a removal that fails after it does
-/// not lose it.
+/// same statement records the cleanup of its chunks as pending, so a removal that fails after it does not lose it.
+/// #372: in the collection the row says holds them; `current`, the collection of the Core's model, only for a row a
+/// Core older than the column wrote, which used the same one.
 pub async fn mark_document_removed(
     conn: &mut PgConnection,
     workspace: WorkspaceId,
     data_source: DataSourceId,
     external_id: &str,
-    collection: &str,
+    current: &str,
 ) -> Result<Option<Uuid>, StoreError> {
     sqlx::query_scalar(
         "WITH removed AS (
            UPDATE document SET status = 'removed', removed_at = now(), updated_at = now()
            WHERE workspace_id = $1 AND data_source_id = $2 AND external_id = $3 AND status = 'active'
-           RETURNING id, workspace_id, data_source_id)
+           RETURNING id, workspace_id, data_source_id, collection)
          INSERT INTO pending_index_cleanup (id, workspace_id, data_source_id, document_id, collection)
-         SELECT $4, workspace_id, data_source_id, id, $5 FROM removed
+         SELECT $4, workspace_id, data_source_id, id, coalesce(collection, $5) FROM removed
          RETURNING document_id",
     )
     .bind(workspace.uuid())
     .bind(data_source.uuid())
     .bind(external_id)
     .bind(Uuid::now_v7())
-    .bind(collection)
+    .bind(current)
     .fetch_optional(conn)
     .await
+}
+
+/// #372: records, with the write that publishes the document in another collection, the cleanup of its chunks in
+/// `collection`, the one it leaves. Only the chunks written there by writes older than `generation` go.
+pub async fn record_move_cleanup(
+    conn: &mut PgConnection,
+    doc: &DocumentWrite<'_>,
+    collection: &str,
+    generation: i64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO pending_index_cleanup (id, workspace_id, data_source_id, document_id, collection, generation)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(doc.workspace.uuid())
+    .bind(doc.data_source.uuid())
+    .bind(doc.id)
+    .bind(collection)
+    .bind(generation)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
@@ -285,6 +314,9 @@ pub struct PendingCleanup {
     pub document_key: Uuid,
     /// The Qdrant collection that holds the chunks.
     pub collection: String,
+    /// #372: for a document that moved to another collection, the generation of the write that moved it: only the
+    /// chunks of older writes go. `None` for a removal: every chunk of the removed row goes.
+    pub generation: Option<i64>,
     /// How long the cleanup has waited since the removal marked the row.
     pub waited_ms: i64,
 }
@@ -297,7 +329,7 @@ pub async fn pending_index_cleanups(
     external_id: &str,
 ) -> Result<Vec<PendingCleanup>, StoreError> {
     sqlx::query_as(
-        "SELECT p.id, p.document_id AS document_key, p.collection,
+        "SELECT p.id, p.document_id AS document_key, p.collection, p.generation,
                 (extract(epoch FROM now() - p.created_at) * 1000)::bigint AS waited_ms
          FROM pending_index_cleanup p
          JOIN document d
@@ -331,6 +363,17 @@ pub async fn dangerously_pending_index_cleanups(pool: &PgPool) -> Result<(i64, f
     )
     .fetch_one(pool)
     .await
+}
+
+/// #372: the rows a Core older than the `collection` column wrote are in the collection of the first start after the
+/// migration, as long as the model and the prefix did not change at that same start. Across every workspace on
+/// purpose: it runs once at the start, before any request, and reads no document.
+pub async fn dangerously_place_unplaced_documents(pool: &PgPool, collection: &str) -> Result<u64, StoreError> {
+    let placed = sqlx::query("UPDATE document SET collection = $1 WHERE collection IS NULL")
+        .bind(collection)
+        .execute(pool)
+        .await?;
+    Ok(placed.rows_affected())
 }
 
 #[derive(sqlx::FromRow)]
