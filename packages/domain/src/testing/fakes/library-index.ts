@@ -48,6 +48,7 @@ export class FakeLibraryIndex implements LibraryIndex {
   /** Every `findNodes` it received, in order: how many calls a reading of the citations made. */
   readonly finds: Array<{ dataSourceId: string; nodeIds: string[] }> = [];
   private readonly dataSources: StoredDataSource[] = [];
+  private readonly leaked: Array<{ dataSourceId: string; documentId: string }> = [];
   private readonly pageSize: number;
 
   constructor(pageSize = 200) {
@@ -97,6 +98,14 @@ export class FakeLibraryIndex implements LibraryIndex {
     if (!source) throw new Error(`FakeLibraryIndex: no data source ${dataSourceId}`);
     source.documents = source.documents.filter((document) => document.documentId !== documentId);
     source.nodes = source.nodes.filter((node) => node.id !== documentId);
+  }
+
+  /**
+   * #307: a fault of the index, which the Core must never have: from now on every search of the workspace also
+   * returns this document, last, whatever its slices say. What the Room Output Gate's G2 is there to catch.
+   */
+  leakIntoSearches(dataSourceId: string, documentId: string): void {
+    this.leaked.push({ dataSourceId, documentId });
   }
 
   /** Adds a node under `parentId`, or at the root without it. */
@@ -197,25 +206,31 @@ export class FakeLibraryIndex implements LibraryIndex {
     const unique = [
       ...new Map(inSlices.map((found) => [`${found.source.id}\u0000${found.document.documentId}`, found])).values(),
     ];
-    return unique
+    const leaked = this.leaked.flatMap(({ dataSourceId, documentId }) => {
+      const source = this.find(workspaceId, dataSourceId);
+      const document = source?.documents.find((candidate) => candidate.documentId === documentId);
+      return source && document ? [{ source, document }] : [];
+    });
+    const found = unique
       .map(({ source, document }) => ({
         source,
         document,
         score: wordsOf(document.text).filter((w) => words.has(w)).length,
       }))
-      .filter((found) => found.score > 0)
+      .filter((match) => match.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, input.topK)
-      .map(({ source, document }) => ({
-        text: document.text,
-        documentId: document.documentId,
-        dataSourceId: source.id,
-        title: document.title,
-        sourceUrl: document.sourceUrl,
-        sourceKind: source.kind,
-        updatedAt: document.updatedAt,
-        path: this.pathOf(source, document),
-      }));
+      .slice(0, input.topK);
+    return [...found, ...leaked].map(({ source, document }) => ({
+      text: document.text,
+      documentId: document.documentId,
+      dataSourceId: source.id,
+      title: document.title,
+      sourceUrl: document.sourceUrl,
+      sourceKind: source.kind,
+      updatedAt: document.updatedAt,
+      path: this.pathOf(source, document),
+      parents: document.parents,
+    }));
   }
 
   /** The titles of the ancestors of `document` the data source has, as nodes or documents, the root first. */

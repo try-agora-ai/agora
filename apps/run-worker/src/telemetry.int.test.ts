@@ -554,6 +554,8 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
               chunk_offset: 0,
               updated_at_ms: 1_760_000_000_000,
               path: ["zzcanary-path"],
+              // #307: the Core says what the document descends from; the whole data source is the Room's here.
+              parents: ["page-launch-plan"],
             },
           ],
         }),

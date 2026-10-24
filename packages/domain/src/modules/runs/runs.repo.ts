@@ -41,6 +41,8 @@ export type RunRecord = {
   retryOf: string | null;
   /** #305: the version of the Room's permissions its generation began with; empty for a run begun before #305. */
   permissionsVersion: number | null;
+  /** #307: the Collections the chunks its posted reply cites came from; empty when not known (see the column). */
+  originCollectionIds: string[] | null;
 };
 
 const runColumns = {
@@ -56,6 +58,7 @@ const runColumns = {
   outcome: run.outcome,
   retryOf: run.retryOf,
   permissionsVersion: run.permissionsVersion,
+  originCollectionIds: run.originCollectionIds,
 };
 
 /** The status of a run row; shared with `workspace-runs.repo.ts`, which reads the same table. */
@@ -163,11 +166,17 @@ export async function transitionRun(
         to: "done" | "limit_reached" | "failed" | "cancelled";
         at: Date;
         outcome: RunOutcome;
+        /** #307: written by the post, with the reply. */
+        originCollectionIds?: string[] | null;
       },
 ): Promise<boolean> {
   const stamp =
     "outcome" in change
-      ? { finishedAt: change.at, outcome: change.outcome }
+      ? {
+          finishedAt: change.at,
+          outcome: change.outcome,
+          ...(change.originCollectionIds !== undefined && { originCollectionIds: change.originCollectionIds }),
+        }
       : change.to === "working"
         ? { startedAt: change.at }
         : {};

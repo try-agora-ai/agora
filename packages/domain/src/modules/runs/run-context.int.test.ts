@@ -258,3 +258,39 @@ it("the context names only this Room and its members: nothing of another Room or
   const everything = JSON.stringify(context).toLowerCase();
   expect(["zz", "linus", "globex"].filter((canary) => everything.includes(canary))).toEqual([]);
 });
+
+/**
+ * #307, G1: a fault in the path, at the driver: the read of the Room's log asks for another Room of another
+ * workspace instead of the run's, as a repository that filtered by the wrong ids would.
+ */
+function readTheLogOf(deps: TestDeps, from: { roomId: string; workspaceId: string }, to: typeof from) {
+  const pool = deps.db.$client;
+  const query = pool.query;
+  const swap = (value: unknown) =>
+    value === from.roomId ? to.roomId : value === from.workspaceId ? to.workspaceId : value;
+  // Drizzle sends the query's config, its text in it, and the values apart. Set by Reflect: pg's overloads of
+  // `query` admit no single function in their place.
+  Reflect.set(pool, "query", (config: unknown, values?: unknown[]) => {
+    const text = typeof config === "object" && config !== null && "text" in config ? String(config.text) : "";
+    const readsTheLog = text.includes('from "room_event"') && text.includes('"room_event"."seq" <=');
+    return Reflect.apply(query, pool, [config, readsTheLog ? values?.map(swap) : values]);
+  });
+}
+
+// fails if: the assembly of a run's context does not check where its items came from (`checkRunContext` out of
+// `buildRunContext`), so a message of another workspace's Room that a fault let in reaches the model
+it("a context with a message of another workspace's Room, let in by a fault in the read of the log, is refused whole", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas sum it up");
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  const globex = await roomWithAgent(deps, linus, "zzmessage of Globex");
+  readTheLogOf(
+    deps,
+    { roomId, workspaceId: owner.workspaceId },
+    { roomId: globex.roomId, workspaceId: globex.owner.workspaceId },
+  );
+
+  const building = buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
+
+  await expect(building).rejects.toThrow("A run's context holds an item of another room");
+});
