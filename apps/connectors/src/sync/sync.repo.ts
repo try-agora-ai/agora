@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
-import { connector, documentUpsert, notionNode } from "../db/schema.ts";
+import { connector, documentUpsert, type driveNode, notionNode } from "../db/schema.ts";
 
 // The only functions that touch `connector` and `notion_node` (#251). Each one is limited to the workspace it is given.
 
@@ -47,6 +47,8 @@ export async function startConnectorSync(
       syncStartedAt: sync.now,
       syncFinishedAt: null,
       syncErrorCode: null,
+      syncDelayedCode: null,
+      syncDelayedSince: null,
       // #252: the first cycle reads what was edited since the selection; what the load read before an edit is read again.
       changesSince: sync.now,
     })
@@ -86,6 +88,9 @@ export async function finishConnectorSync(
       syncStatus: end.errorCode === null ? "synced" : "error",
       syncErrorCode: end.errorCode,
       syncFinishedAt: end.now,
+      // #317: an end, synced or in error, is no longer a delay.
+      syncDelayedCode: null,
+      syncDelayedSince: null,
     })
     .where(
       and(
@@ -99,6 +104,61 @@ export async function finishConnectorSync(
     )
     .returning();
   return row;
+}
+
+/**
+ * #317: the sync `syncId`, under way or synced, is delayed by `code`, since the first delay of the run: a later one
+ * changes the code and keeps when it began. Its provider and since when, or undefined when it is no longer the
+ * connector's sync, or ended.
+ */
+export async function markSyncDelayed(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  delay: { syncId: string; code: string; now: Date },
+): Promise<{ provider: ConnectorRow["provider"]; since: Date } | undefined> {
+  const [row] = await db
+    .update(connector)
+    .set({
+      syncDelayedCode: delay.code,
+      syncDelayedSince: sql`coalesce(${connector.syncDelayedSince}, ${delay.now.toISOString()}::timestamptz)`,
+    })
+    .where(
+      and(
+        eq(connector.workspaceId, workspaceId),
+        eq(connector.id, connectorId),
+        eq(connector.syncId, delay.syncId),
+        inArray(connector.syncStatus, ["syncing", "synced"]),
+      ),
+    )
+    .returning({ provider: connector.provider, since: connector.syncDelayedSince });
+  return row?.since ? { provider: row.provider, since: row.since } : undefined;
+}
+
+/**
+ * #317: the sync `syncId` is no longer delayed. Its provider, the code and since when it was, or undefined when it was
+ * not delayed, or is no longer the connector's sync.
+ */
+export async function clearSyncDelay(
+  db: Db,
+  workspaceId: string,
+  connectorId: string,
+  syncId: string,
+): Promise<{ provider: ConnectorRow["provider"]; code: string; since: Date } | undefined> {
+  const { rows } = await db.execute<{ provider: ConnectorRow["provider"]; code: string; since: Date | string }>(sql`
+    with before as (
+      select id, sync_delayed_code, sync_delayed_since from ${connector}
+      where workspace_id = ${workspaceId} and id = ${connectorId} and sync_id = ${syncId}
+        and sync_delayed_code is not null
+      for update
+    )
+    update ${connector} as c set sync_delayed_code = null, sync_delayed_since = null
+    from before
+    where c.workspace_id = ${workspaceId} and c.id = before.id
+    returning c.provider, before.sync_delayed_code as code, before.sync_delayed_since as since
+  `);
+  const row = rows[0];
+  return row && { provider: row.provider, code: row.code, since: new Date(row.since) };
 }
 
 /**
@@ -328,7 +388,7 @@ const writesOfNode = (w: SQL) =>
  * marked the node, do not matter. The rows from before the version (#337) come after the rest, by when they were put.
  */
 export const countedWrite = sql`left join lateral (
-  select u.status, u.text_cut from ${documentUpsert} as u
+  select u.status, u.text_cut, u.failure_code from ${documentUpsert} as u
   where ${writesOfNode(sql`u`)}
   order by case u.status when 'queued' then 1 when 'failed' then 2 else 0 end, u.version desc nulls last,
     u.created_at desc, u.id desc
@@ -347,6 +407,35 @@ export const awaitsWrite = sql`exists (
       where ${writesOfNode(sql`a`)} and a.status in ('indexed', 'truncated') and a.version > q.version
     )
 )`;
+
+/**
+ * #317: puts back on the work list of the sync `syncId` its nodes of `nodes` (Notion's or Google Drive's) read whose
+ * counted write (`countedWrite`) failed for one of `failureCodes`, a reason that may resolve itself (the Core down):
+ * nothing the Core accepted stands in its place, and nothing is on its way. How many went back.
+ */
+export async function requeueFailedWrites(
+  tx: Tx,
+  nodes: typeof notionNode | typeof driveNode,
+  key: { workspaceId: string; connectorId: string; syncId: string },
+  failureCodes: readonly string[],
+): Promise<number> {
+  const codes = sql.join(
+    failureCodes.map((code) => sql`${code}`),
+    sql`, `,
+  );
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    update ${nodes} set status = 'pending', failure_code = null
+    where workspace_id = ${key.workspaceId} and id in (
+      select n.id from ${nodes} as n
+      join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+      ${countedWrite}
+      where n.workspace_id = ${key.workspaceId} and n.connector_id = ${key.connectorId} and n.sync_id = ${key.syncId}
+        and n.status = 'done' and w.status = 'failed' and w.failure_code in (${codes})
+    )
+    returning id
+  `);
+  return rows.length;
+}
 
 /** How many documents the sync `syncId` read are still waiting for a write that may change how they count. */
 export async function countQueuedUpserts(

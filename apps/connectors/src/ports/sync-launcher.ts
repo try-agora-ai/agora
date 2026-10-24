@@ -1,8 +1,16 @@
+import type { SyncRetry } from "../config.ts";
+
 /**
  * What a sync's workflow receives (#251): ids only. What it reads from Notion stays out of Temporal's history (DEC-053),
  * and so does the Connection's token, which each activity reads from the vault.
  */
 export type SyncWorkflowInput = { workspaceId: string; connectorId: string; syncId: string };
+
+/**
+ * #317: what a sync's workflow starts with: its ids and how its batches are retried, which the launcher adds from the
+ * configuration. A sync started before #317 has no retry, and its workflow keeps the policy it had.
+ */
+export type SyncWorkflowStart = SyncWorkflowInput & { retry?: SyncRetry };
 
 /** The source a connector reads, which says which workflow syncs it (#253). */
 export type SyncProvider = "notion" | "google_drive";

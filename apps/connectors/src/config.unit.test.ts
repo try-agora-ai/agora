@@ -73,6 +73,22 @@ it("a first wait equal to the ceiling is accepted", () => {
   ).toEqual({ maxAttempts: 10, initialMs: 1_000, maxMs: 1_000 });
 });
 
+// fails if: a sync's batches are retried otherwise than before #317 without anyone deciding: 12 attempts, the wait
+// doubling from 5 seconds up to 10 minutes, about an hour before the sync shows as delayed
+it("a sync's batch is tried 12 times, the wait doubling from 5 seconds up to 10 minutes", () => {
+  expect(loadConfig(required).sync).toEqual({
+    concurrency: 2,
+    retry: { maxAttempts: 12, initialMs: 5_000, maxMs: 600_000 },
+  });
+});
+
+// fails if: a sync's first wait longer than its ceiling is accepted, which Temporal refuses only when the batch fails
+it("a sync's first wait longer than its ceiling is refused at start", () => {
+  expect(() =>
+    loadConfig({ ...required, CONNECTORS_SYNC_RETRY_INITIAL_MS: "2000", CONNECTORS_SYNC_RETRY_MAX_MS: "1000" }),
+  ).toThrow("Invalid environment: CONNECTORS_SYNC_RETRY_INITIAL_MS is invalid (at most CONNECTORS_SYNC_RETRY_MAX_MS)");
+});
+
 // fails if: the Notion version, its address or its limit of requests change without anyone deciding, or the vault is
 // asked without its token (#251)
 it("Notion is read at version 2026-03-11, about three calls a second, and the vault comes with its token or not at all", () => {
@@ -81,7 +97,7 @@ it("Notion is read at version 2026-03-11, about three calls a second, and the va
     version: "2026-03-11",
     minIntervalMs: 350,
   });
-  expect(loadConfig(required).sync).toEqual({ concurrency: 2 });
+  expect(loadConfig(required).sync.concurrency).toBe(2);
   expect(loadConfig(required).credentials).toBeUndefined();
   expect(
     loadConfig({

@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from "vitest";
 import { createHttpCoreClient } from "../adapters/http-core-client.ts";
 import { closeDb, type Db } from "../db/db.ts";
+import { notionNode } from "../db/schema.ts";
 import type { Deps } from "../deps.ts";
 import type { NotionApi } from "../ports/notion-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
@@ -12,13 +13,14 @@ import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { HoldingProxy } from "../testing/holding-proxy.ts";
 import { nextCoreVersion } from "../upserts/upserts.repo.ts";
-import { failUpsert, getDocumentUpsert, payloadOfUpsert, sendUpsert } from "../upserts/upserts.ts";
+import { FAILED_FOR_NOW, failUpsert, getDocumentUpsert, payloadOfUpsert, sendUpsert } from "../upserts/upserts.ts";
 import { reconnectConnector } from "./connection-state.ts";
 import { selectConnectorRoots } from "./connector-selection.ts";
 import { ensureConnector, readConnectorSync } from "./connectors.ts";
 import { findNotionChanges } from "./notion-cycle.ts";
 import { sweepNotionBatch } from "./notion-sweep.ts";
 import { queuedSyncUpserts, syncNotionBatch } from "./notion-sync.ts";
+import { requeueFailedWrites } from "./sync.repo.ts";
 
 // #252: the cycle's look at Notion, the sweep and the sync's batches, called one by one as the workflow calls them, so
 // a test puts a newer selection, a document still on the queue or a second cycle exactly where it wants. The upserts
@@ -1111,4 +1113,50 @@ it("a sweep's batch that finds the connector paused while it reads Notion takes 
 
   expect(core.removed).toEqual([node(ACME.regional)]);
   expect(core.search("anniversary")).toEqual([]);
+});
+
+// #317: a document whose upsert failed with the Core down is read again by a later cycle, not left failed.
+
+/** The upserts launched so far end failed: the first `forNow` with the Core down, the rest refused. */
+async function failAll(deps: Deps, upserts: UpsertWorkflowInput[], forNow: number) {
+  for (const [index, upsert] of upserts.splice(0).entries()) {
+    const failureCode = index < forNow ? "core_unavailable" : "core_refused";
+    await failUpsert(deps, { workspaceId, upsertId: upsert.upsertId, failureCode });
+  }
+}
+
+// fails if: a page whose upsert failed with the Core down stays failed after the cycle, or one the Core refused, which
+// would be refused the same again, is read again
+it("a cycle reads again the pages whose upserts failed with the Core down, and not the one the Core refused", async () => {
+  const { deps, syncs, upserts } = await service();
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+  expect(await drain(deps, sync)).toEqual({ ok: true, value: "done" });
+  await failAll(deps, upserts, 5);
+  const before = await readConnectorSync(deps, { workspaceId, connectorId });
+
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+
+  expect(before).toMatchObject({ documents: 0, failed: 6 });
+  expect(upserts).toHaveLength(5);
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 0, failed: 1 });
+});
+
+// fails if: the pages of a connector are put back on the work list by a key of another workspace
+it("the pages whose upserts failed with the Core down go back on the work list only for their own workspace", async () => {
+  const { deps, syncs, upserts } = await service();
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+  await drain(deps, sync);
+  await failAll(deps, upserts, 6);
+
+  const requeued = await db.transaction((tx) =>
+    requeueFailedWrites(
+      tx,
+      notionNode,
+      { ...sync, workspaceId: "0199e5c2-0000-7000-8000-0000000000a2" },
+      FAILED_FOR_NOW,
+    ),
+  );
+
+  expect(requeued).toBe(0);
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 0, failed: 6 });
 });

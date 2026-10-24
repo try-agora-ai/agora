@@ -35,7 +35,7 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-/** A port nothing listens on: the configuration refuses PORT=0. */
+/** A port nothing listens on. */
 async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -63,7 +63,8 @@ async function apiWithTelemetry(env: Record<string, string> = {}) {
         API_DATABASE_URL: databaseUrl,
         REDIS_URL: inject("redisUrl"),
         HOST: "127.0.0.1",
-        PORT: String(await freePort()),
+        // The API takes a free port and reports it in "api listening": a port picked here could be taken first (#367).
+        PORT: "0",
         NODE_ENV: "development",
         DEV_SIGN_IN: "true",
         BETTER_AUTH_SECRET: "a-secret-of-at-least-thirty-two-characters",

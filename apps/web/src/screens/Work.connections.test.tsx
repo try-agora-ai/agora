@@ -24,6 +24,8 @@ const NOT_STARTED = {
   finishedAt: null,
   errorCode: null,
   needsReconnectingSince: null,
+  delayedCode: null,
+  delayedSince: null,
 };
 const ROOTS = {
   status: 200,
