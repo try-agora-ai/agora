@@ -19,7 +19,9 @@ function createOutbox(first: OutboxView) {
   let view = first;
   let shown = true;
   let outgoing: Outgoing[] = [];
-  // #310: each time the Room's log answers, access is held: what is written from then on is of a new access period.
+  // #310: each opening of the Room's view starts an access period, and what is written in it is of that period. The view
+  // opens only once the Room was read, so the period starts as soon as the Room is readable again, before its history
+  // answers: nothing the person writes after coming back takes an older one (#3, P5).
   let period = 0;
   const writtenIn = new Map<string, number>();
   const queue = createSendQueue({
@@ -47,9 +49,6 @@ function createOutbox(first: OutboxView) {
         return eventId;
       },
     },
-    accessHeld() {
-      period += 1;
-    },
     /** The messages written in the access period of `eventId` or before it; none when it is not in this queue. */
     writtenUpTo(eventId: string): string[] {
       const last = writtenIn.get(eventId);
@@ -59,6 +58,7 @@ function createOutbox(first: OutboxView) {
         .map((message) => message.eventId);
     },
     show(next: OutboxView) {
+      period += 1;
       view = next;
       shown = true;
       next.onChange(outgoing);
@@ -87,7 +87,7 @@ export function openOutbox(client: ApiClient, roomId: string, view: OutboxView) 
     rooms.set(roomId, outbox);
   }
   const opened = outbox;
-  return { queue: opened.queue, accessHeld: opened.accessHeld, close: () => opened.hide(view) };
+  return { queue: opened.queue, close: () => opened.hide(view) };
 }
 
 /**

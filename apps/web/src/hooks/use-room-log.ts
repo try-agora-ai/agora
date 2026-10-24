@@ -125,11 +125,7 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     });
     syncOfRoom.current = sync;
     // The queue outlives this view: what is still being sent goes on while another Room is open (#13).
-    const {
-      queue,
-      accessHeld,
-      close: closeOutbox,
-    } = openOutbox(client, roomId, {
+    const { queue, close: closeOutbox } = openOutbox(client, roomId, {
       send: async (eventId, text, mentions): Promise<SendAttempt> => {
         const result = await postMessage(client, roomId, { eventId, text, ...mentions });
         if (result.ok) return { kind: "sent", event: result.value };
@@ -179,7 +175,6 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
         if (message !== null) setHistory({ kind: "failed", message });
         return;
       }
-      accessHeld();
       addEvents(result.value.events);
       sync.start(result.value.lastSeq);
       setHistory({ kind: "loaded" });
