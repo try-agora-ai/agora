@@ -43,6 +43,21 @@ export async function firstTimer(handle: Pick<WorkflowHandle, "fetchHistory">, e
   }
 }
 
+/** #317: the type of each activity whose attempts a workflow's history shows failing past its retry policy, in order. */
+export async function failedActivities(handle: Pick<WorkflowHandle, "fetchHistory">): Promise<string[]> {
+  const events = (await handle.fetchHistory()).events ?? [];
+  const types = new Map(
+    events.flatMap((event) => {
+      const name = event.activityTaskScheduledEventAttributes?.activityType?.name;
+      return name ? [[String(event.eventId), name] as const] : [];
+    }),
+  );
+  return events.flatMap((event) => {
+    const failed = event.activityTaskFailedEventAttributes;
+    return failed ? [types.get(String(failed.scheduledEventId)) ?? "unknown"] : [];
+  });
+}
+
 /**
  * Everything a workflow's history holds as text: every string, and every payload decoded as UTF-8 (the history keeps
  * them as bytes, which a JSON of it would not show).

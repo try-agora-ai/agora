@@ -21,7 +21,14 @@ import {
 import { FakeCore } from "../testing/fake-core.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
-import { firstTimer, historyText, startTemporal, syncWorkerFor, upsertWorkerFor } from "../testing/temporal.ts";
+import {
+  failedActivities,
+  firstTimer,
+  historyText,
+  startTemporal,
+  syncWorkerFor,
+  upsertWorkerFor,
+} from "../testing/temporal.ts";
 import { createApp } from "./app.ts";
 
 // #251: the API asks the Connectors for a Notion Connection's roots and selection; the sync reads what was selected
@@ -1025,6 +1032,104 @@ it("a token Notion refuses during the cycles makes the connector need reconnecti
     reconnect_reason: "provider_unauthorized",
     status: "synced",
     documents: 6,
+  });
+});
+
+// fails if: a document whose upsert failed for the Core down stays failed until someone edits it in Notion, instead of
+// going back to the Core in a cycle after the Core is back (#317)
+it("pages whose upserts failed with the Core down are indexed in a cycle after the Core is back", async () => {
+  const service = connectors({ notionCadence: FAST_CYCLES });
+  await ensureConnector(service);
+  core.upsertsDown();
+
+  const failed = await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    const state = await readSync(service);
+    core.upsertsBack();
+    await expect.poll(async () => (await readSync(service)).documents, { timeout: 30_000, interval: 100 }).toBe(6);
+    return state;
+  });
+
+  expect(failed).toMatchObject({ status: "synced", documents: 0, failed: 6 });
+  expect(core.search("December 24")).toHaveLength(1);
+  expect(await readSync(service)).toMatchObject({ status: "synced", documents: 6, failed: 0, delayed_code: null });
+});
+
+// fails if: Notion down during a sweep past the batch's attempts ends the synced sync in error, and its cycles with it,
+// instead of a delay after which the sweep goes on from where it stopped (#317)
+it("Notion down during a sweep past the batch's attempts delays the synced sync, whose sweep goes on once Notion is back", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS, fastRetry: true });
+  await ensureConnector(service);
+
+  const delayed = await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    // The cycle's look searches Notion; the sweep reads each page it checks.
+    notion.goDown(/^GET /);
+    await expect
+      .poll(async () => (await readSync(service)).delayed_code, { timeout: 30_000, interval: 50 })
+      .toBe("notion_unavailable");
+    const state = await readSync(service);
+    notion.deletePage(ACME.beta);
+    notion.comeBack();
+    await expect.poll(() => core.removed, { timeout: 30_000, interval: 100 }).toEqual([node(ACME.beta)]);
+    await expect.poll(async () => (await readSync(service)).delayed_code, { timeout: 10_000, interval: 50 }).toBeNull();
+    return state;
+  });
+
+  const handle = env.client.workflow.getHandle(syncWorkflowId(service.started.syncs[0] ?? ""));
+  expect(new Set(await failedActivities(handle))).toEqual(new Set(["sweepNotionBatch"]));
+  expect(delayed).toMatchObject({
+    status: "synced",
+    error_code: null,
+    delayed_code: "notion_unavailable",
+    documents: 6,
+  });
+  expect(await readSync(service)).toMatchObject({
+    status: "synced",
+    error_code: null,
+    delayed_code: null,
+    documents: 5,
+  });
+});
+
+// fails if: a refusal of the Core, the same on every attempt, delays the sync for good instead of ending it in error,
+// where the state tells that its index stopped following Notion (#317)
+it("a removal the Core refuses during a sweep still ends the synced sync in error, not delayed", async () => {
+  const service = connectors({ notionCadence: FAST_SWEEPS, fastRetry: true });
+  await ensureConnector(service);
+
+  await running(service, async () => {
+    await selectAndLoad(service, [node(ACME.handbook)]);
+    core.failNext(1, 400);
+    notion.deletePage(ACME.beta);
+    await expect.poll(async () => (await readSync(service)).status, { timeout: 30_000, interval: 50 }).toBe("error");
+  });
+
+  expect(await readSync(service)).toMatchObject({
+    status: "error",
+    error_code: "core_refused",
+    delayed_code: null,
+    delayed_since: null,
+  });
+});
+
+// fails if: a table Notion cuts with no way to read the rest delays the sync for good instead of ending it in error (#317)
+it("a table Notion cuts where no window of creation time goes further still ends the sync in error, not delayed", async () => {
+  const service = connectors({ fastRetry: true });
+  await ensureConnector(service);
+  for (const id of ["1a2b3c4d-0031-4000-8000-000000000031", "1a2b3c4d-0032-4000-8000-000000000032"]) {
+    // The same minute as the recorded row: Notion's times have no finer grain.
+    notion.addRow({ id, dataSourceId: CRM_TABLE, title: "Imported", createdTime: "2026-09-01T12:00:00.000Z" });
+  }
+  notion.capQueriesAt(2);
+
+  await selectAndSync(service, [databaseNode(ACME.crm)]);
+
+  expect(await readSync(service)).toMatchObject({
+    status: "error",
+    error_code: "notion_query_incomplete",
+    delayed_code: null,
+    delayed_since: null,
   });
 });
 

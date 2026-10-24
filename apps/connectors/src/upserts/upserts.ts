@@ -34,6 +34,12 @@ type UpsertFailureCode = CoreFailureCode | "upsert_not_found" | "payload_missing
 const SUPERSEDED = "superseded";
 
 /**
+ * #317: the reasons an upsert failed that may resolve themselves: the Core down (a 5xx, the network) or past its
+ * deadline. A sync reads such a document again in a later cycle; any other reason is the same on every attempt.
+ */
+export const FAILED_FOR_NOW: readonly string[] = ["core_unavailable", "core_timeout"];
+
+/**
  * An upsert that just reached its end, for the metrics (#244, observability): never its text nor its title. A
  * superseded one (#288) is counted apart from the failed ones, and a failed one by its reason (#325).
  */

@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/db.ts";
-import { connector, documentUpsert, notionNode } from "../db/schema.ts";
+import { connector, documentUpsert, type driveNode, notionNode } from "../db/schema.ts";
 
 // The only functions that touch `connector` and `notion_node` (#251). Each one is limited to the workspace it is given.
 
@@ -388,7 +388,7 @@ const writesOfNode = (w: SQL) =>
  * marked the node, do not matter. The rows from before the version (#337) come after the rest, by when they were put.
  */
 export const countedWrite = sql`left join lateral (
-  select u.status, u.text_cut from ${documentUpsert} as u
+  select u.status, u.text_cut, u.failure_code from ${documentUpsert} as u
   where ${writesOfNode(sql`u`)}
   order by case u.status when 'queued' then 1 when 'failed' then 2 else 0 end, u.version desc nulls last,
     u.created_at desc, u.id desc
@@ -407,6 +407,35 @@ export const awaitsWrite = sql`exists (
       where ${writesOfNode(sql`a`)} and a.status in ('indexed', 'truncated') and a.version > q.version
     )
 )`;
+
+/**
+ * #317: puts back on the work list of the sync `syncId` its nodes of `nodes` (Notion's or Google Drive's) read whose
+ * counted write (`countedWrite`) failed for one of `failureCodes`, a reason that may resolve itself (the Core down):
+ * nothing the Core accepted stands in its place, and nothing is on its way. How many went back.
+ */
+export async function requeueFailedWrites(
+  tx: Tx,
+  nodes: typeof notionNode | typeof driveNode,
+  key: { workspaceId: string; connectorId: string; syncId: string },
+  failureCodes: readonly string[],
+): Promise<number> {
+  const codes = sql.join(
+    failureCodes.map((code) => sql`${code}`),
+    sql`, `,
+  );
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    update ${nodes} set status = 'pending', failure_code = null
+    where workspace_id = ${key.workspaceId} and id in (
+      select n.id from ${nodes} as n
+      join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
+      ${countedWrite}
+      where n.workspace_id = ${key.workspaceId} and n.connector_id = ${key.connectorId} and n.sync_id = ${key.syncId}
+        and n.status = 'done' and w.status = 'failed' and w.failure_code in (${codes})
+    )
+    returning id
+  `);
+  return rows.length;
+}
 
 /** How many documents the sync `syncId` read are still waiting for a write that may change how they count. */
 export async function countQueuedUpserts(
