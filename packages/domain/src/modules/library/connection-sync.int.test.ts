@@ -1,8 +1,14 @@
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { ROOTS_READ_AT } from "../../testing/fakes/library-sources.ts";
 import { ownerOfNewWorkspace, type Person, personIn } from "../../testing/people.ts";
 import { completeConnection } from "./complete-connection.ts";
-import { getConnectionSync, listConnectionRoots, selectConnectionRoots } from "./connection-sync.ts";
+import {
+  getConnectionSync,
+  listConnectionRoots,
+  refreshConnectionRoots,
+  selectConnectionRoots,
+} from "./connection-sync.ts";
 import { startConnection } from "./start-connection.ts";
 
 // #251: an Owner lists the roots Notion shows the integration, selects what to sync and reads how the sync stands.
@@ -44,8 +50,8 @@ it("an Owner lists the roots: the data source and the connector are created once
     { ...handbook, selected: false },
     { ...tasks, selected: false },
   ];
-  expect(first).toEqual({ ok: true, value: roots });
-  expect(second).toEqual({ ok: true, value: roots });
+  expect(first).toEqual({ ok: true, value: { roots, readAt: ROOTS_READ_AT, reading: false } });
+  expect(second).toEqual({ ok: true, value: { roots, readAt: ROOTS_READ_AT, reading: false } });
   const dataSources = await deps.libraryIndex.listDataSources(owner.auth.workspaceId);
   expect(dataSources.map(({ name, kind }) => ({ name, kind }))).toEqual([{ name: "Notion", kind: "notion" }]);
   expect(deps.librarySources.connectors).toEqual([
@@ -57,6 +63,23 @@ it("an Owner lists the roots: the data source and the connector are created once
       credentialId: deps.connectionCredentials.credentials[0]?.id,
     },
   ]);
+});
+
+// fails if: an Owner's refresh does not reach the Connectors, or comes back without the read under way (#318)
+it("an Owner asks for the roots to be read again, and gets them as last read with the read under way", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const connectionId = await connectNotion(deps, owner);
+  deps.librarySources.willListRoots(connectionId, [handbook]);
+
+  const refreshed = await refreshConnectionRoots(deps, owner.auth, { connectionId });
+
+  expect(refreshed).toEqual({
+    ok: true,
+    value: { roots: [{ ...handbook, selected: false }], readAt: ROOTS_READ_AT, reading: true },
+  });
+  expect(deps.librarySources.refreshes).toEqual([connectionId]);
+  expect(deps.librarySources.connectors.map((connector) => connector.connectionId)).toEqual([connectionId]);
 });
 
 // fails if: the selection does not reach the Connectors, or the state read back is not theirs
@@ -87,10 +110,14 @@ it("an Owner selects a root and reads the sync the selection started", async () 
   expect(read).toEqual({ ok: true, value: syncing });
   expect(await listConnectionRoots(deps, owner.auth, { connectionId })).toEqual({
     ok: true,
-    value: [
-      { ...handbook, selected: true },
-      { ...tasks, selected: false },
-    ],
+    value: {
+      roots: [
+        { ...handbook, selected: true },
+        { ...tasks, selected: false },
+      ],
+      readAt: ROOTS_READ_AT,
+      reading: false,
+    },
   });
 });
 
@@ -129,9 +156,11 @@ it("a member does not list the roots, select nor read the sync, and nothing reac
 
   const forbidden = { ok: false, error: { code: "forbidden" } };
   expect(await listConnectionRoots(deps, member.auth, { connectionId })).toEqual(forbidden);
+  expect(await refreshConnectionRoots(deps, member.auth, { connectionId })).toEqual(forbidden);
   expect(await selectConnectionRoots(deps, member.auth, { connectionId, rootIds: [handbook.id] })).toEqual(forbidden);
   expect(await getConnectionSync(deps, member.auth, { connectionId })).toEqual(forbidden);
   expect(deps.librarySources.connectors).toEqual([]);
+  expect(deps.librarySources.refreshes).toEqual([]);
   expect(await deps.libraryIndex.listDataSources(owner.auth.workspaceId)).toEqual([]);
 });
 
@@ -145,9 +174,11 @@ it("an Owner of another workspace gets the Connection as not found, and nothing 
 
   const notFound = { ok: false, error: { code: "connection_not_found" } };
   expect(await listConnectionRoots(deps, outsider.auth, { connectionId })).toEqual(notFound);
+  expect(await refreshConnectionRoots(deps, outsider.auth, { connectionId })).toEqual(notFound);
   expect(await selectConnectionRoots(deps, outsider.auth, { connectionId, rootIds: [handbook.id] })).toEqual(notFound);
   expect(await getConnectionSync(deps, outsider.auth, { connectionId })).toEqual(notFound);
   expect(deps.librarySources.connectors).toEqual([]);
+  expect(deps.librarySources.refreshes).toEqual([]);
 });
 
 // fails if: a root the integration does not see is selected, or a Connection that does not exist is looked for
@@ -185,7 +216,10 @@ it("an Owner lists the roots of a Google Drive Connection: its data source and c
 
   const listed = await listConnectionRoots(deps, owner.auth, { connectionId });
 
-  expect(listed).toEqual({ ok: true, value: [{ ...folder, selected: false }] });
+  expect(listed).toEqual({
+    ok: true,
+    value: { roots: [{ ...folder, selected: false }], readAt: ROOTS_READ_AT, reading: false },
+  });
   const dataSources = await deps.libraryIndex.listDataSources(owner.auth.workspaceId);
   expect(dataSources.map(({ name, kind }) => ({ name, kind }))).toEqual([
     { name: "Google Drive", kind: "google_drive" },

@@ -10,9 +10,17 @@ export type NotionNodeRow = typeof notionNode.$inferSelect;
 /** A node for the sync's work list: where it is in the Core's tree. */
 export type NodeToSync = { nodeId: string; kind: "page" | "database"; parents: string[] };
 
-/** Inserts the connector of a Connection unless it has one; the one that was there stays as it was. */
-export async function insertConnectorIfMissing(db: Db, row: typeof connector.$inferInsert): Promise<void> {
-  await db.insert(connector).values(row).onConflictDoNothing({ target: connector.id });
+/**
+ * Inserts the connector of a Connection unless it has one; the one that was there stays as it was. True when this
+ * call inserted it.
+ */
+export async function insertConnectorIfMissing(db: Db, row: typeof connector.$inferInsert): Promise<boolean> {
+  const inserted = await db
+    .insert(connector)
+    .values(row)
+    .onConflictDoNothing({ target: connector.id })
+    .returning({ id: connector.id });
+  return inserted.length > 0;
 }
 
 export async function findConnector(db: Db | Tx, workspaceId: string, connectorId: string) {

@@ -98,7 +98,18 @@ const SourceRoot = z.strictObject({
   selected: z.boolean(),
 });
 
-const RootListResponse = z.strictObject({ roots: z.array(SourceRoot) });
+/**
+ * #318: the roots as the Connectors last read them, and when that read began (null before the first one ends), and
+ * whether a read is under way. Google Drive's are read on each request.
+ */
+const RootListResponse = z.strictObject({
+  roots: z.array(SourceRoot),
+  read_at: z.iso.datetime().nullable(),
+  reading: z.boolean(),
+});
+
+/** #318: body of `POST /v1/connectors/roots/refresh`: read Notion's roots again; the answer is the list as kept. */
+const RootsRefreshRequest = z.strictObject({ workspace_id: CoreContract.WorkspaceId, connection_id: ConnectionId });
 
 /** Body of `PUT /v1/connectors/selection`: the roots to sync, which replace the ones before. */
 const SelectionRequest = z.strictObject({
@@ -199,6 +210,7 @@ export const ConnectorsContract = {
   ConnectorRequest,
   ConnectorQuery,
   RootListResponse,
+  RootsRefreshRequest,
   SelectionRequest,
   SyncResponse,
   ReconnectedRequest,

@@ -1,5 +1,11 @@
 import type { CoreUpsertRequest } from "../ports/core-client.ts";
-import { type NotionApi, NotionApiError, type NotionList, type NotionPage } from "../ports/notion-api.ts";
+import {
+  type NotionApi,
+  NotionApiError,
+  type NotionDatabase,
+  type NotionList,
+  type NotionPage,
+} from "../ports/notion-api.ts";
 import { databaseNodeId, notionIdOf, type ParentRef, pageNodeId, parentOf, rootsAmong } from "./parents.ts";
 import { type BlockTree, pageSections, pageTitle, plainText } from "./render.ts";
 
@@ -215,4 +221,29 @@ export async function listRoots(
     });
   }
   return rootsAmong(candidates);
+}
+
+/** The page or the database as Notion gives it now; undefined when the integration does not see it, or in the trash. */
+async function seen(api: NotionApi, node: FoundNode): Promise<NotionPage | NotionDatabase | undefined> {
+  try {
+    const id = notionIdOf(node.nodeId);
+    const object = node.kind === "page" ? await api.page(id) : await api.database(id);
+    return object.in_trash ? undefined : object;
+  } catch (error) {
+    if (error instanceof NotionApiError && error.code === "not_found") return undefined;
+    throw error;
+  }
+}
+
+/**
+ * #318: whether the node is a root now, as `listRoots` would list it: the integration sees it, out of the trash, and it
+ * sits at the top of the workspace or under something the integration does not see (`rootsAmong`). A selection checks
+ * this for each of its roots, in place of following the whole search again.
+ */
+export async function isRootNow(api: NotionApi, node: FoundNode): Promise<boolean> {
+  const object = await seen(api, node);
+  if (object === undefined) return false;
+  const parent = await resolve(api, parentOf(object.parent));
+  if (parent.kind === "workspace" || parent.kind === "unknown") return true;
+  return (await seen(api, parent)) === undefined;
 }

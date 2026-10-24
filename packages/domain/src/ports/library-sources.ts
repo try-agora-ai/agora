@@ -36,6 +36,12 @@ export type SourceRoot = {
 };
 
 /**
+ * #318: the roots of a Connection as the Connectors last read them, when that read began (null before the first one
+ * ends), and whether a read is under way. Google Drive's are read on each request.
+ */
+export type SourceRootList = { roots: SourceRoot[]; readAt: Date | null; reading: boolean };
+
+/**
  * Why a Connection needs reconnecting (#255): the vault no longer gives its credential (the provider refused to renew
  * it), or the provider refused the token it gave.
  */
@@ -112,8 +118,10 @@ export type LibrarySources = {
     dataSourceId: string;
     credentialId: string;
   }): Promise<void>;
-  /** The roots at the top of what the Connection's account sees, by title. */
-  listRoots(workspaceId: string, connectionId: string): Promise<Result<SourceRoot[], SourceUnavailable>>;
+  /** The roots at the top of what the Connection's account sees, by title, as last read. */
+  listRoots(workspaceId: string, connectionId: string): Promise<Result<SourceRootList, SourceUnavailable>>;
+  /** #318: starts a read of the roots again, or joins the one under way; answers the roots as last read meanwhile. */
+  refreshRoots(workspaceId: string, connectionId: string): Promise<Result<SourceRootList, SourceUnavailable>>;
   /**
    * Replaces the selection with `rootIds` and starts its sync. `root_not_found` when one of them is not a root the
    * integration sees now.

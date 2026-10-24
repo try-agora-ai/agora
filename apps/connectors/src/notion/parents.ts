@@ -78,5 +78,9 @@ export function rootsAmong(objects: Candidate[]): Omit<Candidate, "parent">[] {
       (each) => each.parent.kind === "workspace" || each.parent.kind === "unknown" || !seen.has(each.parent.nodeId),
     )
     .map(({ nodeId, kind, title }) => ({ nodeId, kind, title }))
-    .sort((a, b) => a.title.localeCompare(b.title) || a.nodeId.localeCompare(b.nodeId));
+    .sort(byTitle);
 }
+
+/** The order roots are listed in: by title, and by node id between two of the same title. */
+export const byTitle = (a: { nodeId: string; title: string }, b: { nodeId: string; title: string }): number =>
+  a.title.localeCompare(b.title) || a.nodeId.localeCompare(b.nodeId);

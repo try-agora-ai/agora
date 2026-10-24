@@ -9,7 +9,8 @@ import { removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { getDocumentUpsert, recoverUpsertLaunches } from "../upserts/upserts.ts";
-import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { selectConnectorRoots } from "./connector-selection.ts";
+import { ensureConnector, readConnectorSync } from "./connectors.ts";
 import { syncNotionBatch } from "./notion-sync.ts";
 
 // #251: the sync's batches, called one by one as the workflow calls them, so a test puts a newer selection, a failed

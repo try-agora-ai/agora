@@ -37,6 +37,8 @@ const ROOTS = {
         selected: false,
       },
     ],
+    readAt: "2026-10-23T09:00:00.000Z",
+    reading: false,
   },
 };
 const NO_DOCUMENTS = { status: 200, body: { documents: [], nextCursor: null } };
@@ -203,6 +205,34 @@ it("back from Notion, the row is Connecting until the roots come, and Start sync
   ]);
 });
 
+// fails if: the first opening shows an empty choice, as if Notion shared nothing, while the first read of the roots
+// is under way (#318), or never asks again
+it("the first opening waits for the first read of the roots to end, and opens with them", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const unread = { status: 200, body: { roots: [], readAt: null, reading: true } };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+      [`/api/library/connections/${NOTION.id}/roots`]: [unread, unread, ROOTS],
+      "/api/library/files": NO_FILES,
+    },
+    `/library/connections?connected=${NOTION.id}`,
+  );
+
+  const row = await screen.findByRole("listitem", { name: "Notion" });
+  expect(within(row).getByText("Connecting")).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  expect(within(dialog).getByRole("checkbox", { name: "Product wiki" })).toBeVisible();
+  expect(within(dialog).queryByText(/shares nothing/)).toBeNull();
+});
+
 const DRIVE = {
   ...NOTION,
   id: "connection_0199e5c2-7f3a-7b4c-8d5e-6f708192a5c2",
@@ -228,6 +258,8 @@ it("choosing what to sync from Google Drive lists folders and shared drives and 
             { id: "gdrive-board", kind: "folder", title: "Board", selected: false },
             { id: "gdrive-marketing", kind: "shared_drive", title: "Marketing", selected: true },
           ],
+          readAt: "2026-10-23T09:00:00.000Z",
+          reading: false,
         },
       },
       "/api/library/files": NO_FILES,
@@ -251,7 +283,7 @@ it("choosing what to sync from Google Drive lists folders and shared drives and 
 
 const SELECTED_ROOTS = {
   status: 200,
-  body: { roots: ROOTS.body.roots.map((root) => ({ ...root, selected: true })) },
+  body: { ...ROOTS.body, roots: ROOTS.body.roots.map((root) => ({ ...root, selected: true })) },
 };
 const syncOf = (overrides: Record<string, unknown>) => ({
   status: 200,
@@ -466,7 +498,10 @@ it("Edit selection opens with what syncs, forgets what was undone when closed, a
         SELECTED_ROOTS,
         {
           status: 200,
-          body: { roots: [{ ...SELECTED_ROOTS.body.roots[0] }, { ...SELECTED_ROOTS.body.roots[1], selected: false }] },
+          body: {
+            ...SELECTED_ROOTS.body,
+            roots: [{ ...SELECTED_ROOTS.body.roots[0] }, { ...SELECTED_ROOTS.body.roots[1], selected: false }],
+          },
         },
       ],
       [`PUT /api/library/connections/${NOTION.id}/selection`]: {

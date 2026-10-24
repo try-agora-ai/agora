@@ -1,6 +1,6 @@
 # ADR-0026: Convites e papéis do workspace são casos de uso nossos sobre as tabelas do plugin, e o banco garante o último Owner
 
-Status: proposta; a criação do workspace passou ao domínio, com a Room padrão (ADR-0029)
+Status: proposta; a criação do workspace passou ao domínio, com a Room padrão (ADR-0029); a mudança de papel suspende e devolve nas Rooms (ADR-0054)
 Data: 2026-10-15
 Origem: #10, #146
 

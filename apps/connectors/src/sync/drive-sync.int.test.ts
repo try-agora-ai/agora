@@ -12,7 +12,8 @@ import { FakeCore } from "../testing/fake-core.ts";
 import { ACME_DRIVE, FakeDrive } from "../testing/fake-drive.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { getDocumentUpsert, recoverUpsertLaunches, sendUpsert } from "../upserts/upserts.ts";
-import { ensureConnector, readConnectorSync, selectConnectorRoots } from "./connectors.ts";
+import { selectConnectorRoots } from "./connector-selection.ts";
+import { ensureConnector, readConnectorSync } from "./connectors.ts";
 import { syncDriveBatch } from "./drive-sync.ts";
 
 // #253: the batches of Google Drive's sync, called one by one as the workflow calls them, so a test puts a newer

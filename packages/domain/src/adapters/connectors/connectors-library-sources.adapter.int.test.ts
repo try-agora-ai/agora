@@ -232,11 +232,14 @@ it("creates the connector of a Connection with its data source and credential, i
   ]);
 });
 
-// fails if: the roots, the selection or the sync come back in the Connectors' form, or a refusal is not told apart
-it("lists the roots, selects and reads the sync in the domain's form, and tells apart the source down and a root not found", async () => {
+// fails if: the roots, their refresh (#318), the selection or the sync come back in the Connectors' form, or a refusal
+// is not told apart
+it("lists and refreshes the roots, selects and reads the sync in the domain's form, and tells apart the source down and a root not found", async () => {
   const root = { node_id: ROOT, kind: "page", title: "Handbook", selected: true };
+  const readAt = "2026-10-23T09:00:00.000Z";
   const connectors = await fakeConnectors({
-    "GET /v1/connectors/roots": { status: 200, body: { roots: [root] } },
+    "GET /v1/connectors/roots": { status: 200, body: { roots: [root], read_at: readAt, reading: false } },
+    "POST /v1/connectors/roots/refresh": { status: 202, body: { roots: [root], read_at: readAt, reading: true } },
     "PUT /v1/connectors/selection": { status: 202, body: syncing },
     "GET /v1/connectors/sync": { status: 200, body: syncing },
   });
@@ -256,15 +259,25 @@ it("lists the roots, selects and reads the sync in the domain's form, and tells 
     errorCode: null,
     needsReconnectingSince: null,
   };
+  const roots = [{ id: ROOT, kind: "page", title: "Handbook", selected: true }];
   expect(await sources.listRoots(WORKSPACE, CONNECTION)).toEqual({
     ok: true,
-    value: [{ id: ROOT, kind: "page", title: "Handbook", selected: true }],
+    value: { roots, readAt: new Date(readAt), reading: false },
+  });
+  expect(await sources.refreshRoots(WORKSPACE, CONNECTION)).toEqual({
+    ok: true,
+    value: { roots, readAt: new Date(readAt), reading: true },
   });
   expect(await sources.selectRoots(WORKSPACE, CONNECTION, [ROOT])).toEqual({ ok: true, value: state });
   expect(await sources.readSync(WORKSPACE, CONNECTION)).toEqual(state);
   const query = `workspace_id=workspace_${WORKSPACE}&connection_id=connection_${CONNECTION}`;
   expect(connectors.received.map(({ method, url, json }) => ({ method, url, json }))).toEqual([
     { method: "GET", url: `/v1/connectors/roots?${query}` },
+    {
+      method: "POST",
+      url: "/v1/connectors/roots/refresh",
+      json: { workspace_id: `workspace_${WORKSPACE}`, connection_id: `connection_${CONNECTION}` },
+    },
     {
       method: "PUT",
       url: "/v1/connectors/selection",
@@ -275,11 +288,16 @@ it("lists the roots, selects and reads the sync in the domain's form, and tells 
 
   const refusing = await fakeConnectors({
     "GET /v1/connectors/roots": { status: 503, body: { code: "source_unavailable" } },
+    "POST /v1/connectors/roots/refresh": { status: 503, body: { code: "source_unavailable" } },
     "PUT /v1/connectors/selection": { status: 422, body: { code: "root_not_found" } },
     "GET /v1/connectors/sync": { status: 404, body: { code: "not_found" } },
   });
   const refused = createConnectorsLibrarySources({ url: refusing.url, token: TOKEN });
   expect(await refused.listRoots(WORKSPACE, CONNECTION)).toEqual({ ok: false, error: { code: "source_unavailable" } });
+  expect(await refused.refreshRoots(WORKSPACE, CONNECTION)).toEqual({
+    ok: false,
+    error: { code: "source_unavailable" },
+  });
   expect(await refused.selectRoots(WORKSPACE, CONNECTION, [ROOT])).toEqual({
     ok: false,
     error: { code: "root_not_found" },
