@@ -15,6 +15,7 @@ import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
 import { AddCollectionsDialog } from "./add-collections-dialog.tsx";
 import { AddPeopleDialog } from "./add-people-dialog.tsx";
+import { CollectionRefusedDialog } from "./collection-refused-dialog.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { PeopleGroup } from "./people-group.tsx";
@@ -81,6 +82,8 @@ export function RoomView({
   const [addingPeople, setAddingPeople] = useState(false);
   const [addingAgents, setAddingAgents] = useState(false);
   const [addingCollections, setAddingCollections] = useState(false);
+  // #309: the Collection refused because members lack access to it, for the dialog that names them.
+  const [collectionRefusal, setCollectionRefusal] = useState<{ name: string; userIds: string[] } | null>(null);
   const composer = useRef<ComposerHandle>(null);
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
   // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
@@ -402,6 +405,7 @@ export function RoomView({
         workspaceName={workspaceName}
         loadCandidates={people.loadCandidates}
         onAdd={people.addPerson}
+        onRequestAccess={people.requestAccess}
       />
       <AddCollectionsDialog
         open={addingCollections}
@@ -410,6 +414,21 @@ export function RoomView({
         linked={collections.collections ?? []}
         loadLinkable={collections.loadLinkable}
         onAdd={collections.link}
+        onRefused={setCollectionRefusal}
+      />
+      <CollectionRefusedDialog
+        refusal={
+          collectionRefusal && {
+            name: collectionRefusal.name,
+            // The API names members by id; the Room's members, as the log has them, give their names.
+            members: collectionRefusal.userIds.map((userId) => ({
+              userId,
+              name: people.members.find((member) => member.userId === userId)?.name ?? "A member",
+            })),
+          }
+        }
+        roomName={roomName}
+        onClose={() => setCollectionRefusal(null)}
       />
       <ConfirmDialog
         open={collections.removing !== null}
