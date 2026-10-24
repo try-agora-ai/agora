@@ -126,6 +126,7 @@ export function createCoreLibraryIndex(
             data_source_id: toPublicId("dataSource", slice.dataSourceId),
             ...(slice.nodeIds === undefined ? {} : { descends_from: slice.nodeIds }),
           })),
+          ...(input.updatedAfter === undefined ? {} : { updated_after_ms: input.updatedAfter.getTime() }),
         },
       };
       const answer = answered(await post("/v1/search", body, CoreContract.SearchResponse));
@@ -136,6 +137,8 @@ export function createCoreLibraryIndex(
         title: chunk.title,
         sourceUrl: chunk.source_url ?? null,
         sourceKind: chunk.source_kind,
+        updatedAt: new Date(chunk.updated_at_ms),
+        path: chunk.path,
       }));
     },
   };

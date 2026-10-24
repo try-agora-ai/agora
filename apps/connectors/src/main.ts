@@ -9,6 +9,7 @@ import {
   recordNotionCall,
   recordNotionCycleLag,
   recordUpsertEnd,
+  recordUpsertLaunchRecovery,
   shutdownTelemetry,
   traceFields,
   traceHeaders,
@@ -26,6 +27,7 @@ import { ConfigError, loadConfig } from "./config.ts";
 import { closeDb, createDb } from "./db/db.ts";
 import { type Deps, systemClock } from "./deps.ts";
 import { createApp } from "./http/app.ts";
+import { startLaunchRecovery } from "./upserts/launch-recovery.ts";
 import { createSyncWorker, createUpsertWorker, workflowsPath } from "./worker.ts";
 
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
@@ -43,6 +45,8 @@ const NOTION_INLINE_WAIT_MS = 10_000;
 const DRIVE_TIMEOUT_MS = 120_000;
 const DRIVE_RATE_LIMIT_WAITS = 5;
 const DRIVE_INLINE_WAIT_MS = 10_000;
+// #325: how often each replica looks for upserts whose launch Temporal has not confirmed.
+const LAUNCH_RECOVERY_EVERY_MS = 15_000;
 /** The migrations next to the code: `migrations/` beside `src/` in the repository, and beside `dist/` in the image. */
 const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations", import.meta.url));
 
@@ -113,6 +117,7 @@ const deps: Deps = {
   logger,
   upsertRetry: config.upsert.retry,
   recordUpsertEnd,
+  recordLaunchRecovery: recordUpsertLaunchRecovery,
   recordDriveCycleLag,
   recordNotionCycleLag,
 };
@@ -140,6 +145,7 @@ const syncWorker = await createSyncWorker({
   workflows,
 });
 const server = serve({ fetch: createApp(deps, { apiToken: config.apiToken }).fetch, port: config.port });
+const launchRecovery = startLaunchRecovery(deps, LAUNCH_RECOVERY_EVERY_MS);
 
 logger.info("connectors started", { port: config.port, namespace: config.temporal.namespace });
 try {
@@ -148,6 +154,7 @@ try {
   logger.info("connectors stopped");
 } finally {
   server.close();
+  await launchRecovery.stop();
   await connection.close();
   await Promise.allSettled([deps.launcher.close(), deps.syncLauncher.close(), closeDb(db)]);
   await shutdownTelemetry(TELEMETRY_SHUTDOWN_MS);

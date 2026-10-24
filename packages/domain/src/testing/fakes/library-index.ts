@@ -10,8 +10,21 @@ import type {
 } from "../../ports/library-index.ts";
 
 type StoredNode = { id: string; title: string; kind: string; parentId: string | null };
-/** A document indexed as one chunk, with the nodes it descends from, itself included (`parents`, ADR-0042). */
-type StoredDocument = { documentId: string; title: string; text: string; sourceUrl: string | null; parents: string[] };
+/**
+ * A document indexed as one chunk, with the nodes it descends from, itself included (`parents`, ADR-0042), and when it
+ * last changed at its source.
+ */
+type StoredDocument = {
+  documentId: string;
+  title: string;
+  text: string;
+  sourceUrl: string | null;
+  parents: string[];
+  updatedAt: Date;
+};
+
+/** When a document added without a date last changed at its source. */
+const SOURCE_DATE = new Date("2026-10-01T09:00:00.000Z");
 type StoredDataSource = IndexedDataSource & {
   workspaceId: string;
   connectionId?: string;
@@ -25,7 +38,13 @@ type StoredDataSource = IndexedDataSource & {
  */
 export class FakeLibraryIndex implements LibraryIndex {
   /** Every search it received, in order: the filter is what a test of the Room's Collections looks at. */
-  readonly searches: Array<{ workspaceId: string; query: string; topK: number; slices: SearchSlice[] }> = [];
+  readonly searches: Array<{
+    workspaceId: string;
+    query: string;
+    topK: number;
+    slices: SearchSlice[];
+    updatedAfter?: Date | undefined;
+  }> = [];
   /** Every `findNodes` it received, in order: how many calls a reading of the citations made. */
   readonly finds: Array<{ dataSourceId: string; nodeIds: string[] }> = [];
   private readonly dataSources: StoredDataSource[] = [];
@@ -44,11 +63,18 @@ export class FakeLibraryIndex implements LibraryIndex {
 
   /**
    * Indexes a document of the data source as one chunk, its text whole. `parents` are the nodes it descends from,
-   * itself included; without them, only itself.
+   * itself included; without them, only itself. `updatedAt` is when it last changed at its source.
    */
   addDocument(
     dataSourceId: string,
-    document: { documentId: string; title: string; text: string; sourceUrl?: string; parents?: string[] },
+    document: {
+      documentId: string;
+      title: string;
+      text: string;
+      sourceUrl?: string;
+      parents?: string[];
+      updatedAt?: Date;
+    },
   ): void {
     const source = this.dataSources.find((candidate) => candidate.id === dataSourceId);
     if (!source) throw new Error(`FakeLibraryIndex: no data source ${dataSourceId}`);
@@ -58,6 +84,7 @@ export class FakeLibraryIndex implements LibraryIndex {
       text: document.text,
       sourceUrl: document.sourceUrl ?? null,
       parents: document.parents ?? [document.documentId],
+      updatedAt: document.updatedAt ?? SOURCE_DATE,
     });
   }
 
@@ -136,25 +163,34 @@ export class FakeLibraryIndex implements LibraryIndex {
   }
 
   /**
-   * As the Core: only the workspace's data sources, only inside the slices, and a filter without a slice is refused
-   * rather than searched. A document matches when it shares a word with the query, the best the one sharing most.
+   * As the Core: only the workspace's data sources, only inside the slices and after `updatedAfter`, and a filter
+   * without a slice is refused rather than searched. A document matches when it shares a word with the query, the best
+   * the one sharing most. Each hit has the titles of the ancestors the data source has, the root first.
    */
   async search(
     workspaceId: string,
-    input: { query: string; topK: number; slices: [SearchSlice, ...SearchSlice[]] },
+    input: { query: string; topK: number; slices: [SearchSlice, ...SearchSlice[]]; updatedAfter?: Date | undefined },
   ): Promise<SearchHit[]> {
     // The type requires a slice; this catches a caller that cast its way around it, as the Core's filter_empty does.
     const slices: SearchSlice[] = input.slices;
     if (slices.length === 0 || slices.some((slice) => slice.nodeIds?.length === 0)) {
       throw new Error("FakeLibraryIndex: a search without a filter");
     }
-    this.searches.push({ workspaceId, query: input.query, topK: input.topK, slices });
+    this.searches.push({
+      workspaceId,
+      query: input.query,
+      topK: input.topK,
+      slices,
+      ...(input.updatedAfter !== undefined && { updatedAfter: input.updatedAfter }),
+    });
+    const after = input.updatedAfter?.getTime();
     const words = new Set(wordsOf(input.query));
     const inSlices = slices.flatMap((slice) => {
       const source = this.find(workspaceId, slice.dataSourceId);
       if (!source) return [];
       return source.documents
         .filter((document) => slice.nodeIds === undefined || document.parents.some((id) => slice.nodeIds?.includes(id)))
+        .filter((document) => after === undefined || document.updatedAt.getTime() > after)
         .map((document) => ({ source, document }));
     });
     // A document in two slices of its data source is found once, as one point of the Core's index.
@@ -177,7 +213,22 @@ export class FakeLibraryIndex implements LibraryIndex {
         title: document.title,
         sourceUrl: document.sourceUrl,
         sourceKind: source.kind,
+        updatedAt: document.updatedAt,
+        path: this.pathOf(source, document),
       }));
+  }
+
+  /** The titles of the ancestors of `document` the data source has, as nodes or documents, the root first. */
+  private pathOf(source: StoredDataSource, document: StoredDocument): string[] {
+    return document.parents
+      .slice(1)
+      .reverse()
+      .flatMap((id) => {
+        const title =
+          source.nodes.find((node) => node.id === id)?.title ??
+          source.documents.find((other) => other.documentId === id)?.title;
+        return title === undefined ? [] : [title];
+      });
   }
 
   private find(workspaceId: string, dataSourceId: string): StoredDataSource | undefined {

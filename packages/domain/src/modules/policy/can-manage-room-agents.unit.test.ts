@@ -26,6 +26,12 @@ it.each<{ name: string; actor: AuthContext; facts: RoomAccessFacts; expected: bo
     facts: { membership: { role: "member", status: "active" } },
     expected: false,
   },
+  {
+    name: "a suspended admin (#304)",
+    actor: member,
+    facts: { membership: { role: "admin", status: "suspended" } },
+    expected: false,
+  },
   { name: "a person outside the Room", actor: member, facts: { membership: null }, expected: false },
   { name: "an Owner outside the Room", actor: owner, facts: { membership: null }, expected: false },
 ])("manage the Room's agents, $name: $expected", ({ actor, facts, expected }) => {

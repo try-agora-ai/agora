@@ -122,14 +122,11 @@ class RefusingLauncher extends FakeUpsertLauncher {
   }
 }
 
-// fails if: an upsert whose workflow never started ends failed without being counted in the metrics
-it("a document whose workflow does not start ends failed, and the metrics count it", async () => {
+// fails if: an upsert whose launch failed, and so may have been accepted by Temporal, is ended as failed, or the caller
+// is told to send again a document the queue already holds (#325)
+it("a document whose launch fails is accepted and stays queued for the recovery, without being counted as ended", async () => {
   const ended: FinishedUpsert[] = [];
-  const at = new Date("2026-10-18T12:00:00.000Z");
-  const deps = {
-    ...testDeps({ db, bucket, coreUrl: "http://127.0.0.1:9", launcher: new RefusingLauncher(), ended }),
-    clock: { now: () => at },
-  };
+  const deps = testDeps({ db, bucket, coreUrl: "http://127.0.0.1:9", launcher: new RefusingLauncher(), ended });
   const app = createApp(deps, { apiToken: API_TOKEN });
   const auth = { authorization: `Bearer ${API_TOKEN}` };
 
@@ -139,12 +136,7 @@ it("a document whose workflow does not start ends failed, and the metrics count 
     { headers: auth },
   );
 
-  expect(queued.status).toBe(500);
-  expect(await latest.json()).toEqual({
-    status: "failed",
-    text_bytes: null,
-    attempts: 0,
-    failure_code: "launch_failed",
-  });
-  expect(ended).toEqual([{ status: "failed", attempts: 0, queueMs: 0 }]);
+  expect(queued.status).toBe(202);
+  expect(await latest.json()).toEqual({ status: "queued", text_bytes: null, attempts: 0, failure_code: null });
+  expect(ended).toEqual([]);
 });

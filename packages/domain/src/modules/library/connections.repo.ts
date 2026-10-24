@@ -299,7 +299,17 @@ export async function listSourceConnections(db: Db | Tx, auth: AuthContext): Pro
 }
 
 /** #285: the kind and the account of a Connection, as a citation of one of its documents says where it is. */
-export type ConnectionAccount = { kind: string; accountName: string | null; accountEmail: string | null };
+export type ConnectionAccount = { kind: string; name: string; accountName: string | null; accountEmail: string | null };
+
+/**
+ * Where a document of the Connection is, as the Connection's account names it: the workspace of Notion, the Google
+ * account of Drive (glossary, "conectado por"). A file sent says nothing more than that it is a file.
+ */
+export function locationOf(account: ConnectionAccount | undefined): string | null {
+  if (account?.kind === "notion") return account.accountName;
+  if (account?.kind === "google_drive") return account.accountEmail ?? account.accountName;
+  return null;
+}
 
 /** The Connection that holds each data source among `dataSourceIds`, removed ones included, by data source. */
 export async function listConnectionAccounts(
@@ -312,6 +322,7 @@ export async function listConnectionAccounts(
     .select({
       dataSourceId: connection.dataSourceId,
       kind: connection.kind,
+      name: connection.name,
       accountName: connection.accountName,
       accountEmail: connection.accountEmail,
     })

@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { canLinkCollection, canManageRoomCollections } from "../policy/index.ts";
+import { canManageRoomCollections, canSeeCollection } from "../policy/index.ts";
 import { type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { type CollectionOrigin, listCollectionOrigins } from "./connections.repo.ts";
 import { findGrantedCollectionIds } from "./grants.repo.ts";
@@ -12,7 +12,8 @@ import { listRoomCollectionRecords } from "./room-collections.repo.ts";
 /**
  * "Add a Collection" (#248): the Collections the admin of the Room may link and the Room does not use yet, by name,
  * each with where its items come from and how many it has (#285). A member gets `not_room_admin`, since they already
- * see the Room; anyone else gets `room_not_found`.
+ * see the Room; anyone else gets `room_not_found`. Whether every active member reads a Collection offered is decided
+ * when it is linked (#301), which refuses with who lacks access.
  */
 export async function listLinkableCollections(
   deps: Pick<Deps, "db" | "logger">,
@@ -27,9 +28,8 @@ export async function listLinkableCollections(
   if (!role) return err({ code: "room_not_found" });
   const granted = new Set(await findGrantedCollectionIds(deps.db, auth, auth.userId));
   const linked = new Set((await listRoomCollectionRecords(deps.db, auth, roomId)).map((record) => record.collectionId));
-  const person = { role, membership: access.value.membership };
   const offered = (await listCollectionRecords(deps.db, auth)).filter(
-    (record) => !linked.has(record.id) && canLinkCollection(person, { hasActiveGrant: granted.has(record.id) }).allowed,
+    (record) => !linked.has(record.id) && canSeeCollection({ role }, { hasActiveGrant: granted.has(record.id) }),
   );
   const origins = await listCollectionOrigins(
     deps.db,

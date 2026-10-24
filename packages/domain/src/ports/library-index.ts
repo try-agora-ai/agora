@@ -38,11 +38,12 @@ export type LibraryIndex = {
   findNodes(workspaceId: string, dataSourceId: string, nodeIds: string[]): Promise<IndexedNode[] | undefined>;
   /**
    * #250: the chunks closest to `query`, the best first, only from `slices` (ADR-0042): at least one, which the type
-   * requires, so no search goes out without a filter.
+   * requires, so no search goes out without a filter. #319: with `updatedAfter`, only from documents changed at their
+   * source after it, cut inside the Core's search and never after it.
    */
   search(
     workspaceId: string,
-    input: { query: string; topK: number; slices: [SearchSlice, ...SearchSlice[]] },
+    input: { query: string; topK: number; slices: [SearchSlice, ...SearchSlice[]]; updatedAfter?: Date | undefined },
   ): Promise<SearchHit[]>;
 };
 
@@ -59,4 +60,8 @@ export type SearchHit = {
   /** The document's address at its source; none for a file sent. */
   sourceUrl: string | null;
   sourceKind: DataSourceKind;
+  /** #319: when the document last changed at its source. */
+  updatedAt: Date;
+  /** #319: the titles of the document's ancestors in the index, the root first. */
+  path: string[];
 };

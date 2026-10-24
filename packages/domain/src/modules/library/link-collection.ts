@@ -4,7 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { holdActiveRole } from "../identity/index.ts";
 import { canLinkCollection } from "../policy/index.ts";
-import { appendEvent, requireRoomAccess } from "../rooms/index.ts";
+import { appendEvent, incrementPermissionsVersion, requireRoomAccess } from "../rooms/index.ts";
 import { hasActiveGrant } from "./grants.repo.ts";
 import { holdCollectionRecord } from "./library.repo.ts";
 import {
@@ -13,6 +13,7 @@ import {
   type RoomCollectionResult,
 } from "./room-collection-change.ts";
 import { insertRoomCollection, isCollectionLinked } from "./room-collections.repo.ts";
+import { holdMembersAccess } from "./room-permissions.ts";
 
 type LinkCollectionError = Extract<
   RoomCollectionRefusal,
@@ -22,6 +23,7 @@ type LinkCollectionError = Extract<
       | "not_room_admin"
       | "collection_not_found"
       | "collection_already_in_room"
+      | "members_without_access"
       | "event_id_conflict";
   }
 >;
@@ -31,6 +33,8 @@ type LinkCollectionError = Extract<
  * there. The link and the `collection.added` event are written in one transaction. The locks follow ADR-0026: the
  * workspace row in share mode first, for the role as it is now, then the Room's, then the Collection's in share mode,
  * so a removal of the Collection either finishes before, and the link is refused, or waits and counts this Room.
+ * #301 (ADR-0053): the link widens the Room's permissions, so every active member must read the Collection, and
+ * each link adds one to the Room's version of them, carried by the event.
  */
 export async function linkCollection(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -43,7 +47,7 @@ export async function linkCollection(
   if (!access.ok) return access;
   // Filled under the Collection's lock: the event records the name it has when the link is written, not the one a
   // rename that finished while this waited replaced.
-  const payload = { collectionId: input.collectionId, name: "" };
+  const payload = { collectionId: input.collectionId, name: "", permissionsVersion: 0 };
   let role: WorkspaceRole | null = null;
 
   const outcome = await appendEvent<LinkCollectionError>(
@@ -68,8 +72,18 @@ export async function linkCollection(
         const collection = await holdCollectionRecord(tx, auth, input.collectionId);
         // An Owner sees every Collection: the grant is read only for a member.
         const granted = role === "owner" ? false : await hasActiveGrant(tx, auth, input.collectionId, auth.userId);
-        const decision = canLinkCollection({ role, membership: room.value.membership }, { hasActiveGrant: granted });
-        if (!decision.allowed) return err({ code: decision.reason });
+        // #301: after the Collection's lock, which a revoke of a grant to it takes first.
+        const activeMembers = collection ? await holdMembersAccess(tx, auth, input.roomId, input.collectionId) : [];
+        const decision = canLinkCollection(
+          { role, membership: room.value.membership },
+          collection ? { id: input.collectionId, hasActiveGrant: granted } : null,
+          { activeMembers },
+        );
+        if (!decision.allowed) {
+          return decision.reason === "members_without_access"
+            ? err({ code: decision.reason, userIds: decision.userIds })
+            : err({ code: decision.reason });
+        }
         if (!collection) return err({ code: "collection_not_found" });
         payload.name = collection.name;
         return ok(undefined);
@@ -85,6 +99,8 @@ export async function linkCollection(
           collectionId: input.collectionId,
           now,
         });
+        // #301: the link widens the Room's permissions, in the same transaction as its event.
+        payload.permissionsVersion = await incrementPermissionsVersion(tx, auth, input.roomId);
         return ok(undefined);
       },
     },

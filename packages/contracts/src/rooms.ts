@@ -67,12 +67,18 @@ export const RoomCreatedResponse = RoomSummary;
 export type RoomCreatedResponse = z.infer<typeof RoomCreatedResponse>;
 
 /**
- * Response of `GET /rooms`: the Rooms the person is an active member of, the most recent activity first. `mentioned`:
- * a message after the last one they saw mentions them (#17), and the list shows "@" beside the Room.
+ * Response of `GET /rooms`: the Rooms the person is a member of, the most recent activity first. `mentioned`: a
+ * message after the last one they saw mentions them (#17), and the list shows "@" beside the Room. #304: a Room the
+ * person is suspended in comes with `access: "suspended"` and only its id and name, for the "No access" mark (P5).
  */
 export const RoomListResponse = z.strictObject({
-  // The default reads an answer of an API from before #17, while the web and the API are deployed apart.
-  rooms: z.array(RoomSummary.extend({ mentioned: z.boolean().default(false) })),
+  rooms: z.array(
+    z.union([
+      // The defaults read an answer of an API from before #17 and #304, while the web and the API are deployed apart.
+      RoomSummary.extend({ mentioned: z.boolean().default(false), access: z.literal("member").default("member") }),
+      z.strictObject({ id: RoomId, name: z.string(), access: z.literal("suspended") }),
+    ]),
+  ),
 });
 export type RoomListResponse = z.infer<typeof RoomListResponse>;
 
@@ -108,6 +114,9 @@ export const RoomEventType = z.enum([
   // #248: a Collection linked to the Room or unlinked from it.
   "collection.added",
   "collection.removed",
+  // #304: a member who lost access to a Collection the Room requires, and their return when they have it again.
+  "member.suspended",
+  "member.reinstated",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -258,7 +267,8 @@ const agentChange = <T extends "agent.added" | "agent.removed">(type: T) =>
   });
 /**
  * A Collection linked to the Room or unlinked from it by an admin (#248), with the Collection's name when it happened;
- * the author is the admin.
+ * the author is the admin. #301: the version of the Room's permissions the change made; the events written before
+ * #301 have none.
  */
 const collectionChange = <T extends "collection.added" | "collection.removed">(type: T) =>
   z.strictObject({
@@ -266,7 +276,34 @@ const collectionChange = <T extends "collection.added" | "collection.removed">(t
     eventId: z.uuid(),
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("user"), id: UserId }),
-    payload: z.strictObject({ collectionId: CollectionId, name: z.string() }),
+    payload: z.strictObject({
+      collectionId: CollectionId,
+      name: z.string(),
+      permissionsVersion: z.number().int().positive().optional(),
+    }),
+    createdAt: z.iso.datetime(),
+  });
+
+/**
+ * #304: a member suspended in the Room for lacking access to Collections it requires, or back once they read all of
+ * them (#3, P1, P5, P10). `collections`: on a suspension, those the person lacks; on a return, those whose grant
+ * brought them back; each with its name when it happened. The author is who changed the access, or the system for the
+ * reconciliation, which nobody typed.
+ */
+const memberAccessChange = <T extends "member.suspended" | "member.reinstated">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: z.uuid(),
+    type: z.literal(type),
+    author: z.discriminatedUnion("type", [
+      z.strictObject({ type: z.literal("user"), id: UserId }),
+      z.strictObject({ type: z.literal("system") }),
+    ]),
+    payload: z.strictObject({
+      userId: UserId,
+      name: z.string(),
+      collections: z.array(z.strictObject({ collectionId: CollectionId, name: z.string() })),
+    }),
     createdAt: z.iso.datetime(),
   });
 
@@ -355,6 +392,8 @@ export const RoomEvent = z.discriminatedUnion("type", [
   agentChange("agent.removed"),
   collectionChange("collection.added"),
   collectionChange("collection.removed"),
+  memberAccessChange("member.suspended"),
+  memberAccessChange("member.reinstated"),
   RoomRenamed,
   RunStateChanged,
   RunDismissed,

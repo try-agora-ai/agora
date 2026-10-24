@@ -6,12 +6,19 @@ import { roomWithAgent } from "../../testing/runs.ts";
 import { createRoom } from "./create-room.ts";
 import { followRoom } from "./follow-room.ts";
 import { listRoomEvents } from "./list-room-events.ts";
-import { readRoomLiveState, renewAgentWriting, startAgentWriting, stopAgentWriting } from "./room-live.ts";
+import {
+  endAgentStep,
+  readRoomLiveState,
+  renewAgentWriting,
+  startAgentStep,
+  startAgentWriting,
+  stopAgentWriting,
+} from "./room-live.ts";
 
 // #19, item 2: while a run works, every reader of the Room sees its agent writing. Ephemeral, in Redis only.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
-type Author = { type: "user" | "agent"; id: string };
+type Author = { type: "user" | "agent"; id: string; step?: { kind: string; startedAtMs: number } };
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
@@ -159,4 +166,55 @@ it("a person who cannot read the Room cannot follow it, so never sees the agent 
   const follow = await followRoom(deps, outsider.auth, { roomId });
 
   expect(follow).toEqual({ ok: false, error: { code: "room_not_found" } });
+});
+
+// #320: while its run searches the Library, the agent's line says so, and since when; ephemeral like the line itself.
+
+// fails if: the step of a run is not shown with when it started, stays after it ended, or shows without the run
+// writing (a worker that died)
+it("a run's step shows on its agent while the run writes, from when it started, and goes when it ends", async () => {
+  const clock = movableClock("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const before = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const run = { roomId, agentId, runId: RUN_1 };
+  const step = { ...run, step: "searching_library" as const, startedAtMs: Date.parse("2026-01-01T00:00:01.000Z") };
+
+  await startAgentWriting(deps, run);
+  clock.advance(1_000);
+  await startAgentStep(deps, step);
+  const searching = (await readRoomLiveState(deps, roomId)).typing;
+  await endAgentStep(deps, step);
+  const writing = (await readRoomLiveState(deps, roomId)).typing;
+  // A run of the same agent whose writing is gone (its worker died) while the first one still writes.
+  await startAgentStep(deps, { ...step, runId: RUN_2 });
+  const otherRunGone = (await readRoomLiveState(deps, roomId)).typing;
+  await startAgentStep(deps, step);
+  clock.advance(10_000);
+  const workerDied = (await readRoomLiveState(deps, roomId)).typing;
+
+  expect(searching).toEqual([
+    { type: "agent", id: agentId, step: { kind: "searching_library", startedAtMs: 1767225601000 } },
+  ]);
+  expect(writing).toEqual([{ type: "agent", id: agentId }]);
+  expect(otherRunGone).toEqual([{ type: "agent", id: agentId }]);
+  expect(workerDied).toEqual([]);
+  expect(await listRoomEvents(deps, owner, { roomId, limit: 50 })).toEqual(before);
+});
+
+// fails if: a follower is not told when the step starts and ends
+it("a member following the Room is told when the agent starts searching and when it goes back to writing", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const view = await watchWriting(deps, owner, roomId);
+  const run = { roomId, agentId, runId: RUN_1 };
+  const step = { ...run, step: "searching_library" as const, startedAtMs: 1767225601000 };
+
+  await startAgentWriting(deps, run);
+  await view.until([{ type: "agent", id: agentId }]);
+  await startAgentStep(deps, step);
+  await view.until([{ type: "agent", id: agentId, step: { kind: "searching_library", startedAtMs: 1767225601000 } }]);
+  await endAgentStep(deps, step);
+  await view.until([{ type: "agent", id: agentId }]);
+  await view.follow.stop();
 });
