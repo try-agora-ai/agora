@@ -75,8 +75,22 @@
     {
       "idx": 10,
       "version": "7",
-      "when": 1792750387754,
-      "tag": "0010_upsert_launch_recovery",
+      "when": 1792765455790,
+      "tag": "0010_upsert_text_cut",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792768676165,
+      "tag": "0011_upsert_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792801332215,
+      "tag": "0012_upsert_launch_recovery",
       "breakpoints": true
     }
   ]

@@ -1,5 +1,5 @@
 {
-  "id": "b234acf8-c77a-44b3-ab4a-6d78b4c03ed0",
+  "id": "bb57e1c5-6484-4eda-ae7b-2497415ab049",
   "prevId": "126ad52a-6e11-45b5-a5db-a566cda40d54",
   "version": "7",
   "dialect": "postgresql",
@@ -199,6 +199,12 @@
           "notNull": true,
           "default": 0
         },
+        "text_cut": {
+          "name": "text_cut",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
         "failure_code": {
           "name": "failure_code",
           "type": "text",
@@ -216,45 +222,9 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "launch_confirmed_at": {
-          "name": "launch_confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "launch_recoveries": {
-          "name": "launch_recoveries",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "next_recovery_at": {
-          "name": "next_recovery_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
         }
       },
       "indexes": {
-        "document_upsert_recovery_idx": {
-          "name": "document_upsert_recovery_idx",
-          "columns": [
-            {
-              "expression": "next_recovery_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"document_upsert\".\"status\" = 'queued' and \"document_upsert\".\"launch_confirmed_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "document_upsert_document_idx": {
           "name": "document_upsert_document_idx",
           "columns": [
