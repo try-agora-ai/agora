@@ -156,9 +156,10 @@ impl Telemetry {
     }
 }
 
-/// #332: the trace the caller sent, from its W3C `traceparent` and `tracestate`, and the run's id from its `baggage`,
-/// to open the span of a request as a child of the caller's span. Without them, or with one that does not parse, the
-/// request opens a trace of its own.
+/// #332: the trace the caller sent, from its W3C `traceparent`, and the run's id from its `baggage`, to open the span
+/// of a request as a child of the caller's span. Without them, or with one that does not parse, the request opens a
+/// trace of its own. #360: the caller's `tracestate` is never read: it is free text, and the span context keeps it in
+/// every span of the trace, which the OTLP export sends as it came (ADR-0014). No service of ours writes one.
 pub fn caller_context(headers: &HeaderMap) -> Context {
     let carrier = Headers(headers);
     let trace = TraceContextPropagator::new().extract(&carrier);
@@ -183,15 +184,25 @@ fn run_id_in(headers: &HeaderMap) -> Option<&str> {
         .filter(|value| is_run_id(value))
 }
 
+/// The headers as the propagator reads them, without `tracestate` (#360).
 struct Headers<'a>(&'a HeaderMap);
+
+const TRACESTATE: &str = "tracestate";
 
 impl Extractor for Headers<'_> {
     fn get(&self, key: &str) -> Option<&str> {
+        if key.eq_ignore_ascii_case(TRACESTATE) {
+            return None;
+        }
         self.0.get(key).and_then(|value| value.to_str().ok())
     }
 
     fn keys(&self) -> Vec<&str> {
-        self.0.keys().map(|name| name.as_str()).collect()
+        self.0
+            .keys()
+            .map(|name| name.as_str())
+            .filter(|name| *name != TRACESTATE)
+            .collect()
     }
 }
 
