@@ -202,6 +202,41 @@ it(
   PROCESS_TIMEOUT_MS,
 );
 
+// fails if: a caller's `tracestate`, `traceparent` or `baggage` reaches an exported span or log, raw or decoded, or a
+// line of the standard output, or the request goes on in the caller's trace: the API is the public door, and a
+// trace starts in it (#360, ADR-0014)
+it(
+  "a request's tracestate, traceparent and baggage reach neither the telemetry nor the standard output",
+  async () => {
+    const api = await apiWithTelemetry();
+    const caller = "0af7651916cd43dd8448eb211c80319c";
+
+    const res = await fetch(`${api.url}/health`, {
+      headers: {
+        traceparent: `00-${caller}-b7ad6b7169203331-01`,
+        tracestate: "broken=zzcanary-tracestate,=",
+        baggage: "user.email=zzcanary-baggage",
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(await api.stop()).toBe(0);
+
+    const server = api.receiver.spans.filter((span) => span.kind === SERVER);
+    expect(server.map((span) => span.name)).toEqual(["GET /health"]);
+    expect(server[0]?.traceId).not.toBe(caller);
+    expect(server[0]?.parentSpanId).toBe("");
+    const everything = [
+      ...api.receiver.raw.map((request) => request.body.toString("latin1")),
+      JSON.stringify(api.stdout),
+      api.stderr.join(""),
+    ].join("\n");
+    expect(everything).toContain("request completed");
+    expect(everything).not.toContain("zzcanary");
+    expect(everything).not.toContain(caller);
+  },
+  PROCESS_TIMEOUT_MS,
+);
+
 const message = "zzcanary-message-text";
 const name = "Zzcanary Person Name";
 const email = "zzcanary-email@acme.test";

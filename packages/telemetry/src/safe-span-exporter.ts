@@ -1,4 +1,4 @@
-import type { Attributes } from "@opentelemetry/api";
+import type { Attributes, SpanContext } from "@opentelemetry/api";
 import type { ReadableSpan, SpanExporter } from "@opentelemetry/sdk-trace-node";
 import {
   ALLOWED_EVENT,
@@ -116,6 +116,15 @@ function describeQuery(sql: unknown): Attributes {
 }
 
 /**
+ * #360: a span's context without its `tracestate`. It is free text of whoever started the trace, and a span keeps its
+ * parent's; the OTLP export would send it as it came (ADR-0014). No service of ours writes one.
+ */
+function withoutTraceState(context: SpanContext): SpanContext {
+  const { traceState: _dropped, ...kept } = context;
+  return kept;
+}
+
+/**
  * The copy of a span that may leave the process. ADR-0014: an allowlist, not a denylist, over everything that can
  * carry data: the name, the attributes, the events, the status text and the links. The original span is untouched.
  */
@@ -145,12 +154,12 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
   ) {
     name = UNKNOWN_SPAN_NAME;
   }
-  const context = span.spanContext();
+  const context = withoutTraceState(span.spanContext());
   return {
     name,
     kind: span.kind,
     spanContext: () => context,
-    ...(span.parentSpanContext ? { parentSpanContext: span.parentSpanContext } : {}),
+    ...(span.parentSpanContext ? { parentSpanContext: withoutTraceState(span.parentSpanContext) } : {}),
     startTime: span.startTime,
     endTime: span.endTime,
     duration: span.duration,
@@ -167,7 +176,7 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
         time: event.time,
         attributes: pick(event.attributes ?? {}, ALLOWED_EVENT_ATTRIBUTES),
       })),
-    links: span.links.map((link) => ({ context: link.context })),
+    links: span.links.map((link) => ({ context: withoutTraceState(link.context) })),
     droppedAttributesCount: span.droppedAttributesCount,
     droppedEventsCount: span.droppedEventsCount,
     droppedLinksCount: span.droppedLinksCount,
