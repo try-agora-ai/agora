@@ -3,8 +3,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { changeWorkspaceRole } from "../library/index.ts";
 import { removeFromWorkspace } from "../rooms/index.ts";
-import { changeWorkspaceRole } from "./change-workspace-role.ts";
 import { listMembers } from "./list-members.ts";
 import { setAgentPermission } from "./set-agent-permission.ts";
 
