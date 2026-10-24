@@ -246,11 +246,11 @@ export type RefusedMention = { type: "agent" | "user"; id: string };
 export async function postMessage(
   client: ApiClient,
   roomId: string,
-  body: { eventId: string; text: string } & Partial<MessageMentions>,
+  body: { eventId: string; text: string; openedAtSeq?: number } & Partial<MessageMentions>,
 ): Promise<
   | ApiResult<RoomEvent>
   | { ok: false; failure: "refused"; message: string; mention?: RefusedMention }
-  | { ok: false; failure: "not_found" }
+  | { ok: false; failure: "not_found" | "suspended_since_opened" }
 > {
   let res: Response;
   try {
@@ -262,6 +262,9 @@ export async function postMessage(
   if (res.status === 400) return refusal(res);
   if (res.status === 409) {
     const problem = Problem.safeParse(await res.json().catch(() => undefined));
+    if (problem.success && problem.data.code === "suspended_since_opened") {
+      return { ok: false, failure: "suspended_since_opened" };
+    }
     if (!problem.success || !problem.data.mention) return { ok: false, failure: "unexpected" };
     return {
       ok: false,

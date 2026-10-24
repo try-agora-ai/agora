@@ -1,3 +1,4 @@
+import { PostMessageBody } from "@agora/contracts";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import {
@@ -485,6 +486,116 @@ it.each(WAYS_BACK.flatMap((way) => ORDERS.map((order) => [way, order.join(" → 
     await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
     expect(screen.getByText("Written after access came back")).toBeVisible();
     expect(screen.queryByText("Draft before the suspension")).toBeNull();
+  },
+);
+
+const SUSPENDED_AT = 4;
+const memberAccessEvent = (seq: number, type: "member.suspended" | "member.reinstated") => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+  type,
+  author: { type: "system" },
+  payload: { userId: USER.id, name: USER.name, collections: [] },
+  createdAt: "2026-10-24T10:00:00.000Z",
+});
+/** The Room's history once access came back: the person's suspension and return are in it. */
+const HISTORY_AFTER_RETURN = {
+  status: 200,
+  body: {
+    events: [memberAccessEvent(SUSPENDED_AT, "member.suspended"), memberAccessEvent(5, "member.reinstated")],
+    lastSeq: 5,
+  },
+};
+const SUSPENDED_SINCE_OPENED = {
+  status: 409,
+  body: {
+    type: "about:blank",
+    title: "Suspended since the Room was opened",
+    status: 409,
+    code: "suspended_since_opened",
+  },
+};
+/** The API's rule (#365): a message written in an opening read before the person's suspension is refused. */
+const answerAsTheApi = (body: unknown, seq: number) => {
+  const sent = PostMessageBody.parse(body);
+  return sent.openedAtSeq !== undefined && sent.openedAtSeq < SUSPENDED_AT
+    ? SUSPENDED_SINCE_OPENED
+    : stored(seq, sent.eventId, sent.text);
+};
+
+const openedAt = (lastSeq: number) => ({ status: 200, body: { ...roomDetail(ROOM_A).body, lastSeq } });
+const reopenProductLaunch = async () => {
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Design team" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Product launch" }));
+};
+
+// fails if: a message written in a Room opened again with access, before a suspension that came and went while its
+// history was on its way, is sent without the reading it was written in (or with a later one, as that of the Room
+// opened once more after the return), or is kept and sent after the return, in any order of the history, the late
+// 404 of an older message and that new opening (#3, P5; the 4th round of the review of #364)
+const AFTER_THE_RETURN = [
+  ["history", "late 404"],
+  ["late 404", "history"],
+  ["history", "opened again", "late 404"],
+] as const;
+it.each(AFTER_THE_RETURN.map((steps) => [steps.join(" → "), steps] as const))(
+  "a message written before a suspension is never sent after it, in the order %s",
+  async (_order, steps) => {
+    const before = Promise.withResolvers<{ status: number; body: unknown }>();
+    const written = Promise.withResolvers<{ status: number; body: unknown }>();
+    const history = Promise.withResolvers<{ status: number; body: unknown }>();
+    const { api } = renderApp(
+      {
+        "/api/me": AS_MEMBER,
+        "/api/rooms": [ROOMS, ROOMS, ROOMS, ROOMS, ROOMS],
+        [`/api/rooms/${ROOM_A.id}`]: [openedAt(2), openedAt(3), openedAt(5)],
+        [`/api/rooms/${ROOM_A.id}/events`]: [
+          { status: 200, body: { events: [], lastSeq: 2 } },
+          history.promise,
+          HISTORY_AFTER_RETURN,
+        ],
+        [`/api/rooms/${ROOM_B.id}`]: [roomDetail(ROOM_B), roomDetail(ROOM_B)],
+        [`/api/rooms/${ROOM_B.id}/events`]: [NO_EVENTS, NO_EVENTS],
+        [`POST /api/rooms/${ROOM_A.id}/messages`]: [before.promise, written.promise],
+      },
+      `/rooms/${ROOM_A.id}`,
+    );
+    const composer = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(await screen.findByText("Draft before the suspension")).toBeVisible();
+    await reopenProductLaunch();
+    await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
+    // Opened again with access, its history still on its way: what is written now is before the suspension.
+    const back = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(back, { target: { value: "Written before the suspension" } });
+    fireEvent.keyDown(back, { key: "Enter" });
+    expect(await screen.findByText("Written before the suspension")).toBeVisible();
+
+    // The grant is taken and given back; the history and the 404 of the older message arrive after it.
+    for (const step of steps) {
+      if (step === "history") await act(async () => history.resolve(HISTORY_AFTER_RETURN));
+      if (step === "late 404") await act(async () => before.resolve(NOT_FOUND));
+      if (step === "opened again") {
+        await reopenProductLaunch();
+        await waitFor(() =>
+          expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(3),
+        );
+      }
+    }
+    await waitFor(() =>
+      expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written before the suspension"]),
+    );
+    const sent = api.bodies.filter((body) => body && typeof body === "object" && "text" in body).at(-1);
+    expect(sent).toMatchObject({ text: "Written before the suspension", openedAtSeq: 3 });
+    await act(async () => written.resolve(answerAsTheApi(sent, 6)));
+
+    await waitFor(() => expect(screen.queryByText("Written before the suspension")).toBeNull());
+    expect(screen.queryByText("Draft before the suspension")).toBeNull();
+    expect(screen.queryByText("Sending…")).toBeNull();
+    expect(screen.queryByText(/Not sent/)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
   },
 );
 

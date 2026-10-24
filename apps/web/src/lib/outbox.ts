@@ -4,7 +4,7 @@ import { createSendQueue, type Outgoing, type SendAttempt } from "./send-queue.t
 
 /** What the open Room does with its queue: how to send, and where to show what happens. */
 type OutboxView = {
-  send: (eventId: string, text: string, mentions?: MessageMentions) => Promise<SendAttempt>;
+  send: (eventId: string, text: string, mentions?: MessageMentions, openedAtSeq?: number) => Promise<SendAttempt>;
   onChange: (outgoing: Outgoing[]) => void;
   onSent: (event: RoomEvent) => void;
   onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention) => void;
@@ -15,7 +15,7 @@ type Outbox = ReturnType<typeof createOutbox>;
 // One map per API client, and the client is one per tab: a queue lives as long as the tab, not the open Room.
 const outboxes = new WeakMap<ApiClient, Map<string, Outbox>>();
 
-function createOutbox(first: OutboxView) {
+function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
   let view = first;
   let shown = true;
   let outgoing: Outgoing[] = [];
@@ -23,10 +23,15 @@ function createOutbox(first: OutboxView) {
   // opens only once the Room was read, so the period starts as soon as the Room is readable again, before its history
   // answers: nothing the person writes after coming back takes an older one (#3, P5).
   let period = 0;
-  const writtenIn = new Map<string, number>();
+  // #365: the Room's last seq when the opening of this period read it. Each message goes with the one it was written
+  // in, so the API refuses it if the person was suspended after it, whatever this tab learned meanwhile.
+  let openedAtSeq = firstOpenedAtSeq;
+  const writtenIn = new Map<string, { period: number; openedAtSeq: number | undefined }>();
   const queue = createSendQueue({
-    // While the Room is closed, it keeps sending with how the last open view sent.
-    send: (eventId, text, mentions) => view.send(eventId, text, mentions),
+    // While the Room is closed, it keeps sending with how the last open view sent. A message is sent as it is added,
+    // before it is in `writtenIn`: then it is of the current period.
+    send: (eventId, text, mentions) =>
+      view.send(eventId, text, mentions, (writtenIn.get(eventId) ?? { openedAtSeq }).openedAtSeq),
     onChange: (next) => {
       outgoing = next;
       const left = new Set(next.map((message) => message.eventId));
@@ -45,20 +50,21 @@ function createOutbox(first: OutboxView) {
       ...queue,
       add(text: string, mentions?: MessageMentions): string {
         const eventId = queue.add(text, mentions);
-        writtenIn.set(eventId, period);
+        writtenIn.set(eventId, { period, openedAtSeq });
         return eventId;
       },
     },
     /** The messages written in the access period of `eventId` or before it; none when it is not in this queue. */
     writtenUpTo(eventId: string): string[] {
-      const last = writtenIn.get(eventId);
+      const last = writtenIn.get(eventId)?.period;
       if (last === undefined) return [];
       return outgoing
-        .filter((message) => (writtenIn.get(message.eventId) ?? last) <= last)
+        .filter((message) => (writtenIn.get(message.eventId)?.period ?? last) <= last)
         .map((message) => message.eventId);
     },
-    show(next: OutboxView) {
+    show(next: OutboxView, nextOpenedAtSeq: number | undefined) {
       period += 1;
+      openedAtSeq = nextOpenedAtSeq;
       view = next;
       shown = true;
       next.onChange(outgoing);
@@ -74,16 +80,16 @@ function createOutbox(first: OutboxView) {
  * while another Room is open, and shows again, still sending or not sent, when they come back. Call `close` when
  * the view goes away; the queue goes on.
  */
-export function openOutbox(client: ApiClient, roomId: string, view: OutboxView) {
+export function openOutbox(client: ApiClient, roomId: string, view: OutboxView, openedAtSeq?: number) {
   let rooms = outboxes.get(client);
   if (!rooms) {
     rooms = new Map();
     outboxes.set(client, rooms);
   }
   let outbox = rooms.get(roomId);
-  if (outbox) outbox.show(view);
+  if (outbox) outbox.show(view, openedAtSeq);
   else {
-    outbox = createOutbox(view);
+    outbox = createOutbox(view, openedAtSeq);
     rooms.set(roomId, outbox);
   }
   const opened = outbox;
@@ -101,7 +107,8 @@ export function forgetOutbox(client: ApiClient, roomId: string) {
 }
 
 /**
- * #310: the Room answered 404 to `eventId`: the person had no access when it was sent. It goes, with what was written
+ * #310: the Room answered 404 to `eventId`: the person had no access when it was sent; #365: or refused it because
+ * they were suspended after the opening it was written in. It goes, with what was written
  * in the same access period or before it; what was written after access came back stays and is sent. A late answer
  * to a message of a queue already forgotten finds nothing here and drops nothing.
  */

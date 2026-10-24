@@ -19,6 +19,8 @@ type Options = {
   client: ApiClient;
   realtime: Realtime;
   roomId: string;
+  /** #365: the Room's last seq when this opening read it; what is written in it is sent with it. */
+  openedAtSeq: number | undefined;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** The API refused a message the person wrote: the message, what to fix and, for a mention, which one (#17). */
@@ -68,7 +70,16 @@ function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
  * tab's realtime connection, kept contiguous by seq; and the messages this person wrote that have no seq yet,
  * sent in order and retried by themselves until the Room stores them, also while another Room is open.
  */
-export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut, onRefused, onEnded }: Options) {
+export function useRoomLog({
+  client,
+  realtime,
+  roomId,
+  openedAtSeq,
+  failureText,
+  onSignedOut,
+  onRefused,
+  onEnded,
+}: Options) {
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
   const [typing, setTyping] = useState<LiveAuthor[]>([]);
@@ -88,6 +99,9 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
   // Read through refs, so a new callback from the parent does not reload the Room.
   const callbacks = useRef({ failureText, onSignedOut, onRefused, onEnded });
   callbacks.current = { failureText, onSignedOut, onRefused, onEnded };
+  // Read when the Room opens: a later reading of it does not reopen the Room nor start another access period.
+  const openedAt = useRef(openedAtSeq);
+  openedAt.current = openedAtSeq;
 
   const failureMessage = useCallback((failure: ApiFailure | "not_found") => {
     if (failure === "unauthenticated") {
@@ -125,35 +139,47 @@ export function useRoomLog({ client, realtime, roomId, failureText, onSignedOut,
     });
     syncOfRoom.current = sync;
     // The queue outlives this view: what is still being sent goes on while another Room is open (#13).
-    const { queue, close: closeOutbox } = openOutbox(client, roomId, {
-      send: async (eventId, text, mentions): Promise<SendAttempt> => {
-        const result = await postMessage(client, roomId, { eventId, text, ...mentions });
-        if (result.ok) return { kind: "sent", event: result.value };
-        switch (result.failure) {
-          case "refused":
-            return result.mention
-              ? { kind: "refused", message: result.message, mention: result.mention }
-              : { kind: "refused", message: result.message };
-          case "unreachable":
-          case "unexpected":
-            return { kind: "retry" };
-          case "unauthenticated":
-            callbacks.current.onSignedOut();
-            return { kind: "stop" };
-          case "not_found":
-            // #310 (#3, P5): the person is no longer in the Room, removed or suspended. What they wrote until then goes
-            // with it, here or while another Room is open, so it neither shows again nor is sent if the Room opens
-            // once more; what they wrote after access came back stays, so a late 404 does not take it.
-            forgetWrittenUpTo(client, roomId, eventId);
-            return { kind: "stop" };
-          default:
-            return result satisfies never;
-        }
+    const { queue, close: closeOutbox } = openOutbox(
+      client,
+      roomId,
+      {
+        send: async (eventId, text, mentions, writtenAtSeq): Promise<SendAttempt> => {
+          const result = await postMessage(client, roomId, {
+            eventId,
+            text,
+            ...mentions,
+            ...(writtenAtSeq !== undefined && { openedAtSeq: writtenAtSeq }),
+          });
+          if (result.ok) return { kind: "sent", event: result.value };
+          switch (result.failure) {
+            case "refused":
+              return result.mention
+                ? { kind: "refused", message: result.message, mention: result.mention }
+                : { kind: "refused", message: result.message };
+            case "unreachable":
+            case "unexpected":
+              return { kind: "retry" };
+            case "unauthenticated":
+              callbacks.current.onSignedOut();
+              return { kind: "stop" };
+            case "not_found":
+            // #365: written before a suspension that came and went; the API is the one that knows the order.
+            case "suspended_since_opened":
+              // #310 (#3, P5): the person is no longer in the Room, removed or suspended. What they wrote until then goes
+              // with it, here or while another Room is open, so it neither shows again nor is sent if the Room opens
+              // once more; what they wrote after access came back stays, so a late 404 does not take it.
+              forgetWrittenUpTo(client, roomId, eventId);
+              return { kind: "stop" };
+            default:
+              return result satisfies never;
+          }
+        },
+        onChange: (outgoing) => current && setPending(outgoing),
+        onSent: (event) => void sync.receive([event]),
+        onRefused: (outgoing, message, mention) => current && callbacks.current.onRefused(outgoing, message, mention),
       },
-      onChange: (outgoing) => current && setPending(outgoing),
-      onSent: (event) => void sync.receive([event]),
-      onRefused: (outgoing, message, mention) => current && callbacks.current.onRefused(outgoing, message, mention),
-    });
+      openedAt.current,
+    );
     queueOfRoom.current = queue;
 
     let unfollow: (() => void) | undefined;
