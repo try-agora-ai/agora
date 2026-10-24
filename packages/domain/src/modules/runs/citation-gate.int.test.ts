@@ -197,8 +197,8 @@ it("a reply posted through the gate records gate.released once, without its text
   expect(rows).not.toContain("zebracanary");
 });
 
-// fails if: a redo leaves no gate.redone with its number and reason, a repeated begin writes it twice, or the run that
-// ran out of redos ends without held_by_gate and gate.held
+// fails if: a redo leaves no gate.redone with its number and reason, a repeated begin writes it twice, the run that ran
+// out of redos ends without held_by_gate and gate.held, or a log line of the gate misses its ids or carries the reply
 it("each redo records gate.redone with its reason, and running out of redos ends held_by_gate with gate.held", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, runId, collectionId, dataSourceId } = await adaAsked(deps);
@@ -229,6 +229,13 @@ it("each redo records gate.redone with its reason, and running out of redos ends
     { type: "gate.held", redoCount: null, reason: "citation_outside_room" },
   ]);
   expect(await auditRows(owner.workspaceId)).not.toContain("zebracanary");
+  expect(deps.logger.lines.filter((line) => line.msg === "run redone after a citation outside the Room")).toEqual([
+    expect.objectContaining({ runId: `run_${runId}`, roomId: `room_${roomId}`, citedOutside: 1 }),
+  ]);
+  expect(deps.logger.lines.filter((line) => line.msg === "reply held by the gate")).toEqual([
+    expect.objectContaining({ runId: `run_${runId}`, roomId: `room_${roomId}`, reason: "citation_outside_room" }),
+  ]);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("zebracanary");
 });
 
 // fails if: the run whose permissions kept changing through every redo ends without gate.held, or says the wrong reason
