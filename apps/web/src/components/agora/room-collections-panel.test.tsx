@@ -396,3 +396,128 @@ it("an admin with access to no Collection is told to ask an Owner, with only Clo
       .map((button) => button.textContent),
   ).toEqual(["Close", "Close"]);
 });
+
+// fails if: the panel or Add Collections still say everyone reads the answers, the leak accepted until epic 3 (D14)
+it("the panel and Add Collections say everyone in the Room needs access, not that everyone reads the answers", async () => {
+  renderRoom({
+    [COLLECTIONS]: { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
+    [LINKABLE]: { status: 200, body: { collections: [{ id: ONBOARDING, name: "Onboarding" }] } },
+  });
+
+  const panel = await openCollections();
+  expect(
+    within(panel).getByText(
+      "Agents in this Room search these Collections when they answer. Only people with access to all of them can be in the Room.",
+    ),
+  ).toBeTruthy();
+  fireEvent.click(within(panel).getByRole("button", { name: "Add collection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+
+  expect(
+    within(dialog).getByText(
+      "Agents in Launch plan will search what you add. Everyone in the Room needs access to it.",
+    ),
+  ).toBeTruthy();
+});
+
+// fails if: the refusal reads as a generic error, names the wrong people or more than five, or offers to add anyway
+it("when members lack access, the refusal names the first five who lack it, +N more, and offers only Close", async () => {
+  const people = ["Bruno Lima", "Elisa Prado", "Fábio Nunes", "Gabriela Reis", "Hugo Martins", "Iris Melo", "João Paz"];
+  const ids = people.map((_, i) => `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a4${i.toString().padStart(2, "0")}`);
+  const joined = people.map((name, i) => ({
+    seq: i + 1,
+    eventId: `0199e5c2-7f3a-7b4c-8d5e-${(i + 1).toString().padStart(12, "0")}`,
+    type: "member.added",
+    author: { type: "user", id: ADA.id },
+    payload: { userId: ids[i], name },
+    createdAt: "2026-10-02T10:00:00.000Z",
+  }));
+  const api = renderRoom({
+    [EVENTS]: { status: 200, body: { events: joined, lastSeq: joined.length } },
+    [COLLECTIONS]: { status: 200, body: { collections: [] } },
+    [LINKABLE]: { status: 200, body: { collections: [{ id: SALES, name: "Sales playbook" }] } },
+    [`POST ${COLLECTIONS}`]: {
+      status: 409,
+      body: {
+        type: "about:blank",
+        title: "Members without access",
+        status: 409,
+        code: "members_without_access",
+        detail: "7 members of the Room cannot read this Collection.",
+        userIds: ids,
+      },
+    },
+  });
+  const panel = await openCollections();
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  const adding = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(adding).findByRole("checkbox", { name: /Sales playbook/ }));
+
+  fireEvent.click(within(adding).getByRole("button", { name: "Add 1 Collection" }));
+
+  const refused = await screen.findByRole("dialog", { name: "Can't add Sales playbook" });
+  expect(
+    within(refused).getByText(
+      "Everyone in Launch plan needs access to a Collection before agents here can search it. 7 members don't have access to Sales playbook.",
+    ),
+  ).toBeTruthy();
+  expect(
+    within(refused)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["BLBruno Lima", "EPElisa Prado", "FNFábio Nunes", "GRGabriela Reis", "HMHugo Martins"]);
+  expect(within(refused).getByText("+2 more")).toBeTruthy();
+  expect(
+    within(refused).getByText(
+      "Ask an Owner to give them access in Library → Collections, then add Sales playbook again.",
+    ),
+  ).toBeTruthy();
+  expect(
+    within(refused)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Close", "Close"]);
+  expect(screen.queryByRole("dialog", { name: "Add Collections to Launch plan" })).toBeNull();
+  expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: SALES }]);
+
+  const [close] = within(refused).getAllByRole("button", { name: "Close" });
+  if (close) fireEvent.click(close);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+// fails if: a single member who lacks access is counted as "members", or a "+0 more" shows
+it("the refusal for one member says one member, with no +N more", async () => {
+  renderRoom({
+    [COLLECTIONS]: { status: 200, body: { collections: [] } },
+    [LINKABLE]: { status: 200, body: { collections: [{ id: SALES, name: "Sales playbook" }] } },
+    [`POST ${COLLECTIONS}`]: {
+      status: 409,
+      body: {
+        type: "about:blank",
+        title: "Members without access",
+        status: 409,
+        code: "members_without_access",
+        detail: "A member of the Room cannot read this Collection.",
+        userIds: [BEA.id],
+      },
+    },
+  });
+  const panel = await openCollections();
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  const adding = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(adding).findByRole("checkbox", { name: /Sales playbook/ }));
+  fireEvent.click(within(adding).getByRole("button", { name: "Add 1 Collection" }));
+
+  const refused = await screen.findByRole("dialog", { name: "Can't add Sales playbook" });
+  expect(
+    within(refused).getByText(
+      "Everyone in Launch plan needs access to a Collection before agents here can search it. 1 member doesn't have access to Sales playbook.",
+    ),
+  ).toBeTruthy();
+  expect(
+    within(refused)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["BSBea Souza"]);
+  expect(within(refused).queryByText(/more$/)).toBeNull();
+});

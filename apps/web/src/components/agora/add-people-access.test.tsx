@@ -1,0 +1,245 @@
+import { AddRoomMemberBody, RequestAccessBody } from "@agora/contracts";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { RoomView } from "./room-view.tsx";
+
+// #309: Add people with the entry requirement of the Room (#303; design/299-room-access, access.pen): who lacks a
+// Collection the Room uses is listed dimmed, with what they lack and Request access, and the race where someone loses
+// access after being chosen reads as the design says.
+
+const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
+const DIEGO = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7";
+const ELISA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b8";
+const BRUNO = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";
+const HUGO = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3ba";
+const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const PRODUCT = { collectionId: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "Product docs" };
+const SALES = { collectionId: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2", name: "Sales playbook" };
+const ROOM = {
+  id: ROOM_ID,
+  name: "launch-plan",
+  createdAt: "2026-10-02T10:00:00.000Z",
+  members: [{ userId: ADA.id, name: ADA.name, role: "admin" as const }],
+};
+
+const EVENTS = `/api/rooms/${ROOM_ID}/events`;
+const CANDIDATES = `/api/rooms/${ROOM_ID}/candidates`;
+const COLLECTIONS = `/api/rooms/${ROOM_ID}/collections`;
+const MEMBERS = `POST /api/rooms/${ROOM_ID}/members`;
+const ACCESS_REQUESTS = `POST /api/rooms/${ROOM_ID}/access-requests`;
+
+const person = (userId: string, name: string, missing: (typeof SALES)[] = []) => ({
+  userId,
+  name,
+  email: `${name.split(" ")[0]?.toLowerCase()}@acme.com`,
+  missingCollections: missing,
+});
+const CANDIDATE_LIST = {
+  status: 200,
+  body: {
+    people: [
+      person(DIEGO, "Diego Rocha"),
+      person(ELISA, "Elisa Prado"),
+      person(BRUNO, "Bruno Lima", [SALES]),
+      person(HUGO, "Hugo Martins", [PRODUCT, SALES]),
+    ],
+  },
+};
+const linked = (collection: typeof SALES) => ({
+  id: collection.collectionId,
+  name: collection.name,
+  linkedBy: ADA.id,
+  linkedAt: "2026-10-02T10:00:00.000Z",
+});
+const ROOM_COLLECTIONS = { status: 200, body: { collections: [linked(PRODUCT), linked(SALES)] } };
+const added = (seq: number, target: { id: string; name: string }) => ({
+  status: 201,
+  body: {
+    seq,
+    eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+    type: "member.added",
+    author: { type: "user", id: ADA.id },
+    payload: { userId: target.id, name: target.name },
+    createdAt: "2026-10-02T10:00:00.000Z",
+  },
+});
+
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
+  const api = fakeApiFetch({ [EVENTS]: { status: 200, body: { events: [], lastSeq: 0 } }, ...routes });
+  render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={fakeRealtime().realtime}
+      room={ROOM}
+      workspaceName="Acme"
+      user={ADA}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onRemoved={() => undefined}
+    />,
+  );
+  return api;
+}
+
+async function openAddPeople() {
+  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
+  const panel = screen.getByRole("complementary", { name: "Members" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add people" });
+  await within(dialog).findByRole("checkbox", { name: /Diego Rocha/ });
+  return dialog;
+}
+
+function rowOf(dialog: HTMLElement, name: string): HTMLElement {
+  const row = within(dialog)
+    .getByRole("checkbox", { name: new RegExp(name) })
+    .closest("li");
+  if (row === null) throw new Error(`No row for ${name}`);
+  return row;
+}
+
+// fails if: someone who lacks a Collection of the Room can be chosen, or the row does not say which Collections they lack
+it("who lacks a Collection of the Room is listed turned off, with the Collections they lack and Request access", async () => {
+  renderRoom({ [CANDIDATES]: CANDIDATE_LIST, [COLLECTIONS]: ROOM_COLLECTIONS });
+
+  const dialog = await openAddPeople();
+
+  expect(
+    await within(dialog).findByText(
+      "launch-plan uses Product docs and Sales playbook. Only people with access to both can join.",
+    ),
+  ).toBeVisible();
+  expect(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ })).toBeEnabled();
+  expect(within(dialog).getByRole("checkbox", { name: /Bruno Lima/ })).toBeDisabled();
+  expect(within(rowOf(dialog, "Bruno Lima")).getByText("No access to Sales playbook")).toBeVisible();
+  expect(within(rowOf(dialog, "Hugo Martins")).getByText("No access to Product docs and Sales playbook")).toBeVisible();
+  expect(within(rowOf(dialog, "Diego Rocha")).queryByRole("button", { name: "Request access" })).toBeNull();
+  expect(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
+});
+
+// fails if: Request access does not ask the API for that person, or the dialog does not confirm the email went out
+it("Request access emails the Owners: the row reads Requested and the dialog says what happens next", async () => {
+  const api = renderRoom({
+    [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS]: ROOM_COLLECTIONS,
+    [ACCESS_REQUESTS]: { status: 201, body: { collections: [SALES] } },
+  });
+  const dialog = await openAddPeople();
+
+  fireEvent.click(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+
+  expect(
+    await within(dialog).findByText(
+      "We emailed the Owners. Bruno Lima can join once they have access to Sales playbook.",
+    ),
+  ).toBeVisible();
+  expect(within(rowOf(dialog, "Bruno Lima")).getByText("Requested")).toBeVisible();
+  expect(within(rowOf(dialog, "Bruno Lima")).queryByRole("button", { name: "Request access" })).toBeNull();
+  expect(within(rowOf(dialog, "Hugo Martins")).getByRole("button", { name: "Request access" })).toBeEnabled();
+  expect(
+    RequestAccessBody.array()
+      .parse(api.bodies)
+      .map((body) => body.userId),
+  ).toEqual([BRUNO]);
+});
+
+// fails if: a request whose answer was lost is sent again with a new eventId, so the Owners get the email twice
+it("trying Request access again after a lost answer resends the same eventId", async () => {
+  const api = renderRoom({
+    [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS]: ROOM_COLLECTIONS,
+    [ACCESS_REQUESTS]: [new Error("connection lost"), { status: 200, body: { collections: [SALES] } }],
+  });
+  const dialog = await openAddPeople();
+
+  fireEvent.click(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+  fireEvent.click(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+
+  expect(await within(rowOf(dialog, "Bruno Lima")).findByText("Requested")).toBeVisible();
+  const [first, second] = RequestAccessBody.array().parse(api.bodies);
+  expect(second?.eventId).toBe(first?.eventId);
+});
+
+// fails if: a refusal of the request is swallowed, or reads as a generic error instead of the API's reason
+it("a refused request says why, and the row keeps Request access", async () => {
+  renderRoom({
+    [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS]: ROOM_COLLECTIONS,
+    [ACCESS_REQUESTS]: {
+      status: 409,
+      body: {
+        type: "about:blank",
+        title: "Nothing to request",
+        status: 409,
+        code: "nothing_to_request",
+        detail: "This person can already read every Collection the Room uses.",
+      },
+    },
+  });
+  const dialog = await openAddPeople();
+
+  fireEvent.click(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+
+  expect(await within(dialog).findByText("This person can already read every Collection the Room uses.")).toBeVisible();
+  expect(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
+});
+
+// fails if: losing access after being chosen reads as a generic error, or the person can still be chosen and sent
+it("someone who lost access after being chosen is named with the Collection, turned off, and left out of the selection", async () => {
+  const api = renderRoom({
+    [CANDIDATES]: CANDIDATE_LIST,
+    [COLLECTIONS]: ROOM_COLLECTIONS,
+    [MEMBERS]: [
+      added(1, { id: DIEGO, name: "Diego Rocha" }),
+      {
+        status: 409,
+        body: {
+          type: "about:blank",
+          title: "Missing access",
+          status: 409,
+          code: "missing_access",
+          detail: "This person cannot read every Collection the Room uses. Ask an Owner to give them access first.",
+          collections: [SALES],
+        },
+      },
+    ],
+  });
+  const dialog = await openAddPeople();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Elisa Prado/ }));
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add 2 members" }));
+
+  expect(
+    await within(dialog).findByText("Elisa Prado lost access to Sales playbook, so they weren't added."),
+  ).toBeVisible();
+  expect(within(dialog).getByRole("checkbox", { name: /Elisa Prado/ })).toBeDisabled();
+  expect(within(dialog).getByRole("checkbox", { name: /Elisa Prado/ })).not.toBeChecked();
+  expect(within(rowOf(dialog, "Elisa Prado")).getByText("No access to Sales playbook")).toBeVisible();
+  expect(within(rowOf(dialog, "Elisa Prado")).getByRole("button", { name: "Request access" })).toBeEnabled();
+  expect(within(dialog).getByRole("button", { name: "Add members" })).toBeDisabled();
+  await waitFor(() =>
+    expect(
+      AddRoomMemberBody.array()
+        .parse(api.bodies)
+        .map((body) => body.userId),
+    ).toEqual([DIEGO, ELISA]),
+  );
+});
+
+// fails if: a Room without Collections still states a requirement nobody has to meet
+it("a Room without Collections states no requirement, and everyone can be chosen", async () => {
+  renderRoom({
+    [CANDIDATES]: { status: 200, body: { people: [person(DIEGO, "Diego Rocha")] } },
+    [COLLECTIONS]: { status: 200, body: { collections: [] } },
+  });
+
+  const dialog = await openAddPeople();
+
+  await waitFor(() => expect(within(dialog).queryByText(/Only people with access/)).toBeNull());
+  expect(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ })).toBeEnabled();
+});

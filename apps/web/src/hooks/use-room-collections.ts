@@ -11,6 +11,8 @@ import {
 
 export type LinkedCollection = RoomCollectionListResponse["collections"][number];
 export type LinkableCollection = LinkableCollectionListResponse["collections"][number];
+/** Why a Collection was not linked: the message to show, or the members of the Room who lack access to it (#301). */
+export type LinkFailure = string | { withoutAccess: string[] };
 
 type Options = {
   client: ApiClient;
@@ -77,12 +79,15 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
     return failureRef.current(result.failure);
   }, [client, roomId]);
 
-  /** Links one Collection with the `eventId` of its attempt; resolves with what to show when it was not linked, or `null`. */
-  async function link(collectionId: string, eventId: string): Promise<string | null> {
+  /** Links one Collection with the `eventId` of its attempt; resolves with why it was not linked, or `null`. */
+  async function link(collectionId: string, eventId: string): Promise<LinkFailure | null> {
     const result = await linkRoomCollection(client, roomId, { eventId, collectionId });
     if (result.ok) {
       log.record(result.value);
       return null;
+    }
+    if (result.failure === "refused" && result.code === "members_without_access" && result.userIds) {
+      return { withoutAccess: result.userIds };
     }
     if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {

@@ -1,6 +1,7 @@
 import type { AppType } from "@agora/api/client";
 import {
   AccessLogResponse,
+  AccessRequestResponse,
   type AgentBody,
   AgentListResponse,
   AgentResponse,
@@ -243,10 +244,16 @@ export async function sendTyping(client: ApiClient, roomId: string, typing: bool
   await client.realtime.typing.$post({ json: { roomId, typing } }).catch(() => undefined);
 }
 
+/**
+ * What a refusal names, for the screen to show it (#309): the Collections a person lacks to join the Room
+ * (`missing_access`), or the members who lack a Collection being linked (`members_without_access`).
+ */
+type RefusalDetails = { collections?: { collectionId: string; name: string }[]; userIds?: string[] };
+
 /** A change to the Room (its members, its name) the API refused (403, 404 or 409), with the message and the `code`. */
 type RoomChangeResult =
   | ApiResult<RoomEvent>
-  | { ok: false; failure: "refused"; message: string; code: ProblemCode }
+  | ({ ok: false; failure: "refused"; message: string; code: ProblemCode } & RefusalDetails)
   | { ok: false; failure: "not_found" };
 
 async function roomChange(request: () => Promise<Response>): Promise<RoomChangeResult> {
@@ -288,6 +295,25 @@ export async function fetchRoomCandidates(
 /** An admin adds a person of the workspace to the Room. */
 export const addRoomMember = (client: ApiClient, roomId: string, body: { eventId: string; userId: string }) =>
   roomChange(() => client.rooms[":roomId"].members.$post({ param: { roomId }, json: body }));
+
+/**
+ * "Request access" (#303, #309): an admin of the Room asks the Owners, by email, for a person's access to the
+ * Collections the Room requires. A resend of the same `eventId` answers 200 and emails nobody again.
+ */
+export async function requestRoomAccess(
+  client: ApiClient,
+  roomId: string,
+  body: { eventId: string; userId: string },
+): Promise<ApiResult<AccessRequestResponse> | Refused> {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"]["access-requests"].$post({ param: { roomId }, json: body });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([403, 404, 409].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, res.status === 200 ? 200 : 201, AccessRequestResponse);
+}
 
 /** "Join Room" (#21): an Owner who reads the Room adds themself as a member. */
 export const joinRoom = (client: ApiClient, roomId: string, body: { eventId: string }) =>
@@ -422,12 +448,21 @@ export const removeRoomAgent = (client: ApiClient, roomId: string, agentId: stri
 async function refusal(
   res: Response,
 ): Promise<
-  { ok: false; failure: "refused"; message: string; code: ProblemCode } | { ok: false; failure: "unexpected" }
+  | ({ ok: false; failure: "refused"; message: string; code: ProblemCode } & RefusalDetails)
+  | { ok: false; failure: "unexpected" }
 > {
   const problem = Problem.safeParse(await res.json().catch(() => undefined));
   if (!problem.success) return { ok: false, failure: "unexpected" };
   const message = problem.data.detail?.replace(/^\w+: /, "") ?? problem.data.title;
-  return { ok: false, failure: "refused", message, code: problem.data.code };
+  const { collections, userIds } = problem.data;
+  return {
+    ok: false,
+    failure: "refused",
+    message,
+    code: problem.data.code,
+    ...(collections && { collections }),
+    ...(userIds && { userIds }),
+  };
 }
 
 /** A refusal of the API carries the message to show (`detail`, without the field name in front). */
