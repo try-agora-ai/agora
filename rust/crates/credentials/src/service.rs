@@ -241,9 +241,11 @@ impl Vault {
 
     pub async fn replace_tokens(&self, request: ReplaceTokensRequest) -> Result<CredentialMetadata, VaultError> {
         check_account(&request.account)?;
-        let connection = store::find_connection(&self.pool, request.workspace_id, request.credential_id)
+        let (connection, provider) = store::find_connection(&self.pool, request.workspace_id, request.credential_id)
             .await?
             .ok_or(VaultError::NotFound)?;
+        // #382: the same rule as at the store: a Tool's token is replaced alone, or the Run Worker would try to renew it.
+        check_tokens_of(provider, &request.tokens)?;
         let tokens = self.seal(request.workspace_id, connection, &request.tokens)?;
         let row = store::replace_tokens(
             &self.pool,

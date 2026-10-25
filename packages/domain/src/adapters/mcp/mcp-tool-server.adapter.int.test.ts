@@ -98,3 +98,16 @@ it.each([
   expect(listed).toEqual({ ok: false, error: { code: "server_refused" } });
   expect(linear.requests).toEqual([]);
 });
+
+// fails if: the deadline starts after the name is resolved, so a resolver that hangs holds the caller past it
+it("a resolver that never answers gives server_unavailable within the deadline", async () => {
+  const client = createMcpToolServer({ allowedHosts: [], timeoutMs: 20, resolve: () => new Promise(() => undefined) });
+  const stillOpen = Symbol("still open");
+
+  const listed = await Promise.race([
+    client.listOperations({ url: "https://mcp.linear.test/mcp", token: TOKEN }),
+    new Promise<typeof stillOpen>((resolve) => setTimeout(() => resolve(stillOpen), 500)),
+  ]);
+
+  expect(listed).toEqual({ ok: false, error: { code: "server_unavailable" } });
+});

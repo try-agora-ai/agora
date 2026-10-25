@@ -152,12 +152,17 @@ export function createMcpToolServer(options: {
   ): Promise<Result<T, ToolServerError>> {
     const checked = checkServerUrl(access.url, allowedHosts);
     if (!checked) return err({ code: "server_refused" });
+    // E2: the deadline covers the whole call, from resolving the name to the last byte of the answer.
     const deadline = AbortSignal.timeout(timeoutMs);
+    const timedOut = new Promise<never>((_, reject) => {
+      deadline.addEventListener("abort", () => reject(deadline.reason), { once: true });
+    });
+    timedOut.catch(() => undefined);
     let addresses: string[] | undefined;
     if (!checked.allowed) {
       const hostname = bareHostname(checked.url);
       try {
-        addresses = isIP(hostname) === 0 ? await resolve(hostname) : [hostname];
+        addresses = isIP(hostname) === 0 ? await Promise.race([resolve(hostname), timedOut]) : [hostname];
       } catch {
         return err({ code: "server_unavailable" });
       }
@@ -170,9 +175,6 @@ export function createMcpToolServer(options: {
       redirectPolicy: "same-origin",
     });
     const client = new Client(CLIENT_INFO);
-    const timedOut = new Promise<never>((_, reject) => {
-      deadline.addEventListener("abort", () => reject(deadline.reason), { once: true });
-    });
     try {
       const requestOptions = { timeout: timeoutMs, signal: deadline };
       return ok(

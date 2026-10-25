@@ -124,3 +124,43 @@ async fn the_api_replaces_and_retires_a_tools_token() {
         .await;
     assert_eq!((status, problem["code"].as_str()), (404, Some("credential_not_found")));
 }
+
+// fails if: `/replace` puts a refresh token or an end in a Tool's credential, which the Run Worker then tries to renew
+// at a provider without OAuth, as the 1st review of #382 reproduced
+#[tokio::test]
+async fn a_tools_token_is_replaced_alone() {
+    let vault = TestVault::start().await;
+    let ws = workspace();
+    let tool = stored_mcp(&vault, &ws, "lin_api_first").await;
+    let replace = |refresh_token: serde_json::Value, expires_at_ms: serde_json::Value| {
+        json!({
+            "workspace_id": ws, "credential_id": tool,
+            "tokens": {
+                "access_token": "lin_api_second",
+                "refresh_token": refresh_token,
+                "access_token_expires_at_ms": expires_at_ms,
+            },
+            "account": { "id": "agora-bot@acme.test", "name": null, "email": null },
+        })
+    };
+
+    for body in [
+        replace(json!("a-refresh-token"), json!(null)),
+        replace(json!(null), json!(1)),
+    ] {
+        let (status, problem) = vault.post_as("/v1/credentials/replace", &body, Some(API)).await;
+        assert_eq!(
+            (status, problem["code"].as_str()),
+            (400, Some("invalid_request")),
+            "{body}"
+        );
+    }
+    let (status, token) = vault
+        .post_as(
+            "/v1/credentials/access-token",
+            &json!({ "workspace_id": ws, "credential_id": tool }),
+            Some(RUN_WORKER),
+        )
+        .await;
+    assert_eq!((status, &token["access_token"]), (200, &json!("lin_api_first")));
+}

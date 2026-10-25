@@ -67,8 +67,9 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
   }
 
   /**
-   * The next reconnection replaces the credential and stops before its answer reaches the API: `arrived` settles then,
-   * and the answer goes after `release`. The test runs another reconnection meanwhile, as the network may reorder two.
+   * The next reconnection, or replacement of a Tool's token, replaces the credential and stops before its answer
+   * reaches the API: `arrived` settles then, and the answer goes after `release`. The test runs another one meanwhile,
+   * as the network may reorder two.
    */
   holdNextAnswer(): { arrived: Promise<void>; release: () => void } {
     const arrived = Promise.withResolvers<void>();
@@ -173,6 +174,12 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     credential.status = "active";
     credential.grant += 1;
     this.tokens.set(credential.id, input.token);
+    const held = this.heldAnswer;
+    this.heldAnswer = undefined;
+    if (held) {
+      held.arrived();
+      await held.released;
+    }
     return ok(undefined);
   }
 

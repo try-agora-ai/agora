@@ -7,7 +7,7 @@ import type {
   ToolServerOperation,
 } from "../../ports/tool-server.ts";
 
-type Server = { token: string; operations: ToolServerOperation[]; results: Map<string, ToolCallResult> };
+type Server = { tokens: Set<string>; operations: ToolServerOperation[]; results: Map<string, ToolCallResult> };
 
 /**
  * The remote MCP servers, faked in memory (#382). A test declares each server with the token it takes and what it
@@ -18,11 +18,28 @@ export class FakeToolServer implements ToolServer {
   readonly requests: Array<{ url: string; kind: "list" | "call"; operation?: string; args?: unknown }> = [];
   private readonly servers = new Map<string, Server>();
   private readonly failures: ToolServerError["code"][] = [];
+  private held: { arrived: () => void; released: Promise<void> } | undefined;
 
   /** A server at `url` that takes `token` and offers `operations`. Declared again, it offers the new list. */
   serve(url: string, token: string, operations: ToolServerOperation[]): void {
     const known = this.servers.get(url);
-    this.servers.set(url, { token, operations, results: known?.results ?? new Map() });
+    this.servers.set(url, { tokens: new Set([token]), operations, results: known?.results ?? new Map() });
+  }
+
+  /** The server at `url` takes `token` too, as an account with two tokens: two Owners may each give one. */
+  alsoTakes(url: string, token: string): void {
+    this.declared(url).tokens.add(token);
+  }
+
+  /**
+   * The next listing stops at the server: `arrived` settles when it gets there, and it answers after `release`. The
+   * test changes something meanwhile, as a person would while the server takes its time.
+   */
+  holdNextList(): { arrived: Promise<void>; release: () => void } {
+    const arrived = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    this.held = { arrived: arrived.resolve, released: released.promise };
+    return { arrived: arrived.promise, release: released.resolve };
   }
 
   /** What `operation` of the server at `url` answers. */
@@ -45,10 +62,16 @@ export class FakeToolServer implements ToolServer {
     const failure = this.failures.shift();
     if (failure) return { code: failure };
     const server = this.declared(access.url);
-    return server.token === access.token ? server : { code: "token_refused" };
+    return server.tokens.has(access.token) ? server : { code: "token_refused" };
   }
 
   async listOperations(access: ToolServerAccess) {
+    const held = this.held;
+    this.held = undefined;
+    if (held) {
+      held.arrived();
+      await held.released;
+    }
     const server = this.reach(access);
     if ("code" in server) return err(server);
     this.requests.push({ url: access.url, kind: "list" });

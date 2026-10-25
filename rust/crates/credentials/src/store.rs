@@ -175,20 +175,23 @@ pub async fn find_credential_of_connection(
     record.map(CredentialRecord::into_row).transpose()
 }
 
-/// The Connection of a credential in use: what its tokens are sealed for.
+/// The Connection of a credential in use, what its tokens are sealed for, and its provider, which says what tokens it
+/// may hold.
 pub async fn find_connection(
     pool: &PgPool,
     workspace: WorkspaceId,
     credential: CredentialId,
-) -> Result<Option<ConnectionId>, StoreError> {
-    let connection: Option<Uuid> = sqlx::query_scalar(
-        "SELECT connection_id FROM credential WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'",
+) -> Result<Option<(ConnectionId, Provider)>, StoreError> {
+    let found: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT connection_id, provider FROM credential WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'",
     )
     .bind(workspace.uuid())
     .bind(credential.uuid())
     .fetch_optional(pool)
     .await?;
-    Ok(connection.map(ConnectionId::from_uuid))
+    found
+        .map(|(connection, provider)| Ok((ConnectionId::from_uuid(connection), provider_from_column(&provider)?)))
+        .transpose()
 }
 
 /// Puts new tokens and account in a credential in use, sealed for `connection`, and makes it active again: the tokens of
