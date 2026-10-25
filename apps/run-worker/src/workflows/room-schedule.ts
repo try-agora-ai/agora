@@ -19,32 +19,35 @@ import {
   defineSignal,
   getExternalWorkflowHandle,
   ParentClosePolicy,
+  patched,
   proxyLocalActivities,
   setHandler,
   startChild,
   workflowInfo,
 } from "@temporalio/workflow";
 import type { RunActivities } from "../activities/index.ts";
+import { ScheduledRuns, type ScheduleState } from "./scheduled-runs.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
 
 const enqueueRun = defineSignal<[RunRequest]>(ENQUEUE_RUN_SIGNAL);
-const runParked = defineSignal<[string]>(RUN_PARKED_SIGNAL);
-const runResume = defineSignal<[string]>(RUN_RESUME_SIGNAL);
+// The run's id and the number of its wait for an approval, from 1: a copy or a late one is told from the next wait.
+const runParked = defineSignal<[string, number]>(RUN_PARKED_SIGNAL);
+const runResume = defineSignal<[string, number]>(RUN_RESUME_SIGNAL);
 const runFinished = defineSignal<[string]>(RUN_FINISHED_SIGNAL);
 const scheduledRuns = defineQuery<string[]>(SCHEDULED_RUNS_QUERY);
 
-/** A run waiting for its first start, with the W3C traceparent of the request that sent it (#196). */
-type Waiting = { request: RunRequest; traceparent?: string };
-
-/** A run the schedule already started, by its id and its agent's. */
-type Held = { runId: string; agentId: string };
+/**
+ * #383, the review's first round: the schedule asks the runs it no longer hears ending whether they are still open.
+ * The run has no handler for it: Temporal keeps it unread, and only whether it reached an open execution counts.
+ */
+const SCHEDULE_CHECK_SIGNAL = "scheduleCheck";
 
 /**
- * What the schedule continues as new with: ids and each waiting request's traceparent, nothing else. `resuming` are
- * parked runs whose decision came, ahead of `waiting`; `active` hold a place; `parked` wait for an approval.
+ * #383, the review's first round: the schedule checks, on a timer, the active runs that are not its children. The
+ * executions recorded before it set no timer.
  */
-export type ScheduleState = { waiting: Waiting[]; resuming: Held[]; active: Held[]; parked: Held[] };
+const CHECK_PATCH = "room-schedule-check-383";
 
 const EMPTY: ScheduleState = { waiting: [], resuming: [], active: [], parked: [] };
 
@@ -54,108 +57,79 @@ const EMPTY: ScheduleState = { waiting: [], resuming: [], active: [], parked: []
  * two rules allow: one run working for each agent, and fewer than `roomMaxActiveRuns` working in the Room. Requests
  * start in the order they came, each one as soon as its agent and the Room allow, so an agent's queue does not hold up
  * another agent's. A run that goes to wait for an approval (`runParked`) frees its agent and its place; when its
- * decision comes (`runResume`), it goes ahead of every waiting run and gets `slotGranted` once the rules allow. A run
- * frees its place when it ends: the schedule hears the end of a child it started, and the run tells it too
- * (`runFinished`), as a child started before the schedule continued as new is no longer its child to hear.
+ * decision comes (`runResume`), it goes ahead of every waiting run and gets `slotGranted` once the rules allow. Each
+ * signal is a transition of the run's one state in the schedule (`ScheduledRuns`): a copy or a late one changes
+ * nothing.
+ *
+ * A run frees its place when it ends: the schedule hears the end of a child of its current execution, and the run tells
+ * it too (`runFinished`). A run started before the schedule continued as new is no longer its child: if it ends by
+ * force, with no `runFinished`, the schedule finds it closed by checking it every `roomScheduleCheckMs` while another
+ * run waits for a place.
  */
 export async function roomScheduleWorkflow(state: ScheduleState = EMPTY): Promise<void> {
-  const waiting = [...state.waiting];
-  let resuming = [...state.resuming];
-  const active = new Map(state.active.map(({ runId, agentId }) => [runId, agentId]));
-  const parked = new Map(state.parked.map(({ runId, agentId }) => [runId, agentId]));
-
-  const known = (runId: string) =>
-    active.has(runId) ||
-    parked.has(runId) ||
-    resuming.some((held) => held.runId === runId) ||
-    waiting.some(({ request }) => request.runId === runId);
-  const release = (runId: string) => {
-    active.delete(runId);
-    parked.delete(runId);
-    resuming = resuming.filter((held) => held.runId !== runId);
-  };
+  const runs = new ScheduledRuns(state);
+  // The runs this execution started and has not seen end: the only ones whose end it hears.
+  const children = new Set<string>();
 
   setHandler(enqueueRun, (request) => {
-    // ADR-0034: the sweep and a resend launch a queued run again; one the schedule holds already is not added twice.
-    if (known(request.runId)) return;
     // ADR-0033: the run starts in the trace of the request that sent it, not of the one that opened the schedule.
     const traceparent = currentTraceparent();
-    waiting.push(traceparent === undefined ? { request } : { request, traceparent });
+    runs.enqueue(traceparent === undefined ? { request } : { request, traceparent });
   });
-  setHandler(runParked, (runId) => {
-    const agentId = active.get(runId);
-    if (agentId === undefined) return;
-    active.delete(runId);
-    parked.set(runId, agentId);
-  });
-  setHandler(runResume, (runId) => {
-    const agentId = parked.get(runId);
-    if (agentId === undefined) return;
-    parked.delete(runId);
-    resuming.push({ runId, agentId });
-  });
-  setHandler(runFinished, release);
+  setHandler(runParked, (runId, park) => runs.park(runId, park));
+  setHandler(runResume, (runId, park) => runs.resume(runId, park));
+  setHandler(runFinished, (runId) => runs.release(runId));
   // ADR-0034: what the sweep asks before launching a queued run again, as a waiting run has no workflow yet.
-  setHandler(scheduledRuns, () => [
-    ...waiting.map(({ request }) => request.runId),
-    ...resuming.map(({ runId }) => runId),
-    ...active.keys(),
-    ...parked.keys(),
-  ]);
+  setHandler(scheduledRuns, () => runs.ids());
 
-  const { roomMaxActiveRuns } = await runSettings();
-
-  /** The next run the rules allow: a resuming one first, then the waiting ones in order. */
-  const next = (): { resume: Held } | { start: Waiting } | undefined => {
-    if (active.size >= roomMaxActiveRuns) return undefined;
-    const busy = new Set(active.values());
-    const resume = resuming.find(({ agentId }) => !busy.has(agentId));
-    if (resume) return { resume };
-    const start = waiting.find(({ request }) => !busy.has(request.agentId));
-    return start ? { start } : undefined;
-  };
-  const idle = () => waiting.length === 0 && resuming.length === 0 && active.size === 0 && parked.size === 0;
+  const checks = patched(CHECK_PATCH);
+  const { roomMaxActiveRuns, roomScheduleCheckMs } = await runSettings();
+  const ready = () => runs.next(roomMaxActiveRuns) !== undefined || runs.idle();
 
   for (;;) {
     // Started by signal-with-start: the first run is in the same task as the start, delivered with it.
-    await condition(() => next() !== undefined || idle());
-    const chosen = next();
+    const unheard = checks ? runs.unheard(roomMaxActiveRuns, children) : [];
+    if (unheard.length === 0) await condition(ready);
+    else if (!(await condition(ready, roomScheduleCheckMs))) {
+      await Promise.all(unheard.map((runId) => checkStillOpen(runId, () => runs.release(runId))));
+      continue;
+    }
+    const chosen = runs.next(roomMaxActiveRuns);
     // Nothing waits, works or is parked: the schedule ends, and the next run starts it again. A run that arrives as it
     // ends is not lost: Temporal refuses to close a workflow with a signal it has not seen yet.
     if (chosen === undefined) return;
+    runs.take(chosen);
     if ("resume" in chosen) {
-      const { runId, agentId } = chosen.resume;
-      resuming = resuming.filter((held) => held.runId !== runId);
-      active.set(runId, agentId);
+      const { runId } = chosen.resume;
       await getExternalWorkflowHandle(runWorkflowId(runId))
         .signal(SLOT_GRANTED_SIGNAL)
         // The run is gone (stopped, ended): its place is free again.
-        .catch(() => release(runId));
+        .catch(() => runs.release(runId));
     } else {
       const { request, traceparent } = chosen.start;
-      waiting.splice(waiting.indexOf(chosen.start), 1);
-      active.set(request.runId, request.agentId);
       const started = await inTraceparent(traceparent, startRun)(request);
       if (started) {
-        void started.ended.then(
-          () => release(request.runId),
-          () => release(request.runId),
-        );
+        children.add(request.runId);
+        const ended = () => {
+          children.delete(request.runId);
+          runs.release(request.runId);
+        };
+        void started.ended.then(ended, ended);
       } else {
         // Started already, maybe finished already: it is not this schedule's to hold.
-        release(request.runId);
+        runs.release(request.runId);
       }
     }
     if (workflowInfo().continueAsNewSuggested) {
       await condition(allHandlersFinished);
-      await continueAsNew<typeof roomScheduleWorkflow>({
-        waiting,
-        resuming,
-        active: [...active].map(([runId, agentId]) => ({ runId, agentId })),
-        parked: [...parked].map(([runId, agentId]) => ({ runId, agentId })),
-      });
+      await continueAsNew<typeof roomScheduleWorkflow>(runs.state());
     }
   }
+}
+
+/** Signals the run's workflow; one that is closed, which the signal does not reach, is `gone`. */
+async function checkStillOpen(runId: string, gone: () => void): Promise<void> {
+  await getExternalWorkflowHandle(runWorkflowId(runId)).signal(SCHEDULE_CHECK_SIGNAL).catch(gone);
 }
 
 /**

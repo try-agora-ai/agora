@@ -21,10 +21,16 @@ export const ROOM_SCHEDULE_WORKFLOW = "roomScheduleWorkflow";
 /** The signal that puts a run in its Room's schedule (and, before #383, in its agent's queue). */
 export const ENQUEUE_RUN_SIGNAL = "enqueueRun";
 
-/** #383: a run of the schedule went to wait for an approval: its agent and its place in the Room are free. */
+/**
+ * #383: a run of the schedule went to wait for an approval: its agent and its place in the Room are free. With the run's
+ * id and the number of that wait, from 1, which tells a copy or a late signal from the run's next wait.
+ */
 export const RUN_PARKED_SIGNAL = "runParked";
 
-/** #383: a parked run has its decision and asks the schedule for a place again, ahead of the waiting runs. */
+/**
+ * #383: a parked run has its decision and asks the schedule for a place again, ahead of the waiting runs. With the
+ * run's id and the number of the wait it ends; one that arrives before its `runParked` waits for it.
+ */
 export const RUN_RESUME_SIGNAL = "runResume";
 
 /** #383: a run the schedule started ended: its agent and its place in the Room are free. */

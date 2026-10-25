@@ -35,6 +35,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
       maxDurationMs: 2_700_000,
       permissionsMaxRedos: 2,
       roomMaxActiveRuns: 3,
+      roomScheduleCheckMs: 60_000,
       dailyCostAlertMicroUsd: 20_000_000,
     },
   });
@@ -90,6 +91,13 @@ it("reads how many times a run is redone after the Room's permissions changed fr
 it("reads how many runs work at once in a Room from the environment", () => {
   expect(loadConfig({ ...required, ROOM_MAX_ACTIVE_RUNS: "5" }).run.roomMaxActiveRuns).toBe(5);
   expect(() => loadConfig({ ...required, ROOM_MAX_ACTIVE_RUNS: "0" })).toThrow(ConfigError);
+});
+
+// fails if: how often the Room's schedule asks the runs it no longer hears whether they ended is fixed in code, or
+// accepts a value that would ask without pause (#383, the review's first round)
+it("reads how often the Room's schedule checks the runs it does not hear from the environment", () => {
+  expect(loadConfig({ ...required, ROOM_SCHEDULE_CHECK_INTERVAL_MS: "5000" }).run.roomScheduleCheckMs).toBe(5000);
+  expect(() => loadConfig({ ...required, ROOM_SCHEDULE_CHECK_INTERVAL_MS: "0" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:

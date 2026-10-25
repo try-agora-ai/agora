@@ -13,6 +13,7 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { RunActivities } from "../activities/index.ts";
+import type { RunSettings } from "../config.ts";
 import { defaultSettings, startTemporal } from "../testing/temporal.ts";
 import { workflowsPath } from "../worker.ts";
 
@@ -70,7 +71,7 @@ function roomOf(workspace = 0) {
  * The activities of runs whose model turn waits until the test calls `finish(runId)`: `working` lists the runs that
  * became working, in order.
  */
-function heldRuns() {
+function heldRuns(settings: Partial<RunSettings> = {}) {
   const working: string[] = [];
   const held = new Map<string, PromiseWithResolvers<void>>();
   const gate = (runId: string) => {
@@ -81,7 +82,7 @@ function heldRuns() {
     return created;
   };
   const activities: RunActivities = {
-    runSettings: async () => defaultSettings(),
+    runSettings: async () => ({ ...defaultSettings(), ...settings }),
     markRunWorking: async (request) => {
       working.push(request.runId);
     },
@@ -112,7 +113,25 @@ function heldRuns() {
     endRun: async (_request, outcome) => ({ outcome }),
     checkReply: async () => undefined,
   };
-  return { activities, working, finish: (runId: string) => gate(runId).resolve() };
+  const releaseAll = () => {
+    for (const { resolve } of held.values()) resolve();
+  };
+  return { activities, working, finish: (runId: string) => gate(runId).resolve(), releaseAll };
+}
+
+/**
+ * Runs `steps` on the worker. A failing step lets every held run go: the worker stops only once its activities end,
+ * and the test then shows the step's failure instead of its own timeout.
+ */
+async function whileHeld(worker: Worker, releaseAll: () => void, steps: () => Promise<void>): Promise<void> {
+  await worker.runUntil(async () => {
+    try {
+      await steps();
+    } catch (error) {
+      releaseAll();
+      throw error;
+    }
+  });
 }
 
 async function workerWith(activities: RunActivities, on: TestWorkflowEnvironment = env): Promise<Worker> {
@@ -239,11 +258,11 @@ it("a parked run frees its agent and the Room, and on resuming goes ahead of the
     expect(await started(critic)).toBe(false);
 
     // Atlas goes to wait for an approval: its place goes to the critic, and Atlas takes a new request.
-    await schedule.signal(RUN_PARKED_SIGNAL, atlas.runId);
+    await schedule.signal(RUN_PARKED_SIGNAL, atlas.runId, 1);
     await untilWorking(working, [critic]);
     const again = request(1);
     await launcher.launch(again);
-    await schedule.signal(RUN_RESUME_SIGNAL, atlas.runId);
+    await schedule.signal(RUN_RESUME_SIGNAL, atlas.runId, 1);
     // The Room is full: neither the resumed run nor the new request has a place yet.
     expect(await signalsOf(atlas)).toEqual([]);
 
@@ -257,6 +276,86 @@ it("a parked run frees its agent and the Room, and on resuming goes ahead of the
     await untilWorking(working, [again]);
     for (const run of [writer, critic, again]) finish(run.runId);
     await Promise.all([writer, critic, again].map((run) => result(run)));
+  });
+});
+
+// fails if: a copy of a run's park, arriving after the run got its place back, frees its agent again (the review's
+// first round: two runs of the same agent working)
+it("a park sent again after the run got its place back frees nothing", async () => {
+  const request = roomOf();
+  const [atlas, again] = [request(1), request(1)];
+  const { activities, working, finish, releaseAll } = heldRuns();
+  const worker = await workerWith(activities);
+  const schedule = env.client.workflow.getHandle(roomScheduleWorkflowId(atlas.roomId));
+
+  await whileHeld(worker, releaseAll, async () => {
+    await launcher.launch(atlas);
+    await untilWorking(working, [atlas]);
+    await schedule.signal(RUN_PARKED_SIGNAL, atlas.runId, 1);
+    await launcher.launch(again);
+    await untilWorking(working, [again]);
+    await schedule.signal(RUN_RESUME_SIGNAL, atlas.runId, 1);
+    finish(again.runId);
+    await result(again);
+    await expect.poll(() => signalsOf(atlas), { timeout: 30_000 }).toEqual([SLOT_GRANTED_SIGNAL]);
+
+    const third = request(1);
+    await launcher.launch(third);
+    await schedule.signal(RUN_PARKED_SIGNAL, atlas.runId, 1);
+    // Another agent, asked after the copy: once its run works, the schedule has seen the copy.
+    const other = request(2);
+    await launcher.launch(other);
+    await untilWorking(working, [other]);
+    expect(await started(third)).toBe(false);
+
+    finish(atlas.runId);
+    await result(atlas);
+    await untilWorking(working, [third]);
+    finish(third.runId);
+    finish(other.runId);
+    await Promise.all([result(third), result(other)]);
+  });
+});
+
+// fails if: a run's resume that arrives before its park is lost, leaving the run parked with places free (the
+// review's first round)
+it("a resume that arrives before its park gives the run its place back once the park arrives", async () => {
+  const request = roomOf();
+  const atlas = request(1);
+  const { activities, working, finish, releaseAll } = heldRuns();
+  const worker = await workerWith(activities);
+  const schedule = env.client.workflow.getHandle(roomScheduleWorkflowId(atlas.roomId));
+
+  await whileHeld(worker, releaseAll, async () => {
+    await launcher.launch(atlas);
+    await untilWorking(working, [atlas]);
+    await schedule.signal(RUN_RESUME_SIGNAL, atlas.runId, 1);
+    await schedule.signal(RUN_PARKED_SIGNAL, atlas.runId, 1);
+
+    await expect.poll(() => signalsOf(atlas), { timeout: 30_000 }).toEqual([SLOT_GRANTED_SIGNAL]);
+    finish(atlas.runId);
+    await result(atlas);
+  });
+});
+
+// fails if: a run that ends without telling the schedule (terminated) keeps its agent busy, though it is a child of
+// the schedule's execution
+it("a run terminated frees its agent for the next request", async () => {
+  const request = roomOf();
+  const [first, second] = [request(1), request(1)];
+  const { activities, working, finish, releaseAll } = heldRuns();
+  const worker = await workerWith(activities);
+
+  await whileHeld(worker, releaseAll, async () => {
+    for (const run of [first, second]) await launcher.launch(run);
+    await untilWorking(working, [first]);
+    await env.client.workflow.getHandle(runWorkflowId(first.runId)).terminate();
+    // Its model turn, still held, ends too: the worker stops only once its activities end.
+    finish(first.runId);
+
+    await untilWorking(working, [second]);
+    finish(second.runId);
+    await result(second);
   });
 });
 
@@ -332,4 +431,29 @@ it("a run sent again, waiting or ended, runs once, and a waiting run counts as l
   });
 
   expect(working).toEqual([first.runId, second.runId]);
+});
+
+// fails if: a run carried as active across continue-as-new, then terminated, keeps its agent busy for good (the
+// review's first round): the schedule no longer hears its end, and the run cannot tell it
+it("after the schedule continues as new, a run terminated frees its agent once the schedule checks", async () => {
+  const request = roomOf();
+  const [first, second] = [request(1), request(1)];
+  const { activities, working, finish, releaseAll } = heldRuns({ roomScheduleCheckMs: 200 });
+  for (const run of [first, second]) await continuingLauncher.launch(run);
+  const schedule = continuing.client.workflow.getHandle(roomScheduleWorkflowId(first.roomId));
+  const opened = await schedule.describe();
+  const worker = await workerWith(activities, continuing);
+
+  await whileHeld(worker, releaseAll, async () => {
+    await untilWorking(working, [first]);
+    // The execution that started the first run is gone: the first is no child of the current one.
+    await expect.poll(async () => (await schedule.describe()).runId, { timeout: 30_000 }).not.toBe(opened.runId);
+    await continuing.client.workflow.getHandle(runWorkflowId(first.runId)).terminate();
+    // Its model turn, still held, ends too: the worker stops only once its activities end.
+    finish(first.runId);
+
+    await untilWorking(working, [second]);
+    finish(second.runId);
+    await result(second, continuing);
+  });
 });

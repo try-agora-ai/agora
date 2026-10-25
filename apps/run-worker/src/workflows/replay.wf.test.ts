@@ -58,7 +58,9 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
     ...before37.slice(3),
   ];
   // #383: every run now enters through the Room's schedule, which continues as new with a run working and two waiting.
-  const now = [...before383.slice(2), "room-schedule-continued", "room-schedule"];
+  const beforeCheck = ["room-schedule-continued", "room-schedule"];
+  // #383, the review's first round: and, continued as new, finds by its check a run terminated after it continued.
+  const now = [...before383.slice(2), "room-schedule-checked", ...beforeCheck];
   expect(recorded).toEqual([
     // #196: the queue continued as new with two runs waiting, as development had it at 1fa8fcb, before the state
     // carried each run's trace: the queue now takes that state as it was.
@@ -91,6 +93,9 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
         (name) => `before-post-version/${mode}/agent-run-${name}.json`,
       ),
     ),
+    // #383, the review's first round: the Room's schedule before `patched("room-schedule-check-383")`, which set no
+    // timer to check the runs it no longer hears ending, kept replaying.
+    ...modes.flatMap((mode) => beforeCheck.map((name) => `before-schedule-check/${mode}/${name}.json`)),
     ...modes.flatMap((mode) => now.map((name) => `${mode}/${name}.json`)),
   ]);
 });
