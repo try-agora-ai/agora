@@ -204,6 +204,10 @@ test("every override in the library and in the screens with agent pieces names a
     "178-agents-library/catalog.pen",
     "178-agents-library/form.pen",
     "178-agents-library/profile.pen",
+    "379-tools/tools.pen",
+    "379-tools/add.pen",
+    "379-tools/page.pen",
+    "379-tools/agent.pen",
   ];
   const found = [
     ...unresolvedOverrides(lib, components, ""),

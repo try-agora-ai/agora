@@ -25,6 +25,7 @@ const TARGETS = {
   "242-room-collections": ["collections", "citations", "components"],
   "299-room-access": ["access", "collections", "suspension", "components"],
   "300-gate-audit": ["runs", "detail", "components"],
+  "379-tools": ["tools", "add", "page", "agent", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
@@ -862,5 +863,83 @@ test("299-room-access suspension: the suspended person sees only the Room's name
     }
     const list = framed(screenNamed(screens, "Work / No access / Room list"), "Room item / launch-plan");
     assert.ok(textsIn(list).includes("No access"), drawing);
+  }
+});
+
+const TOOL_FILES = ["tools", "add", "page", "agent"];
+const toolScreens = (t) =>
+  TOOL_FILES.flatMap((file) =>
+    bothDrawings(t, "379-tools", file).map(([drawing, screens]) => [drawing, file, screens]),
+  );
+// The first step of adding a Tool, before anything is saved: its token field shows only dots while it is typed.
+const BEFORE_SAVING = ["Linear", "Other MCP server", "Connecting", "Address refused", "Server unreachable"].map(
+  (state) => `Library / Tools / Add tool · ${state} · pending founder approval`,
+);
+
+// fails if: a screen shows a token, even masked, once it is saved, or the page of a Tool stops saying it is kept
+// without showing it (#379; epic #4, P5 and E3)
+test("379-tools: no screen shows a token once it is saved", (t) => {
+  for (const [drawing, file, screens] of toolScreens(t)) {
+    for (const screen of screens) {
+      const texts = textsIn(screen);
+      const where = `${drawing}: ${screen.name}`;
+      assert.deepEqual(
+        texts.filter((s) => /lin_api_|[A-Za-z0-9_-]{24,}/.test(s)),
+        [],
+        where,
+      );
+      const masked = texts.filter((s) => s.includes("•"));
+      if (file === "add" && BEFORE_SAVING.includes(screen.name)) assert.equal(masked.length, 1, where);
+      else assert.deepEqual(masked, [], where);
+    }
+    if (file === "page") {
+      const token = (name) => textsIn(framed(screenNamed(screens, name), "Token"));
+      assert.ok(
+        token("Library / Tools / Linear").includes("Saved on Oct 25, 2026. Agora never shows it again."),
+        drawing,
+      );
+      assert.ok(
+        token("Library / Tools / Linear · Needs reconnecting").includes("Refused by Linear on Oct 24, 2026"),
+        drawing,
+      );
+    }
+  }
+});
+
+// fails if: an operation the server offers, at first or after Update list, shows as Read before the Owner marks it,
+// or the server's read-only hint is drawn as the choice (#379; epic #4, P7)
+test("379-tools: an operation the server offers is Needs approval until the Owner marks it Read", (t) => {
+  const isOn = (row, part) => row.descendants?.[`${row.ref}-${part}`]?.enabled === true;
+  for (const [drawing, screens] of bothDrawings(t, "379-tools", "add")) {
+    for (const name of ["Library / Tools / Add tool · Operations", "Library / Tools / Add tool · Audience open"]) {
+      const rows = refsIn(screenNamed(screens, name), "operation-row-");
+      assert.deepEqual(
+        rows.map((row) => [field(row, "name"), row.ref.slice("agora:operation-row-".length), isOn(row, "hint")]),
+        [
+          ["list_issues", "needs-approval", true],
+          ["get_issue", "needs-approval", true],
+          ["list_teams", "needs-approval", true],
+          ["list_projects", "needs-approval", true],
+          ["create_issue", "needs-approval", false],
+          ["update_issue", "needs-approval", false],
+          ["create_comment", "needs-approval", false],
+        ],
+        `${drawing}: ${name}`,
+      );
+      assert.ok(textsIn(screenNamed(screens, name)).includes("0 of 12 marked Read"), `${drawing}: ${name}`);
+    }
+  }
+  for (const [drawing, screens] of bothDrawings(t, "379-tools", "page")) {
+    const rows = refsIn(screenNamed(screens, "Library / Tools / Linear · List updated"), "operation-row-");
+    assert.deepEqual(
+      rows
+        .filter((row) => isOn(row, "new"))
+        .map((row) => [field(row, "name"), row.ref.slice("agora:operation-row-".length)]),
+      [
+        ["list_cycles", "needs-approval"],
+        ["archive_issue", "needs-approval"],
+      ],
+      drawing,
+    );
   }
 });
