@@ -13,6 +13,7 @@ import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
+import { toolsPageOf } from "@/components/agora/tools-area.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,15 @@ import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, mar
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
-import { AGENTS_PATH, COLLECTIONS_PATH, CONNECTIONS_PATH, collectionPath, roomPath, routeOf } from "@/lib/route.ts";
+import {
+  AGENTS_PATH,
+  COLLECTIONS_PATH,
+  CONNECTIONS_PATH,
+  collectionPath,
+  roomPath,
+  routeOf,
+  TOOLS_PATH,
+} from "@/lib/route.ts";
 
 type Props = {
   client: ApiClient;
@@ -404,8 +413,10 @@ export function Work({
     go,
     banner,
   });
+  const toolsPage = toolsPageOf({ route, role: workspace.role, client, failureText, onSignedOut, go, banner });
   const notFound = route.kind === "room-not-found" || (room?.kind === "not-found" && !roomSuspended);
-  const library = route.kind === "agents" || collectionsPage !== null || connectionsPage !== null;
+  const library =
+    route.kind === "agents" || collectionsPage !== null || connectionsPage !== null || toolsPage !== null;
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
       New room
@@ -423,10 +434,18 @@ export function Work({
         library={
           library
             ? {
-                page: route.kind === "agents" ? "agents" : connectionsPage !== null ? "connections" : "collections",
+                page:
+                  route.kind === "agents"
+                    ? "agents"
+                    : connectionsPage !== null
+                      ? "connections"
+                      : toolsPage !== null
+                        ? "tools"
+                        : "collections",
                 onOpenAgents: () => go(AGENTS_PATH),
                 onOpenConnections: () => go(CONNECTIONS_PATH),
                 onOpenCollections: () => go(COLLECTIONS_PATH),
+                onOpenTools: () => go(TOOLS_PATH),
               }
             : undefined
         }
@@ -477,6 +496,7 @@ export function Work({
         )}
         {collectionsPage}
         {connectionsPage}
+        {toolsPage}
         {!library && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />

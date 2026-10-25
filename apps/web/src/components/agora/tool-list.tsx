@@ -1,0 +1,118 @@
+import { KeyRound, Plus, Wrench } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { type ApiClient, type ApiFailure, fetchTools } from "@/lib/api.ts";
+import { markOf, operationsText, type Tool, toolConnectedText } from "@/lib/tools.ts";
+import { AddToolDialog } from "./add-tool-dialog.tsx";
+import { ToolRow } from "./tool-row.tsx";
+import { WorkEmptyState } from "./work-empty-state.tsx";
+
+type Props = {
+  client: ApiClient;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  onOpenTool: (toolId: string) => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
+};
+
+/**
+ * Library → Tools (#390), as `tools.pen` draws it (design/379-tools): each Tool with who connected it, its audience,
+ * how many of its operations only read and its state; or the empty state. Only an Owner reaches it.
+ */
+export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner }: Props) {
+  const [tools, setTools] = useState<Tool[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const load = useCallback(async () => {
+    const result = await fetchTools(client);
+    if (result.ok) {
+      setTools(result.value.tools);
+      setLoadError(null);
+    } else if (result.failure === "unauthenticated") onSignedOut();
+    else setLoadError(result.failure === "refused" ? result.message : failureText(result.failure));
+  }, [client, failureText, onSignedOut]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const addTool = (
+    <Button onClick={() => setAdding(true)}>
+      <Plus aria-hidden />
+      Add tool
+    </Button>
+  );
+  return (
+    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+      <header className="flex items-start gap-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h1 className="truncate text-lg leading-normal font-semibold">Tools</h1>
+          <p className="text-sm leading-normal text-muted-foreground">
+            Let agents read and act in other apps through an MCP server and a shared account. A tool works only in the
+            Rooms its audience allows, and every operation not marked Read waits for someone in the Room to approve it.
+          </p>
+        </div>
+        {tools !== null && tools.length > 0 && addTool}
+      </header>
+      {banner}
+      {loadError !== null && <p role="alert">{loadError}</p>}
+      {tools === null && loadError === null && <Skeleton className="h-18" />}
+      {tools !== null && tools.length === 0 && (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+          <WorkEmptyState
+            icon={Wrench}
+            title="No tools yet"
+            description="Connect Linear or another MCP server with a shared account. Then choose who can use it, and which of its operations only read."
+          >
+            {addTool}
+          </WorkEmptyState>
+        </div>
+      )}
+      {tools !== null && tools.length > 0 && (
+        <ul aria-label="Tools" className="flex flex-col rounded-lg border border-border p-1">
+          {tools.map((tool) => (
+            <ToolRow
+              key={tool.id}
+              provider={markOf(tool.serverUrl)}
+              name={tool.name}
+              meta={toolConnectedText(tool)}
+              audience={tool.audience?.name ?? null}
+              state={tool.needsReconnecting ? "needs-reconnecting" : "active"}
+              detail={tool.needsReconnecting ? "Agents can't use it" : operationsText(tool)}
+              action={
+                tool.needsReconnecting ? (
+                  <Button>
+                    <KeyRound aria-hidden />
+                    Replace token
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={() => onOpenTool(tool.id)}>
+                    Manage
+                  </Button>
+                )
+              }
+            />
+          ))}
+        </ul>
+      )}
+      {adding && (
+        <AddToolDialog
+          client={client}
+          failureText={failureText}
+          onSignedOut={onSignedOut}
+          onClose={() => {
+            setAdding(false);
+            void load();
+          }}
+          onAdded={() => {
+            setAdding(false);
+            void load();
+          }}
+        />
+      )}
+    </div>
+  );
+}

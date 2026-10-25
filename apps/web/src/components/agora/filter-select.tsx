@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils.ts";
@@ -16,13 +17,21 @@ export function FilterSelect({
   options,
   onChange,
   width = "w-50",
+  separateFirst = false,
+  disabled = false,
 }: {
   label: string;
   value: string;
   options: Array<{ value: string; name: string }>;
   onChange: (value: string) => void;
-  /** The trigger's and the menu's width, as the screen draws it: 200 px in All rooms; in Runs 152, and 168 by decision. */
-  width?: "w-50" | "w-38" | "w-42";
+  /**
+   * The trigger's and the menu's width, as the screen draws it: 200 px in All rooms; in Runs 152, and 168 by decision;
+   * a Tool's audience 240 on its page and the whole field in Add tool (design/379-tools).
+   */
+  width?: "w-50" | "w-38" | "w-42" | "w-60" | "w-full";
+  /** A line under the first option: Workspace above the Collections (design/379-tools, Audience open). */
+  separateFirst?: boolean;
+  disabled?: boolean;
 }) {
   const chosen = options.find((option) => option.value === value)?.name ?? "";
   return (
@@ -30,6 +39,7 @@ export function FilterSelect({
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
+          disabled={disabled}
           aria-label={`${label}: ${chosen}`}
           className={cn(
             "h-9 justify-between px-3 font-normal data-[state=open]:border-ring data-[state=open]:ring-1 data-[state=open]:ring-ring",
@@ -40,22 +50,27 @@ export function FilterSelect({
           <ChevronDown aria-hidden className="text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className={width}>
+      <DropdownMenuContent
+        align="start"
+        className={width === "w-full" ? "w-(--radix-dropdown-menu-trigger-width)" : width}
+      >
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-          {options.map((option) => (
+          {options.map((option, index) => (
             // Overlay / Menu item draws the mark left of the name; the shadcn item puts it on the right.
-            <DropdownMenuPrimitive.RadioItem
-              key={option.value}
-              value={option.value}
-              className="relative flex h-8.75 cursor-default items-center rounded-md pr-2 pl-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground"
-            >
-              <span className="pointer-events-none absolute left-2.5 flex items-center">
-                <DropdownMenuPrimitive.ItemIndicator>
-                  <CheckIcon aria-hidden className="size-4" />
-                </DropdownMenuPrimitive.ItemIndicator>
-              </span>
-              {option.name}
-            </DropdownMenuPrimitive.RadioItem>
+            <div key={option.value} className="contents">
+              <DropdownMenuPrimitive.RadioItem
+                value={option.value}
+                className="relative flex h-8.75 cursor-default items-center rounded-md pr-2 pl-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground"
+              >
+                <span className="pointer-events-none absolute left-2.5 flex items-center">
+                  <DropdownMenuPrimitive.ItemIndicator>
+                    <CheckIcon aria-hidden className="size-4" />
+                  </DropdownMenuPrimitive.ItemIndicator>
+                </span>
+                {option.name}
+              </DropdownMenuPrimitive.RadioItem>
+              {separateFirst && index === 0 && options.length > 1 && <DropdownMenuSeparator />}
+            </div>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>

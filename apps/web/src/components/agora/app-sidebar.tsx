@@ -1,5 +1,16 @@
 import type { MeResponse } from "@agora/contracts";
-import { Activity, Bot, Layers, Library, MessagesSquare, PanelsTopLeft, Plug, Settings2, Users } from "lucide-react";
+import {
+  Activity,
+  Bot,
+  Layers,
+  Library,
+  MessagesSquare,
+  PanelsTopLeft,
+  Plug,
+  Settings2,
+  Users,
+  Wrench,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -19,6 +30,7 @@ import {
   CONNECTIONS_PATH,
   MEMBERS_PATH,
   RUNS_PATH,
+  TOOLS_PATH,
 } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 import { Item } from "./item.tsx";
@@ -51,13 +63,15 @@ type RoomsArea = {
   onNewRoom: () => void;
   /**
    * In Library, its pages above the Rooms (design/241-library-collections, decision 1): Agents, Connections, only for
-   * Owners (design/240-library-connections, decision 6), and Collections.
+   * Owners (design/240-library-connections, decision 6), Collections, and Tools, only for Owners (design/379-tools,
+   * decision 1).
    */
   library?: {
-    page: "agents" | "connections" | "collections";
+    page: "agents" | "connections" | "collections" | "tools";
     onOpenAgents: () => void;
     onOpenConnections: () => void;
     onOpenCollections: () => void;
+    onOpenTools: () => void;
   };
 };
 
@@ -175,6 +189,15 @@ export function AppSidebar(props: Props) {
                 href={COLLECTIONS_PATH}
                 onOpen={props.library.onOpenCollections}
               />
+              {workspace.role === "owner" && (
+                <Item
+                  state={props.library.page === "tools" ? "active" : "default"}
+                  icon={Wrench}
+                  label="Tools"
+                  href={TOOLS_PATH}
+                  onOpen={props.library.onOpenTools}
+                />
+              )}
             </SidebarMenu>
           </SidebarGroup>
         )}

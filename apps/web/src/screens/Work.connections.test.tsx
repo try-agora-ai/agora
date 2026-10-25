@@ -461,7 +461,7 @@ it("an Owner finds Connections in Library, between Agents and Collections", asyn
     within(library)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Agents", "Connections", "Collections"]);
+  ).toEqual(["Agents", "Connections", "Collections", "Tools"]);
   fireEvent.click(within(library).getByRole("link", { name: "Connections" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/connections");
