@@ -31,6 +31,8 @@ type Props = {
   submitDisabled?: boolean;
   /** Nothing to submit (pen.dev: Add · No access, design/242-room-collections): only Close is left. */
   closeOnly?: boolean;
+  /** Where the dialog sits, when its approved screens do not center it (design/379-tools). */
+  className?: string;
   children: ReactNode;
 };
 
@@ -56,6 +58,7 @@ export function FormDialog({
   size = "small",
   submitDisabled = false,
   closeOnly = false,
+  className,
   children,
 }: Props) {
   function submit(event: FormEvent) {
@@ -70,11 +73,11 @@ export function FormDialog({
         onPointerDownOutside={(event) => {
           if (dirty || submitting) event.preventDefault();
         }}
-        className="gap-0"
+        className={cn("gap-0", className)}
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-          <DialogHeader className="pr-8">
-            <DialogTitle className="text-lg leading-6 font-semibold">{title}</DialogTitle>
+          <DialogHeader className="gap-1.5 pr-8">
+            <DialogTitle className="text-lg leading-5.5 font-semibold">{title}</DialogTitle>
             <DialogDescription className="leading-normal">{description}</DialogDescription>
           </DialogHeader>
           {children}

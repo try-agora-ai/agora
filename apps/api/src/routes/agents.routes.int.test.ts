@@ -1,6 +1,7 @@
 import {
   AgentListResponse,
   AgentResponse,
+  AgentToolChoiceListResponse,
   InviteSentResponse,
   MemberResponse,
   MeResponse,
@@ -308,6 +309,38 @@ it("an agent is given a Tool of its workspace and answers it; one of another wor
       detail: "toolIds: Choose Tools of this workspace that are not retired.",
     });
     expect((await expectJson(kept, 200, AgentResponse)).tools).toEqual([{ id: ours.id, name: "Linear" }]);
+  } finally {
+    await linear.close();
+  }
+});
+
+// fails if: whoever may create agents cannot list the Tools to pick, a member not allowed learns them, or the answer
+// carries the token, the account or another workspace's Tool (#390)
+it("the Tools to pick for an agent: listed for who creates agents, 404 for a member not allowed", async () => {
+  const linear = await startFakeLinearMcpServer(LINEAR_TOKEN);
+  try {
+    const deps = makeTestDeps({ toolServer: createMcpToolServer({ allowedHosts: [linear.host] }) });
+    const app = createApp(deps);
+    const owner = await ownerOf(app, deps, ada, "Acme");
+    const member = await memberOf(app, deps, owner.session, grace);
+    const other = await ownerOf(app, deps, linus, "Globex");
+    const body = { name: "Linear", serverUrl: linear.url, token: LINEAR_TOKEN, accountName: "bot", audience: null };
+    const ours = await expectJson(await send(app, owner.session, "POST", "/library/tools", body), 201, ToolResponse);
+
+    const refused = await app.request("/agents/tools", { headers: member.session });
+    await expectJson(
+      await send(app, owner.session, "PUT", `/members/${member.userId}/agent-permission`, { allowed: true }),
+      200,
+      MemberResponse,
+    );
+    const allowed = await app.request("/agents/tools", { headers: member.session });
+    const elsewhere = await app.request("/agents/tools", { headers: other.session });
+
+    expect((await expectJson(refused, 404, Problem)).code).toBe("not_found");
+    const listed = await expectJson(allowed, 200, AgentToolChoiceListResponse);
+    expect(listed).toEqual({ tools: [{ id: ours.id, name: "Linear", serverUrl: linear.url, audience: null }] });
+    expect(JSON.stringify(listed)).not.toContain(LINEAR_TOKEN);
+    expect(await expectJson(elsewhere, 200, AgentToolChoiceListResponse)).toEqual({ tools: [] });
   } finally {
     await linear.close();
   }

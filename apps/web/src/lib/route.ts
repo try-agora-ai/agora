@@ -2,7 +2,7 @@
  * Where in Work the address points: the home, one Room by its public id, a Room address whose id cannot be read,
  * which is shown like a Room that does not exist, Library → Agents, Library → Collections: the list, New
  * collection, one Collection by its public id and its editor (#258), or Library → Connections: the list, Files and
- * one Connection by its public id (#257).
+ * one Connection by its public id (#257), or Library → Tools: the list and one Tool by its public id (#390).
  */
 export type Route =
   | { kind: "home" }
@@ -15,17 +15,21 @@ export type Route =
   | { kind: "edit-collection"; collectionId: string }
   | { kind: "connections" }
   | { kind: "files" }
-  | { kind: "connection"; connectionId: string };
+  | { kind: "connection"; connectionId: string }
+  | { kind: "tools" }
+  | { kind: "tool"; toolId: string };
 
 export const AGENTS_PATH = "/library/agents";
 export const COLLECTIONS_PATH = "/library/collections";
 export const CONNECTIONS_PATH = "/library/connections";
+export const TOOLS_PATH = "/library/tools";
 // Files is a Connection of the list (design/240-library-connections, decision 2), at an address of its own.
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
 const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
 const COLLECTION_PATH = /^\/library\/collections\/([^/]+)(\/edit)?\/?$/;
 const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
+const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
 
 export function routeOf(pathname: string): Route {
   const path = pathname.replace(/\/$/, "");
@@ -33,6 +37,10 @@ export function routeOf(pathname: string): Route {
   if (path === COLLECTIONS_PATH) return { kind: "collections" };
   if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
+  if (path === TOOLS_PATH) return { kind: "tools" };
+  const tool = TOOL_PATH.exec(pathname);
+  // An id that is not one reads as a Tool that does not exist, as the API answers it.
+  if (tool?.[1]) return { kind: "tool", toolId: safeDecode(tool[1]) ?? tool[1] };
   // Before the Connection by id: "files" is not one.
   if (path === FILES_PATH) return { kind: "files" };
   const connection = CONNECTION_PATH.exec(pathname);
@@ -57,6 +65,8 @@ export function routeOf(pathname: string): Route {
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
 
 export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${encodeURIComponent(collectionId)}`;
+
+export const toolPath = (toolId: string) => `${TOOLS_PATH}/${encodeURIComponent(toolId)}`;
 
 export const connectionPath = (connectionId: string) => `${CONNECTIONS_PATH}/${encodeURIComponent(connectionId)}`;
 

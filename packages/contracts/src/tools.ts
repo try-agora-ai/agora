@@ -61,6 +61,8 @@ export const ToolResponse = z.strictObject({
   account: z.strictObject({ name: z.string() }),
   connectedBy: z.strictObject({ id: UserId, name: z.string().nullable() }),
   connectedAt: z.iso.datetime(),
+  /** #390: a run's server refused the token kept (#384); the Tool applies in no Room until an Owner gives a new one. */
+  needsReconnecting: z.boolean(),
   operations: z.array(ToolOperationResponse),
 });
 export type ToolResponse = z.infer<typeof ToolResponse>;

@@ -28,6 +28,8 @@ export type ToolView = {
   accountName: string;
   connectedBy: { id: string; name: string | null };
   connectedAt: Date;
+  /** #390: a run's server refused the token the Tool holds (#384), so it applies in no Room until a new one. */
+  needsReconnecting: boolean;
   operations: ToolOperationView[];
 };
 
@@ -53,6 +55,7 @@ export async function toolViews(db: Db | Tx, auth: AuthContext, records: ToolRec
     accountName: record.accountName,
     connectedBy: { id: record.connectedBy, name: people.get(record.connectedBy) ?? null },
     connectedAt: record.connectedAt,
+    needsReconnecting: record.needsReconnectingGrant === record.credentialGrant,
     operations: operations
       .filter((operation) => operation.toolId === record.id)
       .map(({ toolId: _, ...operation }) => operation),
