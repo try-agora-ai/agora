@@ -69,6 +69,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0031_source_removal.sql",
     "0032_tools.sql",
     "0033_agent_version_tool.sql",
+    "0034_tool_refusal_date.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);
