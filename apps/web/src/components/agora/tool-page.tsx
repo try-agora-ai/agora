@@ -12,7 +12,7 @@ import {
   fetchTool,
   retireTool,
 } from "@/lib/api.ts";
-import { andList } from "@/lib/connections.ts";
+import { andList, dayText } from "@/lib/connections.ts";
 import { audienceEffectText, dateText, markOf, type Tool, tokenNameOf, toolConnectedText } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
@@ -171,6 +171,8 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
     ...tool.operations.filter((operation) => !added.has(operation.name)),
   ];
   const label = "w-36 shrink-0 text-sm leading-normal text-muted-foreground";
+  // #405: the day the server refused the token, unknown for a refusal recorded before it was kept.
+  const refusedAt = tool.needsReconnectingSince === null ? null : new Date(tool.needsReconnectingSince);
 
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
@@ -201,7 +203,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
       </header>
       {banner}
       {tool.needsReconnecting && (
-        <Notice>{`${tool.name} refused the ${tokenNameOf(tool.serverUrl)} of ${tool.account.name}. Agents can't use ${tool.name} in any Room until an Owner replaces the token.`}</Notice>
+        <Notice>{`${tool.name} refused the ${tokenNameOf(tool.serverUrl)} of ${tool.account.name}${refusedAt ? ` on ${dayText(refusedAt, new Date())}` : ""}. Agents can't use ${tool.name} in any Room until an Owner replaces the token.`}</Notice>
       )}
       {listChange !== null && <Notice variant="info">{listChange.text}</Notice>}
       <dl className="flex shrink-0 flex-col gap-2 rounded-lg border border-border px-5 py-4">
@@ -220,7 +222,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
             {tool.needsReconnecting ? (
               <>
                 <CircleAlert aria-hidden className="size-4 shrink-0" />
-                {`Refused by ${tool.name}`}
+                {`Refused by ${tool.name}${refusedAt ? ` on ${dateText(refusedAt)}` : ""}`}
               </>
             ) : (
               <>

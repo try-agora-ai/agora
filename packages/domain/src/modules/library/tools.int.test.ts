@@ -190,6 +190,37 @@ it("a Tool whose token the server refused reads Needs reconnecting until an Owne
   expect(after.ok && after.value.needsReconnecting).toBe(false);
 });
 
+// fails if: the day of the refusal is not kept, a second refusal of the same token moves it, or it outlives a new token
+// (#405)
+it("a Tool keeps the moment of the first refusal of its token until an Owner gives a new one", async () => {
+  const toolServer = new FakeToolServer();
+  toolServer.serve(LINEAR, TOKEN, linearOperations);
+  let now = new Date("2026-10-24T09:00:00.000Z");
+  const deps = makeTestDeps({ toolServer, clock: { now: () => now } });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createdLinear(deps, owner.auth);
+  const record = await findToolRecord(deps.db, owner.auth, tool.id);
+  if (!record) throw new Error("no Tool");
+
+  const before = await getTool(deps, owner.auth, { toolId: tool.id });
+  now = new Date("2026-10-24T10:30:00.000Z");
+  await markToolNeedsReconnecting(deps, owner.auth, record, record.credentialGrant);
+  now = new Date("2026-10-25T08:00:00.000Z");
+  await markToolNeedsReconnecting(deps, owner.auth, record, record.credentialGrant);
+  const listed = await listTools(deps, owner.auth);
+  const page = await getTool(deps, owner.auth, { toolId: tool.id });
+  toolServer.serve(LINEAR, "lin_api_new-token", linearOperations);
+  await replaceToolToken(deps, owner.auth, { toolId: tool.id, token: "lin_api_new-token" });
+  const after = await getTool(deps, owner.auth, { toolId: tool.id });
+
+  expect(before.ok && before.value.needsReconnectingSince).toBe(null);
+  expect(listed.ok && listed.value.map((each) => each.needsReconnectingSince)).toEqual([
+    new Date("2026-10-24T10:30:00.000Z"),
+  ]);
+  expect(page.ok && page.value.needsReconnectingSince).toEqual(new Date("2026-10-24T10:30:00.000Z"));
+  expect(after.ok && after.value.needsReconnectingSince).toBe(null);
+});
+
 // fails if: a member of the workspace reads, creates, changes or retires a Tool
 it("a member is refused every use case of the Tools, and the Tool stays as it was", async () => {
   const { deps, toolServer } = withLinear();

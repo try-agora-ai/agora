@@ -68,7 +68,7 @@ function labelled(tool: RoomTool, operation: string, result: { text: string; isE
 
 /** Each operation of `tools` as a tool of the run, named `<tool>__<operation>`, each name once. */
 export function operationTools(
-  deps: Pick<Deps, "db" | "logger"> & ToolGatewayDeps,
+  deps: Pick<Deps, "db" | "logger" | "clock"> & ToolGatewayDeps,
   auth: AuthContext,
   input: RunToolsInput,
   agentToolIds: string[],
@@ -105,7 +105,7 @@ export function operationTools(
  * Connection "Needs reconnecting" (E3).
  */
 function operationTool(
-  deps: Pick<Deps, "db" | "logger"> & ToolGatewayDeps,
+  deps: Pick<Deps, "db" | "logger" | "clock"> & ToolGatewayDeps,
   auth: AuthContext,
   input: RunToolsInput,
   agentToolIds: string[],

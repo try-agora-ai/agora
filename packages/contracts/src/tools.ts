@@ -63,6 +63,8 @@ export const ToolResponse = z.strictObject({
   connectedAt: z.iso.datetime(),
   /** #390: a run's server refused the token kept (#384); the Tool applies in no Room until an Owner gives a new one. */
   needsReconnecting: z.boolean(),
+  /** #405: when the server first refused that token; null while it needs no reconnecting, or for a refusal before #405. */
+  needsReconnectingSince: z.iso.datetime().nullable(),
   operations: z.array(ToolOperationResponse),
 });
 export type ToolResponse = z.infer<typeof ToolResponse>;
