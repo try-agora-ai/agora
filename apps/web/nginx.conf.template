@@ -36,6 +36,15 @@ server {
   resolver ${NGINX_RESOLVER} valid=10s;
   set $api_origin "${API_ORIGIN}";
 
+  # #454: the build's files go out as the .gz the image's build wrote beside them; what has none (the API's JSON) is
+  # compressed here. text/event-stream stays out of gzip_types: gzip holds an event back until enough bytes follow,
+  # and the realtime stream must pass each one at once. Vary keeps a cache from handing gzip to who cannot read it.
+  gzip_static on;
+  gzip on;
+  gzip_vary on;
+  gzip_comp_level 5;
+  gzip_types text/css application/javascript image/svg+xml application/json application/problem+json;
+
   # The web calls the API on the same origin, under /api.
   location /api/ {
     include /etc/nginx/snippets/api-proxy.conf;
