@@ -14660,7 +14660,7 @@
     {
       "type": "frame",
       "id": "nav-item-default",
-      "name": "Navigation / Item / State=Default, Mentioned=No, Working=No",
+      "name": "Navigation / Item / State=Default, Mentioned=No, Working=No, Approval=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
@@ -14668,7 +14668,8 @@
         "variant": {
           "State": "Default",
           "Mentioned": "No",
-          "Working": "No"
+          "Working": "No",
+          "Approval": "No"
         }
       },
       "width": 240,
@@ -14709,7 +14710,7 @@
     {
       "type": "frame",
       "id": "nav-item-active",
-      "name": "Navigation / Item / State=Active, Mentioned=No, Working=No",
+      "name": "Navigation / Item / State=Active, Mentioned=No, Working=No, Approval=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
@@ -14717,7 +14718,8 @@
         "variant": {
           "State": "Active",
           "Mentioned": "No",
-          "Working": "No"
+          "Working": "No",
+          "Approval": "No"
         }
       },
       "width": 240,
@@ -16335,7 +16337,7 @@
     {
       "type": "frame",
       "id": "nav-item-default-mentioned",
-      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=No",
+      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=No, Approval=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
@@ -16343,7 +16345,8 @@
         "variant": {
           "State": "Default",
           "Mentioned": "Yes",
-          "Working": "No"
+          "Working": "No",
+          "Approval": "No"
         }
       },
       "width": 240,
@@ -16395,7 +16398,7 @@
     {
       "type": "frame",
       "id": "nav-item-default-working",
-      "name": "Navigation / Item / State=Default, Mentioned=No, Working=Yes",
+      "name": "Navigation / Item / State=Default, Mentioned=No, Working=Yes, Approval=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
@@ -16403,7 +16406,8 @@
         "variant": {
           "State": "Default",
           "Mentioned": "No",
-          "Working": "Yes"
+          "Working": "Yes",
+          "Approval": "No"
         }
       },
       "width": 240,
@@ -16461,7 +16465,7 @@
     {
       "type": "frame",
       "id": "nav-item-default-mentioned-working",
-      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=Yes",
+      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=Yes, Approval=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
@@ -16469,7 +16473,8 @@
         "variant": {
           "State": "Default",
           "Mentioned": "Yes",
-          "Working": "Yes"
+          "Working": "Yes",
+          "Approval": "No"
         }
       },
       "width": 240,
@@ -16538,7 +16543,7 @@
     {
       "type": "frame",
       "id": "nav-item-active-mentioned",
-      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=No",
+      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=No, Approval=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
@@ -16546,7 +16551,8 @@
         "variant": {
           "State": "Active",
           "Mentioned": "Yes",
-          "Working": "No"
+          "Working": "No",
+          "Approval": "No"
         }
       },
       "width": 240,
@@ -16599,7 +16605,7 @@
     {
       "type": "frame",
       "id": "nav-item-active-working",
-      "name": "Navigation / Item / State=Active, Mentioned=No, Working=Yes",
+      "name": "Navigation / Item / State=Active, Mentioned=No, Working=Yes, Approval=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
@@ -16607,7 +16613,8 @@
         "variant": {
           "State": "Active",
           "Mentioned": "No",
-          "Working": "Yes"
+          "Working": "Yes",
+          "Approval": "No"
         }
       },
       "width": 240,
@@ -16666,7 +16673,7 @@
     {
       "type": "frame",
       "id": "nav-item-active-mentioned-working",
-      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=Yes",
+      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=Yes, Approval=No",
       "reusable": true,
       "metadata": {
         "type": "agora",
@@ -16674,7 +16681,8 @@
         "variant": {
           "State": "Active",
           "Mentioned": "Yes",
-          "Working": "Yes"
+          "Working": "Yes",
+          "Approval": "No"
         }
       },
       "width": 240,
@@ -17107,6 +17115,810 @@
     },
     {
       "type": "frame",
+      "id": "nav-item-default-approval",
+      "name": "Navigation / Item / State=Default, Mentioned=No, Working=No, Approval=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "No",
+          "Working": "No",
+          "Approval": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-approval-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-default-approval-label-line",
+          "name": "Label line",
+          "width": "fill_container",
+          "height": 20,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-default-approval-label",
+              "name": "Label",
+              "content": "Launch plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-default-approval-approval",
+          "name": "Approval needed",
+          "layout": "horizontal",
+          "padding": [
+            "$spacing/0.5",
+            "$spacing/1.5"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/sidebar-primary",
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-default-approval-approval-label",
+              "name": "Label",
+              "content": "Approval needed",
+              "fontFamily": "$font/sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-mentioned-approval",
+      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=No, Approval=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "Yes",
+          "Working": "No",
+          "Approval": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-mentioned-approval-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-default-mentioned-approval-label-line",
+          "name": "Label line",
+          "width": "fill_container",
+          "height": 20,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-default-mentioned-approval-label",
+              "name": "Label",
+              "content": "Launch plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-default-mentioned-approval-approval",
+          "name": "Approval needed",
+          "layout": "horizontal",
+          "padding": [
+            "$spacing/0.5",
+            "$spacing/1.5"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/sidebar-primary",
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-default-mentioned-approval-approval-label",
+              "name": "Label",
+              "content": "Approval needed",
+              "fontFamily": "$font/sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-approval-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 320,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-working-approval",
+      "name": "Navigation / Item / State=Default, Mentioned=No, Working=Yes, Approval=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "No",
+          "Working": "Yes",
+          "Approval": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-working-approval-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-default-working-approval-label-line",
+          "name": "Label line",
+          "width": "fill_container",
+          "height": 20,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-default-working-approval-label",
+              "name": "Label",
+              "content": "Launch plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-default-working-approval-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-default-working-approval-approval",
+          "name": "Approval needed",
+          "layout": "horizontal",
+          "padding": [
+            "$spacing/0.5",
+            "$spacing/1.5"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/sidebar-primary",
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-default-working-approval-approval-label",
+              "name": "Label",
+              "content": "Approval needed",
+              "fontFamily": "$font/sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          ]
+        }
+      ],
+      "x": 640,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-default-mentioned-working-approval",
+      "name": "Navigation / Item / State=Default, Mentioned=Yes, Working=Yes, Approval=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Default",
+          "Mentioned": "Yes",
+          "Working": "Yes",
+          "Approval": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-default-mentioned-working-approval-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-default-mentioned-working-approval-label-line",
+          "name": "Label line",
+          "width": "fill_container",
+          "height": 20,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-default-mentioned-working-approval-label",
+              "name": "Label",
+              "content": "Launch plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-default-mentioned-working-approval-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-foreground"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-default-mentioned-working-approval-approval",
+          "name": "Approval needed",
+          "layout": "horizontal",
+          "padding": [
+            "$spacing/0.5",
+            "$spacing/1.5"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/sidebar-primary",
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-default-mentioned-working-approval-approval-label",
+              "name": "Label",
+              "content": "Approval needed",
+              "fontFamily": "$font/sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "nav-item-default-mentioned-working-approval-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 960,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-approval",
+      "name": "Navigation / Item / State=Active, Mentioned=No, Working=No, Approval=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "No",
+          "Working": "No",
+          "Approval": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-approval-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-active-approval-label-line",
+          "name": "Label line",
+          "width": "fill_container",
+          "height": 20,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-active-approval-label",
+              "name": "Label",
+              "content": "Launch plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-active-approval-approval",
+          "name": "Approval needed",
+          "layout": "horizontal",
+          "padding": [
+            "$spacing/0.5",
+            "$spacing/1.5"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/sidebar-primary-foreground",
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-active-approval-approval-label",
+              "name": "Label",
+              "content": "Approval needed",
+              "fontFamily": "$font/sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary"
+            }
+          ]
+        }
+      ],
+      "x": 1280,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-mentioned-approval",
+      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=No, Approval=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "Yes",
+          "Working": "No",
+          "Approval": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-mentioned-approval-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-active-mentioned-approval-label-line",
+          "name": "Label line",
+          "width": "fill_container",
+          "height": 20,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-active-mentioned-approval-label",
+              "name": "Label",
+              "content": "Launch plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-active-mentioned-approval-approval",
+          "name": "Approval needed",
+          "layout": "horizontal",
+          "padding": [
+            "$spacing/0.5",
+            "$spacing/1.5"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/sidebar-primary-foreground",
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-active-mentioned-approval-approval-label",
+              "name": "Label",
+              "content": "Approval needed",
+              "fontFamily": "$font/sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-approval-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 1600,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-working-approval",
+      "name": "Navigation / Item / State=Active, Mentioned=No, Working=Yes, Approval=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "No",
+          "Working": "Yes",
+          "Approval": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-working-approval-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-active-working-approval-label-line",
+          "name": "Label line",
+          "width": "fill_container",
+          "height": 20,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-active-working-approval-label",
+              "name": "Label",
+              "content": "Launch plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-active-working-approval-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-active-working-approval-approval",
+          "name": "Approval needed",
+          "layout": "horizontal",
+          "padding": [
+            "$spacing/0.5",
+            "$spacing/1.5"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/sidebar-primary-foreground",
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-active-working-approval-approval-label",
+              "name": "Label",
+              "content": "Approval needed",
+              "fontFamily": "$font/sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary"
+            }
+          ]
+        }
+      ],
+      "x": 1920,
+      "y": 20000
+    },
+    {
+      "type": "frame",
+      "id": "nav-item-active-mentioned-working-approval",
+      "name": "Navigation / Item / State=Active, Mentioned=Yes, Working=Yes, Approval=Yes",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Navigation / Item",
+        "variant": {
+          "State": "Active",
+          "Mentioned": "Yes",
+          "Working": "Yes",
+          "Approval": "Yes"
+        }
+      },
+      "width": 240,
+      "height": 36,
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": "$spacing/2",
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/sidebar-primary",
+      "children": [
+        {
+          "type": "icon",
+          "id": "nav-item-active-mentioned-working-approval-icon",
+          "name": "Icon / Lucide / hash",
+          "library": "lucide",
+          "icon": "hash",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/sidebar-primary-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-active-mentioned-working-approval-label-line",
+          "name": "Label line",
+          "width": "fill_container",
+          "height": 20,
+          "layout": "vertical",
+          "clip": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-active-mentioned-working-approval-label",
+              "name": "Label",
+              "content": "Launch plan",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "nav-item-active-mentioned-working-approval-dots",
+          "name": "Working dots",
+          "ref": "working-dots",
+          "descendants": {
+            "working-dots-dot-1": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-2": {
+              "fill": "$color/sidebar-primary-foreground"
+            },
+            "working-dots-dot-3": {
+              "fill": "$color/sidebar-primary-foreground"
+            }
+          }
+        },
+        {
+          "type": "frame",
+          "id": "nav-item-active-mentioned-working-approval-approval",
+          "name": "Approval needed",
+          "layout": "horizontal",
+          "padding": [
+            "$spacing/0.5",
+            "$spacing/1.5"
+          ],
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/sidebar-primary-foreground",
+          "children": [
+            {
+              "type": "text",
+              "id": "nav-item-active-mentioned-working-approval-approval-label",
+              "name": "Label",
+              "content": "Approval needed",
+              "fontFamily": "$font/sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "fill": "$color/sidebar-primary"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "nav-item-active-mentioned-working-approval-mention",
+          "name": "Mention",
+          "content": "@",
+          "fontFamily": "$font/sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "fill": "$color/sidebar-primary-foreground",
+          "lineHeight": 1.5384615384615385
+        }
+      ],
+      "x": 2240,
+      "y": 20000
+    },
+    {
+      "type": "frame",
       "id": "source-icon-notion",
       "name": "Conversation / Source icon / Source=Notion",
       "reusable": true,
@@ -17137,7 +17949,7 @@
         }
       ],
       "x": 0,
-      "y": 20000
+      "y": 20400
     },
     {
       "type": "frame",
@@ -17171,7 +17983,7 @@
         }
       ],
       "x": 96,
-      "y": 20000
+      "y": 20400
     },
     {
       "type": "frame",
@@ -17207,7 +18019,7 @@
         }
       ],
       "x": 192,
-      "y": 20000
+      "y": 20400
     },
     {
       "type": "frame",
@@ -17253,7 +18065,7 @@
         }
       ],
       "x": 288,
-      "y": 20000
+      "y": 20400
     },
     {
       "type": "frame",
@@ -17299,7 +18111,7 @@
         }
       ],
       "x": 1088,
-      "y": 20000
+      "y": 20400
     },
     {
       "type": "frame",
@@ -17345,7 +18157,7 @@
         }
       ],
       "x": 0,
-      "y": 20400
+      "y": 20800
     },
     {
       "type": "frame",
@@ -17391,7 +18203,7 @@
         }
       ],
       "x": 680,
-      "y": 20400
+      "y": 20800
     },
     {
       "type": "frame",
@@ -17437,7 +18249,7 @@
         }
       ],
       "x": 1360,
-      "y": 20400
+      "y": 20800
     },
     {
       "type": "frame",
@@ -17483,7 +18295,7 @@
         }
       ],
       "x": 2040,
-      "y": 20400
+      "y": 20800
     },
     {
       "type": "frame",
@@ -17529,7 +18341,7 @@
         }
       ],
       "x": 2720,
-      "y": 20400
+      "y": 20800
     },
     {
       "type": "frame",
@@ -17575,7 +18387,7 @@
         }
       ],
       "x": 3400,
-      "y": 20400
+      "y": 20800
     },
     {
       "type": "frame",
@@ -17621,7 +18433,7 @@
         }
       ],
       "x": 0,
-      "y": 20800
+      "y": 21200
     },
     {
       "type": "frame",
@@ -17667,7 +18479,7 @@
         }
       ],
       "x": 680,
-      "y": 20800
+      "y": 21200
     },
     {
       "type": "frame",
@@ -17713,7 +18525,7 @@
         }
       ],
       "x": 1360,
-      "y": 20800
+      "y": 21200
     },
     {
       "type": "frame",
@@ -17759,7 +18571,7 @@
         }
       ],
       "x": 2040,
-      "y": 20800
+      "y": 21200
     },
     {
       "type": "frame",
@@ -17805,7 +18617,7 @@
         }
       ],
       "x": 2720,
-      "y": 20800
+      "y": 21200
     },
     {
       "type": "frame",
@@ -17851,7 +18663,7 @@
         }
       ],
       "x": 3400,
-      "y": 20800
+      "y": 21200
     },
     {
       "type": "frame",
@@ -17990,7 +18802,7 @@
         }
       ],
       "x": 0,
-      "y": 21200
+      "y": 21600
     },
     {
       "type": "frame",
@@ -18137,7 +18949,7 @@
         }
       ],
       "x": 440,
-      "y": 21200
+      "y": 21600
     },
     {
       "type": "frame",
@@ -18276,7 +19088,7 @@
         }
       ],
       "x": 880,
-      "y": 21200
+      "y": 21600
     },
     {
       "type": "frame",
@@ -18423,7 +19235,7 @@
         }
       ],
       "x": 0,
-      "y": 21600
+      "y": 22000
     },
     {
       "type": "frame",
@@ -18562,7 +19374,7 @@
         }
       ],
       "x": 440,
-      "y": 21600
+      "y": 22000
     },
     {
       "type": "frame",
@@ -18709,7 +19521,7 @@
         }
       ],
       "x": 880,
-      "y": 21600
+      "y": 22000
     },
     {
       "type": "frame",
@@ -18788,7 +19600,7 @@
         }
       ],
       "x": 0,
-      "y": 22000
+      "y": 22400
     },
     {
       "type": "frame",
@@ -18874,7 +19686,7 @@
         }
       ],
       "x": 580,
-      "y": 22000
+      "y": 22400
     },
     {
       "type": "frame",
@@ -18953,7 +19765,7 @@
         }
       ],
       "x": 1160,
-      "y": 22000
+      "y": 22400
     },
     {
       "type": "frame",
@@ -19039,7 +19851,7 @@
         }
       ],
       "x": 0,
-      "y": 22400
+      "y": 22800
     },
     {
       "type": "frame",
@@ -19118,7 +19930,7 @@
         }
       ],
       "x": 580,
-      "y": 22400
+      "y": 22800
     },
     {
       "type": "frame",
@@ -19204,7 +20016,7 @@
         }
       ],
       "x": 1160,
-      "y": 22400
+      "y": 22800
     },
     {
       "type": "frame",
@@ -19250,7 +20062,7 @@
         }
       ],
       "x": 0,
-      "y": 22800
+      "y": 23200
     },
     {
       "type": "frame",
@@ -19296,7 +20108,4028 @@
         }
       ],
       "x": 800,
-      "y": 22800
+      "y": 23200
+    },
+    {
+      "type": "frame",
+      "id": "approval-argument-default",
+      "name": "Conversation / Approval argument / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval argument",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 476,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "text",
+          "id": "approval-argument-default-name",
+          "name": "Name",
+          "content": "team",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": 88,
+          "lineHeight": 1.6666666666666667
+        },
+        {
+          "type": "frame",
+          "id": "approval-argument-default-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "text",
+              "id": "approval-argument-default-value",
+              "name": "Value",
+              "content": "Product",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 23600
+    },
+    {
+      "type": "frame",
+      "id": "approval-argument-cut",
+      "name": "Conversation / Approval argument / State=Cut",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval argument",
+        "variant": {
+          "State": "Cut"
+        }
+      },
+      "width": 476,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "text",
+          "id": "approval-argument-cut-name",
+          "name": "Name",
+          "content": "description",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": 88,
+          "lineHeight": 1.6666666666666667
+        },
+        {
+          "type": "frame",
+          "id": "approval-argument-cut-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-argument-cut-fold",
+              "name": "Fold",
+              "width": "fill_container",
+              "height": 100,
+              "layout": "vertical",
+              "clip": true,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "approval-argument-cut-value",
+                  "name": "Value",
+                  "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25.",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 13,
+                  "fontWeight": "400",
+                  "fill": "$color/foreground",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5384615384615385
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "approval-argument-cut-toggle",
+              "name": "Show all",
+              "content": "Show all",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/primary",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        }
+      ],
+      "x": 556,
+      "y": 23600
+    },
+    {
+      "type": "frame",
+      "id": "approval-argument-expanded",
+      "name": "Conversation / Approval argument / State=Expanded",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval argument",
+        "variant": {
+          "State": "Expanded"
+        }
+      },
+      "width": 476,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "children": [
+        {
+          "type": "text",
+          "id": "approval-argument-expanded-name",
+          "name": "Name",
+          "content": "description",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "textGrowth": "fixed-width",
+          "width": 88,
+          "lineHeight": 1.6666666666666667
+        },
+        {
+          "type": "frame",
+          "id": "approval-argument-expanded-body",
+          "name": "Body",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "text",
+              "id": "approval-argument-expanded-value",
+              "name": "Value",
+              "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-argument-expanded-toggle",
+              "name": "Show less",
+              "content": "Show less",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/primary",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        }
+      ],
+      "x": 1112,
+      "y": 23600
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-pending-member",
+      "name": "Conversation / Approval card / State=Pending, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Pending",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/primary",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-pending-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-pending-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-pending-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-pending-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-pending-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-pending-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-pending-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-pending-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-pending-member-state",
+              "name": "State",
+              "ref": "badge-accent",
+              "descendants": {
+                "badge-accent-label": {
+                  "content": "Awaiting approval"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-pending-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-pending-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-pending-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-pending-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "approval-card-pending-member-exactly",
+          "name": "Exactly",
+          "content": "Approving runs this once, exactly as shown.",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-pending-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-pending-member-status-icon",
+              "name": "Icon / Lucide / clock",
+              "library": "lucide",
+              "icon": "clock",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-member-status-text",
+              "name": "Text",
+              "content": "Expires in 24 h · Oct 26 at 14:02",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-pending-member-actions",
+          "name": "Actions",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-pending-member-decline",
+              "name": "Decline",
+              "ref": "button-outline",
+              "descendants": {
+                "button-outline-label": {
+                  "content": "Decline"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-pending-member-approve",
+              "name": "Approve",
+              "ref": "button-default",
+              "descendants": {
+                "button-default-label": {
+                  "content": "Approve"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-approved-member",
+      "name": "Conversation / Approval card / State=Approved, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Approved",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-approved-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-approved-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-approved-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-approved-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-approved-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-approved-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-approved-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-approved-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-approved-member-state",
+              "name": "State",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Approved"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-approved-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-approved-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-approved-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-approved-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-approved-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-approved-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-approved-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-approved-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-approved-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-approved-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-approved-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-approved-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-approved-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-approved-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-approved-member-status-icon",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-approved-member-status-text",
+              "name": "Text",
+              "content": "Approved by Bruno Lima at 14:05 · waiting to run",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 620,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-running-member",
+      "name": "Conversation / Approval card / State=Running, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Running",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-running-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-running-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-running-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-running-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-running-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-running-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-running-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-running-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-running-member-state",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Running"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-running-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-running-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-running-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-running-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-running-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-running-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-running-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-running-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-running-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-running-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-running-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-running-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-running-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-running-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-running-member-status-icon",
+              "name": "Icon / Lucide / loader-circle",
+              "library": "lucide",
+              "icon": "loader-circle",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-running-member-status-text",
+              "name": "Text",
+              "content": "Approved by Bruno Lima at 14:05 · running in Linear…",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1240,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-done-member",
+      "name": "Conversation / Approval card / State=Done, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Done",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-done-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-done-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-done-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-done-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-done-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-done-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-done-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-done-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-done-member-state",
+              "name": "State",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Done"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-done-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-done-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-done-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-done-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-done-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-done-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-done-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-done-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-done-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-done-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-done-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-done-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-done-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-done-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-done-member-status-icon",
+              "name": "Icon / Lucide / circle-check",
+              "library": "lucide",
+              "icon": "circle-check",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-done-member-status-text",
+              "name": "Text",
+              "content": "Approved by Bruno Lima at 14:05 · done in Linear at 14:05",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1860,
+      "y": 24000
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-failed-member",
+      "name": "Conversation / Approval card / State=Failed, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Failed",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-failed-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-failed-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-failed-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-failed-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-failed-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-failed-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-failed-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-failed-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-failed-member-state",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Failed"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-failed-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-failed-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-failed-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-failed-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-failed-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-failed-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-failed-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-failed-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-failed-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-failed-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-failed-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-failed-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-failed-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-failed-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-failed-member-status-icon",
+              "name": "Icon / Lucide / circle-alert",
+              "library": "lucide",
+              "icon": "circle-alert",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/destructive"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-failed-member-status-text",
+              "name": "Text",
+              "content": "Approved by Bruno Lima at 14:05 · Linear returned an error, so nothing was done",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/destructive",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 24800
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-interrupted-member",
+      "name": "Conversation / Approval card / State=Interrupted, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Interrupted",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-interrupted-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-interrupted-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-interrupted-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-interrupted-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-interrupted-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-interrupted-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-interrupted-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-interrupted-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-interrupted-member-state",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Interrupted"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-interrupted-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-interrupted-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-interrupted-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-interrupted-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-interrupted-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-interrupted-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-interrupted-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-interrupted-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-interrupted-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-interrupted-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-interrupted-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-interrupted-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-interrupted-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-interrupted-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-interrupted-member-status-icon",
+              "name": "Icon / Lucide / triangle-alert",
+              "library": "lucide",
+              "icon": "triangle-alert",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/destructive"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-interrupted-member-status-text",
+              "name": "Text",
+              "content": "Approved by Bruno Lima at 14:05 · interrupted, so it may or may not have happened in Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/destructive",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 620,
+      "y": 24800
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-not-allowed-member",
+      "name": "Conversation / Approval card / State=Not allowed, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Not allowed",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-not-allowed-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-not-allowed-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-not-allowed-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-not-allowed-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-not-allowed-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-not-allowed-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-not-allowed-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-not-allowed-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-not-allowed-member-state",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Not allowed"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-not-allowed-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-not-allowed-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-allowed-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-allowed-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-allowed-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-allowed-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-not-allowed-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-not-allowed-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-allowed-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-allowed-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-allowed-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-allowed-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-allowed-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-not-allowed-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-not-allowed-member-status-icon",
+              "name": "Icon / Lucide / ban",
+              "library": "lucide",
+              "icon": "ban",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-allowed-member-status-text",
+              "name": "Text",
+              "content": "Approved by Bruno Lima at 14:05 · No longer allowed in this Room, so it didn't run",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1240,
+      "y": 24800
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-declined-member",
+      "name": "Conversation / Approval card / State=Declined, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Declined",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-declined-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-declined-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-declined-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-declined-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-declined-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-declined-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-declined-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-declined-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-declined-member-state",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Declined"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-declined-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-declined-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-declined-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-declined-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-declined-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-declined-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-declined-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-declined-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-declined-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-declined-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-declined-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-declined-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-declined-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-declined-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-declined-member-status-icon",
+              "name": "Icon / Lucide / x",
+              "library": "lucide",
+              "icon": "x",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-declined-member-status-text",
+              "name": "Text",
+              "content": "Declined by Bruno Lima at 14:05",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1860,
+      "y": 24800
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-expired-member",
+      "name": "Conversation / Approval card / State=Expired, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Expired",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-expired-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-expired-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-expired-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-expired-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-expired-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-expired-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-expired-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-expired-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-expired-member-state",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Expired"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-expired-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-expired-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-expired-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-expired-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-expired-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-expired-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-expired-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-expired-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-expired-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-expired-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-expired-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-expired-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-expired-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-expired-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-expired-member-status-icon",
+              "name": "Icon / Lucide / timer-off",
+              "library": "lucide",
+              "icon": "timer-off",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-expired-member-status-text",
+              "name": "Text",
+              "content": "Expired on Oct 26 at 14:02 · no one decided in 24 h",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 25600
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-not-needed-member",
+      "name": "Conversation / Approval card / State=Not needed, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Not needed",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-not-needed-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-not-needed-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-not-needed-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-not-needed-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-not-needed-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-not-needed-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-not-needed-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-not-needed-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-not-needed-member-state",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Not needed"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-not-needed-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-not-needed-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-needed-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-needed-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-needed-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-needed-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-not-needed-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-not-needed-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-needed-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-needed-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-needed-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-needed-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-not-needed-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-not-needed-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-not-needed-member-status-icon",
+              "name": "Icon / Lucide / octagon-pause",
+              "library": "lucide",
+              "icon": "octagon-pause",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-not-needed-member-status-text",
+              "name": "Text",
+              "content": "Not needed: Ana Souza stopped Atlas.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 620,
+      "y": 25600
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-too-late-member",
+      "name": "Conversation / Approval card / State=Too late, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Too late",
+          "Viewer": "Member"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-too-late-member-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-too-late-member-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-too-late-member-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-too-late-member-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-too-late-member-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-too-late-member-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-too-late-member-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-too-late-member-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-too-late-member-state",
+              "name": "State",
+              "ref": "badge-outline",
+              "descendants": {
+                "badge-outline-label": {
+                  "content": "Expired"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-too-late-member-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-too-late-member-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-too-late-member-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-too-late-member-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-too-late-member-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-too-late-member-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-too-late-member-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-too-late-member-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-too-late-member-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-too-late-member-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-too-late-member-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-too-late-member-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-too-late-member-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-too-late-member-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-too-late-member-status-icon",
+              "name": "Icon / Lucide / timer-off",
+              "library": "lucide",
+              "icon": "timer-off",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-too-late-member-status-text",
+              "name": "Text",
+              "content": "Expired on Oct 26 at 14:02 · no one decided in 24 h",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-too-late-member-late",
+          "name": "Late",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-too-late-member-late-icon",
+              "name": "Icon / Lucide / circle-alert",
+              "library": "lucide",
+              "icon": "circle-alert",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/destructive"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-too-late-member-late-text",
+              "name": "Text",
+              "content": "Your approval arrived after the request expired, so it wasn't used. Nothing was done.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/destructive",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        }
+      ],
+      "x": 1240,
+      "y": 25600
+    },
+    {
+      "type": "frame",
+      "id": "approval-card-pending-reader",
+      "name": "Conversation / Approval card / State=Pending, Viewer=Reader",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Approval card",
+        "variant": {
+          "State": "Pending",
+          "Viewer": "Reader"
+        }
+      },
+      "width": 540,
+      "layout": "vertical",
+      "gap": "$spacing/3",
+      "padding": "$spacing/4",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/primary",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "approval-card-pending-reader-head",
+          "name": "Head",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "ref",
+              "id": "approval-card-pending-reader-avatar",
+              "name": "Avatar",
+              "ref": "avatar-agent"
+            },
+            {
+              "type": "frame",
+              "id": "approval-card-pending-reader-who",
+              "name": "Who",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/0.5",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "approval-card-pending-reader-title",
+                  "name": "Title",
+                  "layout": "horizontal",
+                  "gap": "$spacing/2",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "approval-card-pending-reader-agent",
+                      "name": "Agent",
+                      "content": "Atlas",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "fill": "$color/foreground",
+                      "lineHeight": 1.5384615384615385
+                    },
+                    {
+                      "type": "ref",
+                      "id": "approval-card-pending-reader-agent-badge",
+                      "name": "Agent badge",
+                      "ref": "badge-agent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "approval-card-pending-reader-asks",
+                      "name": "Asks",
+                      "content": "asks to use a tool",
+                      "fontFamily": "$font/sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "fill": "$color/muted-foreground",
+                      "lineHeight": 1.5384615384615385
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "approval-card-pending-reader-requester",
+                  "name": "Requester",
+                  "content": "Asked by Ana Souza at 14:02",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "fill": "$color/muted-foreground",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "approval-card-pending-reader-state",
+              "name": "State",
+              "ref": "badge-accent",
+              "descendants": {
+                "badge-accent-label": {
+                  "content": "Awaiting approval"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-pending-reader-operation",
+          "name": "Operation",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-pending-reader-tool-icon",
+              "name": "Icon / Lucide / wrench",
+              "library": "lucide",
+              "icon": "wrench",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-reader-tool",
+              "name": "Tool",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-reader-dot",
+              "name": "Separator",
+              "content": "·",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-reader-name",
+              "name": "Operation",
+              "content": "create_issue",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5384615384615385
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-reader-account",
+              "name": "Account",
+              "content": "as agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-pending-reader-arguments",
+          "name": "Arguments",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/2",
+          "padding": "$spacing/3",
+          "cornerRadius": "$radius/md",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "frame",
+              "id": "approval-card-pending-reader-argument-list",
+              "name": "Argument list",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": "$spacing/2",
+              "children": [
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-reader-argument-1",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "team"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Product"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-reader-argument-2",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "title"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Onboarding drop-off at step 3 is above target"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-reader-argument-3",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "priority"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "2"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-reader-argument-4",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "labels"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "[\"launch\", \"onboarding\"]"
+                    }
+                  }
+                },
+                {
+                  "type": "ref",
+                  "id": "approval-card-pending-reader-argument-5",
+                  "name": "Argument",
+                  "ref": "approval-argument-default",
+                  "width": "fill_container",
+                  "descendants": {
+                    "approval-argument-default-name": {
+                      "content": "description"
+                    },
+                    "approval-argument-default-value": {
+                      "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "approval-card-pending-reader-exactly",
+          "name": "Exactly",
+          "content": "Approving runs this once, exactly as shown.",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "frame",
+          "id": "approval-card-pending-reader-status",
+          "name": "Status",
+          "width": "fill_container",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "icon",
+              "id": "approval-card-pending-reader-status-icon",
+              "name": "Icon / Lucide / clock",
+              "library": "lucide",
+              "icon": "clock",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "approval-card-pending-reader-status-text",
+              "name": "Text",
+              "content": "Expires in 24 h · Oct 26 at 14:02",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5,
+              "textGrowth": "fixed-width",
+              "width": "fill_container"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "approval-card-pending-reader-reader",
+          "name": "Reader",
+          "content": "Members of the Room approve or decline. Join to decide.",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1860,
+      "y": 25600
     },
     {
       "type": "frame",
@@ -19392,7 +24225,7 @@
         }
       ],
       "x": 0,
-      "y": 23200
+      "y": 26400
     },
     {
       "type": "frame",
@@ -19476,7 +24309,7 @@
         }
       ],
       "x": 392,
-      "y": 23200
+      "y": 26400
     },
     {
       "type": "frame",
@@ -19587,7 +24420,7 @@
         }
       ],
       "x": 0,
-      "y": 23600
+      "y": 26800
     },
     {
       "type": "frame",
@@ -19707,7 +24540,7 @@
         }
       ],
       "x": 592,
-      "y": 23600
+      "y": 26800
     },
     {
       "type": "frame",
@@ -19830,7 +24663,7 @@
         }
       ],
       "x": 1184,
-      "y": 23600
+      "y": 26800
     },
     {
       "type": "frame",
@@ -19921,7 +24754,7 @@
         }
       ],
       "x": 0,
-      "y": 24000
+      "y": 27200
     },
     {
       "type": "frame",
@@ -20076,7 +24909,7 @@
         }
       ],
       "x": 392,
-      "y": 24000
+      "y": 27200
     },
     {
       "type": "frame",
@@ -20240,7 +25073,7 @@
         }
       ],
       "x": 0,
-      "y": 24400
+      "y": 27600
     },
     {
       "type": "frame",
@@ -20399,7 +25232,7 @@
         }
       ],
       "x": 592,
-      "y": 24400
+      "y": 27600
     },
     {
       "type": "frame",
@@ -20558,7 +25391,7 @@
         }
       ],
       "x": 1184,
-      "y": 24400
+      "y": 27600
     },
     {
       "type": "frame",
@@ -20657,7 +25490,7 @@
         }
       ],
       "x": 0,
-      "y": 24800
+      "y": 28000
     },
     {
       "type": "frame",
@@ -20757,7 +25590,7 @@
         }
       ],
       "x": 0,
-      "y": 25200
+      "y": 28400
     },
     {
       "type": "frame",
@@ -20857,7 +25690,7 @@
         }
       ],
       "x": 560,
-      "y": 25200
+      "y": 28400
     },
     {
       "type": "frame",
@@ -20957,7 +25790,7 @@
         }
       ],
       "x": 1120,
-      "y": 25200
+      "y": 28400
     },
     {
       "type": "frame",
@@ -21011,7 +25844,7 @@
         }
       ],
       "x": 0,
-      "y": 25600
+      "y": 28800
     },
     {
       "type": "frame",
@@ -21065,7 +25898,7 @@
         }
       ],
       "x": 560,
-      "y": 25600
+      "y": 28800
     },
     {
       "type": "frame",
@@ -21119,7 +25952,7 @@
         }
       ],
       "x": 1120,
-      "y": 25600
+      "y": 28800
     },
     {
       "type": "frame",
@@ -21162,7 +25995,7 @@
         }
       ],
       "x": 1680,
-      "y": 25600
+      "y": 28800
     },
     {
       "type": "frame",
@@ -21196,7 +26029,7 @@
         }
       ],
       "x": 0,
-      "y": 26000
+      "y": 29200
     },
     {
       "type": "frame",
@@ -21230,7 +26063,7 @@
         }
       ],
       "x": 120,
-      "y": 26000
+      "y": 29200
     },
     {
       "type": "frame",
@@ -21266,7 +26099,7 @@
         }
       ],
       "x": 240,
-      "y": 26000
+      "y": 29200
     },
     {
       "type": "frame",
@@ -21361,7 +26194,7 @@
         }
       ],
       "x": 360,
-      "y": 26000
+      "y": 29200
     },
     {
       "type": "frame",
@@ -21447,7 +26280,7 @@
         }
       ],
       "x": 952,
-      "y": 26000
+      "y": 29200
     },
     {
       "type": "frame",
@@ -21542,7 +26375,7 @@
         }
       ],
       "x": 1544,
-      "y": 26000
+      "y": 29200
     },
     {
       "type": "frame",
@@ -21645,7 +26478,7 @@
         }
       ],
       "x": 0,
-      "y": 26400
+      "y": 29600
     },
     {
       "type": "frame",
@@ -21771,7 +26604,7 @@
         }
       ],
       "x": 1160,
-      "y": 26400
+      "y": 29600
     },
     {
       "type": "frame",
@@ -21897,7 +26730,7 @@
         }
       ],
       "x": 2320,
-      "y": 26400
+      "y": 29600
     },
     {
       "type": "frame",
@@ -22018,7 +26851,7 @@
         }
       ],
       "x": 0,
-      "y": 26800
+      "y": 30000
     },
     {
       "type": "frame",
@@ -22144,7 +26977,7 @@
         }
       ],
       "x": 1160,
-      "y": 26800
+      "y": 30000
     },
     {
       "type": "frame",
@@ -22275,7 +27108,7 @@
         }
       ],
       "x": 2320,
-      "y": 26800
+      "y": 30000
     },
     {
       "type": "frame",
@@ -22418,7 +27251,7 @@
         }
       ],
       "x": 0,
-      "y": 27200
+      "y": 30400
     },
     {
       "type": "frame",
@@ -22535,7 +27368,7 @@
         }
       ],
       "x": 1160,
-      "y": 27200
+      "y": 30400
     },
     {
       "type": "frame",
@@ -22652,7 +27485,7 @@
         }
       ],
       "x": 2320,
-      "y": 27200
+      "y": 30400
     },
     {
       "type": "frame",
@@ -22774,7 +27607,7 @@
         }
       ],
       "x": 0,
-      "y": 27600
+      "y": 30800
     },
     {
       "type": "frame",
@@ -22891,7 +27724,7 @@
         }
       ],
       "x": 1160,
-      "y": 27600
+      "y": 30800
     },
     {
       "type": "frame",
@@ -23013,7 +27846,7 @@
         }
       ],
       "x": 2320,
-      "y": 27600
+      "y": 30800
     },
     {
       "type": "frame",
@@ -23089,7 +27922,7 @@
         }
       ],
       "x": 0,
-      "y": 28000
+      "y": 31200
     },
     {
       "type": "frame",
@@ -23165,7 +27998,7 @@
         }
       ],
       "x": 1160,
-      "y": 28000
+      "y": 31200
     },
     {
       "type": "frame",
@@ -23333,7 +28166,7 @@
         }
       ],
       "x": 0,
-      "y": 28400
+      "y": 31600
     },
     {
       "type": "frame",
@@ -23496,7 +28329,7 @@
         }
       ],
       "x": 1160,
-      "y": 28400
+      "y": 31600
     },
     {
       "type": "frame",
@@ -23664,7 +28497,7 @@
         }
       ],
       "x": 0,
-      "y": 28800
+      "y": 32000
     },
     {
       "type": "frame",
@@ -23832,7 +28665,7 @@
         }
       ],
       "x": 1160,
-      "y": 28800
+      "y": 32000
     },
     {
       "type": "frame",
@@ -23866,7 +28699,7 @@
         }
       ],
       "x": 0,
-      "y": 29200
+      "y": 32400
     },
     {
       "type": "frame",
@@ -23902,7 +28735,7 @@
         }
       ],
       "x": 120,
-      "y": 29200
+      "y": 32400
     },
     {
       "type": "frame",
@@ -23997,7 +28830,7 @@
         }
       ],
       "x": 240,
-      "y": 29200
+      "y": 32400
     },
     {
       "type": "frame",
@@ -24082,7 +28915,7 @@
         }
       ],
       "x": 832,
-      "y": 29200
+      "y": 32400
     },
     {
       "type": "frame",
@@ -24175,7 +29008,7 @@
         }
       ],
       "x": 1424,
-      "y": 29200
+      "y": 32400
     },
     {
       "type": "frame",
@@ -24259,7 +29092,7 @@
         }
       ],
       "x": 2016,
-      "y": 29200
+      "y": 32400
     },
     {
       "type": "frame",
@@ -24413,7 +29246,7 @@
         }
       ],
       "x": 0,
-      "y": 29600
+      "y": 32800
     },
     {
       "type": "frame",
@@ -24577,7 +29410,7 @@
         }
       ],
       "x": 1160,
-      "y": 29600
+      "y": 32800
     },
     {
       "type": "frame",
@@ -24711,7 +29544,7 @@
         }
       ],
       "x": 0,
-      "y": 30000
+      "y": 33200
     },
     {
       "type": "frame",
@@ -24845,7 +29678,7 @@
         }
       ],
       "x": 1160,
-      "y": 30000
+      "y": 33200
     },
     {
       "type": "frame",
@@ -25002,7 +29835,7 @@
         }
       ],
       "x": 0,
-      "y": 30400
+      "y": 33600
     },
     {
       "type": "frame",
@@ -25159,7 +29992,7 @@
         }
       ],
       "x": 1160,
-      "y": 30400
+      "y": 33600
     },
     {
       "type": "frame",
@@ -25242,7 +30075,7 @@
         }
       ],
       "x": 0,
-      "y": 30800
+      "y": 34000
     },
     {
       "type": "frame",
@@ -25341,7 +30174,7 @@
         }
       ],
       "x": 480,
-      "y": 30800
+      "y": 34000
     },
     {
       "type": "frame",
@@ -25453,7 +30286,7 @@
         }
       ],
       "x": 960,
-      "y": 30800
+      "y": 34000
     },
     {
       "type": "frame",
@@ -25581,7 +30414,7 @@
         }
       ],
       "x": 0,
-      "y": 31200
+      "y": 34400
     },
     {
       "type": "frame",
@@ -25708,7 +30541,7 @@
         }
       ],
       "x": 1160,
-      "y": 31200
+      "y": 34400
     },
     {
       "type": "frame",
@@ -25829,7 +30662,7 @@
         }
       ],
       "x": 0,
-      "y": 31600
+      "y": 34800
     },
     {
       "type": "frame",
@@ -25953,7 +30786,7 @@
         }
       ],
       "x": 592,
-      "y": 31600
+      "y": 34800
     }
   ]
 }

@@ -1,0 +1,256 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "THe0z",
+      "x": 0,
+      "y": 0,
+      "name": "Work / Approval needed / Room list · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "lgahX",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "zWYJJ",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "t3iZD",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "lDnmo",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "VvsAX",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-approval",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-approval-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-approval-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "r2dnY",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned-approval",
+                      "name": "Item / pricing",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-approval-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-approval-label": {
+                          "content": "pricing"
+                        }
+                      }
+                    },
+                    {
+                      "id": "k4GNcX",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "ZY4Dz",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "bKbEd",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "general"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "QlDe1",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "scfuf",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "ts09u",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "OT8cD",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Welcome to the new folks this week!"
+                        }
+                      }
+                    },
+                    {
+                      "id": "w6VyW9",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Diego Rocha",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "DR"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Diego Rocha"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "Reminder: the launch review moved to Thursday at 10."
+                        }
+                      }
+                    },
+                    {
+                      "id": "RKeUI",
+                      "type": "ref",
+                      "ref": "agora:message-end-default",
+                      "name": "Message / Bruno Lima",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-end-default-text": {
+                          "content": "Thanks, I'll be there."
+                        },
+                        "agora:message-end-default-avatar-initials": {
+                          "content": "BL"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "fqEPt",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #general…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "45dbc9b4-2f48-4774-9041-2e14b68c816d"
+}
