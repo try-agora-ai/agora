@@ -790,15 +790,22 @@ it("a 404 to the Room's reading after a refusal drops what was written waiting f
   expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written before the suspension"]);
 });
 
-// fails if: the late 404 of a reading asked after the refusal of a message of an older opening, which opened no period,
-// swaps the Room for "Room not found" once a newer period started, hiding a message already sent in it (#397; the 3rd
-// round of the review of #378)
-it("a late 404 to a reading that opened no period does not end the Room after a newer period started", async () => {
+const UNAUTHORIZED = {
+  status: 401,
+  body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+};
+/**
+ * #397: a message written in the first opening is lost with the connection, sent again once the Room opened again and
+ * refused as written before a suspension; the Room's reading asked then is held. The message is of the older opening,
+ * so that reading opens no period: it is still the current one until something newer starts.
+ */
+async function holdAReadingThatOpensNoPeriod() {
   const lost = Promise.withResolvers<Reply>();
   const b = Promise.withResolvers<Reply>();
   const c = Promise.withResolvers<Reply>();
   const d = Promise.withResolvers<Reply>();
-  const r1 = Promise.withResolvers<Reply>();
+  // A network failure is an Error the fake API throws.
+  const r1 = Promise.withResolvers<Reply | Error>();
   const { api, live } = renderApp(
     {
       "/api/me": AS_MEMBER,
@@ -831,23 +838,77 @@ it("a late 404 to a reading that opened no period does not end the Room after a 
   await waitFor(() => expect(postedTexts(api.bodies)).toEqual(["Message B", "Message B"]));
   await act(async () => b.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
   await waitFor(() => expect(roomReads()).toBe(3));
-  // The grant is taken and given back: C, of the current opening, is refused and opens a new period, read as R2.
-  await write("Message C");
-  await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Message C"));
-  await act(async () => c.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
-  await waitFor(() => expect(roomReads()).toBe(4));
-  await write("Message D");
-  await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Message D"));
-  expect(lastPosted(api.bodies)).toMatchObject({ text: "Message D", openedAtSeq: 5 });
-  await act(async () => d.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
-  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
-  expect(screen.getByText("Message D")).toBeVisible();
+  /** The grant is taken and given back: C, of the current opening, is refused and opens a newer period, read as R2. */
+  const startANewerPeriod = async () => {
+    await write("Message C");
+    await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Message C"));
+    await act(async () => c.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+    await waitFor(() => expect(roomReads()).toBe(4));
+    await write("Message D");
+    await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Message D"));
+    expect(lastPosted(api.bodies)).toMatchObject({ text: "Message D", openedAtSeq: 5 });
+    await act(async () => d.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+    await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+    expect(screen.getByText("Message D")).toBeVisible();
+  };
+  return { r1, startANewerPeriod };
+}
+
+const LATE_ANSWERS = [
+  ["404", NOT_FOUND],
+  ["401", UNAUTHORIZED],
+  ["503", UNAVAILABLE],
+  ["a network failure", new TypeError("Failed to fetch")],
+  ["the Room", openedAt(5)],
+] as const;
+// fails if: the late answer of a reading asked after the refusal of a message of an older opening, which opened no
+// period, changes the view once a newer period started: a 404 swaps the Room for "Room not found", hiding a message
+// already sent in it (#397; the 3rd round of the review of #378), and a 401 signs the person out (the 1st round of #444)
+it.each(LATE_ANSWERS)(
+  "a late %s to a reading that opened no period changes nothing after a newer period started",
+  async (_answer, reply) => {
+    const { r1, startANewerPeriod } = await holdAReadingThatOpensNoPeriod();
+    await startANewerPeriod();
+
+    await act(async () => r1.resolve(reply));
+
+    expect(screen.queryByRole("heading", { name: "Room not found" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Welcome to Agora" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+    expect(screen.getByText("Message D")).toBeVisible();
+  },
+);
+
+// fails if: a 401 to a reading of the Room that closed meanwhile signs the person out of the Room they opened next
+// (the 1st round of the review of #444)
+it("a late 401 to a reading of a Room no longer open does not sign the person out", async () => {
+  const { r1 } = await holdAReadingThatOpensNoPeriod();
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Design team" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+
+  await act(async () => r1.resolve(UNAUTHORIZED));
+
+  expect(screen.queryByRole("heading", { name: "Welcome to Agora" })).toBeNull();
+  expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+});
+
+// fails if: a reading that opened no period is never taken as current, so its 404 while no newer period started leaves
+// the Room open to someone without access, or its 401 leaves them signed in (the 1st round of the review of #444)
+it("a 404 to a reading that opened no period, while it is still current, ends the Room", async () => {
+  const { r1 } = await holdAReadingThatOpensNoPeriod();
 
   await act(async () => r1.resolve(NOT_FOUND));
 
-  expect(screen.queryByRole("heading", { name: "Room not found" })).toBeNull();
-  expect(screen.getByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
-  expect(screen.getByText("Message D")).toBeVisible();
+  expectRoomNotFound(await screen.findByRole("heading", { name: "Room not found" }));
+});
+
+// fails if: the same as above, for a 401 (the 1st round of the review of #444)
+it("a 401 to a reading that opened no period, while it is still current, signs the person out", async () => {
+  const { r1 } = await holdAReadingThatOpensNoPeriod();
+
+  await act(async () => r1.resolve(UNAUTHORIZED));
+
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
 });
 
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
