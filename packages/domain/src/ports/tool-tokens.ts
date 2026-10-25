@@ -8,7 +8,7 @@ import type { Result } from "../platform/result.ts";
  * Why no token was read: `credential_invalid`, the vault marked the credential invalid; `credential_not_found`, it
  * is gone (retired with its Tool); `vault_unavailable`, the vault did not answer or is not configured.
  */
-export type ToolTokenError = { code: "credential_invalid" | "credential_not_found" | "vault_unavailable" };
+type ToolTokenError = { code: "credential_invalid" | "credential_not_found" | "vault_unavailable" };
 
 export type ToolTokens = {
   /** The token the credential `credentialId` of the workspace holds now. */
