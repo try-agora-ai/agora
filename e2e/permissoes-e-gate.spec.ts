@@ -24,7 +24,11 @@ const PEOPLE = "People handbook";
 const CANARY = "canary-312-after-the-suspension";
 /** A message written before it: Bruno gets it, which proves the recording of what reaches him works. */
 const BEFORE = "marker-312-before-the-suspension";
-/** The reply of step 5's first generation, which the gate refuses: it never reaches the Room. */
+/**
+ * The reply of step 5's first generation, which the gate refuses: it never reaches the Room. It writes what a page of
+ * the Collection the admin takes out says, and cites nothing: no citation falls outside the Room (G4), and only the
+ * version of the permissions it was generated with tells the gate it no longer holds (G5).
+ */
 const FIRST_GENERATION = "first-generation-312: the holidays are in the People handbook.";
 /**
  * The reply of the generation done again, without the Collection the admin took out of the Room. It cites what the
@@ -60,6 +64,8 @@ declare global {
   interface Window {
     /** Everything the page received from the API: each event of its streams and each body of its requests. */
     agoraReceived: string[];
+    /** The type of each event of the page's streams, in the order they arrived. */
+    agoraStreamEvents: string[];
     /** The page's streams, open or ended. */
     agoraStreams: EventSource[];
   }
@@ -71,11 +77,15 @@ declare global {
  */
 function recordWhatArrives() {
   window.agoraReceived = [];
+  window.agoraStreamEvents = [];
   window.agoraStreams = [];
   const NativeEventSource = window.EventSource;
   // The web listens to each type of event by name (`room.event`, `room.ended`…): each listener hears it through this.
+  // One function for every listener, so the browser keeps it once per type however many listeners the web adds.
   const keep = (event: Event) => {
-    if (event instanceof MessageEvent) window.agoraReceived.push(String(event.data));
+    if (!(event instanceof MessageEvent)) return;
+    window.agoraReceived.push(String(event.data));
+    window.agoraStreamEvents.push(event.type);
   };
   const listen = EventTarget.prototype.addEventListener;
   window.EventSource = class extends NativeEventSource {
@@ -253,8 +263,9 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${SALES}`)).toBeVisible();
   });
 
-  // fails if: the admin can add someone without access to a Collection of the Room, is not offered to ask for it, or
-  // the request does not email the Owner (the LogMailer, without a provider, says it did not send it)
+  // fails if: the admin can add someone without access to a Collection of the Room, on the screen or straight through
+  // the API, is not offered to ask for it, or the request does not email the Owner (the LogMailer, without a provider,
+  // says it did not send it)
   await test.step("1. the admin cannot add Igor, who lacks a Collection of the Room, and asks for his access", async () => {
     await (await showPanel(julia.page, "Members")).getByRole("button", { name: "Add people" }).click();
     const dialog = julia.page.getByRole("dialog", { name: "Add people" });
@@ -267,6 +278,23 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await expect(igor.getByText("Requested")).toBeVisible();
     await julia.page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+
+    // The screen only shows the refusal: the API itself refuses the entry, whoever sends it.
+    const { webUrl } = stackInfo();
+    const roomId = new URL(julia.page.url()).pathname.split("/").at(-1);
+    const candidates = await julia.context.request.get(`${webUrl}/api/rooms/${roomId}/candidates`);
+    expect(candidates.status()).toBe(200);
+    const { people }: { people: Array<{ userId: string; name: string }> } = await candidates.json();
+    const entry = await julia.context.request.post(`${webUrl}/api/rooms/${roomId}/members`, {
+      headers: { origin: new URL(webUrl).origin },
+      data: { eventId: crypto.randomUUID(), userId: people.find((person) => person.name === "Igor Santos")?.userId },
+    });
+    expect(entry.status()).toBe(409);
+    const refusal: { code: string; collections: Array<{ name: string }> } = await entry.json();
+    expect([refusal.code, refusal.collections.map((collection) => collection.name)]).toEqual([
+      "missing_access",
+      [SALES],
+    ]);
 
     // One email to the one Owner: the line says only its kind (ADR-0014).
     await expect
@@ -293,6 +321,8 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await send(julia.page, BEFORE);
     await expect(conversation(bruno.page).getByText(BEFORE)).toBeVisible();
     expect(await receivedWith(bruno.page, BEFORE)).toBeGreaterThan(0);
+    // Nothing is written in the Room between the marker and the suspension: what arrives after this is its doing.
+    const streamEventsBefore = await bruno.page.evaluate(() => window.agoraStreamEvents.length);
 
     await openCollections(helena.page);
     await helena.page.getByRole("listitem", { name: SALES }).getByRole("button", { name: SALES, exact: true }).click();
@@ -328,6 +358,13 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await expect(bruno.page.getByRole("heading", { level: 2, name: "No access" })).toBeVisible();
     await expect(bruno.page.getByText(CANARY)).toHaveCount(0);
     expect(await receivedWith(bruno.page, CANARY)).toBe(0);
+    // After the suspension, not one event of the Room reaches him, not even its own line: only the end of his stream.
+    expect(
+      await bruno.page.evaluate(
+        (from) => window.agoraStreamEvents.slice(from).filter((type) => type === "room.event" || type === "room.ended"),
+        streamEventsBefore,
+      ),
+    ).toEqual(["room.ended"]);
     // No stream of his is left open to bring it later.
     expect(await bruno.page.evaluate(() => window.agoraStreams.map((stream) => stream.readyState))).not.toContain(1);
   });
@@ -352,7 +389,8 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
   });
 
   // fails if: the reply generated before the admin changed the Room's Collections is posted, or reaches anyone in the
-  // Room, or the run is not done again without the Collection taken out; or its two generations are not in one trace
+  // Room, though it cites nothing outside it (the gate compares the versions of the permissions, G5), or the run is not
+  // done again without the Collection taken out; or its two generations are not in one trace
   await test.step("5. the admin takes a Collection out while the agent answers: the reply is generated again", async () => {
     // Bruno is suspended, and the suspended do not count when the Room's Collections grow (#3, P1).
     const dialog = await chooseToAdd(julia.page, PEOPLE);
@@ -364,8 +402,8 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     const first = willSearch(
       "holidays",
       (chunks) => {
-        const chunk = chunks.find((each) => each.source === "notion");
-        return chunk ? `${FIRST_GENERATION} :cite[${chunk.ref}]` : "The first generation found no page of Notion.";
+        const read = chunks.some((each) => each.source === "notion");
+        return read ? FIRST_GENERATION : "The first generation found no page of Notion.";
       },
       held.promise,
     );

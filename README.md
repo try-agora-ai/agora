@@ -257,8 +257,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `LOG_ERROR_STACK_FULL` | API | não (`false`) | `true` inclui a mensagem na pilha de erro, só com `NODE_ENV=development` explícito. Fora dele, a API recusa a opção. |
 | `DEV_SIGN_IN` | API | não (`false`) | `true` liga a entrada sem OAuth, como uma pessoa de exemplo, só com `NODE_ENV=development` explícito. Fora dele, a API recusa subir (ADR-0027). |
 | `DEV_RUN_WORKER` | `bun run dev` | não (`true`) | `false` deixa o run worker de fora do `bun run dev`, para rodá-lo num terminal próprio e reiniciá-lo sozinho, como no passo 5 da demonstração. |
-| `DEMO_MODEL_PORT`, `DEMO_MODEL_DELAY_MS` | `bun run demo:seed:permissions` | Grava os dados do `demo:seed:library`, Bruno Martins e a Room "Sales desk" da demonstração das permissões (#313), de Julia Reis, com Bruno, Helena Prado e o Atlas. Pede `DEV_SIGN_IN=true` e `NODE_ENV=development`; rodar de novo não muda nada. |
-| `bun run demo:model` | não (4010, 15000) | Porta do provedor de modelos simulado e quanto ele espera, em ms, antes de responder. |
+| `DEMO_MODEL_PORT`, `DEMO_MODEL_DELAY_MS` | `bun run demo:model` | não (4010, 15000) | Porta do provedor de modelos simulado e quanto ele espera, em ms, antes de responder. |
 | `TEMPORAL_ADDRESS` | API, run worker e Connectors | não (`localhost:7233`) | `host:porta` do Temporal: o servidor de desenvolvimento do `compose.yaml` ou o do Temporal Cloud ([ADR-0021](docs/adr/0021-railway-production-hosting.md)). |
 | `TEMPORAL_NAMESPACE` | API, run worker e Connectors | não (`default`) | Namespace do Temporal. |
 | `TEMPORAL_API_KEY` | API, run worker e Connectors | no Temporal Cloud, sim | Chave de API do Temporal Cloud; liga o TLS. Vazia, a conexão é sem TLS (só o servidor de desenvolvimento). |
