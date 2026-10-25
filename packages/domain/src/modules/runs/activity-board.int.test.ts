@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
+import { uuidv7 } from "../../platform/ids.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { roomWithAgents } from "../../testing/runs.ts";
+import { findAgentRecord } from "../agents/index.ts";
 import { addRoomAgent, createRoom, postMessage } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { buildRunContext } from "./run-context.ts";
+import { insertQueuedRun } from "./runs.repo.ts";
 
 // #385: every generation is told what the other agents of the Room are doing: the activity board, the runs of the
 // Room not finished, each with its agent, its state, who asked and when, and whether it was asked before this run. G1:
@@ -119,4 +122,33 @@ it("a run with no other run open in its Room has no board", async () => {
 
   expect(prompt).not.toContain("Activity board");
   expect(prompt.endsWith("\n\nYou are Analista.")).toBe(true);
+});
+
+// fails if: a run written without its queued event (by hand, as the smoke of the images seeds one) fails the generation
+// of every run of its Room instead of being left off the board, which cannot place it in the order of the requests
+it("a run with no queued event in the log is left off the board, and its own context has none", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentIds, runIds } = await threeRuns(deps, ["Analista", "Redator"]);
+  const [, redator = ""] = runIds;
+  const later = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "and the costs?" });
+  if (!later.ok) throw new Error(later.error.code);
+  const unlogged = uuidv7(new Date("2026-01-01T00:00:00.000Z"));
+  const analista = await findAgentRecord(deps.db, owner, agentIds[0] ?? "");
+  await deps.db.transaction((tx) =>
+    insertQueuedRun(tx, owner, {
+      id: unlogged,
+      roomId,
+      agentId: agentIds[0] ?? "",
+      agentVersionId: analista?.current.id ?? "",
+      triggerSeq: later.value.event.seq,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    }),
+  );
+
+  const prompt = await promptOf(deps, owner, redator);
+  const own = await promptOf(deps, owner, unlogged);
+
+  expect(prompt).not.toContain(unlogged);
+  expect(prompt).toContain("Activity board of this Room");
+  expect(own).not.toContain("Activity board of this Room");
 });

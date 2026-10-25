@@ -21,8 +21,9 @@ const requestEventId = (run: Pick<RunRecord, "roomId" | "triggerSeq" | "agentId"
 
 /**
  * The order each of `runs` was asked for in the Room: the seq of its queued event. Runs of one message are queued in the
- * order of its mentions (`queueRunsIn`), so the agent mentioned first was asked first; a run and its queued event are
- * written together, so a run without one is a fault.
+ * order of its mentions (`queueRunsIn`), so the agent mentioned first was asked first. A run and its queued event are
+ * written together; one written without it (by hand, as the smoke of the images seeds one) has no order and is left
+ * out, so it is neither on a board nor waited for, and it never fails the generation of another run.
  */
 export async function requestOrders(
   db: Db | Tx,
@@ -32,10 +33,9 @@ export async function requestOrders(
 ): Promise<Map<string, number>> {
   const seqs = await findEventSeqs(db, auth, roomId, runs.map(requestEventId));
   return new Map(
-    runs.map((run) => {
+    runs.flatMap((run) => {
       const seq = seqs.get(requestEventId(run));
-      if (seq === undefined) throw new Error("A run has no queued event in its Room");
-      return [run.id, seq];
+      return seq === undefined ? [] : [[run.id, seq] as const];
     }),
   );
 }
@@ -44,7 +44,12 @@ export async function requestOrders(
 export async function readActivityBoard(db: Db | Tx, auth: AuthContext, roomId: string): Promise<BoardRun[]> {
   const runs = await findUnfinishedRoomRuns(db, auth, roomId);
   const orders = await requestOrders(db, auth, roomId, runs);
-  return runs.map((run) => ({ ...run, order: orders.get(run.id) ?? 0 })).sort((a, b) => a.order - b.order);
+  return runs
+    .flatMap((run) => {
+      const order = orders.get(run.id);
+      return order === undefined ? [] : [{ ...run, order }];
+    })
+    .sort((a, b) => a.order - b.order);
 }
 
 /**
@@ -60,8 +65,9 @@ export async function activityBoardSection(
   stamp: (at: Date) => string,
 ): Promise<string | null> {
   const board = await readActivityBoard(deps.db, auth, self.roomId);
-  if (!board.some((run) => run.id !== self.id)) return null;
-  const own = board.find((run) => run.id === self.id)?.order ?? Number.POSITIVE_INFINITY;
+  // A run off its own board (no queued event) cannot tell which runs were asked before it.
+  const own = board.find((run) => run.id === self.id)?.order;
+  if (own === undefined || board.length < 2) return null;
   const agents = await findAgentSummaries(deps.db, auth, [...new Set(board.map((run) => run.agentId))]);
   const people = await findPeopleNamesEverInWorkspace(deps.db, auth, [...new Set(board.map((run) => run.requestedBy))]);
   const requests = new Map(

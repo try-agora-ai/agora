@@ -133,7 +133,10 @@ export async function waitForRunTool(
         return ended(NOT_WAITABLE, "not_waitable");
       }
       const orders = await requestOrders(deps.db, auth, self.roomId, [waited, self]);
-      if ((orders.get(waited.id) ?? 0) >= (orders.get(self.id) ?? 0)) return ended(NOT_WAITABLE, "not_waitable");
+      const [waitedOrder, ownOrder] = [orders.get(waited.id), orders.get(self.id)];
+      if (waitedOrder === undefined || ownOrder === undefined || waitedOrder >= ownOrder) {
+        return ended(NOT_WAITABLE, "not_waitable");
+      }
       if (!input.step()) return ended(WAIT_LIMIT_REACHED, "limit_reached", waited);
 
       const agent = (await findAgentSummaries(deps.db, auth, [waited.agentId])).get(waited.agentId)?.name ?? "an agent";
