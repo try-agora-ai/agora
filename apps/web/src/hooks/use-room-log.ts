@@ -9,7 +9,7 @@ import {
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
-import { forgetOpenedUpTo, forgetWrittenUpTo, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
+import { forgetOpenedUpTo, forgetWrittenUpTo, isCurrentReading, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
@@ -149,14 +149,16 @@ export function useRoomLog({
       let reading: Promise<{ lastSeq: number | undefined } | null> | null = null;
       const read = () => {
         reading ??= fetchRoom(client, roomId).then((result) => {
-          if (result.ok) return { lastSeq: result.value.lastSeq };
-          if (result.failure === "unreachable" || result.failure === "unexpected") reading = null;
-          if (result.failure === "unauthenticated") callbacks.current.onSignedOut();
-          if (result.failure === "not_found") {
-            forgetOpenedUpTo(client, roomId, read);
-            if (current) callbacks.current.onEnded("not_a_member");
+          // The queue learns every answer: what waits for this reading goes with it, whatever opened since.
+          if (!result.ok && (result.failure === "unreachable" || result.failure === "unexpected")) reading = null;
+          if (!result.ok && result.failure === "not_found") forgetOpenedUpTo(client, roomId, read);
+          // #397: the view only from a reading of its own period, while it is open. The answer of an older one, whatever
+          // it is, neither ends the Room nor signs the person out.
+          if (current && isCurrentReading(client, roomId, read) && !result.ok) {
+            if (result.failure === "unauthenticated") callbacks.current.onSignedOut();
+            if (result.failure === "not_found") callbacks.current.onEnded("not_a_member");
           }
-          return null;
+          return result.ok ? { lastSeq: result.value.lastSeq } : null;
         });
         return reading;
       };
