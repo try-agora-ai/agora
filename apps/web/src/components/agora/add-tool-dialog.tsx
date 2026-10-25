@@ -45,6 +45,11 @@ const WORKSPACE = "workspace";
 
 const FIELD_CLASS = "h-10 px-3 text-sm leading-normal aria-invalid:ring-0 md:text-sm";
 
+// add.pen places each screen from the top, not centered: 88 with Linear chosen, 40 for the taller ones (another MCP
+// server, the second step). Below 900 high the dialog keeps its top and scrolls instead of leaving the screen.
+const AT_88 = "top-22 max-h-[calc(100dvh-7rem)] translate-y-0 overflow-y-auto";
+const AT_40 = "top-10 max-h-[calc(100dvh-5rem)] translate-y-0 overflow-y-auto";
+
 /**
  * "Add tool" (#390), as `add.pen` draws it (design/379-tools, decision 2 of the README: two steps). The first asks for
  * the server and the shared account; Connect has the API check the token and read the operations before it keeps
@@ -138,14 +143,14 @@ export function AddToolDialog({ client, failureText, onSignedOut, onClose, onAdd
     <FieldDescription
       id={`tool-${key}-hint`}
       role={errors[key] === undefined ? undefined : "alert"}
-      className={cn("text-xs leading-normal", errors[key] !== undefined && "text-destructive")}
+      className={cn("text-xs leading-4", errors[key] !== undefined && "text-destructive")}
     >
       {errors[key] ?? text}
     </FieldDescription>
   );
   const field = (key: ConnectField, label: string, input: { placeholder?: string; type?: string }, text: string) => (
-    <Field className="gap-2">
-      <FieldLabel htmlFor={`tool-${key}`} className="text-13 leading-5 font-medium">
+    <Field className="gap-1.5">
+      <FieldLabel htmlFor={`tool-${key}`} className="text-13 leading-4.25 font-medium">
         {label}
       </FieldLabel>
       <Input
@@ -178,10 +183,11 @@ export function AddToolDialog({ client, failureText, onSignedOut, onClose, onAdd
       dirty={Object.values(draft).some((value) => value !== "")}
       submitError={submitError}
       size="medium"
+      className={linear ? AT_88 : AT_40}
     >
       <div className="flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-13 leading-5 font-medium">Server</legend>
+          <legend className="mb-1.5 text-13 leading-4.25 font-medium">Server</legend>
           <ServerOption
             provider="linear"
             name={LINEAR.name}
@@ -306,10 +312,11 @@ function SetUpStep({
       dirty
       submitError={submitError}
       size="medium"
+      className={AT_40}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <span className="text-13 leading-5 font-medium">Audience</span>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-13 leading-4.25 font-medium">Audience</span>
           <FilterSelect
             label="Audience"
             width="w-full"
@@ -327,9 +334,9 @@ function SetUpStep({
           </p>
         </div>
         <div className="flex flex-col gap-2">
-          <div className="flex items-baseline justify-between gap-4">
-            <span className="text-13 leading-5 font-medium">Operations</span>
-            <span className="text-xs leading-normal text-muted-foreground">{`${read.size} of ${count} marked Read`}</span>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-13 leading-4.25 font-medium">Operations</span>
+            <span className="text-xs leading-4.25 text-muted-foreground">{`${read.size} of ${count} marked Read`}</span>
           </div>
           <p className="text-xs leading-normal text-muted-foreground">
             Every operation needs approval: someone in the Room approves each call before it runs. Mark as Read only the
@@ -337,7 +344,7 @@ function SetUpStep({
           </p>
           <ul
             aria-label="Operations"
-            className="flex max-h-72 flex-col overflow-y-auto rounded-lg border border-border"
+            className="flex max-h-74 flex-col overflow-y-auto rounded-lg border border-border p-1"
           >
             {tool.operations.map((operation) => (
               <OperationRow

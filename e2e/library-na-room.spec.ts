@@ -65,7 +65,7 @@ async function tick(checkbox: Locator) {
 }
 
 /** Opens a page of the Library from the sidebar, unfolding the Library first when it is folded. */
-async function openLibrary(page: Page, link: "Connections" | "Collections") {
+async function openLibrary(page: Page, link: "Connections" | "Collections" | "Tools") {
   const sidebar = page.getByRole("navigation", { name: "Sidebar" });
   const library = sidebar.getByRole("list", { name: "Library" });
   if (!(await library.isVisible())) await sidebar.getByRole("button", { name: "Library" }).click();
@@ -367,4 +367,46 @@ test("the six steps of the Library demo", async ({ browser }) => {
 
   await helena.context.close();
   await julia.context.close();
+});
+
+/** Where a dialog sits once its opening animation ended: a box measured midway is the zoom's, not the layout's. */
+const settledBox = (dialog: Locator) =>
+  dialog.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    const { top, height } = element.getBoundingClientRect();
+    return { top: Math.round(top), height: Math.round(height) };
+  });
+
+// fails if: Add tool sits where the approved screens of design/379-tools do not put it at 1440 × 900 (centered, or
+// taller from the spacing of its fields), in either step
+test("Add tool sits where the approved screens put it, at 1440 × 900, in both steps", async ({ browser }) => {
+  const helena = await signedIn(browser, "Helena Prado");
+  await helena.page.setViewportSize({ width: 1440, height: 900 });
+  await openLibrary(helena.page, "Tools");
+  await helena.page.getByRole("button", { name: "Add tool" }).first().click();
+
+  // Add tool · Linear: y 88 to 745.
+  const add = helena.page.getByRole("dialog", { name: "Add tool" });
+  await add.getByRole("textbox", { name: "API key", exact: true }).fill(stackInfo().toolServer.token);
+  await add.getByRole("textbox", { name: "Account", exact: true }).fill("agora-bot@acme.com");
+  const linear = await settledBox(add);
+  expect(linear.top).toBe(88);
+  expect(Math.abs(linear.height - 657)).toBeLessThanOrEqual(2);
+
+  // Add tool · Other MCP server: from y 40, as it is taller.
+  await add.getByText("Other MCP server", { exact: true }).click();
+  await expect(add.getByRole("radio", { name: /^Other MCP server/ })).toBeChecked();
+  expect((await settledBox(add)).top).toBe(40);
+
+  // Add tool · Operations: from y 40.
+  await add.getByRole("textbox", { name: "Name", exact: true }).fill("Linear");
+  await add.getByRole("textbox", { name: "Address", exact: true }).fill(stackInfo().toolServer.url);
+  await add.getByRole("button", { name: "Connect" }).click();
+  const setUp = helena.page.getByRole("dialog", { name: "Set up Linear" });
+  await expect(setUp).toBeVisible();
+  expect((await settledBox(setUp)).top).toBe(40);
+
+  await setUp.getByRole("button", { name: "Cancel" }).click();
+  await expect(setUp).toBeHidden();
+  await helena.context.close();
 });

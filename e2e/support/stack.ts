@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyMigrations } from "@agora/domain";
-import { urlForDatabase } from "@agora/domain/testing";
+import { startFakeLinearMcpServer, urlForDatabase } from "@agora/domain/testing";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import pg from "pg";
 import { loadTestEnv } from "../../tests/config.ts";
@@ -29,7 +29,7 @@ import {
 // server of the run's own, and the sample and demo data written by their own commands. Only third parties are faked,
 // none of them in a way production can turn on: the identity (the direct sign-in of DEV_SIGN_IN, ADR-0027), the model
 // provider (a fake on the network, started by the spec), Notion's and Google's OAuth and APIs (fakes on the network),
-// and the embedder (the Core's own fake, which it uses without CORE_OPENAI_API_KEY and says so).
+// Linear's MCP server (a fake on the network, its host allowed over plain HTTP as in development), and the embedder (the Core's own fake, which it uses without CORE_OPENAI_API_KEY and says so).
 
 const HOW_TO = "Copy .env.example to .env and run: bun run infra:up";
 
@@ -41,6 +41,7 @@ const TOKENS = {
   vaultApi: "e2e-vault-token-of-the-api-00000000000",
   vaultConnectors: "e2e-vault-token-of-the-connectors-00000",
   connectors: "e2e-connectors-token-of-the-api-0000000",
+  linear: "lin_api_e2e-token-of-the-fake-linear-0000",
 };
 
 /** How often the Connectors look at Notion and Drive once synced, and sweep Notion: seconds, not minutes (#252, #254). */
@@ -117,6 +118,8 @@ export async function startStack(): Promise<() => Promise<void>> {
 
     const sources = await startFakeSources();
     cleanups.push(() => sources.close());
+    const linear = await startFakeLinearMcpServer(TOKENS.linear);
+    cleanups.push(() => linear.close());
 
     const binaries = await rustBinaries(`${repoRoot}node_modules/.cache/e2e-rust/${runId}`, (cleanup) =>
       cleanups.push(cleanup),
@@ -213,6 +216,7 @@ export async function startStack(): Promise<() => Promise<void>> {
       CONNECTORS_API_TOKEN: TOKENS.connectors,
       CREDENTIALS_URL: vaultUrl,
       CREDENTIALS_API_TOKEN: TOKENS.vaultApi,
+      TOOL_SERVER_ALLOWED_HOSTS: linear.host,
     };
     const finished = async (name: string, dir: string, args: string[], env: Record<string, string>) => {
       const step = startService(name, dir, args, env);
@@ -249,6 +253,7 @@ export async function startStack(): Promise<() => Promise<void>> {
     const info: StackInfo = {
       webUrl,
       sourcesControlUrl: sources.controlUrl,
+      toolServer: { url: linear.url, token: TOKENS.linear },
       coreTelemetryPort,
       apiLogFile,
       workerEnv: {
