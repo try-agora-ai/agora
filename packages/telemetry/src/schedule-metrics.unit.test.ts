@@ -25,13 +25,16 @@ it("a run's start records its wait in seconds and the runs working in its Room, 
   const points = resourceMetrics.scopeMetrics
     .flatMap((scope) => scope.metrics)
     .flatMap((metric) =>
-      metric.dataPoints.map((point) => {
-        const value = point.value as { count: number; sum: number };
-        return { name: metric.descriptor.name, attributes: point.attributes, count: value.count, sum: value.sum };
-      }),
+      metric.dataPoints.map((point) => ({
+        name: metric.descriptor.name,
+        unit: metric.descriptor.unit,
+        attributes: point.attributes,
+        value: point.value,
+      })),
     );
-  expect(points).toEqual([
-    { name: "agora.schedule.wait", attributes: {}, count: 2, sum: 2 },
-    { name: "agora.schedule.active", attributes: {}, count: 2, sum: 5 },
+  expect(points).toMatchObject([
+    { name: "agora.schedule.wait", unit: "s", attributes: {}, value: { count: 2, sum: 2 } },
+    { name: "agora.schedule.active", unit: "{run}", attributes: {}, value: { count: 2, sum: 5 } },
   ]);
+  expect(points.map(({ attributes }) => attributes)).toEqual([{}, {}]);
 });
