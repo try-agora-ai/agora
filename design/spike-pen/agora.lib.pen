@@ -24133,6 +24133,692 @@
     },
     {
       "type": "frame",
+      "id": "run-label-queued-member",
+      "name": "Conversation / Run label / State=Queued, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run label",
+        "variant": {
+          "State": "Queued",
+          "Viewer": "Member"
+        }
+      },
+      "height": 22,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-label-queued-member-icon",
+          "name": "Icon / Lucide / clock",
+          "library": "lucide",
+          "icon": "clock",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-label-queued-member-label",
+          "name": "Label",
+          "content": "Queued",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "run-label-queued-member-separator",
+          "name": "Separator",
+          "content": "·",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "run-label-queued-member-gesture",
+          "name": "Gesture",
+          "content": "Remove from queue",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 0,
+      "y": 26400
+    },
+    {
+      "type": "frame",
+      "id": "run-label-queued-reader",
+      "name": "Conversation / Run label / State=Queued, Viewer=Reader",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run label",
+        "variant": {
+          "State": "Queued",
+          "Viewer": "Reader"
+        }
+      },
+      "height": 22,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-label-queued-reader-icon",
+          "name": "Icon / Lucide / clock",
+          "library": "lucide",
+          "icon": "clock",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-label-queued-reader-label",
+          "name": "Label",
+          "content": "Queued",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 680,
+      "y": 26400
+    },
+    {
+      "type": "frame",
+      "id": "run-label-working-member",
+      "name": "Conversation / Run label / State=Working, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run label",
+        "variant": {
+          "State": "Working",
+          "Viewer": "Member"
+        }
+      },
+      "height": 22,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-label-working-member-icon",
+          "name": "Icon / Lucide / loader-circle",
+          "library": "lucide",
+          "icon": "loader-circle",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-label-working-member-label",
+          "name": "Label",
+          "content": "Working",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "run-label-working-member-separator",
+          "name": "Separator",
+          "content": "·",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "run-label-working-member-gesture",
+          "name": "Gesture",
+          "content": "Stop",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1360,
+      "y": 26400
+    },
+    {
+      "type": "frame",
+      "id": "run-label-working-reader",
+      "name": "Conversation / Run label / State=Working, Viewer=Reader",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run label",
+        "variant": {
+          "State": "Working",
+          "Viewer": "Reader"
+        }
+      },
+      "height": 22,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-label-working-reader-icon",
+          "name": "Icon / Lucide / loader-circle",
+          "library": "lucide",
+          "icon": "loader-circle",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-label-working-reader-label",
+          "name": "Label",
+          "content": "Working",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 2040,
+      "y": 26400
+    },
+    {
+      "type": "frame",
+      "id": "run-label-waiting-member",
+      "name": "Conversation / Run label / State=Waiting, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run label",
+        "variant": {
+          "State": "Waiting",
+          "Viewer": "Member"
+        }
+      },
+      "height": 22,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-label-waiting-member-icon",
+          "name": "Icon / Lucide / hourglass",
+          "library": "lucide",
+          "icon": "hourglass",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-label-waiting-member-label",
+          "name": "Label",
+          "content": "Waiting for @Analista",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "run-label-waiting-member-separator",
+          "name": "Separator",
+          "content": "·",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "run-label-waiting-member-gesture",
+          "name": "Gesture",
+          "content": "Stop",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 2720,
+      "y": 26400
+    },
+    {
+      "type": "frame",
+      "id": "run-label-waiting-reader",
+      "name": "Conversation / Run label / State=Waiting, Viewer=Reader",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run label",
+        "variant": {
+          "State": "Waiting",
+          "Viewer": "Reader"
+        }
+      },
+      "height": 22,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-label-waiting-reader-icon",
+          "name": "Icon / Lucide / hourglass",
+          "library": "lucide",
+          "icon": "hourglass",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-label-waiting-reader-label",
+          "name": "Label",
+          "content": "Waiting for @Analista",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 3400,
+      "y": 26400
+    },
+    {
+      "type": "frame",
+      "id": "run-label-awaiting-approval-member",
+      "name": "Conversation / Run label / State=Awaiting approval, Viewer=Member",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run label",
+        "variant": {
+          "State": "Awaiting approval",
+          "Viewer": "Member"
+        }
+      },
+      "height": 22,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-label-awaiting-approval-member-icon",
+          "name": "Icon / Lucide / shield-alert",
+          "library": "lucide",
+          "icon": "shield-alert",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-label-awaiting-approval-member-label",
+          "name": "Label",
+          "content": "Awaiting approval",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "run-label-awaiting-approval-member-separator",
+          "name": "Separator",
+          "content": "·",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "run-label-awaiting-approval-member-gesture",
+          "name": "Gesture",
+          "content": "Stop",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/primary",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 4080,
+      "y": 26400
+    },
+    {
+      "type": "frame",
+      "id": "run-label-awaiting-approval-reader",
+      "name": "Conversation / Run label / State=Awaiting approval, Viewer=Reader",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Run label",
+        "variant": {
+          "State": "Awaiting approval",
+          "Viewer": "Reader"
+        }
+      },
+      "height": 22,
+      "layout": "horizontal",
+      "gap": "$spacing/1",
+      "padding": [
+        0,
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/full",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "run-label-awaiting-approval-reader-icon",
+          "name": "Icon / Lucide / shield-alert",
+          "library": "lucide",
+          "icon": "shield-alert",
+          "width": 12,
+          "height": 12,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "run-label-awaiting-approval-reader-label",
+          "name": "Label",
+          "content": "Awaiting approval",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 4760,
+      "y": 26400
+    },
+    {
+      "type": "frame",
+      "id": "system-line-stopped",
+      "name": "Conversation / System line / Event=Stopped",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Stopped"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "gap": "$spacing/0.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "system-line-stopped-row",
+          "name": "Row",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "system-line-stopped-icon",
+              "name": "Icon / Lucide / octagon-pause",
+              "library": "lucide",
+              "icon": "octagon-pause",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "system-line-stopped-text",
+              "name": "Text",
+              "content": "Ana Souza stopped Atlas.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "system-line-stopped-done",
+          "name": "Done",
+          "content": "Created an issue in Linear",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 0,
+      "y": 26800
+    },
+    {
+      "type": "frame",
+      "id": "system-line-removed-from-queue",
+      "name": "Conversation / System line / Event=Removed from queue",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / System line",
+        "variant": {
+          "Event": "Removed from queue"
+        }
+      },
+      "width": 720,
+      "layout": "vertical",
+      "gap": "$spacing/0.5",
+      "padding": [
+        "$spacing/1",
+        0
+      ],
+      "alignItems": "center",
+      "children": [
+        {
+          "type": "frame",
+          "id": "system-line-removed-from-queue-row",
+          "name": "Row",
+          "layout": "horizontal",
+          "gap": "$spacing/1.5",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "system-line-removed-from-queue-icon",
+              "name": "Icon / Lucide / list-x",
+              "library": "lucide",
+              "icon": "list-x",
+              "width": 14,
+              "height": 14,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "system-line-removed-from-queue-text",
+              "name": "Text",
+              "content": "Ana Souza removed the request to Atlas from the queue.",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground"
+            }
+          ]
+        }
+      ],
+      "x": 800,
+      "y": 26800
+    },
+    {
+      "type": "frame",
+      "id": "reply-quote-newer",
+      "name": "Conversation / Reply quote / State=Newer messages",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Conversation / Reply quote",
+        "variant": {
+          "State": "Newer messages"
+        }
+      },
+      "layout": "horizontal",
+      "gap": "$spacing/2",
+      "padding": [
+        "$spacing/1",
+        "$spacing/2"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/sm",
+      "fill": "$color/muted",
+      "children": [
+        {
+          "type": "icon",
+          "id": "reply-quote-newer-icon",
+          "name": "Icon / Lucide / reply",
+          "library": "lucide",
+          "icon": "reply",
+          "width": 14,
+          "height": 14,
+          "fill": "$color/muted-foreground"
+        },
+        {
+          "type": "text",
+          "id": "reply-quote-newer-author",
+          "name": "Author",
+          "content": "Ana Souza",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "500",
+          "fill": "$color/foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "reply-quote-newer-excerpt",
+          "name": "Excerpt",
+          "content": "summarize the launch risks",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        },
+        {
+          "type": "text",
+          "id": "reply-quote-newer-count",
+          "name": "Newer",
+          "content": "· 4 newer messages",
+          "fontFamily": "$font/sans",
+          "fontSize": 12,
+          "fontWeight": "400",
+          "fill": "$color/muted-foreground",
+          "lineHeight": 1.5
+        }
+      ],
+      "x": 1600,
+      "y": 26800
+    },
+    {
+      "type": "frame",
       "id": "linked-collection-admin",
       "name": "Room / Linked collection / View=Admin",
       "reusable": true,
@@ -24225,7 +24911,7 @@
         }
       ],
       "x": 0,
-      "y": 26400
+      "y": 27200
     },
     {
       "type": "frame",
@@ -24309,7 +24995,7 @@
         }
       ],
       "x": 392,
-      "y": 26400
+      "y": 27200
     },
     {
       "type": "frame",
@@ -24420,7 +25106,7 @@
         }
       ],
       "x": 0,
-      "y": 26800
+      "y": 27600
     },
     {
       "type": "frame",
@@ -24540,7 +25226,7 @@
         }
       ],
       "x": 592,
-      "y": 26800
+      "y": 27600
     },
     {
       "type": "frame",
@@ -24663,7 +25349,7 @@
         }
       ],
       "x": 1184,
-      "y": 26800
+      "y": 27600
     },
     {
       "type": "frame",
@@ -24754,7 +25440,7 @@
         }
       ],
       "x": 0,
-      "y": 27200
+      "y": 28000
     },
     {
       "type": "frame",
@@ -24909,7 +25595,7 @@
         }
       ],
       "x": 392,
-      "y": 27200
+      "y": 28000
     },
     {
       "type": "frame",
@@ -25073,7 +25759,7 @@
         }
       ],
       "x": 0,
-      "y": 27600
+      "y": 28400
     },
     {
       "type": "frame",
@@ -25232,7 +25918,7 @@
         }
       ],
       "x": 592,
-      "y": 27600
+      "y": 28400
     },
     {
       "type": "frame",
@@ -25391,7 +26077,7 @@
         }
       ],
       "x": 1184,
-      "y": 27600
+      "y": 28400
     },
     {
       "type": "frame",
@@ -25490,7 +26176,7 @@
         }
       ],
       "x": 0,
-      "y": 28000
+      "y": 28800
     },
     {
       "type": "frame",
@@ -25590,7 +26276,7 @@
         }
       ],
       "x": 0,
-      "y": 28400
+      "y": 29200
     },
     {
       "type": "frame",
@@ -25690,7 +26376,7 @@
         }
       ],
       "x": 560,
-      "y": 28400
+      "y": 29200
     },
     {
       "type": "frame",
@@ -25790,7 +26476,7 @@
         }
       ],
       "x": 1120,
-      "y": 28400
+      "y": 29200
     },
     {
       "type": "frame",
@@ -25844,7 +26530,7 @@
         }
       ],
       "x": 0,
-      "y": 28800
+      "y": 29600
     },
     {
       "type": "frame",
@@ -25898,7 +26584,7 @@
         }
       ],
       "x": 560,
-      "y": 28800
+      "y": 29600
     },
     {
       "type": "frame",
@@ -25952,7 +26638,7 @@
         }
       ],
       "x": 1120,
-      "y": 28800
+      "y": 29600
     },
     {
       "type": "frame",
@@ -25995,7 +26681,7 @@
         }
       ],
       "x": 1680,
-      "y": 28800
+      "y": 29600
     },
     {
       "type": "frame",
@@ -26029,7 +26715,7 @@
         }
       ],
       "x": 0,
-      "y": 29200
+      "y": 30000
     },
     {
       "type": "frame",
@@ -26063,7 +26749,7 @@
         }
       ],
       "x": 120,
-      "y": 29200
+      "y": 30000
     },
     {
       "type": "frame",
@@ -26099,7 +26785,7 @@
         }
       ],
       "x": 240,
-      "y": 29200
+      "y": 30000
     },
     {
       "type": "frame",
@@ -26194,7 +26880,7 @@
         }
       ],
       "x": 360,
-      "y": 29200
+      "y": 30000
     },
     {
       "type": "frame",
@@ -26280,7 +26966,7 @@
         }
       ],
       "x": 952,
-      "y": 29200
+      "y": 30000
     },
     {
       "type": "frame",
@@ -26375,7 +27061,7 @@
         }
       ],
       "x": 1544,
-      "y": 29200
+      "y": 30000
     },
     {
       "type": "frame",
@@ -26478,7 +27164,7 @@
         }
       ],
       "x": 0,
-      "y": 29600
+      "y": 30400
     },
     {
       "type": "frame",
@@ -26604,7 +27290,7 @@
         }
       ],
       "x": 1160,
-      "y": 29600
+      "y": 30400
     },
     {
       "type": "frame",
@@ -26730,7 +27416,7 @@
         }
       ],
       "x": 2320,
-      "y": 29600
+      "y": 30400
     },
     {
       "type": "frame",
@@ -26851,7 +27537,7 @@
         }
       ],
       "x": 0,
-      "y": 30000
+      "y": 30800
     },
     {
       "type": "frame",
@@ -26977,7 +27663,7 @@
         }
       ],
       "x": 1160,
-      "y": 30000
+      "y": 30800
     },
     {
       "type": "frame",
@@ -27108,7 +27794,7 @@
         }
       ],
       "x": 2320,
-      "y": 30000
+      "y": 30800
     },
     {
       "type": "frame",
@@ -27251,7 +27937,7 @@
         }
       ],
       "x": 0,
-      "y": 30400
+      "y": 31200
     },
     {
       "type": "frame",
@@ -27368,7 +28054,7 @@
         }
       ],
       "x": 1160,
-      "y": 30400
+      "y": 31200
     },
     {
       "type": "frame",
@@ -27485,7 +28171,7 @@
         }
       ],
       "x": 2320,
-      "y": 30400
+      "y": 31200
     },
     {
       "type": "frame",
@@ -27607,7 +28293,7 @@
         }
       ],
       "x": 0,
-      "y": 30800
+      "y": 31600
     },
     {
       "type": "frame",
@@ -27724,7 +28410,7 @@
         }
       ],
       "x": 1160,
-      "y": 30800
+      "y": 31600
     },
     {
       "type": "frame",
@@ -27846,7 +28532,7 @@
         }
       ],
       "x": 2320,
-      "y": 30800
+      "y": 31600
     },
     {
       "type": "frame",
@@ -27922,7 +28608,7 @@
         }
       ],
       "x": 0,
-      "y": 31200
+      "y": 32000
     },
     {
       "type": "frame",
@@ -27998,7 +28684,7 @@
         }
       ],
       "x": 1160,
-      "y": 31200
+      "y": 32000
     },
     {
       "type": "frame",
@@ -28166,7 +28852,7 @@
         }
       ],
       "x": 0,
-      "y": 31600
+      "y": 32400
     },
     {
       "type": "frame",
@@ -28329,7 +29015,7 @@
         }
       ],
       "x": 1160,
-      "y": 31600
+      "y": 32400
     },
     {
       "type": "frame",
@@ -28497,7 +29183,7 @@
         }
       ],
       "x": 0,
-      "y": 32000
+      "y": 32800
     },
     {
       "type": "frame",
@@ -28665,7 +29351,7 @@
         }
       ],
       "x": 1160,
-      "y": 32000
+      "y": 32800
     },
     {
       "type": "frame",
@@ -28699,7 +29385,7 @@
         }
       ],
       "x": 0,
-      "y": 32400
+      "y": 33200
     },
     {
       "type": "frame",
@@ -28735,7 +29421,7 @@
         }
       ],
       "x": 120,
-      "y": 32400
+      "y": 33200
     },
     {
       "type": "frame",
@@ -28830,7 +29516,7 @@
         }
       ],
       "x": 240,
-      "y": 32400
+      "y": 33200
     },
     {
       "type": "frame",
@@ -28915,7 +29601,7 @@
         }
       ],
       "x": 832,
-      "y": 32400
+      "y": 33200
     },
     {
       "type": "frame",
@@ -29008,7 +29694,7 @@
         }
       ],
       "x": 1424,
-      "y": 32400
+      "y": 33200
     },
     {
       "type": "frame",
@@ -29092,7 +29778,7 @@
         }
       ],
       "x": 2016,
-      "y": 32400
+      "y": 33200
     },
     {
       "type": "frame",
@@ -29246,7 +29932,7 @@
         }
       ],
       "x": 0,
-      "y": 32800
+      "y": 33600
     },
     {
       "type": "frame",
@@ -29410,7 +30096,7 @@
         }
       ],
       "x": 1160,
-      "y": 32800
+      "y": 33600
     },
     {
       "type": "frame",
@@ -29544,7 +30230,7 @@
         }
       ],
       "x": 0,
-      "y": 33200
+      "y": 34000
     },
     {
       "type": "frame",
@@ -29678,7 +30364,7 @@
         }
       ],
       "x": 1160,
-      "y": 33200
+      "y": 34000
     },
     {
       "type": "frame",
@@ -29835,7 +30521,7 @@
         }
       ],
       "x": 0,
-      "y": 33600
+      "y": 34400
     },
     {
       "type": "frame",
@@ -29992,7 +30678,7 @@
         }
       ],
       "x": 1160,
-      "y": 33600
+      "y": 34400
     },
     {
       "type": "frame",
@@ -30075,7 +30761,7 @@
         }
       ],
       "x": 0,
-      "y": 34000
+      "y": 34800
     },
     {
       "type": "frame",
@@ -30174,7 +30860,7 @@
         }
       ],
       "x": 480,
-      "y": 34000
+      "y": 34800
     },
     {
       "type": "frame",
@@ -30286,7 +30972,7 @@
         }
       ],
       "x": 960,
-      "y": 34000
+      "y": 34800
     },
     {
       "type": "frame",
@@ -30414,7 +31100,7 @@
         }
       ],
       "x": 0,
-      "y": 34400
+      "y": 35200
     },
     {
       "type": "frame",
@@ -30541,7 +31227,7 @@
         }
       ],
       "x": 1160,
-      "y": 34400
+      "y": 35200
     },
     {
       "type": "frame",
@@ -30662,7 +31348,7 @@
         }
       ],
       "x": 0,
-      "y": 34800
+      "y": 35600
     },
     {
       "type": "frame",
@@ -30786,7 +31472,7 @@
         }
       ],
       "x": 592,
-      "y": 34800
+      "y": 35600
     }
   ]
 }
