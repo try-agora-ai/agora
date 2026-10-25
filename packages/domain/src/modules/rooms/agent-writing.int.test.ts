@@ -9,6 +9,7 @@ import { listRoomEvents } from "./list-room-events.ts";
 import {
   endAgentStep,
   readRoomLiveState,
+  renewAgentStep,
   renewAgentWriting,
   startAgentStep,
   startAgentWriting,
@@ -18,7 +19,11 @@ import {
 // #19, item 2: while a run works, every reader of the Room sees its agent writing. Ephemeral, in Redis only.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
-type Author = { type: "user" | "agent"; id: string; step?: { kind: string; startedAtMs: number } };
+type Author = {
+  type: "user" | "agent";
+  id: string;
+  step?: { kind: string; startedAtMs: number; agentId?: string };
+};
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
@@ -217,4 +222,40 @@ it("a member following the Room is told when the agent starts searching and when
   await endAgentStep(deps, step);
   await view.until([{ type: "agent", id: agentId }]);
   await view.follow.stop();
+});
+
+// #385: while its run waits for another run, the agent's line says for which agent, as long as the wait lasts.
+
+// fails if: the waiting step does not carry the agent waited for, expires after a minute while the wait renews it, or
+// stays after the wait ended
+it("a run waiting for another shows the agent it waits for, for as long as the wait renews it", async () => {
+  const clock = movableClock("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const before = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+  const run = { roomId, agentId, runId: RUN_1 };
+  const step = { ...run, step: "waiting_for_run" as const, agentWaitedFor: IRIS, startedAtMs: 1767225601000 };
+
+  await startAgentWriting(deps, run);
+  await startAgentStep(deps, step);
+  const waiting = (await readRoomLiveState(deps, roomId)).typing;
+  // Four minutes of a wait, its run writing and the wait renewing its step every two seconds.
+  for (let beat = 0; beat < 120; beat++) {
+    clock.advance(2_000);
+    await renewAgentWriting(deps, run);
+    await renewAgentStep(deps, step);
+  }
+  const stillWaiting = (await readRoomLiveState(deps, roomId)).typing;
+  await endAgentStep(deps, step);
+  const writing = (await readRoomLiveState(deps, roomId)).typing;
+
+  const shown = {
+    type: "agent",
+    id: agentId,
+    step: { kind: "waiting_for_run", agentId: IRIS, startedAtMs: 1767225601000 },
+  };
+  expect(waiting).toEqual([shown]);
+  expect(stillWaiting).toEqual([shown]);
+  expect(writing).toEqual([{ type: "agent", id: agentId }]);
+  expect(await listRoomEvents(deps, owner, { roomId, limit: 50 })).toEqual(before);
 });

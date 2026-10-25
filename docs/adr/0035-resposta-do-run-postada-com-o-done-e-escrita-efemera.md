@@ -1,6 +1,6 @@
 # ADR-0035: A resposta do run fica retida no workflow e entra na Room com o done, numa transação, e a indicação de escrita é efêmera e renovada pelo heartbeat
 
-Status: proposta; emendada (ADR-0054, ADR-0056)
+Status: proposta; emendada (ADR-0054, ADR-0056, ADR-0065: o passo `waiting_for_run`, com o agent esperado, renovado enquanto a espera dura)
 Data: 2026-10-16
 Origem: #19 (e as decisões do orquestrador de 2026-10-16 na issue: revalidar o acesso antes de gerar e de postar; responder sucesso quando a mensagem foi gravada e o lançamento falhou). Emendado pela #320 (2026-10-23): a indicação de escrita leva o passo do run, hoje só a busca na Library, e o tempo desde que ele começou.
 

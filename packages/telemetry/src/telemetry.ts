@@ -52,6 +52,7 @@ import {
   ATTR_AGORA_TOOL_SERVER_OUTCOME,
   ATTR_AGORA_TOOL_TIME_CUT,
   ATTR_AGORA_TOOL_TOP_K,
+  ATTR_AGORA_TOOL_WAITED_MS,
   ATTR_ERROR_TYPE,
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
@@ -344,13 +345,16 @@ export async function traceRequest(
  * #250: runs `call`, a call of the tool `tool` by a run's agent, in its span, named and described by the generative AI
  * convention: the tool, how many results it gave the model and the call's duration; never the arguments nor what it
  * read (ADR-0014). It is counted by its result too. #319: a search adds how many chunks it asked for and whether it
- * was cut by time. #307: and how many results the Room Output Gate left out (G2), counted by tool.
+ * was cut by time. #307: and how many results the Room Output Gate left out (G2), counted by tool. #385: a tool that
+ * says how it ended (`wait_for_run`) is counted by that, and its span says it, with how long it waited.
  */
 export async function traceToolCall<
   T extends {
     resultCount: number;
     search?: { topK: number; cutByTime: boolean } | undefined;
     dropped?: number | undefined;
+    outcome?: string | undefined;
+    waitedMs?: number | undefined;
   },
 >(tool: string, call: () => Promise<T>): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
@@ -373,7 +377,9 @@ export async function traceToolCall<
           span.setAttribute(ATTR_AGORA_TOOL_RESULT_DROPPED, output.dropped);
           countDroppedToolResults(tool, output.dropped);
         }
-        recordToolCall(tool, output.resultCount > 0 ? "found" : "empty");
+        if (output.outcome !== undefined) span.setAttribute(ATTR_AGORA_TOOL_OUTCOME, output.outcome);
+        if (output.waitedMs !== undefined) span.setAttribute(ATTR_AGORA_TOOL_WAITED_MS, output.waitedMs);
+        recordToolCall(tool, output.outcome ?? (output.resultCount > 0 ? "found" : "empty"));
         return output;
       } catch (error) {
         span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
