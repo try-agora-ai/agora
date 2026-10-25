@@ -94,6 +94,26 @@ test("the library's Room item lists every combination of State, Mentioned and Wo
   ]);
 });
 
+// fails if: a run label of a request misses a state of epic #4 (P11, P13), or the Owner who only reads the Room has
+// no label without the gestures (#381)
+test("the library's Run label lists every state of a run beside a mention, for a member and for a reader", () => {
+  const lib = JSON.parse(readFileSync(join(dir, "agora.lib.pen"), "utf8"));
+  const variants = lib.children
+    .filter((n) => n.metadata?.component === "Conversation / Run label")
+    .map(({ metadata: { variant } }) => `${variant.State} · ${variant.Viewer}`)
+    .sort();
+  assert.deepEqual(variants, [
+    "Awaiting approval · Member",
+    "Awaiting approval · Reader",
+    "Queued · Member",
+    "Queued · Reader",
+    "Waiting · Member",
+    "Waiting · Reader",
+    "Working · Member",
+    "Working · Reader",
+  ]);
+});
+
 // fails if: a Room of the list cannot show a pending approval beside an unread mention or a working agent, open or
 // not (#380; epic #4, P12)
 test("the library's Navigation / Item lists every combination of State, Mentioned, Working and Approval", () => {
