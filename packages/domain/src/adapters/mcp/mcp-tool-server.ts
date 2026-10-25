@@ -1,0 +1,226 @@
+import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpRequest, type IncomingMessage } from "node:http";
+import { request as httpsRequest } from "node:https";
+import type { LookupFunction } from "node:net";
+import { isIP } from "node:net";
+import {
+  Client,
+  type FetchLike,
+  SdkHttpError,
+  StreamableHTTPClientTransport,
+  UnauthorizedError,
+} from "@modelcontextprotocol/client";
+import { err, ok, type Result } from "../../platform/result.ts";
+import type {
+  ToolCallResult,
+  ToolServer,
+  ToolServerAccess,
+  ToolServerError,
+  ToolServerOperation,
+} from "../../ports/tool-server.ts";
+import { bareHostname, checkServerUrl, isPublicAddress } from "./server-address.ts";
+
+// #382, ADR-0063: the only file that imports the MCP client (E2). It speaks MCP over Streamable HTTP, with the Tool's
+// token as a bearer, through a fetch of its own that opens the connection only to the addresses checked before it,
+// never to what the name resolves to later. A failure is mapped to a code here and never logged: the error of the SDK
+// can quote the address, and the address can carry what the Owner put in it.
+
+/** E2: what an operation may take, when the caller does not say; a write is given 60 s by its caller (#386). */
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+const CLIENT_INFO = { name: "agora", version: "1.0.0" };
+
+type Resolve = (hostname: string) => Promise<string[]>;
+
+const resolveAll: Resolve = async (hostname) =>
+  (await dnsLookup(hostname, { all: true, verbatim: true })).map((each) => each.address);
+
+/** A `lookup` for `net` that answers only `addresses`, already checked, whatever the name resolves to now. */
+function pinnedLookup(addresses: string[]): LookupFunction {
+  return (_hostname, options, callback) => {
+    const entries = addresses.map((address) => ({ address, family: isIP(address) }));
+    if (options.all) {
+      callback(null, entries);
+      return;
+    }
+    const [first] = entries;
+    if (!first) {
+      callback(Object.assign(new Error("no address"), { code: "ENOTFOUND" }), "", 0);
+      return;
+    }
+    callback(null, first.address, first.family);
+  };
+}
+
+/**
+ * A fetch over `node:http` that connects only to `addresses` (or resolves as usual for an allowed host, when they are
+ * absent) and never follows a redirect, so the transport cannot be led to another address. The body of the answer
+ * streams, as Streamable HTTP's server-sent events need.
+ */
+function pinnedFetch(addresses: string[] | undefined, signal: AbortSignal): FetchLike {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const body = request.body ? Buffer.from(await request.arrayBuffer()) : undefined;
+    const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+    const headers: Record<string, string> = {};
+    request.headers.forEach((value, name) => {
+      headers[name] = value;
+    });
+    const aborted = AbortSignal.any([signal, request.signal]);
+    aborted.throwIfAborted();
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
+      const outgoing = send(url, {
+        method: request.method,
+        headers,
+        ...(addresses ? { lookup: pinnedLookup(addresses) } : {}),
+      });
+      // The transport aborts when it closes, with an answer's stream maybe still open: the connection is dropped by
+      // hand, and its errors are kept for whoever waits or reads, so none reaches the process as uncaught.
+      const drop = () => outgoing.destroy();
+      aborted.addEventListener("abort", drop, { once: true });
+      outgoing.on("close", () => aborted.removeEventListener("abort", drop));
+      outgoing.on("response", (incoming) => {
+        incoming.on("error", () => undefined);
+        resolve(incoming);
+      });
+      outgoing.on("error", reject);
+      outgoing.end(body);
+    });
+    const answerHeaders = new Headers();
+    for (let index = 0; index + 1 < response.rawHeaders.length; index += 2) {
+      const [name, value] = [response.rawHeaders[index], response.rawHeaders[index + 1]];
+      if (name !== undefined && value !== undefined) answerHeaders.append(name, value);
+    }
+    const status = response.statusCode ?? 502;
+    const empty = status === 204 || status === 304 || request.method === "HEAD";
+    if (empty) response.resume();
+    return new Response(empty ? null : streamOf(response), {
+      status,
+      headers: answerHeaders,
+    });
+  };
+}
+
+/** The body of an answer as it arrives, pulled chunk by chunk; cancelling it drops the connection. */
+function streamOf(message: IncomingMessage): ReadableStream<Uint8Array> {
+  const chunks: AsyncIterator<Buffer> = message[Symbol.asyncIterator]();
+  return new ReadableStream({
+    async pull(controller) {
+      const next = await chunks.next();
+      if (next.done) controller.close();
+      else controller.enqueue(new Uint8Array(next.value));
+    },
+    cancel() {
+      message.destroy();
+    },
+  });
+}
+
+/** Why the server was not used, from what the SDK threw: a refused token, or anything else as the server down. */
+function failureOf(error: unknown): ToolServerError {
+  if (error instanceof UnauthorizedError) return { code: "token_refused" };
+  if (error instanceof SdkHttpError && (error.status === 401 || error.status === 403)) return { code: "token_refused" };
+  return { code: "server_unavailable" };
+}
+
+/** The text of an operation's answer: its text blocks, or its structured content when it has no text. */
+function textOf(result: { content?: unknown; structuredContent?: unknown }): string {
+  const blocks = Array.isArray(result.content) ? result.content : [];
+  const texts = blocks.flatMap((block: { type?: unknown; text?: unknown }) =>
+    block.type === "text" && typeof block.text === "string" ? [block.text] : [],
+  );
+  if (texts.length > 0) return texts.join("\n");
+  return result.structuredContent === undefined ? "" : JSON.stringify(result.structuredContent);
+}
+
+export function createMcpToolServer(options: {
+  /** TOOL_SERVER_ALLOWED_HOSTS: `host:port` served over plain HTTP on this machine, in development and the tests. */
+  allowedHosts: readonly string[];
+  timeoutMs?: number;
+  /** How a name resolves; the system's resolver when not given. */
+  resolve?: Resolve;
+}): ToolServer {
+  const allowedHosts = new Set(options.allowedHosts);
+  const resolve = options.resolve ?? resolveAll;
+
+  /** Runs `use` with a client connected to the server, within `timeoutMs`, and always closes it. */
+  async function withClient<T>(
+    access: ToolServerAccess,
+    timeoutMs: number,
+    use: (client: Client, requestOptions: { timeout: number; signal: AbortSignal }) => Promise<T>,
+  ): Promise<Result<T, ToolServerError>> {
+    const checked = checkServerUrl(access.url, allowedHosts);
+    if (!checked) return err({ code: "server_refused" });
+    const deadline = AbortSignal.timeout(timeoutMs);
+    let addresses: string[] | undefined;
+    if (!checked.allowed) {
+      const hostname = bareHostname(checked.url);
+      try {
+        addresses = isIP(hostname) === 0 ? await resolve(hostname) : [hostname];
+      } catch {
+        return err({ code: "server_unavailable" });
+      }
+      // Every address the name has must be public: the connection may take any of them.
+      if (addresses.length === 0 || !addresses.every(isPublicAddress)) return err({ code: "server_refused" });
+    }
+    const transport = new StreamableHTTPClientTransport(checked.url, {
+      authProvider: { token: async () => access.token },
+      fetch: pinnedFetch(addresses, deadline),
+      redirectPolicy: "same-origin",
+    });
+    const client = new Client(CLIENT_INFO);
+    const timedOut = new Promise<never>((_, reject) => {
+      deadline.addEventListener("abort", () => reject(deadline.reason), { once: true });
+    });
+    try {
+      const requestOptions = { timeout: timeoutMs, signal: deadline };
+      return ok(
+        await Promise.race([
+          (async () => {
+            await client.connect(transport, requestOptions);
+            return use(client, requestOptions);
+          })(),
+          timedOut,
+        ]),
+      );
+    } catch (error) {
+      return err(failureOf(error));
+    } finally {
+      await client.close().catch(() => undefined);
+    }
+  }
+
+  return {
+    async listOperations(access) {
+      return withClient(access, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, async (client, requestOptions) => {
+        const operations: ToolServerOperation[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await client.listTools(cursor === undefined ? {} : { cursor }, requestOptions);
+          for (const tool of page.tools) {
+            operations.push({
+              name: tool.name,
+              description: tool.description ?? null,
+              inputSchema: { ...tool.inputSchema },
+              readOnlyHint: tool.annotations?.readOnlyHint === true,
+            });
+          }
+          cursor = page.nextCursor;
+        } while (cursor !== undefined);
+        return operations;
+      });
+    },
+
+    async callOperation(access, call) {
+      return withClient(
+        access,
+        call.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        async (client, requestOptions): Promise<ToolCallResult> => {
+          const result = await client.callTool({ name: call.operation, arguments: call.args }, requestOptions);
+          return { text: textOf(result), isError: result.isError === true };
+        },
+      );
+    },
+  };
+}

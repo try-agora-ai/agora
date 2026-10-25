@@ -222,7 +222,7 @@ fn decode_key(text: &str) -> Option<[u8; KEY_LENGTH]> {
     Some(key)
 }
 
-/// `api=<token>,connectors=<token>`: one token per calling service, so a leaked token names its service, and only
+/// `api=<token>,connectors=<token>,run-worker=<token>`: one token per calling service, so a leaked token names its service, and only
 /// the services that `policy` knows.
 fn parse_callers(value: &str, problems: &mut Vec<String>) -> Vec<Caller> {
     let mut callers: Vec<Caller> = Vec::new();
@@ -237,7 +237,7 @@ fn parse_callers(value: &str, problems: &mut Vec<String>) -> Vec<Caller> {
         let (name, token) = (name.trim(), token.trim());
         let Some(service) = Service::parse(name) else {
             problems.push(format!(
-                "CREDENTIALS_CALLER_TOKENS entry {} names a service other than api or connectors",
+                "CREDENTIALS_CALLER_TOKENS entry {} names a service other than api, connectors or run-worker",
                 index + 1
             ));
             continue;
@@ -337,7 +337,7 @@ mod tests {
         let unknown = config(&[base[0], base[1], ("CREDENTIALS_CALLER_TOKENS", &tokens)]).unwrap_err();
         assert_eq!(
             unknown.0,
-            vec!["CREDENTIALS_CALLER_TOKENS entry 1 names a service other than api or connectors"]
+            vec!["CREDENTIALS_CALLER_TOKENS entry 1 names a service other than api, connectors or run-worker"]
         );
 
         let tokens = format!("api={TOKEN}");

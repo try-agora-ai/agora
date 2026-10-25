@@ -157,6 +157,13 @@ impl From<VaultError> for ApiError {
                 "The credential needs reconnecting",
                 None,
             ),
+            // #382: as the operation refused by `operate`, and before reading the token.
+            VaultError::Forbidden => Self::new(
+                StatusCode::FORBIDDEN,
+                ErrorCode::Forbidden,
+                "This service may not do that",
+                Some("this service may not read the tokens of this provider".to_string()),
+            ),
             VaultError::ProviderNotConfigured => Self::new(
                 StatusCode::NOT_IMPLEMENTED,
                 ErrorCode::ProviderNotConfigured,
@@ -273,7 +280,8 @@ async fn metadata(State(state): State<AppState>, Extension(service): Extension<S
 
 async fn access_token(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
     operate(&state, service, Operation::ReadAccessToken, async {
-        Ok(ok(StatusCode::OK, state.vault.access_token(parse(&body)?).await?))
+        let may_read = |provider| policy::may_read_token_of(service, provider);
+        Ok(ok(StatusCode::OK, state.vault.access_token(parse(&body)?, may_read).await?))
     })
     .await
 }

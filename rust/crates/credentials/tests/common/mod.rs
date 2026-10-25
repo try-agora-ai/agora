@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 pub const API: &str = "test-token-of-the-api-service-0000000000";
 pub const CONNECTORS: &str = "test-token-of-the-connectors-service-000";
+pub const RUN_WORKER: &str = "test-token-of-the-run-worker-service-000";
 pub const KEY: [u8; 32] = [42; 32];
 /// 2100-01-01: an access token that is not near its end, so a reading hands it out without renewing it (#247).
 pub const FAR_EXPIRY_MS: i64 = 4_102_444_800_000;
@@ -72,6 +73,10 @@ impl TestVault {
                 Caller {
                     service: Service::Connectors,
                     token: CONNECTORS.to_string(),
+                },
+                Caller {
+                    service: Service::RunWorker,
+                    token: RUN_WORKER.to_string(),
                 },
             ],
             providers,
@@ -145,6 +150,17 @@ pub fn store_body(workspace: &str, connection: &str, access: &str, refresh: &str
             "access_token_expires_at_ms": FAR_EXPIRY_MS,
         },
         "account": { "id": "notion-workspace-1", "name": "Acme", "email": "admin@acme.test" },
+    })
+}
+
+/// #382: the body that keeps the token of a Tool's Connection: provider `mcp`, a token only, under the account named.
+pub fn mcp_store_body(workspace: &str, connection: &str, token: &str) -> Value {
+    json!({
+        "workspace_id": workspace,
+        "connection_id": connection,
+        "provider": "mcp",
+        "tokens": { "access_token": token, "refresh_token": null, "access_token_expires_at_ms": null },
+        "account": { "id": "agora-bot@acme.test", "name": "agora-bot@acme.test", "email": null },
     })
 }
 

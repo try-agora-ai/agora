@@ -26,6 +26,8 @@ const PREFIXES = {
   sync: "sync",
   // #318: one read of a Notion connector's roots in the Connectors, the id of its workflow.
   rootsRead: "rootsread",
+  // #382: a Tool an Owner bound to a remote MCP server (ADR-0063).
+  tool: "tool",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -61,3 +63,4 @@ export const CollectionId = publicIdSchema("collection");
 export const DataSourceId = publicIdSchema("dataSource");
 export const ConnectionId = publicIdSchema("connection");
 export const FileId = publicIdSchema("file");
+export const ToolId = publicIdSchema("tool");

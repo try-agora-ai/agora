@@ -60,6 +60,9 @@ impl<'de> Deserialize<'de> for Secret {
 pub enum Provider {
     Notion,
     GoogleDrive,
+    // #382: the token of a Tool's Connection to a remote MCP server, kept alone: no refresh token, no end, no OAuth of
+    // the vault's. A plain comment, so the schema stays a plain enum.
+    Mcp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]

@@ -48,3 +48,29 @@ export function logConnectionStep(
     ...(facts.connectionId === undefined ? {} : { connectionId: toPublicId("connection", facts.connectionId) }),
   });
 }
+
+type ToolAction = "create" | "replace token" | "retire";
+
+const TOOL_PAST: Record<ToolAction, string> = {
+  create: "tool created",
+  "replace token": "tool token replaced",
+  retire: "tool retired",
+};
+
+/**
+ * #382: one line per Tool created, given a new token or retired: which one, who did it and how many operations its
+ * server offers. Ids and a number only: never the token, the address nor the account (ADR-0014).
+ */
+export function logToolChange(
+  deps: Pick<Deps, "logger">,
+  auth: AuthContext,
+  action: ToolAction,
+  change: { toolId: string; operations?: number },
+): void {
+  deps.logger.info(TOOL_PAST[action], {
+    toolId: toPublicId("tool", change.toolId),
+    workspaceId: toPublicId("workspace", auth.workspaceId),
+    actorId: toPublicId("user", auth.userId),
+    ...(change.operations === undefined ? {} : { operations: change.operations }),
+  });
+}

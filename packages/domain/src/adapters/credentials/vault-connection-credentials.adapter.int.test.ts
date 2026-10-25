@@ -273,3 +273,71 @@ it("invalidates a credential by its grant, passes on whether it was, and returns
     grant: 17,
   });
 });
+
+// fails if: a Tool's token leaves as anything but an `mcp` credential with the token alone, or its id comes back raw
+it("keeps a Tool's token as an mcp credential, with the token alone, and returns a vault down (#382)", async () => {
+  const vault = await fakeVault({
+    "/v1/credentials": { status: 201, body: { credential_id: `credential_${CREDENTIAL}` } },
+  });
+  const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+  const input = { workspaceId: WORKSPACE, connectionId: CONNECTION, token: "lin_api_x", accountName: "agora-bot" };
+
+  const stored = await credentials.storeToken(input);
+  const down = await createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN }).storeToken(input);
+
+  expect([stored, down]).toEqual([
+    { ok: true, value: { credentialId: CREDENTIAL } },
+    { ok: false, error: { code: "vault_unavailable" } },
+  ]);
+  expect(vault.received.map((request) => [request.url, request.headers.authorization, request.body])).toEqual([
+    [
+      "/v1/credentials",
+      `Bearer ${TOKEN}`,
+      {
+        workspace_id: `workspace_${WORKSPACE}`,
+        connection_id: `connection_${CONNECTION}`,
+        provider: "mcp",
+        tokens: { access_token: "lin_api_x", refresh_token: null, access_token_expires_at_ms: null },
+        account: { id: "agora-bot", name: "agora-bot", email: null },
+      },
+    ],
+  ]);
+});
+
+// fails if: a Tool's new token does not replace the credential's, a credential gone is not said, or a vault down throws
+it("replaces a Tool's token in its credential and passes on a credential gone or a vault down (#382)", async () => {
+  const metadata = {
+    credential_id: `credential_${CREDENTIAL}`,
+    connection_id: `connection_${CONNECTION}`,
+    provider: "mcp",
+    status: "active",
+    account: { id: "agora-bot", name: "agora-bot", email: null },
+    has_refresh_token: false,
+    access_token_expires_at_ms: null,
+    created_at_ms: 1,
+    updated_at_ms: 2,
+  };
+  const input = { workspaceId: WORKSPACE, credentialId: CREDENTIAL, token: "lin_api_y", accountName: "agora-bot" };
+  const vault = await fakeVault({ "/v1/credentials/replace": { status: 200, body: metadata } });
+  const gone = await fakeVault({ "/v1/credentials/replace": problem(404, "credential_not_found") });
+
+  const results = [
+    await createVaultConnectionCredentials({ url: vault.url, token: TOKEN }).replaceToken(input),
+    await createVaultConnectionCredentials({ url: gone.url, token: TOKEN }).replaceToken(input),
+    await createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN }).replaceToken(input),
+  ];
+
+  expect(results).toEqual([
+    { ok: true, value: undefined },
+    { ok: false, error: { code: "credential_not_found" } },
+    { ok: false, error: { code: "vault_unavailable" } },
+  ]);
+  expect(vault.received.map((request) => request.body)).toEqual([
+    {
+      workspace_id: `workspace_${WORKSPACE}`,
+      credential_id: `credential_${CREDENTIAL}`,
+      tokens: { access_token: "lin_api_y", refresh_token: null, access_token_expires_at_ms: null },
+      account: { id: "agora-bot", name: "agora-bot", email: null },
+    },
+  ]);
+});

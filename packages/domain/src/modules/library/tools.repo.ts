@@ -1,0 +1,308 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { uuidv7 } from "../../platform/ids.ts";
+import type { ToolServerOperation } from "../../ports/tool-server.ts";
+import { connection, tool, toolOperation } from "./library.schema.ts";
+
+// #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
+// limited to the caller's workspace, and no reading sees a retired Tool or a removed operation (ADR-0024).
+
+export type ToolAccess = "read" | "write";
+
+/** An active Tool and what its Connection says of it: who connected it, when, the account and the credential. */
+export type ToolRecord = {
+  id: string;
+  name: string;
+  serverUrl: string;
+  audienceCollectionId: string | null;
+  connectionId: string;
+  credentialId: string;
+  accountName: string;
+  connectedBy: string;
+  connectedAt: Date;
+};
+
+export type ToolOperationRecord = {
+  toolId: string;
+  name: string;
+  description: string | null;
+  inputSchema: Record<string, unknown>;
+  access: ToolAccess;
+  readOnlyHint: boolean;
+};
+
+const asAccess = (value: string): ToolAccess => {
+  // tool_operation_access_check allows only these.
+  if (value === "read" || value === "write") return value;
+  throw new Error(`A Tool's operation has an unknown access: ${value}`);
+};
+
+const toolColumns = {
+  id: tool.id,
+  name: tool.name,
+  serverUrl: tool.serverUrl,
+  audienceCollectionId: tool.audienceCollectionId,
+  connectionId: tool.connectionId,
+  credentialId: connection.credentialId,
+  accountName: connection.accountName,
+  connectedBy: connection.connectedBy,
+  connectedAt: connection.connectedAt,
+};
+
+type ToolRow = Omit<ToolRecord, "credentialId" | "accountName" | "connectedBy" | "connectedAt"> & {
+  credentialId: string | null;
+  accountName: string | null;
+  connectedBy: string | null;
+  connectedAt: Date | null;
+};
+
+function toToolRecord(row: ToolRow): ToolRecord {
+  const { credentialId, accountName, connectedBy, connectedAt } = row;
+  // connection_oauth_check: an `mcp` Connection always has who connected it, when, the account and the credential.
+  if (credentialId === null || accountName === null || connectedBy === null || connectedAt === null) {
+    throw new Error("A Tool's Connection lacks who connected it, its account or its credential");
+  }
+  return { ...row, credentialId, accountName, connectedBy, connectedAt };
+}
+
+const isActiveTool = eq(tool.status, "active");
+const joinConnection = and(eq(connection.workspaceId, tool.workspaceId), eq(connection.id, tool.connectionId));
+
+/** The active Tools of the caller's workspace, the oldest first. */
+export async function listToolRecords(db: Db | Tx, auth: AuthContext): Promise<ToolRecord[]> {
+  const rows = await db
+    .select(toolColumns)
+    .from(tool)
+    .innerJoin(connection, joinConnection)
+    .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool))
+    .orderBy(asc(tool.createdAt), asc(tool.id));
+  return rows.map(toToolRecord);
+}
+
+/** The active Tool of the caller's workspace; `undefined` when there is none with this id in it. */
+export async function findToolRecord(db: Db | Tx, auth: AuthContext, toolId: string): Promise<ToolRecord | undefined> {
+  const [row] = await db
+    .select(toolColumns)
+    .from(tool)
+    .innerJoin(connection, joinConnection)
+    .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool, eq(tool.id, toolId)))
+    .limit(1);
+  return row && toToolRecord(row);
+}
+
+/**
+ * The active Tool, its row locked until the transaction ends: two changes to it take turns. It comes after the
+ * workspace row and before a Collection's (ADR-0026, order of locks).
+ */
+export async function lockToolRecord(tx: Tx, auth: AuthContext, toolId: string): Promise<ToolRecord | undefined> {
+  const [row] = await tx
+    .select(toolColumns)
+    .from(tool)
+    .innerJoin(connection, joinConnection)
+    .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool, eq(tool.id, toolId)))
+    .for("update", { of: tool });
+  return row && toToolRecord(row);
+}
+
+/** The active operations of the Tools among `toolIds`, by Tool and then by name. */
+export async function listToolOperationRecords(
+  db: Db | Tx,
+  auth: AuthContext,
+  toolIds: string[],
+): Promise<ToolOperationRecord[]> {
+  if (toolIds.length === 0) return [];
+  const rows = await db
+    .select({
+      toolId: toolOperation.toolId,
+      name: toolOperation.name,
+      description: toolOperation.description,
+      inputSchema: toolOperation.inputSchema,
+      access: toolOperation.access,
+      readOnlyHint: toolOperation.readOnlyHint,
+    })
+    .from(toolOperation)
+    .where(
+      and(
+        inWorkspace(toolOperation.workspaceId, auth),
+        inArray(toolOperation.toolId, toolIds),
+        eq(toolOperation.status, "active"),
+      ),
+    )
+    .orderBy(asc(toolOperation.toolId), asc(toolOperation.name));
+  return rows.map((row) => ({ ...row, access: asAccess(row.access) }));
+}
+
+/**
+ * Inserts the Tool and its Connection of `kind = 'mcp'`, connected now by the caller under the account they named,
+ * with the credential the vault keeps. The account is the name the Owner gave, its id at the server included (E3).
+ */
+export async function insertTool(
+  tx: Tx,
+  auth: AuthContext,
+  row: {
+    id: string;
+    connectionId: string;
+    name: string;
+    serverUrl: string;
+    audienceCollectionId: string | null;
+    accountName: string;
+    credentialId: string;
+    now: Date;
+  },
+): Promise<void> {
+  await tx.insert(connection).values({
+    id: row.connectionId,
+    workspaceId: auth.workspaceId,
+    kind: "mcp",
+    name: row.name,
+    createdAt: row.now,
+    status: "active",
+    connectedBy: auth.userId,
+    connectedAt: row.now,
+    accountId: row.accountName,
+    accountName: row.accountName,
+    credentialId: row.credentialId,
+  });
+  await tx.insert(tool).values({
+    id: row.id,
+    workspaceId: auth.workspaceId,
+    connectionId: row.connectionId,
+    name: row.name,
+    serverUrl: row.serverUrl,
+    audienceCollectionId: row.audienceCollectionId,
+    createdAt: row.now,
+    status: "active",
+  });
+}
+
+/**
+ * Brings the Tool's operations to what the server offers now: each one it still offers keeps how the Owner classified
+ * it and takes the server's description, schema and hint; one it offers for the first time starts `write`, "Needs
+ * approval" (P7); one it stopped offering is marked removed. How many operations it has after.
+ */
+export async function syncToolOperations(
+  tx: Tx,
+  auth: AuthContext,
+  toolId: string,
+  offered: ToolServerOperation[],
+  now: Date,
+): Promise<number> {
+  const known = new Set((await listToolOperationRecords(tx, auth, [toolId])).map((each) => each.name));
+  const offeredNames = new Set(offered.map((each) => each.name));
+  const ofTool = and(inWorkspace(toolOperation.workspaceId, auth), eq(toolOperation.toolId, toolId));
+  const isActive = eq(toolOperation.status, "active");
+  const gone = [...known].filter((name) => !offeredNames.has(name));
+  if (gone.length > 0) {
+    await tx
+      .update(toolOperation)
+      .set({ status: "removed", removedAt: now })
+      .where(and(ofTool, isActive, inArray(toolOperation.name, gone)));
+  }
+  for (const operation of offered.filter((each) => known.has(each.name))) {
+    await tx
+      .update(toolOperation)
+      .set({
+        description: operation.description,
+        inputSchema: operation.inputSchema,
+        readOnlyHint: operation.readOnlyHint,
+      })
+      .where(and(ofTool, isActive, eq(toolOperation.name, operation.name)));
+  }
+  const added = offered.filter((each) => !known.has(each.name));
+  if (added.length > 0) {
+    await tx.insert(toolOperation).values(
+      added.map((operation) => ({
+        id: uuidv7(now),
+        workspaceId: auth.workspaceId,
+        toolId,
+        name: operation.name,
+        description: operation.description,
+        inputSchema: operation.inputSchema,
+        access: "write",
+        readOnlyHint: operation.readOnlyHint,
+        createdAt: now,
+        status: "active",
+      })),
+    );
+  }
+  return offeredNames.size;
+}
+
+/** Sets how the active operation `name` of the Tool is classified; false when the Tool has no such operation. */
+export async function setToolOperationAccess(
+  tx: Tx,
+  auth: AuthContext,
+  toolId: string,
+  change: { name: string; access: ToolAccess },
+): Promise<boolean> {
+  const updated = await tx
+    .update(toolOperation)
+    .set({ access: change.access })
+    .where(
+      and(
+        inWorkspace(toolOperation.workspaceId, auth),
+        eq(toolOperation.toolId, toolId),
+        eq(toolOperation.status, "active"),
+        eq(toolOperation.name, change.name),
+      ),
+    )
+    .returning({ id: toolOperation.id });
+  return updated.length > 0;
+}
+
+/** Sets the Tool's audience: the whole workspace (`null`) or one of its Collections. */
+export async function setToolAudience(
+  tx: Tx,
+  auth: AuthContext,
+  toolId: string,
+  audienceCollectionId: string | null,
+): Promise<void> {
+  await tx
+    .update(tool)
+    .set({ audienceCollectionId })
+    .where(and(inWorkspace(tool.workspaceId, auth), eq(tool.id, toolId), isActiveTool));
+}
+
+/** The Tool's Connection was given a new token now, by the caller, under the account they named. */
+export async function setToolConnectionAccount(
+  tx: Tx,
+  auth: AuthContext,
+  connectionId: string,
+  change: { accountName: string; now: Date },
+): Promise<void> {
+  await tx
+    .update(connection)
+    .set({
+      connectedBy: auth.userId,
+      connectedAt: change.now,
+      accountId: change.accountName,
+      accountName: change.accountName,
+    })
+    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), eq(connection.kind, "mcp")));
+}
+
+/** Marks the Tool retired by the caller, and its Connection removed with it (ADR-0024). */
+export async function markToolRetired(
+  tx: Tx,
+  auth: AuthContext,
+  record: { id: string; connectionId: string },
+  now: Date,
+): Promise<void> {
+  await tx
+    .update(tool)
+    .set({ status: "retired", retiredBy: auth.userId, retiredAt: now })
+    .where(and(inWorkspace(tool.workspaceId, auth), eq(tool.id, record.id), isActiveTool));
+  await tx
+    .update(connection)
+    .set({ status: "removed", removedAt: now })
+    .where(
+      and(
+        inWorkspace(connection.workspaceId, auth),
+        eq(connection.id, record.connectionId),
+        eq(connection.kind, "mcp"),
+      ),
+    );
+}

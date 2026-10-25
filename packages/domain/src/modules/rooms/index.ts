@@ -10,11 +10,13 @@ export {
   insertAccessRequest,
   insertGateEntry,
   insertOutputCheckEntry,
+  insertToolEntry,
   listAccessEntries,
   listGateEntries,
   listOutputCheckEntries,
   listTimedGateEntries,
   listTimedOutputCheckEntries,
+  listToolEntries,
   type OutputCheckEntry,
 } from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";

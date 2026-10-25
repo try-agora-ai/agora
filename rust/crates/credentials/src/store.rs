@@ -97,6 +97,7 @@ fn provider_column(provider: Provider) -> &'static str {
     match provider {
         Provider::Notion => "notion",
         Provider::GoogleDrive => "google_drive",
+        Provider::Mcp => "mcp",
     }
 }
 
@@ -104,6 +105,7 @@ fn provider_from_column(column: &str) -> Result<Provider, StoreError> {
     match column {
         "notion" => Ok(Provider::Notion),
         "google_drive" => Ok(Provider::GoogleDrive),
+        "mcp" => Ok(Provider::Mcp),
         _ => Err(sqlx::Error::Decode("unknown provider".into())),
     }
 }

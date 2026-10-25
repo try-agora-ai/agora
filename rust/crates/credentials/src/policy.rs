@@ -1,9 +1,13 @@
 //! Which calling service may do what (#243). Denies by default: a pair left out here is refused.
 
+use crate::contract::Provider;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
     Api,
     Connectors,
+    /// #382: the Run Worker, which calls a Tool's MCP server with its token during a run (ADR-0063).
+    RunWorker,
 }
 
 impl Service {
@@ -11,6 +15,7 @@ impl Service {
         match name {
             "api" => Some(Self::Api),
             "connectors" => Some(Self::Connectors),
+            "run-worker" => Some(Self::RunWorker),
             _ => None,
         }
     }
@@ -19,6 +24,7 @@ impl Service {
         match self {
             Self::Api => "api",
             Self::Connectors => "connectors",
+            Self::RunWorker => "run-worker",
         }
     }
 }
@@ -53,7 +59,7 @@ impl Operation {
 }
 
 /// The API runs the OAuth flow, the reconnection included (#255), and manages the credential, and never sees a token;
-/// only the Connectors read the access token.
+/// only the Connectors and the Run Worker read an access token, each of the providers `may_read_token_of` gives it.
 pub fn can(service: Service, operation: Operation) -> bool {
     matches!(
         (service, operation),
@@ -67,7 +73,16 @@ pub fn can(service: Service, operation: Operation) -> bool {
                 | Operation::Connect
                 | Operation::Reconnect
                 | Operation::Invalidate
-        ) | (Service::Connectors, Operation::ReadAccessToken)
+        ) | (Service::Connectors | Service::RunWorker, Operation::ReadAccessToken)
+    )
+}
+
+/// #382 (ADR-0063, amending ADR-0043): whose tokens a reader may read. The Connectors read the sources' (Notion,
+/// Google Drive), and the Run Worker only the Tools' (`mcp`); the API none.
+pub fn may_read_token_of(service: Service, provider: Provider) -> bool {
+    matches!(
+        (service, provider),
+        (Service::Connectors, Provider::Notion | Provider::GoogleDrive) | (Service::RunWorker, Provider::Mcp)
     )
 }
 
@@ -97,9 +112,36 @@ mod tests {
             (Service::Connectors, Operation::ReadMetadata, false),
             (Service::Connectors, Operation::ReplaceTokens, false),
             (Service::Connectors, Operation::Retire, false),
+            (Service::RunWorker, Operation::ReadAccessToken, true),
+            (Service::RunWorker, Operation::Store, false),
+            (Service::RunWorker, Operation::ReadMetadata, false),
+            (Service::RunWorker, Operation::ReplaceTokens, false),
+            (Service::RunWorker, Operation::Retire, false),
+            (Service::RunWorker, Operation::AuthorizationUrl, false),
+            (Service::RunWorker, Operation::Connect, false),
+            (Service::RunWorker, Operation::Reconnect, false),
+            (Service::RunWorker, Operation::Invalidate, false),
         ];
         for (service, operation, allowed) in cases {
             assert_eq!(can(service, operation), allowed, "{service:?} {operation:?}");
+        }
+    }
+
+    // fails if: the Run Worker reads a source's token, the Connectors a Tool's, or the API any (#382)
+    #[test]
+    fn each_reader_reads_only_the_tokens_of_its_providers() {
+        let cases = [
+            (Service::RunWorker, Provider::Mcp, true),
+            (Service::RunWorker, Provider::Notion, false),
+            (Service::RunWorker, Provider::GoogleDrive, false),
+            (Service::Connectors, Provider::Notion, true),
+            (Service::Connectors, Provider::GoogleDrive, true),
+            (Service::Connectors, Provider::Mcp, false),
+            (Service::Api, Provider::Mcp, false),
+            (Service::Api, Provider::Notion, false),
+        ];
+        for (service, provider, allowed) in cases {
+            assert_eq!(may_read_token_of(service, provider), allowed, "{service:?} {provider:?}");
         }
     }
 }

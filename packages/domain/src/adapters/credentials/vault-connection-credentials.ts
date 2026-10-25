@@ -143,6 +143,39 @@ export function createVaultConnectionCredentials(
       throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
     },
 
+    // #382: a Tool's token, kept alone as an `mcp` credential, under the account the Owner named (ADR-0063).
+    async storeToken(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        connection_id: toPublicId("connection", input.connectionId),
+        provider: "mcp",
+        tokens: { access_token: input.token, refresh_token: null, access_token_expires_at_ms: null },
+        account: { id: input.accountName, name: input.accountName, email: null },
+      };
+      const answer = await post("/v1/credentials", body, CredentialsContract.StoreCredentialResponse);
+      if (!answer.ok) {
+        if (answer.code === "unreachable") return err({ code: "vault_unavailable" as const });
+        throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+      }
+      const credentialId = fromPublicId("credential", answer.value.credential_id);
+      if (credentialId === undefined) throw new VaultError("The vault answered an id that is not a credential");
+      return ok({ credentialId });
+    },
+
+    async replaceToken(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        credential_id: toPublicId("credential", input.credentialId),
+        tokens: { access_token: input.token, refresh_token: null, access_token_expires_at_ms: null },
+        account: { id: input.accountName, name: input.accountName, email: null },
+      };
+      const answer = await post("/v1/credentials/replace", body, CredentialsContract.CredentialMetadata);
+      if (answer.ok) return ok(undefined);
+      if (answer.code === "credential_not_found") return err({ code: "credential_not_found" as const });
+      if (answer.code === "unreachable") return err({ code: "vault_unavailable" as const });
+      throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+    },
+
     async retire(input) {
       const body = {
         workspace_id: toPublicId("workspace", input.workspaceId),

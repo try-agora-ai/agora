@@ -17,12 +17,14 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     id: string;
     workspaceId: string;
     connectionId: string;
-    provider: OAuthProvider;
+    provider: OAuthProvider | "mcp";
     account: ConnectedAccount;
     status: "active" | "invalid";
     /** The authorization the tokens came from: 1 at the connection, the next one at each reconnection, as the vault's. */
     grant: number;
   }> = [];
+  /** #382: the token of each Tool's credential, by credential, apart from `credentials`, which never shows one. */
+  private readonly tokens = new Map<string, string>();
   private readonly codes = new Map<string, { provider: OAuthProvider; account: ConnectedAccount }>();
   private unavailable = false;
   private held: { arrived: () => void; released: Promise<void> } | undefined;
@@ -141,11 +143,45 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     return ok(true);
   }
 
+  /** #382: the token the Tool's credential holds now, as the Run Worker would read it; undefined when there is none. */
+  tokenOf(credentialId: string): string | undefined {
+    return this.tokens.get(credentialId);
+  }
+
+  async storeToken(input: Parameters<ConnectionCredentials["storeToken"]>[0]) {
+    const id = uuidv7(new Date());
+    const account = { id: input.accountName, name: input.accountName, email: null };
+    this.credentials.push({
+      id,
+      workspaceId: input.workspaceId,
+      connectionId: input.connectionId,
+      provider: "mcp",
+      account,
+      status: "active",
+      grant: 1,
+    });
+    this.tokens.set(id, input.token);
+    return ok({ credentialId: id });
+  }
+
+  async replaceToken(input: Parameters<ConnectionCredentials["replaceToken"]>[0]) {
+    const credential = this.credentials.find(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+    );
+    if (!credential) return err({ code: "credential_not_found" as const });
+    credential.account = { id: input.accountName, name: input.accountName, email: null };
+    credential.status = "active";
+    credential.grant += 1;
+    this.tokens.set(credential.id, input.token);
+    return ok(undefined);
+  }
+
   async retire(input: { workspaceId: string; credentialId: string }) {
     const index = this.credentials.findIndex(
       (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
     );
     if (index >= 0) this.credentials.splice(index, 1);
+    this.tokens.delete(input.credentialId);
     return ok(undefined);
   }
 }

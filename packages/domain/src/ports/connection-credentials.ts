@@ -66,6 +66,27 @@ export type ConnectionCredentials = {
     grant: number;
   }): Promise<Result<boolean, { code: "vault_unavailable" }>>;
   /**
+   * #382: keeps the token of a Tool's Connection as its credential, provider `mcp`: a token only, without a refresh
+   * token or an end, under the account the Owner named. `vault_unavailable` when the vault could not be asked, and
+   * nothing is kept.
+   */
+  storeToken(input: {
+    workspaceId: string;
+    connectionId: string;
+    token: string;
+    accountName: string;
+  }): Promise<Result<{ credentialId: string }, { code: "vault_unavailable" }>>;
+  /**
+   * #382: puts a new token, and the account named with it, in a Tool's credential, which stays the same and becomes
+   * active again. `credential_not_found` when it is gone; `vault_unavailable` when the vault could not be asked.
+   */
+  replaceToken(input: {
+    workspaceId: string;
+    credentialId: string;
+    token: string;
+    accountName: string;
+  }): Promise<Result<void, { code: "vault_unavailable" | "credential_not_found" }>>;
+  /**
    * Retires the credential (ADR-0024): its tokens are no longer read. One already gone counts as retired;
    * `vault_unavailable` when the vault could not be asked.
    */

@@ -65,6 +65,14 @@ export const ProblemCode = z.enum([
   "missing_access",
   // #303: an access request for a person who already reads every Collection the Room requires.
   "nothing_to_request",
+  // #382: the Tool's address is not `https` on a public address, and nothing was opened (ADR-0063).
+  "tool_server_refused",
+  // #382: the Tool's MCP server did not answer in time, or not as MCP; trying again may work.
+  "tool_server_unavailable",
+  // #382: the Tool's MCP server refused the token; nothing was kept.
+  "tool_token_refused",
+  // #382: an operation named is not among those the Tool's server offers.
+  "tool_operation_not_found",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

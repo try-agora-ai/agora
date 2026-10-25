@@ -26,15 +26,24 @@ fn provider_name(provider: Provider) -> &'static str {
     match provider {
         Provider::Notion => "notion",
         Provider::GoogleDrive => "google_drive",
+        Provider::Mcp => "mcp",
     }
 }
 
 impl Vault {
-    /// The access token for a Connector, renewed first when it is about to end. An `invalid` credential is not read.
-    pub async fn access_token(&self, request: CredentialRequest) -> Result<AccessTokenResponse, VaultError> {
+    /// The access token for a Connector, renewed first when it is about to end, or a Tool's for the Run Worker (#382).
+    /// Only of a provider `may_read` takes; an `invalid` credential is not read.
+    pub async fn access_token(
+        &self,
+        request: CredentialRequest,
+        may_read: impl Fn(Provider) -> bool,
+    ) -> Result<AccessTokenResponse, VaultError> {
         let row = store::find_credential(&self.pool, request.workspace_id, request.credential_id)
             .await?
             .ok_or(VaultError::NotFound)?;
+        if !may_read(row.provider) {
+            return Err(VaultError::Forbidden);
+        }
         if row.status == CredentialStatus::Invalid {
             return Err(VaultError::Invalid);
         }

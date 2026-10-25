@@ -80,6 +80,20 @@ const ApiEnv = DatabaseEnv.extend({
     .default("md,txt,pdf,docx,pptx,csv")
     .transform((value) => value.split(",").map((kind) => kind.trim()))
     .pipe(z.array(z.enum(["md", "txt", "pdf", "docx", "pptx", "csv"])).min(1)),
+  /**
+   * #382 (ADR-0063): the hosts of Tools' MCP servers the API may call over plain HTTP on a private address, `host:port`
+   * as in the address, separated by commas: the fake Linear of development. None by default, and none in production,
+   * where every Tool's server is `https` on a public address.
+   */
+  TOOL_SERVER_ALLOWED_HOSTS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((host) => host.trim())
+        .filter((host) => host !== ""),
+    ),
 })
   .refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
     path: ["LOG_ERROR_STACK_FULL"],
@@ -90,6 +104,10 @@ const ApiEnv = DatabaseEnv.extend({
   .refine((env) => env.PORT !== 0 || env.NODE_ENV === "development", {
     path: ["PORT"],
     message: "PORT=0 requires NODE_ENV=development",
+  })
+  .refine((env) => env.TOOL_SERVER_ALLOWED_HOSTS.length === 0 || env.NODE_ENV !== "production", {
+    path: ["TOOL_SERVER_ALLOWED_HOSTS"],
+    message: "a host that skips the defence against SSRF is for development and the tests only",
   })
   // NODE_ENV defaults to production, so an image or a server that forgets it refuses too.
   .refine((env) => env.DEV_SIGN_IN !== "true" || env.NODE_ENV === "development", {
@@ -191,6 +209,7 @@ export function loadConfig(env: Env = process.env) {
         ? { url: parsed.CREDENTIALS_URL, token: parsed.CREDENTIALS_API_TOKEN }
         : undefined,
     libraryUpload: { maxBytes: parsed.LIBRARY_UPLOAD_MAX_BYTES, kinds: parsed.LIBRARY_UPLOAD_TYPES },
+    toolServerAllowedHosts: parsed.TOOL_SERVER_ALLOWED_HOSTS,
     resend:
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }

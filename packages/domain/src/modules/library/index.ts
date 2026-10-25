@@ -1,5 +1,7 @@
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
+export { changeToolAudience } from "./change-tool-audience.ts";
 export { changeWorkspaceRole } from "./change-workspace-role.ts";
+export { classifyToolOperations } from "./classify-tool-operations.ts";
 export type { CollectionView } from "./collection-view.ts";
 export { type CompleteConnectionError, completeConnection } from "./complete-connection.ts";
 export {
@@ -11,8 +13,10 @@ export {
   selectConnectionRoots,
 } from "./connection-sync.ts";
 export { createCollection } from "./create-collection.ts";
+export { type CreateToolError, createTool } from "./create-tool.ts";
 export { entryAccess } from "./entry-requirement.ts";
 export { getCollection } from "./get-collection.ts";
+export { getTool } from "./get-tool.ts";
 export { grantAccess } from "./grant-access.ts";
 export { linkCollection } from "./link-collection.ts";
 export { listCitationStates } from "./list-citation-states.ts";
@@ -22,11 +26,14 @@ export { listGrants } from "./list-grants.ts";
 export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts";
 export { listLinkableCollections } from "./list-linkable-collections.ts";
 export { listRoomCollections } from "./list-room-collections.ts";
+export { listTools } from "./list-tools.ts";
 export { openCitedFile } from "./open-cited-file.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { renameCollection } from "./rename-collection.ts";
+export { replaceToolToken } from "./replace-tool-token.ts";
 export { requestAccess } from "./request-access.ts";
+export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
 export {
@@ -38,5 +45,6 @@ export {
 export { setCollectionItems } from "./set-collection-items.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
+export type { ToolView } from "./tool-view.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

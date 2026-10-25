@@ -131,6 +131,15 @@ export {
   runWorkflowId,
 } from "./runs.ts";
 export {
+  ChangeToolAudienceBody,
+  ClassifyToolOperationsBody,
+  CreateToolBody,
+  ReplaceToolTokenBody,
+  ToolListResponse,
+  ToolParam,
+  ToolResponse,
+} from "./tools.ts";
+export {
   RUNS_CURSOR,
   WorkspaceRunParam,
   WorkspaceRunResponse,

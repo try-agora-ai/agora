@@ -14,8 +14,8 @@ use crate::cipher::{Cipher, CipherError, Context, Field};
 use crate::config::Config;
 use crate::contract::{
     AccessTokenResponse, ConnectedAccount, CredentialMetadata, CredentialRequest, InvalidateCredentialRequest,
-    InvalidateCredentialResponse, ReplaceTokensRequest, RetireCredentialResponse, Secret, StoreCredentialRequest,
-    StoreCredentialResponse, Tokens,
+    InvalidateCredentialResponse, Provider, ReplaceTokensRequest, RetireCredentialResponse, Secret,
+    StoreCredentialRequest, StoreCredentialResponse, Tokens,
 };
 use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
 use crate::oauth::{OAuth, OAuthError};
@@ -47,6 +47,8 @@ pub enum VaultError {
     /// A reconnection asked for the credential's account, and the provider authorized another (#255), which the refusal
     /// names (#298): its id, name and email, never a token.
     AccountMismatch(ConnectedAccount),
+    /// #382: the caller may not read the tokens of this credential's provider.
+    Forbidden,
 }
 
 impl fmt::Display for VaultError {
@@ -63,6 +65,7 @@ impl fmt::Display for VaultError {
             Self::CodeRefused => write!(f, "the provider refused the code"),
             Self::ProviderUnavailable(reason) => write!(f, "provider unavailable: {reason}"),
             Self::AccountMismatch(_) => write!(f, "the provider authorized another account"),
+            Self::Forbidden => write!(f, "the caller may not read this provider's tokens"),
         }
     }
 }
@@ -137,6 +140,7 @@ impl Vault {
 
     pub async fn store(&self, request: StoreCredentialRequest) -> Result<StoreCredentialResponse, VaultError> {
         check_account(&request.account)?;
+        check_tokens_of(request.provider, &request.tokens)?;
         let tokens = self.seal(request.workspace_id, request.connection_id, &request.tokens)?;
         let inserted = store::insert_credential(
             &self.pool,
@@ -309,6 +313,16 @@ impl Vault {
             access_token_expires_at_ms: tokens.access_token_expires_at_ms,
         })
     }
+}
+
+/// #382: a Tool's token is kept alone, as the Owner gave it: nothing renews it and it has no end the vault knows.
+fn check_tokens_of(provider: Provider, tokens: &Tokens) -> Result<(), VaultError> {
+    if provider == Provider::Mcp && (tokens.refresh_token.is_some() || tokens.access_token_expires_at_ms.is_some()) {
+        return Err(VaultError::InvalidRequest(
+            "an mcp credential holds only its token: no refresh token, no expiry".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 fn check_account(account: &ConnectedAccount) -> Result<(), VaultError> {
