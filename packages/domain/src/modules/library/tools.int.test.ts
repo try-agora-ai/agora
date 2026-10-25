@@ -221,6 +221,67 @@ it("a Tool keeps the moment of the first refusal of its token until an Owner giv
   expect(after.ok && after.value.needsReconnectingSince).toBe(null);
 });
 
+// fails if: the refusal of a new token keeps the day the old one was refused (#405)
+it("a Tool shows the day its new token was refused, not the day of the token it replaced", async () => {
+  const toolServer = new FakeToolServer();
+  toolServer.serve(LINEAR, TOKEN, linearOperations);
+  let now = new Date("2026-10-24T10:30:00.000Z");
+  const deps = makeTestDeps({ toolServer, clock: { now: () => now } });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createdLinear(deps, owner.auth);
+  const old = await findToolRecord(deps.db, owner.auth, tool.id);
+  if (!old) throw new Error("no Tool");
+
+  await markToolNeedsReconnecting(deps, owner.auth, old, old.credentialGrant);
+  now = new Date("2026-10-25T09:00:00.000Z");
+  toolServer.serve(LINEAR, "lin_api_new-token", linearOperations);
+  await replaceToolToken(deps, owner.auth, { toolId: tool.id, token: "lin_api_new-token" });
+  const renewed = await findToolRecord(deps.db, owner.auth, tool.id);
+  if (!renewed) throw new Error("no Tool");
+  now = new Date("2026-10-26T14:00:00.000Z");
+  await markToolNeedsReconnecting(deps, owner.auth, renewed, renewed.credentialGrant);
+  const listed = await listTools(deps, owner.auth);
+  const page = await getTool(deps, owner.auth, { toolId: tool.id });
+
+  expect(listed.ok && listed.value.map((each) => each.needsReconnectingSince)).toEqual([
+    new Date("2026-10-26T14:00:00.000Z"),
+  ]);
+  expect(page.ok && page.value.needsReconnecting).toBe(true);
+  expect(page.ok && page.value.needsReconnectingSince).toEqual(new Date("2026-10-26T14:00:00.000Z"));
+});
+
+// fails if: a late refusal of the replaced token marks the new one or moves the day its own refusal shows (#405)
+it("a late refusal of the replaced token changes nothing on the Tool's new token", async () => {
+  const toolServer = new FakeToolServer();
+  toolServer.serve(LINEAR, TOKEN, linearOperations);
+  let now = new Date("2026-10-24T10:30:00.000Z");
+  const deps = makeTestDeps({ toolServer, clock: { now: () => now } });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createdLinear(deps, owner.auth);
+  const old = await findToolRecord(deps.db, owner.auth, tool.id);
+  if (!old) throw new Error("no Tool");
+
+  await markToolNeedsReconnecting(deps, owner.auth, old, old.credentialGrant);
+  now = new Date("2026-10-25T09:00:00.000Z");
+  toolServer.serve(LINEAR, "lin_api_new-token", linearOperations);
+  await replaceToolToken(deps, owner.auth, { toolId: tool.id, token: "lin_api_new-token" });
+  const renewed = await findToolRecord(deps.db, owner.auth, tool.id);
+  if (!renewed) throw new Error("no Tool");
+  now = new Date("2026-10-25T11:00:00.000Z");
+  await markToolNeedsReconnecting(deps, owner.auth, old, old.credentialGrant);
+  const afterLateRefusal = await getTool(deps, owner.auth, { toolId: tool.id });
+  now = new Date("2026-10-26T14:00:00.000Z");
+  await markToolNeedsReconnecting(deps, owner.auth, renewed, renewed.credentialGrant);
+  now = new Date("2026-10-27T08:00:00.000Z");
+  await markToolNeedsReconnecting(deps, owner.auth, old, old.credentialGrant);
+  const page = await getTool(deps, owner.auth, { toolId: tool.id });
+
+  expect(afterLateRefusal.ok && afterLateRefusal.value.needsReconnecting).toBe(false);
+  expect(afterLateRefusal.ok && afterLateRefusal.value.needsReconnectingSince).toBe(null);
+  expect(page.ok && page.value.needsReconnecting).toBe(true);
+  expect(page.ok && page.value.needsReconnectingSince).toEqual(new Date("2026-10-26T14:00:00.000Z"));
+});
+
 // fails if: a member of the workspace reads, creates, changes or retires a Tool
 it("a member is refused every use case of the Tools, and the Tool stays as it was", async () => {
   const { deps, toolServer } = withLinear();
