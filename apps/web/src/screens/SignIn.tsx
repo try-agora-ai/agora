@@ -1,6 +1,9 @@
 import { EmailSignInBody, type SignInPeopleResponse } from "@agora/contracts";
 import { Hourglass, Mail, MailCheck } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
+import googleLogo from "@/assets/brand/google-g-logo.svg";
+// Not inlined like a small file would be: both marks are files, the same way.
+import microsoftLogo from "@/assets/brand/microsoft-logo.svg?no-inline";
 import { AuthHeader, AuthPage } from "@/components/agora/auth-page.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { Button } from "@/components/ui/button";
@@ -20,6 +23,18 @@ const UNFINISHED = "Sign-in didn't finish. Try again.";
 const EXPIRED_LINK = "INVALID_TOKEN";
 // The lifetime of the emailed link, set in the identity adapter (`SIGN_IN_LINK_SECONDS`).
 const LINK_MINUTES = 10;
+
+/**
+ * Each brand's sign-in guidelines (#488): the label they allow, their official mark and the space after it (Google
+ * 10 px, Microsoft 12 px). The marks are the kits' SVGs, Google's "G" from `signin-assets.zip` (Light, Square,
+ * Android + Web) and Microsoft's `ms-symbollockup_mssymbol_19.svg`, with only the viewBox cropped to the mark, and
+ * Google's button frame dropped, so both are 20 px; no path or colour was touched. Google's guidelines forbid the old
+ * four-colour "G": its current one is the gradient.
+ */
+const PROVIDERS = [
+  { id: "google", label: "Sign in with Google", logo: googleLogo, gap: "gap-2.5" },
+  { id: "microsoft", label: "Sign in with Microsoft", logo: microsoftLogo, gap: "gap-3" },
+] as const satisfies readonly { id: SignInProvider; label: string; logo: string; gap: string }[];
 
 /** How asking for an emailed link went. */
 export type EmailLinkOutcome = "sent" | "rate_limited" | "failed";
@@ -129,7 +144,8 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
           </p>
         )}
       </div>
-      <Button type="submit" className="h-10" disabled={sending}>
+      {/* The fill reaches the transparent border, so its edges meet the field's and the outlined buttons' borders. */}
+      <Button type="submit" className="h-10 bg-clip-border" disabled={sending}>
         {sending ? <Spinner aria-hidden="true" /> : <Mail aria-hidden />}
         {sending ? "Sending link…" : label}
       </Button>
@@ -157,12 +173,17 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
       {notice !== undefined && <Notice variant="info">{notice}</Notice>}
       {failure !== null && <Notice>{failure}</Notice>}
       <div className="flex flex-col gap-3">
-        <Button className="h-10" variant="outline" onClick={() => onSignIn("google")}>
-          Continue with Google
-        </Button>
-        <Button className="h-10" variant="outline" onClick={() => onSignIn("microsoft")}>
-          Continue with Microsoft
-        </Button>
+        {PROVIDERS.map((provider) => (
+          <Button
+            key={provider.id}
+            className={`h-10 ${provider.gap}`}
+            variant="outline"
+            onClick={() => onSignIn(provider.id)}
+          >
+            <img src={provider.logo} alt="" className="size-5" />
+            {provider.label}
+          </Button>
+        ))}
       </div>
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
@@ -179,7 +200,8 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
             <Button
               key={person.id}
               variant="ghost"
-              className="h-auto flex-col items-start gap-0 py-2"
+              // The hover bleeds past the column so the names start on its edge, under the heading.
+              className="-mx-4 h-auto flex-col items-start gap-0 border-x-0 py-2"
               onClick={() => onSignInAs(person.id)}
             >
               <span>{person.name}</span>

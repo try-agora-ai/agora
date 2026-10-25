@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { renderApp, USER } from "@/testing/render-app.tsx";
 
@@ -22,6 +22,21 @@ it("the sign-in page has one top heading, the wordmark", async () => {
 
   await screen.findByRole("heading", { name: "Welcome to Agora" });
   expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["Agora"]);
+});
+
+// fails if: a provider button loses its brand's official mark, or its label leaves the wording the brand allows
+it.each([
+  { label: "Sign in with Google", mark: /\/google-g-logo\.svg\b/ },
+  { label: "Sign in with Microsoft", mark: /\/microsoft-logo\.svg\b/ },
+])("$label shows the brand's own mark beside the label its guidelines allow", async ({ label, mark }) => {
+  renderApp({ "/api/me": UNAUTHENTICATED });
+
+  const button = await screen.findByRole("button", { name: label });
+  // The mark is decorative: the label names the button, and an alt would read the brand twice.
+  const logo = within(button).getByRole("presentation");
+  expect(logo.tagName).toBe("IMG");
+  expect(logo).toHaveAttribute("src", expect.stringMatching(mark));
+  expect(logo).toHaveClass("size-5");
 });
 
 // fails if: the invite page loses the brand scene
