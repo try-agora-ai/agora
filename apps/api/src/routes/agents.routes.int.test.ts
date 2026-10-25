@@ -6,9 +6,11 @@ import {
   MeResponse,
   ModelListResponse,
   Problem,
+  ToolResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { makeTestDeps, signIn } from "@agora/domain/testing";
+import { createMcpToolServer } from "@agora/domain";
+import { makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -22,6 +24,7 @@ const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace"
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 
 const atlas = { name: "Atlas", description: "Summarizes the Room", instructions: "Be brief.", model: "test-small" };
+const LINEAR_TOKEN = "lin_api_dedicated-account";
 
 const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
   app.request(path, {
@@ -47,7 +50,7 @@ async function memberOf(app: App, deps: TestDeps, owner: Headers, account: Accou
   return { session, userId: me.user.id };
 }
 
-async function created(app: App, session: Headers, body = atlas) {
+async function created(app: App, session: Headers, body: Record<string, unknown> = atlas) {
   return expectJson(await send(app, session, "POST", "/agents", body), 201, AgentResponse);
 }
 
@@ -70,6 +73,7 @@ it("an Owner creates an agent and it is listed in the catalog", async () => {
     createdBy: { id: owner.userId, name: "Ada" },
     editedBy: { id: owner.userId, name: "Ada" },
     canManage: true,
+    tools: [],
   });
   const list = await expectJson(await app.request("/agents", { headers: owner.session }), 200, AgentListResponse);
   expect(list).toEqual({ agents: [agent], canCreate: true });
@@ -277,4 +281,34 @@ it("without a session the catalog answers 401", async () => {
   const res = await app.request("/agents");
 
   expect((await expectJson(res, 401, Problem)).code).toBe("unauthorized");
+});
+
+// fails if: the Tools chosen are not saved or not answered, or a Tool of another workspace is accepted
+it("an agent is given a Tool of its workspace and answers it; one of another workspace answers 422", async () => {
+  const linear = await startFakeLinearMcpServer(LINEAR_TOKEN);
+  try {
+    const deps = makeTestDeps({ toolServer: createMcpToolServer({ allowedHosts: [linear.host] }) });
+    const app = createApp(deps);
+    const owner = await ownerOf(app, deps, ada, "Acme");
+    const other = await ownerOf(app, deps, linus, "Globex");
+    const toolOf = async (session: Headers) => {
+      const body = { name: "Linear", serverUrl: linear.url, token: LINEAR_TOKEN, accountName: "bot", audience: null };
+      return expectJson(await send(app, session, "POST", "/library/tools", body), 201, ToolResponse);
+    };
+    const ours = await toolOf(owner.session);
+    const theirs = await toolOf(other.session);
+    const agent = await created(app, owner.session, { ...atlas, toolIds: [ours.id] });
+
+    const refused = await send(app, owner.session, "PUT", `/agents/${agent.id}`, { ...atlas, toolIds: [theirs.id] });
+    const kept = await send(app, owner.session, "PUT", `/agents/${agent.id}`, { ...atlas, name: "Scout" });
+
+    expect(agent.tools).toEqual([{ id: ours.id, name: "Linear" }]);
+    expect(await expectJson(refused, 422, Problem)).toMatchObject({
+      code: "validation_failed",
+      detail: "toolIds: Choose Tools of this workspace that are not retired.",
+    });
+    expect((await expectJson(kept, 200, AgentResponse)).tools).toEqual([{ id: ours.id, name: "Linear" }]);
+  } finally {
+    await linear.close();
+  }
 });

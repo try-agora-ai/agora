@@ -27,7 +27,17 @@ export type AgentRecord = {
   current: AgentVersionRecord;
 };
 
-export type AgentFields = { name: string; description: string; instructions: string; model: string };
+export type AgentFields = {
+  name: string;
+  description: string;
+  instructions: string;
+  model: string;
+  /**
+   * #384: the Tools of the workspace the agent may use (P8). Left out, a new agent has none and an edit keeps the ones
+   * the agent has; an empty list takes them all away. Written by `AgentTools`, not with the version's row.
+   */
+  toolIds?: string[] | undefined;
+};
 
 const asStatus = (status: string): AgentStatus => {
   // The check constraint on agent.status allows only these two.
@@ -199,12 +209,13 @@ export async function insertVersion(
   auth: AuthContext,
   input: { agentId: string; versionId: string; number: number; fields: AgentFields; now: Date },
 ): Promise<void> {
+  const { toolIds: _, ...fields } = input.fields;
   await tx.insert(agentVersion).values({
     id: input.versionId,
     workspaceId: auth.workspaceId,
     agentId: input.agentId,
     number: input.number,
-    ...input.fields,
+    ...fields,
     createdBy: auth.userId,
     createdAt: input.now,
   });

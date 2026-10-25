@@ -42,6 +42,7 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
+  agentTools,
   type CollectionView,
   type CompleteConnectionError,
   type CreateToolError,

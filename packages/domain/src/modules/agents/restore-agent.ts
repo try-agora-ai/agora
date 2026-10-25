@@ -5,6 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
+import { toolsOfVersion, type WithAgentTools } from "./agent-tools.ts";
 import { type AgentView, toAgentView } from "./agent-view.ts";
 import {
   type AgentRecord,
@@ -33,7 +34,7 @@ type Outcome =
  * taken by another agent in the meantime: then `name` is the new one, saved as a new version in the same transaction.
  */
 export async function restoreAgent(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> & WithAgentTools,
   auth: AuthContext,
   agentId: string,
   input: { name?: string },
@@ -57,6 +58,9 @@ export async function restoreAgent(
         const { description, instructions, model } = agent.current;
         const fields = { name, description, instructions, model };
         await insertVersion(tx, auth, { agentId, versionId, number: version, fields, now });
+        // #384: the same Tools as the version it renames.
+        const toolIds = await toolsOfVersion(tx, deps.agentTools, auth, agent.current.id);
+        await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds, now });
         await setCurrentVersion(tx, auth, agentId, { versionId, name });
       }
       await setArchived(tx, auth, agentId, null);

@@ -5,6 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
+import { versionTools, type WithAgentTools } from "./agent-tools.ts";
 import { type AgentView, toAgentView } from "./agent-view.ts";
 import {
   type AgentFields,
@@ -17,14 +18,18 @@ import {
 } from "./agents.repo.ts";
 import { listSupportedModels } from "./models.ts";
 
-type CreateAgentError = { code: "forbidden" } | { code: "model_not_supported" } | { code: "agent_name_taken" };
+type CreateAgentError =
+  | { code: "forbidden" }
+  | { code: "model_not_supported" }
+  | { code: "agent_name_taken" }
+  | { code: "tool_not_found" };
 
 /**
  * An Owner, or a member an Owner allowed, creates an agent (#16): the agent and its version 1, in one transaction.
  * `fields` comes already in the format of the contract (`AgentBody`: trimmed, within the limits).
  */
 export async function createAgent(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> & WithAgentTools,
   auth: AuthContext,
   fields: AgentFields,
 ): Promise<Result<AgentView, CreateAgentError>> {
@@ -44,7 +49,12 @@ export async function createAgent(
       if (await isAgentNameTaken(tx, auth, fields.name)) {
         return { ok: false, error: { code: "agent_name_taken" } } as const;
       }
-      await insertAgent(tx, auth, { agentId, versionId: uuidv7(now), fields, now });
+      // #384: the Tools chosen, each an active one of the workspace.
+      const tools = await versionTools(tx, deps.agentTools, auth, fields.toolIds, []);
+      if (!tools.ok) return tools;
+      const versionId = uuidv7(now);
+      await insertAgent(tx, auth, { agentId, versionId, fields, now });
+      await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds: tools.value, now });
       const record = await findWrittenAgentRecord(tx, auth, agentId);
       return { ok: true, record, activeAgents: await countActiveAgents(tx, auth) } as const;
     });

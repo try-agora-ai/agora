@@ -5,7 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import type { ToolServerOperation } from "../../ports/tool-server.ts";
-import { connection, tool, toolOperation } from "./library.schema.ts";
+import { agentVersionTool, connection, tool, toolOperation } from "./library.schema.ts";
 
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
 // limited to the caller's workspace, and no reading sees a retired Tool or a removed operation (ADR-0024).
@@ -96,6 +96,23 @@ export async function findToolRecord(db: Db | Tx, auth: AuthContext, toolId: str
     .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool, eq(tool.id, toolId)))
     .limit(1);
   return row && toToolRecord(row);
+}
+
+/**
+ * #384: the names of the active Tools of the caller's workspace among `toolIds`, by id: what an agent may be given and
+ * shows. A retired Tool, or one of another workspace, is left out.
+ */
+export async function findActiveToolNames(
+  db: Db | Tx,
+  auth: AuthContext,
+  toolIds: string[],
+): Promise<Map<string, string>> {
+  if (toolIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: tool.id, name: tool.name })
+    .from(tool)
+    .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool, inArray(tool.id, toolIds)));
+  return new Map(rows.map((row) => [row.id, row.name]));
 }
 
 /**
@@ -315,4 +332,40 @@ export async function markToolRetired(
         eq(connection.kind, "mcp"),
       ),
     );
+}
+
+/** #384: the Tools each of `versionIds` was given, retired ones included, by version. */
+export async function listVersionToolIds(
+  db: Db | Tx,
+  auth: AuthContext,
+  versionIds: string[],
+): Promise<Map<string, string[]>> {
+  if (versionIds.length === 0) return new Map();
+  const rows = await db
+    .select({ versionId: agentVersionTool.agentVersionId, toolId: agentVersionTool.toolId })
+    .from(agentVersionTool)
+    .where(and(inWorkspace(agentVersionTool.workspaceId, auth), inArray(agentVersionTool.agentVersionId, versionIds)))
+    .orderBy(asc(agentVersionTool.toolId));
+  const byVersion = new Map<string, string[]>();
+  for (const row of rows) byVersion.set(row.versionId, [...(byVersion.get(row.versionId) ?? []), row.toolId]);
+  return byVersion;
+}
+
+/** #384: gives a version its Tools; a trigger refuses any later change. */
+export async function insertVersionTools(
+  tx: Tx,
+  auth: AuthContext,
+  input: { agentId: string; versionId: string; toolIds: string[]; now: Date },
+): Promise<void> {
+  if (input.toolIds.length === 0) return;
+  await tx.insert(agentVersionTool).values(
+    input.toolIds.map((toolId) => ({
+      id: uuidv7(input.now),
+      workspaceId: auth.workspaceId,
+      agentId: input.agentId,
+      agentVersionId: input.versionId,
+      toolId,
+      createdAt: input.now,
+    })),
+  );
 }

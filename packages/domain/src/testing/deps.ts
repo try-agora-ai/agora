@@ -1,6 +1,8 @@
 import { createBetterAuthIdentity } from "../adapters/better-auth/better-auth-identity.ts";
 import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
+import type { AgentTools } from "../modules/agents/index.ts";
+import { agentTools } from "../modules/library/index.ts";
 import type { Clock } from "../platform/clock.ts";
 import { closeDb, createDb } from "../platform/db/create-db.ts";
 import type { Logger } from "../platform/logger.ts";
@@ -26,6 +28,8 @@ type TestDeps = Deps & {
   libraryIndex: FakeLibraryIndex;
   librarySources: FakeLibrarySources;
   connectionCredentials: FakeConnectionCredentials;
+  /** #384: the Tools of the agent versions, as the API hands them to the agents' use cases. */
+  agentTools: AgentTools;
 };
 
 const closers: Array<() => Promise<void>> = [];
@@ -127,6 +131,7 @@ export function makeTestDeps(
     libraryIndex,
     librarySources: new FakeLibrarySources(libraryIndex),
     connectionCredentials: new FakeConnectionCredentials(),
+    agentTools,
   };
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))

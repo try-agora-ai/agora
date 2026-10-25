@@ -232,6 +232,13 @@
       "when": 1792915911917,
       "tag": "0032_tools",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1792920470770,
+      "tag": "0033_agent_version_tool",
+      "breakpoints": true
     }
   ]
 }

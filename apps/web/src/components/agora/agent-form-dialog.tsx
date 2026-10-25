@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 
-type AgentField = keyof AgentBody;
+// #384: the Tools are chosen in their own section (#390); this form leaves them out, and the API keeps them.
+type AgentField = Exclude<keyof AgentBody, "toolIds">;
 
 /** Why the API refused to save, on a field (`name`) or on none. */
 export type AgentSaveRefusal = { field: AgentField | null; message: string };
