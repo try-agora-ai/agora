@@ -41,8 +41,8 @@ export const ownerCheck = (deps: Pick<Deps, "db">, owner: ReadOwner) => async ()
 /**
  * #316: the provider's API, each call made only after `check` passed. Checking between steps is not enough: a page's
  * blocks, or a folder's children, take many calls, and none of them may leave once the removal answered. The adapter
- * runs the same check before each request it sends, the repetitions after a 429 included; this one also covers what
- * stands in front of the adapter.
+ * runs the same check before each request it sends, the repetitions after a 429 and the redirects included
+ * (`guardedRequest`); this one also covers what stands in front of the adapter.
  */
 export function watched<Api extends object>(check: () => Promise<void>, api: Api): Api {
   return new Proxy(api, {

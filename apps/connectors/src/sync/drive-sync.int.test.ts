@@ -532,3 +532,29 @@ it("a Connection removed while Drive's client waits out a 429 asks Drive for not
   expect(batch).toEqual({ ok: true, value: "superseded" });
   expect(drive.calls.slice(callsAtTheRemoval)).toEqual([]);
 });
+
+// fails if: the client follows a redirect of Google's to the next request once the removal of its Connection answered
+it("a Connection removed while a download is under way does not follow Google's redirect once the removal answered (#316)", async () => {
+  const { deps, syncs } = await service();
+  const sync = await select(deps, syncs, [handbook]);
+  drive.holdDownloadOf(ACME_DRIVE.parking);
+
+  const batches = drain(deps, sync);
+  await expect.poll(() => drive.holdingDownload, { timeout: 5_000, interval: 10 }).toBe(true);
+  const removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+    method: "POST",
+    headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      workspace_id: toPublicId("workspace", workspaceId),
+      connection_id: toPublicId("connection", connectorId),
+      data_source_id: toPublicId("dataSource", dataSourceId),
+    }),
+  });
+  const callsAtTheRemoval = drive.calls.length;
+  drive.redirectHeldDownload();
+  const batch = await batches;
+
+  expect(removal.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(drive.calls.slice(callsAtTheRemoval)).toEqual([]);
+});
