@@ -6,8 +6,9 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { approval, run } from "./runs.schema.ts";
 
 // #386: the approvals of the runs' writes (ADR-0069). An approval is one state machine, in one column, and
-// `transitionApproval` is its only writer after the insert: each move is a compare-and-set, `UPDATE … WHERE status =
-// from RETURNING` (skill `arquitetura`), so of two moves from the same state one wins and the other gets nothing back.
+// `transitionApproval` is its only writer after the insert: each move is one compare-and-set, `UPDATE … WHERE status IN
+// (from) RETURNING` (skill `arquitetura`), so of two moves from the same state one wins, and the other reads, in its
+// transaction, the state that won.
 
 /**
  * `pending` until a person decides it (`approved`, `declined`) or its time runs out (`expired`); an approved one goes
@@ -119,21 +120,27 @@ export async function findApprovalOfPark(
 
 type Transition =
   | { approvalId: string; from: "pending"; to: "approved" | "declined"; at: Date }
-  | { approvalId: string; from: ApprovalStatus; to: Exclude<ApprovalStatus, "approved" | "declined"> };
+  | {
+      approvalId: string;
+      from: ApprovalStatus | readonly ApprovalStatus[];
+      to: Exclude<ApprovalStatus, "approved" | "declined">;
+    };
+
+/** Whether this call moved the approval, and the approval as the database has it after the call, either way. */
+type Transitioned = { moved: boolean; approval: ApprovalRecord };
 
 /**
- * Moves the approval from `from` to `to`, when it is in `from`: the row as it is now, or undefined when another move
- * came first. A person's decision (`approved`, `declined`) is recorded as `auth`'s, at `at`, and only before
- * `expires_at`: the caller reads `at` under the Room's lock, so a decision that waited on it past the approval's time
- * decides nothing.
+ * Moves the approval to `to`, when it is in `from` (one state, or any of several, by the same `UPDATE`): `moved`, with
+ * the row it returned; or, when another move came first, the row read again in `tx` once that move committed (`FOR
+ * SHARE` waits for one still under way), so the caller tells the state that won, never one it presumed. A person's
+ * decision (`approved`, `declined`) is recorded as `auth`'s, at `at`, and only before `expires_at`: the caller reads
+ * `at` under the Room's lock, so a decision that waited on it past the approval's time decides nothing.
  */
-export async function transitionApproval(
-  tx: Tx,
-  auth: AuthContext,
-  change: Transition,
-): Promise<ApprovalRecord | undefined> {
-  if (!TRANSITIONS[change.from].includes(change.to)) {
-    throw new Error(`An approval cannot go from ${change.from} to ${change.to}`);
+export async function transitionApproval(tx: Tx, auth: AuthContext, change: Transition): Promise<Transitioned> {
+  const from: readonly ApprovalStatus[] = typeof change.from === "string" ? [change.from] : change.from;
+  const refused = from.find((each) => !TRANSITIONS[each].includes(change.to));
+  if (from.length === 0 || refused !== undefined) {
+    throw new Error(`An approval cannot go from ${refused ?? "nothing"} to ${change.to}`);
   }
   const decided = "at" in change;
   const [row] = await tx
@@ -143,12 +150,19 @@ export async function transitionApproval(
       and(
         inWorkspace(approval.workspaceId, auth),
         eq(approval.id, change.approvalId),
-        eq(approval.status, change.from),
+        inArray(approval.status, [...from]),
         decided ? gt(approval.expiresAt, change.at) : undefined,
       ),
     )
     .returning(columns);
-  return row && toRecord(row);
+  if (row) return { moved: true, approval: toRecord(row) };
+  const [current] = await tx
+    .select(columns)
+    .from(approval)
+    .where(and(inWorkspace(approval.workspaceId, auth), eq(approval.id, change.approvalId)))
+    .for("share");
+  if (!current) throw new Error("An approval to move was not found");
+  return { moved: false, approval: toRecord(current) };
 }
 
 /** A decided approval whose run may not have heard of it, by ids only. */

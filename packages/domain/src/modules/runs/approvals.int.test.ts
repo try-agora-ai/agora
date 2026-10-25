@@ -12,7 +12,7 @@ import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.t
 import { testWorker } from "../../testing/worker.ts";
 import { createCollection, grantAccess, linkCollection, unlinkCollection } from "../library/index.ts";
 import { listApprovalEntries, listRoomEvents } from "../rooms/index.ts";
-import { transitionApproval } from "./approvals.repo.ts";
+import { findApproval, transitionApproval } from "./approvals.repo.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { decideApproval } from "./decide-approval.ts";
@@ -423,7 +423,7 @@ it("an interruption that comes after the execution read the approval, before it 
       from: "approved",
       to: "interrupted",
     });
-    expect(moved?.status).toBe("interrupted");
+    expect(moved.moved && moved.approval.status).toBe("interrupted");
     return started;
   });
   const executed = await executing.pending;
@@ -475,4 +475,96 @@ it("deciding with the eventId of another approval's decision is refused, and tha
   expect(codeOf(reused)).toBe("event_id_conflict");
   expect(deps.runLauncher.decisions).toEqual([]);
   expect(codeOf(await decide(deps, run.member, next))).toBe("ok");
+});
+
+const finishedStatuses = async (deps: TestDeps, auth: AuthContext, roomId: string) => {
+  const log = await listRoomEvents(deps, auth, { roomId, limit: 100 });
+  if (!log.ok) throw new Error(log.error.code);
+  return log.value.events.flatMap((event) => (event.type === "action.finished" ? [event.payload.status] : []));
+};
+
+// fails if: an execution refused by the Room's checks answers and tells the Room `not_allowed` though its
+// compare-and-set lost to an interruption, and the record stays `interrupted` (the review's second round of #447)
+it("an interruption that comes while a refused execution waits to record it stands, and both the answer and the Room say interrupted", async () => {
+  const { deps, linear } = await withLinear();
+  const run = await pendingApproval(deps, linear);
+  expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
+  await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+  const unlinked = await unlinkCollection(deps, run.owner, {
+    roomId: run.roomId,
+    eventId: randomUUID(),
+    collectionId: run.collectionId,
+  });
+  expect(unlinked.ok).toBe(true);
+
+  // The approval's row held: the execution finds the Tool's audience gone and waits at its move to not_allowed, while
+  // the holder marks the approval interrupted, as an interruption does.
+  const executing = await deps.db.transaction(async (tx) => {
+    await tx.execute(sql`select id from approval where id = ${run.approvalId} for update`);
+    const started = await startAndWait(1, () =>
+      executeAction(deps, run.owner, {
+        runId: run.runId,
+        approvalId: run.approvalId,
+        permissionsVersion: run.permissionsVersion,
+      }),
+    );
+    await tx.execute(sql`update approval set status = 'interrupted' where id = ${run.approvalId}`);
+    return started;
+  });
+  const executed = await executing.pending;
+
+  expect(executed.ok && executed.value.status).toBe("interrupted");
+  expect((await findApproval(deps.db, run.owner, run.approvalId))?.status).toBe("interrupted");
+  expect(await finishedStatuses(deps, run.owner, run.roomId)).toEqual(["interrupted"]);
+  expect(linear.calls).toEqual([]);
+});
+
+// fails if: the interruption moves the approval by two compare-and-sets, so one queued behind the execution's move to
+// executing misses both, answers interrupted, and the action ends executed (the review's second round of #447)
+it("an interruption queued behind the execution's start stands, though the Tool was called, and its answer is not used", async () => {
+  const { deps, linear } = await withLinear();
+  const real = toolServerFor(linear);
+  const release = Promise.withResolvers<void>();
+  const held = {
+    ...deps,
+    toolServer: {
+      ...real,
+      callOperation: async (...call: Parameters<typeof real.callOperation>) => {
+        await release.promise;
+        return real.callOperation(...call);
+      },
+    },
+  };
+  const run = await pendingApproval(deps, linear);
+  expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
+  await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+
+  // The approval's row held: the execution queues first at its move to executing, the interruption after it.
+  const racing = await deps.db.transaction(async (tx) => {
+    await tx.execute(sql`select id from approval where id = ${run.approvalId} for update`);
+    const execution = await startAndWait(1, () =>
+      executeAction(held, run.owner, {
+        runId: run.runId,
+        approvalId: run.approvalId,
+        permissionsVersion: run.permissionsVersion,
+      }),
+    );
+    const interruption = await startAndWait(2, () =>
+      interruptAction(deps, run.owner, { runId: run.runId, approvalId: run.approvalId }),
+    );
+    return { execution, interruption };
+  });
+  const interrupted = await racing.interruption.pending;
+  release.resolve();
+  const executed = await racing.execution.pending;
+
+  expect(interrupted.ok && interrupted.value.status).toBe("interrupted");
+  expect(executed.ok && executed.value).toEqual({
+    status: "interrupted",
+    result:
+      "This action was interrupted while the Tool was called: the Tool may have done it, its answer is not used, and it will not be tried again.",
+  });
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: ISSUE }]);
+  expect((await findApproval(deps.db, run.owner, run.approvalId))?.status).toBe("interrupted");
+  expect(await finishedStatuses(deps, run.owner, run.roomId)).toEqual(["interrupted"]);
 });

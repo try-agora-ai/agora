@@ -31,7 +31,7 @@ export async function expireApproval(
       // The system expires what nobody decided in time (ADR-0030).
       authorize: async () => ok(undefined),
       change: async (tx) =>
-        (await transitionApproval(tx, auth, { approvalId: found.id, from: "pending", to: "expired" }))
+        (await transitionApproval(tx, auth, { approvalId: found.id, from: "pending", to: "expired" })).moved
           ? ok(undefined)
           : err({ code: "approval_not_pending" }),
     },

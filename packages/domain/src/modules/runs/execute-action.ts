@@ -22,9 +22,15 @@ const UNKNOWN =
   "The Tool did not answer in time: whether the action was done is not known, and it will not be tried again.";
 const VAULT_UNAVAILABLE = "The Tool's account could not be read: the action was not done.";
 const TOKEN_REFUSED = "The Tool's account needs reconnecting by an Owner of the workspace: the action was not done.";
+// An interruption that came while the execution was under way stands (ADR-0069): what the Tool answered is not used.
+const CALLED_THEN_INTERRUPTED =
+  "This action was interrupted while the Tool was called: the Tool may have done it, its answer is not used, and it will not be tried again.";
+const INTERRUPTED_BEFORE_CALL =
+  "This action was interrupted before the Tool was called: it was not done, and it will not be tried again.";
 
 type Prepared =
   | { kind: "call"; tool: RoomTool; operation: string; args: Record<string, unknown> }
+  | { kind: "refused" }
   | { kind: "begun"; status: ApprovalStatus };
 
 /**
@@ -35,8 +41,10 @@ type Prepared =
  * `approved → executing`. The Tool is called only when that compare-and-set returned the row: a repeated call, one of
  * many at once, or one an interruption came before, calls nothing. A check that fails moves it `approved →
  * not_allowed`, with nothing called. The call ends `executing → executed`, or `failed` when the Tool refused it or did
- * not answer in time; an interruption that came first stands. Whatever happened, the answer is the approval's state as
- * recorded, and `action.finished` tells the Room that state, never the Tool's result.
+ * not answer in time, by a compare-and-set too; an interruption that came first stands, and the record stays
+ * `interrupted` though the Tool was called: the run reads that its answer is not used. Every move that loses answers
+ * the state the database returned (`transitionApproval`), never one presumed; `action.finished` tells the Room that
+ * state, never the Tool's result.
  */
 export async function executeAction(
   deps: ActDeps & ToolGatewayDeps,
@@ -52,35 +60,38 @@ export async function executeAction(
     runId: toPublicId("run", run.id),
     roomId: toPublicId("room", run.roomId),
   };
+  if (prepared.kind === "refused") {
+    deps.logger.info("action executed", { ...ids, status: "not_allowed" });
+    return ok(await finished(deps, auth, run, input.approvalId, "not_allowed", NOT_ALLOWED));
+  }
   if (prepared.kind === "begun") {
     const { status } = prepared;
-    if (status === "not_allowed") {
-      deps.logger.info("action executed", { ...ids, status });
-      return ok(await finished(deps, auth, run, input.approvalId, status, NOT_ALLOWED));
-    }
     // A repeated execution, or one an interruption came before: it never calls the server.
     deps.logger.info("action execution repeated", { ...ids, status });
     return ok(await recorded(deps, auth, run, input.approvalId, status));
   }
   const { tool, operation, args } = prepared;
   const called = await call(deps, auth, tool, operation, args);
-  const ended = await deps.db.transaction((tx) =>
+  const { moved, approval } = await deps.db.transaction((tx) =>
     transitionApproval(tx, auth, { approvalId: input.approvalId, from: "executing", to: called.status }),
   );
-  // ADR-0014: ids, the operation's name, how it ended and how long it took; never an argument nor the result. The
-  // source of `agora.action.count`.
+  // ADR-0014: ids, the operation's name, how it ended as recorded, how the call ended and how long it took; never an
+  // argument nor the result. The source of `agora.action.count`.
   deps.logger.info("action executed", {
     ...ids,
     toolId: toPublicId("tool", tool.id),
     operation,
-    status: ended?.status ?? "interrupted",
+    status: approval.status,
+    callStatus: called.status,
     durationMs: Math.round(performance.now() - startedAt),
   });
-  if (ended) return ok(await finished(deps, auth, run, input.approvalId, called.status, called.result));
-  // Interrupted while the Tool was called: the record stands, and the run reads it, not what the Tool answered.
-  return ok(
-    await recorded(deps, auth, run, input.approvalId, (await requireApproval(deps.db, auth, input.approvalId)).status),
-  );
+  if (moved) return ok(await finished(deps, auth, run, input.approvalId, called.status, called.result));
+  if (approval.status === "interrupted") {
+    // Interrupted while the Tool was called: the record stands, and the run reads that, not what the Tool answered.
+    const result = called.reached ? CALLED_THEN_INTERRUPTED : INTERRUPTED_BEFORE_CALL;
+    return ok(await finished(deps, auth, run, input.approvalId, "interrupted", result));
+  }
+  return ok(await recorded(deps, auth, run, input.approvalId, approval.status));
 }
 
 async function prepare(
@@ -101,7 +112,8 @@ async function prepare(
       from: "approved",
       to: "not_allowed",
     });
-    return { kind: "begun", status: refused?.status ?? "not_allowed" };
+    // Lost to an interruption that waited on the row: that state is the answer.
+    return refused.moved ? { kind: "refused" } : { kind: "begun", status: refused.approval.status };
   }
   const requested = await findEventByEventId(tx, auth, run.roomId, approvalRequestEventId(run.id, approval.park));
   if (requested?.type !== "approval.requested") throw new Error("An approval has no request in its Room");
@@ -109,8 +121,8 @@ async function prepare(
   // The log of the Room is never changed (ADR-0010): a different hash is a broken invariant, and nothing is called.
   if (hashOfArgs(args) !== approval.argsHash) throw new Error("An approval's arguments do not match its request");
   const begun = await transitionApproval(tx, auth, { approvalId: approval.id, from: "approved", to: "executing" });
-  // Under the Room's lock nothing else moves it from approved, but only the row returned lets the Tool be called.
-  if (!begun) return { kind: "begun", status: (await requireApproval(tx, auth, approval.id)).status };
+  // An interruption does not take the Room's lock, so only the row returned lets the Tool be called.
+  if (!begun.moved) return { kind: "begun", status: begun.approval.status };
   return { kind: "call", tool, operation: approval.operation, args };
 }
 
@@ -138,17 +150,21 @@ async function call(
   tool: RoomTool,
   operation: string,
   args: Record<string, unknown>,
-): Promise<{ status: "executed" | "failed"; result: string }> {
+): Promise<{ status: "executed" | "failed"; result: string; reached: boolean }> {
   const token = await deps.toolTokens.readToolToken({ workspaceId: auth.workspaceId, credentialId: tool.credentialId });
-  if (!token.ok) return { status: "failed", result: VAULT_UNAVAILABLE };
+  if (!token.ok) return { status: "failed", result: VAULT_UNAVAILABLE, reached: false };
   const called = await deps.toolServer.callOperation(
     { url: tool.serverUrl, token: token.value.token },
     { operation, args, timeoutMs: WRITE_TIMEOUT_MS },
   );
   if (!called.ok) {
-    if (called.error.code !== "token_refused") return { status: "failed", result: UNKNOWN };
+    if (called.error.code !== "token_refused") return { status: "failed", result: UNKNOWN, reached: true };
     await markToolNeedsReconnecting(deps, auth, tool, token.value.grant);
-    return { status: "failed", result: TOKEN_REFUSED };
+    return { status: "failed", result: TOKEN_REFUSED, reached: true };
   }
-  return { status: called.value.isError ? "failed" : "executed", result: labelled(tool, operation, called.value) };
+  return {
+    status: called.value.isError ? "failed" : "executed",
+    result: labelled(tool, operation, called.value),
+    reached: true,
+  };
 }

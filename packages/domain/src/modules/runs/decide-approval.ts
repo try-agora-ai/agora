@@ -66,7 +66,8 @@ export async function decideApproval(
       change: async (tx) => {
         const now = deps.clock.now();
         at = now;
-        if (await transitionApproval(tx, auth, { approvalId: found.id, from: "pending", to, at: now })) {
+        const decision = await transitionApproval(tx, auth, { approvalId: found.id, from: "pending", to, at: now });
+        if (decision.moved) {
           await insertApprovalEntry(tx, auth, {
             id: uuidv7(now),
             type: to === "approved" ? "approval.approved" : "approval.declined",
@@ -76,9 +77,9 @@ export async function decideApproval(
           });
           return ok(undefined);
         }
-        const current = await findApproval(tx, auth, found.id);
-        const lapsed = current?.status === "pending" && current.expiresAt.getTime() <= now.getTime();
-        return current?.status === "expired" || lapsed
+        const current = decision.approval;
+        const lapsed = current.status === "pending" && current.expiresAt.getTime() <= now.getTime();
+        return current.status === "expired" || lapsed
           ? err({ code: "approval_expired" })
           : err({ code: "approval_not_pending" });
       },
