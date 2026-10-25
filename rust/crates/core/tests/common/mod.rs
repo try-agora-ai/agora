@@ -100,6 +100,26 @@ impl TestCore {
     /// Another Core on the same database, as after a restart with an embedder of another model: its collection is
     /// another one, dropped with it.
     pub async fn restart_with_model(&self, model: &'static str) -> Self {
+        self.restart_with_model_through(model, &self.qdrant_url.clone()).await
+    }
+
+    /// Another Core on the same database and with the same model, under another collection prefix: its collection is
+    /// another one, dropped with it.
+    pub async fn restart_with_prefix(&self, collection_prefix: &str) -> Self {
+        let embedder = FakeEmbedder::default();
+        Self::serve(
+            self.database.clone(),
+            collection_prefix.to_string(),
+            self.options,
+            embedder.clone(),
+            Arc::new(embedder),
+            self.qdrant_url.clone(),
+        )
+        .await
+    }
+
+    /// As `restart_with_model`, with the new Core reaching Qdrant through `qdrant_url`, a proxy in front of it.
+    pub async fn restart_with_model_through(&self, model: &'static str, qdrant_url: &str) -> Self {
         let embedder = FakeEmbedder::default();
         let renamed = Renamed {
             inner: embedder.clone(),
@@ -111,7 +131,7 @@ impl TestCore {
             self.options,
             embedder,
             Arc::new(renamed),
-            self.qdrant_url.clone(),
+            qdrant_url.to_string(),
         )
         .await
     }
