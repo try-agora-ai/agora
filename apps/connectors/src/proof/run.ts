@@ -101,6 +101,8 @@ async function runSide(side: ProofSide, core: FakeCore, options: Options) {
         now: Date.now,
         sleep,
         recordCall: () => undefined,
+        // The proof reads no connector's sync: there is no removal to stop at.
+        beforeEachCall: () => Promise.resolve(),
       });
     try {
       await notionScenario(notion(side.notion.token), side.notion.writer, checks.notion, {
@@ -138,6 +140,8 @@ async function runSide(side: ProofSide, core: FakeCore, options: Options) {
           now: Date.now,
           sleep,
           recordCall: () => undefined,
+          // The proof reads no connector's sync: there is no removal to stop at.
+          beforeEachCall: () => Promise.resolve(),
         });
       const deps = {
         core: createHttpCoreClient({ url: core.url, token: CORE_TOKEN, timeoutMs: TIMEOUT_MS }),

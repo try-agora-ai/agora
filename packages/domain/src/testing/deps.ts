@@ -102,6 +102,7 @@ export function makeTestDeps(
   closers.push(async () => oauth.restore());
   const logger = memoryLogger();
   const mailer = new FakeMailer();
+  const libraryIndex = new FakeLibraryIndex();
   const base = {
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
@@ -123,8 +124,8 @@ export function makeTestDeps(
     redis,
     mailer,
     runLauncher: new FakeRunLauncher(),
-    libraryIndex: new FakeLibraryIndex(),
-    librarySources: new FakeLibrarySources(),
+    libraryIndex,
+    librarySources: new FakeLibrarySources(libraryIndex),
     connectionCredentials: new FakeConnectionCredentials(),
   };
   const identity = directSignIn

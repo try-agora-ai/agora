@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { test } from "node:test";
+import { createOpenAiOutputChecker } from "@agora/domain";
 import { FakeModel } from "./fake-model.ts";
 import { answers, freePort, startService, stopService, waitUntil } from "./processes.ts";
 
@@ -133,6 +134,31 @@ test("the fake model reads a chunk whose Connection and path hold `>`, quotes an
         },
       ],
     });
+  } finally {
+    await model.stop();
+  }
+});
+
+// fails if: the Output Checker's call, which goes to the same provider as the agents' (#302), takes a turn of the
+// script, or does not get the verdict the test chose in the format the real adapter reads (#312)
+test("the fake model gives the Output Checker the verdict the test chose, apart from the script", async () => {
+  const model = new FakeModel();
+  const url = await model.start();
+  try {
+    model.willCheck((reply) => (reply.includes("10%") ? "unsupported" : "supported"));
+    model.willAnswer({ kind: "reply", text: "The next reply of the script." });
+    const checker = createOpenAiOutputChecker({ apiKey: "fake", baseUrl: url, model: "gpt-4.1-mini" });
+    const signal = AbortSignal.timeout(5_000);
+
+    const flagged = await checker.check({ reply: "Partners get a 10% discount.", sources: ["a"] }, { signal });
+    const passed = await checker.check({ reply: "Holidays are in the calendar.", sources: ["b"] }, { signal });
+    const replied = await eventsOf(await fetch(`${url}/responses`, { method: "POST", body: "{}" }));
+
+    assert.deepEqual([flagged.verdict, passed.verdict], ["unsupported", "supported"]);
+    assert.equal(
+      replied.find((event) => event.type === "response.output_text.delta")?.delta,
+      "The next reply of the script.",
+    );
   } finally {
     await model.stop();
   }

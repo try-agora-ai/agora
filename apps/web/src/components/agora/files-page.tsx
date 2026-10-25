@@ -4,13 +4,14 @@ import { type DragEvent, type ReactNode, useCallback, useRef, useState } from "r
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReading } from "@/hooks/use-reading.ts";
-import { type ApiClient, type ApiFailure, fetchLibraryFiles, uploadLibraryFile } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, fetchLibraryFiles, removeLibraryFile, uploadLibraryFile } from "@/lib/api.ts";
 import { countText, filesConnectedText, sizeText } from "@/lib/connections.ts";
 import { failureTextOf, refusalOf, TYPES_TEXT, uploadedByText, uploadedText } from "@/lib/library-files.ts";
 import { DocumentRow } from "./document-row.tsx";
 import { DropZone } from "./drop-zone.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
+import { RemoveSourceDialog, removalOutcomeOf } from "./remove-source-dialog.tsx";
 
 type Props = {
   client: ApiClient;
@@ -30,9 +31,9 @@ type Upload = { key: number; name: string; size: number; progress?: number };
 const kindOf = (kind: string | undefined) => (kind === "csv" ? "csv" : kind === "pptx" ? "pptx" : "text");
 const extensionOf = (name: string) => /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase();
 
-function rowOf(file: LibraryFileResponse, now: Date) {
+function rowOf(file: LibraryFileResponse, now: Date, onRemove: () => void) {
   const meta = `${sizeText(file.sizeBytes)} · ${uploadedByText(file.uploadedBy)}${uploadedText(new Date(file.createdAt), now)}`;
-  const common = { name: file.name, meta, kind: kindOf(file.kind) } as const;
+  const common = { name: file.name, meta, kind: kindOf(file.kind), onRemove } as const;
   switch (file.status) {
     case "queued":
       return <DocumentRow key={file.id} {...common} state="queued" detail="Waiting to be indexed" />;
@@ -74,6 +75,8 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [refusals, setRefusals] = useState<string[]>([]);
   const [dragged, setDragged] = useState<number | null>(null);
+  // #316: the file whose removal the Owner is asked to confirm.
+  const [removing, setRemoving] = useState<LibraryFileResponse | null>(null);
   const uploadKeys = useRef(0);
   // dragenter and dragleave fire for every child the files pass over: the page is left when they even out.
   const dragDepth = useRef(0);
@@ -116,6 +119,19 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
                 : `${file.name} wasn't uploaded: the Library didn't answer. Try again in a few minutes.`;
       setRefusals((shown) => [...shown, why]);
     }
+  }
+
+  async function remove(file: LibraryFileResponse) {
+    const outcome = removalOutcomeOf(await removeLibraryFile(client, file.id), failureText);
+    if (outcome === null) onSignedOut();
+    else if (outcome.kind === "removed") {
+      change((shown) => ({
+        connectedBy: shown?.connectedBy ?? null,
+        connectedAt: shown?.connectedAt ?? null,
+        files: (shown?.files ?? []).filter((other) => other.id !== file.id),
+      }));
+    }
+    return outcome ?? { kind: "removed" as const };
   }
 
   const holdsFiles = (event: DragEvent) => event.dataTransfer?.types?.includes("Files") ?? false;
@@ -198,9 +214,15 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
               progress={upload.progress}
             />
           ))}
-          {files?.map((file) => rowOf(file, now))}
+          {files?.map((file) => rowOf(file, now, () => setRemoving(file)))}
         </ul>
       )}
+      <RemoveSourceDialog
+        target="file"
+        name={removing?.name ?? null}
+        onClose={() => setRemoving(null)}
+        onRemove={() => (removing === null ? Promise.resolve({ kind: "removed" as const }) : remove(removing))}
+      />
     </div>
   );
 }

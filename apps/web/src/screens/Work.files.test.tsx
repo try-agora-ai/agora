@@ -305,3 +305,62 @@ it("the row of Files says who connected it, with the first file", async () => {
   const row = await screen.findByRole("listitem", { name: "Files" });
   expect(within(row).getByText("Connected by Ana Lima on Oct 3, 2026")).toBeVisible();
 });
+
+// fails if: a file is removed without asking first, stays listed once removed, or a file a Room uses is refused
+// without saying how many Rooms and Collections use it (#316)
+it("Remove asks first; a file Rooms use is not removed and the dialog says how many, and one they do not leaves the list", async () => {
+  const plan = file("plan-2026.md", {});
+  const notes = file("notes.md", {});
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/files": {
+        status: 200,
+        body: { connectedBy: ANA, connectedAt: "2026-10-03T12:00:00.000Z", files: [plan, notes] },
+      },
+      [`DELETE /api/library/files/${plan.id}`]: {
+        status: 409,
+        body: {
+          type: "about:blank",
+          title: "Rooms use this content",
+          status: 409,
+          code: "source_in_use",
+          roomCount: 3,
+          collectionCount: 2,
+        },
+      },
+      [`DELETE /api/library/files/${notes.id}`]: { status: 204, body: null },
+    },
+    "/library/connections/files",
+  );
+
+  const row = await screen.findByRole("listitem", { name: "plan-2026.md" });
+  fireEvent.click(within(row).getByRole("button", { name: "Remove plan-2026.md" }));
+  const asked = await screen.findByRole("alertdialog", { name: "Remove plan-2026.md?" });
+  expect(asked).toHaveTextContent(
+    "Agents stop finding it, and their citations of it show it as deleted. This can't be undone.",
+  );
+  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([]);
+  fireEvent.click(within(asked).getByRole("button", { name: "Remove file" }));
+  expect(await within(asked).findByRole("alert")).toHaveTextContent(
+    "plan-2026.md feeds 2 Collections used in 3 Rooms, so it wasn't removed. Take those Collections out of the Rooms first, then try again.",
+  );
+  // Cancel turned into Close, beside the X.
+  const [close] = within(asked).getAllByRole("button", { name: "Close" });
+  if (close) fireEvent.click(close);
+  expect(screen.getByRole("listitem", { name: "plan-2026.md" })).toBeVisible();
+
+  fireEvent.click(
+    within(screen.getByRole("listitem", { name: "notes.md" })).getByRole("button", { name: "Remove notes.md" }),
+  );
+  const confirm = await screen.findByRole("alertdialog", { name: "Remove notes.md?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove file" }));
+
+  await waitFor(() => expect(screen.queryByRole("listitem", { name: "notes.md" })).toBeNull());
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([
+    `DELETE /api/library/files/${plan.id}`,
+    `DELETE /api/library/files/${notes.id}`,
+  ]);
+});

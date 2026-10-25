@@ -462,6 +462,347 @@ const syncSummaries = Object.entries(summaryLook).map(([state, look]) => {
   );
 });
 
+// #379 (proposal, founder's acceptance pending): Library → Tools (design/379-tools/). An Owner connects a remote MCP
+// server with the token of a shared account (epic #4, P5), gives it an audience (P6) and says which operations only
+// read (P7); whoever edits an agent picks its Tools (P8).
+
+// Linear comes ready, and any other remote MCP server joins by its address. Placeholders, as the marks above.
+const toolMarkLook = {
+  Linear: { fill: "$color/primary", letter: "L", color: "$color/primary-foreground" },
+  "MCP server": { fill: "$color/muted", glyph: "server", color: "$color/muted-foreground", stroke: "$color/border" },
+};
+
+const toolMarks = Object.entries(toolMarkLook).map(([provider, look]) => {
+  const id = `provider-mark-${slug(provider)}`;
+  return component(
+    id,
+    "Library",
+    "Provider mark",
+    { Provider: provider },
+    {
+      width: 40,
+      height: 40,
+      layout: "horizontal",
+      justifyContent: "center",
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      fill: look.fill,
+      ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+      children: [
+        look.letter
+          ? text(`${id}-glyph`, "Glyph", look.letter, 20, "700", look.color)
+          : icon(`${id}-glyph`, look.glyph, 20, look.color),
+      ],
+    },
+  );
+});
+
+// One Tool in Library → Tools: who connected it, when and with which account (never the token), its audience (the
+// workspace or one Collection, `-audience-icon` and `-audience-text`), how many operations only read, and its state.
+// The screen swaps the mark (`-mark`) for the server's.
+const toolLook = {
+  Active: {
+    badge: ["secondary", "Active"],
+    detail: "12 operations · 5 Read",
+    action: ["outline", "Manage"],
+  },
+  "Needs reconnecting": {
+    badge: ["destructive", "Needs reconnecting", "unplug"],
+    detail: "Since Oct 24 · agents can't use it",
+    action: ["default", "Replace token", "key-round"],
+  },
+};
+
+const toolRows = Object.entries(toolLook).map(([state, look]) => {
+  const id = `tool-row-${slug(state)}`;
+  const [variant, label, glyph] = look.action;
+  return component(
+    id,
+    "Library",
+    "Tool row",
+    { State: state },
+    {
+      width: 1080,
+      height: 72,
+      layout: "horizontal",
+      gap: "$spacing/4",
+      padding: [0, "$spacing/4"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      children: [
+        { type: "ref", id: `${id}-mark`, name: "Mark", ref: "provider-mark-linear" },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/0.5",
+          children: [
+            text(`${id}-name`, "Name", "Linear", 14, "600", "$color/foreground", { lineHeight: 1.5 }),
+            text(
+              `${id}-meta`,
+              "Meta",
+              "Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com",
+              13,
+              "400",
+              "$color/muted-foreground",
+              { textGrowth: "fixed-width", width: "fill_container", lineHeight: LINE_13 },
+            ),
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-audience`,
+          name: "Audience",
+          width: 144,
+          layout: "horizontal",
+          gap: "$spacing/2",
+          alignItems: "center",
+          children: [
+            icon(`${id}-audience-icon`, "layers", 16, "$color/muted-foreground"),
+            text(`${id}-audience-text`, "Text", "Product docs", 13, "400", "$color/foreground", {
+              textGrowth: "fixed-width",
+              width: "fill_container",
+              lineHeight: LINE_13,
+            }),
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-status`,
+          name: "Status",
+          width: 184,
+          layout: "vertical",
+          gap: "$spacing/1",
+          children: [
+            badge(`${id}-badge`, ...look.badge),
+            text(`${id}-detail`, "Detail", look.detail, 12, "400", "$color/muted-foreground", {
+              lineHeight: LINE_12,
+            }),
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-actions`,
+          name: "Actions",
+          width: 144,
+          layout: "horizontal",
+          justifyContent: "end",
+          children: [button(`${id}-action`, variant, label, glyph)],
+        },
+      ],
+    },
+  );
+});
+
+// The server of a new Tool: Linear, ready with its name, mark and address, or any other remote MCP server. A radio
+// card; the screen swaps the mark (`-mark`) and the texts.
+const serverOptions = ["Selected", "Default"].map((state) => {
+  const id = `server-option-${state.toLowerCase()}`;
+  const selected = state === "Selected";
+  return component(
+    id,
+    "Library",
+    "Server option",
+    { State: state },
+    {
+      width: 512,
+      height: 56,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      padding: [0, "$spacing/3"],
+      alignItems: "center",
+      cornerRadius: "$radius/lg",
+      fill: selected ? "$color/accent" : "$color/background",
+      stroke: selected ? "$color/ring" : "$color/border",
+      strokeWidth: selected ? 2 : 1,
+      children: [
+        {
+          type: "frame",
+          id: `${id}-radio`,
+          name: "Radio",
+          width: 16,
+          height: 16,
+          layout: "horizontal",
+          justifyContent: "center",
+          alignItems: "center",
+          cornerRadius: "$radius/full",
+          fill: "$color/background",
+          stroke: selected ? "$color/primary" : "$color/input",
+          strokeWidth: 1,
+          children: selected
+            ? [
+                {
+                  type: "frame",
+                  id: `${id}-dot`,
+                  name: "Dot",
+                  width: 8,
+                  height: 8,
+                  cornerRadius: "$radius/full",
+                  fill: "$color/primary",
+                },
+              ]
+            : [],
+        },
+        { type: "ref", id: `${id}-mark`, name: "Mark", ref: "provider-mark-linear" },
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/0.5",
+          children: [
+            text(`${id}-name`, "Name", "Linear", 14, "500", "$color/foreground", { lineHeight: 1.5 }),
+            text(`${id}-detail`, "Detail", "https://mcp.linear.app/mcp", 12, "400", "$color/muted-foreground", {
+              textGrowth: "fixed-width",
+              width: "fill_container",
+              lineHeight: LINE_12,
+            }),
+          ],
+        },
+      ],
+    },
+  );
+});
+
+// One operation the server offers. Every one starts as Needs approval, because what a server says about its own tools
+// can't be trusted (P7): someone in the Room approves each call. Only an Owner marks one as Read. The server's
+// read-only hint (`-hint`) is a suggestion beside the choice, never the choice; `-new` marks one that came with the
+// last "Update list". Both are off by default.
+const operationRows = ["Needs approval", "Read"].map((access) => {
+  const id = `operation-row-${slug(access)}`;
+  const choice = (label) => {
+    const on = label === access;
+    const tab = on ? "tab-active" : "tab-default";
+    return {
+      type: "ref",
+      id: `${id}-${slug(label)}`,
+      name: label,
+      ref: tab,
+      descendants: { [`${tab}-label`]: { content: label } },
+    };
+  };
+  return component(
+    id,
+    "Library",
+    "Operation row",
+    { Access: access },
+    {
+      width: 1080,
+      layout: "horizontal",
+      gap: "$spacing/4",
+      padding: ["$spacing/3", "$spacing/4"],
+      alignItems: "center",
+      cornerRadius: "$radius/md",
+      children: [
+        {
+          type: "frame",
+          id: `${id}-texts`,
+          name: "Texts",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/1",
+          children: [
+            {
+              type: "frame",
+              id: `${id}-head`,
+              name: "Head",
+              width: "fill_container",
+              layout: "horizontal",
+              gap: "$spacing/2",
+              alignItems: "center",
+              children: [
+                text(`${id}-name`, "Name", "create_issue", 14, "500", "$color/foreground", { lineHeight: 1.5 }),
+                { ...badge(`${id}-new`, "accent", "New"), name: "New", enabled: false },
+                { ...badge(`${id}-hint`, "outline", "Server: read-only", "info"), name: "Hint", enabled: false },
+              ],
+            },
+            text(
+              `${id}-description`,
+              "Description",
+              "Create a new issue in a team.",
+              13,
+              "400",
+              "$color/muted-foreground",
+              { textGrowth: "fixed-width", width: "fill_container", lineHeight: LINE_13 },
+            ),
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-choice`,
+          name: "Access",
+          layout: "horizontal",
+          gap: "$spacing/1",
+          padding: "$spacing/1",
+          cornerRadius: "$radius/lg",
+          fill: "$color/muted",
+          children: [choice("Read"), choice("Needs approval")],
+        },
+      ],
+    },
+  );
+});
+
+// A Tool of the workspace in the agent editor. Picking it gives the agent nothing by itself: each Room allows only the
+// Tools whose audience is the workspace or one of its Collections (P8). `-meta` says the audience; the screen swaps the
+// mark (`-mark`).
+const toolOptions = Object.entries(checkLook)
+  .filter(([state]) => state !== "Mixed")
+  .map(([state, look]) => {
+    const id = `tool-option-${state.toLowerCase()}`;
+    return component(
+      id,
+      "Library",
+      "Tool option",
+      { State: state },
+      {
+        width: 512,
+        height: 56,
+        layout: "horizontal",
+        gap: "$spacing/3",
+        padding: [0, "$spacing/3"],
+        alignItems: "center",
+        cornerRadius: "$radius/md",
+        children: [
+          {
+            type: "frame",
+            id: `${id}-box`,
+            name: "Checkbox",
+            width: 16,
+            height: 16,
+            layout: "horizontal",
+            justifyContent: "center",
+            alignItems: "center",
+            cornerRadius: "$radius/sm",
+            fill: look.fill,
+            ...(look.stroke && { stroke: look.stroke, strokeWidth: 1 }),
+            children: look.glyph ? [icon(`${id}-check`, look.glyph, 12, "$color/primary-foreground")] : [],
+          },
+          { type: "ref", id: `${id}-mark`, name: "Mark", ref: "provider-mark-linear", width: 32, height: 32 },
+          {
+            type: "frame",
+            id: `${id}-texts`,
+            name: "Texts",
+            width: "fill_container",
+            layout: "vertical",
+            gap: "$spacing/0.5",
+            children: [
+              text(`${id}-name`, "Name", "Linear", 14, "500", "$color/foreground", { lineHeight: 1.5 }),
+              text(`${id}-meta`, "Meta", "Audience: Product docs", 12, "400", "$color/muted-foreground", {
+                textGrowth: "fixed-width",
+                width: "fill_container",
+                lineHeight: LINE_12,
+              }),
+            ],
+          },
+        ],
+      },
+    );
+  });
+
 export const rows = [
   // #240: below everything else, so no component above moves.
   [...providerMarks, ...syncOptions],
@@ -472,4 +813,8 @@ export const rows = [
   dropZones,
   syncSummaries.slice(0, 2),
   syncSummaries.slice(2),
+  // #379: below the components of #240.
+  [...toolMarks, ...serverOptions, ...toolOptions],
+  toolRows,
+  operationRows,
 ];

@@ -1,10 +1,16 @@
-import { ChevronLeft, FileQuestion, ListChecks, RefreshCw } from "lucide-react";
+import { ChevronLeft, FileQuestion, ListChecks, RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionSync } from "@/hooks/use-connection-sync.ts";
 import { useReading } from "@/hooks/use-reading.ts";
-import { type ApiClient, type ApiFailure, fetchConnectionRoots, fetchConnections } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  fetchConnectionRoots,
+  fetchConnections,
+  removeConnection,
+} from "@/lib/api.ts";
 import {
   agoText,
   andList,
@@ -24,6 +30,7 @@ import { ConnectDialog } from "./connect-dialog.tsx";
 import { ConnectionDocuments } from "./connection-documents.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
+import { RemoveSourceDialog, removalOutcomeOf } from "./remove-source-dialog.tsx";
 import { SyncSelectionDialog } from "./sync-selection-dialog.tsx";
 import { SyncSummary } from "./sync-summary.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -74,6 +81,7 @@ export function ConnectionPage({
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const { sync, failure, replace } = useConnectionSync(client, connectionId, onSignedOut);
   // Who connected it and its account: read again after a reading that failed, as the sync is.
   const readConnections = useCallback(() => fetchConnections(client), [client]);
@@ -90,6 +98,14 @@ export function ConnectionPage({
     onSignedOut,
   );
   const roots = rootsReading.value?.roots ?? null;
+
+  // #316: removed, the Connection is gone, and the page goes back to the list.
+  async function remove() {
+    const outcome = removalOutcomeOf(await removeConnection(client, connectionId), failureText);
+    if (outcome === null) onSignedOut();
+    else if (outcome.kind === "removed") onBack();
+    return outcome ?? { kind: "removed" as const };
+  }
 
   const back = (
     <Button variant="outline" onClick={onBack}>
@@ -164,6 +180,10 @@ export function ConnectionPage({
               Reconnect
             </Button>
           )}
+          <Button variant="outline" onClick={() => setRemoving(true)}>
+            <Trash2 aria-hidden />
+            Remove
+          </Button>
         </header>
       )}
       {banner}
@@ -226,6 +246,12 @@ export function ConnectionPage({
           }}
         />
       )}
+      <RemoveSourceDialog
+        target="connection"
+        name={removing && provider !== null ? provider : null}
+        onClose={() => setRemoving(false)}
+        onRemove={remove}
+      />
       <ConnectDialog
         target={reconnecting && connection !== null ? { kind: "reconnect", connection } : null}
         onClose={() => setReconnecting(false)}

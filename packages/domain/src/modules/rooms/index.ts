@@ -10,6 +10,7 @@ export {
   insertAccessRequest,
   insertGateEntry,
   insertOutputCheckEntry,
+  insertRemovalEntry,
   insertToolEntry,
   listAccessEntries,
   listGateEntries,

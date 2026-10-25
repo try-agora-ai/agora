@@ -41,6 +41,7 @@ const apiThrough = (url: string, waits: number[]) =>
       return Promise.resolve();
     },
     recordCall: () => undefined,
+    beforeEachCall: () => Promise.resolve(),
   });
 
 // fails if: the proxy changes what the adapter gets (the call, the token, Notion's wait), or the shapes are not kept by

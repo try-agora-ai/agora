@@ -51,6 +51,7 @@ export async function findFilesOfConnection(
         and(
           eq(uploadedFile.workspaceId, workspaceId),
           eq(uploadedFile.connectionId, connectionId),
+          eq(uploadedFile.status, "active"),
           fileIds === undefined ? undefined : inArray(uploadedFile.id, fileIds),
         ),
       )
@@ -63,7 +64,43 @@ export async function findFileBlobKey(db: Db, workspaceId: string, fileId: strin
   const [row] = await db
     .select({ blobKey: uploadedFile.blobKey })
     .from(uploadedFile)
-    .where(and(eq(uploadedFile.workspaceId, workspaceId), eq(uploadedFile.id, fileId)))
+    .where(
+      and(eq(uploadedFile.workspaceId, workspaceId), eq(uploadedFile.id, fileId), eq(uploadedFile.status, "active")),
+    )
     .limit(1);
   return row?.blobKey;
+}
+
+/** #316: the data source of the file `fileId` of the workspace, removed or not; undefined when it has no such file. */
+export async function findFileDataSource(db: Db, workspaceId: string, fileId: string): Promise<string | undefined> {
+  const [row] = await db
+    .select({ dataSourceId: uploadedFile.dataSourceId })
+    .from(uploadedFile)
+    .where(and(eq(uploadedFile.workspaceId, workspaceId), eq(uploadedFile.id, fileId)))
+    .limit(1);
+  return row?.dataSourceId;
+}
+
+/**
+ * #316: marks the file removed, or every active file of the Connection without `fileId`; the rows stay (ADR-0024).
+ * Returns how many this call marked.
+ */
+export async function markFilesRemoved(
+  db: Db | Tx,
+  workspaceId: string,
+  target: { fileId: string } | { connectionId: string },
+  now: Date,
+): Promise<number> {
+  const marked = await db
+    .update(uploadedFile)
+    .set({ status: "removed", removedAt: now })
+    .where(
+      and(
+        eq(uploadedFile.workspaceId, workspaceId),
+        "fileId" in target ? eq(uploadedFile.id, target.fileId) : eq(uploadedFile.connectionId, target.connectionId),
+        eq(uploadedFile.status, "active"),
+      ),
+    )
+    .returning({ id: uploadedFile.id });
+  return marked.length;
 }

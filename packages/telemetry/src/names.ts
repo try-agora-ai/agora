@@ -179,6 +179,14 @@ export const METRIC_LIBRARY_GRANT_ACTIVE = "agora.library.grant.active";
 /** #246: the files sent to the Library, by outcome only; never the workspace, the name nor the size (ADR-0014). */
 export const METRIC_LIBRARY_UPLOAD_COUNT = "agora.library.upload.count";
 export const ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME = "agora.library.upload.outcome";
+
+/**
+ * #316: the files and the Connections an Owner removed from the Library, by what was removed (`file`, `connection`)
+ * and the outcome (`removed`, or the code of why not): never the workspace, the name nor the title (ADR-0014).
+ */
+export const METRIC_LIBRARY_REMOVAL_COUNT = "agora.library.removal.count";
+export const ATTR_AGORA_LIBRARY_REMOVAL_TARGET = "agora.library.removal.target";
+export const ATTR_AGORA_LIBRARY_REMOVAL_OUTCOME = "agora.library.removal.outcome";
 /**
  * #255: the reconnections of a Connection whose credential stopped working, by provider and outcome: `reconnected` or
  * the refusal's code, all of them ours. Never the workspace, the Connection nor the account (ADR-0014).

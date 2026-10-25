@@ -218,6 +218,8 @@ const WRITE_ROUTES = [
   "POST /library/connections/:connectionId/reconnect",
   "POST /library/connections/:connectionId/roots/refresh",
   "PUT /library/connections/:connectionId/selection",
+  "DELETE /library/connections/:connectionId",
+  "DELETE /library/files/:fileId",
   "POST /library/tools",
   "PUT /library/tools/:toolId/audience",
   "PUT /library/tools/:toolId/operations",
@@ -247,6 +249,7 @@ const PARAMS: Record<string, string> = {
   inviteId: `invite_${ID}`,
   connectionId: `connection_${ID}`,
   toolId: `tool_${ID}`,
+  fileId: `file_${ID}`,
 };
 
 /** `route` sent with Ada's cookie from `origin`, its parameters filled with ids of the right shape. */

@@ -20,7 +20,8 @@ use tracing_opentelemetry::OpenTelemetrySpanExt;
 use crate::config::Caller;
 use crate::contract::{
     CreateDataSourceRequest, ErrorCode, ExtractQuery, FindNodesRequest, HealthResponse, ListDataSourcesRequest,
-    ListNodesRequest, Problem, RemoveDocumentRequest, SearchRequest, SearchResponse, UpsertDocumentRequest,
+    ListNodesRequest, Problem, RemoveDataSourceRequest, RemoveDocumentRequest, SearchRequest, SearchResponse,
+    UpsertDocumentRequest,
 };
 use crate::extract::ExtractError;
 use crate::filter::{FilterError, SearchFilter};
@@ -45,6 +46,7 @@ pub fn router(core: Arc<Core>, callers: Vec<Caller>) -> Router {
     let api = Router::new()
         .route("/v1/data-sources", post(create_data_source))
         .route("/v1/data-sources/list", post(list_data_sources))
+        .route("/v1/data-sources/remove", post(remove_data_source))
         .route("/v1/documents", post(upsert_document))
         .route("/v1/documents/remove", post(remove_document))
         .route("/v1/extract", post(extract))
@@ -181,6 +183,14 @@ async fn list_data_sources(State(state): State<AppState>, body: Bytes) -> Result
     let response = state
         .core
         .list_data_sources(parse::<ListDataSourcesRequest>(&body)?)
+        .await?;
+    Ok(ok(StatusCode::OK, response))
+}
+
+async fn remove_data_source(State(state): State<AppState>, body: Bytes) -> Result<Response, ApiError> {
+    let response = state
+        .core
+        .remove_data_source(parse::<RemoveDataSourceRequest>(&body)?)
         .await?;
     Ok(ok(StatusCode::OK, response))
 }

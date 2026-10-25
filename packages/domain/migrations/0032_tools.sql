@@ -46,11 +46,11 @@ CREATE UNIQUE INDEX "tool_operation_tool_id_name_active_key" ON "tool_operation"
 CREATE INDEX "tool_operation_workspace_id_tool_id_idx" ON "tool_operation" USING btree ("workspace_id","tool_id");--> statement-breakpoint
 ALTER TABLE "connection" ADD CONSTRAINT "connection_kind_check" CHECK ("connection"."kind" in ('files', 'notion', 'google_drive', 'mcp'));--> statement-breakpoint
 ALTER TABLE "audit_entry" ADD CONSTRAINT "audit_entry_tool_id_check" CHECK (("audit_entry"."type" like 'tool.%') = ("audit_entry"."tool_id" is not null));--> statement-breakpoint
-ALTER TABLE "audit_entry" ADD CONSTRAINT "audit_entry_type_check" CHECK ("audit_entry"."type" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'tool.created', 'tool.token_replaced', 'tool.retired'));--> statement-breakpoint
+ALTER TABLE "audit_entry" ADD CONSTRAINT "audit_entry_type_check" CHECK ("audit_entry"."type" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired'));--> statement-breakpoint
 ALTER TABLE "audit_entry" ADD CONSTRAINT "audit_entry_subject_check" CHECK (case when "audit_entry"."type" in ('access.granted', 'access.revoked')
         then "audit_entry"."room_id" is null and "audit_entry"."collection_id" is not null and "audit_entry"."subject_id" is not null
         when "audit_entry"."type" = 'access.requested'
         then "audit_entry"."room_id" is not null and "audit_entry"."collection_id" is not null and "audit_entry"."subject_id" is not null
-        when "audit_entry"."type" like 'tool.%'
+        when "audit_entry"."type" in ('connection.removed', 'file.removed') or "audit_entry"."type" like 'tool.%'
         then "audit_entry"."room_id" is null and "audit_entry"."collection_id" is null and "audit_entry"."subject_id" is null
         else "audit_entry"."room_id" is not null and "audit_entry"."collection_id" is null and "audit_entry"."subject_id" is null end);

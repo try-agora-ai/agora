@@ -1,5 +1,5 @@
 {
-  "id": "01e7d08d-e3d0-43a0-9b0b-ce001426e01d",
+  "id": "a41214dd-615f-4a67-9174-f446d98615e0",
   "prevId": "fd1a473a-1211-4153-8e72-58cc699513ba",
   "version": "7",
   "dialect": "postgresql",
@@ -1658,7 +1658,7 @@
         },
         "connection_kind_check": {
           "name": "connection_kind_check",
-          "value": "\"connection\".\"kind\" in ('files', 'notion', 'google_drive', 'mcp')"
+          "value": "\"connection\".\"kind\" in ('files', 'notion', 'google_drive')"
         },
         "connection_status_check": {
           "name": "connection_status_check",
@@ -1981,323 +1981,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.tool": {
-      "name": "tool",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "connection_id": {
-          "name": "connection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "server_url": {
-          "name": "server_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "audience_collection_id": {
-          "name": "audience_collection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retired_by": {
-          "name": "retired_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retired_at": {
-          "name": "retired_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "tool_workspace_id_idx": {
-          "name": "tool_workspace_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"tool\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tool_connection_fk": {
-          "name": "tool_connection_fk",
-          "tableFrom": "tool",
-          "tableTo": "connection",
-          "columnsFrom": [
-            "workspace_id",
-            "connection_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "tool_audience_collection_fk": {
-          "name": "tool_audience_collection_fk",
-          "tableFrom": "tool",
-          "tableTo": "collection",
-          "columnsFrom": [
-            "workspace_id",
-            "audience_collection_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "tool_retired_by_fk": {
-          "name": "tool_retired_by_fk",
-          "tableFrom": "tool",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "retired_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "tool_workspace_id_id_key": {
-          "name": "tool_workspace_id_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "id"
-          ]
-        },
-        "tool_connection_id_key": {
-          "name": "tool_connection_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "connection_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "tool_status_check": {
-          "name": "tool_status_check",
-          "value": "\"tool\".\"status\" in ('active', 'retired')"
-        },
-        "tool_retired_at_check": {
-          "name": "tool_retired_at_check",
-          "value": "(\"tool\".\"status\" = 'retired') = (\"tool\".\"retired_at\" is not null)"
-        },
-        "tool_retired_by_check": {
-          "name": "tool_retired_by_check",
-          "value": "(\"tool\".\"retired_at\" is null) = (\"tool\".\"retired_by\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.tool_operation": {
-      "name": "tool_operation",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tool_id": {
-          "name": "tool_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "input_schema": {
-          "name": "input_schema",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "access": {
-          "name": "access",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "read_only_hint": {
-          "name": "read_only_hint",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "tool_operation_tool_id_name_active_key": {
-          "name": "tool_operation_tool_id_name_active_key",
-          "columns": [
-            {
-              "expression": "tool_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"tool_operation\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tool_operation_workspace_id_tool_id_idx": {
-          "name": "tool_operation_workspace_id_tool_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "tool_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tool_operation_tool_fk": {
-          "name": "tool_operation_tool_fk",
-          "tableFrom": "tool_operation",
-          "tableTo": "tool",
-          "columnsFrom": [
-            "workspace_id",
-            "tool_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "tool_operation_access_check": {
-          "name": "tool_operation_access_check",
-          "value": "\"tool_operation\".\"access\" in ('read', 'write')"
-        },
-        "tool_operation_status_check": {
-          "name": "tool_operation_status_check",
-          "value": "\"tool_operation\".\"status\" in ('active', 'removed')"
-        },
-        "tool_operation_removed_at_check": {
-          "name": "tool_operation_removed_at_check",
-          "value": "(\"tool_operation\".\"status\" = 'removed') = (\"tool_operation\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.audit_entry": {
       "name": "audit_entry",
       "schema": "",
@@ -2356,6 +2039,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "file_id": {
+          "name": "file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "score": {
           "name": "score",
           "type": "double precision",
@@ -2377,12 +2072,6 @@
         "redo_count": {
           "name": "redo_count",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tool_id": {
-          "name": "tool_id",
-          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -2471,6 +2160,50 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_entry_workspace_id_connection_id_removed_key": {
+          "name": "audit_entry_workspace_id_connection_id_removed_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "connection_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"audit_entry\".\"type\" = 'connection.removed'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_entry_workspace_id_file_id_removed_key": {
+          "name": "audit_entry_workspace_id_file_id_removed_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "file_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"audit_entry\".\"type\" = 'file.removed'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2601,19 +2334,15 @@
       "checkConstraints": {
         "audit_entry_type_check": {
           "name": "audit_entry_type_check",
-          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'tool.created', 'tool.token_replaced', 'tool.retired')"
+          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed')"
         },
         "audit_entry_subject_check": {
           "name": "audit_entry_subject_check",
-          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" like 'tool.%'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
+          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" in ('connection.removed', 'file.removed')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
         },
         "audit_entry_event_id_check": {
           "name": "audit_entry_event_id_check",
           "value": "(\"audit_entry\".\"type\" = 'access.requested') = (\"audit_entry\".\"event_id\" is not null)"
-        },
-        "audit_entry_tool_id_check": {
-          "name": "audit_entry_tool_id_check",
-          "value": "(\"audit_entry\".\"type\" like 'tool.%') = (\"audit_entry\".\"tool_id\" is not null)"
         },
         "audit_entry_output_check_check": {
           "name": "audit_entry_output_check_check",
@@ -2622,6 +2351,14 @@
         "audit_entry_gate_check": {
           "name": "audit_entry_gate_check",
           "value": "case when \"audit_entry\".\"type\" = 'gate.released'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"reason\" is null and \"audit_entry\".\"redo_count\" is null\n        when \"audit_entry\".\"type\" = 'gate.redone'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"redo_count\" is not null and \"audit_entry\".\"redo_count\" >= 1\n          and \"audit_entry\".\"reason\" is not null and \"audit_entry\".\"reason\" in ('permissions_changed', 'citation_outside_room')\n        when \"audit_entry\".\"type\" = 'gate.held'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"redo_count\" is null\n          and \"audit_entry\".\"reason\" is not null and \"audit_entry\".\"reason\" in ('permissions_changed', 'citation_outside_room')\n        else \"audit_entry\".\"redo_count\" is null end"
+        },
+        "audit_entry_connection_id_check": {
+          "name": "audit_entry_connection_id_check",
+          "value": "(\"audit_entry\".\"type\" = 'connection.removed') = (\"audit_entry\".\"connection_id\" is not null)"
+        },
+        "audit_entry_file_id_check": {
+          "name": "audit_entry_file_id_check",
+          "value": "(\"audit_entry\".\"type\" = 'file.removed') = (\"audit_entry\".\"file_id\" is not null)"
         }
       },
       "isRLSEnabled": false
