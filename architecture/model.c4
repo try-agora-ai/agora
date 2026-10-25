@@ -331,8 +331,9 @@ model {
       catalog = modulo 'Agents & Skills' {
         #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
-          Agents com versões imutáveis, Skills, Tools (incluindo conexões de
-          servidores MCP) e conhecimento configurado. Só agents adicionados à Room
+          Agents com versões imutáveis, Skills, as Tools escolhidas para cada agent
+          e conhecimento configurado. As Tools e as conexões aos servidores MCP
+          ficam em Library & Connections (#382, ADR-0063). Só agents adicionados à Room
           podem ser chamados nela. O catálogo de agents nasce no épico 1; as Skills
           entram no épico 5 (DEC-063). Agent arquivado continua nas Rooms em que
           está, inativo, e restaurar o reativa (DEC-060).
@@ -359,6 +360,12 @@ model {
           Connection do Notion, que os Connectors leem em segundo plano e guardam, e
           pede que as leiam de novo (#318); grava a seleção e lê o estado do sync, que
           ficam nos Connectors; cria antes, uma vez, o data source e o connector (ADR-0049).
+          As Tools (#382, ADR-0063): o Owner liga um servidor MCP remoto por uma
+          Connection `mcp` com o token de uma conta dedicada, que vai ao cofre e
+          nunca volta; o público é o Workspace ou uma Collection; as operações são
+          lidas com o token recebido, antes de guardá-lo, nascem "Needs approval" e
+          só o Owner marca "Read". O endereço só é chamado se for `https` num
+          endereço público, conferido também na conexão (defesa contra SSRF).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -680,11 +687,13 @@ model {
       technology 'Rust, axum, tokio'
       description '''
         Cofre das credenciais das Connections (não é o login das pessoas): guarda
-        tokens cifrados, renova com lock e atende Notion, Drive e servidores MCP com
-        PKCE. Fork do serviço de OAuth da Dust. Já guarda os tokens de uma Connection
+        tokens cifrados, renova com lock e atende Notion e Drive por OAuth e as
+        Tools pelo provedor `mcp`, que guarda só o token da conta dedicada, sem
+        renovação (#382, ADR-0063). Fork do serviço de OAuth da Dust. Já guarda os tokens de uma Connection
         com ChaCha20-Poly1305, a chave do ambiente e o workspace e a Connection como
-        dado associado, em banco próprio; só os Connectors leem o access token
-        (#243, ADR-0043). Só ele conhece o client secret: monta o endereço de
+        dado associado, em banco próprio; quem lê o access token é decidido por
+        provedor: os Connectors, o das fontes, e o Run Worker, só o das Tools
+        (#243, ADR-0043, emendado pelo ADR-0063). Só ele conhece o client secret: monta o endereço de
         autorização, troca o código, lê a conta conectada e renova o access token
         perto de vencer, com trava por credencial, sem gravar por cima de uma
         substituição; invalid_grant marca a credencial inválida (#247). Na reconexão,
@@ -835,7 +844,8 @@ model {
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.library -> agora.api.roomEngine 'vincula e desvincula Collections da Room pelo appendEvent, na mesma transação (collection.added, collection.removed)'
-  agora.api.catalog -> agora.oauth 'conexões de servidores MCP'
+  agora.api.library -> agora.oauth 'guarda, troca e retira o token de uma Tool, provedor mcp; nunca o lê (#382, ADR-0063)'
+  agora.api.library -> mcpExterno 'lista as operações de uma Tool com o token recebido, só https em endereço público (#382, ADR-0063)'
 
   temporal -[async]-> agora.runWorker.runExecutor 'entrega tarefas do workflow'
   agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room (a cada step e em toda retomada)'
@@ -901,6 +911,6 @@ model {
   agora.oauth -[dados]-> agora.postgres 'credenciais cifradas'
   agora.oauth -> notion 'OAuth: troca do código, conta do workspace e renovação'
   agora.oauth -> drive 'OAuth: troca do código, conta (Drive API about) e renovação'
-  agora.oauth -> mcpExterno 'OAuth de servidores MCP'
+  agora.oauth -> mcpExterno 'OAuth de servidores MCP (depois; hoje, a API key da conta dedicada, ADR-0063)'
   agora.classifier -> jev 'checagem de apoio, depois da avaliação em português (troca só o adaptador)'
 }

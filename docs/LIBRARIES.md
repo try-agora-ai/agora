@@ -20,6 +20,8 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - Qdrant https://qdrant.tech/llms.txt
 - Notion https://developers.notion.com/llms.txt
 - Google Drive: página de https://developers.google.com/workspace/drive/api + `.md.txt`
+- MCP TypeScript SDK **2.4** (`@modelcontextprotocol/client`, e o `server` só no fake dos testes), spec 2026-07-28, não o `@modelcontextprotocol/sdk` 1.x; só no adaptador (ADR-0063) https://ts.sdk.modelcontextprotocol.io/v2/ e a spec https://modelcontextprotocol.io/specification/2026-07-28
+- Linear MCP https://linear.app/docs/mcp
 
 ## Núcleo em Rust (`rust/`)
 

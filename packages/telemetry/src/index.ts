@@ -25,6 +25,7 @@ export {
   traceOutputCheck,
   traceRequest,
   traceToolCall,
+  traceToolServerList,
   workflowSpans,
 } from "./telemetry.ts";
 export { recordReplyCitations } from "./tool-metrics.ts";

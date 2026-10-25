@@ -106,6 +106,8 @@ impl OAuth {
         match provider {
             Provider::Notion => self.providers.notion.as_ref(),
             Provider::GoogleDrive => self.providers.google.as_ref(),
+            // #382: a Tool's token is given by the Owner, never authorized through the vault.
+            Provider::Mcp => None,
         }
         .ok_or(OAuthError::NotConfigured)
     }
@@ -128,6 +130,7 @@ impl OAuth {
                 ("access_type", "offline"),
                 ("prompt", "consent"),
             ]),
+            Provider::Mcp => return Err(OAuthError::NotConfigured),
         }
         Url::parse_with_params(&client.authorize_url, &params)
             .map(String::from)
@@ -170,6 +173,7 @@ impl OAuth {
                     .and_then(|person| person.email.clone()),
             },
             Provider::GoogleDrive => self.google_account(client, &answer.access_token).await?,
+            Provider::Mcp => return Err(OAuthError::NotConfigured),
         };
         Ok(Granted {
             access_token_expires_at_ms: expires_at(answer.expires_in, now_ms),
@@ -222,6 +226,7 @@ impl OAuth {
                     .basic_auth(&client.client_id, Some(&client.client_secret))
                     .json(&body)
             }
+            Provider::Mcp => return Err(OAuthError::NotConfigured),
             Provider::GoogleDrive => {
                 let mut form = grant.to_vec();
                 form.extend([

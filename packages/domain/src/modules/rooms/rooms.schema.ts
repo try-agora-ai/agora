@@ -224,6 +224,9 @@ export const auditEntry = pgTable(
     reason: text("reason"),
     /** #308: which redo of the run's reply a `gate.redone` is, from 1: one entry per redo, whoever repeats it. */
     redoCount: integer("redo_count"),
+    // #382: the Tool an Owner created, gave a new token or retired. No foreign key to tool, for the reason of
+    // collection_id: the entry is written in the transaction that locked the Tool.
+    toolId: uuid("tool_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -261,7 +264,7 @@ export const auditEntry = pgTable(
     ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired')`,
     ),
     // Each type carries what it is about, and only that.
     check(
@@ -270,11 +273,13 @@ export const auditEntry = pgTable(
         then ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null
         when ${table.type} = 'access.requested'
         then ${table.roomId} is not null and ${table.collectionId} is not null and ${table.subjectId} is not null
-        when ${table.type} in ('connection.removed', 'file.removed')
+        when ${table.type} in ('connection.removed', 'file.removed') or ${table.type} like 'tool.%'
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is null
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
     check("audit_entry_event_id_check", sql`(${table.type} = 'access.requested') = (${table.eventId} is not null)`),
+    // #382: an entry about a Tool names it, and only those do.
+    check("audit_entry_tool_id_check", sql`(${table.type} like 'tool.%') = (${table.toolId} is not null)`),
     // #302: a verdict has its run, its latency and a score from 0 to 1; a failure, its reason and no score. Only the
     // Output Checker's entries carry these columns. Each required column is tested `is not null` on its own: a CHECK
     // passes when its expression is null, and `null >= 0` is null.
