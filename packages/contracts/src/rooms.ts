@@ -103,6 +103,9 @@ export const RoomResponse = RoomSummary.extend({
     }),
   ),
   agents: z.array(z.strictObject({ agentId: AgentId, name: z.string(), archived: z.boolean() })).default([]),
+  // #365: the Room's last seq, read with the person's membership; the web sends it back as `openedAtSeq` with what
+  // they write in this opening. Absent from an API from before #365.
+  lastSeq: z.number().int().min(0).optional(),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 
@@ -188,6 +191,9 @@ export const PostMessageBody = z
       .max(MESSAGE_MAX_LENGTH, { error: "Use at most 20,000 characters in a message." }),
     mentions: z.array(Mention).max(50).default([]),
     mentionSpans: z.array(MentionSpan).max(200).default([]),
+    // #365: the `lastSeq` of the reading of the Room in which the person wrote it. Suspended in the Room after it,
+    // the message is refused (`suspended_since_opened`), even once they are back.
+    openedAtSeq: z.number().int().min(0).optional(),
   })
   .superRefine((body, context) => {
     const problem = mentionProblem(body);

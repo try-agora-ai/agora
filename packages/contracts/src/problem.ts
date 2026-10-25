@@ -68,6 +68,8 @@ export const ProblemCode = z.enum([
   "missing_access",
   // #303: an access request for a person who already reads every Collection the Room requires.
   "nothing_to_request",
+  // #365: the message was written in an opening of the Room read before the author's suspension in it; it is not sent.
+  "suspended_since_opened",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

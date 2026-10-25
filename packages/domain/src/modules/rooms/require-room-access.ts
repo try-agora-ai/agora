@@ -13,9 +13,15 @@ export type RoomNotFound = { code: "room_not_found" };
 /**
  * The Room and the person's place in it. `membership` is `null` for an Owner who reads it without being a member
  * (#21). `workspaceRole` is their role in the workspace as read now, `null` when they left it; it is read only for
- * someone outside the Room, since a member reads by their membership, and is `null` for a member.
+ * someone outside the Room, since a member reads by their membership, and is `null` for a member. `lastSeq`: the
+ * Room's, read with the membership (#365).
  */
-export type RoomAccess = { room: RoomView; membership: Membership | null; workspaceRole: WorkspaceRole | null };
+export type RoomAccess = {
+  room: RoomView;
+  membership: Membership | null;
+  workspaceRole: WorkspaceRole | null;
+  lastSeq: number;
+};
 
 /**
  * The one check every Room route goes through: may this person do this in this Room? It asks the `policy`
