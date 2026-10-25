@@ -461,12 +461,12 @@ function operationTool(
       });
       if (!token.ok) return ended(TOOL_UNAVAILABLE, "unavailable");
       const called = await deps.toolServer.callOperation(
-        { url: current.serverUrl, token: token.value },
+        { url: current.serverUrl, token: token.value.token },
         { operation, args, timeoutMs: READ_TIMEOUT_MS },
       );
       if (!called.ok) {
         if (called.error.code !== "token_refused") return ended(TOOL_UNAVAILABLE, "unavailable");
-        await markToolNeedsReconnecting(deps, auth, current);
+        await markToolNeedsReconnecting(deps, auth, current, token.value.grant);
         return ended(TOOL_TOKEN_REFUSED, "token_refused");
       }
       return ended(labelled(current, operation, called.value), called.value.isError ? "error" : "ok");

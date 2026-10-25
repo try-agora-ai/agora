@@ -50,12 +50,16 @@ const problem = (status: number, code: string) => ({
 const input = { workspaceId: WORKSPACE, credentialId: CREDENTIAL };
 
 // fails if: the read goes elsewhere, without the Run Worker's token or the prefixed ids, or the token is not returned
-it("reads the token of the credential with the Run Worker's token", async () => {
-  const vault = await fakeVault({ status: 200, body: { access_token: TOOL_TOKEN, access_token_expires_at_ms: null } });
+// with the grant it came from, which a refusal of it marks
+it("reads the token of the credential, and its grant, with the Run Worker's token", async () => {
+  const vault = await fakeVault({
+    status: 200,
+    body: { access_token: TOOL_TOKEN, access_token_expires_at_ms: null, grant: 2 },
+  });
 
   const read = await createVaultToolTokens({ url: vault.url, token: CALLER }).readToolToken(input);
 
-  expect(read).toEqual({ ok: true, value: TOOL_TOKEN });
+  expect(read).toEqual({ ok: true, value: { token: TOOL_TOKEN, grant: 2 } });
   expect(vault.received).toEqual([
     {
       url: "/v1/credentials/access-token",

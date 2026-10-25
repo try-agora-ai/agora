@@ -639,7 +639,7 @@ async function fakeVaultOf(token: string) {
     request.on("end", () => {
       reads.push(request.headers.authorization);
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ access_token: token, access_token_expires_at_ms: null }));
+      response.end(JSON.stringify({ access_token: token, access_token_expires_at_ms: null, grant: 1 }));
     });
   }).listen(0, "127.0.0.1");
   await once(server, "listening");

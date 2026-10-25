@@ -106,6 +106,7 @@ impl Vault {
                 Ok(AccessTokenResponse {
                     access_token: tokens.access_token,
                     access_token_expires_at_ms: tokens.access_token_expires_at_ms,
+                    grant: row.grant,
                 })
             }
             Err(OAuthError::Refused { invalid_grant: true }) => {

@@ -91,16 +91,15 @@ function toRoomTool(
 
 /**
  * #384 (E3): the Tool's server refused the token of `grant` during a run: its Connection "Needs reconnecting" until the
- * Owner gives a new one, and the Tool applies in no Room meanwhile. Logged with ids only (ADR-0014).
+ * Owner gives a new one, and the Tool applies in no Room meanwhile. `grant` is the one the vault read the token with,
+ * not the Room's: a token replaced between the two reads is the one refused. Logged with ids only (ADR-0014).
  */
 export async function markToolNeedsReconnecting(
   deps: Pick<Deps, "db" | "logger">,
   auth: AuthContext,
-  tool: { id: string; connectionId: string; credentialGrant: number },
+  tool: { id: string; connectionId: string },
+  grant: number,
 ): Promise<void> {
-  const marked = await markNeedsReconnecting(deps.db, auth, {
-    connectionId: tool.connectionId,
-    grant: tool.credentialGrant,
-  });
+  const marked = await markNeedsReconnecting(deps.db, auth, { connectionId: tool.connectionId, grant });
   if (marked) deps.logger.warn("tool needs reconnecting", { toolId: toPublicId("tool", tool.id) });
 }

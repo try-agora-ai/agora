@@ -251,6 +251,6 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     const token = this.tokens.get(input.credentialId);
     if (!credential || token === undefined) return err({ code: "credential_not_found" as const });
     if (credential.status === "invalid") return err({ code: "credential_invalid" as const });
-    return ok(token);
+    return ok({ token, grant: credential.grant });
   }
 }

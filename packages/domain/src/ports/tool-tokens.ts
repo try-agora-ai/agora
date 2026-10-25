@@ -10,7 +10,10 @@ import type { Result } from "../platform/result.ts";
  */
 type ToolTokenError = { code: "credential_invalid" | "credential_not_found" | "vault_unavailable" };
 
+/** A token and the grant it came from: a refusal of the token marks that grant, whichever the Room was read with. */
+type ToolToken = { token: string; grant: number };
+
 export type ToolTokens = {
   /** The token the credential `credentialId` of the workspace holds now. */
-  readToolToken(input: { workspaceId: string; credentialId: string }): Promise<Result<string, ToolTokenError>>;
+  readToolToken(input: { workspaceId: string; credentialId: string }): Promise<Result<ToolToken, ToolTokenError>>;
 };

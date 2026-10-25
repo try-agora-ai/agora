@@ -136,7 +136,7 @@ export class FakeVault {
     if (found.status === "invalid") return problem(response, 409, "credential_invalid", "Invalid");
     response
       .writeHead(200, { "content-type": "application/json" })
-      .end(JSON.stringify({ access_token: found.accessToken, access_token_expires_at_ms: null }));
+      .end(JSON.stringify({ access_token: found.accessToken, access_token_expires_at_ms: null, grant: 1 }));
   }
 }
 

@@ -36,7 +36,8 @@ export function createVaultToolTokens(
       }
       if (response.ok) {
         const answer = CredentialsContract.AccessTokenResponse.safeParse(json);
-        return answer.success ? ok(answer.data.access_token) : err({ code: "vault_unavailable" as const });
+        if (!answer.success) return err({ code: "vault_unavailable" as const });
+        return ok({ token: answer.data.access_token, grant: answer.data.grant });
       }
       const problem = CredentialsContract.Problem.safeParse(json);
       const code = problem.success ? problem.data.code : undefined;
