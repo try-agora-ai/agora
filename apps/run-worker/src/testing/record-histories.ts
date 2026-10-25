@@ -11,6 +11,7 @@ import {
   ENQUEUE_RUN_SIGNAL,
   ROOM_SCHEDULE_WORKFLOW,
   RUN_TASK_QUEUE,
+  RUN_WORKFLOW,
   type RunRequest,
   roomScheduleWorkflowId,
   runWorkflowId,
@@ -32,6 +33,7 @@ import type { RunActivities } from "../activities/index.ts";
 import { loadConfig, type RunSettings } from "../config.ts";
 import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 import { MODEL_REFUSED } from "../workflows/model-failure.ts";
+import type { ScheduleState } from "../workflows/scheduled-runs.ts";
 
 const HISTORIES_DIR = fileURLToPath(new URL("../workflows/histories/", import.meta.url));
 
@@ -395,6 +397,61 @@ async function recordHeld(
   await write(client, `${HISTORIES_DIR}${mode}/`, file, scheduleId, second);
 }
 
+/**
+ * #383, the review's third round: a schedule holding a run it does not hear ending, as one continued as new does, and
+ * the next run of its agent waiting; a run of another agent sent while it waits for its check wakes it, and the run held
+ * is terminated after. Started with that state on a server that does not suggest continuing as new, so the wait that
+ * follows the wake is in the same execution.
+ */
+async function recordWoken(env: TestWorkflowEnvironment, mode: Mode, index: number) {
+  const held = requestOf(index, 0);
+  const next = { ...requestOf(index, 1), agentId: held.agentId };
+  const other = requestOf(index, 2);
+  const { worker, client } = await connect(env, mode, new Map([[held.runId, "cancelled"]]), {
+    roomScheduleCheckMs: 1_500,
+  });
+  const scheduleId = roomScheduleWorkflowId(held.roomId);
+  await worker.runUntil(async () => {
+    // Started by no schedule: the one recorded holds it only by its state.
+    await client.workflow.start(RUN_WORKFLOW, {
+      workflowId: runWorkflowId(held.runId),
+      taskQueue: RUN_TASK_QUEUE,
+      args: [held],
+    });
+    await untilWriting(client, runWorkflowId(held.runId));
+    const state: ScheduleState = {
+      waiting: [{ request: next }],
+      resuming: [],
+      active: [{ runId: held.runId, agentId: held.agentId }],
+      parked: [],
+    };
+    const schedule = await client.workflow.start(ROOM_SCHEDULE_WORKFLOW, {
+      workflowId: scheduleId,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [state],
+    });
+    while (
+      !((await schedule.fetchHistory()).events ?? []).some((event) => event.workflowTaskCompletedEventAttributes)
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
+      workflowId: scheduleId,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [],
+      signal: ENQUEUE_RUN_SIGNAL,
+      signalArgs: [other],
+    });
+    await untilStarted(client, runWorkflowId(other.runId));
+    await client.workflow.getHandle(runWorkflowId(other.runId)).result();
+    await client.workflow.getHandle(runWorkflowId(held.runId)).terminate();
+    await untilStarted(client, runWorkflowId(next.runId));
+    await client.workflow.getHandle(runWorkflowId(next.runId)).result();
+    await schedule.result();
+  });
+  await write(client, `${HISTORIES_DIR}${mode}/`, "room-schedule-woken", scheduleId);
+}
+
 // With a tracer provider, the client's interceptor has a span to put in the headers, as the API's request does.
 startTelemetry({ serviceName: "agora-histories" });
 const env = await TestWorkflowEnvironment.createLocal();
@@ -419,6 +476,8 @@ try {
     // from the start or sent later: before the check, the schedule waited for it with no timer.
     await recordHeld(continuing, mode, { file: "room-schedule-held", index: 5 + offset, end: "cancel" });
     await recordHeld(continuing, mode, { file: "room-schedule-alone", index: 7 + offset, end: "cancel", later: true });
+    // #383, the review's third round: a run of another agent wakes the schedule while it waits for its check.
+    await recordWoken(env, mode, 9 + offset);
   }
 } finally {
   await continuing.teardown();

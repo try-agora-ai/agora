@@ -64,14 +64,17 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
   const beforeCheckAlways = ["room-schedule-checked", ...beforeCheck];
   // #383, the review's second round: and holds a run cancelled after it continued, the next run waiting from the
   // start, or sent once it continued alone.
-  const now = [
-    ...before383.slice(2),
+  const beforeDeadline = [
     "room-schedule-alone",
     "room-schedule-checked",
     "room-schedule-continued",
     "room-schedule-held",
     "room-schedule",
   ];
+  // #383, the review's third round: and, holding a run it does not hear ending, is woken by another agent's request
+  // while it waits for its check.
+  const schedule = [...beforeDeadline.slice(0, 4), "room-schedule-woken", "room-schedule"];
+  const now = [...before383.slice(2), ...schedule];
   expect(recorded).toEqual([
     // #196: the queue continued as new with two runs waiting, as development had it at 1fa8fcb, before the state
     // carried each run's trace: the queue now takes that state as it was.
@@ -110,6 +113,9 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
     ...modes.flatMap((mode) =>
       ["room-schedule-alone", ...beforeCheckAlways].map((name) => `before-schedule-check-always/${mode}/${name}.json`),
     ),
+    // #383, the review's third round: the schedule before `patched("room-schedule-check-deadline-383")`, which waited
+    // the whole interval again after every wake, kept replaying.
+    ...modes.flatMap((mode) => schedule.map((name) => `before-schedule-check-deadline/${mode}/${name}.json`)),
     // #383, the review's first round: the Room's schedule before `patched("room-schedule-check-383")`, which set no
     // timer to check the runs it no longer hears ending, kept replaying.
     // #383, the review's second round: and a run cancelled after the schedule continued as new, the next one waiting
@@ -169,6 +175,61 @@ it.each([
   );
   expect(replayed).toEqual([]);
   expect(timers).toEqual([]);
+});
+
+/** The duration of each timer the workflow asks for, in milliseconds, replaying `paths`. */
+async function timersOf(paths: string[]): Promise<number[]> {
+  const timers: number[] = [];
+  const replayed = await failures(
+    {
+      workflowsPath,
+      interceptors: { workflowModules: [TIMER_PROBE] },
+      sinks: {
+        probe: {
+          timer: {
+            fn: (_, durationMs) => {
+              timers.push(Number(durationMs));
+            },
+            callDuringReplay: true,
+          },
+        },
+      },
+    },
+    paths,
+  );
+  expect(replayed).toEqual([]);
+  return timers;
+}
+
+// fails if: `patched("room-schedule-check-deadline-383")` answers true for an execution recorded before it (say,
+// `patched(...) || true`): woken while it waited for its check, that execution waited the whole interval again, and
+// now would wait only what was left. Or the schedule recorded now waits the whole interval again after a wake (the
+// review's third round).
+it("woken while it waits for its check, the schedule recorded before the deadline waits the whole interval again, and the one recorded now what is left", async () => {
+  const paths = (dir: string) =>
+    ["with-interceptors", "without-interceptors"].map((mode) => `${dir}${mode}/room-schedule-woken.json`);
+  for (const path of [...paths("before-schedule-check-deadline/"), ...paths("")]) {
+    const events: Array<{ eventType: string }> = JSON.parse(readFileSync(`${HISTORIES}${path}`, "utf8")).events;
+    const types = events.map(({ eventType }) => eventType.replace("EVENT_TYPE_", ""));
+    // What makes the history tell the paths apart: a request cancels the first timer, and the second starts in a later
+    // task, when part of the interval has gone.
+    expect(types.filter((type) => type.startsWith("TIMER_"))).toEqual([
+      "TIMER_STARTED",
+      "TIMER_CANCELED",
+      "TIMER_STARTED",
+      "TIMER_FIRED",
+    ]);
+    expect(types.lastIndexOf("WORKFLOW_TASK_STARTED", types.indexOf("TIMER_CANCELED"))).toBeLessThan(
+      types.lastIndexOf("WORKFLOW_TASK_STARTED", types.lastIndexOf("TIMER_STARTED")),
+    );
+  }
+
+  for (const path of paths("before-schedule-check-deadline/")) expect(await timersOf([path])).toEqual([1_500, 1_500]);
+  for (const path of paths("")) {
+    const [first, second] = await timersOf([path]);
+    expect(first).toBe(1_500);
+    expect(second).toBeLessThan(1_500);
+  }
 });
 
 // fails if: turning the interceptors off would break a workflow already open (the investigation of #8 says it does not)

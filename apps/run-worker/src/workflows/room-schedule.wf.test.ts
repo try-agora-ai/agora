@@ -496,3 +496,57 @@ it("after the schedule continues as new alone, a request that arrives later star
     await result(second, continuing);
   });
 });
+
+// fails if: each request that wakes the schedule starts its check's wait over, so another agent asked more often than
+// the interval puts the check off for good, and the agent of a run carried across continue-as-new and terminated stays
+// busy (the review's third round)
+it("with another agent asked every 2 s, a run carried across continue-as-new and terminated is checked within the interval", async () => {
+  const request = roomOf();
+  const [first, second] = [request(1), request(1)];
+  const { activities, working, finish, releaseAll } = heldRuns({ roomScheduleCheckMs: 4_000 });
+  const workingAt = new Map<string, number>();
+  const worker = await workerWith(
+    {
+      ...activities,
+      markRunWorking: async (run) => {
+        workingAt.set(run.runId, Date.now());
+        await activities.markRunWorking(run);
+      },
+    },
+    continuing,
+  );
+  await continuingLauncher.launch(first);
+  const schedule = continuing.client.workflow.getHandle(roomScheduleWorkflowId(first.roomId));
+  const opened = await schedule.describe();
+  // Another agent's runs end at once: each request finds that agent free and wakes the schedule to start it.
+  const askOther = async () => {
+    const other = request(2);
+    finish(other.runId);
+    await continuingLauncher.launch(other);
+  };
+  let terminatedAt = 0;
+
+  await whileHeld(worker, releaseAll, async () => {
+    await untilWorking(working, [first]);
+    // The execution that started the first run is gone: the first is no child of the current one.
+    await expect.poll(async () => (await schedule.describe()).runId, { timeout: 30_000 }).not.toBe(opened.runId);
+    await continuingLauncher.launch(second);
+    await expect.poll(() => continuingLauncher.isLaunched(second), { timeout: 30_000 }).toBe(true);
+
+    await askOther();
+    terminatedAt = Date.now();
+    await continuing.client.workflow.getHandle(runWorkflowId(first.runId)).terminate();
+    // Its model turn, still held, ends too: the worker stops only once its activities end.
+    finish(first.runId);
+    // The other agent asked every 2 s, for three intervals or until the second works.
+    for (let asked = 1; asked < 6 && !workingAt.has(second.runId); asked += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await askOther();
+    }
+    finish(second.runId);
+    if (workingAt.has(second.runId)) await result(second, continuing);
+  });
+
+  // One interval, and the time to start the run.
+  expect((workingAt.get(second.runId) ?? Number.POSITIVE_INFINITY) - terminatedAt).toBeLessThan(6_000);
+});

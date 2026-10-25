@@ -56,6 +56,14 @@ const CHECK_PATCH = "room-schedule-check-383";
  */
 const CHECK_ALWAYS_PATCH = "room-schedule-check-always-383";
 
+/**
+ * #383, the review's third round: the check is due at a fixed instant, kept across the waits and the continuations,
+ * not `roomScheduleCheckMs` after each wait began. Before, every request that woke the schedule started the wait over,
+ * and another agent asked more often than that put the check off for good. The executions recorded before keep
+ * waiting the whole interval each time.
+ */
+const CHECK_DEADLINE_PATCH = "room-schedule-check-deadline-383";
+
 const EMPTY: ScheduleState = { waiting: [], resuming: [], active: [], parked: [] };
 
 /**
@@ -71,9 +79,9 @@ const EMPTY: ScheduleState = { waiting: [], resuming: [], active: [], parked: []
  * A run frees its place when it ends: the schedule hears the end of a child of its current execution, and the run tells
  * it too (`runFinished`). A run started before the schedule continued as new is no longer its child: if it ends by
  * force, with no `runFinished`, the schedule finds it closed by checking it every `roomScheduleCheckMs` while it holds
- * such a run.
+ * such a run. `checkAt`, by the workflow's clock, is when the next check is due: a continuation carries it.
  */
-export async function roomScheduleWorkflow(state: ScheduleState = EMPTY): Promise<void> {
+export async function roomScheduleWorkflow(state: ScheduleState = EMPTY, checkAt?: number): Promise<void> {
   const runs = new ScheduledRuns(state);
   // The runs this execution started and has not seen end: the only ones whose end it hears.
   const children = new Set<string>();
@@ -91,18 +99,32 @@ export async function roomScheduleWorkflow(state: ScheduleState = EMPTY): Promis
 
   const checks = patched(CHECK_PATCH);
   const checksAlways = checks && patched(CHECK_ALWAYS_PATCH);
+  const checksOnTime = checksAlways && patched(CHECK_DEADLINE_PATCH);
   const { roomMaxActiveRuns, roomScheduleCheckMs } = await runSettings();
   const ready = () => runs.next(roomMaxActiveRuns) !== undefined || runs.idle();
   const toCheck = () => {
     if (checksAlways || (checks && runs.blocked(roomMaxActiveRuns))) return runs.unheard(children);
     return [];
   };
+  /** Waits until a run can move, or the check is due: false when the check is due. */
+  const untilReadyOrCheck = async () => {
+    if (!checksOnTime) return condition(ready, roomScheduleCheckMs);
+    // Date.now() is the workflow's clock here: the time of the task, the same in a replay.
+    checkAt ??= Date.now() + roomScheduleCheckMs;
+    const left = checkAt - Date.now();
+    // Due already, as a woken schedule finds it once requests kept it from the timer: it checks before anything else.
+    return left > 0 && condition(ready, left);
+  };
 
   for (;;) {
     // Started by signal-with-start: the first run is in the same task as the start, delivered with it.
     const unheard = toCheck();
-    if (unheard.length === 0) await condition(ready);
-    else if (!(await condition(ready, roomScheduleCheckMs))) {
+    if (unheard.length === 0) {
+      // Nothing to check: the next run to check gets a whole interval.
+      checkAt = undefined;
+      await condition(ready);
+    } else if (!(await untilReadyOrCheck())) {
+      checkAt = undefined;
       await Promise.all(unheard.map((runId) => checkStillOpen(runId, () => runs.release(runId))));
       continue;
     }
@@ -134,6 +156,7 @@ export async function roomScheduleWorkflow(state: ScheduleState = EMPTY): Promis
     }
     if (workflowInfo().continueAsNewSuggested) {
       await condition(allHandlersFinished);
+      if (checksOnTime) await continueAsNew<typeof roomScheduleWorkflow>(runs.state(), checkAt);
       await continueAsNew<typeof roomScheduleWorkflow>(runs.state());
     }
   }
