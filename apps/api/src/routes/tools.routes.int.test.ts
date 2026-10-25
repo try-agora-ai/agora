@@ -9,7 +9,13 @@ import {
   WorkspaceResponse,
 } from "@agora/contracts";
 import { createMcpToolServer } from "@agora/domain";
-import { type FakeLinearMcpServer, makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
+import {
+  type FakeLinearMcpServer,
+  makeTestDeps,
+  refuseToolToken,
+  signIn,
+  startFakeLinearMcpServer,
+} from "@agora/domain/testing";
 import { afterEach, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -55,7 +61,12 @@ async function withLinear() {
 async function ownerOf(app: App, deps: TestDeps, account: Account, name: string) {
   const session = await signIn(deps, "google", account);
   const workspace = await expectJson(await send(app, session, "POST", "/workspaces", { name }), 201, WorkspaceResponse);
-  return { session, workspaceId: fromPublicId("workspace", workspace.id) ?? "" };
+  const me = await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  return {
+    session,
+    workspaceId: fromPublicId("workspace", workspace.id) ?? "",
+    userId: fromPublicId("user", me.user.id) ?? "",
+  };
 }
 
 async function memberOf(app: App, deps: TestDeps, owner: Headers, account: Account) {
@@ -109,8 +120,35 @@ it("an Owner creates a Tool and reads it with its operations, all Needs approval
     account: { name: "agora-bot@acme.test" },
     connectedBy: { name: "Ada" },
     needsReconnecting: false,
+    needsReconnectingSince: null,
   });
   expect(listed.tools.map((tool) => tool.id)).toEqual([created.id]);
+});
+
+// fails if: the list or the page of a Tool whose token a run's server refused does not carry the moment of the refusal
+// (#405)
+it("a Tool whose token was refused reads Needs reconnecting with the moment of the refusal", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const created = await createdTool(app, owner.session, linear.url);
+
+  const auth = { userId: owner.userId, workspaceId: owner.workspaceId, role: "owner" as const };
+  await refuseToolToken(deps, auth, fromPublicId("tool", created.id) ?? "");
+  const listed = await expectJson(
+    await app.request("/library/tools", { headers: owner.session }),
+    200,
+    ToolListResponse,
+  );
+  const read = await expectJson(
+    await app.request(`/library/tools/${created.id}`, { headers: owner.session }),
+    200,
+    ToolResponse,
+  );
+
+  expect(
+    listed.tools.map(({ needsReconnecting, needsReconnectingSince }) => [needsReconnecting, needsReconnectingSince]),
+  ).toEqual([[true, "2026-01-01T00:00:00.000Z"]]);
+  expect(read).toMatchObject({ needsReconnecting: true, needsReconnectingSince: "2026-01-01T00:00:00.000Z" });
 });
 
 // fails if: the Owner's "Read" is not kept, or an operation the server starts offering arrives anything but Needs

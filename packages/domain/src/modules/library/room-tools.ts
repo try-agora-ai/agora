@@ -95,11 +95,15 @@ function toRoomTool(
  * not the Room's: a token replaced between the two reads is the one refused. Logged with ids only (ADR-0014).
  */
 export async function markToolNeedsReconnecting(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "logger" | "clock">,
   auth: AuthContext,
   tool: { id: string; connectionId: string },
   grant: number,
 ): Promise<void> {
-  const marked = await markNeedsReconnecting(deps.db, auth, { connectionId: tool.connectionId, grant });
+  const marked = await markNeedsReconnecting(deps.db, auth, {
+    connectionId: tool.connectionId,
+    grant,
+    at: deps.clock.now(),
+  });
   if (marked) deps.logger.warn("tool needs reconnecting", { toolId: toPublicId("tool", tool.id) });
 }

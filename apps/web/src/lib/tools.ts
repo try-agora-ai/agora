@@ -1,4 +1,5 @@
 import type { ProblemCode, ToolResponse } from "@agora/contracts";
+import { dayText } from "./connections.ts";
 
 export type Tool = ToolResponse;
 
@@ -26,6 +27,12 @@ export function toolConnectedText(tool: Tool): string {
   const who = tool.connectedBy.name ?? "a former member";
   return `Connected by ${who} on ${dateText(new Date(tool.connectedAt))} · ${tool.account.name}`;
 }
+
+/** #405: "Since Oct 24 · agents can't use it", without the day for a refusal recorded before it was kept. */
+export const refusedText = (tool: Tool, now: Date) =>
+  tool.needsReconnectingSince === null
+    ? "Agents can't use it"
+    : `Since ${dayText(new Date(tool.needsReconnectingSince), now)} · agents can't use it`;
 
 /** "12 operations · 5 Read". */
 export function operationsText(tool: Tool): string {

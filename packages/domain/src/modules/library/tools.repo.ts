@@ -27,6 +27,8 @@ export type ToolRecord = {
   connectedAt: Date;
   /** #384: the grant whose token the server refused during a run; the Connection needs reconnecting while it holds it. */
   needsReconnectingGrant: number | null;
+  /** #405: when the server first refused the token of `needsReconnectingGrant`. */
+  needsReconnectingSince: Date | null;
 };
 
 export type ToolOperationRecord = {
@@ -56,6 +58,7 @@ const toolColumns = {
   connectedBy: connection.connectedBy,
   connectedAt: connection.connectedAt,
   needsReconnectingGrant: connection.needsReconnectingGrant,
+  needsReconnectingSince: connection.needsReconnectingSince,
 };
 
 type ToolRow = Omit<ToolRecord, "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt"> & {
@@ -376,16 +379,20 @@ export async function insertVersionTools(
 /**
  * #384: a run's call was refused the token of `grant` (401 or 403): the Connection needs reconnecting while it still
  * holds that grant. A token replaced since moved the grant on, and the late refusal of the old one marks nothing.
- * Whether it was marked.
+ * `at` counts only for the first refusal of the grant (#405). Whether it was marked.
  */
 export async function markNeedsReconnecting(
   db: Db | Tx,
   auth: AuthContext,
-  change: { connectionId: string; grant: number },
+  change: { connectionId: string; grant: number; at: Date },
 ): Promise<boolean> {
   const marked = await db
     .update(connection)
-    .set({ needsReconnectingGrant: change.grant })
+    .set({
+      needsReconnectingGrant: change.grant,
+      // #405: a second refusal of the same grant keeps the day of the first.
+      needsReconnectingSince: sql`case when ${connection.needsReconnectingGrant} = ${change.grant} then coalesce(${connection.needsReconnectingSince}, ${change.at}) else ${change.at} end`,
+    })
     .where(
       and(
         inWorkspace(connection.workspaceId, auth),

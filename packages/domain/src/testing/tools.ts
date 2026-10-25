@@ -3,6 +3,8 @@ import { editAgent } from "../modules/agents/edit-agent.ts";
 import { getAgent } from "../modules/agents/get-agent.ts";
 import { classifyToolOperations } from "../modules/library/classify-tool-operations.ts";
 import { createTool } from "../modules/library/create-tool.ts";
+import { markToolNeedsReconnecting } from "../modules/library/room-tools.ts";
+import { findToolRecord } from "../modules/library/tools.repo.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
 import type { ToolServer } from "../ports/tool-server.ts";
 import type { makeTestDeps } from "./deps.ts";
@@ -49,4 +51,11 @@ export async function giveAtlasTools(deps: TestDeps, owner: AuthContext, agentId
   const { name, description, instructions, model } = agent.value;
   const edited = await editAgent(deps, owner, agentId, { name, description, instructions, model: model.id, toolIds });
   if (!edited.ok) throw new Error(edited.error.code);
+}
+
+/** #405: the Tool's server refuses the token it holds during a run, as the run's call records it, at `deps.clock`. */
+export async function refuseToolToken(deps: TestDeps, owner: AuthContext, toolId: string) {
+  const record = await findToolRecord(deps.db, owner, toolId);
+  if (!record) throw new Error("no Tool");
+  await markToolNeedsReconnecting(deps, owner, record, record.credentialGrant);
 }

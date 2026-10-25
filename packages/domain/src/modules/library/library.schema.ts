@@ -197,6 +197,11 @@ export const connection = pgTable(
      * marks nothing.
      */
     needsReconnectingGrant: bigint("needs_reconnecting_grant", { mode: "number" }),
+    /**
+     * #405: when the server first refused the token of `needs_reconnecting_grant`, the day the screens show; written
+     * with it, and read only while the Connection still holds that grant. Null for a refusal recorded before #405.
+     */
+    needsReconnectingSince: timestamp("needs_reconnecting_since", { withTimezone: true }),
   },
   (table) => [
     // The target of the composite foreign key of an OAuth state that reconnects the Connection (#255).
