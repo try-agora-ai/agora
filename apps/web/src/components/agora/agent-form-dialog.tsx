@@ -1,23 +1,35 @@
-import { AgentBody, type AgentResponse, type ModelListResponse } from "@agora/contracts";
-import { ChevronDown } from "lucide-react";
+import {
+  AgentBody,
+  type AgentResponse,
+  type AgentToolChoiceListResponse,
+  type ModelListResponse,
+} from "@agora/contracts";
+import { ChevronDown, Wrench } from "lucide-react";
 import { useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { markOf } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
+import { ToolOption } from "./tool-option.tsx";
 
-// #384: the Tools are chosen in their own section (#390); this form leaves them out, and the API keeps them.
+// The text fields; the Tools are picked in their own section (#390).
 type AgentField = Exclude<keyof AgentBody, "toolIds">;
 
-/** Why the API refused to save, on a field (`name`) or on none. */
-export type AgentSaveRefusal = { field: AgentField | null; message: string };
+/** Why the API refused to save, on a field (`name`, `toolIds`) or on none. */
+export type AgentSaveRefusal = { field: keyof AgentBody | null; message: string };
 
 type Props = {
   /** `null` creates an agent; an agent opens it for editing. */
   agent: AgentResponse | null;
   models: ModelListResponse["models"];
+  /** #390: the workspace's Tools to pick (`GET /agents/tools`); left out while they are read, `"failed"` if not read. */
+  tools?: AgentToolChoiceListResponse["tools"] | "failed";
+  /** The workspace's name, which the Tools section names when it has none. */
+  workspaceName?: string;
   onClose: () => void;
   /** Resolves with the refusal to show, or `null` when the agent was saved. */
   onSave: (body: AgentBody) => Promise<AgentSaveRefusal | null>;
@@ -44,14 +56,26 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
  * design/178-agents-library draws it on Overlay / Dialog (Kind=Form, Size=Medium) and Controls / Form field. Leaving
  * with changes asks before throwing them away.
  */
-export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
+export function AgentFormDialog({ agent, models, tools, workspaceName, onClose, onSave }: Props) {
   const initial = draftOf(agent);
+  const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
+  const [toolIds, setToolIds] = useState<string[]>(initialTools);
   const [errors, setErrors] = useState<Partial<Record<AgentField, string>>>({});
+  const [toolsError, setToolsError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const dirty = FIELDS.some((key) => draft[key] !== initial[key]);
+  const toolsChanged =
+    toolIds.length !== initialTools.length || toolIds.some((toolId) => !initialTools.includes(toolId));
+  const dirty = FIELDS.some((key) => draft[key] !== initial[key]) || toolsChanged;
+
+  function toggleTool(toolId: string) {
+    setToolIds((current) =>
+      current.includes(toolId) ? current.filter((other) => other !== toolId) : [...current, toolId],
+    );
+    setToolsError(null);
+  }
   // A model no longer offered stays selectable on the agent that uses it, so editing other fields keeps working.
   const offered =
     agent && !models.some((model) => model.id === agent.model.id)
@@ -69,8 +93,9 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
   }
 
   async function submit() {
-    // The same rules the API applies, so a refused field never leaves the form.
-    const checked = AgentBody.safeParse(draft);
+    // The same rules the API applies, so a refused field never leaves the form. The Tools go only when they changed:
+    // left out, the API keeps the agent's (#384).
+    const checked = AgentBody.safeParse(toolsChanged ? { ...draft, toolIds } : draft);
     if (!checked.success) {
       const found: Partial<Record<AgentField, string>> = {};
       for (const issue of checked.error.issues) {
@@ -86,6 +111,7 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
     setSubmitting(false);
     if (refusal === null) onClose();
     else if (refusal.field === null) setSubmitError(refusal.message);
+    else if (refusal.field === "toolIds") setToolsError(refusal.message);
     else setErrors({ [refusal.field]: refusal.message });
   }
 
@@ -129,7 +155,8 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
         submitError={submitError}
         size="medium"
       >
-        <div className="flex flex-col gap-4">
+        {/* design/379-tools: with Tools the form passes the dialog's 85% of the screen, so its body scrolls. */}
+        <div className="-mx-1 flex max-h-[calc(85svh-13rem)] flex-col gap-4 overflow-y-auto px-1">
           <Field className="gap-2">
             {label("name", "Name")}
             <Input
@@ -200,6 +227,49 @@ export function AgentFormDialog({ agent, models, onClose, onSave }: Props) {
             </div>
             {hint("model", "The model that writes the agent's answers.")}
           </Field>
+          <fieldset aria-labelledby="agent-tools-label" className="flex flex-col gap-2">
+            <legend id="agent-tools-label" className="text-13 leading-5 font-medium">
+              Tools
+            </legend>
+            <p className="text-xs leading-normal text-muted-foreground">
+              What this agent may use. Picking a tool doesn't put it in every Room: a Room allows it only when its
+              audience is the workspace or one of the Room's Collections.
+            </p>
+            {tools === undefined && <Skeleton className="h-14" />}
+            {tools === "failed" && (
+              <p role="alert" className="text-xs leading-normal text-destructive">
+                Couldn't read the Tools of the workspace. Close and try again; the agent keeps the ones it has.
+              </p>
+            )}
+            {Array.isArray(tools) && tools.length === 0 && (
+              <div className="flex flex-col items-center gap-3 rounded-lg border border-border px-4 py-5 text-center">
+                <Wrench aria-hidden className="size-5 text-muted-foreground" />
+                <p className="text-13 leading-5 text-muted-foreground">
+                  {`No tools in ${workspaceName ?? "this workspace"} yet. Add one in Library → Tools, then pick it here.`}
+                </p>
+              </div>
+            )}
+            {Array.isArray(tools) && tools.length > 0 && (
+              <ul aria-label="Tools of the workspace" className="flex flex-col rounded-lg border border-border p-1">
+                {tools.map((tool) => (
+                  <ToolOption
+                    key={tool.id}
+                    provider={markOf(tool.serverUrl)}
+                    name={tool.name}
+                    meta={`Audience: ${tool.audience?.name ?? "Workspace"}`}
+                    checked={toolIds.includes(tool.id)}
+                    onToggle={() => toggleTool(tool.id)}
+                    disabled={submitting}
+                  />
+                ))}
+              </ul>
+            )}
+            {toolsError !== null && (
+              <p role="alert" className="text-xs leading-normal text-destructive">
+                {toolsError}
+              </p>
+            )}
+          </fieldset>
         </div>
       </FormDialog>
       <ConfirmDialog

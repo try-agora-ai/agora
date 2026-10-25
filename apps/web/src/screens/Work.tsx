@@ -415,8 +415,7 @@ export function Work({
   });
   const toolsPage = toolsPageOf({ route, role: workspace.role, client, failureText, onSignedOut, go, banner });
   const notFound = route.kind === "room-not-found" || (room?.kind === "not-found" && !roomSuspended);
-  const library =
-    route.kind === "agents" || collectionsPage !== null || connectionsPage !== null || toolsPage !== null;
+  const library = route.kind === "agents" || collectionsPage !== null || connectionsPage !== null || toolsPage !== null;
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
       New room
@@ -492,7 +491,13 @@ export function Work({
           />
         )}
         {route.kind === "agents" && (
-          <AgentCatalog client={client} failureText={failureText} onSignedOut={onSignedOut} banner={banner} />
+          <AgentCatalog
+            client={client}
+            workspaceName={workspace.name}
+            failureText={failureText}
+            onSignedOut={onSignedOut}
+            banner={banner}
+          />
         )}
         {collectionsPage}
         {connectionsPage}

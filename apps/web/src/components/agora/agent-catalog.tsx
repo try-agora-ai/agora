@@ -1,4 +1,10 @@
-import type { AgentBody, AgentResponse, AgentRoomsResponse, ModelListResponse } from "@agora/contracts";
+import type {
+  AgentBody,
+  AgentResponse,
+  AgentRoomsResponse,
+  AgentToolChoiceListResponse,
+  ModelListResponse,
+} from "@agora/contracts";
 import { Plus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +20,7 @@ import {
   editAgent,
   fetchAgentRooms,
   fetchAgents,
+  fetchAgentToolChoices,
   fetchModels,
   restoreAgent,
 } from "@/lib/api.ts";
@@ -26,6 +33,8 @@ import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
   client: ApiClient;
+  /** The workspace's name, which the editor's Tools section names when it has none (#390). */
+  workspaceName?: string;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** The connection band, under the header (#121). */
@@ -73,7 +82,7 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
  * Archived, with search by name and description, and each agent's profile in a Sheet. Anyone in the workspace sees it;
  * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
-export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props) {
+export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, banner }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>("workspace");
@@ -87,6 +96,24 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
   const [renaming, setRenaming] = useState<AgentResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  /** #390: the workspace's Tools to pick, read each time the form opens; `undefined` while being read. */
+  const [toolChoices, setToolChoices] = useState<AgentToolChoiceListResponse["tools"] | "failed" | undefined>();
+  const formOpen = form !== null;
+
+  useEffect(() => {
+    if (!formOpen) return;
+    let current = true;
+    setToolChoices(undefined);
+    void fetchAgentToolChoices(client).then((result) => {
+      if (!current) return;
+      if (result.ok) setToolChoices(result.value.tools);
+      else if (result.failure === "unauthenticated") onSignedOut();
+      else setToolChoices("failed");
+    });
+    return () => {
+      current = false;
+    };
+  }, [client, formOpen, onSignedOut]);
 
   useEffect(() => {
     let current = true;
@@ -227,6 +254,8 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner }: Props
             <AgentFormDialog
               agent={form === "new" ? null : form}
               models={catalog.models}
+              tools={toolChoices}
+              workspaceName={workspaceName}
               onClose={() => setForm(null)}
               onSave={save}
             />

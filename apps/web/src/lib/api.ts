@@ -17,7 +17,6 @@ import {
   ConnectionListResponse,
   ConnectionRootListResponse,
   ConnectionSyncResponse,
-  type CreateToolBody,
   DataSourceListResponse,
   InvitePreviewResponse,
   InviteSentResponse,
@@ -673,13 +672,13 @@ export const fetchAgents = (client: ApiClient) => read(() => client.agents.$get(
 /** The models an agent can use, from every provider the API knows. */
 export const fetchModels = (client: ApiClient) => read(() => client.agents.models.$get(), 200, ModelListResponse);
 
-// #384: the text fields of the form; a refusal of the Tools has no field of its own there yet (#390).
-type AgentField = Exclude<keyof AgentBody, "toolIds">;
+// #390: a refusal of the Tools shows in the form's Tools section, as one of a text field shows on it.
+type AgentField = keyof AgentBody;
 
 /** A change the API refused, with the field it is about (`null` when it is about no field) and the message to show. */
 export type AgentRefusal = { ok: false; failure: "refused"; field: AgentField | null; message: string };
 
-const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model"];
+const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model", "toolIds"];
 
 async function agentChange(
   request: () => Promise<Response>,
@@ -691,7 +690,8 @@ async function agentChange(
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if ([400, 403, 404, 409].includes(res.status)) {
+  // #384: a Tool that is not an active one of the workspace is a 422 on `toolIds`.
+  if ([400, 403, 404, 409, 422].includes(res.status)) {
     const problem = Problem.safeParse(await res.json().catch(() => undefined));
     if (!problem.success) return { ok: false, failure: "unexpected" };
     // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
@@ -1021,8 +1021,16 @@ export const fetchTool = (client: ApiClient, toolId: string) =>
  * "Connect" (#390): the API asks the server for its operations with the token before it keeps anything; a refusal says
  * why by its `code` (`tool_server_refused`, `tool_server_unavailable`, `tool_token_refused`).
  */
-export const createTool = (client: ApiClient, body: CreateToolBody) =>
-  decided(() => client.library.tools.$post({ json: body }), 201, ToolResponse, [400, 403, 404, 422, 503]);
+export const createTool = (
+  client: ApiClient,
+  body: {
+    name: string;
+    serverUrl: string;
+    token: string;
+    accountName: string;
+    audience: { collectionId: string } | null;
+  },
+) => decided(() => client.library.tools.$post({ json: body }), 201, ToolResponse, [400, 403, 404, 422, 503]);
 
 /** "Audience": the whole workspace (`null`) or one Collection. */
 export const changeToolAudience = (client: ApiClient, toolId: string, audience: { collectionId: string } | null) =>
