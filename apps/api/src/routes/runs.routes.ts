@@ -2,10 +2,18 @@ import {
   fromPublicId,
   RUNS_CURSOR,
   toPublicId,
+  WorkspaceRunParam,
+  type WorkspaceRunResponse,
   WorkspaceRunsQuery,
   type WorkspaceRunsResponse,
 } from "@agora/contracts";
-import { type Deps, listWorkspaceRuns, type WorkspaceRun } from "@agora/domain";
+import {
+  type Deps,
+  getWorkspaceRun,
+  listWorkspaceRuns,
+  type WorkspaceRun,
+  type WorkspaceRunDetail,
+} from "@agora/domain";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -31,6 +39,7 @@ const toWorkspaceRunDto = (run: WorkspaceRun): WorkspaceRunsResponse["runs"][num
   status: run.status,
   outcome: run.outcome,
   createdAt: run.createdAt.toISOString(),
+  startedAt: run.startedAt?.toISOString() ?? null,
   finishedAt: run.finishedAt?.toISOString() ?? null,
   durationMs: run.durationMs,
   activeMs: run.activeMs,
@@ -40,6 +49,34 @@ const toWorkspaceRunDto = (run: WorkspaceRun): WorkspaceRunsResponse["runs"][num
   costMicroUsd: run.costMicroUsd,
   retryOf: run.retryOf === null ? null : toPublicId("run", run.retryOf),
   retriedBy: run.retriedBy === null ? null : toPublicId("run", run.retriedBy),
+  gate: run.gate,
+  checker: run.checker,
+});
+
+const GATE_DECISIONS = { "gate.released": "released", "gate.redone": "redone", "gate.held": "held" } as const;
+const CHECKER_VERDICTS = {
+  "output_check.passed": "passed",
+  "output_check.flagged": "flagged",
+  "output_check.failed": "failed",
+} as const;
+
+/** #311: the run's detail; codes, times and scores only, as the log of audit keeps them (ADR-0014). */
+const toWorkspaceRunResponse = ({ run, gate, checker }: WorkspaceRunDetail): WorkspaceRunResponse => ({
+  run: toWorkspaceRunDto(run),
+  gate: gate.map((entry) => ({
+    decision: GATE_DECISIONS[entry.type],
+    reason: entry.reason,
+    at: entry.createdAt.toISOString(),
+  })),
+  checker:
+    checker === null
+      ? null
+      : {
+          verdict: CHECKER_VERDICTS[checker.type],
+          score: checker.score,
+          failure: checker.reason,
+          at: checker.createdAt.toISOString(),
+        },
 });
 
 /** The `before` of the query as the domain reads it; the contract already checked its shape. */
@@ -51,7 +88,7 @@ function cursorOf(before: string | undefined): { createdAt: Date; id: string } |
 
 const optionalDate = (iso: string | undefined) => (iso === undefined ? undefined : new Date(iso));
 
-/** The Owner's Runs, in Manage (#22). */
+/** The Owner's Runs, in Manage (#22), and #311 the detail of one of them. */
 export const runRoutes = (deps: Deps) =>
   factory
     .createApp()
@@ -64,6 +101,7 @@ export const runRoutes = (deps: Deps) =>
         roomId: query.roomId === undefined ? undefined : fromPublicId("room", query.roomId),
         agentId: query.agentId === undefined ? undefined : fromPublicId("agent", query.agentId),
         status: query.status,
+        decision: query.decision,
         before: cursorOf(query.before),
         limit: query.limit,
       });
@@ -75,4 +113,11 @@ export const runRoutes = (deps: Deps) =>
         total,
       };
       return c.json(body, 200);
+    })
+    // #311: anyone who is not an Owner of the run's workspace finds no run, as for one that does not exist.
+    .get("/:runId", validate("param", WorkspaceRunParam), async (c) => {
+      const runId = fromPublicId("run", c.req.valid("param").runId) ?? "";
+      const result = await getWorkspaceRun(deps, c.get("auth"), { runId });
+      if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+      return c.json(toWorkspaceRunResponse(result.value), 200);
     });
