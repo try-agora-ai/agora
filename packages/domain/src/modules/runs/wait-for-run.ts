@@ -20,7 +20,7 @@ import type { RunToolsInput } from "./tool-gateway.ts";
 // #385 (P2, E7 of epic #4): `wait_for_run`, by which the agent decides to wait for another run of its Room, asked
 // before its own, and goes on with that run's reply. The Tool Gateway (`runTools`) offers it when the activity board has
 // such a run. It waits inside the model's turn, reading the Postgres: the run keeps its place in the Room's schedule and
-// its active time runs (P2), and the turn's heartbeat goes on (ADR-0067).
+// its active time runs (P2), and the turn's heartbeat goes on (ADR-0068).
 
 const WAIT_FOR_RUN = "wait_for_run";
 

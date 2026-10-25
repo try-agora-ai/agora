@@ -50,7 +50,7 @@ async function queuedRun(deps: TestDeps): Promise<{ request: RunRequest; owner: 
   };
 }
 
-/** The run's Room's schedule: it ends once its runs ended and nothing waits (ADR-0064). */
+/** The run's Room's schedule: it ends once its runs ended and nothing waits (ADR-0066). */
 const scheduleOf = (request: RunRequest) => env.client.workflow.getHandle(roomScheduleWorkflowId(request.roomId));
 
 /** The texts of the agents' messages in the Room, in the log's order: each reply of a run (#19). */
@@ -163,7 +163,7 @@ it("launching a run again after it finished runs nothing again, and is a success
     await env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
     await launcher.launch(request);
     await launcher.launch(request);
-    // The schedule ends once it took both launches, each a duplicate of a run that ended (ADR-0064).
+    // The schedule ends once it took both launches, each a duplicate of a run that ended (ADR-0066).
     await scheduleOf(request).result();
   });
 

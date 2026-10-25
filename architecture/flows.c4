@@ -17,7 +17,7 @@ views {
     agora.api.gateway -> agora.api.roomEngine 'permitido: anexa ao log com seq'
     agora.api.roomEngine -> agora.api.orchestrator 'após o commit: mensagem com menção'
     agora.api.orchestrator -> agora.api.policy 'confirma que Atlas segue na Room ao enfileirar'
-    agora.api.orchestrator -> temporal 'põe o run na agenda da Room, que o inicia quando o Atlas está livre (ADR-0064)'
+    agora.api.orchestrator -> temporal 'põe o run na agenda da Room, que o inicia quando o Atlas está livre (ADR-0066)'
     temporal -> agora.runWorker.runExecutor 'entrega o run'
     agora.runWorker.runExecutor -> agora.redis 'estado: pensando e escrevendo'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room'
@@ -342,7 +342,7 @@ views {
     agora.api.gateway -> agora.api.roomEngine 'append com seq'
     agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem com duas menções'
     agora.api.orchestrator -> agora.postgres 'cria dois runs na transação da mensagem, com o queued de cada um na ordem das menções' {
-      notes 'Até 3 agents por mensagem e 5 pedidos esperando por agent na Room, contados sob a trava da Room; passou, a mensagem é recusada inteira (too_many_agents, agent_queue_full; ADR-0064). Se um dos agents já estiver ocupado nesta Room, ou a Room já tiver 3 runs trabalhando, o pedido espera na agenda da Room e a menção mostra "Queued".'
+      notes 'Até 3 agents por mensagem e 5 pedidos esperando por agent na Room, contados sob a trava da Room; passou, a mensagem é recusada inteira (too_many_agents, agent_queue_full; ADR-0066). Se um dos agents já estiver ocupado nesta Room, ou a Room já tiver 3 runs trabalhando, o pedido espera na agenda da Room e a menção mostra "Queued".'
     }
     agora.api.orchestrator -> temporal 'põe os dois runs na agenda da Room, que os inicia em paralelo'
     temporal -> agora.runWorker.runExecutor 'run do Redator começa'
@@ -350,7 +350,7 @@ views {
     agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'contexto com o quadro de atividade (origem room): "run_…: Analista, working; asked by Ada in the same message as you, before you"'
     agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'gera, com a tool wait_for_run, oferecida porque há run pedido antes'
     agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'o agent deduz a dependência e chama wait_for_run com o run do Analista' {
-      notes 'ADR-0067: relê a versão das permissões (G0); só aceita run da mesma Room pedido antes (seq do queued menor), senão aviso fixo; conta um passo. A espera é dentro do turno do modelo: o run segue working, no teto da Room e no tempo ativo.'
+      notes 'ADR-0068: relê a versão das permissões (G0); só aceita run da mesma Room pedido antes (seq do queued menor), senão aviso fixo; conta um passo. A espera é dentro do turno do modelo: o run segue working, no teto da Room e no tempo ativo.'
     }
     agora.runWorker.toolGateway -> agora.redis 'passo waiting_for_run com o agent esperado, renovado a cada leitura; a Room vê "Waiting for @Analista"'
     agora.runWorker.toolGateway -> agora.postgres 'relê o run do Analista a cada 2 s, até ele terminar ou passarem 10 min'

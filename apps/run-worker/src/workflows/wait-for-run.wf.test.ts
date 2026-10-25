@@ -110,7 +110,7 @@ it("the Redator waits for the Analista's run, the Room sees it waiting, and its 
     await launcher.launch(redator);
     await untilWaiting(deps, redator, analista);
     numbers.resolve();
-    // ADR-0064: the Room's schedule ends once its runs ended and nothing waits.
+    // ADR-0066: the Room's schedule ends once its runs ended and nothing waits.
     await env.client.workflow.getHandle(roomScheduleWorkflowId(analista.roomId)).result();
   });
 

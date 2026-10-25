@@ -232,7 +232,7 @@ it("a run waited for that is still working when the wait's limit passes ends the
 });
 
 // fails if: a run is offered to wait, or may wait, for an earlier run of its own agent, which the Room's schedule only
-// starts after that one ended (ADR-0064): the wait would only spend its time
+// starts after that one ended (ADR-0066): the wait would only spend its time
 it("a run is not offered a wait for an earlier run of its own agent alone, and waiting for one is refused", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentIds, runIds } = await runsOf(deps, ["Redator", "Analista"]);
