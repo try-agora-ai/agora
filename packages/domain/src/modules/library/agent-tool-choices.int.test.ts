@@ -23,11 +23,13 @@ const operations: ToolServerOperation[] = [
   { name: "list_issues", description: null, inputSchema: { type: "object" }, readOnlyHint: true },
 ];
 
+// Each Tool is created a minute after the one before, so "the oldest first" does not fall to the order of the ids.
 function withServers() {
   const toolServer = new FakeToolServer();
   toolServer.serve(LINEAR, TOKEN, operations);
   toolServer.serve(DOCS, TOKEN, operations);
-  return makeTestDeps({ toolServer });
+  let minutes = 0;
+  return makeTestDeps({ toolServer, clock: { now: () => new Date(Date.UTC(2026, 0, 1, 0, minutes++)) } });
 }
 
 async function toolOf(
