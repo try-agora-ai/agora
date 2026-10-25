@@ -75,9 +75,7 @@
         "identity": "agora-histories",
         "requestId": "b6343e1a-fc44-40f7-8923-3db86500b365",
         "suggestContinueAsNew": true,
-        "suggestContinueAsNewReasons": [
-          "SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"
-        ],
+        "suggestContinueAsNewReasons": ["SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"],
         "historySizeBytes": "958",
         "workerVersion": {
           "buildId": "@temporalio/worker@1.24.0+15e8b9470711e5a4fcc2051536b521b896ac03ab9571bcefbb080249eb7afa88"
@@ -97,11 +95,7 @@
           "buildId": "@temporalio/worker@1.24.0+15e8b9470711e5a4fcc2051536b521b896ac03ab9571bcefbb080249eb7afa88"
         },
         "sdkMetadata": {
-          "coreUsedFlags": [
-            2,
-            3,
-            1
-          ],
+          "coreUsedFlags": [2, 3, 1],
           "sdkName": "temporal-typescript",
           "sdkVersion": "1.24.0"
         },
@@ -327,9 +321,7 @@
         "identity": "agora-histories",
         "requestId": "1d5dfdef-6671-4f49-814a-23fb685590ec",
         "suggestContinueAsNew": true,
-        "suggestContinueAsNewReasons": [
-          "SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"
-        ],
+        "suggestContinueAsNewReasons": ["SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"],
         "historySizeBytes": "3482",
         "workerVersion": {
           "buildId": "@temporalio/worker@1.24.0+15e8b9470711e5a4fcc2051536b521b896ac03ab9571bcefbb080249eb7afa88"
@@ -349,9 +341,7 @@
           "buildId": "@temporalio/worker@1.24.0+15e8b9470711e5a4fcc2051536b521b896ac03ab9571bcefbb080249eb7afa88"
         },
         "sdkMetadata": {
-          "langUsedFlags": [
-            2
-          ]
+          "langUsedFlags": [2]
         },
         "meteringMetadata": {}
       }
@@ -447,9 +437,7 @@
         "identity": "agora-histories",
         "requestId": "f34741c7-0cf6-4f5a-91b8-fff1205cdc95",
         "suggestContinueAsNew": true,
-        "suggestContinueAsNewReasons": [
-          "SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"
-        ],
+        "suggestContinueAsNewReasons": ["SUGGEST_CONTINUE_AS_NEW_REASON_TOO_MANY_HISTORY_EVENTS"],
         "historySizeBytes": "4620",
         "workerVersion": {
           "buildId": "@temporalio/worker@1.24.0+15e8b9470711e5a4fcc2051536b521b896ac03ab9571bcefbb080249eb7afa88"
