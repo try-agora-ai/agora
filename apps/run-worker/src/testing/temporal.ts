@@ -70,7 +70,7 @@ export function runWorkerFor(
 }
 
 /**
- * Resolves once the Room's schedule started the run's workflow (ADR-0064): from then on, the run's own is there to
+ * Resolves once the Room's schedule started the run's workflow (ADR-0066): from then on, the run's own is there to
  * wait on. The schedule ends only after its runs, so it is not what a test waits on to act on a run.
  */
 export async function untilStarted(env: TestWorkflowEnvironment, runId: string): Promise<void> {

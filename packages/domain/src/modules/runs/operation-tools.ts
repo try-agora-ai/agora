@@ -74,7 +74,7 @@ export function labelled(
 
 /** Each operation of `tools` as a tool of the run, named `<tool>__<operation>`, each name once. */
 export function operationTools(
-  deps: Pick<Deps, "db" | "logger"> & ToolGatewayDeps,
+  deps: Pick<Deps, "db" | "logger" | "clock"> & ToolGatewayDeps,
   auth: AuthContext,
   input: RunToolsInput,
   agentToolIds: string[],
@@ -114,7 +114,7 @@ export function operationTools(
  * passed, hands the action to the run and answers `needs_approval`: the reply pauses there, and the Room is asked.
  */
 function operationTool(
-  deps: Pick<Deps, "db" | "logger"> & ToolGatewayDeps,
+  deps: Pick<Deps, "db" | "logger" | "clock"> & ToolGatewayDeps,
   auth: AuthContext,
   input: RunToolsInput,
   agentToolIds: string[],

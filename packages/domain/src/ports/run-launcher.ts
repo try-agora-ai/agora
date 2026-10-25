@@ -5,7 +5,7 @@ import type { RunRequest } from "@agora/contracts";
 
 export type RunLauncher = {
   /**
-   * Puts the run in its Room's schedule, which starts it when its agent and the Room have room (ADR-0034, ADR-0064).
+   * Puts the run in its Room's schedule, which starts it when its agent and the Room have room (ADR-0034, ADR-0066).
    * Launching a run already launched, even one already finished, is a success that runs nothing again. Rejects when
    * the launch could not be made.
    */

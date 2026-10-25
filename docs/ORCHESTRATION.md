@@ -97,7 +97,7 @@ Quem escreveu não revisa, e o revisor é de outra ferramenta que o autor: o que
     ```
 
     O `checkout` devolve os arquivos da `development`, inclusive os de mesmo nome que os seus; o laço apaga só os seus que a `development` não tem; o `db:generate` gera, com o próximo número, só a diferença entre o último snapshot da `development` e o seu schema. A última linha tem de mostrar só `A` (o seu `.sql` e o snapshot novo) e `M` no `meta/_journal.json`: um `D`, ou um `M` num `.sql`, quer dizer que uma migration da `development` foi apagada ou mudada, e você recomeça do `checkout`. Se você tinha editado o SQL gerado à mão, refaça a edição no arquivo novo. A pasta `meta` sai do gerador, nunca da mão.
-  - ADR: renomeie o arquivo para o próximo número livre e troque o número em todo lugar que o cita (`git grep -n <número>` acha o `ADR-<número>` e os links para o arquivo).
+  - ADR: renomeie o arquivo para o próximo número livre e troque o número em todo lugar que o cita (`git grep -n <número>` acha o `ADR-<número>` e os links para o arquivo). Cada pull request passa sozinho; o `bun run check:docs` acusa os dois arquivos assim que estão na mesma árvore, seja na `development` depois dos dois merges, seja no seu pull request depois de trazer a `development`.
 
 ## Promoção para a `main`
 

@@ -72,7 +72,7 @@ it("the agent reads Linear through its Tool, and the reply on what it read is po
 
   const end = await worker.runUntil(async () => {
     await launcher.launch(request);
-    // ADR-0064: the Room's schedule starts the run, and ends once its runs ended and nothing waits.
+    // ADR-0066: the Room's schedule starts the run, and ends once its runs ended and nothing waits.
     await env.client.workflow.getHandle(roomScheduleWorkflowId(request.roomId)).result();
     return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
   });

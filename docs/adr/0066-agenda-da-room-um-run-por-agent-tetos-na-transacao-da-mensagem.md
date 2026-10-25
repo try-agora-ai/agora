@@ -1,4 +1,4 @@
-# ADR-0064: Todo run entra pela agenda da Room, que atende um pedido por vez por agent e até 3 runs por Room, e os tetos da mensagem são conferidos na transação dela
+# ADR-0066: Todo run entra pela agenda da Room, que atende um pedido por vez por agent e até 3 runs por Room, e os tetos da mensagem são conferidos na transação dela
 
 Status: proposta
 Data: 2026-10-25

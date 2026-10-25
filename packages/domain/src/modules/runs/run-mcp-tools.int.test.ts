@@ -14,6 +14,7 @@ import {
   classifyToolOperations,
   createCollection,
   createTool,
+  getTool,
   replaceToolToken,
   retireTool,
   unlinkCollection,
@@ -330,6 +331,30 @@ it("a token the server refuses marks the Tool to reconnect: it is not offered un
   );
   expect(runtime.toolsOffered).toEqual([LINEAR_OPERATIONS, [], LINEAR_OPERATIONS]);
   expect(linear.calls).toEqual([]);
+});
+
+// fails if: the server's refusal during a run does not record when, as the Tool's page reads it (#405)
+it("a token the server refuses during a run records the moment of the refusal", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const deps = makeTestDeps({
+    toolServer: toolServerFor(linear),
+    clock: { now: () => new Date("2026-10-24T10:30:00.000Z") },
+  });
+  const server = linear;
+  let toolId = "";
+  const { owner, runId } = await runWithTools(deps, async (auth) => {
+    toolId = await workspaceLinear(deps, auth, server);
+    return [toolId];
+  });
+  server.acceptToken("lin_api_rotated");
+  const runtime = new FakeAgentRuntime()
+    .willCallTool("linear__list_issues", {}, (output) => output)
+    .willReply("Nothing.");
+
+  await generate(deps, runtime, owner, runId);
+  const page = await getTool(deps, owner, { toolId });
+
+  expect(page.ok && page.value.needsReconnectingSince).toEqual(new Date("2026-10-24T10:30:00.000Z"));
 });
 
 // fails if: the refusal marks the grant the run read with the Room instead of the grant of the token refused, so a token

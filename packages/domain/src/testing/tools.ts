@@ -7,6 +7,8 @@ import { beginGeneration } from "../modules/runs/begin-generation.ts";
 import { changeRunState } from "../modules/runs/change-run-state.ts";
 import { queueRuns } from "../modules/runs/queue-runs.ts";
 import { requestApproval } from "../modules/runs/request-approval.ts";
+import { markToolNeedsReconnecting } from "../modules/library/room-tools.ts";
+import { findToolRecord } from "../modules/library/tools.repo.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
 import type { ToolServer } from "../ports/tool-server.ts";
 import type { makeTestDeps } from "./deps.ts";
@@ -83,4 +85,11 @@ export async function askApproval(
   });
   if (!requested.ok || requested.value.kind !== "requested") throw new Error("the approval was not requested");
   return { runId: run.runId, approvalId: requested.value.approvalId };
+}
+
+/** #405: the Tool's server refuses the token it holds during a run, as the run's call records it, at `deps.clock`. */
+export async function refuseToolToken(deps: TestDeps, owner: AuthContext, toolId: string) {
+  const record = await findToolRecord(deps.db, owner, toolId);
+  if (!record) throw new Error("no Tool");
+  await markToolNeedsReconnecting(deps, owner, record, record.credentialGrant);
 }

@@ -15,7 +15,7 @@ export const RUN_WORKFLOW = "agentRunWorkflow";
  */
 export const AGENT_QUEUE_WORKFLOW = "agentQueueWorkflow";
 
-/** #383: the schedule of the runs of one Room (ADR-0064): every run enters through it. */
+/** #383: the schedule of the runs of one Room (ADR-0066): every run enters through it. */
 export const ROOM_SCHEDULE_WORKFLOW = "roomScheduleWorkflow";
 
 /** The signal that puts a run in its Room's schedule (and, before #383, in its agent's queue). */

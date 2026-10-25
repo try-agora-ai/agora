@@ -17,7 +17,7 @@ views {
     agora.api.gateway -> agora.api.roomEngine 'permitido: anexa ao log com seq'
     agora.api.roomEngine -> agora.api.orchestrator 'após o commit: mensagem com menção'
     agora.api.orchestrator -> agora.api.policy 'confirma que Atlas segue na Room ao enfileirar'
-    agora.api.orchestrator -> temporal 'põe o run na agenda da Room, que o inicia quando o Atlas está livre (ADR-0064)'
+    agora.api.orchestrator -> temporal 'põe o run na agenda da Room, que o inicia quando o Atlas está livre (ADR-0066)'
     temporal -> agora.runWorker.runExecutor 'entrega o run'
     agora.runWorker.runExecutor -> agora.redis 'estado: pensando e escrevendo'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room'
@@ -343,7 +343,7 @@ views {
     agora.api.gateway -> agora.api.roomEngine 'append com seq'
     agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem com duas menções'
     agora.api.orchestrator -> agora.postgres 'cria dois runs na transação da mensagem e atualiza o quadro de atividade da Room' {
-      notes 'Até 3 agents por mensagem e 5 pedidos esperando por agent na Room, contados sob a trava da Room; passou, a mensagem é recusada inteira (too_many_agents, agent_queue_full; ADR-0064). Se um dos agents já estiver ocupado nesta Room, ou a Room já tiver 3 runs trabalhando, o pedido espera na agenda da Room e a menção mostra "Queued".'
+      notes 'Até 3 agents por mensagem e 5 pedidos esperando por agent na Room, contados sob a trava da Room; passou, a mensagem é recusada inteira (too_many_agents, agent_queue_full; ADR-0066). Se um dos agents já estiver ocupado nesta Room, ou a Room já tiver 3 runs trabalhando, o pedido espera na agenda da Room e a menção mostra "Queued".'
     }
     agora.api.orchestrator -> temporal 'põe os dois runs na agenda da Room, que os inicia em paralelo'
     temporal -> agora.runWorker.runExecutor 'run do Redator começa'

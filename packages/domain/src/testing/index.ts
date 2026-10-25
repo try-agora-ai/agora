@@ -14,7 +14,7 @@ export { collectionInRoom, connectedCollectionInRoom } from "./library.ts";
 export { holdingPerson, startAndWait } from "./locks.ts";
 export { memberOfRoom, mentionOf, roomWithAgent } from "./runs.ts";
 export { cookiesOf, signIn } from "./sign-in.ts";
-export { askApproval, giveAtlasTools, linearTool, toolServerFor } from "./tools.ts";
+export { askApproval, giveAtlasTools, linearTool, refuseToolToken, toolServerFor } from "./tools.ts";
 export {
   closeTestWorker,
   createScratchDatabase,

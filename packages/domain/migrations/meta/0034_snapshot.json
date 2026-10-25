@@ -1,5 +1,5 @@
 {
-  "id": "f2b75d09-474e-43bd-8dc4-a636330ca46a",
+  "id": "e10cc20e-a292-400f-a0dc-48a04988d88f",
   "prevId": "d66e7cf1-42dc-4907-b447-cc32e92cec00",
   "version": "7",
   "dialect": "postgresql",
@@ -1712,6 +1712,12 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
+        },
+        "needs_reconnecting_since": {
+          "name": "needs_reconnecting_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2780,7 +2786,7 @@
       "checkConstraints": {
         "audit_entry_type_check": {
           "name": "audit_entry_type_check",
-          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'approval.approved', 'approval.declined')"
+          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired')"
         },
         "audit_entry_subject_check": {
           "name": "audit_entry_subject_check",
@@ -2796,7 +2802,7 @@
         },
         "audit_entry_output_check_check": {
           "name": "audit_entry_output_check_check",
-          "value": "case when \"audit_entry\".\"type\" in ('output_check.passed', 'output_check.flagged')\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is not null and \"audit_entry\".\"latency_ms\" >= 0\n          and \"audit_entry\".\"score\" is not null and \"audit_entry\".\"score\" between 0 and 1 and \"audit_entry\".\"reason\" is null\n        when \"audit_entry\".\"type\" = 'output_check.failed'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is not null and \"audit_entry\".\"latency_ms\" >= 0\n          and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is not null and \"audit_entry\".\"reason\" in ('timeout', 'error')\n        when \"audit_entry\".\"type\" like 'gate.%' then \"audit_entry\".\"latency_ms\" is null and \"audit_entry\".\"score\" is null\n        when \"audit_entry\".\"type\" like 'approval.%'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is null and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is null\n        else \"audit_entry\".\"run_id\" is null and \"audit_entry\".\"latency_ms\" is null and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is null end"
+          "value": "case when \"audit_entry\".\"type\" in ('output_check.passed', 'output_check.flagged')\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is not null and \"audit_entry\".\"latency_ms\" >= 0\n          and \"audit_entry\".\"score\" is not null and \"audit_entry\".\"score\" between 0 and 1 and \"audit_entry\".\"reason\" is null\n        when \"audit_entry\".\"type\" = 'output_check.failed'\n        then \"audit_entry\".\"run_id\" is not null and \"audit_entry\".\"latency_ms\" is not null and \"audit_entry\".\"latency_ms\" >= 0\n          and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is not null and \"audit_entry\".\"reason\" in ('timeout', 'error')\n        when \"audit_entry\".\"type\" like 'gate.%' then \"audit_entry\".\"latency_ms\" is null and \"audit_entry\".\"score\" is null\n        else \"audit_entry\".\"run_id\" is null and \"audit_entry\".\"latency_ms\" is null and \"audit_entry\".\"score\" is null and \"audit_entry\".\"reason\" is null end"
         },
         "audit_entry_gate_check": {
           "name": "audit_entry_gate_check",
@@ -3226,7 +3232,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",
@@ -3401,209 +3407,6 @@
         "room_member_suspended_at_check": {
           "name": "room_member_suspended_at_check",
           "value": "(\"room_member\".\"status\" = 'suspended') = (\"room_member\".\"suspended_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.approval": {
-      "name": "approval",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "park": {
-          "name": "park",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tool_id": {
-          "name": "tool_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operation": {
-          "name": "operation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "args_hash": {
-          "name": "args_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "approval_run_id_park_key": {
-          "name": "approval_run_id_park_key",
-          "columns": [
-            {
-              "expression": "run_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "park",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "approval_decided_at_idx": {
-          "name": "approval_decided_at_idx",
-          "columns": [
-            {
-              "expression": "decided_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"approval\".\"status\" in ('approved', 'declined')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "approval_run_fk": {
-          "name": "approval_run_fk",
-          "tableFrom": "approval",
-          "tableTo": "run",
-          "columnsFrom": [
-            "workspace_id",
-            "run_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "approval_room_fk": {
-          "name": "approval_room_fk",
-          "tableFrom": "approval",
-          "tableTo": "room",
-          "columnsFrom": [
-            "workspace_id",
-            "room_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "approval_tool_fk": {
-          "name": "approval_tool_fk",
-          "tableFrom": "approval",
-          "tableTo": "tool",
-          "columnsFrom": [
-            "workspace_id",
-            "tool_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "approval_decided_by_fk": {
-          "name": "approval_decided_by_fk",
-          "tableFrom": "approval",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "decided_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "approval_status_check": {
-          "name": "approval_status_check",
-          "value": "\"approval\".\"status\" in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')"
-        },
-        "approval_park_check": {
-          "name": "approval_park_check",
-          "value": "\"approval\".\"park\" > 0"
-        },
-        "approval_decided_check": {
-          "name": "approval_decided_check",
-          "value": "(\"approval\".\"status\" in ('approved', 'declined', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')) = (\"approval\".\"decided_by\" is not null) and (\"approval\".\"decided_by\" is null) = (\"approval\".\"decided_at\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -3980,7 +3783,7 @@
       "checkConstraints": {
         "run_status_check": {
           "name": "run_status_check",
-          "value": "\"run\".\"status\" in ('queued', 'working', 'awaiting_approval', 'done', 'limit_reached', 'failed', 'cancelled')"
+          "value": "\"run\".\"status\" in ('queued', 'working', 'done', 'limit_reached', 'failed', 'cancelled')"
         },
         "run_started_at_check": {
           "name": "run_started_at_check",
