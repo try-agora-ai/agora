@@ -14,6 +14,8 @@ export {
   listAccessEntries,
   listGateEntries,
   listOutputCheckEntries,
+  listTimedGateEntries,
+  listTimedOutputCheckEntries,
   type OutputCheckEntry,
 } from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
@@ -79,4 +81,4 @@ export {
   type RoomMessage,
   type RoomView,
 } from "./rooms.repo.ts";
-export { room } from "./rooms.schema.ts";
+export { auditEntry, room } from "./rooms.schema.ts";

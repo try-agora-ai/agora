@@ -30,6 +30,7 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   status: "done",
   outcome: "posted",
   createdAt: "2026-10-16T10:00:00.000Z",
+  startedAt: "2026-10-16T10:00:00.000Z",
   finishedAt: "2026-10-16T10:01:12.000Z",
   durationMs: 72_000,
   activeMs: 60_000,
@@ -39,6 +40,9 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   costMicroUsd: 31_800,
   retryOf: null,
   retriedBy: null,
+  // #311: the gate and the checker have their own tests, in Manage.runs-gate.test.tsx.
+  gate: null,
+  checker: null,
   ...overrides,
 });
 const FAILED = run(2, {
@@ -117,8 +121,8 @@ it("Manage leads an Owner to Runs, with each run, what it spent and how it ended
   expect(within(sidebar()).getByRole("link", { name: "Runs" })).toHaveAttribute("aria-current", "page");
   await waitFor(() =>
     expect(rows()).toEqual([
-      "Atlasv3 · gpt-4.1Product launchBea Souza1m 12s312.4k / 860$0.0318Done",
-      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused",
+      "Atlasv3 · gpt-4.1Product launchBea Souza1m 12s312.4k / 860$0.0318Done——",
+      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused——",
     ]),
   );
   const total = screen.getByRole("region", { name: "Estimated cost" });
@@ -160,7 +164,7 @@ it("a cancelled run shows Cancelled and why, and the state filter asks for the c
     "/manage/runs",
   );
   await waitFor(() => expect(rows()).toHaveLength(2));
-  expect(rows()[1]).toMatch(/Cancellednothing posted$/);
+  expect(rows()[1]).toMatch(/Cancellednothing posted——$/);
 
   fireEvent.pointerDown(screen.getByRole("button", { name: "State: All states" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Cancelled" }));
@@ -253,7 +257,14 @@ it("a member does not see Runs and gets Work at its address", async () => {
 // fails if: the Owner cannot tell a run "Try again" launched from the run it repeats (#233), or the failed one loses
 // why it failed
 it("a run tried again shows why it failed and that it was tried again, and the new run that it is a retry", async () => {
-  const retry = run(3, { status: "queued", outcome: null, finishedAt: null, durationMs: null, retryOf: FAILED.id });
+  const retry = run(3, {
+    status: "queued",
+    outcome: null,
+    startedAt: null,
+    finishedAt: null,
+    durationMs: null,
+    retryOf: FAILED.id,
+  });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -265,8 +276,8 @@ it("a run tried again shows why it failed and that it was tried again, and the n
 
   await waitFor(() =>
     expect(rows()).toEqual([
-      "Atlasv3 · gpt-4.1Product launchBea Souza—312.4k / 860$0.0318Queuedretry",
-      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused · tried again",
+      "Atlasv3 · gpt-4.1Product launchBea Souza—312.4k / 860$0.0318Queuedretry——",
+      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused · tried again——",
     ]),
   );
   expect(screen.getByTitle(`Retry of ${FAILED.id}`)).toBeVisible();
@@ -277,7 +288,14 @@ it("a run tried again shows why it failed and that it was tried again, and the n
 // tried it again (review of #235)
 it("a retry that failed and was tried again shows both links", async () => {
   const first = run(4, { retriedBy: FAILED.id });
-  const last = run(5, { status: "queued", outcome: null, finishedAt: null, durationMs: null, retryOf: FAILED.id });
+  const last = run(5, {
+    status: "queued",
+    outcome: null,
+    startedAt: null,
+    finishedAt: null,
+    durationMs: null,
+    retryOf: FAILED.id,
+  });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -289,7 +307,7 @@ it("a retry that failed and was tried again shows both links", async () => {
 
   await waitFor(() =>
     expect(rows()).toEqual([
-      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused · retry · tried again",
+      "Atlasv3 · gpt-4.1Design teamBea Souza6s12.1k / 0$0.0042Failedmodel refused · retry · tried again——",
     ]),
   );
   expect(screen.getByTitle(`Retry of ${first.id} · Tried again as ${last.id}`)).toBeVisible();

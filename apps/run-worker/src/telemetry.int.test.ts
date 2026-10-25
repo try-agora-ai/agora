@@ -60,16 +60,6 @@ afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
 });
 
-/** A port nothing listens on: the API's configuration refuses PORT=0. */
-async function freePort(): Promise<number> {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  if (address === null || typeof address === "string") throw new Error("no TCP port");
-  return address.port;
-}
-
 /**
  * A service started as its image starts it, from its source: `node --import ./src/instrument.ts src/main.ts` in
  * `dir`, with `env` only. Resolves once it wrote the line `ready`; `stop()` sends SIGTERM and resolves with the exit
@@ -157,7 +147,8 @@ async function startStackExportingTo(
     {
       ...common,
       HOST: "127.0.0.1",
-      PORT: String(await freePort()),
+      // The API takes a free port and reports it in "api listening": a port picked here could be taken first (#367).
+      PORT: "0",
       NODE_ENV: "development",
       DEV_SIGN_IN: "true",
       BETTER_AUTH_SECRET: "a-secret-of-at-least-thirty-two-characters",

@@ -241,12 +241,22 @@ export async function insertOutputCheckEntry(
 
 /** The Output Checker's entries for the run, the oldest first: one at most. */
 export async function listOutputCheckEntries(db: Db, auth: AuthContext, runId: string): Promise<OutputCheckEntry[]> {
+  return (await listTimedOutputCheckEntries(db, auth, runId)).map(({ createdAt: _, ...entry }) => entry);
+}
+
+/** #311: the Output Checker's entries for the run, as `listOutputCheckEntries`, each with when it was written. */
+export async function listTimedOutputCheckEntries(
+  db: Db,
+  auth: AuthContext,
+  runId: string,
+): Promise<Array<OutputCheckEntry & { createdAt: Date }>> {
   const rows = await db
     .select({
       type: auditEntry.type,
       score: auditEntry.score,
       latencyMs: auditEntry.latencyMs,
       reason: auditEntry.reason,
+      createdAt: auditEntry.createdAt,
     })
     .from(auditEntry)
     .where(
@@ -257,7 +267,7 @@ export async function listOutputCheckEntries(db: Db, auth: AuthContext, runId: s
       ),
     )
     .orderBy(asc(auditEntry.createdAt), asc(auditEntry.id));
-  return rows.map(toOutputCheckEntry);
+  return rows.map((row) => ({ ...toOutputCheckEntry(row), createdAt: row.createdAt }));
 }
 
 /** audit_entry_output_check_check: a verdict has its score, a failure its reason, and both their latency. */
@@ -307,13 +317,27 @@ export async function insertGateEntry(
 
 /** The gate's entries for the run, in the order they happened. */
 export async function listGateEntries(db: Db, auth: AuthContext, runId: string): Promise<GateEntry[]> {
+  return (await listTimedGateEntries(db, auth, runId)).map(({ createdAt: _, ...entry }) => entry);
+}
+
+/** #311: the gate's entries for the run, as `listGateEntries`, each with when it was written. */
+export async function listTimedGateEntries(
+  db: Db,
+  auth: AuthContext,
+  runId: string,
+): Promise<Array<GateEntry & { createdAt: Date }>> {
   const rows = await db
-    .select({ type: auditEntry.type, redoCount: auditEntry.redoCount, reason: auditEntry.reason })
+    .select({
+      type: auditEntry.type,
+      redoCount: auditEntry.redoCount,
+      reason: auditEntry.reason,
+      createdAt: auditEntry.createdAt,
+    })
     .from(auditEntry)
     .where(and(inWorkspace(auditEntry.workspaceId, auth), like(auditEntry.type, "gate.%"), eq(auditEntry.runId, runId)))
     // In the order they happen, also within one instant: the redos by number, then the release or the hold.
     .orderBy(asc(auditEntry.createdAt), sql`${auditEntry.redoCount} asc nulls last`, asc(auditEntry.id));
-  return rows.map(toGateEntry);
+  return rows.map((row) => ({ ...toGateEntry(row), createdAt: row.createdAt }));
 }
 
 const isGateReason = (reason: string | null): reason is GateReason =>

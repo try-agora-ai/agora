@@ -128,6 +128,7 @@ export {
   endCancelledRun,
   endRunWithoutReply,
   generateRunReply,
+  getWorkspaceRun,
   listGateDecisions,
   listOutputChecks,
   listRunsNeedingAttention,
@@ -145,6 +146,7 @@ export {
   retryRun,
   runSpentSoFar,
   type WorkspaceRun,
+  type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";

@@ -48,6 +48,28 @@ async fn a_removed_data_source_leaves_the_search_the_index_and_the_lists() {
     assert_eq!(core.pending_cleanups().await, 0);
 }
 
+// fails if: the removal cleans each document in the collection of the Core that removes it, and the chunks a document
+// keeps in the collection it was written to, before a change of prefix, stay there (#372)
+#[tokio::test]
+async fn a_data_source_with_documents_in_two_collections_leaves_nothing_in_either() {
+    let first = TestCore::start().await;
+    let ws = workspace();
+    let ds = first.data_source(&ws, "notion").await;
+    first.upsert(&ws, &ds, "page", &["page"], A).await;
+    let prefix = format!("test_{}", uuid::Uuid::now_v7().simple());
+    let second = first.restart_with_prefix(&prefix).await;
+    second.upsert(&ws, &ds, "child", &["child", "page"], B).await;
+    let indexed_before = (first.indexed_texts(&ws).await, second.indexed_texts(&ws).await);
+
+    let (status, body) = second.post("/v1/data-sources/remove", &removal(&ws, &ds)).await;
+
+    assert_eq!(indexed_before, (vec![chunk("page", A)], vec![chunk("child", B)]));
+    assert_eq!((status, body), (200, json!({ "removed": true, "documents": 2 })));
+    assert_eq!(first.indexed_texts(&ws).await, Vec::<String>::new());
+    assert_eq!(second.indexed_texts(&ws).await, Vec::<String>::new());
+    assert_eq!(second.pending_cleanups().await, 0);
+}
+
 // fails if: a write that arrives after the removal (an upsert still on the queue) puts a document back
 #[tokio::test]
 async fn a_write_after_the_removal_is_refused() {
