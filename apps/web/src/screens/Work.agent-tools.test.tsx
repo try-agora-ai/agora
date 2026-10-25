@@ -137,3 +137,33 @@ it("a Tool the API refuses shows its message under Tools, and the form keeps the
   expect(await within(tools).findByText("Choose Tools of this workspace that are not retired.")).toBeVisible();
   expect(within(tools).getByRole("checkbox", { name: /Linear/ })).toBeChecked();
 });
+
+// fails if: the form drops what the contract says about toolIds, so with more Tools than it allows Save neither calls
+// the API nor says why
+it("picking more Tools than an agent may have says so under Tools, without saving", async () => {
+  const many = Array.from({ length: 21 }, (_, i) => ({
+    ...SUPPORT,
+    id: `tool_0199e5c2-7f3a-7b4c-8d5e-6f70819${String(i).padStart(5, "0")}`,
+    name: `Tool ${i + 1}`,
+  }));
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([ATLAS]),
+      "/api/agents/models": MODELS,
+      "/api/agents/tools": { status: 200, body: { tools: many } },
+    },
+    "/library/agents",
+  );
+
+  const form = await editAtlas();
+  const tools = await within(form).findByRole("group", { name: "Tools" });
+  for (const tool of many)
+    fireEvent.click(within(tools).getByRole("checkbox", { name: new RegExp(`^${tool.name}(?!\\d)`) }));
+  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+  expect(await within(tools).findByRole("alert")).toHaveTextContent("Choose at most 20 Tools.");
+  expect(api.bodies).toEqual([]);
+  expect(screen.getByRole("dialog", { name: "Edit agent" })).toBeVisible();
+});

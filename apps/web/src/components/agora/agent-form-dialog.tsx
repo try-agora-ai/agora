@@ -98,11 +98,14 @@ export function AgentFormDialog({ agent, models, tools, workspaceName, onClose, 
     const checked = AgentBody.safeParse(toolsChanged ? { ...draft, toolIds } : draft);
     if (!checked.success) {
       const found: Partial<Record<AgentField, string>> = {};
+      let toolsIssue: string | null = null;
       for (const issue of checked.error.issues) {
         const key = FIELDS.find((field) => field === issue.path[0]);
         if (key !== undefined) found[key] ??= issue.message;
+        else if (issue.path[0] === "toolIds") toolsIssue ??= issue.message;
       }
       setErrors(found);
+      setToolsError(toolsIssue);
       return;
     }
     setSubmitting(true);
