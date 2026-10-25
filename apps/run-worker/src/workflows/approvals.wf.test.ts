@@ -6,9 +6,12 @@ import { fileURLToPath } from "node:url";
 import { type RunRequest, roomScheduleWorkflowId, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
+  createCollection,
   createTemporalRunLauncher,
   decideApproval,
   getWorkspaceRun,
+  grantAccess,
+  linkCollection,
   listRoomEvents,
   postMessage,
   queueRuns,
@@ -296,6 +299,50 @@ it("unlinking the Tool's audience before the execution leaves the action not all
   const events = await eventsOf(deps, owner, request.roomId);
   expect(approvalTrail(events)).toEqual(["approval.requested", "approval.approved", "action.finished not_allowed"]);
   expect(agentReplies(events)).toEqual(["The Linear Tool is no longer available here."]);
+});
+
+// fails if: a request the gate refused counts as a wait of the run, so the wait the redone generation opens waits for a
+// place its schedule never gives back, and the run stays awaiting forever (the review's first round of #447)
+it("a request the gate refused opens no wait: the next one gets its place back and the run ends", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  // A second Collection, which Bea may read: the Room's permissions move, the Tool still applies.
+  const linkAnother = async () => {
+    const dataSourceId = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Design wiki", kind: "notion" });
+    const design = await createCollection(deps, owner, { name: "Design", items: [{ dataSourceId }] });
+    if (!design.ok) throw new Error(design.error.code);
+    const granted = await grantAccess(deps, owner, { collectionId: design.value.id, userId: member.userId });
+    if (!granted.ok) throw new Error(granted.error.code);
+    const linked = await linkCollection(deps, owner, {
+      roomId: request.roomId,
+      eventId: randomUUID(),
+      collectionId: design.value.id,
+    });
+    if (!linked.ok) throw new Error(linked.error.code);
+  };
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE, { after: linkAnother })
+    .willAskApproval("linear__create_issue", ISSUE)
+    .willResume(() => "Filed it.");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+    await expect
+      .poll(
+        async () => {
+          const run = await getWorkspaceRun(deps, owner, { runId: request.runId });
+          return run.ok && run.value.run.status;
+        },
+        { timeout: 20_000, interval: 200 },
+      )
+      .toBe("done");
+  });
+
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: ISSUE }]);
+  expect(agentReplies(await eventsOf(deps, owner, request.roomId))).toEqual(["Filed it."]);
 });
 
 // fails if: a run waiting for an approval holds its agent in the Room, so another request to it waits for the decision

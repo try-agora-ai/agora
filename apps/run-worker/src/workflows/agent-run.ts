@@ -101,8 +101,17 @@ const SCHEDULE_PATCH = "room-schedule-383";
  */
 const APPROVAL_PATCH = "approval-386";
 
+/**
+ * #386, the review's first round of #447: each wait of the run for its place in the Room's schedule has its own
+ * number, given only once a request opens it (one the gate refused opens none), and `slotGranted` answers that number.
+ * Before, every request took a number and the run counted the grants: after a refused request, it waited for a grant
+ * the schedule never sent. The marker is written when the run asks its first approval; a run from before keeps
+ * counting.
+ */
+const APPROVAL_WAIT_PATCH = "approval-wait-386";
+
 const approvalDecided = defineSignal<[string]>(APPROVAL_DECIDED_SIGNAL);
-const slotGranted = defineSignal<[]>(SLOT_GRANTED_SIGNAL);
+const slotGranted = defineSignal<[park?: number]>(SLOT_GRANTED_SIGNAL);
 
 const { requestApproval, resumeAfterDecision, interruptAction } = proxyActivities<RunActivities>({
   startToCloseTimeout: "30 seconds",
@@ -172,8 +181,11 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
   setHandler(approvalDecided, (approvalId) => {
     heard.add(approvalId);
   });
-  setHandler(slotGranted, () => {
+  setHandler(slotGranted, (park) => {
     granted++;
+    // A schedule from before answers with no number: it answers the wait the run is in.
+    const wait = park ?? waitingFor;
+    if (wait !== undefined) grants.add(wait);
   });
   try {
     return await runSteps(request);
@@ -182,8 +194,13 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
   }
 }
 
-/** #386: the approvals decided that the run heard of, and how many times its schedule gave its place back. */
+/**
+ * #386: the approvals decided that the run heard of; the waits whose place its schedule gave back, and the one it is in
+ * (`APPROVAL_WAIT_PATCH`); before that, how many times the schedule gave it back.
+ */
 const heard = new Set<string>();
+const grants = new Set<number>();
+let waitingFor: number | undefined;
 let granted = 0;
 
 /** #386: the run was started by its Room's schedule, which it tells when it parks and when it may go on. */
@@ -252,7 +269,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
     try {
       // #308: why the gate refused the generation before, which the next one records as it begins.
       let refusedFor: RedoReason | undefined;
-      // #386: the paused reply the next generation goes on from, and how many waits for an approval the run made.
+      // #386: the paused reply the next generation goes on from, and how many waits for an approval the run opened.
       let resume: ResumedReply | undefined;
       let park = 0;
       for (let redoCount = 0; ; redoCount++) {
@@ -293,13 +310,17 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
           // #386 (E5): the reply paused on a write. Only a generation begun by G0 meets one.
           const permissionsVersion = generatedWith;
           if (permissionsVersion === undefined) throw unbegunGeneration();
-          park++;
+          // The number of the wait this request opens; before the patch, every request took one.
+          const numbered = patched(APPROVAL_WAIT_PATCH);
+          const wait = park + 1;
+          if (!numbered) park = wait;
           const asked = await settled(() =>
-            requestApproval(request, { park, permissionsVersion, action: generated.action }),
+            requestApproval(request, { park: wait, permissionsVersion, action: generated.action }),
           );
           if ("outcome" in asked) return asked;
           if ("approvalId" in asked) {
             const { approvalId } = asked;
+            park = wait;
             timer.cancel();
             timeLeft -= Date.now() - timerFrom;
             parkedOn = approvalId;
@@ -309,7 +330,11 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
             // E6: back to the schedule, ahead of the waiting runs, until it gives the run its place again.
             if (scheduled(request)) {
               await tellPark(request, RUN_RESUME_SIGNAL, park);
-              await condition(() => granted >= park);
+              if (numbered) {
+                waitingFor = wait;
+                await condition(() => grants.has(wait));
+                waitingFor = undefined;
+              } else await condition(() => granted >= wait);
             }
             const decision = await settled(() => resumeAfterDecision(request, { approvalId, expired }));
             parkedOn = undefined;

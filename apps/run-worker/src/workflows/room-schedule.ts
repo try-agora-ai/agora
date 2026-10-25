@@ -134,9 +134,11 @@ export async function roomScheduleWorkflow(state: ScheduleState = EMPTY, checkAt
     if (chosen === undefined) return;
     runs.take(chosen);
     if ("resume" in chosen) {
-      const { runId } = chosen.resume;
+      const { runId, park } = chosen.resume;
+      // #386, the review's first round of #447: with the number of the wait it ends, which the run waits for. A
+      // signal's arguments are not part of a replay's check, so an execution from before replays with them.
       await getExternalWorkflowHandle(runWorkflowId(runId))
-        .signal(SLOT_GRANTED_SIGNAL)
+        .signal(SLOT_GRANTED_SIGNAL, park)
         // The run is gone (stopped, ended): its place is free again.
         .catch(() => runs.release(runId));
     } else {

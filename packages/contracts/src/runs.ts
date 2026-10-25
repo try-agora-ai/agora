@@ -39,7 +39,10 @@ export const RUN_FINISHED_SIGNAL = "runFinished";
 /** #383: the ids of the runs the schedule holds, waiting, working or parked: what the sweep asks (ADR-0034). */
 export const SCHEDULED_RUNS_QUERY = "scheduledRuns";
 
-/** #383: the schedule's answer to `runResume`, sent to the run: it may work again. */
+/**
+ * #383: the schedule's answer to `runResume`, sent to the run: it may work again. #386: with the number of the wait it
+ * ends, as `runResume` gave it.
+ */
 export const SLOT_GRANTED_SIGNAL = "slotGranted";
 
 /**
