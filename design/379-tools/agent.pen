@@ -1,0 +1,1289 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "Zwuhn",
+      "x": 0,
+      "y": 0,
+      "name": "Library / Agents / Edit agent · Tools · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "U4iXgJ",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "T6dqh",
+              "type": "ref",
+              "ref": "agora:app-sidebar-library-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-library-some-content": {
+                  "type": "frame",
+                  "id": "wkmrh",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "B4zBKj",
+                      "name": "Library",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/1",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "afdVg",
+                          "name": "Head",
+                          "width": "fill_container",
+                          "height": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "X3Yuin",
+                              "name": "Label",
+                              "fill": "$agora:color/sidebar-foreground",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Library",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$agora:font/sans",
+                              "fontSize": 12
+                            }
+                          ]
+                        },
+                        {
+                          "id": "G4PZVj",
+                          "type": "ref",
+                          "ref": "agora:nav-item-active",
+                          "name": "Item / Agents",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-active-icon": {
+                              "icon": "bot",
+                              "name": "Icon / Lucide / bot"
+                            },
+                            "agora:nav-item-active-label": {
+                              "content": "Agents"
+                            }
+                          }
+                        },
+                        {
+                          "id": "SqoyJ",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Connections",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "plug",
+                              "name": "Icon / Lucide / plug"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Connections"
+                            }
+                          }
+                        },
+                        {
+                          "id": "N9UaxA",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Collections",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "layers",
+                              "name": "Icon / Lucide / layers"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Collections"
+                            }
+                          }
+                        },
+                        {
+                          "id": "QXmwO",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Tools",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "wrench",
+                              "name": "Icon / Lucide / wrench"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Tools"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "O0aybs",
+                      "name": "Rooms",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/1",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "AMzJC",
+                          "name": "Head",
+                          "width": "fill_container",
+                          "height": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "i4iky",
+                              "name": "Label",
+                              "fill": "$agora:color/sidebar-foreground",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Rooms",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$agora:font/sans",
+                              "fontSize": 12
+                            },
+                            {
+                              "type": "frame",
+                              "id": "NFg8l",
+                              "name": "New room",
+                              "width": 24,
+                              "height": 24,
+                              "cornerRadius": "$agora:radius/md",
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "lgiPt",
+                                  "name": "Icon / Lucide / plus",
+                                  "width": 24,
+                                  "height": 24,
+                                  "icon": "plus",
+                                  "library": "lucide",
+                                  "fill": "$agora:color/sidebar-foreground"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "id": "uosR5",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Weekly sync",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "hash",
+                              "name": "Icon / Lucide / hash"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Weekly sync"
+                            }
+                          }
+                        },
+                        {
+                          "id": "KORzs",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Launch plan",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "hash",
+                              "name": "Icon / Lucide / hash"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Launch plan"
+                            }
+                          }
+                        },
+                        {
+                          "id": "cHOFL",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / General",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "hash",
+                              "name": "Icon / Lucide / hash"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "General"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "G32yYj",
+              "name": "Main",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "SYbeI",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "X0zIpn",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Agents",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "KIhUQ",
+                      "type": "ref",
+                      "ref": "agora:button-default",
+                      "name": "New agent",
+                      "descendants": {
+                        "agora:button-default-leading": {
+                          "enabled": true,
+                          "icon": "plus",
+                          "name": "Icon / Lucide / plus"
+                        },
+                        "agora:button-default-label": {
+                          "content": "New agent"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "D6Dmw",
+                  "name": "List",
+                  "width": "fill_container",
+                  "cornerRadius": "$agora:radius/lg",
+                  "stroke": "$agora:color/border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "padding": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "caRQa",
+                      "type": "ref",
+                      "ref": "agora:agent-catalog-row-workspace-default",
+                      "name": "Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:agent-catalog-row-workspace-default-avatar/agora:avatar-agent-initials": {
+                          "content": "AT"
+                        },
+                        "agora:agent-catalog-row-workspace-default-name": {
+                          "content": "Atlas"
+                        },
+                        "agora:agent-catalog-row-workspace-default-description": {
+                          "content": "Summarizes the Room and keeps track of the decisions"
+                        },
+                        "agora:agent-catalog-row-workspace-default-model-text": {
+                          "content": "GPT-5"
+                        }
+                      }
+                    },
+                    {
+                      "id": "Wjg4m",
+                      "type": "ref",
+                      "ref": "agora:agent-catalog-row-workspace-default",
+                      "name": "Editor",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:agent-catalog-row-workspace-default-avatar/agora:avatar-agent-initials": {
+                          "content": "ED"
+                        },
+                        "agora:agent-catalog-row-workspace-default-name": {
+                          "content": "Editor"
+                        },
+                        "agora:agent-catalog-row-workspace-default-description": {
+                          "content": "Reviews drafts for tone and clarity"
+                        },
+                        "agora:agent-catalog-row-workspace-default-model-text": {
+                          "content": "GPT-5 mini"
+                        }
+                      }
+                    },
+                    {
+                      "id": "Z5dZD",
+                      "type": "ref",
+                      "ref": "agora:agent-catalog-row-workspace-default",
+                      "name": "Scout",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:agent-catalog-row-workspace-default-avatar/agora:avatar-agent-initials": {
+                          "content": "SC"
+                        },
+                        "agora:agent-catalog-row-workspace-default-name": {
+                          "content": "Scout"
+                        },
+                        "agora:agent-catalog-row-workspace-default-description": {
+                          "content": "Finds the sources behind a claim"
+                        },
+                        "agora:agent-catalog-row-workspace-default-model-text": {
+                          "content": "GPT-5 mini"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "rvFso",
+          "x": 0,
+          "y": 0,
+          "name": "Scrim",
+          "opacity": 0.5,
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/foreground"
+        },
+        {
+          "id": "KmLSu",
+          "type": "ref",
+          "ref": "agora:dialog-form-medium-default",
+          "name": "Dialog",
+          "x": 440,
+          "y": 68,
+          "height": 764,
+          "descendants": {
+            "agora:dialog-form-medium-default-title": {
+              "content": "Edit agent"
+            },
+            "agora:dialog-form-medium-default-description": {
+              "content": "Saving creates a new version of this agent."
+            },
+            "agora:dialog-form-medium-default-body": {
+              "type": "frame",
+              "id": "zQKnK",
+              "name": "Body",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "none",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sptTz",
+                  "x": 0,
+                  "y": -208,
+                  "name": "Fields",
+                  "width": 500,
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "id": "rcfge",
+                      "type": "ref",
+                      "ref": "agora:form-field-default",
+                      "name": "Name",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:form-field-default-label": {
+                          "content": "Name"
+                        },
+                        "agora:form-field-default-value": {
+                          "content": "Atlas",
+                          "fill": "$agora:color/foreground"
+                        },
+                        "agora:form-field-default-message": {
+                          "content": "Renaming updates how this agent appears in past messages."
+                        }
+                      }
+                    },
+                    {
+                      "id": "Q9FDF",
+                      "type": "ref",
+                      "ref": "agora:form-field-default",
+                      "name": "Description",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:form-field-default-label": {
+                          "content": "Description"
+                        },
+                        "agora:form-field-default-value": {
+                          "content": "Summarizes the Room and keeps track of the decisions",
+                          "fill": "$agora:color/foreground"
+                        },
+                        "agora:form-field-default-message": {
+                          "content": "Up to 160 characters."
+                        }
+                      }
+                    },
+                    {
+                      "id": "QSltV",
+                      "type": "ref",
+                      "ref": "agora:form-field-default",
+                      "name": "Instructions",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:form-field-default-label": {
+                          "content": "Instructions"
+                        },
+                        "agora:form-field-default-input": {
+                          "height": 144,
+                          "alignItems": "start",
+                          "padding": [
+                            "$agora:spacing/2",
+                            "$agora:spacing/3"
+                          ]
+                        },
+                        "agora:form-field-default-value": {
+                          "content": "Summarize the conversation when someone asks. Keep a list of the decisions, who made them and when. Answer in the language of the question.",
+                          "fill": "$agora:color/foreground",
+                          "lineHeight": 1.5
+                        },
+                        "agora:form-field-default-message": {
+                          "content": "The agent follows these in every Room it is in."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wp5eU",
+                      "name": "Model",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/1.5",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "swvmF",
+                          "name": "Label",
+                          "fill": "$agora:color/foreground",
+                          "content": "Model",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "id": "ypDd4",
+                          "type": "ref",
+                          "ref": "agora:select-default",
+                          "name": "Select",
+                          "width": "fill_container",
+                          "height": 40,
+                          "descendants": {
+                            "agora:select-default-label": {
+                              "content": "GPT-5",
+                              "fill": "$agora:color/foreground",
+                              "fontSize": 14
+                            }
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "id": "vxnCs",
+                          "name": "Message",
+                          "fill": "$agora:color/muted-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "The model that writes the agent's answers.",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pKCey",
+                      "name": "Tools",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/2",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "slzRx",
+                          "name": "Label",
+                          "fill": "$agora:color/foreground",
+                          "content": "Tools",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "RjkaQ",
+                          "name": "Description",
+                          "fill": "$agora:color/muted-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "What this agent may use. Picking a tool doesn't put it in every Room: a Room allows it only when its audience is the workspace or one of the Room's Collections.",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        },
+                        {
+                          "type": "frame",
+                          "id": "S2yk1O",
+                          "name": "List",
+                          "width": "fill_container",
+                          "cornerRadius": "$agora:radius/lg",
+                          "stroke": "$agora:color/border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "padding": "$agora:spacing/1",
+                          "children": [
+                            {
+                              "id": "me3t1",
+                              "type": "ref",
+                              "ref": "agora:tool-option-checked",
+                              "name": "Linear",
+                              "width": "fill_container",
+                              "descendants": {
+                                "agora:tool-option-checked-name": {
+                                  "content": "Linear"
+                                },
+                                "agora:tool-option-checked-meta": {
+                                  "content": "Audience: Product docs"
+                                }
+                              }
+                            },
+                            {
+                              "id": "FfaE1",
+                              "type": "ref",
+                              "ref": "agora:tool-option-unchecked",
+                              "name": "Support desk",
+                              "width": "fill_container",
+                              "descendants": {
+                                "agora:tool-option-unchecked-mark": {
+                                  "id": "Yw3Se",
+                                  "type": "ref",
+                                  "ref": "agora:provider-mark-mcp-server",
+                                  "name": "Mark",
+                                  "width": 32,
+                                  "height": 32
+                                },
+                                "agora:tool-option-unchecked-name": {
+                                  "content": "Support desk"
+                                },
+                                "agora:tool-option-unchecked-meta": {
+                                  "content": "Audience: Workspace"
+                                }
+                              }
+                            },
+                            {
+                              "id": "fWvPE",
+                              "type": "ref",
+                              "ref": "agora:tool-option-checked",
+                              "name": "Docs search",
+                              "width": "fill_container",
+                              "descendants": {
+                                "agora:tool-option-checked-mark": {
+                                  "id": "orxHq",
+                                  "type": "ref",
+                                  "ref": "agora:provider-mark-mcp-server",
+                                  "name": "Mark",
+                                  "width": 32,
+                                  "height": 32
+                                },
+                                "agora:tool-option-checked-name": {
+                                  "content": "Docs search"
+                                },
+                                "agora:tool-option-checked-meta": {
+                                  "content": "Audience: Engineering"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "nelRV",
+                  "x": 508,
+                  "y": 156,
+                  "name": "Scrollbar",
+                  "width": 4,
+                  "height": 430,
+                  "fill": "$agora:color/border",
+                  "cornerRadius": "$agora:radius/full"
+                }
+              ]
+            },
+            "agora:dialog-form-medium-default-primary/agora:button-default-label": {
+              "content": "Save"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "C6Xf8",
+      "x": 1600,
+      "y": 0,
+      "name": "Library / Agents / Edit agent · No tools · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "r1mmAA",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "D81ocQ",
+              "type": "ref",
+              "ref": "agora:app-sidebar-library-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-library-some-content": {
+                  "type": "frame",
+                  "id": "mPv7S",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "x4WX4",
+                      "name": "Library",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/1",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "YmjvQ",
+                          "name": "Head",
+                          "width": "fill_container",
+                          "height": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Dysly",
+                              "name": "Label",
+                              "fill": "$agora:color/sidebar-foreground",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Library",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$agora:font/sans",
+                              "fontSize": 12
+                            }
+                          ]
+                        },
+                        {
+                          "id": "VsV9E",
+                          "type": "ref",
+                          "ref": "agora:nav-item-active",
+                          "name": "Item / Agents",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-active-icon": {
+                              "icon": "bot",
+                              "name": "Icon / Lucide / bot"
+                            },
+                            "agora:nav-item-active-label": {
+                              "content": "Agents"
+                            }
+                          }
+                        },
+                        {
+                          "id": "IFdup",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Connections",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "plug",
+                              "name": "Icon / Lucide / plug"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Connections"
+                            }
+                          }
+                        },
+                        {
+                          "id": "vQe6B",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Collections",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "layers",
+                              "name": "Icon / Lucide / layers"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Collections"
+                            }
+                          }
+                        },
+                        {
+                          "id": "Pu3fs",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Tools",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "wrench",
+                              "name": "Icon / Lucide / wrench"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Tools"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "oUI1V",
+                      "name": "Rooms",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/1",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "fHkh2",
+                          "name": "Head",
+                          "width": "fill_container",
+                          "height": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "cCRB8",
+                              "name": "Label",
+                              "fill": "$agora:color/sidebar-foreground",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Rooms",
+                              "lineHeight": 1.5,
+                              "fontFamily": "$agora:font/sans",
+                              "fontSize": 12
+                            },
+                            {
+                              "type": "frame",
+                              "id": "T681lG",
+                              "name": "New room",
+                              "width": 24,
+                              "height": 24,
+                              "cornerRadius": "$agora:radius/md",
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "hXTxT",
+                                  "name": "Icon / Lucide / plus",
+                                  "width": 24,
+                                  "height": 24,
+                                  "icon": "plus",
+                                  "library": "lucide",
+                                  "fill": "$agora:color/sidebar-foreground"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "id": "lzaKy",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Weekly sync",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "hash",
+                              "name": "Icon / Lucide / hash"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Weekly sync"
+                            }
+                          }
+                        },
+                        {
+                          "id": "sbt2e",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / Launch plan",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "hash",
+                              "name": "Icon / Lucide / hash"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "Launch plan"
+                            }
+                          }
+                        },
+                        {
+                          "id": "goM5C",
+                          "type": "ref",
+                          "ref": "agora:nav-item-default",
+                          "name": "Item / General",
+                          "width": "fill_container",
+                          "descendants": {
+                            "agora:nav-item-default-icon": {
+                              "icon": "hash",
+                              "name": "Icon / Lucide / hash"
+                            },
+                            "agora:nav-item-default-label": {
+                              "content": "General"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "r7s9sH",
+              "name": "Main",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "AMmW2",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "height": 52,
+                  "gap": "$agora:spacing/3",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "v7EMO",
+                      "name": "Title",
+                      "fill": "$agora:color/foreground",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Agents",
+                      "fontFamily": "$agora:font/sans",
+                      "fontSize": 18,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "mrC2D",
+                      "type": "ref",
+                      "ref": "agora:button-default",
+                      "name": "New agent",
+                      "descendants": {
+                        "agora:button-default-leading": {
+                          "enabled": true,
+                          "icon": "plus",
+                          "name": "Icon / Lucide / plus"
+                        },
+                        "agora:button-default-label": {
+                          "content": "New agent"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "VG1J8",
+                  "name": "List",
+                  "width": "fill_container",
+                  "cornerRadius": "$agora:radius/lg",
+                  "stroke": "$agora:color/border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "padding": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "d6CM0m",
+                      "type": "ref",
+                      "ref": "agora:agent-catalog-row-workspace-default",
+                      "name": "Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:agent-catalog-row-workspace-default-avatar/agora:avatar-agent-initials": {
+                          "content": "AT"
+                        },
+                        "agora:agent-catalog-row-workspace-default-name": {
+                          "content": "Atlas"
+                        },
+                        "agora:agent-catalog-row-workspace-default-description": {
+                          "content": "Summarizes the Room and keeps track of the decisions"
+                        },
+                        "agora:agent-catalog-row-workspace-default-model-text": {
+                          "content": "GPT-5"
+                        }
+                      }
+                    },
+                    {
+                      "id": "n5uDv",
+                      "type": "ref",
+                      "ref": "agora:agent-catalog-row-workspace-default",
+                      "name": "Editor",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:agent-catalog-row-workspace-default-avatar/agora:avatar-agent-initials": {
+                          "content": "ED"
+                        },
+                        "agora:agent-catalog-row-workspace-default-name": {
+                          "content": "Editor"
+                        },
+                        "agora:agent-catalog-row-workspace-default-description": {
+                          "content": "Reviews drafts for tone and clarity"
+                        },
+                        "agora:agent-catalog-row-workspace-default-model-text": {
+                          "content": "GPT-5 mini"
+                        }
+                      }
+                    },
+                    {
+                      "id": "h83y5",
+                      "type": "ref",
+                      "ref": "agora:agent-catalog-row-workspace-default",
+                      "name": "Scout",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:agent-catalog-row-workspace-default-avatar/agora:avatar-agent-initials": {
+                          "content": "SC"
+                        },
+                        "agora:agent-catalog-row-workspace-default-name": {
+                          "content": "Scout"
+                        },
+                        "agora:agent-catalog-row-workspace-default-description": {
+                          "content": "Finds the sources behind a claim"
+                        },
+                        "agora:agent-catalog-row-workspace-default-model-text": {
+                          "content": "GPT-5 mini"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "QYJf0",
+          "x": 0,
+          "y": 0,
+          "name": "Scrim",
+          "opacity": 0.5,
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/foreground"
+        },
+        {
+          "id": "Q0iIXt",
+          "type": "ref",
+          "ref": "agora:dialog-form-medium-default",
+          "name": "Dialog",
+          "x": 440,
+          "y": 68,
+          "height": 764,
+          "descendants": {
+            "agora:dialog-form-medium-default-title": {
+              "content": "Edit agent"
+            },
+            "agora:dialog-form-medium-default-description": {
+              "content": "Saving creates a new version of this agent."
+            },
+            "agora:dialog-form-medium-default-body": {
+              "type": "frame",
+              "id": "XhhJb",
+              "name": "Body",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "none",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "Qx3NF",
+                  "x": 0,
+                  "y": -120,
+                  "name": "Fields",
+                  "width": 500,
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/4",
+                  "children": [
+                    {
+                      "id": "u8GL3",
+                      "type": "ref",
+                      "ref": "agora:form-field-default",
+                      "name": "Name",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:form-field-default-label": {
+                          "content": "Name"
+                        },
+                        "agora:form-field-default-value": {
+                          "content": "Atlas",
+                          "fill": "$agora:color/foreground"
+                        },
+                        "agora:form-field-default-message": {
+                          "content": "Renaming updates how this agent appears in past messages."
+                        }
+                      }
+                    },
+                    {
+                      "id": "ZtsgM",
+                      "type": "ref",
+                      "ref": "agora:form-field-default",
+                      "name": "Description",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:form-field-default-label": {
+                          "content": "Description"
+                        },
+                        "agora:form-field-default-value": {
+                          "content": "Summarizes the Room and keeps track of the decisions",
+                          "fill": "$agora:color/foreground"
+                        },
+                        "agora:form-field-default-message": {
+                          "content": "Up to 160 characters."
+                        }
+                      }
+                    },
+                    {
+                      "id": "iCVfO",
+                      "type": "ref",
+                      "ref": "agora:form-field-default",
+                      "name": "Instructions",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:form-field-default-label": {
+                          "content": "Instructions"
+                        },
+                        "agora:form-field-default-input": {
+                          "height": 144,
+                          "alignItems": "start",
+                          "padding": [
+                            "$agora:spacing/2",
+                            "$agora:spacing/3"
+                          ]
+                        },
+                        "agora:form-field-default-value": {
+                          "content": "Summarize the conversation when someone asks. Keep a list of the decisions, who made them and when. Answer in the language of the question.",
+                          "fill": "$agora:color/foreground",
+                          "lineHeight": 1.5
+                        },
+                        "agora:form-field-default-message": {
+                          "content": "The agent follows these in every Room it is in."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "i1XIR",
+                      "name": "Model",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/1.5",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "g9c2ra",
+                          "name": "Label",
+                          "fill": "$agora:color/foreground",
+                          "content": "Model",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "id": "TBUim",
+                          "type": "ref",
+                          "ref": "agora:select-default",
+                          "name": "Select",
+                          "width": "fill_container",
+                          "height": 40,
+                          "descendants": {
+                            "agora:select-default-label": {
+                              "content": "GPT-5",
+                              "fill": "$agora:color/foreground",
+                              "fontSize": 14
+                            }
+                          }
+                        },
+                        {
+                          "type": "text",
+                          "id": "GIXUO",
+                          "name": "Message",
+                          "fill": "$agora:color/muted-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "The model that writes the agent's answers.",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ihEI5",
+                      "name": "Tools",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": "$agora:spacing/2",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "zKRIX",
+                          "name": "Label",
+                          "fill": "$agora:color/foreground",
+                          "content": "Tools",
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "i8nUPu",
+                          "name": "Description",
+                          "fill": "$agora:color/muted-foreground",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "What this agent may use. Picking a tool doesn't put it in every Room: a Room allows it only when its audience is the workspace or one of the Room's Collections.",
+                          "lineHeight": 1.5,
+                          "fontFamily": "$agora:font/sans",
+                          "fontSize": 12
+                        },
+                        {
+                          "type": "frame",
+                          "id": "T2ruBE",
+                          "name": "Empty",
+                          "width": "fill_container",
+                          "cornerRadius": "$agora:radius/lg",
+                          "stroke": "$agora:color/border",
+                          "strokeWidth": 1,
+                          "layout": "vertical",
+                          "gap": "$agora:spacing/2",
+                          "padding": "$agora:spacing/5",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "QluMv",
+                              "name": "Icon / Lucide / wrench",
+                              "width": 20,
+                              "height": 20,
+                              "icon": "wrench",
+                              "library": "lucide",
+                              "fill": "$agora:color/muted-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "A6c1c",
+                              "name": "Text",
+                              "fill": "$agora:color/muted-foreground",
+                              "content": "No tools in Acme yet. Add one in Library → Tools, then pick it here.",
+                              "lineHeight": 1.5,
+                              "textAlign": "center",
+                              "fontFamily": "$agora:font/sans",
+                              "fontSize": 13
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "y041R",
+                  "x": 508,
+                  "y": 100,
+                  "name": "Scrollbar",
+                  "width": 4,
+                  "height": 488,
+                  "fill": "$agora:color/border",
+                  "cornerRadius": "$agora:radius/full"
+                }
+              ]
+            },
+            "agora:dialog-form-medium-default-primary/agora:button-default-label": {
+              "content": "Save"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "c2b5a88a-424a-4a41-b081-85298885d324"
+}
