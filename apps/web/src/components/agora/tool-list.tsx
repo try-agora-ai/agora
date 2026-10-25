@@ -50,7 +50,7 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
   );
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-      <header className="flex items-start gap-6">
+      <header className="flex items-center gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h1 className="truncate text-lg leading-normal font-semibold">Tools</h1>
           <p className="text-sm leading-normal text-muted-foreground">

@@ -43,6 +43,8 @@ export function FilterSelect({
           aria-label={`${label}: ${chosen}`}
           className={cn(
             "h-9 justify-between px-3 font-normal data-[state=open]:border-ring data-[state=open]:ring-1 data-[state=open]:ring-ring",
+            // The whole field of a form is Controls / Select at 40 px, as Add tool draws it.
+            width === "w-full" && "h-10",
             width,
           )}
         >

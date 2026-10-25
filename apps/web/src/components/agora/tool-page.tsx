@@ -173,7 +173,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
   const label = "w-36 shrink-0 text-sm leading-normal text-muted-foreground";
 
   return (
-    <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
       {back}
       <header className="flex items-center gap-4">
         <ProviderMark provider={markOf(tool.serverUrl)} />
@@ -204,7 +204,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
         <Notice>{`${tool.name} refused the ${tokenNameOf(tool.serverUrl)} of ${tool.account.name}. Agents can't use ${tool.name} in any Room until an Owner replaces the token.`}</Notice>
       )}
       {listChange !== null && <Notice variant="info">{listChange.text}</Notice>}
-      <dl className="flex flex-col gap-3 rounded-lg border border-border px-5 py-4">
+      <dl className="flex shrink-0 flex-col gap-2 rounded-lg border border-border px-5 py-4">
         <div className="flex items-center">
           <dt className={label}>Address</dt>
           <dd className="min-w-0 truncate text-sm leading-normal">{tool.serverUrl}</dd>
@@ -213,7 +213,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
           <dt className={label}>Token</dt>
           <dd
             className={cn(
-              "flex items-center gap-3 text-sm leading-normal",
+              "flex items-center gap-6 text-sm leading-normal",
               tool.needsReconnecting && "text-destructive",
             )}
           >
@@ -273,7 +273,10 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
             {changeError}
           </p>
         )}
-        <ul aria-label="Operations" className="flex flex-col overflow-y-auto rounded-lg border border-border p-1">
+        <ul
+          aria-label="Operations"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border border-border p-1"
+        >
           {operations.map((operation) => (
             <OperationRow
               key={operation.name}

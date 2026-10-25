@@ -28,7 +28,7 @@ const CHOICES: Array<{ access: Access; label: string }> = [
  */
 export function OperationRow({ name, description, access, readOnlyHint, isNew = false, onChange, disabled }: Props) {
   return (
-    <li aria-label={name} className="flex items-center gap-4 rounded-md px-4 py-3">
+    <li aria-label={name} className="flex items-center gap-4 rounded-md px-4 py-2">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm leading-normal font-medium">{name}</span>
@@ -46,7 +46,7 @@ export function OperationRow({ name, description, access, readOnlyHint, isNew = 
           <label
             key={choice.access}
             className={cn(
-              "flex h-8 cursor-pointer items-center rounded-md px-3 text-13 leading-5 font-medium has-disabled:cursor-default has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+              "flex h-7 cursor-pointer items-center rounded-md px-3 text-13 leading-5 font-medium has-disabled:cursor-default has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
               access === choice.access
                 ? "border border-border bg-background text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
