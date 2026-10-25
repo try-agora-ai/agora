@@ -195,3 +195,36 @@ it("a run waited for that is still working when the wait's limit passes ends the
   expect(await stepsShown(deps, roomId)).toEqual([]);
   expect(deps.logger.lines.find((line) => line.msg === "run tool called")).toMatchObject({ outcome: "timeout" });
 });
+
+// fails if: a run is offered to wait, or may wait, for an earlier run of its own agent, which the Room's schedule only
+// starts after that one ended (ADR-0064): the wait would only spend its time
+it("a run is not offered a wait for an earlier run of its own agent alone, and waiting for one is refused", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentIds, runIds } = await runsOf(deps, ["Redator", "Analista"]);
+  const [redatorFirst = "", analistaFirst = ""] = runIds;
+  const askAnalista = async () => {
+    const again = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "and the costs?" });
+    if (!again.ok) throw new Error(again.error.code);
+    const [run] = await queueRuns(deps, owner, {
+      roomId,
+      triggerSeq: again.value.event.seq,
+      agentIds: [agentIds[1] ?? ""],
+    });
+    return run?.runId ?? "";
+  };
+  const second = await askAnalista();
+  const refused = new FakeAgentRuntime().willCallTool(
+    "wait_for_run",
+    { run: toPublicId("run", analistaFirst) },
+    (output) => output,
+  );
+  const withRedator = replyText(await generate(deps, refused, owner, second, { pollMs: 20, maxMs: 200 }));
+  // The Redator's run ends: only the Analista's own earlier run is open before the next one.
+  const ended = await endRunWithoutReply(deps, owner, { runId: redatorFirst, outcome: "model_unavailable" });
+  if (!ended.ok) throw new Error(ended.error.code);
+  const alone = new FakeAgentRuntime().willReply("The costs.");
+  await generate(deps, alone, owner, await askAnalista());
+
+  expect(withRedator.text).toBe(NOT_WAITABLE);
+  expect(alone.toolsOffered).toEqual([[]]);
+});

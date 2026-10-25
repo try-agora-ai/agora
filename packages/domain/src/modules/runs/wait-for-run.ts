@@ -22,7 +22,7 @@ import type { RunToolsInput } from "./tool-gateway.ts";
 // such a run. It waits inside the model's turn, reading the Postgres: the run keeps its place in the Room's schedule and
 // its active time runs (P2), and the turn's heartbeat goes on (ADR-0065).
 
-export const WAIT_FOR_RUN = "wait_for_run";
+const WAIT_FOR_RUN = "wait_for_run";
 
 /** What the run tells the model when it may wait: when to, and what it gets back. */
 export const WAIT_INSTRUCTIONS = [
@@ -83,7 +83,7 @@ const labelled = (run: RunRecord, agent: string, text: string) =>
 /**
  * `wait_for_run`, offered when the Room's activity board has a run asked before this one. Each call reads the version of
  * the Room's permissions again, as every tool does (G0, #305); then it accepts only a run of this Room asked before
- * this one (the order of their queued events), which rules out a cycle; then it is a step of the run's limits
+ * this one (the order of their queued events), which rules out a cycle, and of another agent; then it is a step of the run's limits
  * (ADR-0036). While it waits, the Room sees the agent "waiting for" the other run's agent, and every `runWait.pollMs` it
  * reads the run waited for from the Postgres, until that run ends or `runWait.maxMs` passes.
  */
@@ -94,7 +94,8 @@ export async function waitForRunTool(
 ): Promise<AgentTool[]> {
   const board = await readActivityBoard(deps.db, auth, input.roomId);
   const own = board.find((run) => run.id === input.runId);
-  if (!own || !board.some((run) => run.order < own.order)) return [];
+  // An earlier run of the same agent is never waited for: the Room's schedule starts this one only after it ended.
+  if (!own || !board.some((run) => run.order < own.order && run.agentId !== own.agentId)) return [];
   const tool: AgentTool = {
     name: WAIT_FOR_RUN,
     description:
@@ -128,7 +129,9 @@ export async function waitForRunTool(
         findRun(deps.db, auth, input.runId),
       ]);
       if (!self) throw new Error("The run of a generation was not found");
-      if (!waited || waited.roomId !== self.roomId || waited.id === self.id) return ended(NOT_WAITABLE, "not_waitable");
+      if (!waited || waited.roomId !== self.roomId || waited.agentId === self.agentId) {
+        return ended(NOT_WAITABLE, "not_waitable");
+      }
       const orders = await requestOrders(deps.db, auth, self.roomId, [waited, self]);
       if ((orders.get(waited.id) ?? 0) >= (orders.get(self.id) ?? 0)) return ended(NOT_WAITABLE, "not_waitable");
       if (!input.step()) return ended(WAIT_LIMIT_REACHED, "limit_reached", waited);
