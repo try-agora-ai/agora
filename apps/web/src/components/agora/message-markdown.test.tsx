@@ -208,7 +208,7 @@ const linksOf = (container: HTMLElement) =>
     .map((link) => [link.getAttribute("aria-label") ?? link.textContent, link.getAttribute("href")]);
 
 // fails if: a link, a link by label, an autolink or an image the model writes right after a :cite[n] takes the place
-// of the run's source n, in a paragraph, a list, a table or a quote. ADR-0054: the mark is the citation, and what
+// of the run's source n, in a paragraph, a list, a table or a quote. ADR-0067: the mark is the citation, and what
 // follows it is read as any other text of the reply, so a bare address stays an address and never a "1".
 it.each([
   {

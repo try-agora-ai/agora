@@ -145,6 +145,16 @@ test("an ADR outside the index fails, and an index row without its ADR fails", (
   ]);
 });
 
+// fails if: two ADRs merged at the same time keep the same number, and ADR-NNNN no longer names one decision
+test("two ADRs with the same number fail, naming both files", (t) => {
+  const index =
+    "# ADR\n\nFormat: [`0000-modelo.md`](0000-modelo.md).\n\n| Nº | Decision |\n| --- | --- |\n| [0001](0001-first.md) | First |\n| [0001](0001-other.md) | Other |\n";
+  const root = fixture(t, { "docs/adr/0001-other.md": "# ADR-0001: Other\n", "docs/adr/README.md": index });
+  assert.deepEqual(checkDocs(root), [
+    "docs/adr: ADR-0001 is the number of docs/adr/0001-first.md and of docs/adr/0001-other.md. Give the newer one the next free number.",
+  ]);
+});
+
 // fails if: without an ADR index, a numbered ADR is in neither the map nor an index and still passes
 test("without the ADR index, every ADR is held to the map, and a map link to the missing index fails", (t) => {
   const map =

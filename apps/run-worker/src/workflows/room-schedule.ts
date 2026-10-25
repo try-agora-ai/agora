@@ -67,7 +67,7 @@ const CHECK_DEADLINE_PATCH = "room-schedule-check-deadline-383";
 const EMPTY: ScheduleState = { waiting: [], resuming: [], active: [], parked: [] };
 
 /**
- * The schedule of the runs of one Room (#383, ADR-0064), in place of the queue of each agent (ADR-0034). Every run
+ * The schedule of the runs of one Room (#383, ADR-0066), in place of the queue of each agent (ADR-0034). Every run
  * enters through it, by signal-with-start, and it starts a run as a child with the run's id, refusing a duplicate, when
  * two rules allow: one run working for each agent, and fewer than `roomMaxActiveRuns` working in the Room. Requests
  * start in the order they came, each one as soon as its agent and the Room allow, so an agent's queue does not hold up
