@@ -220,6 +220,11 @@ const WRITE_ROUTES = [
   "PUT /library/connections/:connectionId/selection",
   "DELETE /library/connections/:connectionId",
   "DELETE /library/files/:fileId",
+  "POST /library/tools",
+  "PUT /library/tools/:toolId/audience",
+  "PUT /library/tools/:toolId/operations",
+  "POST /library/tools/:toolId/token",
+  "DELETE /library/tools/:toolId",
 ];
 
 const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
@@ -243,6 +248,7 @@ const PARAMS: Record<string, string> = {
   runId: `run_${ID}`,
   inviteId: `invite_${ID}`,
   connectionId: `connection_${ID}`,
+  toolId: `tool_${ID}`,
   fileId: `file_${ID}`,
 };
 

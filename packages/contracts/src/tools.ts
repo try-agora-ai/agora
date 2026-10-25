@@ -1,0 +1,70 @@
+import { z } from "zod";
+import { CollectionId, ToolId, UserId } from "./ids.ts";
+
+// #382: the Tools an Owner binds to a remote MCP server with a shared account (ADR-0063): Library → Tools. The token
+// goes in, once, to the API, which hands it to the vault; it never comes back in an answer.
+
+/** A token of a dedicated account at the server, as the Owner pasted it: a Linear API key, for instance. */
+const ToolToken = z.string().trim().min(1).max(4096);
+const AccountName = z.string().trim().min(1).max(255);
+
+/** Who the Tool is for: one Collection of the workspace, or the whole workspace (`null`). */
+const ToolAudienceBody = z.strictObject({ collectionId: CollectionId }).nullable();
+
+/** Body of `POST /library/tools`. The address is checked by the API, which refuses with `tool_server_refused`. */
+export const CreateToolBody = z.strictObject({
+  name: z.string().trim().min(1).max(80),
+  serverUrl: z.string().trim().min(1).max(2048),
+  token: ToolToken,
+  accountName: AccountName,
+  audience: ToolAudienceBody,
+});
+
+/** Body of `PUT /library/tools/:toolId/audience`. */
+export const ChangeToolAudienceBody = z.strictObject({ audience: ToolAudienceBody });
+
+/** Body of `PUT /library/tools/:toolId/operations`: how the Owner classifies the operations named; the others stay. */
+export const ClassifyToolOperationsBody = z.strictObject({
+  operations: z
+    .array(z.strictObject({ name: z.string().min(1).max(128), access: z.enum(["read", "write"]) }))
+    .min(1)
+    .max(500),
+});
+
+/**
+ * Body of `POST /library/tools/:toolId/token`, "Update list": the token, the same or a new one, with which the
+ * operations are read again; and the account it is of, when it changed.
+ */
+export const ReplaceToolTokenBody = z.strictObject({ token: ToolToken, accountName: AccountName.optional() });
+
+/** The Tool of the routes under `/library/tools/:toolId`. */
+export const ToolParam = z.strictObject({ toolId: ToolId });
+
+/**
+ * An operation of a Tool: "Read" (`read`) or "Needs approval" (`write`), as the Owner classified it, and the server's
+ * own word that it only reads (`readOnlyHint`), a suggestion the screen shows apart (P7).
+ */
+const ToolOperationResponse = z.strictObject({
+  name: z.string(),
+  description: z.string().nullable(),
+  inputSchema: z.record(z.string(), z.unknown()),
+  access: z.enum(["read", "write"]),
+  readOnlyHint: z.boolean(),
+});
+
+/** A Tool: "Connected by <person> on <date>" under the account named, its audience and its operations, never its token. */
+export const ToolResponse = z.strictObject({
+  id: ToolId,
+  name: z.string(),
+  serverUrl: z.string(),
+  audience: z.strictObject({ collectionId: CollectionId, name: z.string() }).nullable(),
+  account: z.strictObject({ name: z.string() }),
+  connectedBy: z.strictObject({ id: UserId, name: z.string().nullable() }),
+  connectedAt: z.iso.datetime(),
+  operations: z.array(ToolOperationResponse),
+});
+export type ToolResponse = z.infer<typeof ToolResponse>;
+
+/** Response of `GET /library/tools`: the oldest first. */
+export const ToolListResponse = z.strictObject({ tools: z.array(ToolResponse) });
+export type ToolListResponse = z.infer<typeof ToolListResponse>;

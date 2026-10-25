@@ -44,6 +44,8 @@ import {
   ATTR_AGORA_RUN_STATUS,
   ATTR_AGORA_TOOL_RESULT_COUNT,
   ATTR_AGORA_TOOL_RESULT_DROPPED,
+  ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT,
+  ATTR_AGORA_TOOL_SERVER_OUTCOME,
   ATTR_AGORA_TOOL_TIME_CUT,
   ATTR_AGORA_TOOL_TOP_K,
   ATTR_ERROR_TYPE,
@@ -65,10 +67,12 @@ import {
   LOG_SPAN_ID,
   LOG_TRACE_ID,
   SPAN_OUTPUT_CHECK,
+  SPAN_TOOL_SERVER_LIST,
 } from "./names.ts";
 import { recordOutputCheck } from "./output-check-metrics.ts";
 import { safeSpanExporters } from "./safe-span-exporter.ts";
 import { recordToolCall } from "./tool-metrics.ts";
+import { recordToolServerRequest } from "./tool-server-metrics.ts";
 
 type WorkflowSpans = { processor: SpanProcessor; resource: Resource };
 type Started = WorkflowSpans & { shutdown(): Promise<unknown> };
@@ -411,6 +415,36 @@ export async function traceOutputCheck<T extends OutputCheck>(call: () => Promis
     } catch (error) {
       span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
       span.setStatus({ code: SpanStatusCode.ERROR });
+      throw error;
+    } finally {
+      span.end();
+    }
+  });
+}
+
+/**
+ * #382: the read of a Tool's operations from its MCP server, in a span named `tool_server.list` with its outcome and,
+ * when it answered, how many it offers; and counted by outcome. Only the code of a refusal leaves, never the address,
+ * the token nor what the operations are (ADR-0014).
+ */
+export async function traceToolServerList<
+  T extends { ok: true; value: readonly unknown[] } | { ok: false; error: { code: string } },
+>(list: () => Promise<T>): Promise<T> {
+  const tracer = trace.getTracer("@agora/telemetry");
+  return tracer.startActiveSpan(SPAN_TOOL_SERVER_LIST, { kind: SpanKind.CLIENT }, async (span) => {
+    try {
+      const result = await list();
+      const outcome = result.ok ? "ok" : result.error.code;
+      span.setAttributes({
+        [ATTR_AGORA_TOOL_SERVER_OUTCOME]: outcome,
+        ...(result.ok && { [ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT]: result.value.length }),
+      });
+      recordToolServerRequest("list", outcome);
+      return result;
+    } catch (error) {
+      span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      recordToolServerRequest("list", "error");
       throw error;
     } finally {
       span.end();

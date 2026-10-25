@@ -9,6 +9,7 @@ import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts
 import type { Mailer } from "./ports/mailer.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
+import type { ToolServer } from "./ports/tool-server.ts";
 
 /** Dependencies passed explicitly to every use case. Nothing arrives through a singleton. */
 export type Deps = {
@@ -30,6 +31,8 @@ export type Deps = {
   libraryUpload: { maxBytes: number; kinds: LibraryFileKind[] };
   /** The vault of the Connections' credentials (#247): it alone talks OAuth to Notion and Google and keeps the tokens. */
   connectionCredentials: ConnectionCredentials;
+  /** The remote MCP servers the Tools are bound to (#382): the API lists their operations with the token it receives. */
+  toolServer: ToolServer;
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

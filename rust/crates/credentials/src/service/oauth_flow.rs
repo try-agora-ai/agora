@@ -80,16 +80,19 @@ impl Vault {
                 access_token_expires_at_ms: granted.access_token_expires_at_ms,
             },
         )?;
-        let row = store::replace_tokens(
+        let store::Replaced::Done(row) = store::replace_tokens(
             &self.pool,
             request.workspace_id,
             request.credential_id,
             current.connection,
+            None,
             tokens,
             &granted.account,
         )
         .await?
-        .ok_or(VaultError::NotFound)?;
+        else {
+            return Err(VaultError::NotFound);
+        };
         Ok(ReconnectResponse {
             credential_id: row.id,
             account: row.account,

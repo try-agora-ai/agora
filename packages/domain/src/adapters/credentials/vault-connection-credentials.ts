@@ -59,6 +59,8 @@ export function createVaultConnectionCredentials(
       code: problem.success ? problem.data.code : "unknown",
       // #298: the account an `account_mismatch` refused.
       account: problem.success ? (problem.data.account ?? undefined) : undefined,
+      // #382: the grant a `credential_superseded` names, the one the credential holds now.
+      grant: problem.success ? (problem.data.grant ?? undefined) : undefined,
     };
   }
 
@@ -139,6 +141,45 @@ export function createVaultConnectionCredentials(
       };
       const answer = await post("/v1/credentials/invalidate", body, CredentialsContract.InvalidateCredentialResponse);
       if (answer.ok) return ok(answer.value.invalidated);
+      if (answer.code === "unreachable") return err({ code: "vault_unavailable" as const });
+      throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+    },
+
+    // #382: a Tool's token, kept alone as an `mcp` credential, under the account the Owner named (ADR-0063).
+    async storeToken(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        connection_id: toPublicId("connection", input.connectionId),
+        provider: "mcp",
+        tokens: { access_token: input.token, refresh_token: null, access_token_expires_at_ms: null },
+        account: { id: input.accountName, name: input.accountName, email: null },
+      };
+      const answer = await post("/v1/credentials", body, CredentialsContract.StoreCredentialResponse);
+      if (!answer.ok) {
+        if (answer.code === "unreachable") return err({ code: "vault_unavailable" as const });
+        throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+      }
+      const credentialId = fromPublicId("credential", answer.value.credential_id);
+      if (credentialId === undefined) throw new VaultError("The vault answered an id that is not a credential");
+      return ok({ credentialId });
+    },
+
+    async replaceToken(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        credential_id: toPublicId("credential", input.credentialId),
+        grant: input.grant,
+        tokens: { access_token: input.token, refresh_token: null, access_token_expires_at_ms: null },
+        account: { id: input.accountName, name: input.accountName, email: null },
+      };
+      const answer = await post("/v1/credentials/replace", body, CredentialsContract.CredentialMetadata);
+      if (answer.ok) return ok({ grant: answer.value.grant });
+      if (answer.code === "credential_superseded") {
+        // The vault names the grant it holds now; one that does not is a broken vault.
+        if (answer.grant === undefined) throw new VaultError("The vault refused a grant without naming its own");
+        return err({ code: "credential_superseded" as const, grant: answer.grant });
+      }
+      if (answer.code === "credential_not_found") return err({ code: "credential_not_found" as const });
       if (answer.code === "unreachable") return err({ code: "vault_unavailable" as const });
       throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
     },

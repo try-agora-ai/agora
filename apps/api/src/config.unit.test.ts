@@ -92,6 +92,7 @@ it("uses the defaults when only the required variables are set", () => {
     devSignIn: false,
     ownerOpeningWindowMs: 1_800_000,
     libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
+    toolServerAllowedHosts: [],
     resend: { apiKey: "re_config_test_key", from: "Ágora <no-reply@tryagora.ai>" },
   });
 });
@@ -326,4 +327,19 @@ it.each([
   { env: { LIBRARY_UPLOAD_MAX_BYTES: "9007199254740992" }, error: "LIBRARY_UPLOAD_MAX_BYTES is invalid" },
 ])("refuses to start with $env", ({ env, error }) => {
   expect(() => loadConfig({ ...valid, ...env })).toThrow(error);
+});
+
+// fails if: the hosts that skip the defence against SSRF can be set in production, or are not read elsewhere (#382)
+it("reads TOOL_SERVER_ALLOWED_HOSTS outside production only, and allows no host by default", () => {
+  expect(loadConfig(valid).toolServerAllowedHosts).toEqual([]);
+  expect(
+    loadConfig({
+      ...withoutResend,
+      NODE_ENV: "development",
+      TOOL_SERVER_ALLOWED_HOSTS: "127.0.0.1:4100, localhost:4200",
+    }).toolServerAllowedHosts,
+  ).toEqual(["127.0.0.1:4100", "localhost:4200"]);
+  expect(() => loadConfig({ ...valid, TOOL_SERVER_ALLOWED_HOSTS: "127.0.0.1:4100" })).toThrow(
+    "TOOL_SERVER_ALLOWED_HOSTS",
+  );
 });

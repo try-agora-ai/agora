@@ -19,6 +19,7 @@
     "@agora/contracts": "workspace:*",
     "@earendil-works/pi-agent-core": "catalog:",
     "@earendil-works/pi-ai": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
     "@redis/client": "catalog:",
     "@temporalio/client": "catalog:",
     "@temporalio/interceptors-opentelemetry-v2": "catalog:",
@@ -27,6 +28,7 @@
     "pg": "catalog:"
   },
   "devDependencies": {
+    "@modelcontextprotocol/server": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "drizzle-kit": "catalog:",

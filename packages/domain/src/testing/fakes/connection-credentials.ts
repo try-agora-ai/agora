@@ -3,6 +3,7 @@ import { err, ok } from "../../platform/result.ts";
 import type { ConnectedAccount, ConnectionCredentials, OAuthProvider } from "../../ports/connection-credentials.ts";
 
 type ConnectInput = Parameters<ConnectionCredentials["connect"]>[0];
+type ReplaceAnswer = Awaited<ReturnType<ConnectionCredentials["replaceToken"]>>;
 
 /** What the provider sends back to the redirect address: a code on approval, an error on refusal. */
 export type ProviderReturn = { state: string; code: string } | { state: string; error: string };
@@ -17,16 +18,26 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     id: string;
     workspaceId: string;
     connectionId: string;
-    provider: OAuthProvider;
+    provider: OAuthProvider | "mcp";
     account: ConnectedAccount;
     status: "active" | "invalid";
     /** The authorization the tokens came from: 1 at the connection, the next one at each reconnection, as the vault's. */
     grant: number;
   }> = [];
+  /** #382: the token of each Tool's credential, by credential, apart from `credentials`, which never shows one. */
+  private readonly tokens = new Map<string, string>();
   private readonly codes = new Map<string, { provider: OAuthProvider; account: ConnectedAccount }>();
   private unavailable = false;
   private held: { arrived: () => void; released: Promise<void> } | undefined;
   private heldAnswer: { arrived: () => void; released: Promise<void> } | undefined;
+  private heldWrite:
+    | {
+        arrived: () => void;
+        gaveUp: Promise<void>;
+        released: Promise<void>;
+        written: (answer: Promise<ReplaceAnswer>) => void;
+      }
+    | undefined;
 
   async authorizationUrl(input: { provider: OAuthProvider; state: string; redirectUri: string }) {
     const query = new URLSearchParams({ state: input.state, redirect_uri: input.redirectUri });
@@ -65,14 +76,41 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
   }
 
   /**
-   * The next reconnection replaces the credential and stops before its answer reaches the API: `arrived` settles then,
-   * and the answer goes after `release`. The test runs another reconnection meanwhile, as the network may reorder two.
+   * The next reconnection, or replacement of a Tool's token, replaces the credential and stops before its answer
+   * reaches the API: `arrived` settles then, and the answer goes after `release`. The test runs another one meanwhile,
+   * as the network may reorder two.
    */
   holdNextAnswer(): { arrived: Promise<void>; release: () => void } {
     const arrived = Promise.withResolvers<void>();
     const released = Promise.withResolvers<void>();
     this.heldAnswer = { arrived: arrived.resolve, released: released.promise };
     return { arrived: arrived.promise, release: released.resolve };
+  }
+
+  /**
+   * The next replacement of a Tool's token reaches the vault and waits there before it writes: `arrived` settles then.
+   * `giveUp` answers the API `vault_unavailable`, as its deadline passing would, while the write is still on its way;
+   * `release` lets the write go on and settles with the vault's answer to it, which no one waits for any more.
+   */
+  holdNextWrite(): { arrived: Promise<void>; giveUp: () => void; release: () => Promise<ReplaceAnswer> } {
+    const arrived = Promise.withResolvers<void>();
+    const gaveUp = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const written = Promise.withResolvers<ReplaceAnswer>();
+    this.heldWrite = {
+      arrived: arrived.resolve,
+      gaveUp: gaveUp.promise,
+      released: released.promise,
+      written: written.resolve,
+    };
+    return {
+      arrived: arrived.promise,
+      giveUp: gaveUp.resolve,
+      release: () => {
+        released.resolve();
+        return written.promise;
+      },
+    };
   }
 
   /** The provider takes the code once, after the hold and the outage a test asked for. */
@@ -141,11 +179,66 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     return ok(true);
   }
 
+  /** #382: the token the Tool's credential holds now, as the Run Worker would read it; undefined when there is none. */
+  tokenOf(credentialId: string): string | undefined {
+    return this.tokens.get(credentialId);
+  }
+
+  async storeToken(input: Parameters<ConnectionCredentials["storeToken"]>[0]) {
+    const id = uuidv7(new Date());
+    const account = { id: input.accountName, name: input.accountName, email: null };
+    this.credentials.push({
+      id,
+      workspaceId: input.workspaceId,
+      connectionId: input.connectionId,
+      provider: "mcp",
+      account,
+      status: "active",
+      grant: 1,
+    });
+    this.tokens.set(id, input.token);
+    return ok({ credentialId: id });
+  }
+
+  async replaceToken(input: Parameters<ConnectionCredentials["replaceToken"]>[0]): Promise<ReplaceAnswer> {
+    const heldWrite = this.heldWrite;
+    this.heldWrite = undefined;
+    if (heldWrite) {
+      heldWrite.arrived();
+      heldWrite.written(heldWrite.released.then(() => this.writeToken(input)));
+      await heldWrite.gaveUp;
+      return err({ code: "vault_unavailable" as const });
+    }
+    return this.writeToken(input);
+  }
+
+  private async writeToken(input: Parameters<ConnectionCredentials["replaceToken"]>[0]): Promise<ReplaceAnswer> {
+    const credential = this.credentials.find(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+    );
+    if (!credential) return err({ code: "credential_not_found" as const });
+    if (credential.grant !== input.grant) {
+      return err({ code: "credential_superseded" as const, grant: credential.grant });
+    }
+    credential.account = { id: input.accountName, name: input.accountName, email: null };
+    credential.status = "active";
+    credential.grant += 1;
+    this.tokens.set(credential.id, input.token);
+    const held = this.heldAnswer;
+    this.heldAnswer = undefined;
+    if (held) {
+      held.arrived();
+      await held.released;
+    }
+    return ok({ grant: credential.grant });
+  }
+
   async retire(input: { workspaceId: string; credentialId: string }) {
     const index = this.credentials.findIndex(
       (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
     );
     if (index >= 0) this.credentials.splice(index, 1);
+    this.tokens.delete(input.credentialId);
     return ok(undefined);
   }
 }

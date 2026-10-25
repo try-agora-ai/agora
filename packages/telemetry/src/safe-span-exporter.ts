@@ -23,6 +23,7 @@ import {
   PG_QUERY_SPAN_PREFIX,
   RUN_ID,
   SPAN_OUTPUT_CHECK,
+  SPAN_TOOL_SERVER_LIST,
   SQL_OPERATION_OTHER,
   SQL_OPERATIONS,
   TEMPORAL_SPAN_OPERATIONS,
@@ -151,7 +152,8 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
     !isTemporalSpanName(name) &&
     !isModelSpanName(name) &&
     !isToolSpanName(name) &&
-    name !== SPAN_OUTPUT_CHECK
+    name !== SPAN_OUTPUT_CHECK &&
+    name !== SPAN_TOOL_SERVER_LIST
   ) {
     name = UNKNOWN_SPAN_NAME;
   }
