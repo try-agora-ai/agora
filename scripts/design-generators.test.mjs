@@ -203,24 +203,36 @@ const bothDrawings = (t, generator, target) => [
   ["drawn", drawnScreens(t, generator, target)],
   ["versioned", versionedScreens(generator, target)],
 ];
+// A node pen.dev doesn't draw, nor anything under it: turned off or fully transparent.
+const hidden = (node) => node.enabled === false || node.opacity === 0;
 const screenNamed = (screens, name) => {
   const screen = screens.find((n) => n.name === `${name} · pending founder approval`);
   assert.ok(screen, `no screen ${name}`);
+  assert.ok(!hidden(screen), `the screen ${name} is hidden`);
   return screen;
 };
-const nodesIn = (node) => [
-  node,
-  ...(node.children ?? []).flatMap(nodesIn),
-  ...Object.values(node.descendants ?? {})
-    .filter((d) => d.type)
-    .flatMap(nodesIn),
-];
+// The nodes a screen shows: the node, its children and what a Replace put in an instance, leaving out a hidden node
+// with everything under it. A state hidden one level up is not shown, so a test never finds it (review 1 of #401).
+const nodesIn = (node) =>
+  hidden(node)
+    ? []
+    : [
+        node,
+        ...(node.children ?? []).flatMap(nodesIn),
+        ...Object.values(node.descendants ?? {})
+          .filter((d) => d.type)
+          .flatMap(nodesIn),
+      ];
+const shownChildren = (node) => (node.children ?? []).filter((n) => !hidden(n));
 const framed = (screen, name) => {
   const frame = nodesIn(screen).find((n) => n.type === "frame" && n.name === name);
   assert.ok(frame, `no frame ${name} in ${screen.name}`);
   return frame;
 };
-const field = (instance, part) => instance.descendants?.[`${instance.ref}-${part}`]?.content;
+const field = (instance, part) => {
+  const written = instance.descendants?.[`${instance.ref}-${part}`];
+  return written && !hidden(written) ? written.content : undefined;
+};
 // The Library / Sync option rows of the tree and the Collections / Selected item rows of Selected.
 const treeOptions = (screen) =>
   nodesIn(framed(screen, "Tree"))
@@ -234,7 +246,7 @@ const selectedItems = (screen) =>
 // fails if: the refused removal stops naming the Rooms the Collection is in, a state #241 asks for (review 1 of #267)
 test("241-library-collections collections: removing a Collection that is in Rooms is refused and names them", (t) => {
   for (const [drawing, screens] of bothDrawings(t, "241-library-collections", "collections")) {
-    const dialog = screenNamed(screens, "Library / Collections / Remove refused").children.find(
+    const dialog = shownChildren(screenNamed(screens, "Library / Collections / Remove refused")).find(
       (n) => n.name === "Dialog",
     );
     assert.equal(dialog?.ref, "agora:dialog-alert-small-submit-error", drawing);
@@ -323,7 +335,7 @@ const textsIn = (node) =>
   nodesIn(node).flatMap((n) => [
     ...(n.type === "text" ? [n.content] : []),
     ...Object.values(n.descendants ?? {})
-      .filter((d) => !d.type && typeof d.content === "string")
+      .filter((d) => !d.type && !hidden(d) && typeof d.content === "string")
       .map((d) => d.content),
   ]);
 const agentAnswer = (screen) => {
@@ -366,7 +378,7 @@ test("242-room-collections collections: only a Room admin adds and removes Colle
     );
     assert.ok(textsIn(admin).includes("Add collection"), drawing);
     for (const collection of refsIn(admin, "linked-collection-")) {
-      assert.ok(partsOf(collection).includes("Remove"), `${drawing}: ${collection.ref} has no Remove for the admin`);
+      assert.ok(shownParts(collection).includes("Remove"), `${drawing}: ${collection.ref} has no Remove for the admin`);
     }
     const member = framed(screenNamed(screens, "Room / Collections / Member view"), "Collections panel");
     assert.equal(refsIn(member, "linked-collection-").length, 2, drawing);
@@ -458,7 +470,7 @@ test("242-room-collections citations: the card shows the passage, and a deleted 
       assert.equal(cards.length, 1, `${drawing}: ${name}`);
       assert.deepEqual(cards[0].slice(0, 2), [card, title], `${drawing}: ${name}`);
       assert.ok(cards[0][2], `${drawing}: ${name} has no passage`);
-      assert.ok(partsOf(refsIn(screen, "citation-card-")[0]).includes("Open"), `${drawing}: ${name} has no Open`);
+      assert.ok(shownParts(refsIn(screen, "citation-card-")[0]).includes("Open"), `${drawing}: ${name} has no Open`);
     }
     const deleted = screenNamed(screens, "Room / Citations / Deleted at the source");
     assert.ok(
@@ -484,7 +496,7 @@ test("242-room-collections citations: the card shows the passage, and a deleted 
 // The gate's or the checker's decision a run row shows: the label of the Badge the screen put in the cell, or the dash.
 const decisionIn = (row, part) => {
   const badge = row.descendants?.[`${row.ref}-${part}-badge`];
-  if (badge?.enabled === false) return row.descendants[`${row.ref}-${part}-none`]?.enabled ? "—" : undefined;
+  if (badge && hidden(badge)) return row.descendants[`${row.ref}-${part}-none`]?.enabled ? "—" : undefined;
   return badge?.descendants && Object.values(badge.descendants)[0].content;
 };
 const runRows = (screen) => refsIn(screen, "run-row-");
@@ -494,8 +506,8 @@ const gateAudit = (t) => [...bothDrawings(t, "300-gate-audit", "runs"), ...bothD
 test("300-gate-audit runs: the list shows every decision of the gate and of the checker", (t) => {
   for (const [drawing, screens] of bothDrawings(t, "300-gate-audit", "runs")) {
     const screen = screenNamed(screens, "Manage / Runs / Gate and checker");
-    const columns = framed(screen, "Columns")
-      .children.filter((n) => n.type === "text")
+    const columns = shownChildren(framed(screen, "Columns"))
+      .filter((n) => n.type === "text")
       .map((n) => n.content);
     assert.deepEqual(columns.slice(-3), ["State", "Gate", "Checker"], drawing);
     const rows = runRows(screen);
@@ -585,8 +597,8 @@ const shownParts = (instance) => {
   assert.ok(component, `no component ${instance.ref} in the library`);
   const override = (node) => instance.descendants?.[`agora:${node.id}`] ?? {};
   const walk = (node) =>
-    ({ ...node, ...override(node) }).enabled === false ? [] : [node.name, ...(node.children ?? []).flatMap(walk)];
-  return walk(component);
+    hidden({ ...node, ...override(node) }) ? [] : [node.name, ...(node.children ?? []).flatMap(walk)];
+  return hidden(instance) ? [] : walk(component);
 };
 // Every text an instance shows, in order: those of its component in the versioned library and of the instances nested
 // in it, with what the library and the screen wrote over them, leaving out what is turned off or fully transparent.
@@ -609,7 +621,7 @@ const shownTexts = (instance) => {
       ];
     // The innermost layer first, so what the screen wrote wins over what the library did.
     const shown = Object.assign({}, node, ...layers.toReversed().map(written));
-    if (shown.enabled === false || shown.opacity === 0) return [];
+    if (hidden(shown)) return [];
     if (shown.type === "text") return [shown.content];
     if (shown.type === "ref") {
       // A library component names the nodes of the instances in it by their bare ids; a screen, by the ids with the
@@ -623,6 +635,7 @@ const shownTexts = (instance) => {
     }
     return (shown.children ?? []).flatMap((c) => visit(c, refs, layers));
   };
+  if (hidden(instance)) return [];
   return component(instance.ref).children.flatMap((c) =>
     visit(c, [], [{ depth: 0, prefix: "agora:", descendants: instance.descendants }]),
   );
@@ -657,7 +670,7 @@ test("299-room-access access: who lacks a Collection of the Room can't be added,
       `${drawing}: no confirmation of the request`,
     );
     const refused = screenNamed(screens, "Room / Add people / Refused after choosing");
-    const dialog = refused.children.find((n) => n.name === "Dialog");
+    const dialog = shownChildren(refused).find((n) => n.name === "Dialog");
     assert.equal(dialog?.ref, "agora:dialog-form-medium-submit-error", drawing);
     assert.equal(field(dialog, "note"), "Elisa Prado lost access to Sales playbook, so they weren't added.", drawing);
     assert.deepEqual(
@@ -685,7 +698,7 @@ test("300-gate-audit: no screen shows a message, an answer or the composer", (t)
 test("299-room-access collections: a Collection some members can't read is refused with who they are", (t) => {
   for (const [drawing, screens] of bothDrawings(t, "299-room-access", "collections")) {
     const refused = screenNamed(screens, "Room / Collections / Add refused");
-    const dialog = refused.children.find((n) => n.name === "Dialog");
+    const dialog = shownChildren(refused).find((n) => n.name === "Dialog");
     assert.equal(dialog?.ref, "agora:dialog-form-medium-default", drawing);
     assert.equal(dialog.descendants["agora:dialog-form-medium-default-primary"]?.enabled, false, drawing);
     const people = framed(refused, "Without access");
@@ -872,19 +885,23 @@ test("299-room-access suspension: the suspended person sees only the Room's name
   }
 });
 
-// #381: the nodes of a screen, also those a Replace put in an instance. The in-memory pen.dev keeps the replacing node
-// under the instance's descendants (with a type); pen.dev writes it among the children of the replaced node's parent.
-const placedIn = (node) => [
-  node,
-  ...(node.children ?? []).flatMap(placedIn),
-  ...Object.values(node.descendants ?? {}).flatMap((d) =>
-    d.type ? placedIn(d) : (d.children ?? []).flatMap(placedIn),
-  ),
-];
+// #381: the nodes a screen shows, also those a Replace put in an instance, leaving out a hidden node with everything
+// under it. The in-memory pen.dev keeps the replacing node under the instance's descendants (with a type); pen.dev
+// writes it among the children of the replaced node's parent.
+const placedIn = (node) =>
+  hidden(node)
+    ? []
+    : [
+        node,
+        ...(node.children ?? []).flatMap(placedIn),
+        ...Object.values(node.descendants ?? {}).flatMap((d) =>
+          d.type ? placedIn(d) : hidden(d) ? [] : (d.children ?? []).flatMap(placedIn),
+        ),
+      ];
 // Every text a screen shows, in order: its own text nodes and what each instance shows, leaving out what is turned off
 // or fully transparent.
 const screenTexts = (node) => {
-  if (node.enabled === false || node.opacity === 0) return [];
+  if (hidden(node)) return [];
   if (node.type === "text") return [node.content];
   if (node.type === "ref") return shownTexts(node);
   return (node.children ?? []).flatMap(screenTexts);
@@ -909,7 +926,7 @@ const mentionLabels = (message) =>
     .map((n) =>
       n.ref === "agora:mention-agent-message"
         ? shownTexts(n)[0]
-        : [n.ref.slice("agora:run-label-".length), n.enabled === false || n.opacity === 0 ? "hidden" : shownTexts(n)],
+        : [n.ref.slice("agora:run-label-".length), shownTexts(n)],
     );
 
 // fails if: a request stops showing, beside each @agent, the state of its run, with Stop or Remove from queue for a
@@ -1102,7 +1119,7 @@ test("381-several-agents lines: a stop says who stopped the agent and what was d
 test("381-several-agents lines: an answer points to its request and how many messages came after it", (t) => {
   for (const [drawing, screens] of bothDrawings(t, "381-several-agents", "lines")) {
     const screen = screenNamed(screens, "Room / Several agents / Answer · 4 newer messages");
-    const log = framed(screen, "Conversation").children;
+    const log = shownChildren(framed(screen, "Conversation"));
     const request = log.findIndex((n) => n.type === "ref" && shownTexts(n).includes("summarize the launch risks"));
     const answer = log.findIndex((n) => n.name === "Answer");
     assert.equal(answer - request - 1, 4, drawing);
