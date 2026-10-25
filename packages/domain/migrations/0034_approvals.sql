@@ -12,11 +12,9 @@ CREATE TABLE "approval" (
 	"expires_at" timestamp with time zone NOT NULL,
 	"decided_by" uuid,
 	"decided_at" timestamp with time zone,
-	"action_status" text,
-	CONSTRAINT "approval_status_check" CHECK ("approval"."status" in ('pending', 'approved', 'declined', 'expired', 'cancelled')),
+	CONSTRAINT "approval_status_check" CHECK ("approval"."status" in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')),
 	CONSTRAINT "approval_park_check" CHECK ("approval"."park" > 0),
-	CONSTRAINT "approval_decided_check" CHECK (("approval"."status" in ('approved', 'declined')) = ("approval"."decided_by" is not null) and ("approval"."decided_by" is null) = ("approval"."decided_at" is null)),
-	CONSTRAINT "approval_action_status_check" CHECK ("approval"."action_status" is null or ("approval"."status" = 'approved' and "approval"."action_status" in ('executing', 'executed', 'failed', 'interrupted', 'not_allowed')))
+	CONSTRAINT "approval_decided_check" CHECK (("approval"."status" in ('approved', 'declined', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')) = ("approval"."decided_by" is not null) and ("approval"."decided_by" is null) = ("approval"."decided_at" is null))
 );
 --> statement-breakpoint
 ALTER TABLE "audit_entry" DROP CONSTRAINT "audit_entry_type_check";--> statement-breakpoint
@@ -28,7 +26,7 @@ ALTER TABLE "approval" ADD CONSTRAINT "approval_room_fk" FOREIGN KEY ("workspace
 ALTER TABLE "approval" ADD CONSTRAINT "approval_tool_fk" FOREIGN KEY ("workspace_id","tool_id") REFERENCES "public"."tool"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "approval" ADD CONSTRAINT "approval_decided_by_fk" FOREIGN KEY ("workspace_id","decided_by") REFERENCES "public"."workspace_member"("workspace_id","user_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "approval_run_id_park_key" ON "approval" USING btree ("run_id","park");--> statement-breakpoint
-CREATE INDEX "approval_decided_at_idx" ON "approval" USING btree ("decided_at") WHERE "approval"."status" in ('approved', 'declined') and "approval"."action_status" is null;--> statement-breakpoint
+CREATE INDEX "approval_decided_at_idx" ON "approval" USING btree ("decided_at") WHERE "approval"."status" in ('approved', 'declined');--> statement-breakpoint
 ALTER TABLE "audit_entry" ADD CONSTRAINT "audit_entry_type_check" CHECK ("audit_entry"."type" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'approval.approved', 'approval.declined'));--> statement-breakpoint
 ALTER TABLE "audit_entry" ADD CONSTRAINT "audit_entry_output_check_check" CHECK (case when "audit_entry"."type" in ('output_check.passed', 'output_check.flagged')
         then "audit_entry"."run_id" is not null and "audit_entry"."latency_ms" is not null and "audit_entry"."latency_ms" >= 0

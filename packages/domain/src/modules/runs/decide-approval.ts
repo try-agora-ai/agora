@@ -6,7 +6,7 @@ import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canDecideApproval } from "../policy/index.ts";
 import { appendEvent, insertApprovalEntry, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
-import { findApproval, markApprovalDecided } from "./approvals.repo.ts";
+import { findApproval, transitionApproval } from "./approvals.repo.ts";
 
 type DecideApprovalError =
   | RoomNotFound
@@ -23,6 +23,9 @@ type DecideApprovalError =
  * Room's lock; the transition moves only a pending approval still in its time, so of two people deciding at once one
  * decides, and the other is told `approval_not_pending`; past its time, `approval_expired`. Who does not read the Room
  * gets `room_not_found`, as for an approval that does not exist; an Owner who only reads it, `cannot_decide_approval`.
+ * ADR-0069: the time of the decision is read once the Room is locked, so a decision that waited on the lock past the
+ * approval's time is `approval_expired`; and its idempotency key is the approval with the `eventId`: a resend of the
+ * decision of another approval is `event_id_conflict`, and decides nothing.
  *
  * After the commit the run is told, and so on a resend of the same `eventId`: a decision the run did not hear is sent
  * again, by the resend or by the worker's sweep (`resendUnheardDecisions`); the request still succeeds when it fails.
@@ -39,7 +42,8 @@ export async function decideApproval(
     return access.ok ? err({ code: "approval_not_found" }) : access;
   }
   const to = input.decision === "approve" ? "approved" : "declined";
-  const at = deps.clock.now();
+  // Read under the Room's lock, in `change`; a resend, which does not get there, reads it after.
+  let at: Date | undefined;
   const outcome = await appendEvent<DecideApprovalError>(
     deps,
     auth,
@@ -60,18 +64,20 @@ export async function decideApproval(
           : err({ code: "cannot_decide_approval" });
       },
       change: async (tx) => {
-        if (await markApprovalDecided(tx, auth, { approvalId: found.id, to, at })) {
+        const now = deps.clock.now();
+        at = now;
+        if (await transitionApproval(tx, auth, { approvalId: found.id, from: "pending", to, at: now })) {
           await insertApprovalEntry(tx, auth, {
-            id: uuidv7(at),
+            id: uuidv7(now),
             type: to === "approved" ? "approval.approved" : "approval.declined",
             roomId: found.roomId,
             runId: found.runId,
-            createdAt: at,
+            createdAt: now,
           });
           return ok(undefined);
         }
         const current = await findApproval(tx, auth, found.id);
-        const lapsed = current?.status === "pending" && current.expiresAt.getTime() <= at.getTime();
+        const lapsed = current?.status === "pending" && current.expiresAt.getTime() <= now.getTime();
         return current?.status === "expired" || lapsed
           ? err({ code: "approval_expired" })
           : err({ code: "approval_not_pending" });
@@ -79,12 +85,16 @@ export async function decideApproval(
     },
   );
   if (!outcome.ok) return outcome;
+  // A resend has the type and the author of the stored event (`appendEvent`); it must be this approval's too.
+  const { event } = outcome.value;
+  const decided = event.type === "approval.approved" || event.type === "approval.declined";
+  if (!decided || event.payload.approvalId !== found.id) return err({ code: "event_id_conflict" });
   const ids = {
     approvalId: toPublicId("approval", found.id),
     runId: toPublicId("run", found.runId),
     roomId: toPublicId("room", found.roomId),
   };
-  const waitedMs = Math.max(at.getTime() - found.createdAt.getTime(), 0);
+  const waitedMs = Math.max((at ?? deps.clock.now()).getTime() - found.createdAt.getTime(), 0);
   if (!outcome.value.resent) {
     // ADR-0014: ids, the decision and how long it waited.
     deps.logger.info("approval decided", { ...ids, userId: toPublicId("user", auth.userId), decision: to, waitedMs });

@@ -1,11 +1,4 @@
-export {
-  type ActionResult,
-  type Decision,
-  executeAction,
-  expireApproval,
-  interruptAction,
-  resumeAfterDecision,
-} from "./act-on-approval.ts";
+export type { ActionResult } from "./action-end.ts";
 export { beginGeneration } from "./begin-generation.ts";
 export { changeRunState } from "./change-run-state.ts";
 export { checkRunReply } from "./check-run-reply.ts";
@@ -14,8 +7,11 @@ export { decideApproval } from "./decide-approval.ts";
 export { dismissRun } from "./dismiss-run.ts";
 export { endCancelledRun } from "./end-cancelled-run.ts";
 export { endRunWithoutReply } from "./end-run-without-reply.ts";
+export { executeAction } from "./execute-action.ts";
+export { expireApproval } from "./expire-approval.ts";
 export { generateRunReply, type ResumedReply } from "./generate-run-reply.ts";
 export { getWorkspaceRun, type WorkspaceRunDetail } from "./get-workspace-run.ts";
+export { interruptAction } from "./interrupt-action.ts";
 export { listGateDecisions } from "./list-gate-decisions.ts";
 export { listOutputChecks } from "./list-output-checks.ts";
 export { listRunsNeedingAttention, type RunNeedingAttention } from "./list-runs-needing-attention.ts";
@@ -27,6 +23,7 @@ export { reportFinishedRun } from "./report-finished-run.ts";
 export { requestApproval } from "./request-approval.ts";
 export { postMessageAndRequestRuns } from "./request-runs.ts";
 export { resendUnheardDecisions } from "./resend-unheard-decisions.ts";
+export { type Decision, resumeAfterDecision } from "./resume-after-decision.ts";
 export { retryRun } from "./retry-run.ts";
 export { afterWork, type RunSpent } from "./run-budget.ts";
 export { runSpentSoFar } from "./run-spent.ts";

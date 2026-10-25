@@ -159,10 +159,9 @@ export const run = pgTable(
 /**
  * #386 (E5 of epic #4): a write of a Tool an agent's run asked the Room to approve, its decision and how the action
  * ended. Never deleted (ADR-0024). The arguments are only in the `approval.requested` event; the row keeps their hash,
- * which the execution checks them against. `status` goes from `pending` to `approved` or `declined` by a person, or
- * `expired` past `expires_at`, each once (`UPDATE … WHERE status = 'pending'`). Only an approved one has an
- * `action_status`: `executing` while the operation is called, once, then `executed`, `failed` or `interrupted`; or
- * `not_allowed`, when the Room no longer allowed it and nothing was called.
+ * which the execution checks them against. ADR-0069: `status` is one state machine, `pending → approved | declined |
+ * expired`, then `approved → executing → executed | failed`, `approved → not_allowed` when the Room no longer allowed
+ * it, and `approved | executing → interrupted`; every move is a compare-and-set by `transitionApproval`.
  */
 export const approval = pgTable(
   "approval",
@@ -182,7 +181,6 @@ export const approval = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     decidedBy: uuid("decided_by"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
-    actionStatus: text("action_status"),
   },
   (table) => [
     uniqueIndex("approval_run_id_park_key").on(table.runId, table.park),
@@ -208,19 +206,16 @@ export const approval = pgTable(
     }),
     // The sweep that sends a decision again to a run that may not have heard it, among the few decided ones whose
     // action has not begun.
-    index("approval_decided_at_idx")
-      .on(table.decidedAt)
-      .where(sql`${table.status} in ('approved', 'declined') and ${table.actionStatus} is null`),
-    check("approval_status_check", sql`${table.status} in ('pending', 'approved', 'declined', 'expired', 'cancelled')`),
+    index("approval_decided_at_idx").on(table.decidedAt).where(sql`${table.status} in ('approved', 'declined')`),
+    check(
+      "approval_status_check",
+      sql`${table.status} in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')`,
+    ),
     check("approval_park_check", sql`${table.park} > 0`),
-    // A person decided it, or nobody did.
+    // A person decided it, or nobody did: every state after `approved` was approved by someone.
     check(
       "approval_decided_check",
-      sql`(${table.status} in ('approved', 'declined')) = (${table.decidedBy} is not null) and (${table.decidedBy} is null) = (${table.decidedAt} is null)`,
-    ),
-    check(
-      "approval_action_status_check",
-      sql`${table.actionStatus} is null or (${table.status} = 'approved' and ${table.actionStatus} in ('executing', 'executed', 'failed', 'interrupted', 'not_allowed'))`,
+      sql`(${table.status} in ('approved', 'declined', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')) = (${table.decidedBy} is not null) and (${table.decidedBy} is null) = (${table.decidedAt} is null)`,
     ),
   ],
 );

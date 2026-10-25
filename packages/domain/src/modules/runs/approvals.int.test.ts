@@ -4,20 +4,23 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { collectionInRoom } from "../../testing/library.ts";
-import { holdingRoom, lockWaiters } from "../../testing/locks.ts";
+import { holdingRoom, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { unlinkCollection } from "../library/index.ts";
+import { createCollection, grantAccess, linkCollection, unlinkCollection } from "../library/index.ts";
 import { listApprovalEntries, listRoomEvents } from "../rooms/index.ts";
-import { executeAction, expireApproval, resumeAfterDecision } from "./act-on-approval.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { decideApproval } from "./decide-approval.ts";
+import { executeAction } from "./execute-action.ts";
+import { expireApproval } from "./expire-approval.ts";
+import { interruptAction } from "./interrupt-action.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { requestApproval } from "./request-approval.ts";
 import { resendUnheardDecisions } from "./resend-unheard-decisions.ts";
+import { resumeAfterDecision } from "./resume-after-decision.ts";
 import { findRun } from "./runs.repo.ts";
 
 // #386: the request of a run's write in the Room, its decision by a person and the action run once, against Postgres
@@ -297,4 +300,144 @@ it("the sweep tells again the runs still waiting for a decision taken a while ag
 
   expect(told).toBe(1);
   expect(deps.runLauncher.decisions).toEqual([{ runId: waiting.runId, approvalId: waiting.approvalId }]);
+});
+
+// fails if: the execution does not check again the version of the Room's permissions the generation that asked began
+// with, and calls the server after the Room's permissions moved, though the Tool is still allowed (E5, gates of epic #3)
+it("a change of the Room's permissions after the approval leaves the action not allowed, though the Tool still applies", async () => {
+  const { deps, linear } = await withLinear();
+  const run = await pendingApproval(deps, linear);
+  expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
+  await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+  // A second Collection, which Bea may read: the Room's permissions move, the Tool's audience stays in the Room.
+  const dataSourceId = deps.libraryIndex.addDataSource(run.owner.workspaceId, { name: "Design wiki", kind: "notion" });
+  const design = await createCollection(deps, run.owner, { name: "Design", items: [{ dataSourceId }] });
+  if (!design.ok) throw new Error(design.error.code);
+  expect(codeOf(await grantAccess(deps, run.owner, { collectionId: design.value.id, userId: run.member.userId }))).toBe(
+    "ok",
+  );
+  const linked = await linkCollection(deps, run.owner, {
+    roomId: run.roomId,
+    eventId: randomUUID(),
+    collectionId: design.value.id,
+  });
+  expect(codeOf(linked)).toBe("ok");
+
+  const executed = await executeAction(deps, run.owner, {
+    runId: run.runId,
+    approvalId: run.approvalId,
+    permissionsVersion: run.permissionsVersion,
+  });
+
+  expect(executed.ok && executed.value.status).toBe("not_allowed");
+  expect(linear.calls).toEqual([]);
+});
+
+// fails if: the execution calls the server with arguments whose hash is not the approval's: what was approved is not
+// what would run
+it("an approval whose arguments' hash is not its request's runs nothing", async () => {
+  const { deps, linear } = await withLinear();
+  const run = await pendingApproval(deps, linear);
+  expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
+  await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+  await testWorker().db.$client.query("update approval set args_hash = $1 where id = $2", [
+    "0".repeat(64),
+    run.approvalId,
+  ]);
+
+  await expect(
+    executeAction(deps, run.owner, {
+      runId: run.runId,
+      approvalId: run.approvalId,
+      permissionsVersion: run.permissionsVersion,
+    }),
+  ).rejects.toThrow("An approval's arguments do not match its request");
+  expect(linear.calls).toEqual([]);
+});
+
+// fails if: an execution interrupted while it calls the server ends as it would have, and answers otherwise than the
+// approval's record and the Room's log (the review's first round of #447)
+it("an action interrupted while it runs stays interrupted, and the execution answers as the record does", async () => {
+  const { deps, linear } = await withLinear();
+  const real = toolServerFor(linear);
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const held = {
+    ...deps,
+    toolServer: {
+      ...real,
+      callOperation: async (...call: Parameters<typeof real.callOperation>) => {
+        reached.resolve();
+        await release.promise;
+        return real.callOperation(...call);
+      },
+    },
+  };
+  const run = await pendingApproval(deps, linear);
+  expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
+  await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+
+  const executing = executeAction(held, run.owner, {
+    runId: run.runId,
+    approvalId: run.approvalId,
+    permissionsVersion: run.permissionsVersion,
+  });
+  await reached.promise;
+  const interrupted = await interruptAction(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+  release.resolve();
+  const executed = await executing;
+
+  expect(interrupted.ok && interrupted.value.status).toBe("interrupted");
+  expect(executed.ok && executed.value.status).toBe("interrupted");
+  const log = await listRoomEvents(deps, run.owner, { roomId: run.roomId, limit: 100 });
+  if (!log.ok) throw new Error(log.error.code);
+  const finished = log.value.events.flatMap((event) =>
+    event.type === "action.finished" ? [event.payload.status] : [],
+  );
+  expect(finished).toEqual(["interrupted"]);
+});
+
+// fails if: the deadline is checked with the time read before the Room's lock, so a decision that waited on the lock
+// past the approval's time decides it (the review's first round of #447)
+it("a decision that gets the Room's lock past the approval's time is refused as expired", async () => {
+  const { deps, linear } = await withLinear();
+  const run = await pendingApproval(deps, linear, 3_600_000);
+  let shiftMs = 0;
+  const shifted = { ...deps, clock: { now: () => new Date(deps.clock.now().getTime() + shiftMs) } };
+
+  const racing = await holdingRoom(run.roomId, async () => {
+    const started = await startAndWait(1, () => decide(shifted, run.member, run));
+    shiftMs = 3_600_001;
+    return started;
+  });
+
+  expect(codeOf(await racing.pending)).toBe("approval_expired");
+  expect(deps.runLauncher.decisions).toEqual([]);
+});
+
+// fails if: a decision whose eventId is another approval's decision is taken as a resend of it, answers success and
+// tells the run of an approval still pending (the review's first round of #447)
+it("deciding with the eventId of another approval's decision is refused, and that approval stays pending", async () => {
+  const { deps, linear } = await withLinear();
+  const run = await pendingApproval(deps, linear);
+  const eventId = randomUUID();
+  const first = await decideApproval(deps, run.member, { ...run, eventId, decision: "approve" });
+  expect(codeOf(first)).toBe("ok");
+  await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+  const second = await requestApproval(deps, run.owner, {
+    runId: run.runId,
+    park: 2,
+    permissionsVersion: run.permissionsVersion,
+    action: run.action,
+    ttlMs: 60_000,
+  });
+  if (!second.ok || second.value.kind !== "requested") throw new Error("the second approval was not requested");
+  const next = { roomId: run.roomId, approvalId: second.value.approvalId };
+  deps.runLauncher.decisions.splice(0);
+
+  const reused = await decideApproval(deps, run.member, { ...next, eventId, decision: "approve" });
+
+  expect(codeOf(reused)).toBe("event_id_conflict");
+  expect(deps.runLauncher.decisions).toEqual([]);
+  expect(codeOf(await decide(deps, run.member, next))).toBe("ok");
 });

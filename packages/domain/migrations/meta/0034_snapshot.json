@@ -1,5 +1,5 @@
 {
-  "id": "ef6d2a97-f9a9-4ba2-9331-5988b433945d",
+  "id": "f2b75d09-474e-43bd-8dc4-a636330ca46a",
   "prevId": "d66e7cf1-42dc-4907-b447-cc32e92cec00",
   "version": "7",
   "dialect": "postgresql",
@@ -3486,12 +3486,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "action_status": {
-          "name": "action_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -3527,7 +3521,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"approval\".\"status\" in ('approved', 'declined') and \"approval\".\"action_status\" is null",
+          "where": "\"approval\".\"status\" in ('approved', 'declined')",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3601,7 +3595,7 @@
       "checkConstraints": {
         "approval_status_check": {
           "name": "approval_status_check",
-          "value": "\"approval\".\"status\" in ('pending', 'approved', 'declined', 'expired', 'cancelled')"
+          "value": "\"approval\".\"status\" in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')"
         },
         "approval_park_check": {
           "name": "approval_park_check",
@@ -3609,11 +3603,7 @@
         },
         "approval_decided_check": {
           "name": "approval_decided_check",
-          "value": "(\"approval\".\"status\" in ('approved', 'declined')) = (\"approval\".\"decided_by\" is not null) and (\"approval\".\"decided_by\" is null) = (\"approval\".\"decided_at\" is null)"
-        },
-        "approval_action_status_check": {
-          "name": "approval_action_status_check",
-          "value": "\"approval\".\"action_status\" is null or (\"approval\".\"status\" = 'approved' and \"approval\".\"action_status\" in ('executing', 'executed', 'failed', 'interrupted', 'not_allowed'))"
+          "value": "(\"approval\".\"status\" in ('approved', 'declined', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')) = (\"approval\".\"decided_by\" is not null) and (\"approval\".\"decided_by\" is null) = (\"approval\".\"decided_at\" is null)"
         }
       },
       "isRLSEnabled": false
