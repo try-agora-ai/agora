@@ -1,6 +1,6 @@
 # ADR-0028: Telas novas são desenhadas e revisadas no pen.dev, e o Figma vira a documentação viva do que está em produção
 
-Status: aceita
+Status: substituída por ADR-0065
 Data: 2026-10-15
 Origem: #130 (pesquisa em `docs/research/pen-dev.md`) e decisão do fundador de 2026-10-15, registrada no #152
 Substitui: ADR-0022, só o item "o Figma é a fonte do design"; ADR-0023, só a exigência do link do node e das screenshots do Figma no pull request de cada componente e a conferência contra esse node (o resto do ADR-0022 continua valendo, e do ADR-0023 continuam o Code Connect suspenso e a ligação pelo nome)

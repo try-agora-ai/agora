@@ -49,14 +49,16 @@ As versões estão em `rust/crates/*/Cargo.toml` e no `rust/Cargo.lock`, escolhi
 - GitHub Actions https://docs.github.com/llms.txt
 - Docker https://docs.docker.com/llms.txt
 
-## Figma na esteira de agentes
+## Figma, opcional
+
+O Figma e o Code Connect não são obrigatórios: a tela nova é montada e aprovada no `agora-design-system` ([ADR-0065](adr/0065-tela-nova-validada-navegando-no-agora-design-system.md)). O que segue serve a quem quiser ler o arquivo de registro ou responder um comentário nele.
 
 - MCP remoto oficial e OAuth: https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/
-- Skills oficiais: https://github.com/figma/mcp-server-guide. Não são instaladas no repositório: o MCP as serve como recurso, `skill://figma/<nome>/SKILL.md`, na versão do servidor, e a skill `componentes` diz quando carregar `figma-use` e `figma-design-to-code`. Lidas em 2026-10-15: nenhuma executa shell ao carregar (sem injeção `!` de comando nem `allowed-tools`); as ferramentas MCP do corpo só são chamadas durante a tarefa.
-- Code Connect: https://developers.figma.com/docs/code-connect/; a documentação o oferece no Professional com uma biblioteca e um framework ativos, mas a Figma recusou o mapeamento no PR #120 e ele fica suspenso enquanto o time estiver no Pro ([ADR-0023](adr/0023-code-connect-suspenso-no-plano-pro.md)).
-- Cota do MCP no plano Professional, assento Full: "Up to 200 per day, 10 per minute", compartilhada entre os agentes; ferramentas que escrevem no Figma, como `add_code_connect_map`, `create_new_file`, `generate_figma_design`, e `whoami` são isentas. Fonte: https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/, consultada em 2026-10-15 ([DESIGN.md](DESIGN.md#cota-do-mcp)).
-- Comentários: https://developers.figma.com/docs/rest-api/comments-endpoints/; credencial REST, recorte por seção e comandos em [DESIGN.md](DESIGN.md#ler-e-responder-comentários).
-- Decisão: [ADR-0022](adr/0022-figma-como-fonte-do-design.md), [ADR-0023](adr/0023-code-connect-suspenso-no-plano-pro.md) e [ADR-0028](adr/0028-pen-dev-no-design-e-figma-como-doc-viva.md), que faz do Figma a documentação viva do que está em produção. Organização, nomes, tokens e aprovação de telas: [DESIGN.md](DESIGN.md).
+- Skills oficiais: https://github.com/figma/mcp-server-guide. Não são instaladas no repositório: o MCP as serve como recurso, `skill://figma/<nome>/SKILL.md`, na versão do servidor, e se carrega `figma-use` antes de um `use_figma` e `figma-design-to-code` antes de um `get_design_context`. Lidas em 2026-10-15: nenhuma executa shell ao carregar (sem injeção `!` de comando nem `allowed-tools`); as ferramentas MCP do corpo só são chamadas durante a tarefa.
+- Code Connect: https://developers.figma.com/docs/code-connect/; a documentação o oferece no Professional com uma biblioteca e um framework ativos, mas a Figma recusou o mapeamento no PR #120, e ele não é usado (ADR-0065).
+- Cota do MCP no plano Professional, assento Full: "Up to 200 per day, 10 per minute", compartilhada entre os agentes; ferramentas que escrevem no Figma, como `add_code_connect_map`, `create_new_file`, `generate_figma_design`, e `whoami` são isentas. Fonte: https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/, consultada em 2026-10-15.
+- Comentários: https://developers.figma.com/docs/rest-api/comments-endpoints/; credencial REST, recorte por seção e comandos em [DESIGN.md](DESIGN.md#figma-opcional).
+- Decisão: [ADR-0065](adr/0065-tela-nova-validada-navegando-no-agora-design-system.md), que substitui o ADR-0022, o ADR-0023 e o ADR-0028. Nomes, tokens e o fluxo da tela nova: [DESIGN.md](DESIGN.md).
 
 ### Claude Code
 
@@ -83,6 +85,6 @@ Depois do login, reabra o agente para carregar o servidor. Em sessão sem navega
 
 ### Prova de leitura
 
-Nos dois clientes, carregue `figma-design-to-code` e peça `get_design_context` para o mesmo link de componente, com screenshot. Exemplo conferido na #85: [Conversation / Mention chip, Kind=Agent](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS?node-id=356-12357), `fileKey=LbWnGY1tdO9Iy66enamdfS`, `nodeId=356:12357`. A resposta contém `@Atlas` em DM Sans Medium 14 px, altura de linha 21 px. Registre o cliente, o id e a saída no pull request. `get_metadata` sozinho não prova o contexto visual do componente.
+Se precisar conferir o acesso, carregue nos dois clientes `figma-design-to-code` e peça `get_design_context` para o mesmo link de componente, com screenshot. Exemplo conferido na #85: [Conversation / Mention chip, Kind=Agent](https://www.figma.com/design/LbWnGY1tdO9Iy66enamdfS?node-id=356-12357), `fileKey=LbWnGY1tdO9Iy66enamdfS`, `nodeId=356:12357`. A resposta contém `@Atlas` em DM Sans Medium 14 px, altura de linha 21 px. Registre o cliente, o id e a saída onde a conferência foi pedida. `get_metadata` sozinho não prova o contexto visual do componente.
 
-Por que não instalar as skills oficiais: a cópia de `figma-use` conferida em 2026-10-15 (upstream `f278942`) traz seis U+200D em `references/plugin-api-standalone.d.ts`, que o `check:skills` barra, e a cópia de fornecedor não é editada à mão. O carregamento pelo MCP evita a cópia e acompanha o servidor (ADR-0022).
+Por que não instalar as skills oficiais: a cópia de `figma-use` conferida em 2026-10-15 (upstream `f278942`) traz seis U+200D em `references/plugin-api-standalone.d.ts`, que o `check:skills` barra, e a cópia de fornecedor não é editada à mão. O carregamento pelo MCP evita a cópia e acompanha o servidor.
