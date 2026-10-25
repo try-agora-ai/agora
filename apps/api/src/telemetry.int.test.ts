@@ -1,11 +1,20 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { CollectionResponse, fromPublicId, RoomListResponse, toPublicId, WorkspaceResponse } from "@agora/contracts";
+import {
+  CollectionResponse,
+  fromPublicId,
+  RoomListResponse,
+  ToolResponse,
+  toPublicId,
+  WorkspaceResponse,
+} from "@agora/contracts";
 import { applyMigrations, closeDb, createDb } from "@agora/domain";
-import { cookiesOf, createScratchDatabase, makeTestDeps } from "@agora/domain/testing";
+import { cookiesOf, createScratchDatabase, makeTestDeps, startFakeLinearMcpServer } from "@agora/domain/testing";
 import { startOtlpReceiver } from "@agora/telemetry/testing";
 import { afterEach, expect, inject, it } from "vitest";
 import { expectJson } from "./testing/expect-json.ts";
@@ -350,6 +359,65 @@ it(
       grants: exported.includes("agora.library.grant.active"),
       workspace: [workspace.id, workspaceId, "agora.workspace.id"].filter((id) => exported.includes(id)),
     }).toEqual({ grants: true, workspace: [] });
+  },
+  PROCESS_TIMEOUT_MS,
+);
+
+// fails if: reading a Tool's operations leaves no span tool_server.list with its outcome and count, is not counted, or
+// the token or the server's address reaches a span, a metric or a log line (#382, ADR-0014)
+it(
+  "creating a Tool exports tool_server.list and its count, and never the token nor the server's address",
+  async () => {
+    const token = "lin_api_zzcanary-token-of-the-tool";
+    const linear = await startFakeLinearMcpServer(token);
+    stops.push(() => linear.close());
+    // The vault, faked at the network edge: it keeps whatever token it is given.
+    const vault = createHttpServer((request, response) => {
+      request.resume().on("end", () => {
+        response.writeHead(201, { "content-type": "application/json" });
+        response.end(JSON.stringify({ credential_id: `credential_${randomUUID()}` }));
+      });
+    }).listen(0, "127.0.0.1");
+    await once(vault, "listening");
+    stops.push(() => new Promise((resolve) => vault.close(resolve)));
+    const vaultAddress = vault.address();
+    if (vaultAddress === null || typeof vaultAddress === "string") throw new Error("no TCP port");
+    const api = await apiWithTelemetry({
+      TOOL_SERVER_ALLOWED_HOSTS: linear.host,
+      CREDENTIALS_URL: `http://127.0.0.1:${vaultAddress.port}`,
+      CREDENTIALS_API_TOKEN: "test-token-of-the-api-service-0000000000",
+    });
+    const deps = makeTestDeps({ db: createDb({ url: api.databaseUrl }) }, { directSignIn: true });
+    const person = await deps.identity.directSignIn?.createPerson({ name: "Ada", email: "ada@acme.test" });
+    await closeDb(deps.db);
+    if (person === undefined) throw new Error("the development identity offers no direct sign-in");
+    const signedIn = await fetch(`${api.url}/auth/sign-in-as/${toPublicId("user", person.userId)}?returnTo=/`, {
+      redirect: "manual",
+    });
+    const session = { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1", "content-type": "application/json" };
+    const post = (path: string, body: unknown) =>
+      fetch(`${api.url}${path}`, { method: "POST", headers: session, body: JSON.stringify(body) });
+    await expectJson(await post("/workspaces", { name: "Acme" }), 201, WorkspaceResponse);
+    const tool = { name: "Linear", serverUrl: linear.url, token, accountName: "agora-bot@acme.test", audience: null };
+    await expectJson(await post("/library/tools", tool), 201, ToolResponse);
+    expect((await post("/library/tools", { ...tool, token: "lin_api_zzcanary-wrong" })).status).toBe(422);
+    expect(await api.stop()).toBe(0);
+
+    const lists = api.receiver.spans.filter((span) => span.name === "tool_server.list");
+    expect(lists.map((span) => span.attributes)).toEqual([
+      { "agora.tool_server.outcome": "ok", "agora.tool_server.operation_count": 3 },
+      { "agora.tool_server.outcome": "token_refused" },
+    ]);
+    const metrics = api.receiver.raw
+      .filter((request) => request.path === "/v1/metrics")
+      .map((request) => request.body.toString("latin1"))
+      .join("\n");
+    expect(metrics.includes("agora.tool_server.call.count")).toBe(true);
+    const everything = [
+      ...api.receiver.raw.map((request) => request.body.toString("latin1")),
+      ...api.stdout.map((line) => JSON.stringify(line)),
+    ].join("\n");
+    expect(["zzcanary", linear.host, linear.url].filter((secret) => everything.includes(secret))).toEqual([]);
   },
   PROCESS_TIMEOUT_MS,
 );

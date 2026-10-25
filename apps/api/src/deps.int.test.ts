@@ -1,5 +1,5 @@
 import { closeDb } from "@agora/domain";
-import { makeTestDeps } from "@agora/domain/testing";
+import { makeTestDeps, startFakeLinearMcpServer } from "@agora/domain/testing";
 import { afterEach, expect, it } from "vitest";
 import { loadConfig } from "./config.ts";
 import { createDeps } from "./deps.ts";
@@ -78,4 +78,25 @@ it("without RESEND_API_KEY, outside production, the emails are only logged and r
 
   expect(requests).toEqual([]);
   expect(logger.lines.filter((line) => line.msg === "email not sent: no provider configured")).toHaveLength(1);
+});
+
+// fails if: the API's own Tools' client reaches a server on this machine that development did not allow, or does not
+// reach one it allowed (#382, ADR-0063)
+it("the API's client of the Tools refuses a host of this machine unless TOOL_SERVER_ALLOWED_HOSTS names it", async () => {
+  const { logger } = makeTestDeps();
+  const linear = await startFakeLinearMcpServer("lin_api_x");
+  restores.push(() => linear.close());
+  const access = { url: linear.url, token: "lin_api_x" };
+
+  const strict = apiDeps(loadConfig({ ...env, NODE_ENV: "development" }), logger);
+  const refused = await strict.toolServer.listOperations(access);
+  const loose = apiDeps(
+    loadConfig({ ...env, NODE_ENV: "development", TOOL_SERVER_ALLOWED_HOSTS: linear.host }),
+    logger,
+  );
+  const listed = await loose.toolServer.listOperations(access);
+
+  expect(refused).toEqual({ ok: false, error: { code: "server_refused" } });
+  expect(listed.ok && listed.value.map((each) => each.name)).toEqual(["list_issues", "get_issue", "create_issue"]);
+  expect(linear.requests.length).toBeGreaterThan(0);
 });

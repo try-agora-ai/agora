@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -67,6 +67,54 @@ export async function setConnectionDataSource(
     .set({ dataSourceId })
     .where(
       and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), isNull(connection.dataSourceId)),
+    );
+}
+
+/** #316: a Connection of the workspace as its removal reads it, removed ones included. */
+export type ConnectionForRemoval = {
+  id: string;
+  removed: boolean;
+  dataSourceId: string | null;
+  credentialId: string | null;
+};
+
+/**
+ * #316: the Connection `connectionId` of the caller's workspace, removed or not, locked until the transaction ends: two
+ * removals of it take turns, and the second sees it removed. Locked after the workspace and before the Collections.
+ */
+export async function lockConnectionForRemoval(
+  tx: Tx,
+  auth: AuthContext,
+  connectionId: string,
+): Promise<ConnectionForRemoval | undefined> {
+  const [row] = await tx
+    .select({
+      id: connection.id,
+      status: connection.status,
+      dataSourceId: connection.dataSourceId,
+      credentialId: connection.credentialId,
+    })
+    .from(connection)
+    // ADR-0063: a Tool's Connection (`mcp`) leaves only with its Tool, by `retireTool`; here it is not found.
+    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), ne(connection.kind, "mcp")))
+    .for("update");
+  return (
+    row && {
+      id: row.id,
+      removed: row.status === "removed",
+      dataSourceId: row.dataSourceId,
+      credentialId: row.credentialId,
+    }
+  );
+}
+
+/** #316: marks the Connection removed; the row stays (ADR-0024). */
+export async function markConnectionRemoved(tx: Tx, auth: AuthContext, connectionId: string, now: Date): Promise<void> {
+  await tx
+    .update(connection)
+    .set({ status: "removed", removedAt: now })
+    .where(
+      and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), eq(connection.status, "active")),
     );
 }
 

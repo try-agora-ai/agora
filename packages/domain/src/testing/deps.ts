@@ -14,6 +14,7 @@ import { FakeMailer } from "./fakes/mailer.ts";
 import { FakeModelProvider } from "./fakes/model-provider.ts";
 import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
 import { FakeRunLauncher } from "./fakes/run-launcher.ts";
+import { FakeToolServer } from "./fakes/tool-server.ts";
 import { type MemoryLogger, memoryLogger } from "./logger.ts";
 import { testWorker } from "./worker.ts";
 
@@ -101,6 +102,7 @@ export function makeTestDeps(
   closers.push(async () => oauth.restore());
   const logger = memoryLogger();
   const mailer = new FakeMailer();
+  const libraryIndex = new FakeLibraryIndex();
   const base = {
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
@@ -117,13 +119,15 @@ export function makeTestDeps(
         { id: "test-large", name: "Test large", provider: "test" },
       ]),
     ],
+    // #382: the MCP servers in memory, unless a test brings the real client and the fake server on the network.
+    toolServer: new FakeToolServer(),
     ...overrides,
     db,
     redis,
     mailer,
     runLauncher: new FakeRunLauncher(),
-    libraryIndex: new FakeLibraryIndex(),
-    librarySources: new FakeLibrarySources(),
+    libraryIndex,
+    librarySources: new FakeLibrarySources(libraryIndex),
     connectionCredentials: new FakeConnectionCredentials(),
   };
   const identity = directSignIn

@@ -252,7 +252,7 @@ model {
           Decide quem responde sem usar LLM no v1: menções ∩ agents da Room.
           Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022).
           Uma mensagem pode mencionar vários agents; cada um ganha o seu run.
-          Uma agenda por Room (roomScheduleWorkflow, ADR-0063): o mesmo agent atende um
+          Uma agenda por Room (roomScheduleWorkflow, ADR-0064): o mesmo agent atende um
           pedido por vez; agents diferentes rodam em paralelo, até 3 runs por Room; quem
           aguarda aprovação libera o lugar e, ao voltar, passa à frente. Uma mensagem
           chama até 3 agents, e até 5 pedidos esperam por agent na Room; passou, a
@@ -334,8 +334,9 @@ model {
       catalog = modulo 'Agents & Skills' {
         #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
-          Agents com versões imutáveis, Skills, Tools (incluindo conexões de
-          servidores MCP) e conhecimento configurado. Só agents adicionados à Room
+          Agents com versões imutáveis, Skills, as Tools escolhidas para cada agent
+          e conhecimento configurado. As Tools e as conexões aos servidores MCP
+          ficam em Library & Connections (#382, ADR-0063). Só agents adicionados à Room
           podem ser chamados nela. O catálogo de agents nasce no épico 1; as Skills
           entram no épico 5 (DEC-063). Agent arquivado continua nas Rooms em que
           está, inativo, e restaurar o reativa (DEC-060).
@@ -362,6 +363,12 @@ model {
           Connection do Notion, que os Connectors leem em segundo plano e guardam, e
           pede que as leiam de novo (#318); grava a seleção e lê o estado do sync, que
           ficam nos Connectors; cria antes, uma vez, o data source e o connector (ADR-0049).
+          As Tools (#382, ADR-0063): o Owner liga um servidor MCP remoto por uma
+          Connection `mcp` com o token de uma conta dedicada, que vai ao cofre e
+          nunca volta; o público é o Workspace ou uma Collection; as operações são
+          lidas com o token recebido, antes de guardá-lo, nascem "Needs approval" e
+          só o Owner marca "Read". O endereço só é chamado se for `https` num
+          endereço público, conferido também na conexão (defesa contra SSRF).
         '''
         metadata {
           inspiracao 'Gestão de data sources, connectors e views de data source da Dust'
@@ -653,7 +660,7 @@ model {
 
       ingest = modulo 'Ingestion' {
         #rust #v1 #fork-dust #e2 #construindo
-        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava os trechos da revisão nova no Qdrant, publica a linha e a versão numa transação do Postgres e só então apaga as outras revisões; a busca só devolve trechos da revisão publicada, e a escrita seguinte repara o que uma falha deixou (#323). A remoção registra a limpeza do índice no mesmo comando que marca o documento e só a encerra quando o Qdrant confirma; a escrita seguinte do documento termina a que uma falha deixou (#324).'
+        description 'Extrai texto de PDF (pdf-extract), DOCX e PPTX (zip e quick-xml) e lineariza CSV em "Coluna: valor" (csv), até 50 mil linhas e 2 MB de texto (ADR-0042, #249); divide em trechos por seções com títulos como prefixo (512 tokens), tokeniza e gera embeddings reaproveitando os trechos já vistos (hash do texto). Mudar só a hierarquia ou tags não recalcula embeddings. Exclusões propagam para Qdrant, Postgres e Object Storage. Guarda a última versão aplicada a cada documento e recusa como superseded o upsert ou a remoção de versão menor que chega depois (#288, ADR-0042). Grava os trechos da revisão nova no Qdrant, publica a linha e a versão numa transação do Postgres e só então apaga as outras revisões; a busca só devolve trechos da revisão publicada, e a escrita seguinte repara o que uma falha deixou (#323). A remoção registra a limpeza do índice no mesmo comando que marca o documento e só a encerra quando o Qdrant confirma; a escrita seguinte do documento termina a que uma falha deixou (#324). Remove o data source de uma Connection removida com cada documento, e daí em diante recusa escrita nele e não o lista nem o busca (#316, ADR-0061).'
       }
 
       index = modulo 'Library Index' {
@@ -683,11 +690,13 @@ model {
       technology 'Rust, axum, tokio'
       description '''
         Cofre das credenciais das Connections (não é o login das pessoas): guarda
-        tokens cifrados, renova com lock e atende Notion, Drive e servidores MCP com
-        PKCE. Fork do serviço de OAuth da Dust. Já guarda os tokens de uma Connection
+        tokens cifrados, renova com lock e atende Notion e Drive por OAuth e as
+        Tools pelo provedor `mcp`, que guarda só o token da conta dedicada, sem
+        renovação (#382, ADR-0063). Fork do serviço de OAuth da Dust. Já guarda os tokens de uma Connection
         com ChaCha20-Poly1305, a chave do ambiente e o workspace e a Connection como
-        dado associado, em banco próprio; só os Connectors leem o access token
-        (#243, ADR-0043). Só ele conhece o client secret: monta o endereço de
+        dado associado, em banco próprio; quem lê o access token é decidido por
+        provedor: os Connectors, o das fontes, e o Run Worker, só o das Tools
+        (#243, ADR-0043, emendado pelo ADR-0063). Só ele conhece o client secret: monta o endereço de
         autorização, troca o código, lê a conta conectada e renova o access token
         perto de vencer, com trava por credencial, sem gravar por cima de uma
         substituição; invalid_grant marca a credencial inválida (#247). Na reconexão,
@@ -827,16 +836,19 @@ model {
   agora.api.library -> agora.core.index 'confere quais documentos citados nas respostas ainda estão no índice, uma vez por data source, na hora da leitura (#285, ADR-0048)'
   agora.api.library -> agora.oauth 'endereço de autorização e troca do código de uma fonte, e retirada da credencial de uma Connection que não chegou a ser criada; nunca lê token (HTTP interno, com token; ADR-0044)'
   agora.api.library -> agora.oauth 'reconexão: troca o código na credencial da Connection, com a mesma conta no Notion, e marca inválida pela versão a de um Owner rebaixado (#255, ADR-0051)'
+  agora.api.library -> agora.oauth 'retira a credencial de uma Connection que um Owner removeu, depois dos Connectors (#316, ADR-0061)'
   agora.api.library -> agora.connectors 'avisa que um Owner reconectou a Connection e lê se ela precisa de reconexão (#255, ADR-0051)'
   agora.api.library -> agora.connectors 'envia arquivos com quem enviou e lista o estado de cada um (HTTP interno, com token; ADR-0046, ADR-0058)'
   agora.api.library -> agora.connectors 'pede o endereço temporário do arquivo de uma citação, para quem lê a Room (ADR-0048)'
+  agora.api.library -> agora.connectors 'pede a remoção de uma Connection ou de um arquivo que um Owner removeu, fora da transação que marca e audita (#316, ADR-0061)'
   agora.api.library -> agora.connectors 'cria o connector de uma Connection do Notion, lista as raízes guardadas e pede que sejam lidas de novo, lista os filhos de um nó, grava a seleção, lê o estado do sync e pagina os cortados e ignorados (HTTP interno, com token; ADR-0049, ADR-0058)'
   agora.web -> agora.blob 'abre o arquivo citado pelo endereço assinado por 5 minutos (ADR-0048)'
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
   agora.api.library -> agora.api.roomEngine 'vincula e desvincula Collections da Room pelo appendEvent, na mesma transação (collection.added, collection.removed)'
-  agora.api.catalog -> agora.oauth 'conexões de servidores MCP'
+  agora.api.library -> agora.oauth 'guarda, troca e retira o token de uma Tool, provedor mcp; nunca o lê (#382, ADR-0063)'
+  agora.api.library -> mcpExterno 'lista as operações de uma Tool com o token recebido, só https em endereço público (#382, ADR-0063)'
 
   temporal -[async]-> agora.runWorker.runExecutor 'entrega tarefas do workflow'
   agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room (a cada step e em toda retomada)'
@@ -885,6 +897,7 @@ model {
   agora.connectors -[dados]-> agora.postgres 'banco próprio agora_connectors: resultado de cada upsert (ADR-0004, ADR-0044); connector, seleção e lista de trabalho do sync (ADR-0049)'
   agora.connectors -> agora.core.ingest 'exclusão direta (síncrona, fora da fila, como na Dust), pela varredura do Notion (ADR-0049, #252) e pelos ciclos do Drive (ADR-0050, #254), com a versão de cada escrita (#288)'
   agora.connectors -> agora.core.ingest 'extrai o texto de PDF, DOCX, PPTX e CSV (síncrona, antes da fila; #249)'
+  agora.connectors -> agora.core.ingest 'remove o data source de uma Connection removida, com cada documento, e o documento de um arquivo removido, com versão (#316, ADR-0061)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
   agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'
   agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção e o de cada leitura das raízes do Notion, na task queue connectors (ADR-0049)'
@@ -901,6 +914,6 @@ model {
   agora.oauth -[dados]-> agora.postgres 'credenciais cifradas'
   agora.oauth -> notion 'OAuth: troca do código, conta do workspace e renovação'
   agora.oauth -> drive 'OAuth: troca do código, conta (Drive API about) e renovação'
-  agora.oauth -> mcpExterno 'OAuth de servidores MCP'
+  agora.oauth -> mcpExterno 'OAuth de servidores MCP (depois; hoje, a API key da conta dedicada, ADR-0063)'
   agora.classifier -> jev 'checagem de apoio, depois da avaliação em português (troca só o adaptador)'
 }

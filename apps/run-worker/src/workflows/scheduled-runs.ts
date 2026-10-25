@@ -20,7 +20,7 @@ type Started = { agentId: string; phase: Phase; park: number; resumed?: number }
 type Next = { resume: Held } | { start: Waiting };
 
 /**
- * The runs of one Room's schedule (#383, ADR-0063), each in one state: waiting for its first start, then active,
+ * The runs of one Room's schedule (#383, ADR-0064), each in one state: waiting for its first start, then active,
  * parked or resuming, until it ends and leaves. A signal moves a run only from the state it is a transition of, so a
  * copy or a late one changes nothing: a run's waits for an approval are numbered, a park the schedule heard already is
  * not heard again, and a decision that comes before its park waits on the run until the park arrives.

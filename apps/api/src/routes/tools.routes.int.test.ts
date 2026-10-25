@@ -1,0 +1,339 @@
+import {
+  CollectionResponse,
+  fromPublicId,
+  InviteSentResponse,
+  MeResponse,
+  Problem,
+  ToolListResponse,
+  ToolResponse,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { createMcpToolServer } from "@agora/domain";
+import { type FakeLinearMcpServer, makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
+import { afterEach, expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+// #382: an Owner binds a Tool to a remote MCP server through the API, with the real MCP client against a fake Linear on
+// the network; the vault is faked in memory.
+
+type App = ReturnType<typeof createApp>;
+type TestDeps = ReturnType<typeof makeTestDeps>;
+type Account = { subject: string; email: string; name: string };
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
+const tess = { subject: "google-tess", email: "tess@globex.test", name: "Tess" };
+// The canary (ADR-0014): a token nothing but the vault and the server may ever see.
+const TOKEN = "lin_api_zzcanary-token-7f3a";
+
+let linear: FakeLinearMcpServer | undefined;
+afterEach(async () => {
+  await linear?.close();
+  linear = undefined;
+});
+
+const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { ...Object.fromEntries(session), "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+async function withLinear() {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  // Names the test resolves itself: one to the private network, one to this machine.
+  const names: Record<string, string> = { "linear.internal.test": "10.0.0.7", "loopback.internal.test": "127.0.0.1" };
+  const toolServer = createMcpToolServer({
+    allowedHosts: [linear.host],
+    resolve: async (hostname) => (names[hostname] ? [names[hostname]] : []),
+  });
+  const deps = makeTestDeps({ toolServer });
+  return { deps, app: createApp(deps), linear };
+}
+
+async function ownerOf(app: App, deps: TestDeps, account: Account, name: string) {
+  const session = await signIn(deps, "google", account);
+  const workspace = await expectJson(await send(app, session, "POST", "/workspaces", { name }), 201, WorkspaceResponse);
+  return { session, workspaceId: fromPublicId("workspace", workspace.id) ?? "" };
+}
+
+async function memberOf(app: App, deps: TestDeps, owner: Headers, account: Account) {
+  await expectJson(await send(app, owner, "POST", "/invites", { email: account.email }), 201, InviteSentResponse);
+  const session = await signIn(deps, "google", account);
+  const token = new URL(deps.mailer.lastLinkTo(account.email)).hash.replace(/^#token=/, "");
+  await expectJson(await send(app, session, "POST", "/invites/accept", { token }), 200, WorkspaceResponse);
+  await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  return session;
+}
+
+const linearBody = (url: string, audience: { collectionId: string } | null = null) => ({
+  name: "Linear",
+  serverUrl: url,
+  token: TOKEN,
+  accountName: "agora-bot@acme.test",
+  audience,
+});
+
+async function createdTool(app: App, session: Headers, url: string) {
+  return expectJson(await send(app, session, "POST", "/library/tools", linearBody(url)), 201, ToolResponse);
+}
+
+// fails if: the Tool is not created through the API, its operations do not start Needs approval with the hint apart,
+// or the answer is not the contract's
+it("an Owner creates a Tool and reads it with its operations, all Needs approval and the hint apart", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const created = await createdTool(app, owner.session, linear.url);
+  const listed = await expectJson(
+    await app.request("/library/tools", { headers: owner.session }),
+    200,
+    ToolListResponse,
+  );
+  const read = await expectJson(
+    await app.request(`/library/tools/${created.id}`, { headers: owner.session }),
+    200,
+    ToolResponse,
+  );
+
+  expect(read.operations.map(({ name, access, readOnlyHint }) => [name, access, readOnlyHint])).toEqual([
+    ["create_issue", "write", false],
+    ["get_issue", "write", true],
+    ["list_issues", "write", true],
+  ]);
+  expect(read).toMatchObject({
+    name: "Linear",
+    serverUrl: linear.url,
+    audience: null,
+    account: { name: "agora-bot@acme.test" },
+    connectedBy: { name: "Ada" },
+  });
+  expect(listed.tools.map((tool) => tool.id)).toEqual([created.id]);
+});
+
+// fails if: the Owner's "Read" is not kept, or an operation the server starts offering arrives anything but Needs
+// approval after "Update list"
+it("Read on list_issues persists, and a new operation arrives Needs approval after Update list", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const tool = await createdTool(app, owner.session, linear.url);
+
+  const marked = await send(app, owner.session, "PUT", `/library/tools/${tool.id}/operations`, {
+    operations: [{ name: "list_issues", access: "read" }],
+  });
+  await expectJson(marked, 200, ToolResponse);
+  linear.addOperation("delete_issue", true);
+  const updated = await expectJson(
+    await send(app, owner.session, "POST", `/library/tools/${tool.id}/token`, { token: TOKEN }),
+    200,
+    ToolResponse,
+  );
+
+  expect(Object.fromEntries(updated.operations.map((each) => [each.name, each.access]))).toEqual({
+    create_issue: "write",
+    delete_issue: "write",
+    get_issue: "write",
+    list_issues: "read",
+  });
+});
+
+// fails if: the token comes back in any answer, is written to the API's database, or reaches its logs
+it("the token appears in no answer of the API, in no row of its database and in no log line", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const answers: string[] = [];
+  const keep = async (res: Response) => {
+    answers.push(await res.clone().text());
+    return res;
+  };
+
+  const tool = await expectJson(
+    await keep(await send(app, owner.session, "POST", "/library/tools", linearBody(linear.url))),
+    201,
+    ToolResponse,
+  );
+  await keep(await app.request("/library/tools", { headers: owner.session }));
+  await keep(await app.request(`/library/tools/${tool.id}`, { headers: owner.session }));
+  await keep(await send(app, owner.session, "POST", `/library/tools/${tool.id}/token`, { token: TOKEN }));
+  await keep(await send(app, owner.session, "POST", "/library/tools", { ...linearBody(linear.url), token: "x" }));
+  await keep(
+    await send(app, owner.session, "POST", "/library/tools", linearBody(`http://agora:${TOKEN}@${linear.host}/mcp`)),
+  );
+
+  expect(answers.filter((answer) => answer.includes("zzcanary"))).toEqual([]);
+  const tables = await deps.db.$client.query<{ name: string }>(
+    "select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'",
+  );
+  const rows: string[] = [];
+  for (const { name } of tables.rows) {
+    const found = await deps.db.$client.query<{ row: string }>(`select row_to_json(t)::text as row from "${name}" t`);
+    rows.push(...found.rows.map((each) => each.row));
+  }
+  expect(rows.some((row) => row.includes("agora-bot@acme.test"))).toBe(true);
+  expect(rows.filter((row) => row.includes("zzcanary"))).toEqual([]);
+  expect(deps.logger.lines.filter((line) => JSON.stringify(line).includes("zzcanary"))).toEqual([]);
+  expect(deps.logger.lines.filter((line) => JSON.stringify(line).includes(linear.host))).toEqual([]);
+});
+
+// fails if: an address that is not https on a public address opens a connection, the fake's included, or is not
+// refused with tool_server_refused
+it.each([
+  { name: "plain http", url: (host: string) => `http://${host.replace("127.0.0.1", "localhost")}/mcp` },
+  { name: "https://10.0.0.1", url: () => "https://10.0.0.1/mcp" },
+  { name: "https://localhost", url: (host: string) => `https://${host.replace("127.0.0.1", "localhost")}/mcp` },
+  { name: "a name that resolves to a private address", url: () => "https://linear.internal.test/mcp" },
+  { name: "a name that resolves to this machine", url: () => "https://loopback.internal.test/mcp" },
+])("$name is refused with tool_server_refused, and the server receives nothing", async ({ url }) => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const res = await send(app, owner.session, "POST", "/library/tools", linearBody(url(linear.host)));
+
+  expect((await expectJson(res, 422, Problem)).code).toBe("tool_server_refused");
+  expect(linear.requests).toEqual([]);
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+});
+
+// fails if: a token the server refuses is kept, or the Tool is created with it
+it("a token the server refuses gives tool_token_refused and keeps nothing", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const res = await send(app, owner.session, "POST", "/library/tools", { ...linearBody(linear.url), token: "lin_x" });
+
+  expect((await expectJson(res, 422, Problem)).code).toBe("tool_token_refused");
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+  const listed = await expectJson(
+    await app.request("/library/tools", { headers: owner.session }),
+    200,
+    ToolListResponse,
+  );
+  expect(listed.tools).toEqual([]);
+});
+
+const routesOf = (toolId: string) =>
+  [
+    ["POST", "/library/tools", undefined],
+    ["GET", "/library/tools", undefined],
+    ["GET", `/library/tools/${toolId}`, undefined],
+    ["PUT", `/library/tools/${toolId}/audience`, { audience: null }],
+    ["PUT", `/library/tools/${toolId}/operations`, { operations: [{ name: "list_issues", access: "read" }] }],
+    ["POST", `/library/tools/${toolId}/token`, { token: TOKEN }],
+    ["DELETE", `/library/tools/${toolId}`, undefined],
+  ] as const;
+
+// fails if: a member of the workspace gets anything but 404 from a route of the Tools, or changes the Tool
+it("a member gets 404 from every route of the Tools, and the Tool stays as it was", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const tool = await createdTool(app, owner.session, linear.url);
+  const requestsBefore = linear.requests.length;
+
+  for (const [method, path, body] of routesOf(tool.id)) {
+    const res = await send(
+      app,
+      member,
+      method,
+      path,
+      method === "POST" && body === undefined ? linearBody(linear.url) : body,
+    );
+    expect([method, path, res.status, (await Problem.parseAsync(await res.json())).code]).toEqual([
+      method,
+      path,
+      404,
+      "not_found",
+    ]);
+  }
+
+  expect(linear.requests.length).toBe(requestsBefore);
+  const read = await expectJson(
+    await app.request(`/library/tools/${tool.id}`, { headers: owner.session }),
+    200,
+    ToolResponse,
+  );
+  expect(read.operations.every((each) => each.access === "write")).toBe(true);
+});
+
+// fails if: an Owner of another workspace sees or changes a Tool that is not theirs
+it("an Owner of another workspace neither sees nor changes the Tool", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const outsider = await ownerOf(app, deps, tess, "Globex");
+  const tool = await createdTool(app, owner.session, linear.url);
+
+  const listed = await expectJson(
+    await app.request("/library/tools", { headers: outsider.session }),
+    200,
+    ToolListResponse,
+  );
+  expect(listed.tools).toEqual([]);
+  for (const [method, path, body] of routesOf(tool.id).filter(([, path]) => path !== "/library/tools")) {
+    const res = await send(app, outsider.session, method, path, body);
+    expect([method, path, res.status]).toEqual([method, path, 404]);
+  }
+
+  const read = await expectJson(
+    await app.request(`/library/tools/${tool.id}`, { headers: owner.session }),
+    200,
+    ToolResponse,
+  );
+  expect(read.operations.every((each) => each.access === "write")).toBe(true);
+});
+
+// fails if: the audience takes a Collection of another workspace, or refuses one of the workspace
+it("the audience takes only a Collection of the same workspace", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const outsider = await ownerOf(app, deps, tess, "Globex");
+  const collection = async (session: Headers, name: string) =>
+    expectJson(await send(app, session, "POST", "/collections", { name, items: [] }), 201, CollectionResponse);
+  const ours = await collection(owner.session, "Product");
+  const theirs = await collection(outsider.session, "Secret");
+
+  const refused = await send(
+    app,
+    owner.session,
+    "POST",
+    "/library/tools",
+    linearBody(linear.url, { collectionId: theirs.id }),
+  );
+  const created = await expectJson(
+    await send(app, owner.session, "POST", "/library/tools", linearBody(linear.url, { collectionId: ours.id })),
+    201,
+    ToolResponse,
+  );
+  const moved = await send(app, owner.session, "PUT", `/library/tools/${created.id}/audience`, {
+    audience: { collectionId: theirs.id },
+  });
+
+  expect((await expectJson(refused, 422, Problem)).code).toBe("validation_failed");
+  expect((await expectJson(moved, 422, Problem)).code).toBe("validation_failed");
+  expect(created.audience).toEqual({ collectionId: ours.id, name: "Product" });
+  const widened = await expectJson(
+    await send(app, owner.session, "PUT", `/library/tools/${created.id}/audience`, { audience: null }),
+    200,
+    ToolResponse,
+  );
+  expect(widened.audience).toBe(null);
+});
+
+// fails if: a retired Tool is still listed or read, or its token stays in the vault
+it("an Owner retires a Tool: 204, it leaves the list, and its token leaves the vault", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const tool = await createdTool(app, owner.session, linear.url);
+
+  const retired = await send(app, owner.session, "DELETE", `/library/tools/${tool.id}`);
+
+  expect(retired.status).toBe(204);
+  expect((await app.request(`/library/tools/${tool.id}`, { headers: owner.session })).status).toBe(404);
+  const listed = await expectJson(
+    await app.request("/library/tools", { headers: owner.session }),
+    200,
+    ToolListResponse,
+  );
+  expect(listed.tools).toEqual([]);
+  expect(deps.connectionCredentials.credentials).toEqual([]);
+});

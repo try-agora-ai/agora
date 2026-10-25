@@ -33,8 +33,9 @@ export interface RootsReader {
 }
 
 /**
- * Tells the workflow of a sync that its Connection was reconnected (#255), so its cycles go on now instead of at its
- * next look at the connector. A sync whose workflow already ended has nothing to resume.
+ * Tells the workflow of a sync that its Connection was reconnected (#255) or removed (#316), so a wait for a
+ * reconnection or of a delay (#317) ends and its step looks at the connector now instead of at its next look: it goes
+ * on, or, removed, ends. A sync whose workflow already ended has nothing to resume.
  */
 export interface SyncResumer {
   resume(input: { syncId: string }): Promise<void>;

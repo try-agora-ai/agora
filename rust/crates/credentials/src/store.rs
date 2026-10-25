@@ -97,6 +97,7 @@ fn provider_column(provider: Provider) -> &'static str {
     match provider {
         Provider::Notion => "notion",
         Provider::GoogleDrive => "google_drive",
+        Provider::Mcp => "mcp",
     }
 }
 
@@ -104,6 +105,7 @@ fn provider_from_column(column: &str) -> Result<Provider, StoreError> {
     match column {
         "notion" => Ok(Provider::Notion),
         "google_drive" => Ok(Provider::GoogleDrive),
+        "mcp" => Ok(Provider::Mcp),
         _ => Err(sqlx::Error::Decode("unknown provider".into())),
     }
 }
@@ -173,38 +175,51 @@ pub async fn find_credential_of_connection(
     record.map(CredentialRecord::into_row).transpose()
 }
 
-/// The Connection of a credential in use: what its tokens are sealed for.
+/// The Connection of a credential in use, what its tokens are sealed for, and its provider, which says what tokens it
+/// may hold.
 pub async fn find_connection(
     pool: &PgPool,
     workspace: WorkspaceId,
     credential: CredentialId,
-) -> Result<Option<ConnectionId>, StoreError> {
-    let connection: Option<Uuid> = sqlx::query_scalar(
-        "SELECT connection_id FROM credential WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'",
+) -> Result<Option<(ConnectionId, Provider)>, StoreError> {
+    let found: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT connection_id, provider FROM credential WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'",
     )
     .bind(workspace.uuid())
     .bind(credential.uuid())
     .fetch_optional(pool)
     .await?;
-    Ok(connection.map(ConnectionId::from_uuid))
+    found
+        .map(|(connection, provider)| Ok((ConnectionId::from_uuid(connection), provider_from_column(&provider)?)))
+        .transpose()
+}
+
+/// What a replacement did: the credential replaced, the grant it holds instead of the one named, or none in use.
+pub enum Replaced {
+    Done(CredentialRow),
+    Superseded(i64),
+    Gone,
 }
 
 /// Puts new tokens and account in a credential in use, sealed for `connection`, and makes it active again: the tokens of
-/// a new authorization, so the grant is the next one (#255).
+/// a new authorization, so the grant is the next one (#255). With `grant`, only while it still holds it (#382): a
+/// replacement late behind a newer one is refused, so the vault keeps the tokens whose account the API recorded last. A
+/// reconnection names none, since the API tells the newer of two by the grant each one returns.
 pub async fn replace_tokens(
     pool: &PgPool,
     workspace: WorkspaceId,
     credential: CredentialId,
     connection: ConnectionId,
+    grant: Option<i64>,
     tokens: SealedTokens,
     account: &ConnectedAccount,
-) -> Result<Option<CredentialRow>, StoreError> {
+) -> Result<Replaced, StoreError> {
     // The Connection in the condition: the tokens were sealed for it, and a row of another one must not take them.
     let record: Option<CredentialRecord> = sqlx::query_as(&format!(
         "UPDATE credential SET encrypted_access_token = $4, encrypted_refresh_token = $5, key_version = $6,
            access_token_expires_at = to_timestamp($7::bigint / 1000.0), account_id = $8, account_name = $9,
            account_email = $10, status = 'active', grant_number = grant_number + 1, updated_at = now()
-         WHERE workspace_id = $1 AND id = $2 AND connection_id = $3 AND status <> 'retired'
+         WHERE workspace_id = $1 AND id = $2 AND connection_id = $3 AND status <> 'retired' AND ($11::bigint IS NULL OR grant_number = $11)
          RETURNING {COLUMNS}"
     ))
     .bind(workspace.uuid())
@@ -217,9 +232,20 @@ pub async fn replace_tokens(
     .bind(&account.id)
     .bind(&account.name)
     .bind(&account.email)
+    .bind(grant)
     .fetch_optional(pool)
     .await?;
-    record.map(CredentialRecord::into_row).transpose()
+    if let Some(record) = record {
+        return Ok(Replaced::Done(record.into_row()?));
+    }
+    // Nothing changed, so which condition failed only tells the caller why; the grant read now may be newer still.
+    if grant.is_none() {
+        return Ok(Replaced::Gone);
+    }
+    Ok(match find_credential(pool, workspace, credential).await? {
+        Some(row) if row.connection == connection => Replaced::Superseded(row.grant),
+        _ => Replaced::Gone,
+    })
 }
 
 /// Marks a credential in use as retired (ADR-0024) and returns when, or `None` when there was none.

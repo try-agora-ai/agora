@@ -179,6 +179,14 @@ export const METRIC_LIBRARY_GRANT_ACTIVE = "agora.library.grant.active";
 /** #246: the files sent to the Library, by outcome only; never the workspace, the name nor the size (ADR-0014). */
 export const METRIC_LIBRARY_UPLOAD_COUNT = "agora.library.upload.count";
 export const ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME = "agora.library.upload.outcome";
+
+/**
+ * #316: the files and the Connections an Owner removed from the Library, by what was removed (`file`, `connection`)
+ * and the outcome (`removed`, or the code of why not): never the workspace, the name nor the title (ADR-0014).
+ */
+export const METRIC_LIBRARY_REMOVAL_COUNT = "agora.library.removal.count";
+export const ATTR_AGORA_LIBRARY_REMOVAL_TARGET = "agora.library.removal.target";
+export const ATTR_AGORA_LIBRARY_REMOVAL_OUTCOME = "agora.library.removal.outcome";
 /**
  * #255: the reconnections of a Connection whose credential stopped working, by provider and outcome: `reconnected` or
  * the refusal's code, all of them ours. Never the workspace, the Connection nor the account (ADR-0014).
@@ -251,6 +259,18 @@ export const ATTR_AGORA_OUTPUT_CHECK_REASON = "agora.output_check.reason";
 export const METRIC_OUTPUT_CHECK_COUNT = "agora.output_check.count";
 export const METRIC_OUTPUT_CHECK_DURATION = "agora.output_check.duration";
 
+/**
+ * #382: a Tool's MCP server asked for its operations (ADR-0063): a span named `tool_server.list` with the outcome
+ * (`ok`, `server_refused`, `token_refused`, `server_unavailable`) and how many operations it offers; and every request
+ * to a Tool's server counted by what it asked (`list`) and its outcome. Never the address, the account nor the token,
+ * nor the Tool or the workspace in a metric (ADR-0014).
+ */
+export const SPAN_TOOL_SERVER_LIST = "tool_server.list";
+export const ATTR_AGORA_TOOL_SERVER_OUTCOME = "agora.tool_server.outcome";
+export const ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT = "agora.tool_server.operation_count";
+export const ATTR_AGORA_TOOL_SERVER_REQUEST = "agora.tool_server.request";
+export const METRIC_TOOL_SERVER_CALL_COUNT = "agora.tool_server.call.count";
+
 /** The fields that link a log line to its trace, in the standard output. OTLP log records carry them natively. */
 export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";
@@ -292,6 +312,9 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_AGORA_OUTPUT_CHECK_SCORE,
   ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS,
   ATTR_AGORA_OUTPUT_CHECK_REASON,
+  // A Tool's server read: its outcome and how many operations it offers; never its address nor the token (#382).
+  ATTR_AGORA_TOOL_SERVER_OUTCOME,
+  ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */

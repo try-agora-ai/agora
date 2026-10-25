@@ -134,6 +134,7 @@ impl Core {
             config.qdrant_creation_wait,
         )?;
         index.ensure_collection().await?;
+        store::dangerously_place_unplaced_documents(&pool, index.collection()).await?;
         let search_duration = opentelemetry::global::meter("agora-core")
             .f64_histogram("core.search.duration")
             .with_unit("ms")

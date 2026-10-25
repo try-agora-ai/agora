@@ -26,6 +26,7 @@ export const toRoomDto = (room: RoomDetail): RoomResponse => ({
     name: agent.name,
     archived: agent.archived,
   })),
+  lastSeq: room.lastSeq,
 });
 
 export const toMentionDto = <M extends Mention>(mention: M): M => ({

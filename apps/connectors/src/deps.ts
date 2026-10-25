@@ -25,9 +25,11 @@ export type Deps = {
   /** The vault of the Connections' credentials (#251): the access token of a Connection, already renewed. */
   vault: CredentialVault;
   /** Notion's API with a Connection's access token, at the configured version and within its limit of requests. */
-  notion: (accessToken: string) => NotionApi;
+  /** `beforeEachCall` runs before each request the client sends, its repetitions included, and may throw to stop it (#316). */
+  notion: (accessToken: string, beforeEachCall: () => Promise<void>) => NotionApi;
   /** Google Drive's and Sheets' APIs with a Connection's access token, within their limits of requests (#253). */
-  drive: (accessToken: string) => DriveApi;
+  /** `beforeEachCall` as in `notion` (#316). */
+  drive: (accessToken: string, beforeEachCall: () => Promise<void>) => DriveApi;
   /** Starts the sync of a connector (#251). */
   syncLauncher: SyncLauncher;
   /** Wakes up the sync of a connector an Owner reconnected (#255). */

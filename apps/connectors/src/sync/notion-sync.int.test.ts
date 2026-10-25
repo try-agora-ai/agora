@@ -2,10 +2,12 @@ import { toPublicId } from "@agora/contracts";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { closeDb, type Db } from "../db/db.ts";
 import type { Deps } from "../deps.ts";
+import { createApp } from "../http/app.ts";
 import type { NotionApi } from "../ports/notion-api.ts";
 import type { SyncWorkflowInput } from "../ports/sync-launcher.ts";
 import type { UpsertWorkflowInput } from "../ports/upsert-launcher.ts";
-import { removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { FakeCore } from "../testing/fake-core.ts";
 import { ACME, FakeNotion } from "../testing/fake-notion.ts";
 import { FakeVault } from "../testing/fake-vault.ts";
 import { getDocumentUpsert, recoverUpsertLaunches } from "../upserts/upserts.ts";
@@ -17,6 +19,7 @@ import { syncNotionBatch } from "./notion-sync.ts";
 // launch or a 429 exactly where it wants.
 
 const NOTION_TOKEN = "secret_notion-token-of-the-sync-tests";
+const API_TOKEN = "token-the-api-uses-on-the-connectors-0000";
 const workspaceId = "0199e5c2-0000-7000-8000-0000000000a1";
 const connectorId = "0199e5c2-0000-7000-8000-0000000000c1";
 const credentialId = "0199e5c2-0000-7000-8000-0000000000e1";
@@ -55,7 +58,12 @@ afterAll(() => removeTestBucket(bucket));
  * launch, and `wrap` puts a hook in front of Notion's API.
  */
 async function service(
-  options: { launch?: (input: UpsertWorkflowInput) => Promise<void>; wrap?: (api: NotionApi) => NotionApi } = {},
+  options: {
+    launch?: (input: UpsertWorkflowInput) => Promise<void>;
+    wrap?: (api: NotionApi) => NotionApi;
+    coreUrl?: string;
+    onWait?: () => Promise<void>;
+  } = {},
 ) {
   const syncs: SyncWorkflowInput[] = [];
   const upserts: UpsertWorkflowInput[] = [];
@@ -63,7 +71,7 @@ async function service(
   const base = testDeps({
     db,
     bucket,
-    coreUrl: "http://127.0.0.1:9",
+    coreUrl: options.coreUrl ?? "http://127.0.0.1:9",
     vaultUrl: vault.url,
     notionUrl: notion.url,
     launcher: {
@@ -79,10 +87,13 @@ async function service(
       },
       close: () => Promise.resolve(),
     },
+    // #316: a removal wakes the sync it took; no workflow runs here.
+    syncResumer: { resume: () => Promise.resolve() },
     notionWaits,
+    ...(options.onWait === undefined ? {} : { onNotionWait: options.onWait }),
   });
   const wrap = options.wrap;
-  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
+  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token, check) => wrap(base.notion(token, check)) };
   await ensureConnector(deps, {
     workspaceId,
     connectorId,
@@ -153,6 +164,77 @@ it("a newer selection made while an older batch reads a subpage still puts every
     "queued",
     "queued",
   ]);
+});
+
+// fails if: the read of a page goes on asking Notion for its blocks after the removal of its Connection answered
+it("a Connection removed while a page is read asks Notion for nothing more once the removal answered (#316)", async () => {
+  const core = await new FakeCore({ token: CORE_TOKEN }).start();
+  let removal: Response | undefined;
+  let callsAtTheRemoval = 0;
+  const { deps, syncs } = await service({
+    coreUrl: core.url,
+    wrap: (api) => ({
+      ...api,
+      // The Owner removes the Connection once Notion gave the page, before its blocks are read.
+      page: async (pageId) => {
+        const page = await api.page(pageId);
+        if (removal === undefined) {
+          removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+            method: "POST",
+            headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+            body: JSON.stringify({
+              workspace_id: toPublicId("workspace", workspaceId),
+              connection_id: toPublicId("connection", connectorId),
+              data_source_id: toPublicId("dataSource", dataSourceId),
+            }),
+          });
+          callsAtTheRemoval = notion.calls.length;
+        }
+        return page;
+      },
+    }),
+  });
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+
+  const batch = await syncNotionBatch(deps, sync).finally(() => core.close());
+
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(notion.calls.slice(callsAtTheRemoval)).toEqual([]);
+  expect(await upsertOf(deps, node(ACME.handbook))).toBeUndefined();
+});
+
+// fails if: the client's own retry after a 429 calls Notion again once the removal of its Connection answered
+it("a Connection removed while Notion's client waits out a 429 asks Notion for nothing more once the removal answered (#316)", async () => {
+  const core = await new FakeCore({ token: CORE_TOKEN }).start();
+  let removal: Response | undefined;
+  let callsAtTheRemoval = 0;
+  const { deps, syncs } = await service({
+    coreUrl: core.url,
+    // The Owner removes the Connection while the client sleeps the wait Notion asked, before it calls again.
+    onWait: async () => {
+      if (removal !== undefined) return;
+      removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+        method: "POST",
+        headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          workspace_id: toPublicId("workspace", workspaceId),
+          connection_id: toPublicId("connection", connectorId),
+          data_source_id: toPublicId("dataSource", dataSourceId),
+        }),
+      });
+      callsAtTheRemoval = notion.calls.length;
+    },
+  });
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+  notion.rateLimitNext(1);
+
+  const batch = await syncNotionBatch(deps, sync).finally(() => core.close());
+
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(notion.calls.slice(callsAtTheRemoval)).toEqual([]);
+  expect(await upsertOf(deps, node(ACME.handbook))).toBeUndefined();
 });
 
 /** How many transactions of this worker's database Postgres shows waiting on a lock. */

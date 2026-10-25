@@ -138,7 +138,7 @@ export const roomRoutes = (deps: Deps) =>
     })
     .post("/:roomId/messages", validate("param", RoomParam), validate("json", PostMessageBody), async (c) => {
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
-      const { eventId, text, mentions, mentionSpans } = c.req.valid("json");
+      const { eventId, text, mentions, mentionSpans, openedAtSeq } = c.req.valid("json");
       // The schema checked each mention's id against its type, and each place against a listed mention.
       const result = await postMessageAndRequestRuns({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId,
@@ -146,11 +146,20 @@ export const roomRoutes = (deps: Deps) =>
         text,
         mentions: mentions.flatMap((mention) => fromMentionDto(mention) ?? []),
         mentionSpans: mentionSpans.flatMap((span) => fromMentionDto(span) ?? []),
+        openedAtSeq,
       });
       if (!result.ok) {
         switch (result.error.code) {
           case "room_not_found":
             return problem(c, NOT_FOUND);
+          // #365: the author reads the Room again, so 409, not 404; the web drops the message instead of sending it.
+          case "suspended_since_opened":
+            return problem(c, {
+              status: 409,
+              code: "suspended_since_opened",
+              title: "Suspended since the Room was opened",
+              detail: "This message was written before you lost access to the Room, so it was not sent.",
+            });
           // An Owner reads the Room without being a member (#21): they see it, so 403, not 404.
           case "not_a_member":
             return problem(c, {

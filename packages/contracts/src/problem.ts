@@ -64,12 +64,25 @@ export const ProblemCode = z.enum([
   "provider_unavailable",
   // #248: the Collection is linked to at least one Room and cannot be removed; `roomCount` says to how many.
   "collection_in_use",
+  // #316: the Connection or the file feeds a Collection linked to a Room and is not removed; `roomCount` and
+  // `collectionCount` say how many Rooms and Collections would lose content.
+  "source_in_use",
   // #301: linking the Collection would leave active members of the Room unable to read it; `userIds` says who.
   "members_without_access",
   // #303: the person does not read every Collection the Room requires to enter it; `collections` says which.
   "missing_access",
   // #303: an access request for a person who already reads every Collection the Room requires.
   "nothing_to_request",
+  // #382: the Tool's address is not `https` on a public address, and nothing was opened (ADR-0063).
+  "tool_server_refused",
+  // #382: the Tool's MCP server did not answer in time, or not as MCP; trying again may work.
+  "tool_server_unavailable",
+  // #382: the Tool's MCP server refused the token; nothing was kept.
+  "tool_token_refused",
+  // #382: an operation named is not among those the Tool's server offers.
+  "tool_operation_not_found",
+  // #365: the message was written in an opening of the Room read before the author's suspension in it; it is not sent.
+  "suspended_since_opened",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
@@ -84,8 +97,11 @@ export const Problem = z.strictObject({
   // An extension member (RFC 9457) of `mention_not_available` and `agent_queue_full`: the mention refused, so the web
   // names it.
   mention: z.strictObject({ type: z.enum(["agent", "user"]), id: z.string() }).optional(),
-  // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to.
+  // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to; and of
+  // `source_in_use` (#316): how many Rooms use a Collection the Connection or the file feeds.
   roomCount: z.number().int().positive().optional(),
+  // An extension member of `source_in_use` (#316): how many of those Collections are linked to a Room.
+  collectionCount: z.number().int().positive().optional(),
   // An extension member of `members_without_access` (#301): the active members of the Room who lack access.
   userIds: z.array(UserId).min(1).optional(),
   // An extension member of `missing_access` (#303): the Collections of the Room's entry requirement the person lacks.

@@ -60,6 +60,9 @@ impl<'de> Deserialize<'de> for Secret {
 pub enum Provider {
     Notion,
     GoogleDrive,
+    // #382: the token of a Tool's Connection to a remote MCP server, kept alone: no refresh token, no end, no OAuth of
+    // the vault's. A plain comment, so the schema stays a plain enum.
+    Mcp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -118,6 +121,9 @@ pub struct CredentialRequest {
 pub struct ReplaceTokensRequest {
     pub workspace_id: WorkspaceId,
     pub credential_id: CredentialId,
+    /// #382: the grant the caller saw. The tokens go in only while the credential still holds it, so a replacement that
+    /// arrives after a newer one, late behind the caller's deadline, is refused with `credential_superseded`.
+    pub grant: i64,
     pub tokens: Tokens,
     pub account: ConnectedAccount,
 }
@@ -134,6 +140,8 @@ pub struct CredentialMetadata {
     pub access_token_expires_at_ms: Option<i64>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+    /// The authorization the tokens came from (#255): the one a replacement names next (#382).
+    pub grant: i64,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -240,6 +248,8 @@ pub enum ErrorCode {
     ProviderUnavailable,
     // A reconnection asked for the credential's account, and the provider authorized another (#255).
     AccountMismatch,
+    // A replacement named a grant the credential no longer holds: a newer one came first (#382).
+    CredentialSuperseded,
     NotFound,
     Internal,
 }
@@ -257,6 +267,7 @@ impl ErrorCode {
             Self::CodeRefused => "code_refused",
             Self::ProviderUnavailable => "provider_unavailable",
             Self::AccountMismatch => "account_mismatch",
+            Self::CredentialSuperseded => "credential_superseded",
             Self::NotFound => "not_found",
             Self::Internal => "internal",
         }
@@ -276,6 +287,9 @@ pub struct Problem {
     /// #298: with `account_mismatch`, the account the provider authorized instead, which was refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account: Option<ConnectedAccount>,
+    /// #382: with `credential_superseded`, the grant the credential holds now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant: Option<i64>,
 }
 
 /// The JSON Schema of every type above, under `$defs` by type name, with the keys in order: the same types always

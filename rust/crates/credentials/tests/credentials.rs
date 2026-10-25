@@ -15,6 +15,7 @@ fn replace_body(workspace: &str, credential: &str, access: &str) -> Value {
     json!({
         "workspace_id": workspace,
         "credential_id": credential,
+        "grant": 1,
         "tokens": { "access_token": access, "refresh_token": null, "access_token_expires_at_ms": null },
         "account": { "id": "notion-workspace-1", "name": "Acme renamed", "email": null },
     })

@@ -34,6 +34,7 @@ function client(options: { token?: string; minIntervalMs?: number; maxRateLimitW
       waits.push(ms);
     },
     recordCall: (result) => results.push(result),
+    beforeEachCall: () => Promise.resolve(),
   });
   return { api, waits, results };
 }
@@ -112,6 +113,7 @@ it("tells apart the token refused, the object not found and Notion down, without
     now: () => 0,
     sleep: () => Promise.resolve(),
     recordCall: () => undefined,
+    beforeEachCall: () => Promise.resolve(),
   })
     .page(ACME.handbook)
     .catch((error: unknown) => error);

@@ -10,8 +10,13 @@ export type ProblemInput<S extends ContentfulStatusCode> = {
   detail?: string;
   /** Only with `mention_not_available` (#17) and `agent_queue_full` (#383): which mention, with its public id. */
   mention?: { type: "agent" | "user"; id: string };
-  /** Only with `collection_in_use` (#248): how many Rooms the Collection is linked to. */
+  /**
+   * Only with `collection_in_use` (#248): how many Rooms the Collection is linked to; and with `source_in_use` (#316):
+   * how many Rooms use a Collection the Connection or the file feeds.
+   */
   roomCount?: number;
+  /** Only with `source_in_use` (#316): how many of those Collections are linked to a Room. */
+  collectionCount?: number;
   /** Only with `members_without_access` (#301): who lacks access, with their public ids. */
   userIds?: string[];
   /** Only with `missing_access` (#303): the Collections the person lacks, with their public ids. */
@@ -28,6 +33,7 @@ export function problem<S extends ContentfulStatusCode, E extends AppEnv>(c: Con
     ...(input.detail === undefined ? {} : { detail: input.detail }),
     ...(input.mention === undefined ? {} : { mention: input.mention }),
     ...(input.roomCount === undefined ? {} : { roomCount: input.roomCount }),
+    ...(input.collectionCount === undefined ? {} : { collectionCount: input.collectionCount }),
     ...(input.userIds === undefined ? {} : { userIds: input.userIds }),
     ...(input.collections === undefined ? {} : { collections: input.collections }),
     requestId: c.get("requestId"),

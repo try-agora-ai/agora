@@ -1,7 +1,12 @@
 export { recordAccessRequest } from "./access-request-metrics.ts";
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { markGateDecision } from "./gate-metrics.ts";
-export { recordConnectionReconnect, recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
+export {
+  recordConnectionReconnect,
+  recordGrantChange,
+  recordLibraryRemoval,
+  recordLibraryUpload,
+} from "./library-metrics.ts";
 export { recordMemberAccessChanges } from "./member-access-metrics.ts";
 export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";
 export { recordOriginRefusal } from "./origin-metrics.ts";
@@ -21,6 +26,7 @@ export {
   traceOutputCheck,
   traceRequest,
   traceToolCall,
+  traceToolServerList,
   workflowSpans,
 } from "./telemetry.ts";
 export { recordReplyCitations } from "./tool-metrics.ts";

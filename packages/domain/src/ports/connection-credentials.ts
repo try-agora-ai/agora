@@ -66,6 +66,36 @@ export type ConnectionCredentials = {
     grant: number;
   }): Promise<Result<boolean, { code: "vault_unavailable" }>>;
   /**
+   * #382: keeps the token of a Tool's Connection as its credential, provider `mcp`: a token only, without a refresh
+   * token or an end, under the account the Owner named. `vault_unavailable` when the vault could not be asked, and
+   * nothing is kept.
+   */
+  storeToken(input: {
+    workspaceId: string;
+    connectionId: string;
+    token: string;
+    accountName: string;
+  }): Promise<Result<{ credentialId: string }, { code: "vault_unavailable" }>>;
+  /**
+   * #382: puts a new token, and the account named with it, in a Tool's credential, which stays the same and becomes
+   * active again, and returns the grant it holds then. Only while the credential still holds `grant`: otherwise
+   * `credential_superseded`, which names the grant it holds, and nothing changes, so a write that reaches the vault
+   * after a newer one, late behind the API's deadline, does not write over it. `credential_not_found` when it is gone;
+   * `vault_unavailable` when the vault could not be asked, and the write may still land.
+   */
+  replaceToken(input: {
+    workspaceId: string;
+    credentialId: string;
+    grant: number;
+    token: string;
+    accountName: string;
+  }): Promise<
+    Result<
+      { grant: number },
+      { code: "vault_unavailable" | "credential_not_found" } | { code: "credential_superseded"; grant: number }
+    >
+  >;
+  /**
    * Retires the credential (ADR-0024): its tokens are no longer read. One already gone counts as retired;
    * `vault_unavailable` when the vault could not be asked.
    */

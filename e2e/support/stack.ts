@@ -1,4 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { applyMigrations } from "@agora/domain";
 import { urlForDatabase } from "@agora/domain/testing";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
@@ -215,11 +219,17 @@ export async function startStack(): Promise<() => Promise<void>> {
       const code = await new Promise<number | null>((resolve) => step.process.once("exit", resolve));
       if (code !== 0) throw new Error(`${name} failed:\n${step.output()}`);
     };
-    for (const command of ["src/seed.ts", "src/seed-library-demo.ts"])
+    for (const command of ["src/seed.ts", "src/seed-library-demo.ts", "src/seed-permissions-demo.ts"])
       await finished(command, "apps/api/", [command], apiEnv);
 
     const api = startService("api", "apps/api/", ["src/main.ts"], apiEnv);
     services.push(api);
+    // #312: the API's log, whole, for the spec to find the email the LogMailer did not send (ADR-0014 keeps the line to
+    // its kind). In a directory of this run, removed with it.
+    const logs = await mkdtemp(join(tmpdir(), "agora-e2e-logs-"));
+    cleanups.push(() => rm(logs, { recursive: true, force: true }));
+    const apiLogFile = join(logs, "api.log");
+    api.process.stdout?.pipe(createWriteStream(apiLogFile));
     await waitUntil(api, answers(`http://127.0.0.1:${apiPort}/health`), 30_000);
 
     // The web as it ships, built and served by Vite's preview with the dev server's /api forwarding. The dev server
@@ -240,6 +250,7 @@ export async function startStack(): Promise<() => Promise<void>> {
       webUrl,
       sourcesControlUrl: sources.controlUrl,
       coreTelemetryPort,
+      apiLogFile,
       workerEnv: {
         // The test waits for the line "run worker started", at level info.
         LOG_LEVEL: "info",

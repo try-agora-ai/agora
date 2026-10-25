@@ -259,6 +259,7 @@ fn new_tokens(ws: &str, credential: &str) -> Value {
     json!({
         "workspace_id": ws,
         "credential_id": credential,
+        "grant": 1,
         "tokens": { "access_token": "new-access", "refresh_token": "new-refresh", "access_token_expires_at_ms": null },
         "account": { "id": "new-account", "name": null, "email": null },
     })

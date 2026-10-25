@@ -194,6 +194,26 @@ export async function holdAccessRequest(tx: Tx, auth: AuthContext, eventId: stri
   return findAccessRequest(tx, auth, eventId);
 }
 
+/**
+ * #316: appends the removal of a Connection or of a file by the caller, once: the unique key on the workspace and the
+ * removed one leaves a repetition, or a retry after the commit, without a second entry.
+ */
+export async function insertRemovalEntry(
+  db: Db | Tx,
+  auth: AuthContext,
+  values: { id: string; createdAt: Date } & ({ connectionId: string } | { fileId: string }),
+): Promise<void> {
+  await db
+    .insert(auditEntry)
+    .values({
+      ...values,
+      workspaceId: auth.workspaceId,
+      type: "connectionId" in values ? "connection.removed" : "file.removed",
+      actorId: auth.userId,
+    })
+    .onConflictDoNothing();
+}
+
 /** #302: how the Output Checker judged a run's posted reply (ADR-0057). */
 export type OutputCheckEntry =
   | { type: "output_check.passed" | "output_check.flagged"; score: number; latencyMs: number; reason: null }
@@ -330,4 +350,37 @@ function toGateEntry(row: { type: string; redoCount: number | null; reason: stri
   if (type === "gate.redone" && redoCount !== null && isGateReason(reason)) return { type, redoCount, reason };
   if (type === "gate.held" && isGateReason(reason)) return { type, redoCount: null, reason };
   throw new Error("audit_entry has a decision of the gate without its number or reason");
+}
+
+/** #382: what an Owner did to a Tool (E12): ids only, never its address, its token nor its operations' arguments. */
+export type ToolEntryType = "tool.created" | "tool.token_replaced" | "tool.retired";
+
+/** Appends the entry of a change to a Tool, by the caller, in the transaction that made it. */
+export async function insertToolEntry(
+  tx: Tx,
+  auth: AuthContext,
+  values: { id: string; type: ToolEntryType; toolId: string; createdAt: Date },
+): Promise<void> {
+  await tx.insert(auditEntry).values({ ...values, workspaceId: auth.workspaceId, actorId: auth.userId });
+}
+
+/** #382: the entries about the Tool, the oldest first, with who acted. */
+export async function listToolEntries(
+  db: Db,
+  auth: AuthContext,
+  toolId: string,
+): Promise<Array<{ type: ToolEntryType; actorId: string }>> {
+  const rows = await db
+    .select({ type: auditEntry.type, actorId: auditEntry.actorId })
+    .from(auditEntry)
+    .where(
+      and(inWorkspace(auditEntry.workspaceId, auth), like(auditEntry.type, "tool.%"), eq(auditEntry.toolId, toolId)),
+    )
+    .orderBy(asc(auditEntry.createdAt), asc(auditEntry.id));
+  return rows.map((row) => {
+    if (row.type !== "tool.created" && row.type !== "tool.token_replaced" && row.type !== "tool.retired") {
+      throw new Error("audit_entry has an entry about a Tool of an unknown type");
+    }
+    return { type: row.type, actorId: row.actorId };
+  });
 }

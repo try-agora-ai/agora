@@ -209,6 +209,10 @@ export const auditEntry = pgTable(
     // #302: the run whose reply the Output Checker scored. No foreign key to run, for the reason of collection_id: the
     // runs module imports this one. The entry is written after the run's post, which found the run in the workspace.
     runId: uuid("run_id"),
+    // #316: the Connection or the file an Owner removed. No foreign key, for the reason of collection_id; a file is the
+    // Connectors' row, in their own database (ADR-0004).
+    connectionId: uuid("connection_id"),
+    fileId: uuid("file_id"),
     /** How well the chunks support the reply, from 0 to 1, as the Output Checker scored it. */
     score: doublePrecision("score"),
     /** How long the Output Checker took to answer, or to fail. */
@@ -220,6 +224,9 @@ export const auditEntry = pgTable(
     reason: text("reason"),
     /** #308: which redo of the run's reply a `gate.redone` is, from 1: one entry per redo, whoever repeats it. */
     redoCount: integer("redo_count"),
+    // #382: the Tool an Owner created, gave a new token or retired. No foreign key to tool, for the reason of
+    // collection_id: the entry is written in the transaction that locked the Tool.
+    toolId: uuid("tool_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -257,7 +264,7 @@ export const auditEntry = pgTable(
     ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired')`,
     ),
     // Each type carries what it is about, and only that.
     check(
@@ -266,9 +273,13 @@ export const auditEntry = pgTable(
         then ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null
         when ${table.type} = 'access.requested'
         then ${table.roomId} is not null and ${table.collectionId} is not null and ${table.subjectId} is not null
+        when ${table.type} in ('connection.removed', 'file.removed') or ${table.type} like 'tool.%'
+        then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is null
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
     check("audit_entry_event_id_check", sql`(${table.type} = 'access.requested') = (${table.eventId} is not null)`),
+    // #382: an entry about a Tool names it, and only those do.
+    check("audit_entry_tool_id_check", sql`(${table.type} like 'tool.%') = (${table.toolId} is not null)`),
     // #302: a verdict has its run, its latency and a score from 0 to 1; a failure, its reason and no score. Only the
     // Output Checker's entries carry these columns. Each required column is tested `is not null` on its own: a CHECK
     // passes when its expression is null, and `null >= 0` is null.
@@ -297,6 +308,19 @@ export const auditEntry = pgTable(
           and ${table.reason} is not null and ${table.reason} in ('permissions_changed', 'citation_outside_room')
         else ${table.redoCount} is null end`,
     ),
+    // #316: the Connection or the file removed, on its own type only.
+    check(
+      "audit_entry_connection_id_check",
+      sql`(${table.type} = 'connection.removed') = (${table.connectionId} is not null)`,
+    ),
+    check("audit_entry_file_id_check", sql`(${table.type} = 'file.removed') = (${table.fileId} is not null)`),
+    // #316: one entry per removal; removing again, or a retry after the commit, writes nothing.
+    uniqueIndex("audit_entry_workspace_id_connection_id_removed_key")
+      .on(table.workspaceId, table.connectionId)
+      .where(sql`${table.type} = 'connection.removed'`),
+    uniqueIndex("audit_entry_workspace_id_file_id_removed_key")
+      .on(table.workspaceId, table.fileId)
+      .where(sql`${table.type} = 'file.removed'`),
     // #302: one verdict per run. The activity that records it may run again (a retry after its commit): the second
     // insert finds this one and writes nothing.
     uniqueIndex("audit_entry_workspace_id_run_id_output_check_key")

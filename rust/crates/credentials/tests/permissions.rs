@@ -31,7 +31,7 @@ async fn the_connectors_token_only_reads_the_access_token() {
     let id = vault.store(&ws, &conn, "access", "refresh").await;
     let one = json!({ "workspace_id": ws, "credential_id": id });
     let replace = json!({
-        "workspace_id": ws, "credential_id": id,
+        "workspace_id": ws, "credential_id": id, "grant": 1,
         "tokens": { "access_token": "taken", "refresh_token": null, "access_token_expires_at_ms": null },
         "account": { "id": "x", "name": null, "email": null },
     });

@@ -5,6 +5,7 @@ import {
   createDb,
   createDevIdentity,
   createLogMailer,
+  createMcpToolServer,
   createOpenAiModels,
   createRedis,
   createResendMailer,
@@ -17,6 +18,7 @@ import {
 } from "@agora/domain";
 import { traceHeaders } from "@agora/telemetry";
 import type { loadConfig } from "./config.ts";
+import { tracedToolServer } from "./traced-tool-server.ts";
 
 /** The dependencies of the running API, and of the commands that act as it (the sample data). */
 export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger): Deps {
@@ -46,6 +48,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     librarySources: createConnectorsLibrarySources(config.connectors),
     libraryUpload: config.libraryUpload,
     connectionCredentials: createVaultConnectionCredentials(config.credentials),
+    // #382: the Tools' MCP servers, `https` on public addresses only, but for the hosts development allows.
+    toolServer: tracedToolServer(createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts })),
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,

@@ -791,6 +791,46 @@ it("a reconnection while the sync is delayed cuts the delay's sleep short, and t
   });
 });
 
+// fails if: a Connection removed while its sync is delayed keeps the sync waiting for the delay's sleep, up to an hour,
+// or the sync asks Drive anything once the removal answered (#316)
+it("removing the Connection while its sync is delayed cuts the delay's sleep short, and the sync ends without asking Drive", async () => {
+  const service = connectors({ longDelay: true });
+  await ensureConnector(service);
+  expect((await select(service, [handbook])).status).toBe(202);
+  drive.goDown();
+  const syncId = service.started.syncs[0] ?? "";
+  const handle = env.client.workflow.getHandle(syncWorkflowId(syncId));
+
+  const { result, callsAfter } = await running(service, async () => {
+    await expect
+      .poll(async () => (await readSync(service)).delayed_code, { timeout: 30_000, interval: 50 })
+      .toBe("drive_unavailable");
+    // The delay is recorded before its wait's timer starts: a removal in between never meets the wait.
+    await expect.poll(() => openTimers(handle), { timeout: 30_000, interval: 50 }).toBe(1);
+    const removed = await service.app.request("/v1/connections/remove", {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({
+        workspace_id: toPublicId("workspace", workspaceA),
+        connection_id: toPublicId("connection", connectionId),
+        data_source_id: dataSourceId,
+      }),
+    });
+    expect(removed.status).toBe(200);
+    const callsAtRemoval = service.driveCalls.length;
+    // The delay sleeps 10 minutes: the sync ends well before only if the removal ended its sleep.
+    const ended = await Promise.race([
+      handle.result(),
+      new Promise<"still waiting">((resolve) => setTimeout(() => resolve("still waiting"), 20_000)),
+    ]);
+    return { result: ended, callsAfter: service.driveCalls.slice(callsAtRemoval) };
+  });
+
+  expect(result).toEqual({ status: "superseded" });
+  expect(await canceledTimers(handle)).toBe(1);
+  expect(callsAfter).toEqual([]);
+});
+
 /** The node ids of the documents the Core took out, in any order. */
 const removedOf = () => [...core.removed].sort();
 

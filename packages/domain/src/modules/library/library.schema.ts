@@ -5,6 +5,7 @@ import {
   check,
   foreignKey,
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -149,7 +150,9 @@ export const collectionGrant = pgTable(
  * A Connection (glossary): the workspace's link to a source (#246). `files` holds the files the Owners send, one per
  * workspace, created on the first file; `notion` and `google_drive` come with their own issues (#251, #253). Each one
  * has its data source in the Core, created by an idempotent call outside the transaction that creates the row, so
- * `data_source_id` is null until that call answered. Removing marks the row (ADR-0024).
+ * `data_source_id` is null until that call answered. Removing marks the row (ADR-0024). #382: `mcp` is the link of a
+ * Tool to a remote MCP server (ADR-0063), with the account the Owner named and the token in the vault, and no data
+ * source.
  */
 export const connection = pgTable(
   "connection",
@@ -195,8 +198,8 @@ export const connection = pgTable(
       columns: [table.workspaceId, table.connectedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    // Notion and Drive are connected by a person, with an account and a credential, all four or none of them, as the
-    // lists read them; the files are sent, not connected, and have none.
+    // Notion, Drive and an MCP server are connected by a person, with an account and a credential, all four or none of
+    // them, as the lists read them; the files are sent, not connected, and have none.
     check(
       "connection_oauth_check",
       sql`case when ${table.kind} = 'files' then ${table.connectedBy} is null and ${table.connectedAt} is null and ${table.accountId} is null and ${table.credentialId} is null else ${table.connectedBy} is not null and ${table.connectedAt} is not null and ${table.accountId} is not null and ${table.credentialId} is not null end`,
@@ -205,9 +208,97 @@ export const connection = pgTable(
     uniqueIndex("connection_workspace_id_files_active_key")
       .on(table.workspaceId)
       .where(sql`${table.kind} = 'files' and ${table.status} = 'active'`),
-    check("connection_kind_check", sql`${table.kind} in ('files', 'notion', 'google_drive')`),
+    check("connection_kind_check", sql`${table.kind} in ('files', 'notion', 'google_drive', 'mcp')`),
     check("connection_status_check", sql`${table.status} in ('active', 'removed')`),
     check("connection_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
+ * A Tool (glossary, #382): an MCP server an Owner bound to the workspace with a shared account, through its Connection
+ * (`kind = 'mcp'`), which holds who connected it, the account and the credential. The audience is the whole workspace
+ * (`audience_collection_id` null) or one Collection of it (P6): the composite foreign key keeps it in the workspace.
+ * Retiring marks the row (ADR-0024), and its Connection with it.
+ */
+export const tool = pgTable(
+  "tool",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    name: text("name").notNull(),
+    /** The server's address as the Owner gave it, checked to be `https` on a public address (ADR-0063). */
+    serverUrl: text("server_url").notNull(),
+    audienceCollectionId: uuid("audience_collection_id"),
+    // Set from deps.clock, not by the database default: tests control it.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    retiredBy: uuid("retired_by"),
+    retiredAt: timestamp("retired_at", { withTimezone: true }),
+  },
+  (table) => [
+    // The target of the composite foreign key of the operations.
+    unique("tool_workspace_id_id_key").on(table.workspaceId, table.id),
+    // One Tool per Connection: the Connection is created with it and retired with it.
+    unique("tool_connection_id_key").on(table.connectionId),
+    foreignKey({
+      name: "tool_connection_fk",
+      columns: [table.workspaceId, table.connectionId],
+      foreignColumns: [connection.workspaceId, connection.id],
+    }),
+    foreignKey({
+      name: "tool_audience_collection_fk",
+      columns: [table.workspaceId, table.audienceCollectionId],
+      foreignColumns: [collection.workspaceId, collection.id],
+    }),
+    foreignKey({
+      name: "tool_retired_by_fk",
+      columns: [table.workspaceId, table.retiredBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    index("tool_workspace_id_idx").on(table.workspaceId).where(sql`${table.status} = 'active'`),
+    check("tool_status_check", sql`${table.status} in ('active', 'retired')`),
+    check("tool_retired_at_check", sql`(${table.status} = 'retired') = (${table.retiredAt} is not null)`),
+    check("tool_retired_by_check", sql`(${table.retiredAt} is null) = (${table.retiredBy} is null)`),
+  ],
+);
+
+/**
+ * An operation of a Tool (glossary, #382): one tool its server offers, as it described it when the list was last read,
+ * and how the Owner classified it. Every operation starts `write`, "Needs approval", because the server's annotations
+ * are not to be trusted (P7); only the Owner marks one `read`. `read_only_hint` keeps what the server said, shown as a
+ * suggestion. An operation the server stopped offering is marked removed when the list is read again (ADR-0024).
+ */
+export const toolOperation = pgTable(
+  "tool_operation",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    /** The JSON Schema of the operation's arguments, as the server gave it. */
+    inputSchema: jsonb("input_schema").$type<Record<string, unknown>>().notNull(),
+    access: text("access").notNull(),
+    readOnlyHint: boolean("read_only_hint").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "tool_operation_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    // An operation is offered once by a Tool at a time; reading the list twice at the same time leaves one.
+    uniqueIndex("tool_operation_tool_id_name_active_key")
+      .on(table.toolId, table.name)
+      .where(sql`${table.status} = 'active'`),
+    index("tool_operation_workspace_id_tool_id_idx").on(table.workspaceId, table.toolId),
+    check("tool_operation_access_check", sql`${table.access} in ('read', 'write')`),
+    check("tool_operation_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("tool_operation_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
 );
 

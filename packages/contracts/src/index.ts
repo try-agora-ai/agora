@@ -60,7 +60,12 @@ export {
   WorkspaceResponse,
 } from "./identity.ts";
 export { fromPublicId, toPublicId } from "./ids.ts";
-export { LibraryFileListResponse, LibraryFileResponse, UploadLibraryFileForm } from "./library-files.ts";
+export {
+  LibraryFileListResponse,
+  LibraryFileParam,
+  LibraryFileResponse,
+  UploadLibraryFileForm,
+} from "./library-files.ts";
 export {
   AgentPermissionBody,
   ChangeRoleBody,
@@ -137,6 +142,15 @@ export {
   SCHEDULED_RUNS_QUERY,
   SLOT_GRANTED_SIGNAL,
 } from "./runs.ts";
+export {
+  ChangeToolAudienceBody,
+  ClassifyToolOperationsBody,
+  CreateToolBody,
+  ReplaceToolTokenBody,
+  ToolListResponse,
+  ToolParam,
+  ToolResponse,
+} from "./tools.ts";
 export {
   RUNS_CURSOR,
   WorkspaceRunParam,

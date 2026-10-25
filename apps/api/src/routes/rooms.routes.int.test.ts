@@ -108,6 +108,7 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     ...created,
     members: [{ userId: expect.stringMatching(/^user_/), name: "Ada", role: "admin", status: "active" }],
     agents: [],
+    lastSeq: 0,
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({

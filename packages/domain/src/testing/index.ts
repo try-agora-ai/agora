@@ -4,6 +4,7 @@ export {
   unreachableDb,
   unreachableRedis,
 } from "./deps.ts";
+export { type FakeLinearMcpServer, startFakeLinearMcpServer } from "./fake-linear-mcp-server.ts";
 export { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
 export { FakeOpenAiResponses } from "./fakes/openai-responses.ts";
 export { FakeOutputChecker } from "./fakes/output-checker.ts";
