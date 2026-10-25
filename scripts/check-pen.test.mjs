@@ -94,6 +94,26 @@ test("the library's Room item lists every combination of State, Mentioned and Wo
   ]);
 });
 
+// fails if: a run label of a request misses a state of epic #4 (P11, P13), or the Owner who only reads the Room has
+// no label without the gestures (#381)
+test("the library's Run label lists every state of a run beside a mention, for a member and for a reader", () => {
+  const lib = JSON.parse(readFileSync(join(dir, "agora.lib.pen"), "utf8"));
+  const variants = lib.children
+    .filter((n) => n.metadata?.component === "Conversation / Run label")
+    .map(({ metadata: { variant } }) => `${variant.State} · ${variant.Viewer}`)
+    .sort();
+  assert.deepEqual(variants, [
+    "Awaiting approval · Member",
+    "Awaiting approval · Reader",
+    "Queued · Member",
+    "Queued · Reader",
+    "Waiting · Member",
+    "Waiting · Reader",
+    "Working · Member",
+    "Working · Reader",
+  ]);
+});
+
 // fails if: a composer state of #93 drawn with the text field focused (composer.tsx has autoFocus and focus-within)
 // shows the resting gray border instead of the border and the ring of the app
 test("the library draws the composer being written in with the focus border and ring", () => {

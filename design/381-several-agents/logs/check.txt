@@ -1,0 +1,3 @@
+design/381-several-agents/composer.pen: ok
+design/381-several-agents/labels.pen: ok
+design/381-several-agents/lines.pen: ok

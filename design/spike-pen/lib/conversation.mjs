@@ -976,7 +976,123 @@ const accessLines = [
   );
 });
 
-// #242 and #299: the rows of Conversation; the areas after it in build-lib.mjs move down, and nothing above them moves.
+// #381 (proposal, founder's acceptance pending): the state of a run beside its @agent in the request (epic #4, P11 and
+// P13), until the run ends. Discreet: 12 px, muted, on the background of the page inside the bubble. Each active member
+// gets the gesture in the label (Viewer=Member): Stop on a run that works, waits for another or awaits approval, Remove
+// from queue on one that hasn't started (P10); the Owner who reads the Room without being a member gets the state alone
+// (Viewer=Reader). Waiting names the run it waits for; a screen writes the agent over "@Analista".
+const runLook = {
+  Queued: ["clock", "Queued", "Remove from queue"],
+  Working: ["loader-circle", "Working", "Stop"],
+  Waiting: ["hourglass", "Waiting for @Analista", "Stop"],
+  "Awaiting approval": ["shield-alert", "Awaiting approval", "Stop"],
+};
+
+const runLabels = Object.entries(runLook).flatMap(([state, [glyph, label, gesture]]) =>
+  ["Member", "Reader"].map((viewer) => {
+    const id = `run-label-${state.toLowerCase().replace(" ", "-")}-${viewer.toLowerCase()}`;
+    return component(
+      id,
+      "Conversation",
+      "Run label",
+      { State: state, Viewer: viewer },
+      {
+        height: 22,
+        layout: "horizontal",
+        gap: "$spacing/1",
+        padding: [0, "$spacing/2"],
+        alignItems: "center",
+        cornerRadius: "$radius/full",
+        fill: "$color/background",
+        stroke: "$color/border",
+        strokeWidth: 1,
+        children: [
+          icon(`${id}-icon`, glyph, 12, "$color/muted-foreground"),
+          text(`${id}-label`, "Label", label, 12, "500", "$color/muted-foreground", { lineHeight: LINE_12 }),
+          ...(viewer === "Member"
+            ? [
+                text(`${id}-separator`, "Separator", "·", 12, "400", "$color/muted-foreground", {
+                  lineHeight: LINE_12,
+                }),
+                text(`${id}-gesture`, "Gesture", gesture, 12, "500", "$color/primary", { lineHeight: LINE_12 }),
+              ]
+            : []),
+        ],
+      },
+    );
+  }),
+);
+
+// #381 (proposal, founder's acceptance pending): who stopped a run and, below, what it had already done in other tools
+// (epic #4, P10: the actions executed, or "Nothing had been done in other tools."). Never anything of the answer, not
+// even the part written before the stop. A request taken out of the queue gets a line of its own.
+const stopLines = [
+  ["Stopped", "octagon-pause", "Ana Souza stopped Atlas.", "Created an issue in Linear"],
+  ["Removed from queue", "list-x", "Ana Souza removed the request to Atlas from the queue."],
+].map(([event, glyph, line, done]) => {
+  const id = `system-line-${event.toLowerCase().replaceAll(" ", "-")}`;
+  const row = {
+    type: "frame",
+    id: `${id}-row`,
+    name: "Row",
+    layout: "horizontal",
+    gap: "$spacing/1.5",
+    alignItems: "center",
+    children: [
+      icon(`${id}-icon`, glyph, 14, "$color/muted-foreground"),
+      text(`${id}-text`, "Text", line, 12, "400", "$color/muted-foreground"),
+    ],
+  };
+  return component(
+    id,
+    "Conversation",
+    "System line",
+    { Event: event },
+    {
+      width: 720,
+      layout: "vertical",
+      gap: "$spacing/0.5",
+      padding: ["$spacing/1", 0],
+      alignItems: "center",
+      children: [
+        row,
+        ...(done === undefined
+          ? []
+          : [text(`${id}-done`, "Done", done, 12, "400", "$color/muted-foreground", { lineHeight: LINE_12 })]),
+      ],
+    },
+  );
+});
+
+// #381 (proposal, founder's acceptance pending): the request above an answer, with how many messages came after it
+// when the conversation moved on (epic #4, P11). The answer stays at the end of the log (ADR-0010); a click goes to the
+// request.
+const replyQuoteNewer = component(
+  "reply-quote-newer",
+  "Conversation",
+  "Reply quote",
+  { State: "Newer messages" },
+  {
+    layout: "horizontal",
+    gap: "$spacing/2",
+    padding: ["$spacing/1", "$spacing/2"],
+    alignItems: "center",
+    cornerRadius: "$radius/sm",
+    fill: "$color/muted",
+    children: [
+      icon("reply-quote-newer-icon", "reply", 14, "$color/muted-foreground"),
+      text("reply-quote-newer-author", "Author", "Ana Souza", 12, "500", "$color/foreground", { lineHeight: LINE_12 }),
+      text("reply-quote-newer-excerpt", "Excerpt", "summarize the launch risks", 12, "400", "$color/muted-foreground", {
+        lineHeight: LINE_12,
+      }),
+      text("reply-quote-newer-count", "Newer", "· 4 newer messages", 12, "400", "$color/muted-foreground", {
+        lineHeight: LINE_12,
+      }),
+    ],
+  },
+);
+
+// #242, #299 and #381: the rows of Conversation; the areas after it in build-lib.mjs move down, and nothing above them moves.
 export const rows = [
   [...sourceIcons, ...collectionLines],
   citations.slice(0, 6),
@@ -986,4 +1102,7 @@ export const rows = [
   sourceItems.slice(0, 3),
   sourceItems.slice(3),
   accessLines,
+  // #381
+  runLabels,
+  [...stopLines, replyQuoteNewer],
 ];

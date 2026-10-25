@@ -25,6 +25,7 @@ const TARGETS = {
   "242-room-collections": ["collections", "citations", "components"],
   "299-room-access": ["access", "collections", "suspension", "components"],
   "300-gate-audit": ["runs", "detail", "components"],
+  "381-several-agents": ["labels", "lines", "composer", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
   "92-day-separator": ["screen", "components"],
@@ -611,7 +612,13 @@ const shownTexts = (instance) => {
     if (shown.enabled === false || shown.opacity === 0) return [];
     if (shown.type === "text") return [shown.content];
     if (shown.type === "ref") {
-      const nested = [...layers, { depth: path.length, prefix: "", descendants: shown.descendants }];
+      // A library component names the nodes of the instances in it by their bare ids; a screen, by the ids with the
+      // library's alias, also for an instance it put in a replacement (the draft of the composer, #381).
+      const screenRef = Object.keys(shown.descendants ?? {}).some((key) => key.startsWith("agora:"));
+      const nested = [
+        ...layers,
+        { depth: path.length, prefix: screenRef ? "agora:" : "", descendants: shown.descendants },
+      ];
       return component(shown.ref).children.flatMap((c) => visit(c, path, nested));
     }
     return (shown.children ?? []).flatMap((c) => visit(c, refs, layers));
@@ -862,5 +869,337 @@ test("299-room-access suspension: the suspended person sees only the Room's name
     }
     const list = framed(screenNamed(screens, "Work / No access / Room list"), "Room item / launch-plan");
     assert.ok(textsIn(list).includes("No access"), drawing);
+  }
+});
+
+// #381: the nodes of a screen, also those a Replace put in an instance. The in-memory pen.dev keeps the replacing node
+// under the instance's descendants (with a type); pen.dev writes it among the children of the replaced node's parent.
+const placedIn = (node) => [
+  node,
+  ...(node.children ?? []).flatMap(placedIn),
+  ...Object.values(node.descendants ?? {}).flatMap((d) =>
+    d.type ? placedIn(d) : (d.children ?? []).flatMap(placedIn),
+  ),
+];
+// Every text a screen shows, in order: its own text nodes and what each instance shows, leaving out what is turned off
+// or fully transparent.
+const screenTexts = (node) => {
+  if (node.enabled === false || node.opacity === 0) return [];
+  if (node.type === "text") return [node.content];
+  if (node.type === "ref") return shownTexts(node);
+  return (node.children ?? []).flatMap(screenTexts);
+};
+const SEVERAL_FILES = ["labels", "lines", "composer"];
+const severalScreens = (t) =>
+  SEVERAL_FILES.flatMap((file) =>
+    bothDrawings(t, "381-several-agents", file).map(([d, screens]) => [d, file, screens]),
+  );
+// The request of a screen: the message of the person who asked, found by the words of its text.
+const requestIn = (screen, words) => {
+  const found = placedIn(screen).filter(
+    (n) => n.type === "ref" && n.ref.startsWith("agora:message-") && shownTexts(n).includes(words),
+  );
+  assert.equal(found.length, 1, `${screen.name}: ${found.length} messages with "${words}"`);
+  return found[0];
+};
+// The mentions of a message and the run label after each, in order: ["@Analista", "working-member", ["Working", "Stop"]].
+const mentionLabels = (message) =>
+  placedIn(message)
+    .filter((n) => n.type === "ref" && /^agora:(mention-agent-message|run-label-)/.test(n.ref))
+    .map((n) =>
+      n.ref === "agora:mention-agent-message"
+        ? shownTexts(n)[0]
+        : [n.ref.slice("agora:run-label-".length), n.enabled === false || n.opacity === 0 ? "hidden" : shownTexts(n)],
+    );
+
+// fails if: a request stops showing, beside each @agent, the state of its run, with Stop or Remove from queue for a
+// member of the Room, with two and three agents in one message (#381; epic #4, P1, P11 and P13)
+test("381-several-agents labels: beside each @agent of a request, the state of its run and the gesture", (t) => {
+  const cases = [
+    [
+      "Room / Several agents / Two agents · One waiting",
+      "pull last week's signup numbers",
+      [
+        "@Analista",
+        ["working-member", ["Working", "·", "Stop"]],
+        "@Redator",
+        ["waiting-member", ["Waiting for @Analista", "·", "Stop"]],
+      ],
+    ],
+    [
+      "Room / Several agents / Three agents · One queued",
+      "pull last week's signup numbers",
+      [
+        "@Analista",
+        ["working-member", ["Working", "·", "Stop"]],
+        "@Redator",
+        ["waiting-member", ["Waiting for @Analista", "·", "Stop"]],
+        "@Atlas",
+        ["queued-member", ["Queued", "·", "Remove from queue"]],
+      ],
+    ],
+    [
+      "Room / Several agents / Awaiting approval · Scrolled up",
+      "open an issue for the drop-off",
+      [
+        "@Atlas",
+        ["awaiting-approval-member", ["Awaiting approval", "·", "Stop"]],
+        "@Redator",
+        ["working-member", ["Working", "·", "Stop"]],
+      ],
+    ],
+    [
+      "Room / Several agents / Same agent · Queued",
+      "summarize the launch risks",
+      ["@Atlas", ["working-member", ["Working", "·", "Stop"]]],
+    ],
+    [
+      "Room / Several agents / Same agent · Queued",
+      "draft the review agenda",
+      ["@Atlas", ["queued-member", ["Queued", "·", "Remove from queue"]]],
+    ],
+  ];
+  for (const [drawing, screens] of bothDrawings(t, "381-several-agents", "labels")) {
+    for (const [name, words, expected] of cases) {
+      const request = requestIn(screenNamed(screens, name), words);
+      assert.deepEqual(mentionLabels(request), expected, `${drawing}: ${name}`);
+    }
+  }
+});
+
+// fails if: the Owner who only reads the Room gets Stop or Remove from queue, or a composer (#381; epic #4, P10)
+test("381-several-agents labels: the Owner who only reads sees the states without the gestures", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "381-several-agents", "labels")) {
+    const screen = screenNamed(screens, "Room / Several agents / Owner reading");
+    assert.deepEqual(
+      mentionLabels(requestIn(screen, "pull last week's signup numbers")),
+      ["@Analista", ["working-reader", ["Working"]], "@Redator", ["waiting-reader", ["Waiting for @Analista"]]],
+      drawing,
+    );
+    assert.deepEqual(refsIn(screen, "composer-"), [], drawing);
+    assert.equal(refsIn(screen, "read-only-bar-default").length, 1, drawing);
+  }
+});
+
+// fails if: the line at the end of the conversation stops naming the agents working, or stops saying that one waits
+// for another, or counts the run that awaits approval as working (#381; #349 "Several"; epic #4, P1 and P11)
+test("381-several-agents labels: the working line names the agents working and who waits for whom", (t) => {
+  const cases = [
+    [
+      "Room / Several agents / Two agents · One waiting",
+      "working-line-several-inline",
+      ["Analista and Redator", "are working · Redator is waiting for @Analista"],
+    ],
+    [
+      "Room / Several agents / Three agents · One queued",
+      "working-line-several-inline",
+      ["Atlas, Analista and 1 more", "are working · Redator is waiting for @Analista"],
+    ],
+    ["Room / Several agents / Awaiting approval · Scrolled up", "working-line-one-pinned", ["Redator", "is writing…"]],
+    [
+      "Room / Several agents / Same agent · Queued",
+      "working-line-with-queue-inline",
+      ["Atlas", "is working · 1 waiting"],
+    ],
+    [
+      "Room / Several agents / Owner reading",
+      "working-line-several-inline",
+      ["Analista and Redator", "are working · Redator is waiting for @Analista"],
+    ],
+  ];
+  for (const [drawing, screens] of bothDrawings(t, "381-several-agents", "labels")) {
+    for (const [name, variant, texts] of cases) {
+      const lines = refsIn(screenNamed(screens, name), "working-line-");
+      assert.deepEqual(
+        lines.map((line) => [line.ref.slice("agora:".length), shownTexts(line)]),
+        [[variant, texts]],
+        `${drawing}: ${name}`,
+      );
+    }
+  }
+});
+
+// fails if: Stop stops someone's run without asking, or the question stops saying that nothing of the answer is posted
+// and that what was done in other tools stays done (#381; epic #4, P10; docs/DESIGN.md, "Ação destrutiva")
+test("381-several-agents labels: Stop asks first and says what happens", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "381-several-agents", "labels")) {
+    for (const [name, variant, texts] of [
+      [
+        "Room / Several agents / Stop · Confirm",
+        "dialog-alert-small-default",
+        [
+          "Stop Atlas?",
+          "Atlas stops now and nothing of its answer is posted. What it already did in other tools stays done.",
+          "Cancel",
+          "Stop",
+        ],
+      ],
+      [
+        "Room / Several agents / Stop · Stopping",
+        "dialog-alert-small-submitting",
+        [
+          "Stop Atlas?",
+          "Atlas stops now and nothing of its answer is posted. What it already did in other tools stays done.",
+          "An action already running in another tool finishes first.",
+          "Cancel",
+          "Stop",
+        ],
+      ],
+    ]) {
+      const dialogs = refsIn(screenNamed(screens, name), "dialog-");
+      assert.deepEqual(
+        dialogs.map((d) => [d.ref.slice("agora:".length), shownTexts(d)]),
+        [[variant, texts]],
+        `${drawing}: ${name}`,
+      );
+    }
+  }
+});
+
+// fails if: the line of a stop stops saying who stopped which agent and what had been done, or the Room shows any of
+// the answer held back, even the part written before the stop (#381; epic #4, P10)
+test("381-several-agents lines: a stop says who stopped the agent and what was done, never the answer", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "381-several-agents", "lines")) {
+    for (const [name, line] of [
+      ["Room / Several agents / Stopped · After an action", ["Ana Souza stopped Atlas.", "Created an issue in Linear"]],
+      [
+        "Room / Several agents / Stopped · Nothing done",
+        ["Ana Souza stopped Atlas.", "Nothing had been done in other tools."],
+      ],
+    ]) {
+      const screen = screenNamed(screens, name);
+      const conversation = framed(screen, "Conversation");
+      assert.deepEqual(
+        refsIn(conversation, "system-line-stopped").map((n) => shownTexts(n)),
+        [line],
+        `${drawing}: ${name}`,
+      );
+      assert.deepEqual(refsIn(screen, "message-agent-"), [], `${drawing}: ${name}`);
+      assert.deepEqual(refsIn(screen, "working-line-"), [], `${drawing}: ${name}`);
+      assert.deepEqual(
+        mentionLabels(requestIn(screen, "open an issue for the drop-off")),
+        ["@Atlas"],
+        `${drawing}: ${name}`,
+      );
+    }
+    const removed = screenNamed(screens, "Room / Several agents / Removed from queue");
+    assert.deepEqual(
+      refsIn(framed(removed, "Conversation"), "system-line-removed-from-queue").map((n) => shownTexts(n)),
+      [["Ana Souza removed the request to Atlas from the queue."]],
+      drawing,
+    );
+    assert.deepEqual(mentionLabels(requestIn(removed, "draft the review agenda")), ["@Atlas"], drawing);
+    assert.deepEqual(
+      mentionLabels(requestIn(removed, "summarize the launch risks")),
+      ["@Atlas", ["working-member", ["Working", "·", "Stop"]]],
+      drawing,
+    );
+  }
+});
+
+// fails if: an answer that came after other messages stops pointing to its request with how many came in between, or
+// the click stops taking the reader to the request (#381; epic #4, P11)
+test("381-several-agents lines: an answer points to its request and how many messages came after it", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "381-several-agents", "lines")) {
+    const screen = screenNamed(screens, "Room / Several agents / Answer · 4 newer messages");
+    const log = framed(screen, "Conversation").children;
+    const request = log.findIndex((n) => n.type === "ref" && shownTexts(n).includes("summarize the launch risks"));
+    const answer = log.findIndex((n) => n.name === "Answer");
+    assert.equal(answer - request - 1, 4, drawing);
+    assert.ok(
+      log.slice(request + 1, answer).every((n) => n.ref?.startsWith("agora:message-")),
+      drawing,
+    );
+    assert.deepEqual(
+      refsIn(log[answer], "reply-quote").map((n) => [n.ref, shownTexts(n)]),
+      [["agora:reply-quote-newer", ["Ana Souza", "summarize the launch risks", "· 4 newer messages"]]],
+      drawing,
+    );
+    const went = screenNamed(screens, "Room / Several agents / Answer · Went to the request");
+    const highlight = framed(went, "Highlight");
+    assert.equal(highlight.fill, "$agora:color/accent", drawing);
+    requestIn(highlight, "summarize the launch risks");
+  }
+});
+
+// fails if: a message the Room refuses for too many agents or a full queue loses its draft or stops saying why, in
+// the words of epic #4 (#381; P1)
+test("381-several-agents composer: a refused message keeps its draft and says why", (t) => {
+  for (const [drawing, screens] of bothDrawings(t, "381-several-agents", "composer")) {
+    for (const [name, note, draft] of [
+      [
+        "Room / Several agents / Composer · Too many agents",
+        "Mention up to 3 agents in one message.",
+        ["@Analista", "@Redator", "@Atlas", "@Scribe", "compare the launch numbers"],
+      ],
+      [
+        "Room / Several agents / Composer · Queue full",
+        "Atlas already has 5 requests waiting here. Try again when one finishes.",
+        ["@Atlas", "draft the release notes"],
+      ],
+    ]) {
+      const screen = screenNamed(screens, name);
+      const composer = refsIn(screen, "composer-with-mention-button");
+      assert.equal(composer.length, 1, `${drawing}: ${name}`);
+      assert.equal(composer[0].stroke, "$agora:color/destructive", `${drawing}: ${name}`);
+      assert.deepEqual(shownTexts(composer[0]).slice(0, draft.length), draft, `${drawing}: ${name}`);
+      const notes = nodesIn(screen).filter((n) => n.type === "text" && n.name === "Note");
+      assert.deepEqual(
+        notes.map((n) => [n.content, n.fill]),
+        [[note, "$agora:color/destructive"]],
+        `${drawing}: ${name}`,
+      );
+    }
+  }
+});
+
+// The only texts a screen of #381 may show: the Room around it, the sample conversation, the labels, the lines and
+// the refusals of epic #4. A sentence of the answer held back by a stop is none of these, so it fails the test below.
+const SEVERAL_TEXTS = new Set([
+  // the Room: sidebar, header, composer, read-only bar, separators and the names of the sample
+  ...["Agora", "Rooms", "general", "launch-plan", "research", "budget-review", "Sign out", "Today", "Agent"],
+  ...["Ana Souza", "Bruno Lima", "Carla Dias", "Diego Rocha", "AS", "BL", "CD", "DR", "AT", "AN", "RE"],
+  ...["Atlas", "Analista", "Redator", "@Atlas", "@Analista", "@Redator", "@Scribe", "Message launch-plan…"],
+  ...["Read-only", "·", "You're reading as a workspace Owner. Join to write and be mentioned.", "Join Room"],
+  // the run labels and their gestures
+  ...["Queued", "Working", "Waiting for @Analista", "Awaiting approval", "Stop", "Remove from queue"],
+  // the working line
+  ...["Analista and Redator", "Atlas, Analista and 1 more", "Redator", "is writing…", "is working · 1 waiting"],
+  "is working · 5 waiting",
+  "are working · Redator is waiting for @Analista",
+  // the lines of a stop and of the queue
+  ...["Ana Souza stopped Atlas.", "Created an issue in Linear", "Nothing had been done in other tools."],
+  "Ana Souza removed the request to Atlas from the queue.",
+  // the question before a stop
+  ...["Stop Atlas?", "Cancel", "An action already running in another tool finishes first."],
+  "Atlas stops now and nothing of its answer is posted. What it already did in other tools stays done.",
+  // the answer and its request
+  ...["summarize the launch risks", "· 4 newer messages"],
+  // the refusals of the composer
+  ...["Mention up to 3 agents in one message.", "compare the launch numbers", "draft the release notes"],
+  "Atlas already has 5 requests waiting here. Try again when one finishes.",
+  // the sample conversation
+  ...["pull last week's signup numbers", "and", "write the summary", "then", "open an issue", "check the pricing page"],
+  ...["open an issue for the drop-off", "draft the review agenda"],
+  "The launch brief is in the doc. Can someone check the risks before Thursday?",
+  "Pricing copy is still waiting for legal.",
+  "I'll add the support runbook to the brief.",
+  "Legal said Friday at the latest.",
+  "Then the review moves to Monday.",
+  "Three risks remain before the review:\n1. Onboarding drop-off at step 3 is above target.\n2. Pricing copy is not approved yet.\n3. Support has no runbook for the new plan.",
+]);
+
+// fails if: a screen of #381, or a library component it places, shows a text that is not one of the Room, of the
+// sample or of epic #4, such as a sentence of the answer a stop held back (#381; P10; review 1 of #352)
+test("381-several-agents: every text a screen shows is in the closed list of #381", (t) => {
+  for (const [drawing, file, screens] of severalScreens(t)) {
+    assert.notEqual(screens.length, 0, `${drawing}: ${file} has no screens`);
+    for (const screen of screens) {
+      assert.deepEqual(
+        screenTexts(screen).filter((text) => !SEVERAL_TEXTS.has(text)),
+        [],
+        `${drawing}: ${screen.name}`,
+      );
+    }
   }
 });
