@@ -39,7 +39,15 @@ export type RunToolsInput = {
   step: () => boolean;
   permissionsVersion: number | null;
   onPermissionsChanged: (current: number) => void;
+  /**
+   * #386: told the write the model asked for, once it may be asked: the run pauses on it for the Room's approval.
+   * Without it, as in a run of a workflow from before #386, a write only answers that it needs an approval.
+   */
+  onApprovalNeeded?: ((action: PendingAction) => void) | undefined;
 };
+
+/** #386: a write of a Tool the run waits for a person of the Room to approve, as the model asked for it. */
+export type PendingAction = { toolId: string; toolName: string; operation: string; args: Record<string, unknown> };
 
 /**
  * The tools of the run of `run.roomId`, decided as its model's turn starts: `search_library` only when the Room has a

@@ -6,7 +6,8 @@ import { postMessage } from "../modules/rooms/post-message.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
 import type { makeTestDeps } from "./deps.ts";
 import type { FakeAccount } from "./fakes/oauth-providers.ts";
-import { ownerOfNewWorkspace } from "./people.ts";
+import { joinRoom } from "./join-room.ts";
+import { ownerOfNewWorkspace, personIn } from "./people.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -52,4 +53,16 @@ export async function roomWithAgent(
   });
   if (!message.ok) throw new Error(message.error.code);
   return { owner, roomId: room.id, agentId: agent.value.id, requestSeq: message.value.event.seq };
+}
+
+/** #386: `account` signs in, joins `owner`'s workspace as a member and the Room `roomId` as an active member of it. */
+export async function memberOfRoom(
+  deps: TestDeps,
+  owner: AuthContext,
+  roomId: string,
+  account: FakeAccount,
+): Promise<AuthContext> {
+  const person = await personIn(deps, owner.workspaceId, account, "member");
+  await joinRoom(deps, person.headers, roomId);
+  return person.auth;
 }

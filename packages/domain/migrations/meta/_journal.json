@@ -239,6 +239,13 @@
       "when": 1792920470770,
       "tag": "0033_agent_version_tool",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1792943032718,
+      "tag": "0034_approvals",
+      "breakpoints": true
     }
   ]
 }

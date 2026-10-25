@@ -229,6 +229,13 @@ export const METRIC_ROOM_MEMBER_REINSTATED = "agora.room.member.reinstated";
 export const METRIC_SCHEDULE_WAIT = "agora.schedule.wait";
 export const METRIC_SCHEDULE_ACTIVE = "agora.schedule.active";
 
+/** #386: approvals of the runs' writes decided, by decision, the time to it, and the actions by how they ended. */
+export const METRIC_APPROVAL_COUNT = "agora.approval.count";
+export const METRIC_APPROVAL_WAIT = "agora.approval.wait";
+export const ATTR_AGORA_APPROVAL_DECISION = "agora.approval.decision";
+export const METRIC_ACTION_COUNT = "agora.action.count";
+export const ATTR_AGORA_ACTION_STATUS = "agora.action.status";
+
 /**
  * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
  * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.

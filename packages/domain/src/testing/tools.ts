@@ -3,6 +3,10 @@ import { editAgent } from "../modules/agents/edit-agent.ts";
 import { getAgent } from "../modules/agents/get-agent.ts";
 import { classifyToolOperations } from "../modules/library/classify-tool-operations.ts";
 import { createTool } from "../modules/library/create-tool.ts";
+import { beginGeneration } from "../modules/runs/begin-generation.ts";
+import { changeRunState } from "../modules/runs/change-run-state.ts";
+import { queueRuns } from "../modules/runs/queue-runs.ts";
+import { requestApproval } from "../modules/runs/request-approval.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
 import type { ToolServer } from "../ports/tool-server.ts";
 import type { makeTestDeps } from "./deps.ts";
@@ -49,4 +53,34 @@ export async function giveAtlasTools(deps: TestDeps, owner: AuthContext, agentId
   const { name, description, instructions, model } = agent.value;
   const edited = await editAgent(deps, owner, agentId, { name, description, instructions, model: model.id, toolIds });
   if (!edited.ok) throw new Error(edited.error.code);
+}
+
+/**
+ * #386: the run of `agentId` for the message at `triggerSeq`, working its first generation, that asked the Room to
+ * approve `create_issue` of the Tool `toolId` with `args`, as the model would: the run waits `awaiting_approval`.
+ */
+export async function askApproval(
+  deps: TestDeps,
+  owner: AuthContext,
+  input: { roomId: string; agentId: string; triggerSeq: number; toolId: string; args: Record<string, unknown> },
+): Promise<{ runId: string; approvalId: string }> {
+  const [run] = await queueRuns(deps, owner, {
+    roomId: input.roomId,
+    triggerSeq: input.triggerSeq,
+    agentIds: [input.agentId],
+  });
+  if (!run) throw new Error("no run was queued");
+  const working = await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  if (!working.ok) throw new Error(working.error.code);
+  const begun = await beginGeneration(deps, owner, { runId: run.runId });
+  if (!begun.ok) throw new Error(begun.error.code);
+  const requested = await requestApproval(deps, owner, {
+    runId: run.runId,
+    park: 1,
+    permissionsVersion: begun.value.permissionsVersion,
+    action: { toolId: input.toolId, toolName: "Linear", operation: "create_issue", args: input.args },
+    ttlMs: 60_000,
+  });
+  if (!requested.ok || requested.value.kind !== "requested") throw new Error("the approval was not requested");
+  return { runId: run.runId, approvalId: requested.value.approvalId };
 }

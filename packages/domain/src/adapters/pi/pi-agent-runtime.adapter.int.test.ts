@@ -402,4 +402,75 @@ describe("the pi agent runtime", () => {
     expect(order).toEqual(["model", "tool", "again?"]);
     expect(fake.requests).toHaveLength(1);
   });
+
+  /** #386: the write `name` of a Tool, whose execute answers that it waits for an approval, keeping what it got. */
+  const writeTool = (name: string, received: Array<Record<string, unknown>>) => ({
+    name,
+    description: "Create an issue (the operation create_issue of the Tool Linear). It needs the approval of a person.",
+    inputSchema: { type: "object", properties: { title: { type: "string" } }, required: ["title"] },
+    write: true as const,
+    async execute(args: Record<string, unknown>) {
+      received.push(args);
+      return { content: "This action waits for an approval.", resultCount: 0, outcome: "needs_approval" as const };
+    },
+  });
+
+  // fails if: a write the model asks for does not pause the reply before the next call to the model, the transcript
+  // does not survive JSON (Temporal's history), or the reply that goes on does not give the model the write's result in
+  // place of the pause and the conversation before it, once (P4 of epic #4, the experiment of continue())
+  it("a write pauses the reply, and the reply goes on from its transcript with the write's result", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: "Filed ENG-2.", usage: { input: 200, output: 5 } },
+    );
+    const received: Array<Record<string, unknown>> = [];
+    const tools = [writeTool("linear__create_issue", received)];
+
+    const paused = await runtime.reply({ ...input(), tools });
+
+    expect(paused.kind).toBe("paused");
+    expect(fake.requests).toHaveLength(1);
+    expect(received).toEqual([{ title: "Safari" }]);
+    if (paused.kind !== "paused") return;
+    const transcript = JSON.parse(JSON.stringify(paused.transcript));
+    const resumed = await runtime.reply({ ...input(), tools, resume: { transcript, result: "ENG-2 was created." } });
+
+    expect(resumed).toMatchObject({ kind: "finished", text: "Filed ENG-2." });
+    expect(fake.requests).toHaveLength(2);
+    const second = JSON.stringify(fake.requests[1]?.body);
+    expect(second).toContain("ENG-2 was created.");
+    expect(second).not.toContain("This action waits for an approval.");
+    expect(second).toContain("linear__create_issue");
+    expect(textsOf(fake.requests[1]?.body)).toEqual(textsOf(fake.requests[0]?.body));
+  });
+
+  // fails if: two writes in one batch both run their execute, or the second does not tell the model it waits for the
+  // first (P4 of epic #4: one action at a time)
+  it("a second write in the same batch is refused with one action at a time, and only the first pauses", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      {
+        kind: "tool_calls",
+        calls: [
+          { name: "linear__create_issue", args: { title: "Safari" } },
+          { name: "linear__create_issue", args: { title: "Firefox" } },
+        ],
+        usage: { input: 100, output: 10 },
+      },
+      { kind: "reply", text: "Filed one.", usage: { input: 200, output: 5 } },
+    );
+    const received: Array<Record<string, unknown>> = [];
+    const tools = [writeTool("linear__create_issue", received)];
+
+    const paused = await runtime.reply({ ...input(), tools });
+
+    expect(paused.kind).toBe("paused");
+    expect(received).toEqual([{ title: "Safari" }]);
+    if (paused.kind !== "paused") return;
+    await runtime.reply({ ...input(), tools, resume: { transcript: paused.transcript, result: "ENG-2 was created." } });
+    const second = JSON.stringify(fake.requests[1]?.body);
+    expect(second).toContain("ENG-2 was created.");
+    expect(second).toContain("one action at a time");
+  });
 });

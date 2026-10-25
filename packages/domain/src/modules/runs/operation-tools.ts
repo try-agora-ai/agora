@@ -25,6 +25,8 @@ const TOOL_PERMISSIONS_CHANGED = "The Room's permissions changed while you worke
 const TOOL_NOT_AVAILABLE = "This Tool is not available in this Room now: nothing was done.";
 const TOOL_LIMIT_REACHED = "The run reached its limit: nothing was done.";
 const NEEDS_APPROVAL = "This action needs approval, which is not available yet.";
+/** #386: what stands for the result of a write while the Room decides it; the reply pauses on it. */
+const APPROVAL_ASKED = "This action waits for the approval of a person in the Room: nothing was done yet.";
 const TOOL_TOKEN_REFUSED = "The Tool's account needs reconnecting by an Owner of the workspace: nothing was done.";
 const TOOL_UNAVAILABLE = "The Tool did not answer: nothing was done.";
 
@@ -52,7 +54,11 @@ function cutToBytes(text: string, max: number): { text: string; cut: boolean } {
  * the workspace or the Collection of the Room it is for. A closing tag inside the result is broken, so the server
  * cannot end the label and write outside it.
  */
-function labelled(tool: RoomTool, operation: string, result: { text: string; isError: boolean }): string {
+export function labelled(
+  tool: Pick<RoomTool, "name" | "audience">,
+  operation: string,
+  result: { text: string; isError: boolean },
+): string {
   const { text, cut } = cutToBytes(result.text, RESULT_MAX_BYTES);
   const audience = tool.audience === null ? "Workspace" : `Collection: ${tool.audience.name}`;
   const attributes = [
@@ -101,8 +107,11 @@ export function operationTools(
  * (#305); the Tool no longer applying in the Room (unlinked, retired, its account to reconnect, the operation removed),
  * and it gives back a fixed notice. Then it is a step of the run's limits (ADR-0036). A "Read" operation calls the
  * server once, with the token the vault holds now, within 30 s, and its result reaches the model labelled (G2) and cut
- * at 16 KB; a "Needs approval" one never reaches the server (until #386). A token the server refuses marks the Tool's
- * Connection "Needs reconnecting" (E3).
+ * at 16 KB; a "Needs approval" one never reaches the server. A token the server refuses marks the Tool's Connection
+ * "Needs reconnecting" (E3).
+ *
+ * #386 (P4, E5): in a run that pauses on writes (`input.onApprovalNeeded`), a "Needs approval" one, once every check
+ * passed, hands the action to the run and answers `needs_approval`: the reply pauses there, and the Room is asked.
  */
 function operationTool(
   deps: Pick<Deps, "db" | "logger"> & ToolGatewayDeps,
@@ -113,8 +122,10 @@ function operationTool(
 ): AgentTool {
   const { tool, operation } = offered;
   const described = tool.operations.find((each) => each.name === operation);
-  const access = described?.access === "read" ? "" : " It needs the approval of a person in the Room.";
+  const write = described?.access !== "read";
+  const access = write ? " It needs the approval of a person in the Room." : "";
   return {
+    ...(write && input.onApprovalNeeded !== undefined && { write: true as const }),
     name: offered.name,
     description: `${described?.description ?? operation} (the operation ${operation} of the Tool ${tool.name}).${access}`,
     inputSchema: { type: "object", ...described?.inputSchema },
@@ -145,7 +156,11 @@ function operationTool(
       if (!current || !now) return ended(TOOL_NOT_AVAILABLE, "not_available");
       if (!input.step()) return ended(TOOL_LIMIT_REACHED, "limit_reached");
       // P4, E5: a write never runs in the agent's loop.
-      if (now.access !== "read") return ended(NEEDS_APPROVAL, "needs_approval");
+      if (now.access !== "read") {
+        if (input.onApprovalNeeded === undefined) return ended(NEEDS_APPROVAL, "needs_approval");
+        input.onApprovalNeeded({ toolId: current.id, toolName: current.name, operation, args });
+        return ended(APPROVAL_ASKED, "needs_approval");
+      }
       const token = await deps.toolTokens.readToolToken({
         workspaceId: auth.workspaceId,
         credentialId: current.credentialId,

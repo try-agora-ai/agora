@@ -42,6 +42,12 @@ export const SCHEDULED_RUNS_QUERY = "scheduledRuns";
 /** #383: the schedule's answer to `runResume`, sent to the run: it may work again. */
 export const SLOT_GRANTED_SIGNAL = "slotGranted";
 
+/**
+ * #386: a person of the Room decided an approval the run waits for, with the approval's id; the run reads the decision
+ * from the Postgres. Sent after the decision's commit, and again by the sweep when it may have been lost.
+ */
+export const APPROVAL_DECIDED_SIGNAL = "approvalDecided";
+
 export const runWorkflowId = (runId: string): string => toPublicId("run", runId);
 
 export const agentQueueWorkflowId = (roomId: string, agentId: string): string =>

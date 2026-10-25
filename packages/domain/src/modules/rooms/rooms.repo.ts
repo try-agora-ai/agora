@@ -694,6 +694,7 @@ function citationsOf(value: unknown): MessageCitation[] {
 const isRunStatus = (status: unknown): status is RunStatus =>
   status === "queued" ||
   status === "working" ||
+  status === "awaiting_approval" ||
   status === "done" ||
   status === "limit_reached" ||
   status === "failed" ||
@@ -804,6 +805,59 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const agentId = field("agentId");
     if (typeof runId !== "string" || typeof agentId !== "string") throw new Error("A run.dismissed event has no run");
     return { ...base, type: "run.dismissed", payload: { runId, agentId } };
+  }
+  if (row.type === "approval.requested") {
+    const ids = ["approvalId", "runId", "requestedBy", "toolId", "toolName", "operation", "expiresAt"] as const;
+    const [approvalId, runId, requestedBy, toolId, toolName, operation, expiresAt] = ids.map(field);
+    const args = field("args");
+    if (
+      typeof approvalId !== "string" ||
+      typeof runId !== "string" ||
+      typeof requestedBy !== "string" ||
+      typeof toolId !== "string" ||
+      typeof toolName !== "string" ||
+      typeof operation !== "string" ||
+      typeof expiresAt !== "string" ||
+      typeof args !== "object" ||
+      args === null ||
+      Array.isArray(args)
+    ) {
+      throw new Error("An approval.requested event is incomplete");
+    }
+    return {
+      ...base,
+      type: "approval.requested",
+      payload: {
+        approvalId,
+        runId,
+        requestedBy,
+        toolId,
+        toolName,
+        operation,
+        args: { ...args },
+        expiresAt,
+      },
+    };
+  }
+  if (row.type === "approval.approved" || row.type === "approval.declined" || row.type === "approval.expired") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    if (typeof approvalId !== "string" || typeof runId !== "string")
+      throw new Error(`A ${row.type} event has no approval`);
+    return { ...base, type: row.type, payload: { approvalId, runId } };
+  }
+  if (row.type === "action.finished") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    const status = field("status");
+    if (
+      typeof approvalId !== "string" ||
+      typeof runId !== "string" ||
+      (status !== "executed" && status !== "failed" && status !== "interrupted" && status !== "not_allowed")
+    ) {
+      throw new Error("An action.finished event is incomplete");
+    }
+    return { ...base, type: "action.finished", payload: { approvalId, runId, status } };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);

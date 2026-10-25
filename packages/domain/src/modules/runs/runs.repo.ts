@@ -67,6 +67,7 @@ export const asStatus = (status: string): RunStatus => {
   if (
     status === "queued" ||
     status === "working" ||
+    status === "awaiting_approval" ||
     status === "done" ||
     status === "limit_reached" ||
     status === "failed" ||
@@ -160,6 +161,9 @@ export async function transitionRun(
   auth: AuthContext,
   change:
     | { runId: string; from: RunStatus; to: "queued" | "working"; at: Date }
+    /** #386: the run pauses on a write, and goes on once it is decided; it keeps when it first started. */
+    | { runId: string; from: "working"; to: "awaiting_approval" }
+    | { runId: string; from: "awaiting_approval"; to: "working" }
     | {
         runId: string;
         from: RunStatus;
@@ -177,7 +181,7 @@ export async function transitionRun(
           outcome: change.outcome,
           ...(change.originCollectionIds !== undefined && { originCollectionIds: change.originCollectionIds }),
         }
-      : change.to === "working"
+      : "at" in change && change.to === "working"
         ? { startedAt: change.at }
         : {};
   const rows = await tx

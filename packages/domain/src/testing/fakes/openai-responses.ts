@@ -8,6 +8,12 @@ export type FakeOpenAiAnswer =
   | { kind: "endless"; piece: string }
   /** #250: asks to call the function `name` with `args`, as the model does to use a tool. */
   | { kind: "tool_call"; name: string; args: Record<string, unknown>; usage: { input: number; output: number } }
+  /** #386: asks for several functions in one answer, in order: one batch of tool calls. */
+  | {
+      kind: "tool_calls";
+      calls: Array<{ name: string; args: Record<string, unknown> }>;
+      usage: { input: number; output: number };
+    }
   /**
    * #302: as `reply`, with ` :cite[<ref>]` after `text`, `<ref>` the first chunk's ref the request carries: a reply
    * that cites what the agent's search found, whose refs the server draws.
@@ -121,19 +127,27 @@ export class FakeOpenAiResponses {
       response.end();
     };
     send({ type: "response.created", response: { id: "resp_fake", status: "in_progress" } });
-    if (answer.kind === "tool_call") {
-      const call = { id: "fc_fake", type: "function_call", call_id: `call_${this.requests.length}`, name: answer.name };
-      send({
-        type: "response.output_item.added",
-        output_index: 0,
-        item: { ...call, arguments: "", status: "in_progress" },
-      });
-      const args = JSON.stringify(answer.args);
-      send({
-        type: "response.output_item.done",
-        output_index: 0,
-        item: { ...call, arguments: args, status: "completed" },
-      });
+    if (answer.kind === "tool_call" || answer.kind === "tool_calls") {
+      const calls = answer.kind === "tool_call" ? [{ name: answer.name, args: answer.args }] : answer.calls;
+      for (const [index, each] of calls.entries()) {
+        const suffix = index === 0 ? "" : `_${index}`;
+        const call = {
+          id: `fc_fake${suffix}`,
+          type: "function_call",
+          call_id: `call_${this.requests.length}${suffix}`,
+          name: each.name,
+        };
+        send({
+          type: "response.output_item.added",
+          output_index: index,
+          item: { ...call, arguments: "", status: "in_progress" },
+        });
+        send({
+          type: "response.output_item.done",
+          output_index: index,
+          item: { ...call, arguments: JSON.stringify(each.args), status: "completed" },
+        });
+      }
       completed(answer.usage);
       return;
     }

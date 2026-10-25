@@ -30,7 +30,18 @@ export type AgentRuntimeInput = {
   onProgress: () => void;
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
   tools?: AgentTool[] | undefined;
+  /**
+   * #386: the reply goes on from where it paused (`paused`), with `result` as what the call it paused on gave back:
+   * the runtime starts from `transcript`, not from `messages`, and makes the next call to the model.
+   */
+  resume?: { transcript: AgentTranscript; result: string } | undefined;
 };
+
+/**
+ * #386: a paused reply as the runtime keeps it, a plain JSON value only the runtime reads: the conversation with the
+ * model so far, and the call it paused on.
+ */
+export type AgentTranscript = { messages: unknown[]; pausedCallId: string };
 
 /**
  * #250: a tool the agent decides to call, as many times as it wants within the run's limits. A tool that throws gives
@@ -59,6 +70,11 @@ type SchemaAgentTool = AgentToolBase & {
   /** #384: the JSON Schema of the arguments, an object; the model's arguments are checked against it before a call. */
   inputSchema: Record<string, unknown>;
   execute(args: Record<string, unknown>, signal: AbortSignal): Promise<AgentToolOutput>;
+  /**
+   * #386 (P4, E5): a write. One per batch of the model's calls: a second is refused with "one action at a time". When
+   * its `execute` answers `needs_approval`, the reply pauses there (`paused`), and nothing reached the Tool.
+   */
+  write?: true | undefined;
 };
 
 /**
@@ -108,7 +124,9 @@ export type AgentUsage = {
 export type AgentReply =
   | { kind: "finished"; text: string; usage: AgentUsage }
   | { kind: "stopped"; usage: AgentUsage }
-  | { kind: "aborted"; text: string };
+  | { kind: "aborted"; text: string }
+  /** #386: a write asked for an approval; the reply goes on from `transcript` once it is decided (`resume`). */
+  | { kind: "paused"; usage: AgentUsage; transcript: AgentTranscript };
 
 export type AgentRuntime = {
   /** Resolves with the reply, also when its signal aborted it, or throws `AgentRuntimeError` when the model fails. */

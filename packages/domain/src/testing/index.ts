@@ -12,9 +12,9 @@ export { joinRoom, leaveRoom } from "./join-room.ts";
 export { joinWorkspace } from "./join-workspace.ts";
 export { collectionInRoom, connectedCollectionInRoom } from "./library.ts";
 export { holdingPerson, startAndWait } from "./locks.ts";
-export { mentionOf, roomWithAgent } from "./runs.ts";
+export { memberOfRoom, mentionOf, roomWithAgent } from "./runs.ts";
 export { cookiesOf, signIn } from "./sign-in.ts";
-export { giveAtlasTools, linearTool, toolServerFor } from "./tools.ts";
+export { askApproval, giveAtlasTools, linearTool, toolServerFor } from "./tools.ts";
 export {
   closeTestWorker,
   createScratchDatabase,
