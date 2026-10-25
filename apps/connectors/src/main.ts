@@ -88,7 +88,7 @@ const deps: Deps = {
   core: createHttpCoreClient({ ...config.core, traceHeaders }),
   launcher: createTemporalUpsertLauncher(config.temporal),
   vault: createHttpCredentialVault(config.credentials && { ...config.credentials, timeoutMs: VAULT_TIMEOUT_MS }),
-  notion: (token) =>
+  notion: (token, beforeEachCall) =>
     createHttpNotionApi({
       ...config.notion,
       token,
@@ -98,8 +98,9 @@ const deps: Deps = {
       now: () => Date.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       recordCall: recordNotionCall,
+      beforeEachCall,
     }),
-  drive: (token) =>
+  drive: (token, beforeEachCall) =>
     createHttpDriveApi({
       ...config.drive,
       token,
@@ -109,6 +110,7 @@ const deps: Deps = {
       now: () => Date.now(),
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       recordCall: recordDriveCall,
+      beforeEachCall,
     }),
   syncLauncher: syncs,
   syncResumer: syncs,

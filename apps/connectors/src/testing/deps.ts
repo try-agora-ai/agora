@@ -110,6 +110,8 @@ export function testDeps(options: {
   syncResumer?: SyncResumer;
   rootsReader?: RootsReader;
   notionWaits?: number[];
+  /** #316: runs in each wait the Notion client sleeps, after it is recorded: a test acts while a 429 is waited out. */
+  onNotionWait?: () => Promise<void>;
   notionCalls?: string[];
   /** The longest 429 wait the Notion client sleeps itself; a longer one goes to the sync's workflow. */
   notionInlineWaitMs?: number;
@@ -119,6 +121,8 @@ export function testDeps(options: {
   notionCadence?: NotionCadence;
   driveUrl?: string;
   driveWaits?: number[];
+  /** #316: runs in each wait the Drive client sleeps, after it is recorded: a test acts while a 429 is waited out. */
+  onDriveWait?: () => Promise<void>;
   driveCalls?: string[];
   /** The longest wait the Drive client sleeps itself; a longer one goes to the sync's workflow. */
   driveInlineWaitMs?: number;
@@ -136,7 +140,7 @@ export function testDeps(options: {
     core: createHttpCoreClient({ url: options.coreUrl, token: CORE_TOKEN, timeoutMs: 10_000 }),
     launcher: options.launcher,
     vault: createHttpCredentialVault({ url: options.vaultUrl ?? NOWHERE, token: VAULT_TOKEN, timeoutMs: 10_000 }),
-    notion: (token) =>
+    notion: (token, beforeEachCall) =>
       createHttpNotionApi({
         url: options.notionUrl ?? NOWHERE,
         version: NOTION_VERSION,
@@ -148,11 +152,12 @@ export function testDeps(options: {
         now: () => 0,
         sleep: (ms) => {
           options.notionWaits?.push(ms);
-          return Promise.resolve();
+          return options.onNotionWait?.() ?? Promise.resolve();
         },
         recordCall: (result) => options.notionCalls?.push(result),
+        beforeEachCall,
       }),
-    drive: (token) =>
+    drive: (token, beforeEachCall) =>
       createHttpDriveApi({
         driveUrl: options.driveUrl ?? NOWHERE,
         sheetsUrl: options.driveUrl ?? NOWHERE,
@@ -164,9 +169,10 @@ export function testDeps(options: {
         now: () => 0,
         sleep: (ms) => {
           options.driveWaits?.push(ms);
-          return Promise.resolve();
+          return options.onDriveWait?.() ?? Promise.resolve();
         },
         recordCall: (api, result) => options.driveCalls?.push(`${api}:${result}`),
+        beforeEachCall,
       }),
     syncLauncher: options.syncLauncher ?? unusedSyncLauncher,
     syncResumer: options.syncResumer ?? unusedSyncResumer,

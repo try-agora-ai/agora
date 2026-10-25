@@ -218,6 +218,8 @@ const WRITE_ROUTES = [
   "POST /library/connections/:connectionId/reconnect",
   "POST /library/connections/:connectionId/roots/refresh",
   "PUT /library/connections/:connectionId/selection",
+  "DELETE /library/connections/:connectionId",
+  "DELETE /library/files/:fileId",
 ];
 
 const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
@@ -241,6 +243,7 @@ const PARAMS: Record<string, string> = {
   runId: `run_${ID}`,
   inviteId: `invite_${ID}`,
   connectionId: `connection_${ID}`,
+  fileId: `file_${ID}`,
 };
 
 /** `route` sent with Ada's cookie from `origin`, its parameters filled with ids of the right shape. */

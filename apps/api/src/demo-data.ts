@@ -41,10 +41,15 @@ const MESSAGES: Array<[string, string]> = [
   ["julia@northwind.test", "Agreed, and I'll warn support on Thursday afternoon."],
 ];
 
-/** What the demo wrote that the Library's demo builds on (#261): the members, by email, and Atlas. */
+/**
+ * What the demo wrote that the Library's demo builds on (#261): the members, by email, and Atlas. #312: the Owner, and
+ * how a person joins the demo workspace, for the demo of the permissions.
+ */
 export type DemoData = {
+  owner: AuthContext;
   members: Map<string, AuthContext>;
   atlasId: string;
+  join: (sample: { name: string; email: string }) => Promise<AuthContext>;
 };
 
 /**
@@ -84,18 +89,21 @@ export async function seedDemoData(deps: Deps): Promise<DemoData> {
     if (!ownerAuth) throw new Error("The demo Owner has no workspace after creating it");
   }
 
-  const members = new Map<string, AuthContext>();
-  for (const sample of MEMBERS) {
+  const workspaceId = ownerAuth.workspaceId;
+  /** The person with `sample`'s email, a member of the demo workspace: created and added when missing. */
+  const join = async (sample: { name: string; email: string }) => {
     const member = await personWith(sample);
     if (member.workspaceName === null) {
-      await direct.addToWorkspace({ userId: member.userId, workspaceId: ownerAuth.workspaceId, role: "member" });
+      await direct.addToWorkspace({ userId: member.userId, workspaceId, role: "member" });
     } else if (member.workspaceName !== WORKSPACE) {
       throw new Error(`${sample.email} already belongs to the workspace ${member.workspaceName}`);
     }
     const auth = (await authOf(member.userId)).auth;
     if (!auth) throw new Error(`${sample.email} has no workspace after joining the demo one`);
-    members.set(sample.email, auth);
-  }
+    return auth;
+  };
+  const members = new Map<string, AuthContext>();
+  for (const sample of MEMBERS) members.set(sample.email, await join(sample));
 
   let atlas = (await listAgents(deps, ownerAuth)).agents.find((agent) => agent.name === ATLAS.name);
   if (!atlas) {
@@ -143,5 +151,5 @@ export async function seedDemoData(deps: Deps): Promise<DemoData> {
     const posted = await postMessage(deps, auth, { roomId, eventId: messageEventId(email, ROOM, index), text });
     if (!posted.ok) throw new Error(`The demo message was refused: ${posted.error.code}`);
   }
-  return { members, atlasId: atlas.id };
+  return { owner: ownerAuth, members, atlasId: atlas.id, join };
 }

@@ -66,18 +66,20 @@ const isLive = inArray(roomMember.status, ["active", "suspended"]);
 
 /**
  * The Room in the caller's workspace and the caller's membership in it, active or suspended (#304); `null` when not
- * a member.
+ * a member. #365: `lastSeq` comes in the same statement, so a suspension that the membership read does not show has
+ * a seq above it.
  */
 export async function findRoomWithMembership(
   db: Db | Tx,
   auth: AuthContext,
   roomId: string,
-): Promise<{ room: RoomView; membership: Membership | null } | undefined> {
+): Promise<{ room: RoomView; membership: Membership | null; lastSeq: number } | undefined> {
   const [row] = await db
     .select({
       id: room.id,
       name: room.name,
       createdAt: room.createdAt,
+      lastSeq: room.lastSeq,
       role: roomMember.role,
       status: roomMember.status,
     })
@@ -95,7 +97,29 @@ export async function findRoomWithMembership(
     .limit(1);
   if (!row) return undefined;
   const membership = row.role && row.status ? { role: asRole(row.role), status: asStatus(row.status) } : null;
-  return { room: { id: row.id, name: row.name, createdAt: row.createdAt }, membership };
+  return { room: { id: row.id, name: row.name, createdAt: row.createdAt }, membership, lastSeq: row.lastSeq };
+}
+
+/** #365: whether `userId` was suspended in the Room after `seq`, by a `member.suspended` of theirs in its log. */
+export async function wasSuspendedAfter(
+  tx: Tx,
+  auth: AuthContext,
+  input: { roomId: string; userId: string; seq: number },
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ seq: roomEvent.seq })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, input.roomId),
+        gt(roomEvent.seq, input.seq),
+        eq(roomEvent.type, "member.suspended"),
+        eq(sql`${roomEvent.payload}->>'userId'`, input.userId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /**

@@ -202,6 +202,22 @@ const ChildListResponse = z.strictObject({
   children: z.array(z.strictObject({ node_id: SourceNodeId, kind: SourceRootKind, title: z.string() })),
 });
 
+/**
+ * Body of `POST /v1/connections/remove` (#316): an Owner removed the Connection. Its connector, if it has one, stops,
+ * its files, if it is the files', are marked removed, and its data source leaves the Core. Repeating it is safe.
+ */
+const ConnectionRemovalRequest = z.strictObject({
+  workspace_id: CoreContract.WorkspaceId,
+  connection_id: ConnectionId,
+  data_source_id: CoreContract.DataSourceId,
+});
+
+/** Body of `POST /v1/files/{file_id}/remove` (#316): the file's workspace, which must be the file's. */
+const FileRemovalRequest = z.strictObject({ workspace_id: CoreContract.WorkspaceId });
+
+/** #316: `removed` is false when it was removed before: a repetition changes nothing. */
+const RemovalResponse = z.strictObject({ removed: z.boolean() });
+
 /** The requests and responses of the Connectors' internal HTTP API, by route. */
 export const ConnectorsContract = {
   FileKind,
@@ -224,4 +240,7 @@ export const ConnectorsContract = {
   DocumentListResponse,
   ChildListQuery,
   ChildListResponse,
+  ConnectionRemovalRequest,
+  FileRemovalRequest,
+  RemovalResponse,
 } as const;

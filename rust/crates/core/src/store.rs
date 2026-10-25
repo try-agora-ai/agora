@@ -92,22 +92,25 @@ pub async fn find_data_source(
     workspace: WorkspaceId,
     data_source: DataSourceId,
 ) -> Result<Option<DataSourceRow>, StoreError> {
-    let record: Option<DataSourceRecord> =
-        sqlx::query_as("SELECT id, external_id, name, kind FROM data_source WHERE workspace_id = $1 AND id = $2")
-            .bind(workspace.uuid())
-            .bind(data_source.uuid())
-            .fetch_optional(pool)
-            .await?;
+    let record: Option<DataSourceRecord> = sqlx::query_as(
+        "SELECT id, external_id, name, kind FROM data_source WHERE workspace_id = $1 AND id = $2 AND status = 'active'",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .fetch_optional(pool)
+    .await?;
     record.map(DataSourceRecord::into_row).transpose()
 }
 
-/// The data sources of the workspace, by name, then by id.
+/// The active data sources of the workspace, by name, then by id.
 pub async fn list_data_sources(pool: &PgPool, workspace: WorkspaceId) -> Result<Vec<DataSourceRow>, StoreError> {
-    let records: Vec<DataSourceRecord> =
-        sqlx::query_as("SELECT id, external_id, name, kind FROM data_source WHERE workspace_id = $1 ORDER BY name, id")
-            .bind(workspace.uuid())
-            .fetch_all(pool)
-            .await?;
+    let records: Vec<DataSourceRecord> = sqlx::query_as(
+        "SELECT id, external_id, name, kind FROM data_source WHERE workspace_id = $1 AND status = 'active'
+         ORDER BY name, id",
+    )
+    .bind(workspace.uuid())
+    .fetch_all(pool)
+    .await?;
     records.into_iter().map(DataSourceRecord::into_row).collect()
 }
 
@@ -365,6 +368,119 @@ pub async fn dangerously_pending_index_cleanups(pool: &PgPool) -> Result<(i64, f
     .await
 }
 
+/// #316: marks the active data source removed and, in the same transaction, each of its active documents, with the
+/// pending cleanup of its chunks (#324). Returns how many documents it marked, or `None` when the workspace has no such
+/// active data source. The update of the data source row waits for an upsert that holds it to publish
+/// (`hold_active_data_source`), and makes the ones after it refused. #372: each cleanup goes to the collection the
+/// document's row says holds its chunks; `current`, the collection of the Core's model, only for a row a Core older
+/// than the column wrote. A document can already have a pending cleanup there, of a move back that failed half-way: it
+/// becomes the removal's, without a generation, and every chunk goes.
+pub async fn mark_data_source_removed(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    current: &str,
+) -> Result<Option<u64>, StoreError> {
+    let mut tx = pool.begin().await?;
+    let marked: Option<Uuid> = sqlx::query_scalar(
+        "UPDATE data_source SET status = 'removed', removed_at = now()
+         WHERE workspace_id = $1 AND id = $2 AND status = 'active'
+         RETURNING id",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .fetch_optional(&mut *tx)
+    .await?;
+    if marked.is_none() {
+        return Ok(None);
+    }
+    let documents = sqlx::query(
+        "WITH removed AS (
+           UPDATE document SET status = 'removed', removed_at = now(), updated_at = now()
+           WHERE workspace_id = $1 AND data_source_id = $2 AND status = 'active'
+           RETURNING id, workspace_id, data_source_id, collection)
+         INSERT INTO pending_index_cleanup (id, workspace_id, data_source_id, document_id, collection)
+         SELECT uuidv7(), workspace_id, data_source_id, id, coalesce(collection, $3) FROM removed
+         ON CONFLICT (document_id, collection) DO UPDATE SET generation = NULL",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(current)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(Some(documents))
+}
+
+/// #316: whether the workspace has the data source, removed.
+pub async fn is_data_source_removed(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+) -> Result<bool, StoreError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM data_source WHERE workspace_id = $1 AND id = $2 AND status = 'removed')",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .fetch_one(pool)
+    .await
+}
+
+/// #316: in an upsert's publishing transaction, holds the data source's row while it is active, so a removal of it
+/// waits for the publish; false once it was removed, and the upsert publishes nothing.
+pub async fn hold_active_data_source(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+) -> Result<bool, StoreError> {
+    let held: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM data_source WHERE workspace_id = $1 AND id = $2 AND status = 'active' FOR SHARE",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .fetch_optional(conn)
+    .await?;
+    Ok(held.is_some())
+}
+
+/// #316: the Qdrant collections that hold chunks of the data source's removed documents whose cleanup is pending. #372:
+/// also the collection a document left, when the cleanup of that move is still pending.
+pub async fn data_source_cleanup_collections(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+) -> Result<Vec<String>, StoreError> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT collection FROM pending_index_cleanup WHERE workspace_id = $1 AND data_source_id = $2
+         ORDER BY collection",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .fetch_all(pool)
+    .await
+}
+
+/// #316: called once Qdrant confirmed the deletion of every chunk of the data source in `collection`; returns how many
+/// cleanups it finished.
+pub async fn finish_data_source_cleanups(
+    pool: &PgPool,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    collection: &str,
+) -> Result<u64, StoreError> {
+    Ok(sqlx::query(
+        "DELETE FROM pending_index_cleanup WHERE workspace_id = $1 AND data_source_id = $2 AND collection = $3",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(collection)
+    .execute(pool)
+    .await?
+    .rows_affected())
+}
+
 /// #372: the rows a Core older than the `collection` column wrote are in the collection of the first start after the
 /// migration, as long as the model and the prefix did not change at that same start. Across every workspace on
 /// purpose: it runs once at the start, before any request, and reads no document.
@@ -489,7 +605,7 @@ pub async fn active_documents(
          FROM document d JOIN data_source s ON s.workspace_id = d.workspace_id AND s.id = d.data_source_id
          LEFT JOIN document_version v ON v.workspace_id = d.workspace_id AND v.data_source_id = d.data_source_id
            AND v.external_id = d.external_id
-         WHERE d.workspace_id = $1 AND d.id = ANY($2) AND d.status = 'active'",
+         WHERE d.workspace_id = $1 AND d.id = ANY($2) AND d.status = 'active' AND s.status = 'active'",
     )
     .bind(workspace.uuid())
     .bind(keys)
