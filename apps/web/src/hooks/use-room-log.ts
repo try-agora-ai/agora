@@ -9,7 +9,7 @@ import {
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
-import { forgetOpenedUpTo, forgetWrittenUpTo, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
+import { forgetOpenedUpTo, forgetWrittenUpTo, isCurrentReading, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
@@ -143,7 +143,8 @@ export function useRoomLog({
      * #365: reads the Room again now, for what is written after the API refused a message written before a suspension.
      * A failure of the network or the API is read again by the next attempt to send; a 404 is the person without
      * access again, and what they wrote goes, as with the 404 of a send. Like every answer here, it acts only on the
-     * opening it was asked in: a 404 that arrives after the Room opened again takes nothing written since.
+     * opening it was asked in: a 404 that arrives after the Room opened again takes nothing written since, and ends the
+     * Room only while no newer period started in this view (#397).
      */
     const readAgain = () => {
       let reading: Promise<{ lastSeq: number | undefined } | null> | null = null;
@@ -154,7 +155,7 @@ export function useRoomLog({
           if (result.failure === "unauthenticated") callbacks.current.onSignedOut();
           if (result.failure === "not_found") {
             forgetOpenedUpTo(client, roomId, read);
-            if (current) callbacks.current.onEnded("not_a_member");
+            if (current && isCurrentReading(client, roomId, read)) callbacks.current.onEnded("not_a_member");
           }
           return null;
         });

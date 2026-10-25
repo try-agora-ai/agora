@@ -790,6 +790,66 @@ it("a 404 to the Room's reading after a refusal drops what was written waiting f
   expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written before the suspension"]);
 });
 
+// fails if: the late 404 of a reading asked after the refusal of a message of an older opening, which opened no period,
+// swaps the Room for "Room not found" once a newer period started, hiding a message already sent in it (#397; the 3rd
+// round of the review of #378)
+it("a late 404 to a reading that opened no period does not end the Room after a newer period started", async () => {
+  const lost = Promise.withResolvers<Reply>();
+  const b = Promise.withResolvers<Reply>();
+  const c = Promise.withResolvers<Reply>();
+  const d = Promise.withResolvers<Reply>();
+  const r1 = Promise.withResolvers<Reply>();
+  const { api, live } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": [ROOMS, ROOMS, ROOMS, ROOMS, ROOMS, ROOMS],
+      [`/api/rooms/${ROOM_A.id}`]: [openedAt(2), openedAt(3), r1.promise, openedAt(5)],
+      [`/api/rooms/${ROOM_A.id}/events`]: [{ status: 200, body: { events: [], lastSeq: 2 } }, HISTORY_AFTER_RETURN],
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+      [`POST /api/rooms/${ROOM_A.id}/messages`]: [lost.promise, b.promise, c.promise, d.promise],
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  const roomReads = () => api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}`).length;
+  const write = async (text: string) => {
+    const composer = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(composer, { target: { value: text } });
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(await screen.findByText(text)).toBeVisible();
+  };
+  // B is written in the first opening, and its request is lost with the connection.
+  await write("Message B");
+  await waitFor(() => expect(postedTexts(api.bodies)).toEqual(["Message B"]));
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  act(() => live.latest().drop());
+  await reopenProductLaunch();
+  await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
+  // Back, the connection sends B again from this opening; it is refused, and its reading (R1) is held: B is of the
+  // older opening, so R1 opens no period.
+  act(() => live.latest().emit("ready", { rooms: [] }));
+  await waitFor(() => expect(postedTexts(api.bodies)).toEqual(["Message B", "Message B"]));
+  await act(async () => b.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+  await waitFor(() => expect(roomReads()).toBe(3));
+  // The grant is taken and given back: C, of the current opening, is refused and opens a new period, read as R2.
+  await write("Message C");
+  await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Message C"));
+  await act(async () => c.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+  await waitFor(() => expect(roomReads()).toBe(4));
+  await write("Message D");
+  await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Message D"));
+  expect(lastPosted(api.bodies)).toMatchObject({ text: "Message D", openedAtSeq: 5 });
+  await act(async () => d.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+  expect(screen.getByText("Message D")).toBeVisible();
+
+  await act(async () => r1.resolve(NOT_FOUND));
+
+  expect(screen.queryByRole("heading", { name: "Room not found" })).toBeNull();
+  expect(screen.getByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  expect(screen.getByText("Message D")).toBeVisible();
+});
+
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
 it("choosing a Room opens its empty conversation with the name in the header and the composer ready", async () => {
   const { api } = renderApp({
