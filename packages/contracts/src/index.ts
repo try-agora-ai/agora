@@ -60,7 +60,12 @@ export {
   WorkspaceResponse,
 } from "./identity.ts";
 export { fromPublicId, toPublicId } from "./ids.ts";
-export { LibraryFileListResponse, LibraryFileResponse, UploadLibraryFileForm } from "./library-files.ts";
+export {
+  LibraryFileListResponse,
+  LibraryFileParam,
+  LibraryFileResponse,
+  UploadLibraryFileForm,
+} from "./library-files.ts";
 export {
   AgentPermissionBody,
   ChangeRoleBody,

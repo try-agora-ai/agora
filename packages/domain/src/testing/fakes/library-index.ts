@@ -103,6 +103,20 @@ export class FakeLibraryIndex implements LibraryIndex {
     source.nodes = source.nodes.filter((node) => node.id !== documentId);
   }
 
+  /** #316: whether the faked Core has the data source, in any workspace. */
+  has(dataSourceId: string): boolean {
+    return this.dataSources.some((candidate) => candidate.id === dataSourceId);
+  }
+
+  /**
+   * #316: takes the data source out, as the Core does when the Connectors remove its Connection: it is no longer
+   * listed, searched nor found, as one the workspace never had.
+   */
+  removeDataSource(dataSourceId: string): void {
+    const index = this.dataSources.findIndex((candidate) => candidate.id === dataSourceId);
+    if (index >= 0) this.dataSources.splice(index, 1);
+  }
+
   /**
    * #307: a fault of the index, which the Core must never have: from now on every search of the workspace also
    * returns this document, last, whatever its slices say. What the Room Output Gate's G2 is there to catch.

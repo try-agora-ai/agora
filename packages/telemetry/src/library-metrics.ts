@@ -2,9 +2,12 @@ import { type Counter, metrics, type UpDownCounter } from "@opentelemetry/api";
 import {
   ATTR_AGORA_CONNECTION_PROVIDER,
   ATTR_AGORA_CONNECTION_RECONNECT_OUTCOME,
+  ATTR_AGORA_LIBRARY_REMOVAL_OUTCOME,
+  ATTR_AGORA_LIBRARY_REMOVAL_TARGET,
   ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME,
   METRIC_LIBRARY_CONNECTION_RECONNECT_COUNT,
   METRIC_LIBRARY_GRANT_ACTIVE,
+  METRIC_LIBRARY_REMOVAL_COUNT,
   METRIC_LIBRARY_UPLOAD_COUNT,
 } from "./names.ts";
 
@@ -13,6 +16,7 @@ import {
 let activeGrants: UpDownCounter | undefined;
 let uploads: Counter | undefined;
 let reconnects: Counter | undefined;
+let removals: Counter | undefined;
 
 /**
  * A grant given or revoked (#245) moves the count of active grants by one, without any attribute. Each process counts
@@ -38,6 +42,18 @@ export function recordLibraryUpload(outcome: LibraryUploadOutcome): void {
     description: "Files sent to the Library, by outcome",
   });
   uploads.add(1, { [ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME]: outcome });
+}
+
+/** #316: what an Owner removed from the Library, and what became of it: removed, or the code of why not. */
+export type LibraryRemovalOutcome = "removed" | "forbidden" | "not_found" | "source_in_use" | "source_unavailable";
+
+/** A removal of a file or a Connection (#316), counted by what it removed and its outcome only (ADR-0014). */
+export function recordLibraryRemoval(target: "file" | "connection", outcome: LibraryRemovalOutcome): void {
+  removals ??= metrics.getMeter("@agora/telemetry").createCounter(METRIC_LIBRARY_REMOVAL_COUNT, {
+    unit: "{removal}",
+    description: "Files and Connections an Owner removed from the Library, by target and outcome",
+  });
+  removals.add(1, { [ATTR_AGORA_LIBRARY_REMOVAL_TARGET]: target, [ATTR_AGORA_LIBRARY_REMOVAL_OUTCOME]: outcome });
 }
 
 /** The outcome of a reconnection (#255): `reconnected`, or the code of why not. */

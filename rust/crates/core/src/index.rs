@@ -402,17 +402,9 @@ impl ChunkIndex {
         revision: &str,
         generation: i64,
     ) -> Result<(), IndexError> {
-        let older = Range {
-            // Exact: Postgres hands out fewer than 2^53 transaction ids in the life of a cluster.
-            lt: Some(generation as f64),
-            ..Range::default()
-        };
         let mut stale = Filter::must(Self::document(workspace, document_key));
         stale.must_not = vec![Condition::matches(REVISION_KEY, revision.to_string())];
-        stale.should = vec![
-            Condition::range(GENERATION_KEY, older),
-            Condition::is_empty(GENERATION_KEY),
-        ];
+        stale.should = older_generations(generation);
         self.client
             .delete_points(DeletePointsBuilder::new(&self.collection).points(stale).wait(true))
             .await?;
@@ -460,17 +452,40 @@ impl ChunkIndex {
         Ok(())
     }
 
-    /// #324: in `collection`, the one that holds the chunks, which after a change of model is not this index's.
+    /// #324: in `collection`, the one that holds the chunks, which after a change of model is not this index's. #372:
+    /// with `older_than`, only the points that a write older than that generation wrote last, as in
+    /// `delete_other_revisions`: a newer write of the document may have written there again since.
     pub async fn delete_document(
         &self,
         collection: &str,
         workspace: WorkspaceId,
         document_key: Uuid,
+        older_than: Option<i64>,
+    ) -> Result<(), IndexError> {
+        let mut points = Filter::must(Self::document(workspace, document_key));
+        if let Some(generation) = older_than {
+            points.should = older_generations(generation);
+        }
+        self.client
+            .delete_points(DeletePointsBuilder::new(collection).points(points).wait(true))
+            .await?;
+        Ok(())
+    }
+
+    /// #316: deletes every chunk of a removed data source of the workspace from `collection`.
+    pub async fn delete_data_source(
+        &self,
+        collection: &str,
+        workspace: WorkspaceId,
+        data_source: DataSourceId,
     ) -> Result<(), IndexError> {
         self.client
             .delete_points(
                 DeletePointsBuilder::new(collection)
-                    .points(Filter::must(Self::document(workspace, document_key)))
+                    .points(Filter::must([
+                        Condition::matches(WORKSPACE_KEY, workspace.to_string()),
+                        Condition::matches(DATA_SOURCE_KEY, data_source.to_string()),
+                    ]))
                     .wait(true),
             )
             .await?;
@@ -527,6 +542,19 @@ impl ChunkIndex {
         }
         Ok(hits)
     }
+}
+
+/// The points a write older than `generation` wrote last, or written before generations existed (#323).
+fn older_generations(generation: i64) -> Vec<Condition> {
+    let older = Range {
+        // Exact: Postgres hands out fewer than 2^53 transaction ids in the life of a cluster.
+        lt: Some(generation as f64),
+        ..Range::default()
+    };
+    vec![
+        Condition::range(GENERATION_KEY, older),
+        Condition::is_empty(GENERATION_KEY),
+    ]
 }
 
 fn point_id(document_key: Uuid, revision: &str, offset: u32) -> PointId {

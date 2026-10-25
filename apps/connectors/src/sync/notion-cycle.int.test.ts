@@ -89,7 +89,7 @@ async function service(options: { wrap?: (api: NotionApi) => NotionApi } = {}) {
     syncResumer: { resume: () => Promise.resolve() },
   });
   const wrap = options.wrap;
-  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token) => wrap(base.notion(token)) };
+  const deps: Deps = wrap === undefined ? base : { ...base, notion: (token, check) => wrap(base.notion(token, check)) };
   await ensureConnector(deps, { workspaceId, connectorId, provider: "notion", dataSourceId, credentialId });
   /**
    * Takes every upsert launched so far to the Core, as the queue's workflow does; `newestFirst`, in the reverse order,
@@ -907,8 +907,8 @@ it("an older attempt of a batch that read a page before the sweep took it out do
   // The older attempt stops in the middle of the read, as an activity past its deadline that the worker still runs.
   const older: Deps = {
     ...deps,
-    notion: (token) => {
-      const api = deps.notion(token);
+    notion: (token, check) => {
+      const api = deps.notion(token, check);
       return {
         ...api,
         blockChildren: async (blockId, cursor) => {

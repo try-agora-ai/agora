@@ -784,6 +784,30 @@ found=$(curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_toke
   -d "{\"query\":\"kiwi harvest Ostrava warehouse\",\"top_k\":3,\"filter\":{\"workspace_id\":\"$workspace\",\"slices\":[{\"data_source_id\":\"$data_source\"}]}}")
 echo "$found" | grep -q "\"document_id\":\"$pdf\"" ||
   { echo "the Core's search did not find the PDF sent by a phrase of it; got: $found" >&2; exit 1; }
+# fails if: a file removed through the Connectors is still found by the real Core's search, or a Connection removed
+# leaves its data source's documents in it (#316)
+echo "== connectors: a removed file leaves the Core's search, and a removed Connection takes its data source out"
+search_core() { # search_core <query>: the Core's search in the data source of the Connection
+  curl -fsS -X POST "$core/v1/search" -H "authorization: Bearer $core_token" -H "content-type: application/json" \
+    -d "{\"query\":\"$1\",\"top_k\":3,\"filter\":{\"workspace_id\":\"$workspace\",\"slices\":[{\"data_source_id\":\"$data_source\"}]}}"
+}
+removed=$(curl -fsS -X POST "$connectors/v1/files/$plan/remove" -H "authorization: Bearer $connectors_token" \
+  -H "content-type: application/json" -d "{\"workspace_id\":\"$workspace\"}")
+echo "$removed" | grep -q '"removed":true' || { echo "the Connectors did not remove the file; got: $removed" >&2; exit 1; }
+found=$(search_core "lighthouse herons")
+if echo "$found" | grep -q "\"document_id\":\"$plan\""; then
+  echo "the Core's search still finds the file removed; got: $found" >&2; exit 1
+fi
+removed=$(curl -fsS -X POST "$connectors/v1/connections/remove" -H "authorization: Bearer $connectors_token" \
+  -H "content-type: application/json" \
+  -d "{\"workspace_id\":\"$workspace\",\"connection_id\":\"$connection\",\"data_source_id\":\"$data_source\"}")
+echo "$removed" | grep -q '"removed":true' ||
+  { echo "the Connectors did not remove the Connection; got: $removed" >&2; exit 1; }
+for query in "kiwi harvest Ostrava warehouse" "canary midnight"; do
+  found=$(search_core "$query")
+  echo "$found" | grep -q '"chunks":\[\]' ||
+    { echo "the Core's search still finds a document of the removed data source for \"$query\"; got: $found" >&2; exit 1; }
+done
 wait_for "the upsert's workflow span at the OTLP receiver; check workflowInterceptorModules in apps/connectors" \
   sh -c "docker logs '$id-otlp-connectors' 2>&1 | grep -q 'workflow span'"
 docker rm -f -v "$id-connectors" "$id-otlp-connectors" "$id-s3" "$id-core" "$id-otlp-core" "$id-qdrant" >/dev/null

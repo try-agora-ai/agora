@@ -1,4 +1,14 @@
-import { CircleAlert, FileSpreadsheet, FileText, Image, LoaderCircle, Presentation, Scissors } from "lucide-react";
+import {
+  CircleAlert,
+  FileSpreadsheet,
+  FileText,
+  Image,
+  LoaderCircle,
+  Presentation,
+  Scissors,
+  Trash2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 
@@ -23,6 +33,8 @@ type Props = {
   kind: "csv" | "pptx" | "image" | "text";
   /** #298: while uploading, the percent of the file sent once the browser tells it. */
   progress?: number | undefined;
+  /** #316: a file an Owner may remove; without it, the row has no Remove. */
+  onRemove?: (() => void) | undefined;
 };
 
 const ICONS = { csv: FileSpreadsheet, pptx: Presentation, image: Image, text: FileText } as const;
@@ -32,7 +44,7 @@ const ICONS = { csv: FileSpreadsheet, pptx: Presentation, image: Image, text: Fi
  * A file of Files, or a document a Connection cut or skipped (#298). Uploading has the bar of the sending, filled to
  * the percent sent (#298), and moving without one until the browser tells it.
  */
-export function DocumentRow({ state, name, meta, detail, kind, progress }: Props) {
+export function DocumentRow({ state, name, meta, detail, kind, progress, onRemove }: Props) {
   const look = LOOK[state];
   const Icon = ICONS[kind];
   return (
@@ -71,6 +83,11 @@ export function DocumentRow({ state, name, meta, detail, kind, progress }: Props
           {detail}
         </span>
       </div>
+      {onRemove !== undefined && (
+        <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${name}`} onClick={onRemove}>
+          <Trash2 aria-hidden className="text-muted-foreground" />
+        </Button>
+      )}
     </li>
   );
 }

@@ -68,6 +68,31 @@ export function createHttpCoreClient(options: HttpCoreClientOptions): CoreClient
       return { ok: false, error: { code: failureOf(response.status, body), answered: true } };
     },
 
+    async removeDataSource(request) {
+      let response: Response;
+      try {
+        response = await fetch(`${base}/v1/data-sources/remove`, {
+          method: "POST",
+          headers: {
+            ...options.traceHeaders?.(),
+            authorization: `Bearer ${options.token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(CoreContract.RemoveDataSourceRequest.parse(request)),
+          signal: AbortSignal.timeout(options.timeoutMs),
+        });
+      } catch {
+        return { ok: false, error: { code: "core_unavailable" } };
+      }
+      const body: unknown = await response.json().catch(() => undefined);
+      if (response.ok) {
+        const parsed = CoreContract.RemoveDataSourceResponse.safeParse(body);
+        if (!parsed.success) return { ok: false, error: { code: "core_unavailable" } };
+        return { ok: true, value: { removed: parsed.data.removed } };
+      }
+      return { ok: false, error: { code: failureOf(response.status, body) } };
+    },
+
     async extractText(kind, bytes) {
       let response: Response;
       try {

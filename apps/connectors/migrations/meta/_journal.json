@@ -113,6 +113,13 @@
       "when": 1792859649739,
       "tag": "0015_sync_delayed",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1792877008094,
+      "tag": "0016_connection_removal",
+      "breakpoints": true
     }
   ]
 }

@@ -1087,3 +1087,62 @@ it("choosing what to sync opens a page into what is under it, which follows the 
   expect(within(dialog).queryByRole("button", { name: "Expand Specs" })).toBeNull();
   expect(api.requests.filter((request) => request.includes("/children"))).toHaveLength(1);
 });
+
+// fails if: a Connection is removed without asking first, the page stays on it once removed, or a Connection Rooms use
+// is refused without saying how many (#316)
+it("Remove on the page of a Connection asks first, a Connection Rooms use stays, and once removed the page goes back", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": [
+        { status: 200, body: { connections: [NOTION] } },
+        { status: 200, body: { connections: [] } },
+      ],
+      [`/api/library/connections/${NOTION.id}/sync`]: syncOf({ status: "synced", documents: 12 }),
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      [`/api/library/connections/${NOTION.id}/documents?list=cut&limit=3`]: NO_DOCUMENTS,
+      [`/api/library/connections/${NOTION.id}/documents?list=skipped&limit=3`]: NO_DOCUMENTS,
+      "/api/library/files": NO_FILES,
+      [`DELETE /api/library/connections/${NOTION.id}`]: [
+        {
+          status: 409,
+          body: {
+            type: "about:blank",
+            title: "Rooms use this content",
+            status: 409,
+            code: "source_in_use",
+            roomCount: 1,
+            collectionCount: 1,
+          },
+        },
+        { status: 204, body: null },
+      ],
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  const asked = await screen.findByRole("alertdialog", { name: "Remove Notion?" });
+  expect(asked).toHaveTextContent(
+    "Its sync stops, agents stop finding what it synced, and their citations of it show it as deleted. This can't be undone.",
+  );
+  fireEvent.click(within(asked).getByRole("button", { name: "Remove connection" }));
+  expect(await within(asked).findByRole("alert")).toHaveTextContent(
+    "Notion feeds 1 Collection used in 1 Room, so it wasn't removed. Take that Collection out of the Room first, then try again.",
+  );
+  // Cancel turned into Close, beside the X.
+  const [close] = within(asked).getAllByRole("button", { name: "Close" });
+  if (close) fireEvent.click(close);
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+  const confirm = await screen.findByRole("alertdialog", { name: "Remove Notion?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove connection" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([
+    `DELETE /api/library/connections/${NOTION.id}`,
+    `DELETE /api/library/connections/${NOTION.id}`,
+  ]);
+});
