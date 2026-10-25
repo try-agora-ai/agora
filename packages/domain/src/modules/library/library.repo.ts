@@ -268,6 +268,75 @@ export async function markItemRemoved(
     );
 }
 
+/**
+ * #316: what a removal takes out of the Collections: a whole data source (a Connection), or one node of it (a file).
+ * A Collection is fed by a node when it chose that node or the whole data source.
+ */
+export type RemovedSource = { dataSourceId: string; nodeId?: string };
+
+const choosesFrom = (source: RemovedSource) =>
+  and(
+    eq(collectionItem.dataSourceId, source.dataSourceId),
+    source.nodeId === undefined
+      ? undefined
+      : sql`(${collectionItem.nodeId} is null or ${collectionItem.nodeId} = ${source.nodeId})`,
+  );
+
+/**
+ * #316: the active Collections of the workspace fed by `source`, locked in the order of their ids: a link to a Room
+ * holds the Collection in share mode (ADR-0047), so a link under way finishes before the removal counts its Rooms, and
+ * one that comes after waits for the removal.
+ */
+export async function lockCollectionsFedBy(tx: Tx, auth: AuthContext, source: RemovedSource): Promise<string[]> {
+  const rows = await tx
+    .select({ id: collection.id })
+    .from(collection)
+    .where(
+      and(
+        inWorkspace(collection.workspaceId, auth),
+        isActive,
+        sql`exists (${tx
+          .select({ one: sql`1` })
+          .from(collectionItem)
+          .where(
+            and(
+              eq(collectionItem.workspaceId, collection.workspaceId),
+              eq(collectionItem.collectionId, collection.id),
+              isActiveItem,
+              choosesFrom(source),
+            ),
+          )})`,
+      ),
+    )
+    .orderBy(asc(collection.id))
+    .for("update");
+  return rows.map((row) => row.id);
+}
+
+/**
+ * #316: marks removed the active items that chose what was removed: every item of the data source of a removed
+ * Connection, or the item that chose a removed file. An item of the whole data source of the files stays when one file
+ * is removed.
+ */
+export async function markItemsOfRemovedSource(
+  tx: Tx,
+  auth: AuthContext,
+  source: RemovedSource,
+  now: Date,
+): Promise<void> {
+  await tx
+    .update(collectionItem)
+    .set({ status: "removed", removedAt: now })
+    .where(
+      and(
+        inWorkspace(collectionItem.workspaceId, auth),
+        isActiveItem,
+        eq(collectionItem.dataSourceId, source.dataSourceId),
+        source.nodeId === undefined ? undefined : eq(collectionItem.nodeId, source.nodeId),
+      ),
+    );
+}
+
 // The unique index of migration 0017 that keeps one active Collection per name in a workspace.
 const NAME_CONSTRAINT = "collection_workspace_id_name_active_key";
 

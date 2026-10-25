@@ -106,6 +106,11 @@ export type LibrarySources = {
   /** The files of the Connection, in its workspace, the newest first; with `fileIds` (#298), only those among them. */
   listFiles(workspaceId: string, connectionId: string, fileIds?: string[]): Promise<LibraryFile[]>;
   /**
+   * #316: whether the Connection still lists the file in its workspace. `source_unavailable` when the Connectors could
+   * not be asked, as for the removal that asks it.
+   */
+  isFileListed(workspaceId: string, connectionId: string, fileId: string): Promise<Result<boolean, SourceUnavailable>>;
+  /**
    * #250: an address that downloads the file as it was sent, for a few minutes; undefined when the workspace has no
    * such file.
    */
@@ -154,6 +159,25 @@ export type LibrarySources = {
   ): Promise<SourceDocumentPage | undefined>;
   /** How the sync stands; `undefined` while the Connection has no connector. */
   readSync(workspaceId: string, connectionId: string): Promise<SourceSync | undefined>;
+  /**
+   * #316: an Owner removed the Connection. Its connector stops, so nothing reads the source again; its files, if it is
+   * the files', leave the list; and its data source leaves the Core with every document. Repeating it is safe and
+   * finishes what an earlier call left. `source_unavailable` when the Connectors, or the Core behind them, could not do
+   * it now.
+   */
+  removeConnection(input: {
+    workspaceId: string;
+    connectionId: string;
+    dataSourceId: string;
+  }): Promise<Result<void, SourceUnavailable>>;
+  /**
+   * #316: an Owner removed the file: it leaves the Core, then the list. Repeating it is safe. `file_not_found` when
+   * the workspace never had such a file; `source_unavailable` when the Connectors, or the Core, could not do it now.
+   */
+  removeFile(
+    workspaceId: string,
+    fileId: string,
+  ): Promise<Result<void, SourceUnavailable | { code: "file_not_found" }>>;
   /**
    * An Owner reconnected the Connection (#255): its connector no longer needs reconnecting, and its cycles go on from
    * where they stopped; with `accountChanged`, another account than the one last loaded (Google Drive), which stays

@@ -51,6 +51,13 @@ export interface CoreClient {
     | { ok: true; value: { removed: boolean; superseded: boolean } }
     | { ok: false; error: { code: CoreFailureCode; answered: boolean } }
   >;
+  /**
+   * #316: takes the data source of a removed Connection out of the Core, with every document of it; the Core refuses
+   * any write to it after. `removed` is false when it was removed before, which is no failure.
+   */
+  removeDataSource(
+    request: z.infer<typeof CoreContract.RemoveDataSourceRequest>,
+  ): Promise<{ ok: true; value: { removed: boolean } } | { ok: false; error: { code: CoreFailureCode } }>;
   /** The text of a file in sections, cut at the Core's ceilings of text and of rows (#249). */
   extractText(kind: CoreFileKind, bytes: Uint8Array): Promise<ExtractResult>;
 }

@@ -20,6 +20,7 @@ import {
 } from "./drive.repo.ts";
 import { asOwner, driveFor, driveInterruption, ownedConnector, type Step, syncLogFields } from "./drive-sync.ts";
 import { type ConnectorRow, requeueFailedWrites } from "./sync.repo.ts";
+import { ConnectorMoved, syncRead } from "./watched-api.ts";
 
 // #254: the incremental cycle of a synced Google Drive connector, by Drive's changes (`changes.list`), as Dust's
 // connector does (temporal/activities/incremental_sync.ts, commit 8320e01b96ba8533f2771360004e50733a2682db; the code here
@@ -142,7 +143,7 @@ export async function findDriveChanges(
   if (cursor === undefined) return { ok: true, value: "done" };
   // #255: until an Owner reconnects, the cycle neither asks the vault again nor moves a cursor.
   if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
-  const drive = await driveFor(deps, row);
+  const drive = await driveFor(deps, row, syncRead(input));
   if (!drive.ok) {
     if (drive.error.code !== "credential_invalid") return drive;
     return { ok: true, value: await pausedFor(deps, row, "credential_invalid") };
@@ -151,6 +152,7 @@ export async function findDriveChanges(
   try {
     page = await drive.value.changes(cursor.pageToken, cursor.driveId ?? undefined);
   } catch (error) {
+    if (error instanceof ConnectorMoved) return { ok: true, value: "superseded" };
     if (!(error instanceof DriveApiError)) throw error;
     if (error.code === "cursor_invalid") return { ok: true, value: "lost" };
     if (error.code === "unauthorized") return { ok: true, value: await pausedFor(deps, row, "provider_unauthorized") };

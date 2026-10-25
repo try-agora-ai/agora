@@ -24,6 +24,7 @@ import {
   pendingNodes,
   queueNodes,
 } from "./sync.repo.ts";
+import { ConnectorMoved, ownerCheck, type ReadOwner, syncRead, watched } from "./watched-api.ts";
 
 // #251: the initial load of a Notion connector, one batch of its work list at a time. A node is read from Notion and
 // its document goes on the upsert queue (#244) with its text cut at the ceiling. Once the queue took it, the node is
@@ -55,15 +56,20 @@ export function notionInterruption(
 
 /**
  * Notion's API with the access token of the connector's credential, read from the vault for each batch: the vault
- * renews it, and nothing of it is kept. `credential_invalid` is the vault's answer for a credential the provider no
- * longer takes, or one that is gone.
+ * renews it, and nothing of it is kept. Each call, and each request the client sends for it, waits for the connector to
+ * say the read is still `owner`'s, and throws `ConnectorMoved` otherwise (#316). `credential_invalid` is the vault's answer for a credential the provider no longer
+ * takes, or one that is gone.
  */
 export async function notionFor(
-  deps: Pick<Deps, "vault" | "notion">,
+  deps: Pick<Deps, "db" | "vault" | "notion">,
   row: ConnectorRow,
+  owner: ReadOwner,
 ): Promise<{ ok: true; value: NotionApi } | { ok: false; error: SyncFailure }> {
   const token = await deps.vault.accessToken(row.workspaceId, row.credentialId);
-  if (token.ok) return { ok: true, value: deps.notion(token.value) };
+  if (token.ok) {
+    const check = ownerCheck(deps, owner);
+    return { ok: true, value: watched(check, deps.notion(token.value, check)) };
+  }
   if (token.error.code === "vault_unavailable")
     return { ok: false, error: { code: "vault_unavailable", retryable: true } };
   return { ok: false, error: { code: "credential_invalid", retryable: false } };
@@ -150,7 +156,7 @@ export async function syncNotionBatch(
   if (nodes.length === 0) return { ok: true, value: "done" };
   // Until an Owner reconnects, the batch does not ask the vault again for a credential it knows does not work.
   if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
-  const notion = await notionFor(deps, row);
+  const notion = await notionFor(deps, row, syncRead(input));
   if (!notion.ok) {
     if (notion.error.code !== "credential_invalid") return notion;
     return { ok: true, value: await pauseFor(deps, row, "credential_invalid") };
@@ -159,6 +165,7 @@ export async function syncNotionBatch(
     try {
       if ((await syncNode(deps, row, notion.value, node)) === "superseded") return { ok: true, value: "superseded" };
     } catch (error) {
+      if (error instanceof ConnectorMoved) return { ok: true, value: "superseded" };
       if (!(error instanceof NotionApiError)) throw error;
       if (error.code === "not_found") {
         const owned = await asOwner(deps, node, (tx) =>

@@ -1,5 +1,5 @@
 {
-  "x-agora-source-sha256": "763a12aa8a73c735572a4a6bbaedf3a34608d09ca496443b3883ec9860599b83",
+  "x-agora-source-sha256": "81fe78747f703ffb079aee7be8bdad9aaebcbd19c4ee1d4678731333564dc642",
   "$defs": {
     "ChunkHit": {
       "properties": {
@@ -374,6 +374,37 @@
         }
       },
       "required": ["type", "title", "status", "code"],
+      "type": "object"
+    },
+    "RemoveDataSourceRequest": {
+      "additionalProperties": false,
+      "description": "source is as one that does not exist: a write to it is refused, and nothing of it is listed or found. Repeating it\nfinishes a removal whose deletion in the index failed.",
+      "properties": {
+        "data_source_id": {
+          "$ref": "#/$defs/DataSourceId"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/WorkspaceId"
+        }
+      },
+      "required": ["workspace_id", "data_source_id"],
+      "title": "316: removes the data source of a Connection an Owner removed, with every document of it. From then on the data",
+      "type": "object"
+    },
+    "RemoveDataSourceResponse": {
+      "properties": {
+        "documents": {
+          "description": "The documents this removal took out; zero when it removed nothing.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "description": "False when the workspace had no such data source, or it was removed before.",
+          "type": "boolean"
+        }
+      },
+      "required": ["removed", "documents"],
       "type": "object"
     },
     "RemoveDocumentRequest": {

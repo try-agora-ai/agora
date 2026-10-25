@@ -8,6 +8,7 @@ import {
   type NotionPage,
   type NotionParent,
 } from "../ports/notion-api.ts";
+import { guardedRequest, NoAnswer } from "./guarded-request.ts";
 
 export type HttpNotionApiOptions = {
   url: string;
@@ -27,6 +28,11 @@ export type HttpNotionApiOptions = {
   timeoutMs: number;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  /**
+   * #316: runs before each request leaves, a repetition after a 429 and a redirect included (`guardedRequest`); what it
+   * throws ends the call before anything is sent, as the sync's check that its Connection was not removed meanwhile.
+   */
+  beforeEachCall: () => Promise<void>;
   /** Counts each answer of Notion by result (`agora.notion.calls`). */
   recordCall: (result: "ok" | "rate_limited" | "unauthorized" | "not_found" | "unavailable") => void;
 };
@@ -53,9 +59,8 @@ export function createHttpNotionApi(options: HttpNotionApiOptions): NotionApi {
     for (let waits = 0; ; waits++) {
       await waitForSlot();
       let response: Response;
-      let json: unknown;
       try {
-        response = await fetch(`${base}${path}`, {
+        response = await guardedRequest(`${base}${path}`, {
           method,
           headers: {
             authorization: `Bearer ${options.token}`,
@@ -64,12 +69,14 @@ export function createHttpNotionApi(options: HttpNotionApiOptions): NotionApi {
           },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           signal: AbortSignal.timeout(options.timeoutMs),
+          beforeEachCall: options.beforeEachCall,
         });
-        json = await response.json().catch(() => null);
-      } catch {
+      } catch (error) {
+        if (!(error instanceof NoAnswer)) throw error;
         options.recordCall("unavailable");
         throw new NotionApiError("unavailable", `Notion did not answer ${method} ${path}`);
       }
+      const json: unknown = await response.json().catch(() => null);
       if (response.ok && isRecord(json)) {
         options.recordCall("ok");
         return json;

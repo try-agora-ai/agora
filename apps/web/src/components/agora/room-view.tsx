@@ -131,6 +131,7 @@ export function RoomView({
     client,
     realtime,
     roomId: room.id,
+    openedAtSeq: room.lastSeq,
     failureText,
     onSignedOut,
     onRefused,

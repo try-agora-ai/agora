@@ -1,0 +1,4 @@
+design/379-tools/add.pen: ok
+design/379-tools/agent.pen: ok
+design/379-tools/page.pen: ok
+design/379-tools/tools.pen: ok

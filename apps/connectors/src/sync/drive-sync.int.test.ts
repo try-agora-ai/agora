@@ -65,6 +65,7 @@ async function service(
     launch?: (input: UpsertWorkflowInput) => Promise<void>;
     wrap?: (api: DriveApi) => DriveApi;
     inlineWaitMs?: number;
+    onWait?: () => Promise<void>;
   } = {},
 ) {
   const syncs: SyncWorkflowInput[] = [];
@@ -87,11 +88,14 @@ async function service(
       },
       close: () => Promise.resolve(),
     },
+    // #316: a removal wakes the sync it took; no workflow runs here.
+    syncResumer: { resume: () => Promise.resolve() },
     driveWaits,
+    ...(options.onWait === undefined ? {} : { onDriveWait: options.onWait }),
     ...(options.inlineWaitMs === undefined ? {} : { driveInlineWaitMs: options.inlineWaitMs }),
   });
   const wrap = options.wrap;
-  const deps: Deps = wrap === undefined ? base : { ...base, drive: (token) => wrap(base.drive(token)) };
+  const deps: Deps = wrap === undefined ? base : { ...base, drive: (token, check) => wrap(base.drive(token, check)) };
   await ensureConnector(deps, { workspaceId, connectorId, provider: "google_drive", dataSourceId, credentialId });
   return { deps, syncs, driveWaits };
 }
@@ -400,4 +404,157 @@ it("the skipped files are listed with their name and reason and the cut ones by 
     { node_id: node("1BigSheet00000000000000000sheet"), kind: "file", parent_id: handbook, name: null, reason: "cut" },
   ]);
   expect(other.status).toBe(404);
+});
+
+// fails if: a batch of a Connection removed between two of its nodes reads Drive for the next one, or the next batch
+// reads it
+it("a Connection removed during a batch reads nothing more of Drive (#316)", async () => {
+  let secondBatch = false;
+  const readInTheBatch = new Set<string>();
+  let removal: Response | undefined;
+  let callsAfterTheRemoval = 0;
+  const touch = (id: string) => {
+    if (removal !== undefined) callsAfterTheRemoval++;
+    if (secondBatch) readInTheBatch.add(id);
+  };
+  const { deps, syncs } = await service({
+    // The Owner removes the Connection once the batch put its first document on the queue, with more nodes after it.
+    launch: async () => {
+      if (!secondBatch || removal !== undefined) return;
+      removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+        method: "POST",
+        headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          workspace_id: toPublicId("workspace", workspaceId),
+          connection_id: toPublicId("connection", connectorId),
+          data_source_id: toPublicId("dataSource", dataSourceId),
+        }),
+      });
+    },
+    wrap: (api) => ({
+      ...api,
+      file: async (fileId) => {
+        touch(fileId);
+        return api.file(fileId);
+      },
+      children: async (folderId, driveId, pageToken) => {
+        touch(folderId);
+        return api.children(folderId, driveId, pageToken);
+      },
+      exportText: async (fileId, mimeType) => {
+        touch(fileId);
+        return api.exportText(fileId, mimeType);
+      },
+      download: async (fileId) => {
+        touch(fileId);
+        return api.download(fileId);
+      },
+    }),
+  });
+  const sync = await select(deps, syncs, [handbook]);
+
+  const first = await syncDriveBatch(deps, sync);
+  secondBatch = true;
+  const batch = await syncDriveBatch(deps, sync);
+  const callsAfterTheBatch = callsAfterTheRemoval;
+  const next = await syncDriveBatch(deps, sync);
+
+  expect(first).toEqual({ ok: true, value: "more" });
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(readInTheBatch.size).toBe(1);
+  expect(next).toEqual({ ok: true, value: "superseded" });
+  expect(callsAfterTheRemoval).toBe(callsAfterTheBatch);
+  expect(core.removedDataSources).toEqual([toPublicId("dataSource", dataSourceId)]);
+});
+
+// fails if: the read of a folder goes on asking Drive for its children after the removal of its Connection answered
+it("a Connection removed while a folder is read asks Drive for nothing more once the removal answered (#316)", async () => {
+  let removal: Response | undefined;
+  let callsAtTheRemoval = 0;
+  const { deps, syncs } = await service({
+    wrap: (api) => ({
+      ...api,
+      // The Owner removes the Connection once Drive gave the folder, before its children are listed.
+      file: async (fileId) => {
+        const file = await api.file(fileId);
+        if (removal === undefined) {
+          removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+            method: "POST",
+            headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+            body: JSON.stringify({
+              workspace_id: toPublicId("workspace", workspaceId),
+              connection_id: toPublicId("connection", connectorId),
+              data_source_id: toPublicId("dataSource", dataSourceId),
+            }),
+          });
+          callsAtTheRemoval = drive.calls.length;
+        }
+        return file;
+      },
+    }),
+  });
+  const sync = await select(deps, syncs, [handbook]);
+
+  const batch = await syncDriveBatch(deps, sync);
+
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(drive.calls.slice(callsAtTheRemoval)).toEqual([]);
+});
+
+// fails if: the client's own retry after a 429 calls Drive again once the removal of its Connection answered
+it("a Connection removed while Drive's client waits out a 429 asks Drive for nothing more once the removal answered (#316)", async () => {
+  let removal: Response | undefined;
+  let callsAtTheRemoval = 0;
+  const { deps, syncs } = await service({
+    // The Owner removes the Connection while the client sleeps the wait Google asked, before it calls again.
+    onWait: async () => {
+      if (removal !== undefined) return;
+      removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+        method: "POST",
+        headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          workspace_id: toPublicId("workspace", workspaceId),
+          connection_id: toPublicId("connection", connectorId),
+          data_source_id: toPublicId("dataSource", dataSourceId),
+        }),
+      });
+      callsAtTheRemoval = drive.calls.length;
+    },
+  });
+  const sync = await select(deps, syncs, [handbook]);
+  drive.rateLimitNext(1);
+
+  const batch = await syncDriveBatch(deps, sync);
+
+  expect(removal?.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(drive.calls.slice(callsAtTheRemoval)).toEqual([]);
+});
+
+// fails if: the client follows a redirect of Google's to the next request once the removal of its Connection answered
+it("a Connection removed while a download is under way does not follow Google's redirect once the removal answered (#316)", async () => {
+  const { deps, syncs } = await service();
+  const sync = await select(deps, syncs, [handbook]);
+  drive.holdDownloadOf(ACME_DRIVE.parking);
+
+  const batches = drain(deps, sync);
+  await expect.poll(() => drive.holdingDownload, { timeout: 5_000, interval: 10 }).toBe(true);
+  const removal = await createApp(deps, { apiToken: API_TOKEN }).request("/v1/connections/remove", {
+    method: "POST",
+    headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      workspace_id: toPublicId("workspace", workspaceId),
+      connection_id: toPublicId("connection", connectorId),
+      data_source_id: toPublicId("dataSource", dataSourceId),
+    }),
+  });
+  const callsAtTheRemoval = drive.calls.length;
+  drive.redirectHeldDownload();
+  const batch = await batches;
+
+  expect(removal.status).toBe(200);
+  expect(batch).toEqual({ ok: true, value: "superseded" });
+  expect(drive.calls.slice(callsAtTheRemoval)).toEqual([]);
 });

@@ -9,6 +9,7 @@ import { needReconnecting, reconnectConnector } from "./connection-state.ts";
 import { claimRootsRead, failRootsRead, replaceRoots } from "./notion-roots.repo.ts";
 import { notionFor, notionInterruption, type SyncFailure } from "./notion-sync.ts";
 import { findConnector } from "./sync.repo.ts";
+import { ConnectorMoved } from "./watched-api.ts";
 
 // #318: the roots of a Notion connector are read in the background, by a workflow of their own, and kept in the
 // Connectors' database: the dialog lists them from there instead of following Notion's search, which takes a call per
@@ -45,7 +46,11 @@ export async function readNotionRoots(
 ): Promise<{ ok: true; value: "done" | "superseded" | { waitMs: number } } | { ok: false; error: SyncFailure }> {
   const row = await findConnector(deps.db, input.workspaceId, input.connectorId);
   if (row?.rootsReadId !== input.readId) return { ok: true, value: "superseded" };
-  const notion = await notionFor(deps, row);
+  const notion = await notionFor(deps, row, {
+    workspaceId: input.workspaceId,
+    connectorId: input.connectorId,
+    still: (now) => now.rootsReadId === input.readId,
+  });
   if (!notion.ok) {
     if (notion.error.code === "credential_invalid") await needReconnecting(deps, row, "credential_invalid");
     return notion;
@@ -55,6 +60,7 @@ export async function readNotionRoots(
   try {
     roots = await listRoots(notion.value);
   } catch (error) {
+    if (error instanceof ConnectorMoved) return { ok: true, value: "superseded" };
     if (!(error instanceof NotionApiError)) throw error;
     if (error.code === "unauthorized") await needReconnecting(deps, row, "provider_unauthorized");
     return notionInterruption(error);

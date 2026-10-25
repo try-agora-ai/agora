@@ -121,7 +121,8 @@ function connectors(
     ...(notionCadence === undefined ? {} : { notionCadence }),
     ...(driveCycleMs === undefined ? {} : { driveCycleMs }),
   });
-  const deps: Deps = wrapDrive === undefined ? base : { ...base, drive: (token) => wrapDrive(base.drive(token)) };
+  const deps: Deps =
+    wrapDrive === undefined ? base : { ...base, drive: (token, check) => wrapDrive(base.drive(token, check)) };
   return { app: createApp(deps, { apiToken: API_TOKEN }), deps, started, logs, provider };
 }
 

@@ -25,6 +25,7 @@ const TARGETS = {
   "242-room-collections": ["collections", "citations", "components"],
   "299-room-access": ["access", "collections", "suspension", "components"],
   "300-gate-audit": ["runs", "detail", "components"],
+  "379-tools": ["tools", "add", "page", "agent", "components"],
   "380-approvals": ["conversation", "work", "components"],
   "90-header": ["components"],
   "91-room-list": ["screen", "components"],
@@ -492,8 +493,9 @@ test("242-room-collections citations: the card shows the passage, and a deleted 
 
 // The gate's or the checker's decision a run row shows: the label of the Badge the screen put in the cell, or the dash.
 const decisionIn = (row, part) => {
-  const badge = row.descendants?.[`${row.ref}-${part}-badge`];
-  if (badge?.enabled === false) return row.descendants[`${row.ref}-${part}-none`]?.enabled ? "—" : undefined;
+  const id = (name) => `${row.ref.slice("agora:".length)}-${part}-${name}`;
+  if (!isShown(row, id("badge"))) return isShown(row, id("none")) ? "—" : undefined;
+  const badge = row.descendants?.[`agora:${id("badge")}`];
   return badge?.descendants && Object.values(badge.descendants)[0].content;
 };
 const runRows = (screen) => refsIn(screen, "run-row-");
@@ -588,15 +590,22 @@ test("300-gate-audit detail: a run's detail lists the gate's decisions in order 
   }
 });
 
-// The names of the nodes an instance shows, leaving out what its component or the screen turned off.
-const shownParts = (instance) => {
+// Whether a node, with what was written over it, is not drawn: turned off or fully transparent. Every check of what a
+// screen shows goes through it, at the node and at each of its ancestors.
+const hidden = (node) => node.enabled === false || node.opacity === 0;
+// The nodes of its component an instance shows, leaving out those that, or one of whose ancestors, its component or
+// the screen turned off.
+const shownNodes = (instance) => {
   const component = library.find((n) => n.id === instance.ref.slice("agora:".length));
   assert.ok(component, `no component ${instance.ref} in the library`);
   const override = (node) => instance.descendants?.[`agora:${node.id}`] ?? {};
-  const walk = (node) =>
-    ({ ...node, ...override(node) }).enabled === false ? [] : [node.name, ...(node.children ?? []).flatMap(walk)];
+  const walk = (node) => (hidden({ ...node, ...override(node) }) ? [] : [node, ...(node.children ?? []).flatMap(walk)]);
   return walk(component);
 };
+// The names of the nodes an instance shows.
+const shownParts = (instance) => shownNodes(instance).map((node) => node.name);
+// Whether an instance shows the node of its component with the id.
+const isShown = (instance, id) => shownNodes(instance).some((node) => node.id === id);
 // Every text an instance shows, in order: those of its component in the versioned library and of the instances nested
 // in it, with what the library and the screen wrote over them, leaving out what is turned off or fully transparent.
 // The screen names a node by the ids of the nested instances it is in and its own ("agora:a/agora:b"); the library,
@@ -621,7 +630,7 @@ const shownTexts = (instance) => {
     if (replaced?.type) return visibleTexts(replaced);
     // The innermost layer first, so what the screen wrote wins over what the library did.
     const shown = Object.assign({}, node, ...layers.toReversed().map(written));
-    if (shown.enabled === false || shown.opacity === 0) return [];
+    if (hidden(shown)) return [];
     // pen.dev writes what the screen put there as the children of the replaced node's parent (see placedNodes).
     if (replaced?.children) return replaced.children.flatMap(visibleTexts);
     if (shown.type === "text") return [shown.content];
@@ -637,7 +646,7 @@ const shownTexts = (instance) => {
 };
 // Every text a node of a screen shows, in order, leaving out what is turned off or fully transparent at any level.
 const visibleTexts = (node) => {
-  if (node.enabled === false || node.opacity === 0) return [];
+  if (hidden(node)) return [];
   if (node.type === "text") return [node.content];
   if (node.type === "ref") return shownTexts(node);
   return (node.children ?? []).flatMap(visibleTexts);
@@ -645,10 +654,10 @@ const visibleTexts = (node) => {
 // The instances a screen shows whose ref starts with the prefix, leaving out those under a node that is turned off,
 // also those a Replace put in an instance (see placedNodes).
 const visibleRefs = (node, prefix) => {
-  if (node.enabled === false || node.opacity === 0) return [];
+  if (hidden(node)) return [];
   const own = node.type === "ref" && node.ref.startsWith(`agora:${prefix}`) ? [node] : [];
   const placed = Object.values(node.descendants ?? {}).flatMap((d) =>
-    d.type ? [d] : d.enabled === false || d.opacity === 0 ? [] : (d.children ?? []),
+    d.type ? [d] : hidden(d) ? [] : (d.children ?? []),
   );
   return [...own, ...[...(node.children ?? []), ...placed].flatMap((c) => visibleRefs(c, prefix))];
 };
@@ -904,6 +913,427 @@ test("299-room-access suspension: the suspended person sees only the Room's name
     }
     const list = framed(screenNamed(screens, "Work / No access / Room list"), "Room item / launch-plan");
     assert.ok(textsIn(list).includes("No access"), drawing);
+  }
+});
+
+const TOOL_FILES = ["tools", "add", "page", "agent"];
+const toolScreens = (t) =>
+  TOOL_FILES.flatMap((file) =>
+    bothDrawings(t, "379-tools", file).map(([drawing, screens]) => [drawing, file, screens]),
+  );
+// The first step of adding a Tool, before anything is saved: its token field shows only dots while it is typed.
+const BEFORE_SAVING = ["Linear", "Other MCP server", "Connecting", "Address refused", "Server unreachable"].map(
+  (state) => `Library / Tools / Add tool · ${state} · pending founder approval`,
+);
+
+// fails if: a screen shows a token, even masked, once it is saved, or the page of a Tool stops saying it is kept
+// without showing it (#379; epic #4, P5 and E3)
+test("379-tools: no screen shows a token once it is saved", (t) => {
+  for (const [drawing, file, screens] of toolScreens(t)) {
+    for (const screen of screens) {
+      const texts = textsIn(screen);
+      const where = `${drawing}: ${screen.name}`;
+      assert.deepEqual(
+        texts.filter((s) => /lin_api_|[A-Za-z0-9_-]{24,}/.test(s)),
+        [],
+        where,
+      );
+      const masked = texts.filter((s) => s.includes("•"));
+      if (file === "add" && BEFORE_SAVING.includes(screen.name)) assert.equal(masked.length, 1, where);
+      else assert.deepEqual(masked, [], where);
+    }
+    if (file === "page") {
+      const token = (name) => textsIn(framed(screenNamed(screens, name), "Token"));
+      assert.ok(
+        token("Library / Tools / Linear").includes("Saved on Oct 25, 2026. Agora never shows it again."),
+        drawing,
+      );
+      assert.ok(
+        token("Library / Tools / Linear · Needs reconnecting").includes("Refused by Linear on Oct 24, 2026"),
+        drawing,
+      );
+    }
+  }
+});
+
+// fails if: an operation the server offers, at first or after Update list, shows as Read before the Owner marks it,
+// or the server's read-only hint is drawn as the choice (#379; epic #4, P7)
+test("379-tools: an operation the server offers is Needs approval until the Owner marks it Read", (t) => {
+  const isOn = (row, part) => isShown(row, `${row.ref.slice("agora:".length)}-${part}`);
+  for (const [drawing, screens] of bothDrawings(t, "379-tools", "add")) {
+    for (const name of ["Library / Tools / Add tool · Operations", "Library / Tools / Add tool · Audience open"]) {
+      const rows = refsIn(screenNamed(screens, name), "operation-row-");
+      assert.deepEqual(
+        rows.map((row) => [field(row, "name"), row.ref.slice("agora:operation-row-".length), isOn(row, "hint")]),
+        [
+          ["list_issues", "needs-approval", true],
+          ["get_issue", "needs-approval", true],
+          ["list_teams", "needs-approval", true],
+          ["list_projects", "needs-approval", true],
+          ["create_issue", "needs-approval", false],
+          ["update_issue", "needs-approval", false],
+          ["create_comment", "needs-approval", false],
+        ],
+        `${drawing}: ${name}`,
+      );
+      assert.ok(textsIn(screenNamed(screens, name)).includes("0 of 12 marked Read"), `${drawing}: ${name}`);
+    }
+  }
+  for (const [drawing, screens] of bothDrawings(t, "379-tools", "page")) {
+    const rows = refsIn(screenNamed(screens, "Library / Tools / Linear · List updated"), "operation-row-");
+    assert.deepEqual(
+      rows
+        .filter((row) => isOn(row, "new"))
+        .map((row) => [field(row, "name"), row.ref.slice("agora:operation-row-".length)]),
+      [
+        ["list_cycles", "needs-approval"],
+        ["archive_issue", "needs-approval"],
+      ],
+      drawing,
+    );
+  }
+});
+
+// [the variant, ...the texts it shows] of each instance a screen shows whose ref starts with the prefix.
+const shownRows = (screen, prefix) =>
+  visibleRefs(screen, prefix).map((row) => [row.ref.slice(`agora:${prefix}`.length), ...shownTexts(row)]);
+const LINEAR_ROW = ["Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com", "Product docs"];
+const OTHER_TOOL_ROWS = [
+  [
+    "active",
+    "Support desk",
+    "Connected by Carla Dias on Oct 20, 2026 · support-bot@acme.com",
+    "Workspace",
+    "Active",
+    "4 operations · 3 Read",
+    "Manage",
+  ],
+  [
+    "active",
+    "Docs search",
+    "Connected by Ana Lima on Oct 22, 2026 · docs-bot@acme.com",
+    "Engineering",
+    "Active",
+    "2 operations · 2 Read",
+    "Manage",
+  ],
+];
+const SERVERS = (selected) => [
+  [selected === "Linear" ? "selected" : "default", "L", "Linear", "https://mcp.linear.app/mcp"],
+  [selected === "Other" ? "selected" : "default", "Other MCP server", "Any remote MCP server, by its https address"],
+];
+const operation = (access, name, description, ...marks) => [
+  access,
+  name,
+  ...marks,
+  description,
+  "Read",
+  "Needs approval",
+];
+const READ_ONLY = "Server: read-only";
+const OPERATIONS = {
+  list_issues: "List issues in the workspace, filtered by team, state or assignee.",
+  get_issue: "Get an issue with its description, state and comments.",
+  list_teams: "List the teams of the workspace.",
+  list_projects: "List projects and their progress.",
+  list_comments: "List the comments of an issue.",
+  create_issue: "Create a new issue in a team.",
+  update_issue: "Change an issue's title, state, assignee or labels.",
+  create_comment: "Comment on an issue.",
+};
+const NEW_OPERATIONS = [
+  operation("needs-approval", "list_cycles", "List the cycles of a team and their dates.", "New", READ_ONLY),
+  operation("needs-approval", "archive_issue", "Archive an issue.", "New"),
+];
+const ADDED_OPERATIONS = [
+  ...["list_issues", "get_issue", "list_teams", "list_projects"].map((name) =>
+    operation("needs-approval", name, OPERATIONS[name], READ_ONLY),
+  ),
+  ...["create_issue", "update_issue", "create_comment"].map((name) =>
+    operation("needs-approval", name, OPERATIONS[name]),
+  ),
+];
+const SAVED_OPERATIONS = [
+  ...["list_issues", "get_issue", "list_teams", "list_projects"].map((name) =>
+    operation("read", name, OPERATIONS[name], READ_ONLY),
+  ),
+  operation("read", "list_comments", OPERATIONS.list_comments),
+  ...["create_issue", "update_issue", "create_comment"].map((name) =>
+    operation("needs-approval", name, OPERATIONS[name]),
+  ),
+];
+// Each state #379 asks for: the screen, then the instances it shows with their texts, or texts it shows.
+const TOOL_STATES = [
+  ["tools", "Library / Tools / No tools", "tool-row-", []],
+  ["tools", "Library / Tools / No tools", ["No tools yet", "Add tool"]],
+  [
+    "tools",
+    "Library / Tools / Tools",
+    "tool-row-",
+    [["active", "L", "Linear", ...LINEAR_ROW, "Active", "12 operations · 5 Read", "Manage"], ...OTHER_TOOL_ROWS],
+  ],
+  [
+    "tools",
+    "Library / Tools / Needs reconnecting",
+    "tool-row-",
+    [
+      [
+        "needs-reconnecting",
+        "L",
+        "Linear",
+        ...LINEAR_ROW,
+        "Needs reconnecting",
+        "Since Oct 24 · agents can't use it",
+        "Replace token",
+      ],
+      ...OTHER_TOOL_ROWS,
+    ],
+  ],
+  ["tools", "Library / Tools / Member view · Direct link", ["Page not found"]],
+  ["add", "Library / Tools / Add tool · Linear", "server-option-", SERVERS("Linear")],
+  [
+    "add",
+    "Library / Tools / Add tool · Linear",
+    [
+      "API key",
+      "Use a dedicated account, like agora-bot@acme.com, not your own: agents act in Linear as that account, and the tool keeps working when people leave.",
+      "Account",
+      "agora-bot@acme.com",
+      "Connect",
+    ],
+  ],
+  ["add", "Library / Tools / Add tool · Other MCP server", "server-option-", SERVERS("Other")],
+  [
+    "add",
+    "Library / Tools / Add tool · Other MCP server",
+    [
+      "Address",
+      "https://mcp.docs.acme.com/mcp",
+      "Token",
+      "Use a dedicated account, like docs-bot@acme.com, not your own: agents act in Docs search as that account, and the tool keeps working when people leave.",
+      "Account",
+      "docs-bot@acme.com",
+    ],
+  ],
+  ["add", "Library / Tools / Add tool · Connecting", ["Checking the API key and asking Linear for its operations…"]],
+  [
+    "add",
+    "Library / Tools / Add tool · Address refused",
+    ["http://10.0.4.12:8080/mcp", "Agora connects only to https addresses on the public internet."],
+  ],
+  [
+    "add",
+    "Library / Tools / Add tool · Server unreachable",
+    ["mcp.docs.acme.com didn't answer as an MCP server. Check the address, or try again."],
+  ],
+  [
+    "add",
+    "Library / Tools / Add tool · Token refused",
+    [
+      "Paste the API key",
+      "Linear refused this API key, so nothing was saved. Create a new one signed in as the dedicated account, and paste it here.",
+    ],
+  ],
+  ["add", "Library / Tools / Add tool · Operations", "operation-row-", ADDED_OPERATIONS],
+  [
+    "add",
+    "Library / Tools / Add tool · Operations",
+    ["Audience", "Product docs", "Agents can use Linear only in the Rooms that have Product docs.", "Add tool"],
+  ],
+  [
+    "add",
+    "Library / Tools / Add tool · Audience open",
+    ["Workspace", "Product docs", "Engineering", "Sales playbook", "Onboarding"],
+  ],
+  ["page", "Library / Tools / Linear", "operation-row-", SAVED_OPERATIONS],
+  [
+    "page",
+    "Library / Tools / Linear",
+    ["Active", "Saved on Oct 25, 2026. Agora never shows it again.", "Product docs", "Update list"],
+  ],
+  ["page", "Library / Tools / Linear · List updated", "operation-row-", [...NEW_OPERATIONS, ...SAVED_OPERATIONS]],
+  [
+    "page",
+    "Library / Tools / Linear · List updated",
+    [
+      "Linear offers 2 new operations, list_cycles and archive_issue. They need approval until you mark them Read. delete_label isn't offered anymore, so agents can't use it.",
+      "Updated just now",
+    ],
+  ],
+  [
+    "page",
+    "Library / Tools / Linear · Needs reconnecting",
+    [
+      "Needs reconnecting",
+      "Linear refused the API key of agora-bot@acme.com on Oct 24. Agents can't use Linear in any Room until an Owner replaces the token.",
+      "Refused by Linear on Oct 24, 2026",
+      "Replace token",
+    ],
+  ],
+  [
+    "page",
+    "Library / Tools / Replace token",
+    [
+      "Paste a new API key of the dedicated account. Agora checks it with Linear and reads its operations again; the old key stays until the new one works.",
+      "Paste the API key",
+    ],
+  ],
+  [
+    "page",
+    "Library / Tools / Replace token · Token refused",
+    ["Linear refused this API key too, so the old one stays. Check that you copied all of it."],
+  ],
+  [
+    "page",
+    "Library / Tools / Remove tool",
+    [
+      "Remove Linear?",
+      "Agents stop using it in every Room right away, and approvals waiting for it won't run. Its token is deleted, and what agents already did in Linear stays there. This can't be undone.",
+    ],
+  ],
+  [
+    "agent",
+    "Library / Agents / Edit agent · Tools",
+    "tool-option-",
+    [
+      ["checked", "L", "Linear", "Audience: Product docs"],
+      ["unchecked", "Support desk", "Audience: Workspace"],
+      ["checked", "Docs search", "Audience: Engineering"],
+    ],
+  ],
+  [
+    "agent",
+    "Library / Agents / Edit agent · Tools",
+    [
+      "Tools",
+      "What this agent may use. Picking a tool doesn't put it in every Room: a Room allows it only when its audience is the workspace or one of the Room's Collections.",
+    ],
+  ],
+  ["agent", "Library / Agents / Edit agent · No tools", "tool-option-", []],
+  [
+    "agent",
+    "Library / Agents / Edit agent · No tools",
+    ["No tools in Acme yet. Add one in Library → Tools, then pick it here."],
+  ],
+];
+
+// fails if: a state #379 asks for stops being shown with its texts: an instance or a part of it is missing, turned off
+// or fully transparent (the Read / Needs approval choice of an operation, review 1 of #396), or its text changed
+test("379-tools: every state the issue asks for is shown, with its texts", (t) => {
+  for (const [drawing, file, screens] of toolScreens(t)) {
+    for (const [inFile, name, ...expected] of TOOL_STATES) {
+      if (inFile !== file) continue;
+      const screen = screenNamed(screens, name);
+      if (expected.length === 2) {
+        const [prefix, rows] = expected;
+        assert.deepEqual(shownRows(screen, prefix), rows, `${drawing}: ${name}, ${prefix}`);
+      } else {
+        const shown = visibleTexts(screen);
+        assert.deepEqual(
+          expected[0].filter((text) => !shown.includes(text)),
+          [],
+          `${drawing}: ${name}`,
+        );
+      }
+    }
+  }
+});
+
+// The only texts a screen of #379 may show, every one written out: labels, sentences, sample names, addresses,
+// operations, dates and the dots of a token being typed. A token, even a short one, is none of these.
+const TOOL_TEXTS = new Set([
+  // the header, the sidebar and the sample names: people and their initials, the workspace, Rooms, Collections
+  ...["Agora", "Acme", "AC", "Library", "Agents", "Connections", "Collections", "Tools", "Rooms", "Members"],
+  ...["Weekly sync", "Launch plan", "General", "Onboarding", "Product docs", "Engineering", "Sales playbook"],
+  ...["AL", "Ana Lima", "BC", "Bruno Costa", "Workspace"],
+  // the agents of the editor
+  ...["AT", "Atlas", "ED", "Editor", "SC", "Scout", "Agent", "GPT-5", "GPT-5 mini", "New agent", "Edit agent"],
+  ...["Summarizes the Room", "Summarizes the Room and keeps track of the decisions"],
+  ...["Reviews drafts for tone and clarity", "Finds the sources behind a claim"],
+  "Summarize the conversation when someone asks. Keep a list of the decisions, who made them and when. Answer in the language of the question.",
+  ...["Name", "Description", "Instructions", "Model", "Save", "Cancel"],
+  "Saving creates a new version of this agent.",
+  "Renaming updates how this agent appears in past messages.",
+  "Up to 160 characters.",
+  "The agent follows these in every Room it is in.",
+  "The model that writes the agent's answers.",
+  "What this agent may use. Picking a tool doesn't put it in every Room: a Room allows it only when its audience is the workspace or one of the Room's Collections.",
+  "No tools in Acme yet. Add one in Library → Tools, then pick it here.",
+  ...["Audience: Product docs", "Audience: Workspace", "Audience: Engineering"],
+  // the list of Tools
+  "Let agents read and act in other apps through an MCP server and a shared account. A tool works only in the Rooms its audience allows, and every operation not marked Read waits for someone in the Room to approve it.",
+  "No tools yet",
+  "Connect Linear or another MCP server with a shared account. Then choose who can use it, and which of its operations only read.",
+  ...["Add tool", "Manage", "Active", "Needs reconnecting", "Replace token", "Remove tool", "L"],
+  ...["Linear", "Support desk", "Docs search"],
+  "Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com",
+  "Connected by Carla Dias on Oct 20, 2026 · support-bot@acme.com",
+  "Connected by Ana Lima on Oct 22, 2026 · docs-bot@acme.com",
+  ...["12 operations · 5 Read", "4 operations · 3 Read", "2 operations · 2 Read"],
+  "Since Oct 24 · agents can't use it",
+  ...["Page not found", "Check the address, or go back to Library.", "Go to Agents"],
+  // adding a Tool
+  "Connect an MCP server with a shared account's token. Agora checks it with the server before it saves anything.",
+  ...["Server", "Other MCP server", "Any remote MCP server, by its https address"],
+  ...["https://mcp.linear.app/mcp", "https://mcp.docs.acme.com/mcp", "http://10.0.4.12:8080/mcp"],
+  ...["Address", "Token", "API key", "Account", "Connect", "Connecting…", "What people see."],
+  ...["agora-bot@acme.com", "docs-bot@acme.com", "Paste the API key", "••••••••••••••••••••••••••••••••"],
+  "The address of its remote MCP server.",
+  "Create it in Linear, signed in as the dedicated account. Agora keeps it in its vault and never shows it again.",
+  "Agora keeps it in its vault and never shows it again.",
+  "Use a dedicated account, like agora-bot@acme.com, not your own: agents act in Linear as that account, and the tool keeps working when people leave.",
+  "Use a dedicated account, like docs-bot@acme.com, not your own: agents act in Docs search as that account, and the tool keeps working when people leave.",
+  "Whose token it is. People see it, so they know who acts in Linear.",
+  "Whose token it is. People see it, so they know who acts in Docs search.",
+  "Checking the API key and asking Linear for its operations…",
+  "Agora connects only to https addresses on the public internet.",
+  "mcp.docs.acme.com didn't answer as an MCP server. Check the address, or try again.",
+  "Linear refused this API key, so nothing was saved. Create a new one signed in as the dedicated account, and paste it here.",
+  // the audience and the operations
+  ...["Set up Linear", "Audience", "Operations", "Operations · 12", "Operations · 13", "0 of 12 marked Read"],
+  "Linear offers 12 operations. Choose where agents can use them and which ones only read.",
+  "Agents can use Linear only in the Rooms that have Product docs.",
+  "Every operation needs approval: someone in the Room approves each call before it runs. Mark as Read only the ones that just read. “Server: read-only” is what the server says about itself, a hint and not a guarantee.",
+  ...["Read", "Needs approval", "Server: read-only", "New", "Update list", "Updated Oct 25, 10:14", "Updated just now"],
+  ...["list_issues", "get_issue", "list_teams", "list_projects", "list_comments", "list_cycles"],
+  ...["create_issue", "update_issue", "create_comment", "archive_issue"],
+  "List issues in the workspace, filtered by team, state or assignee.",
+  "Get an issue with its description, state and comments.",
+  "List the teams of the workspace.",
+  "List projects and their progress.",
+  "List the comments of an issue.",
+  "List the cycles of a team and their dates.",
+  "Create a new issue in a team.",
+  "Change an issue's title, state, assignee or labels.",
+  "Comment on an issue.",
+  "Archive an issue.",
+  // the page of a Tool
+  "Saved on Oct 25, 2026. Agora never shows it again.",
+  "Refused by Linear on Oct 24, 2026",
+  "Each one not marked Read waits for someone in the Room to approve the call. What Linear starts to offer reaches agents only after Update list, and as Needs approval.",
+  "Linear offers 2 new operations, list_cycles and archive_issue. They need approval until you mark them Read. delete_label isn't offered anymore, so agents can't use it.",
+  "Linear refused the API key of agora-bot@acme.com on Oct 24. Agents can't use Linear in any Room until an Owner replaces the token.",
+  "Paste a new API key of the dedicated account. Agora checks it with Linear and reads its operations again; the old key stays until the new one works.",
+  "Change it if the new key is of another account.",
+  "Linear refused this API key too, so the old one stays. Check that you copied all of it.",
+  "Remove Linear?",
+  "Agents stop using it in every Room right away, and approvals waiting for it won't run. Its token is deleted, and what agents already did in Linear stays there. This can't be undone.",
+  // the placeholders of the library components the screens place
+  ...["Badge", "Body", "Button", "Description.", "Dialog title", "Helper text.", "Label", "Menu item", "Select"],
+  ...["Notice text.", "name@company.com", "Enter a valid email.", "Something went wrong. Try again.", "Working…"],
+]);
+
+// fails if: a screen of #379, or a library component it places, shows a text out of the closed list above, such as a
+// token next to the account (review 1 of #396), even turned off
+test("379-tools: every text a screen shows is in the closed list", (t) => {
+  for (const [drawing, , screens] of toolScreens(t)) {
+    for (const screen of screens) {
+      assert.deepEqual(
+        unlistedTexts(screen, (text) => TOOL_TEXTS.has(text)),
+        [],
+        `${drawing}: ${screen.name}`,
+      );
+    }
   }
 });
 

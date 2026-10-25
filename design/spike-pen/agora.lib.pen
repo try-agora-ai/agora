@@ -28669,6 +28669,1019 @@
     },
     {
       "type": "frame",
+      "id": "provider-mark-linear",
+      "name": "Library / Provider mark / Provider=Linear",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Provider mark",
+        "variant": {
+          "Provider": "Linear"
+        }
+      },
+      "width": 40,
+      "height": 40,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/primary",
+      "children": [
+        {
+          "type": "text",
+          "id": "provider-mark-linear-glyph",
+          "name": "Glyph",
+          "content": "L",
+          "fontFamily": "$font/sans",
+          "fontSize": 20,
+          "fontWeight": "700",
+          "fill": "$color/primary-foreground"
+        }
+      ],
+      "x": 0,
+      "y": 32400
+    },
+    {
+      "type": "frame",
+      "id": "provider-mark-mcp-server",
+      "name": "Library / Provider mark / Provider=MCP server",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Provider mark",
+        "variant": {
+          "Provider": "MCP server"
+        }
+      },
+      "width": 40,
+      "height": 40,
+      "layout": "horizontal",
+      "justifyContent": "center",
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "fill": "$color/muted",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "icon",
+          "id": "provider-mark-mcp-server-glyph",
+          "name": "Icon / Lucide / server",
+          "library": "lucide",
+          "icon": "server",
+          "width": 20,
+          "height": 20,
+          "fill": "$color/muted-foreground"
+        }
+      ],
+      "x": 120,
+      "y": 32400
+    },
+    {
+      "type": "frame",
+      "id": "server-option-selected",
+      "name": "Library / Server option / State=Selected",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Server option",
+        "variant": {
+          "State": "Selected"
+        }
+      },
+      "width": 512,
+      "height": 56,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/accent",
+      "stroke": "$color/ring",
+      "strokeWidth": 2,
+      "children": [
+        {
+          "type": "frame",
+          "id": "server-option-selected-radio",
+          "name": "Radio",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/background",
+          "stroke": "$color/primary",
+          "strokeWidth": 1,
+          "children": [
+            {
+              "type": "frame",
+              "id": "server-option-selected-dot",
+              "name": "Dot",
+              "width": 8,
+              "height": 8,
+              "cornerRadius": "$radius/full",
+              "fill": "$color/primary"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "server-option-selected-mark",
+          "name": "Mark",
+          "ref": "provider-mark-linear"
+        },
+        {
+          "type": "frame",
+          "id": "server-option-selected-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "server-option-selected-name",
+              "name": "Name",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "server-option-selected-detail",
+              "name": "Detail",
+              "content": "https://mcp.linear.app/mcp",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 240,
+      "y": 32400
+    },
+    {
+      "type": "frame",
+      "id": "server-option-default",
+      "name": "Library / Server option / State=Default",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Server option",
+        "variant": {
+          "State": "Default"
+        }
+      },
+      "width": 512,
+      "height": 56,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/lg",
+      "fill": "$color/background",
+      "stroke": "$color/border",
+      "strokeWidth": 1,
+      "children": [
+        {
+          "type": "frame",
+          "id": "server-option-default-radio",
+          "name": "Radio",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/full",
+          "fill": "$color/background",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "children": []
+        },
+        {
+          "type": "ref",
+          "id": "server-option-default-mark",
+          "name": "Mark",
+          "ref": "provider-mark-linear"
+        },
+        {
+          "type": "frame",
+          "id": "server-option-default-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "server-option-default-name",
+              "name": "Name",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "server-option-default-detail",
+              "name": "Detail",
+              "content": "https://mcp.linear.app/mcp",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 832,
+      "y": 32400
+    },
+    {
+      "type": "frame",
+      "id": "tool-option-checked",
+      "name": "Library / Tool option / State=Checked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Tool option",
+        "variant": {
+          "State": "Checked"
+        }
+      },
+      "width": 512,
+      "height": 56,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "tool-option-checked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/primary",
+          "children": [
+            {
+              "type": "icon",
+              "id": "tool-option-checked-check",
+              "name": "Icon / Lucide / check",
+              "library": "lucide",
+              "icon": "check",
+              "width": 12,
+              "height": 12,
+              "fill": "$color/primary-foreground"
+            }
+          ]
+        },
+        {
+          "type": "ref",
+          "id": "tool-option-checked-mark",
+          "name": "Mark",
+          "ref": "provider-mark-linear",
+          "width": 32,
+          "height": 32
+        },
+        {
+          "type": "frame",
+          "id": "tool-option-checked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "tool-option-checked-name",
+              "name": "Name",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "tool-option-checked-meta",
+              "name": "Meta",
+              "content": "Audience: Product docs",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 1424,
+      "y": 32400
+    },
+    {
+      "type": "frame",
+      "id": "tool-option-unchecked",
+      "name": "Library / Tool option / State=Unchecked",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Tool option",
+        "variant": {
+          "State": "Unchecked"
+        }
+      },
+      "width": 512,
+      "height": 56,
+      "layout": "horizontal",
+      "gap": "$spacing/3",
+      "padding": [
+        0,
+        "$spacing/3"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "tool-option-unchecked-box",
+          "name": "Checkbox",
+          "width": 16,
+          "height": 16,
+          "layout": "horizontal",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "cornerRadius": "$radius/sm",
+          "fill": "$color/background",
+          "stroke": "$color/input",
+          "strokeWidth": 1,
+          "children": []
+        },
+        {
+          "type": "ref",
+          "id": "tool-option-unchecked-mark",
+          "name": "Mark",
+          "ref": "provider-mark-linear",
+          "width": 32,
+          "height": 32
+        },
+        {
+          "type": "frame",
+          "id": "tool-option-unchecked-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "tool-option-unchecked-name",
+              "name": "Name",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "500",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "tool-option-unchecked-meta",
+              "name": "Meta",
+              "content": "Audience: Product docs",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            }
+          ]
+        }
+      ],
+      "x": 2016,
+      "y": 32400
+    },
+    {
+      "type": "frame",
+      "id": "tool-row-active",
+      "name": "Library / Tool row / State=Active",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Tool row",
+        "variant": {
+          "State": "Active"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "tool-row-active-mark",
+          "name": "Mark",
+          "ref": "provider-mark-linear"
+        },
+        {
+          "type": "frame",
+          "id": "tool-row-active-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "tool-row-active-name",
+              "name": "Name",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "tool-row-active-meta",
+              "name": "Meta",
+              "content": "Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tool-row-active-audience",
+          "name": "Audience",
+          "width": 144,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "tool-row-active-audience-icon",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "tool-row-active-audience-text",
+              "name": "Text",
+              "content": "Product docs",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tool-row-active-status",
+          "name": "Status",
+          "width": 184,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "tool-row-active-badge",
+              "name": "State",
+              "ref": "badge-secondary",
+              "descendants": {
+                "badge-secondary-label": {
+                  "content": "Active"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "tool-row-active-detail",
+              "name": "Detail",
+              "content": "12 operations · 5 Read",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tool-row-active-actions",
+          "name": "Actions",
+          "width": 144,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "tool-row-active-action",
+              "name": "Action",
+              "ref": "button-outline",
+              "descendants": {
+                "button-outline-label": {
+                  "content": "Manage"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 32800
+    },
+    {
+      "type": "frame",
+      "id": "tool-row-needs-reconnecting",
+      "name": "Library / Tool row / State=Needs reconnecting",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Tool row",
+        "variant": {
+          "State": "Needs reconnecting"
+        }
+      },
+      "width": 1080,
+      "height": 72,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        0,
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "ref",
+          "id": "tool-row-needs-reconnecting-mark",
+          "name": "Mark",
+          "ref": "provider-mark-linear"
+        },
+        {
+          "type": "frame",
+          "id": "tool-row-needs-reconnecting-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/0.5",
+          "children": [
+            {
+              "type": "text",
+              "id": "tool-row-needs-reconnecting-name",
+              "name": "Name",
+              "content": "Linear",
+              "fontFamily": "$font/sans",
+              "fontSize": 14,
+              "fontWeight": "600",
+              "fill": "$color/foreground",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "text",
+              "id": "tool-row-needs-reconnecting-meta",
+              "name": "Meta",
+              "content": "Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tool-row-needs-reconnecting-audience",
+          "name": "Audience",
+          "width": 144,
+          "layout": "horizontal",
+          "gap": "$spacing/2",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "icon",
+              "id": "tool-row-needs-reconnecting-audience-icon",
+              "name": "Icon / Lucide / layers",
+              "library": "lucide",
+              "icon": "layers",
+              "width": 16,
+              "height": 16,
+              "fill": "$color/muted-foreground"
+            },
+            {
+              "type": "text",
+              "id": "tool-row-needs-reconnecting-audience-text",
+              "name": "Text",
+              "content": "Product docs",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tool-row-needs-reconnecting-status",
+          "name": "Status",
+          "width": 184,
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "ref",
+              "id": "tool-row-needs-reconnecting-badge",
+              "name": "State",
+              "ref": "badge-destructive",
+              "descendants": {
+                "badge-destructive-label": {
+                  "content": "Needs reconnecting"
+                },
+                "badge-destructive-icon": {
+                  "enabled": true,
+                  "icon": "unplug",
+                  "name": "Icon / Lucide / unplug"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "id": "tool-row-needs-reconnecting-detail",
+              "name": "Detail",
+              "content": "Since Oct 24 · agents can't use it",
+              "fontFamily": "$font/sans",
+              "fontSize": 12,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "lineHeight": 1.5
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tool-row-needs-reconnecting-actions",
+          "name": "Actions",
+          "width": 144,
+          "layout": "horizontal",
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "ref",
+              "id": "tool-row-needs-reconnecting-action",
+              "name": "Action",
+              "ref": "button-default",
+              "descendants": {
+                "button-default-label": {
+                  "content": "Replace token"
+                },
+                "button-default-leading": {
+                  "enabled": true,
+                  "icon": "key-round",
+                  "name": "Icon / Lucide / key-round"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 1160,
+      "y": 32800
+    },
+    {
+      "type": "frame",
+      "id": "operation-row-needs-approval",
+      "name": "Library / Operation row / Access=Needs approval",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Operation row",
+        "variant": {
+          "Access": "Needs approval"
+        }
+      },
+      "width": 1080,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "operation-row-needs-approval-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "operation-row-needs-approval-head",
+              "name": "Head",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "operation-row-needs-approval-name",
+                  "name": "Name",
+                  "content": "create_issue",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "ref",
+                  "id": "operation-row-needs-approval-new",
+                  "name": "New",
+                  "ref": "badge-accent",
+                  "descendants": {
+                    "badge-accent-label": {
+                      "content": "New"
+                    }
+                  },
+                  "enabled": false
+                },
+                {
+                  "type": "ref",
+                  "id": "operation-row-needs-approval-hint",
+                  "name": "Hint",
+                  "ref": "badge-outline",
+                  "descendants": {
+                    "badge-outline-label": {
+                      "content": "Server: read-only"
+                    },
+                    "badge-outline-icon": {
+                      "enabled": true,
+                      "icon": "info",
+                      "name": "Icon / Lucide / info"
+                    }
+                  },
+                  "enabled": false
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "operation-row-needs-approval-description",
+              "name": "Description",
+              "content": "Create a new issue in a team.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "operation-row-needs-approval-choice",
+          "name": "Access",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "padding": "$spacing/1",
+          "cornerRadius": "$radius/lg",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "ref",
+              "id": "operation-row-needs-approval-read",
+              "name": "Read",
+              "ref": "tab-default",
+              "descendants": {
+                "tab-default-label": {
+                  "content": "Read"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "operation-row-needs-approval-needs-approval",
+              "name": "Needs approval",
+              "ref": "tab-active",
+              "descendants": {
+                "tab-active-label": {
+                  "content": "Needs approval"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 33200
+    },
+    {
+      "type": "frame",
+      "id": "operation-row-read",
+      "name": "Library / Operation row / Access=Read",
+      "reusable": true,
+      "metadata": {
+        "type": "agora",
+        "component": "Library / Operation row",
+        "variant": {
+          "Access": "Read"
+        }
+      },
+      "width": 1080,
+      "layout": "horizontal",
+      "gap": "$spacing/4",
+      "padding": [
+        "$spacing/3",
+        "$spacing/4"
+      ],
+      "alignItems": "center",
+      "cornerRadius": "$radius/md",
+      "children": [
+        {
+          "type": "frame",
+          "id": "operation-row-read-texts",
+          "name": "Texts",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": "$spacing/1",
+          "children": [
+            {
+              "type": "frame",
+              "id": "operation-row-read-head",
+              "name": "Head",
+              "width": "fill_container",
+              "layout": "horizontal",
+              "gap": "$spacing/2",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "operation-row-read-name",
+                  "name": "Name",
+                  "content": "create_issue",
+                  "fontFamily": "$font/sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$color/foreground",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "ref",
+                  "id": "operation-row-read-new",
+                  "name": "New",
+                  "ref": "badge-accent",
+                  "descendants": {
+                    "badge-accent-label": {
+                      "content": "New"
+                    }
+                  },
+                  "enabled": false
+                },
+                {
+                  "type": "ref",
+                  "id": "operation-row-read-hint",
+                  "name": "Hint",
+                  "ref": "badge-outline",
+                  "descendants": {
+                    "badge-outline-label": {
+                      "content": "Server: read-only"
+                    },
+                    "badge-outline-icon": {
+                      "enabled": true,
+                      "icon": "info",
+                      "name": "Icon / Lucide / info"
+                    }
+                  },
+                  "enabled": false
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "operation-row-read-description",
+              "name": "Description",
+              "content": "Create a new issue in a team.",
+              "fontFamily": "$font/sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "fill": "$color/muted-foreground",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5384615384615385
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "operation-row-read-choice",
+          "name": "Access",
+          "layout": "horizontal",
+          "gap": "$spacing/1",
+          "padding": "$spacing/1",
+          "cornerRadius": "$radius/lg",
+          "fill": "$color/muted",
+          "children": [
+            {
+              "type": "ref",
+              "id": "operation-row-read-read",
+              "name": "Read",
+              "ref": "tab-active",
+              "descendants": {
+                "tab-active-label": {
+                  "content": "Read"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "id": "operation-row-read-needs-approval",
+              "name": "Needs approval",
+              "ref": "tab-default",
+              "descendants": {
+                "tab-default-label": {
+                  "content": "Needs approval"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "x": 1160,
+      "y": 33200
+    },
+    {
+      "type": "frame",
       "id": "collection-row-owner",
       "name": "Collections / Collection row / View=Owner",
       "reusable": true,
@@ -28822,7 +29835,7 @@
         }
       ],
       "x": 0,
-      "y": 32400
+      "y": 33600
     },
     {
       "type": "frame",
@@ -28979,7 +29992,7 @@
         }
       ],
       "x": 1160,
-      "y": 32400
+      "y": 33600
     },
     {
       "type": "frame",
@@ -29062,7 +30075,7 @@
         }
       ],
       "x": 0,
-      "y": 32800
+      "y": 34000
     },
     {
       "type": "frame",
@@ -29161,7 +30174,7 @@
         }
       ],
       "x": 480,
-      "y": 32800
+      "y": 34000
     },
     {
       "type": "frame",
@@ -29273,7 +30286,7 @@
         }
       ],
       "x": 960,
-      "y": 32800
+      "y": 34000
     },
     {
       "type": "frame",
@@ -29401,7 +30414,7 @@
         }
       ],
       "x": 0,
-      "y": 33200
+      "y": 34400
     },
     {
       "type": "frame",
@@ -29528,7 +30541,7 @@
         }
       ],
       "x": 1160,
-      "y": 33200
+      "y": 34400
     },
     {
       "type": "frame",
@@ -29649,7 +30662,7 @@
         }
       ],
       "x": 0,
-      "y": 33600
+      "y": 34800
     },
     {
       "type": "frame",
@@ -29773,7 +30786,7 @@
         }
       ],
       "x": 592,
-      "y": 33600
+      "y": 34800
     }
   ]
 }
