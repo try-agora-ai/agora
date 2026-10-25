@@ -4,6 +4,7 @@ import {
   AgentParam,
   type AgentResponse,
   type AgentRoomsResponse,
+  type AgentToolChoiceListResponse,
   fromPublicId,
   type ModelListResponse,
   RestoreAgentBody,
@@ -19,6 +20,7 @@ import {
   getAgent,
   listAgentRooms,
   listAgents,
+  listAgentToolChoices,
   listSupportedModels,
   restoreAgent,
 } from "@agora/domain";
@@ -125,6 +127,20 @@ export const agentRoutes = (base: Deps) => {
       // A literal path before `/:agentId`, or it would be read as an agent id.
       .get("/models", async (c) => {
         const body: ModelListResponse = { models: await listSupportedModels(deps) };
+        return c.json(body, 200);
+      })
+      // #390: the Tools to pick for an agent; anyone who cannot create agents is answered as for nothing there.
+      .get("/tools", async (c) => {
+        const result = await listAgentToolChoices(deps, c.get("auth"));
+        if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+        const body: AgentToolChoiceListResponse = {
+          tools: result.value.map((tool) => ({
+            id: toPublicId("tool", tool.id),
+            name: tool.name,
+            serverUrl: tool.serverUrl,
+            audience: tool.audience,
+          })),
+        };
         return c.json(body, 200);
       })
       .post("/", validate("json", AgentBody), async (c) => {

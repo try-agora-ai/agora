@@ -1,3 +1,4 @@
+export { listAgentToolChoices } from "./agent-tool-choices.ts";
 export { agentTools } from "./agent-tools.ts";
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 export { changeToolAudience } from "./change-tool-audience.ts";

@@ -5,6 +5,7 @@ export {
   AgentParam,
   AgentResponse,
   AgentRoomsResponse,
+  AgentToolChoiceListResponse,
   ModelListResponse,
   RestoreAgentBody,
 } from "./agents.ts";
