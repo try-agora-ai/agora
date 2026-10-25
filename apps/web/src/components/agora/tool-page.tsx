@@ -13,7 +13,7 @@ import {
   retireTool,
 } from "@/lib/api.ts";
 import { andList } from "@/lib/connections.ts";
-import { audienceEffectText, dateText, markOf, type Tool, toolConnectedText, tokenNameOf } from "@/lib/tools.ts";
+import { audienceEffectText, dateText, markOf, type Tool, tokenNameOf, toolConnectedText } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -241,9 +241,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
               value={chosen}
               options={options}
               onChange={(value) =>
-                void change(
-                  changeToolAudience(client, tool.id, value === WORKSPACE ? null : { collectionId: value }),
-                )
+                void change(changeToolAudience(client, tool.id, value === WORKSPACE ? null : { collectionId: value }))
               }
             />
             <span className="text-sm leading-normal text-muted-foreground">

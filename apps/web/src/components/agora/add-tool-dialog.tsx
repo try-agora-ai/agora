@@ -327,7 +327,10 @@ function SetUpStep({
             Every operation needs approval: someone in the Room approves each call before it runs. Mark as Read only the
             ones that just read. "Server: read-only" is what the server says about itself, a hint and not a guarantee.
           </p>
-          <ul aria-label="Operations" className="flex max-h-72 flex-col overflow-y-auto rounded-lg border border-border">
+          <ul
+            aria-label="Operations"
+            className="flex max-h-72 flex-col overflow-y-auto rounded-lg border border-border"
+          >
             {tool.operations.map((operation) => (
               <OperationRow
                 key={operation.name}

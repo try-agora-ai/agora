@@ -8,7 +8,12 @@ const AS_MEMBER = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, 
 const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a5d1", name: "Ana Lima" };
 const PRODUCT_DOCS = { collectionId: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c1", name: "Product docs" };
 
-const operation = (name: string, access: "read" | "write", readOnlyHint: boolean, description: string | null = null) => ({
+const operation = (
+  name: string,
+  access: "read" | "write",
+  readOnlyHint: boolean,
+  description: string | null = null,
+) => ({
   name,
   description,
   inputSchema: { type: "object" },
@@ -48,7 +53,11 @@ const NO_TOOLS = { status: 200, body: { tools: [] } };
 // the state
 it("an Owner sees each Tool with its audience, who connected it, its operations and state", async () => {
   renderApp(
-    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/library/tools": { status: 200, body: { tools: [LINEAR, DOCS_SEARCH] } } },
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/tools": { status: 200, body: { tools: [LINEAR, DOCS_SEARCH] } },
+    },
     "/library/tools",
   );
 
@@ -191,20 +200,31 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
   fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
 
   const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
-  expect(within(setUp).getByText("Linear offers 3 operations. Choose where agents can use them and which ones only read.")).toBeVisible();
+  expect(
+    within(setUp).getByText("Linear offers 3 operations. Choose where agents can use them and which ones only read."),
+  ).toBeVisible();
   expect(within(setUp).getByText("0 of 3 marked Read")).toBeVisible();
   for (const name of ["create_issue", "get_issue", "list_issues"]) {
     const row = within(setUp).getByRole("listitem", { name });
     expect(within(row).getByRole("radio", { name: "Needs approval" })).toBeChecked();
     expect(within(row).getByRole("radio", { name: "Read" })).not.toBeChecked();
   }
-  expect(within(within(setUp).getByRole("listitem", { name: "list_issues" })).getByText("Server: read-only")).toBeVisible();
-  expect(within(within(setUp).getByRole("listitem", { name: "create_issue" })).queryByText("Server: read-only")).toBeNull();
+  expect(
+    within(within(setUp).getByRole("listitem", { name: "list_issues" })).getByText("Server: read-only"),
+  ).toBeVisible();
+  expect(
+    within(within(setUp).getByRole("listitem", { name: "create_issue" })).queryByText("Server: read-only"),
+  ).toBeNull();
   expect(document.body.innerHTML).not.toContain(TOKEN);
 
-  fireEvent.click(within(within(setUp).getByRole("listitem", { name: "list_issues" })).getByRole("radio", { name: "Read" }));
+  fireEvent.click(
+    within(within(setUp).getByRole("listitem", { name: "list_issues" })).getByRole("radio", { name: "Read" }),
+  );
   expect(within(setUp).getByText("1 of 3 marked Read")).toBeVisible();
-  fireEvent.pointerDown(within(setUp).getByRole("button", { name: "Audience: Workspace" }), { button: 0, ctrlKey: false });
+  fireEvent.pointerDown(within(setUp).getByRole("button", { name: "Audience: Workspace" }), {
+    button: 0,
+    ctrlKey: false,
+  });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Product docs" }));
   expect(within(setUp).getByText("Agents can use Linear only in the Rooms that have Product docs.")).toBeVisible();
   fireEvent.click(within(setUp).getByRole("button", { name: "Add tool" }));
@@ -252,7 +272,10 @@ it("adding another MCP server sends the name and address typed, with its token",
   ]);
 });
 
-const problem = (status: number, code: string) => ({ status, body: { type: "about:blank", title: "No", status, code } });
+const problem = (status: number, code: string) => ({
+  status,
+  body: { type: "about:blank", title: "No", status, code },
+});
 
 // fails if: a refusal of the server is not shown where the design puts it, or a refused token stays in its field
 it.each([
@@ -402,7 +425,9 @@ it("Replace token sends the new key; refused, it clears the field and the old on
   fireEvent.change(within(dialog).getByLabelText("API key"), { target: { value: "lin_api_wrong" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Replace token" }));
   expect(
-    await within(dialog).findByText("Linear refused this API key too, so the old one stays. Check that you copied all of it."),
+    await within(dialog).findByText(
+      "Linear refused this API key too, so the old one stays. Check that you copied all of it.",
+    ),
   ).toBeVisible();
   expect(within(dialog).getByLabelText("API key")).toHaveValue("");
   fireEvent.change(within(dialog).getByLabelText("API key"), { target: { value: TOKEN } });
