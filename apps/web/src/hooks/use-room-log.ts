@@ -126,8 +126,12 @@ export function useRoomLog({
     const addEvents = (incoming: RoomEvent[]) => {
       if (!current) return;
       setEvents((shown) => mergeBySeq(shown, incoming));
-      // A send whose reply was lost may still have been stored: once its eventId is in the log, it is not pending.
-      queue.confirm(incoming.map((event) => event.eventId));
+      // A send whose reply was lost may still have been stored: once its eventId is in the log, it is not pending; one
+      // the API stored stays on screen until the log reaches its seq (#450).
+      queue.confirm(
+        incoming.map((event) => event.eventId),
+        incoming.map((event) => event.seq),
+      );
     };
     const sync = createRoomSync({
       fetchAfter: async (after) => {

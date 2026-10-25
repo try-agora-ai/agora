@@ -123,7 +123,11 @@ it("three messages written offline are sent in the order they were written once 
     [2, "two"],
     [3, "three"],
   ]);
-  expect(now()).toEqual([]);
+  expect(statuses(now())).toEqual([
+    ["one", "sent"],
+    ["two", "sent"],
+    ["three", "sent"],
+  ]);
 });
 
 // fails if: the connection coming back does not send at once, leaving the message waiting for the next attempt
@@ -197,6 +201,22 @@ it("a message confirmed by the log of the Room stops being sent", async () => {
   expect(net.calls.length).toBe(calls);
 });
 
+// fails if: a stored message leaves the queue before the log of the Room has it, or stays once the log reaches its seq
+it("a stored message stays as sent, is not sent again, and goes once the log of the Room reaches its seq", async () => {
+  const net = network();
+  const { q, now } = queue(net);
+  net.online();
+  q.add("Hello Bea");
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(statuses(now())).toEqual([["Hello Bea", "sent"]]);
+  expect(net.calls).toHaveLength(1);
+
+  // The log may carry the event with an eventId this tab never saw (#450): the seq is the Room's, and it is this message.
+  q.confirm(["0199e5c2-7f3a-7b4c-8d5e-000000000009"], [1]);
+
+  expect(now()).toEqual([]);
+});
+
 // fails if: a refusal is retried forever instead of going back to the person
 it("a message the API refuses leaves the queue and the next one is sent", async () => {
   const net = network();
@@ -210,7 +230,7 @@ it("a message the API refuses leaves the queue and the next one is sent", async 
 
   expect(refused).toEqual(["Use at most 20,000 characters in a message."]);
   expect(sent.map((event) => textOf(event))).toEqual(["fine"]);
-  expect(now()).toEqual([]);
+  expect(statuses(now())).toEqual([["fine", "sent"]]);
 });
 
 // fails if: the 30-second limit depends on the request answering, so a request that hangs keeps the message sending
@@ -246,7 +266,7 @@ it("when the connection comes back, a message whose request was lost with the co
     { eventId, text: "Hello Bea" },
   ]);
   expect(sent.map((event) => textOf(event))).toEqual(["Hello Bea"]);
-  expect(now()).toEqual([]);
+  expect(statuses(now())).toEqual([["Hello Bea", "sent"]]);
 });
 
 // fails if: a message written while the connection was down, whose request hangs, is not sent again when it comes back
@@ -267,7 +287,7 @@ it("a message written while the connection is down, whose request never answers,
     { eventId, text: "Hello Bea" },
   ]);
   expect(sent.map((event) => textOf(event))).toEqual(["Hello Bea"]);
-  expect(now()).toEqual([]);
+  expect(statuses(now())).toEqual([["Hello Bea", "sent"]]);
 });
 
 // fails if: a healthy request sent while the connection was down is sent a second time when the connection comes back
@@ -306,5 +326,5 @@ it("Try again after a hanging request gave up sends the message with the same ev
   await vi.advanceTimersByTimeAsync(0);
 
   expect(sent.map((event) => [event.eventId, textOf(event)])).toEqual([[eventId, "Hello Bea"]]);
-  expect(now()).toEqual([]);
+  expect(statuses(now())).toEqual([["Hello Bea", "sent"]]);
 });
