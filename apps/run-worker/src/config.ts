@@ -63,6 +63,28 @@ const WorkerEnv = z.object({
    */
   CORE_URL: z.url({ protocol: /^https?$/ }).optional(),
   CORE_RUN_WORKER_TOKEN: z.string().min(32).optional(),
+  /** #384: where the worker runs; a default of production, so an image that forgets it is held to its rules. */
+  NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
+  /**
+   * #384 (ADR-0063, ADR-0064): the vault's internal address and this worker's token for it, named `run-worker` in its
+   * CREDENTIALS_CALLER_TOKENS: an operation of a Tool reads its token there. Without them the worker starts, and every
+   * call of an operation tells the agent the Tool did not answer.
+   */
+  CREDENTIALS_URL: z.url({ protocol: /^https?$/ }).optional(),
+  CREDENTIALS_RUN_WORKER_TOKEN: z.string().min(32).optional(),
+  /**
+   * #384: the hosts of Tools' MCP servers the worker may call over plain HTTP on a private address, `host:port`,
+   * separated by commas, as the API's (ADR-0063): the fake Linear of development. Only with NODE_ENV=development.
+   */
+  TOOL_SERVER_ALLOWED_HOSTS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((host) => host.trim())
+        .filter((host) => host !== ""),
+    ),
   // #18, items 9 and 11: starting values, to calibrate. Temporal hands a cancellation to an activity only in the
   // answer to a heartbeat, so the time to stop is up to the longer of the two heartbeat intervals.
   RUN_HEARTBEAT_INTERVAL_MS: ms(2_000),
@@ -148,6 +170,16 @@ export function loadConfig(env: Env = process.env) {
     const missing = parsed.CORE_URL === undefined ? "CORE_URL" : "CORE_RUN_WORKER_TOKEN";
     throw new ConfigError(`Invalid environment: ${missing} is required (the Core needs its address and the token)`);
   }
+  if ((parsed.CREDENTIALS_URL === undefined) !== (parsed.CREDENTIALS_RUN_WORKER_TOKEN === undefined)) {
+    const missing = parsed.CREDENTIALS_URL === undefined ? "CREDENTIALS_URL" : "CREDENTIALS_RUN_WORKER_TOKEN";
+    throw new ConfigError(`Invalid environment: ${missing} is required (the vault needs its address and the token)`);
+  }
+  // Stricter than the API's: the worker has no tests of its own that start it in "test", so only development may.
+  if (parsed.TOOL_SERVER_ALLOWED_HOSTS.length > 0 && parsed.NODE_ENV !== "development") {
+    throw new ConfigError(
+      "Invalid environment: TOOL_SERVER_ALLOWED_HOSTS is invalid (a host that skips the defence against SSRF is for development only)",
+    );
+  }
   if (parsed.RUN_MAX_DURATION_MS <= parsed.RUN_MAX_ACTIVE_MS) {
     throw new ConfigError(
       "Invalid environment: RUN_MAX_DURATION_MS is invalid (it must be longer than RUN_MAX_ACTIVE_MS)",
@@ -167,6 +199,11 @@ export function loadConfig(env: Env = process.env) {
       parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN
         ? { url: parsed.CORE_URL, token: parsed.CORE_RUN_WORKER_TOKEN }
         : undefined,
+    credentials:
+      parsed.CREDENTIALS_URL && parsed.CREDENTIALS_RUN_WORKER_TOKEN
+        ? { url: parsed.CREDENTIALS_URL, token: parsed.CREDENTIALS_RUN_WORKER_TOKEN }
+        : undefined,
+    toolServerAllowedHosts: parsed.TOOL_SERVER_ALLOWED_HOSTS,
     logLevel: parsed.LOG_LEVEL,
     maxHeartbeatThrottleMs: parsed.RUN_MAX_HEARTBEAT_THROTTLE_MS,
     shutdownGraceMs: parsed.SHUTDOWN_GRACE_MS,

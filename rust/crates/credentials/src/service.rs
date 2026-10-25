@@ -239,6 +239,7 @@ impl Vault {
         Ok(AccessTokenResponse {
             access_token: Secret::new(access_token),
             access_token_expires_at_ms: row.access_token_expires_at_ms,
+            grant: row.grant,
         })
     }
 

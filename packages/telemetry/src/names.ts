@@ -60,6 +60,19 @@ export const ATTR_AGORA_TOOL_TIME_CUT = "agora.tool.time_cut";
 export const ATTR_AGORA_TOOL_RESULT_DROPPED = "agora.tool.result_dropped";
 /** A tool's name: an identifier of our code (`search_library`). */
 export const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
+/**
+ * #384: a call of an operation of a Tool: `execute_tool mcp`, with the kind, the Tool's id (`tool_…`), the operation's
+ * name (configuration of the workspace, as its server lists it) and how it ended, a code. Never the Tool's name, which
+ * an Owner wrote, an argument nor the result.
+ */
+export const TOOL_KIND_MCP = "mcp";
+export const ATTR_AGORA_TOOL_KIND = "agora.tool.kind";
+export const ATTR_AGORA_TOOL_ID = "agora.tool.id";
+export const ATTR_AGORA_TOOL_OPERATION = "agora.tool.operation";
+export const ATTR_AGORA_TOOL_OUTCOME = "agora.tool.outcome";
+export const TOOL_ID = /^tool_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** An MCP tool's name as the specification allows it: letters, digits, `_`, `-` and `.`, up to 128. */
+export const TOOL_OPERATION = /^[A-Za-z0-9_.-]{1,128}$/;
 
 /**
  * #22: the run a span belongs to, as the API names it (`run_…`). Never `run_id` nor `runId`: the Temporal interceptor

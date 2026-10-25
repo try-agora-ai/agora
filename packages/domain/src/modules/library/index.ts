@@ -1,3 +1,4 @@
+export { agentTools } from "./agent-tools.ts";
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 export { changeToolAudience } from "./change-tool-audience.ts";
 export { changeWorkspaceRole } from "./change-workspace-role.ts";
@@ -38,6 +39,7 @@ export { requestAccess } from "./request-access.ts";
 export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
+export { markToolNeedsReconnecting, type RoomTool } from "./room-tools.ts";
 export {
   countOutsideRoomSlices,
   type RoomLibraryHit,

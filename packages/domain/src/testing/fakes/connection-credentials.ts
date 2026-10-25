@@ -1,6 +1,7 @@
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import type { ConnectedAccount, ConnectionCredentials, OAuthProvider } from "../../ports/connection-credentials.ts";
+import type { ToolTokens } from "../../ports/tool-tokens.ts";
 
 type ConnectInput = Parameters<ConnectionCredentials["connect"]>[0];
 type ReplaceAnswer = Awaited<ReturnType<ConnectionCredentials["replaceToken"]>>;
@@ -13,7 +14,7 @@ export type ProviderReturn = { state: string; code: string } | { state: string; 
  * does; the test plays the person at the provider with `approve` or `deny`, and the codes it hands out are taken once,
  * as a provider takes them. The credentials kept, and not retired, are in `credentials`, never with a token.
  */
-export class FakeConnectionCredentials implements ConnectionCredentials {
+export class FakeConnectionCredentials implements ConnectionCredentials, ToolTokens {
   readonly credentials: Array<{
     id: string;
     workspaceId: string;
@@ -240,5 +241,16 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     if (index >= 0) this.credentials.splice(index, 1);
     this.tokens.delete(input.credentialId);
     return ok(undefined);
+  }
+
+  /** #384: the token of a Tool's credential, as the Run Worker reads it; only of the workspace's own credential. */
+  async readToolToken(input: { workspaceId: string; credentialId: string }) {
+    const credential = this.credentials.find(
+      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId && each.provider === "mcp",
+    );
+    const token = this.tokens.get(input.credentialId);
+    if (!credential || token === undefined) return err({ code: "credential_not_found" as const });
+    if (credential.status === "invalid") return err({ code: "credential_invalid" as const });
+    return ok({ token, grant: credential.grant });
   }
 }

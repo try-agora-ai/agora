@@ -14,8 +14,11 @@ let calls: Counter | undefined;
 let citations: Counter | undefined;
 let dropped: Counter | undefined;
 
-/** #250: a call of a tool of a run, by the tool and by whether it gave the model something, nothing, or failed. */
-export function recordToolCall(tool: string, result: "found" | "empty" | "failed"): void {
+/**
+ * #250: a call of a tool of a run, by the tool and by whether it gave the model something, nothing, or failed. #384:
+ * the operations of the Tools count under `mcp`, by how they ended (`ok`, `needs_approval`, `token_refused`…).
+ */
+export function recordToolCall(tool: string, result: string): void {
   calls ??= meter().createCounter(METRIC_RUN_TOOL_CALL_COUNT, {
     unit: "{call}",
     description: "Calls of the tools of the runs, by tool and result",

@@ -11,6 +11,10 @@ import {
   ATTR_AGORA_RUN_OUTCOME,
   ATTR_AGORA_RUN_RETRY_OF,
   ATTR_AGORA_RUN_STATUS,
+  ATTR_AGORA_TOOL_ID,
+  ATTR_AGORA_TOOL_KIND,
+  ATTR_AGORA_TOOL_OPERATION,
+  ATTR_AGORA_TOOL_OUTCOME,
   ATTR_DB_COLLECTION_NAME,
   ATTR_DB_OPERATION_NAME,
   ATTR_DB_QUERY_TEXT,
@@ -27,7 +31,10 @@ import {
   SQL_OPERATION_OTHER,
   SQL_OPERATIONS,
   TEMPORAL_SPAN_OPERATIONS,
+  TOOL_ID,
+  TOOL_KIND_MCP,
   TOOL_NAME,
+  TOOL_OPERATION,
   UNKNOWN_SPAN_NAME,
 } from "./names.ts";
 
@@ -63,6 +70,25 @@ function runEndOf(attributes: Attributes): Attributes {
   }
   const redos = attributes[ATTR_AGORA_GATE_REDO_COUNT];
   if (typeof redos === "number" && Number.isInteger(redos) && redos >= 0) kept[ATTR_AGORA_GATE_REDO_COUNT] = redos;
+  return kept;
+}
+
+/**
+ * #384: the call of an operation of a Tool, each value only in its shape: the kind, the Tool's id, the operation's name
+ * and the outcome, a code. Anything else under these names stays in the process.
+ */
+function toolCallOf(attributes: Attributes): Attributes {
+  const kept: Attributes = {};
+  const shapes: Array<[string, (value: string) => boolean]> = [
+    [ATTR_AGORA_TOOL_KIND, (value) => value === TOOL_KIND_MCP],
+    [ATTR_AGORA_TOOL_ID, (value) => TOOL_ID.test(value)],
+    [ATTR_AGORA_TOOL_OPERATION, (value) => TOOL_OPERATION.test(value)],
+    [ATTR_AGORA_TOOL_OUTCOME, (value) => CODE.test(value)],
+  ];
+  for (const [key, fits] of shapes) {
+    const value = attributes[key];
+    if (typeof value === "string" && fits(value)) kept[key] = value;
+  }
   return kept;
 }
 
@@ -139,6 +165,7 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
     ...allowed,
     ...(runId !== undefined && { [ATTR_AGORA_RUN_ID]: runId }),
     ...runEndOf(span.attributes),
+    ...toolCallOf(span.attributes),
   };
   if (name.startsWith(PG_QUERY_SPAN_PREFIX)) {
     // The pg instrumentation names a query by the name of a prepared statement or by the first word of the SQL,

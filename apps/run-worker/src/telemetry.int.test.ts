@@ -18,9 +18,13 @@ import {
   cookiesOf,
   createScratchDatabase,
   FakeOpenAiResponses,
+  giveAtlasTools,
+  linearTool,
   makeTestDeps,
   mentionOf,
   roomWithAgent,
+  startFakeLinearMcpServer,
+  toolServerFor,
 } from "@agora/domain/testing";
 import { startOtlpReceiver } from "@agora/telemetry/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
@@ -172,6 +176,7 @@ async function startStackExportingTo(
     deps,
     owner,
     roomId,
+    agentId,
     /** The worker, with `env` added to what it starts with (#250: the Core it searches). */
     startWorker: (env: Record<string, string> = {}) =>
       startService(
@@ -621,6 +626,88 @@ it("a search of the agent leaves a span, a log line and a count, never the query
   expect(JSON.stringify(openai.requests)).toContain("zzcanary-chunk-text");
   expect(JSON.stringify(openai.requests)).toContain("zzcanary-path");
   expect(JSON.stringify(core.searches)).toContain("updated_after_ms");
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
+/** #384: the vault at the network edge, answering every read of a token with `token`, and keeping who asked. */
+async function fakeVaultOf(token: string) {
+  const reads: Array<string | undefined> = [];
+  const server = createHttpServer((request, response) => {
+    request.resume();
+    request.on("end", () => {
+      reads.push(request.headers.authorization);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ access_token: token, access_token_expires_at_ms: null, grant: 1 }));
+    });
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  stops.push(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no TCP port");
+  return { url: `http://127.0.0.1:${address.port}`, reads };
+}
+
+const VAULT_TOKEN = "test-token-of-the-run-worker-in-the-vault-0";
+
+// fails if: a call of an operation of a Tool leaves no span with its kind, Tool, operation, outcome and the run's id,
+// no log line or no count; or its argument, its result or the Tool's token reaches the telemetry or the logs (#384,
+// ADR-0014)
+it("an operation of a Tool leaves a span, a log line and a count, never its argument, its result nor the token", async () => {
+  const argument = "zzcanary-issue-argument";
+  const toolToken = "lin_api_zzcanary-token";
+  const linear = await startFakeLinearMcpServer(toolToken);
+  stops.push(() => linear.close());
+  const { receiver, openai, api, deps, owner, agentId, startWorker, mention, runsDone, runIds } = await startStack(
+    { kind: "tool_call", name: "linear__get_issue", args: { id: argument }, usage: { input: 100, output: 10 } },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const withLinear = { ...deps, toolServer: toolServerFor(linear) };
+  const toolId = await linearTool(withLinear, owner, linear, { token: toolToken, read: ["get_issue"] });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const vault = await fakeVaultOf(toolToken);
+  const worker = await startWorker({
+    NODE_ENV: "development",
+    TOOL_SERVER_ALLOWED_HOSTS: linear.host,
+    CREDENTIALS_URL: vault.url,
+    CREDENTIALS_RUN_WORKER_TOKEN: VAULT_TOKEN,
+  });
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [runId] = await runIds();
+  expect(receiver.spans.find((span) => span.name === "execute_tool mcp")).toMatchObject({
+    service: "agora-run-worker-test",
+    attributes: {
+      "gen_ai.tool.name": "mcp",
+      "agora.tool.kind": "mcp",
+      "agora.tool.id": toPublicId("tool", toolId),
+      "agora.tool.operation": "get_issue",
+      "agora.tool.outcome": "ok",
+      "agora.run.id": runId,
+    },
+  });
+  expect(worker.stdout.find((line) => line.msg === "run tool called")).toMatchObject({
+    runId,
+    tool: "mcp",
+    toolId: toPublicId("tool", toolId),
+    operation: "get_issue",
+    outcome: "ok",
+  });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.run.tool.call.count");
+  // The read did reach the server with the account's token, read from the vault with the worker's own, and its result
+  // did reach the model: the canaries are absent from the telemetry because they were kept out of it.
+  expect(vault.reads).toEqual([`Bearer ${VAULT_TOKEN}`]);
+  expect(linear.calls).toEqual([{ operation: "get_issue", args: { id: argument } }]);
+  expect(JSON.stringify(openai.requests)).toContain(argument);
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);

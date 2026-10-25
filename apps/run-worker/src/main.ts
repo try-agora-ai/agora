@@ -5,10 +5,12 @@ import {
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
+  createMcpToolServer,
   createOpenAiOutputChecker,
   createPiAgentRuntime,
   createRedis,
   createTemporalRunLauncher,
+  createVaultToolTokens,
   errorFields,
   relaunchQueuedRuns,
   reportStuckRuns,
@@ -52,6 +54,9 @@ const deps = {
   agentRuntime: createPiAgentRuntime({ apiKey: config.openai.apiKey, baseUrl: config.openai.baseUrl }),
   // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.
   libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
+  // #384: the Tools' MCP servers, and the vault where their tokens are read (ADR-0063, ADR-0064).
+  toolServer: createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts }),
+  toolTokens: createVaultToolTokens(config.credentials),
   // #302: the Output Checker in shadow, on the same provider and key as the agents' model; off without its model.
   ...(config.outputCheckerModel !== undefined && {
     outputChecker: createOpenAiOutputChecker({

@@ -669,7 +669,8 @@ export const fetchAgents = (client: ApiClient) => read(() => client.agents.$get(
 /** The models an agent can use, from every provider the API knows. */
 export const fetchModels = (client: ApiClient) => read(() => client.agents.models.$get(), 200, ModelListResponse);
 
-type AgentField = keyof AgentBody;
+// #384: the text fields of the form; a refusal of the Tools has no field of its own there yet (#390).
+type AgentField = Exclude<keyof AgentBody, "toolIds">;
 
 /** A change the API refused, with the field it is about (`null` when it is about no field) and the message to show. */
 export type AgentRefusal = { ok: false; failure: "refused"; field: AgentField | null; message: string };

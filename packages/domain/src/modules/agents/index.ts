@@ -1,3 +1,4 @@
+export type { AgentTools } from "./agent-tools.ts";
 export type { AgentView } from "./agent-view.ts";
 export { findAgentRecord, findAgentSummaries, findAgentVersionById } from "./agents.repo.ts";
 export { agent, agentVersion } from "./agents.schema.ts";

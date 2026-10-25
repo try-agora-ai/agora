@@ -19,6 +19,7 @@ const agent = (id: string, name: string, overrides: Partial<AgentResponse> = {})
   createdBy: ADA,
   editedBy: ADA,
   canManage: true,
+  tools: [],
   ...overrides,
 });
 

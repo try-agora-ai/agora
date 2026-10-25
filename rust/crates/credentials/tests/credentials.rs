@@ -106,7 +106,7 @@ async fn a_credential_is_stored_read_replaced_and_retired_and_then_no_longer_rea
         (status, token),
         (
             200,
-            json!({ "access_token": "first-access", "access_token_expires_at_ms": FAR_EXPIRY_MS })
+            json!({ "access_token": "first-access", "access_token_expires_at_ms": FAR_EXPIRY_MS, "grant": 1 })
         )
     );
 
@@ -131,7 +131,7 @@ async fn a_credential_is_stored_read_replaced_and_retired_and_then_no_longer_rea
         (status, token),
         (
             200,
-            json!({ "access_token": "second-access", "access_token_expires_at_ms": null })
+            json!({ "access_token": "second-access", "access_token_expires_at_ms": null, "grant": 2 })
         )
     );
 

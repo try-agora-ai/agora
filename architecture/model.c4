@@ -436,11 +436,15 @@ model {
       }
 
       toolGateway = modulo 'Tool Gateway & Approvals' {
-        #typescript #v1 #proprio #gate #e2 #e5 #construindo
+        #typescript #v1 #proprio #gate #e2 #e4 #e5 #construindo
         technology 'MCP'
         description '''
           #307 (ADR-0059): rotula cada trecho do search_library com as Collections da
           Room que o cobrem e retém o que nenhuma cobre (G2).
+          #384 (ADR-0064): oferece ao run as operações das Tools da agent version que valem
+          na Room, lidas com a versão das permissões e relidas a cada chamada; a leitura roda
+          no laço com o token lido do cofre e volta rotulada com a origem tool; a escrita
+          ainda não roda (aprovação na #386).
           Host MCP: filtra as tools pela capability do run, rotula cada resultado com
           sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação
           conforme o risco da tool. Em Room só valem tools de conta compartilhada cujo
@@ -864,9 +868,9 @@ model {
   agora.runWorker.agentRuntime -> llm 'streaming e tool calls'
   agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'chama tools; recebe resultado rotulado ou aviso de indisponível'
   agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'rotula ou retém cada tool result (durante o G3)'
-  agora.runWorker.toolGateway -> mcpExterno 'tools externas'
-  agora.runWorker.toolGateway -> agora.oauth 'credenciais de serviço'
-  agora.runWorker.toolGateway -[dados]-> agora.postgres 'tools e escopo do agent@versão'
+  agora.runWorker.toolGateway -> mcpExterno 'operações das Tools por Streamable HTTP, com o token da conta da Tool; só a leitura, até a aprovação (#384)'
+  agora.runWorker.toolGateway -> agora.oauth 'lê o token de uma Tool (provedor mcp) com o token run-worker, a cada chamada (#384, ADR-0063)'
+  agora.runWorker.toolGateway -[dados]-> agora.postgres 'Tools da agent version que valem na Room, com a versão das permissões; marca a Connection a reconectar no 401'
   agora.runWorker.retrievalTools -[dados]-> agora.postgres 'recortes das Collections permitidas'
   agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias), com traceparent e o id do run no baggage (#332)'
   agora.runWorker.gate.g4 -[async]-> agora.classifier 'v1 em modo sombra (#302, ADR-0057): depois do post, só com fontes, pontua fora do caminho crítico e só registra; ao sair da sombra passa a ser síncrono (segura ou alerta, nunca libera)'

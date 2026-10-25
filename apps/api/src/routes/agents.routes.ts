@@ -11,6 +11,7 @@ import {
 } from "@agora/contracts";
 import {
   type AgentView,
+  agentTools,
   archiveAgent,
   createAgent,
   type Deps,
@@ -38,6 +39,7 @@ const toAgentDto = (agent: AgentView): AgentResponse => ({
   createdBy: { id: toPublicId("user", agent.createdBy.id), name: agent.createdBy.name },
   editedBy: { id: toPublicId("user", agent.editedBy.id), name: agent.editedBy.name },
   canManage: agent.canManage,
+  tools: agent.tools.map((tool) => ({ id: toPublicId("tool", tool.id), name: tool.name })),
 });
 
 const assertNever = (value: never): never => {
@@ -49,7 +51,8 @@ type AgentError =
   | { code: "forbidden" }
   | { code: "agent_archived" }
   | { code: "model_not_supported" }
-  | { code: "agent_name_taken" };
+  | { code: "agent_name_taken" }
+  | { code: "tool_not_found" };
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
 function agentProblem(c: Context, error: AgentError) {
@@ -85,6 +88,14 @@ function agentProblem(c: Context, error: AgentError) {
         title: "The name is taken",
         detail: "name: Another agent in this workspace has this name.",
       });
+    // #384: a Tool of another workspace is answered as one retired, without telling which.
+    case "tool_not_found":
+      return problem(c, {
+        status: 422,
+        code: "validation_failed",
+        title: "A Tool is not available",
+        detail: "toolIds: Choose Tools of this workspace that are not retired.",
+      });
     default:
       return assertNever(error);
   }
@@ -93,67 +104,82 @@ function agentProblem(c: Context, error: AgentError) {
 // The schema already checked the prefix; the conversion cannot fail here.
 const agentIdOf = (param: { agentId: string }) => fromPublicId("agent", param.agentId) ?? "";
 
-export const agentRoutes = (deps: Deps) =>
-  factory
-    .createApp()
-    .use(requireSession(deps), requireWorkspace)
-    .get("/", async (c) => {
-      const { agents, canCreate } = await listAgents(deps, c.get("auth"));
-      const body: AgentListResponse = { agents: agents.map(toAgentDto), canCreate };
-      return c.json(body, 200);
-    })
-    // A literal path before `/:agentId`, or it would be read as an agent id.
-    .get("/models", async (c) => {
-      const body: ModelListResponse = { models: await listSupportedModels(deps) };
-      return c.json(body, 200);
-    })
-    .post("/", validate("json", AgentBody), async (c) => {
-      const result = await createAgent({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"));
-      if (!result.ok) return agentProblem(c, result.error);
-      return c.json(toAgentDto(result.value), 201);
-    })
-    .get("/:agentId", validate("param", AgentParam), async (c) => {
-      const result = await getAgent(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
-      if (!result.ok) return agentProblem(c, result.error);
-      return c.json(toAgentDto(result.value), 200);
-    })
-    // #17: the Rooms the agent is in, for the confirmation of archiving it.
-    .get("/:agentId/rooms", validate("param", AgentParam), async (c) => {
-      const result = await listAgentRooms(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
-      if (!result.ok) return agentProblem(c, result.error);
-      const body: AgentRoomsResponse = {
-        rooms: result.value.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
-        otherRooms: result.value.otherRooms,
-      };
-      return c.json(body, 200);
-    })
-    .put("/:agentId", validate("param", AgentParam), validate("json", AgentBody), async (c) => {
-      const result = await editAgent(
-        { ...deps, logger: c.get("logger") },
-        c.get("auth"),
-        agentIdOf(c.req.valid("param")),
-        c.req.valid("json"),
-      );
-      if (!result.ok) return agentProblem(c, result.error);
-      return c.json(toAgentDto(result.value), 200);
-    })
-    .post("/:agentId/archive", validate("param", AgentParam), async (c) => {
-      const result = await archiveAgent(
-        { ...deps, logger: c.get("logger") },
-        c.get("auth"),
-        agentIdOf(c.req.valid("param")),
-      );
-      if (!result.ok) return agentProblem(c, result.error);
-      return c.json(toAgentDto(result.value), 200);
-    })
-    .post("/:agentId/restore", validate("param", AgentParam), validate("json", RestoreAgentBody), async (c) => {
-      const { name } = c.req.valid("json");
-      const result = await restoreAgent(
-        { ...deps, logger: c.get("logger") },
-        c.get("auth"),
-        agentIdOf(c.req.valid("param")),
-        name === undefined ? {} : { name },
-      );
-      if (!result.ok) return agentProblem(c, result.error);
-      return c.json(toAgentDto(result.value), 200);
-    });
+/** The body as the domain takes it: the Tools by their bare ids (ADR-0013), checked by the schema already. */
+const fieldsOf = (body: AgentBody) => ({
+  ...body,
+  toolIds: body.toolIds?.map((toolId) => fromPublicId("tool", toolId) ?? ""),
+});
+
+// #384: the agents' use cases take the Tools of their versions from the Library, which sits above them.
+export const agentRoutes = (base: Deps) => {
+  const deps = { ...base, agentTools };
+  return (
+    factory
+      .createApp()
+      .use(requireSession(deps), requireWorkspace)
+      .get("/", async (c) => {
+        const { agents, canCreate } = await listAgents(deps, c.get("auth"));
+        const body: AgentListResponse = { agents: agents.map(toAgentDto), canCreate };
+        return c.json(body, 200);
+      })
+      // A literal path before `/:agentId`, or it would be read as an agent id.
+      .get("/models", async (c) => {
+        const body: ModelListResponse = { models: await listSupportedModels(deps) };
+        return c.json(body, 200);
+      })
+      .post("/", validate("json", AgentBody), async (c) => {
+        const result = await createAgent(
+          { ...deps, logger: c.get("logger") },
+          c.get("auth"),
+          fieldsOf(c.req.valid("json")),
+        );
+        if (!result.ok) return agentProblem(c, result.error);
+        return c.json(toAgentDto(result.value), 201);
+      })
+      .get("/:agentId", validate("param", AgentParam), async (c) => {
+        const result = await getAgent(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
+        if (!result.ok) return agentProblem(c, result.error);
+        return c.json(toAgentDto(result.value), 200);
+      })
+      // #17: the Rooms the agent is in, for the confirmation of archiving it.
+      .get("/:agentId/rooms", validate("param", AgentParam), async (c) => {
+        const result = await listAgentRooms(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
+        if (!result.ok) return agentProblem(c, result.error);
+        const body: AgentRoomsResponse = {
+          rooms: result.value.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
+          otherRooms: result.value.otherRooms,
+        };
+        return c.json(body, 200);
+      })
+      .put("/:agentId", validate("param", AgentParam), validate("json", AgentBody), async (c) => {
+        const result = await editAgent(
+          { ...deps, logger: c.get("logger") },
+          c.get("auth"),
+          agentIdOf(c.req.valid("param")),
+          fieldsOf(c.req.valid("json")),
+        );
+        if (!result.ok) return agentProblem(c, result.error);
+        return c.json(toAgentDto(result.value), 200);
+      })
+      .post("/:agentId/archive", validate("param", AgentParam), async (c) => {
+        const result = await archiveAgent(
+          { ...deps, logger: c.get("logger") },
+          c.get("auth"),
+          agentIdOf(c.req.valid("param")),
+        );
+        if (!result.ok) return agentProblem(c, result.error);
+        return c.json(toAgentDto(result.value), 200);
+      })
+      .post("/:agentId/restore", validate("param", AgentParam), validate("json", RestoreAgentBody), async (c) => {
+        const { name } = c.req.valid("json");
+        const result = await restoreAgent(
+          { ...deps, logger: c.get("logger") },
+          c.get("auth"),
+          agentIdOf(c.req.valid("param")),
+          name === undefined ? {} : { name },
+        );
+        if (!result.ok) return agentProblem(c, result.error);
+        return c.json(toAgentDto(result.value), 200);
+      })
+  );
+};

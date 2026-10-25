@@ -197,7 +197,7 @@ describe("the pi agent runtime", () => {
           name: "search_library",
           description: "Searches the Room's documents.",
           parameters: { query: { description: "What to look for." } },
-          async execute(args) {
+          async execute(args: Record<string, string>) {
             received.push(args);
             return { content: '<chunk ref="k3x">We ship on Friday.</chunk>', resultCount: 1 };
           },
@@ -224,6 +224,49 @@ describe("the pi agent runtime", () => {
       ],
     });
     expect(JSON.stringify(second?.body)).toContain("We ship on Friday.");
+  });
+
+  // fails if: an operation of a Tool reaches the model without the server's JSON Schema, or its arguments reach the
+  // operation as strings rather than as the object the model wrote (#384)
+  it("an operation of a Tool goes to the model with its JSON Schema, and runs with the model's object", async () => {
+    const runtime = await startRuntime();
+    const inputSchema = {
+      type: "object",
+      properties: { team: { type: "string" }, first: { type: "integer" } },
+      required: ["team"],
+      additionalProperties: false,
+    };
+    fake.willAnswer(
+      {
+        kind: "tool_call",
+        name: "linear__list_issues",
+        args: { team: "ENG", first: 5 },
+        usage: { input: 100, output: 10 },
+      },
+      { kind: "reply", text: "Two are open.", usage: { input: 200, output: 5 } },
+    );
+    const received: Array<Record<string, unknown>> = [];
+
+    const reply = await runtime.reply({
+      ...input(),
+      tools: [
+        {
+          name: "linear__list_issues",
+          description: "List issues (the operation list_issues of the Tool Linear).",
+          inputSchema,
+          async execute(args: Record<string, unknown>) {
+            received.push(args);
+            return { content: "<tool_result>[]</tool_result>", resultCount: 1, outcome: "ok" as const };
+          },
+        },
+      ],
+    });
+
+    expect(reply.kind === "finished" && reply.text).toBe("Two are open.");
+    expect(received).toEqual([{ team: "ENG", first: 5 }]);
+    expect(fake.requests[0]?.body).toMatchObject({
+      tools: [{ type: "function", name: "linear__list_issues", parameters: inputSchema }],
+    });
   });
 
   // fails if: a tool that throws ends the reply, or its error message (which may quote what it read) reaches the model
