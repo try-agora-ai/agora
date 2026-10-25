@@ -4,8 +4,8 @@
 //! every HEADERS frame in order, so the HPACK state of both ends stays in step, and holds only the DATA frames of the
 //! deletion's stream: Qdrant has the request open and waits for its body.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use tokio::net::TcpListener;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
@@ -19,6 +19,7 @@ const DATA: u8 = 0x0;
 pub struct HeldDelete {
     pub url: String,
     armed: Arc<AtomicBool>,
+    armed_in: Arc<Mutex<Option<String>>>,
     refusing: Arc<AtomicBool>,
     held: Arc<Notify>,
     release: Arc<Notify>,
@@ -35,10 +36,10 @@ impl HeldDelete {
         );
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let url = format!("http://{}/", listener.local_addr().expect("address"));
-        let (armed, refusing) = (Arc::default(), Arc::default());
+        let (armed, armed_in, refusing) = (Arc::default(), Arc::default(), Arc::default());
         let (held, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
         let accept = tokio::spawn({
-            let (armed, refusing) = (Arc::clone(&armed), Arc::clone(&refusing));
+            let (armed, armed_in, refusing) = (Arc::clone(&armed), Arc::clone(&armed_in), Arc::clone(&refusing));
             let (held, release) = (Arc::clone(&held), Arc::clone(&release));
             async move {
                 let mut connections = tokio::task::JoinSet::new();
@@ -51,6 +52,7 @@ impl HeldDelete {
                     connections.spawn(copy(server_read, client_write));
                     let gate = Gate {
                         armed: Arc::clone(&armed),
+                        armed_in: Arc::clone(&armed_in),
                         refusing: Arc::clone(&refusing),
                         held: Arc::clone(&held),
                         release: Arc::clone(&release),
@@ -62,6 +64,7 @@ impl HeldDelete {
         Self {
             url,
             armed,
+            armed_in,
             refusing,
             held,
             release,
@@ -72,6 +75,11 @@ impl HeldDelete {
     /// The next deletion by filter is held.
     pub fn arm(&self) {
         self.armed.store(true, Ordering::SeqCst);
+    }
+
+    /// The next deletion by filter in `collection` is held; those in other collections go through (#372).
+    pub fn arm_in(&self, collection: &str) {
+        *self.armed_in.lock().expect("the armed collection") = Some(collection.to_string());
     }
 
     /// Every deletion by filter fails until `accept`: the proxy ends the connection that carries it before Qdrant
@@ -104,9 +112,27 @@ impl Drop for HeldDelete {
 
 struct Gate {
     armed: Arc<AtomicBool>,
+    armed_in: Arc<Mutex<Option<String>>>,
     refusing: Arc<AtomicBool>,
     held: Arc<Notify>,
     release: Arc<Notify>,
+}
+
+impl Gate {
+    /// Whether the deletion is in the collection the proxy was armed for, disarming it if so.
+    fn takes(&self, payload: &[u8]) -> bool {
+        let mut armed_in = self.armed_in.lock().expect("the armed collection");
+        let named = collection_of(payload).map(|(name, _)| name);
+        if armed_in
+            .as_deref()
+            .map(str::as_bytes)
+            .is_some_and(|armed| named == Some(armed))
+        {
+            *armed_in = None;
+            return true;
+        }
+        false
+    }
 }
 
 async fn read_some(from: &OwnedReadHalf, into: &mut Vec<u8>) -> usize {
@@ -162,17 +188,20 @@ fn varint(bytes: &[u8]) -> Option<(usize, &[u8])> {
     None
 }
 
+/// The collection a gRPC message names in its field 1, as `DeletePoints` and `UpsertPoints` do.
+fn collection_of(payload: &[u8]) -> Option<(&[u8], &[u8])> {
+    let Some([0x0a, rest @ ..]) = payload.get(5..) else {
+        return None;
+    };
+    let (name_len, rest) = varint(rest)?;
+    Some((rest.get(..name_len)?, rest.get(name_len..)?))
+}
+
 /// Whether the payload of a DATA frame is a gRPC `DeletePoints` message by filter: field 1, the collection name, then
 /// field 2, `wait`, then field 3, the points selector, whose field is 2, the filter. An upsert has the same first
 /// fields, and its first point starts with field 1, the id.
 fn is_delete_by_filter(payload: &[u8]) -> bool {
-    let Some([0x0a, rest @ ..]) = payload.get(5..) else {
-        return false;
-    };
-    let Some((name_len, rest)) = varint(rest) else {
-        return false;
-    };
-    let Some(rest) = rest.get(name_len..) else {
+    let Some((_, rest)) = collection_of(payload) else {
         return false;
     };
     let rest = rest.strip_prefix(&[0x10, 0x01]).unwrap_or(rest);
@@ -231,7 +260,7 @@ async fn forward_client(from: OwnedReadHalf, to: OwnedWriteHalf, gate: Gate) {
             }
             if kind == DATA
                 && is_delete_by_filter(&frame[FRAME_HEADER_LEN..])
-                && gate.armed.swap(false, Ordering::SeqCst)
+                && (gate.armed.swap(false, Ordering::SeqCst) || gate.takes(&frame[FRAME_HEADER_LEN..]))
             {
                 holding = Some(stream);
                 held.extend_from_slice(&frame);

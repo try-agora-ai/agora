@@ -10,7 +10,7 @@ import { appendEvent, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceMention } from "./room-channel.ts";
 import type { Mention, MentionSpan, RoomEvent } from "./room-event.ts";
-import { findActiveMemberships, listRoomAgentIds } from "./rooms.repo.ts";
+import { findActiveMemberships, listRoomAgentIds, wasSuspendedAfter } from "./rooms.repo.ts";
 
 const MAX_TEXT_LENGTH = 20_000;
 
@@ -20,6 +20,7 @@ type PostMessageError =
   | { code: "not_a_member" }
   | { code: "message_text_required" }
   | { code: "message_text_too_long" }
+  | { code: "suspended_since_opened" }
   | { code: "mention_not_available"; mention: Mention };
 
 /**
@@ -52,13 +53,22 @@ async function unavailableMention(
  * write: `not_a_member`, until they join (#21); anyone else who cannot read it gets `room_not_found`. `eventId` comes
  * from the client: a retry with the same one returns the stored message (`resent: true`) instead of writing it twice,
  * and only to its author (#162). `mentions` are ids the client resolved; the text is never read to find who was called
- * (#17), and a mention that cannot be made refuses the whole message. Nothing runs here: a mentioned agent is called by
+ * (#17), and a mention that cannot be made refuses the whole message. `openedAtSeq`: the Room's last seq when the
+ * author read the Room they wrote it in; suspended after it, they wrote it before a suspension, and it is refused even
+ * once they are back (#365, #3 P5). Nothing runs here: a mentioned agent is called by
  * the run of #18, which reads the stored mentions.
  */
 export async function postMessage(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: { roomId: string; eventId: string; text: string; mentions?: Mention[]; mentionSpans?: MentionSpan[] },
+  input: {
+    roomId: string;
+    eventId: string;
+    text: string;
+    mentions?: Mention[];
+    mentionSpans?: MentionSpan[];
+    openedAtSeq?: number | undefined;
+  },
 ): Promise<Result<{ event: RoomEvent; resent: boolean }, PostMessageError>> {
   const text = input.text.trim();
   if (text === "") return err({ code: "message_text_required" });
@@ -102,6 +112,15 @@ export async function postMessage(
     {
       authorize,
       change: async (tx) => {
+        // #365: under the Room's lock, so a suspension being written either is in the log already or comes after this.
+        const { openedAtSeq } = input;
+        if (
+          openedAtSeq !== undefined &&
+          (await wasSuspendedAfter(tx, auth, { roomId: input.roomId, userId: auth.userId, seq: openedAtSeq }))
+        ) {
+          deps.logger.info("room write refused", { ...ids, reason: "suspended_since_opened" });
+          return err({ code: "suspended_since_opened" });
+        }
         const refused = await unavailableMention(tx, auth, input.roomId, mentions);
         return refused ? err({ code: "mention_not_available", mention: refused }) : ok(undefined);
       },

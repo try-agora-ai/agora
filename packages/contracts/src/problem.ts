@@ -73,6 +73,8 @@ export const ProblemCode = z.enum([
   "tool_token_refused",
   // #382: an operation named is not among those the Tool's server offers.
   "tool_operation_not_found",
+  // #365: the message was written in an opening of the Room read before the author's suspension in it; it is not sent.
+  "suspended_since_opened",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
