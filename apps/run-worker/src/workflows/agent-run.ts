@@ -1,4 +1,13 @@
-import { RUN_FINISHED_SIGNAL, type RunRequest, roomScheduleWorkflowId, toPublicId } from "@agora/contracts";
+import {
+  APPROVAL_DECIDED_SIGNAL,
+  RUN_FINISHED_SIGNAL,
+  RUN_PARKED_SIGNAL,
+  RUN_RESUME_SIGNAL,
+  type RunRequest,
+  roomScheduleWorkflowId,
+  SLOT_GRANTED_SIGNAL,
+  toPublicId,
+} from "@agora/contracts";
 import type { RunFailure } from "@agora/domain";
 import {
   ActivityCancellationType,
@@ -6,17 +15,24 @@ import {
   ApplicationFailure,
   CancellationScope,
   CancelledFailure,
+  condition,
+  defineSignal,
   getExternalWorkflowHandle,
   isCancellation,
   log,
   patched,
   proxyActivities,
   proxyLocalActivities,
+  setHandler,
   sleep,
   TimeoutFailure,
   workflowInfo,
 } from "@temporalio/workflow";
 import type { RunActivities, RunEnd } from "../activities/index.ts";
+
+/** #386: what a paused reply goes on from, as the activities take it (imported only as a type). */
+type ResumedReply = NonNullable<Parameters<RunActivities["generateReplyV2"]>[1]["resume"]>;
+
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
 import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
 
@@ -78,6 +94,20 @@ const CITATION_GATE_PATCH = "citation-gate-308";
  */
 const SCHEDULE_PATCH = "room-schedule-383";
 
+/**
+ * #386: the model's turn pauses on a write (`generateReplyV2`), the run waits for the Room's decision and goes on. The
+ * marker is written at a generation's start: a run from before generates by `generateReply`, whose writes only answer
+ * that they need an approval, as they did.
+ */
+const APPROVAL_PATCH = "approval-386";
+
+const approvalDecided = defineSignal<[string]>(APPROVAL_DECIDED_SIGNAL);
+const slotGranted = defineSignal<[]>(SLOT_GRANTED_SIGNAL);
+
+const { requestApproval, resumeAfterDecision, interruptAction } = proxyActivities<RunActivities>({
+  startToCloseTimeout: "30 seconds",
+});
+
 const { checkReply } = proxyActivities<RunActivities>({
   startToCloseTimeout: OUTPUT_CHECK_TIMEOUT,
   retry: { maximumAttempts: OUTPUT_CHECK_ATTEMPTS },
@@ -88,7 +118,7 @@ type RedoReason = "permissions_changed" | "citation_outside_room";
 
 /** The model's turn, as both versions of the run call it. */
 function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
-  const { generateReply } = proxyActivities<RunActivities>({
+  const { generateReply, generateReplyV2 } = proxyActivities<RunActivities>({
     startToCloseTimeout: settings.modelTimeoutMs,
     heartbeatTimeout: settings.heartbeatTimeoutMs,
     // The workflow waits for the activity to confirm the cancellation: the call to the model has stopped by then.
@@ -101,7 +131,20 @@ function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
       backoffCoefficient: 2,
     },
   });
-  return generateReply;
+  return { generateReply, generateReplyV2 };
+}
+
+/**
+ * #386 (E5): the approved write, once: no retry, and a worker that stops answering is noticed by the heartbeat. The
+ * write may take 60 s (E2).
+ */
+function actionStep(settings: Awaited<ReturnType<typeof runSettings>>) {
+  const { executeAction } = proxyActivities<RunActivities>({
+    startToCloseTimeout: "90 seconds",
+    heartbeatTimeout: settings.heartbeatTimeoutMs,
+    retry: { maximumAttempts: 1 },
+  });
+  return executeAction;
 }
 
 /**
@@ -124,11 +167,39 @@ function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
  * a run whose last refusal was one ends failed with `held_by_gate`. Each redo is recorded as its generation begins.
  */
 export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
+  // #386: the decisions of the approvals this run asked for, and the places its Room's schedule gave back. Setting a
+  // handler writes nothing to the history: a run from before keeps its own.
+  setHandler(approvalDecided, (approvalId) => {
+    heard.add(approvalId);
+  });
+  setHandler(slotGranted, () => {
+    granted++;
+  });
   try {
     return await runSteps(request);
   } finally {
     await tellSchedule(request);
   }
+}
+
+/** #386: the approvals decided that the run heard of, and how many times its schedule gave its place back. */
+const heard = new Set<string>();
+let granted = 0;
+
+/** #386: the run was started by its Room's schedule, which it tells when it parks and when it may go on. */
+const scheduled = (request: RunRequest) => workflowInfo().parent?.workflowId === roomScheduleWorkflowId(request.roomId);
+
+/** #386: tells the Room's schedule of the run's wait number `park`; a schedule that ended has nothing to hold. */
+async function tellPark(
+  request: RunRequest,
+  signal: typeof RUN_PARKED_SIGNAL | typeof RUN_RESUME_SIGNAL,
+  park: number,
+) {
+  await CancellationScope.nonCancellable(() =>
+    getExternalWorkflowHandle(roomScheduleWorkflowId(request.roomId))
+      .signal(signal, request.runId, park)
+      .catch(() => undefined),
+  );
 }
 
 /**
@@ -154,25 +225,38 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
   // version its generation began with.
   let partial = "";
   let partialVersion: number | undefined;
+  // #386: the approval the run waits for, while it waits.
+  let parkedOn: string | undefined;
   try {
     const settings = await runSettings();
-    const generateReply = modelTurn(settings);
+    const { generateReply, generateReplyV2 } = modelTurn(settings);
     await markRunWorking(request);
     // #20, item 6: the safety net, over the whole run: the generations redone (#305) share its total time. Past it,
-    // the scope is cancelled, and the call to the model with it.
+    // the scope is cancelled, and the call to the model with it. #386 (E9): it stops while the run waits for an
+    // approval, and goes on with the time that was left.
     const net = new CancellationScope();
-    const timer = new CancellationScope();
-    void timer
-      .run(() => sleep(settings.maxDurationMs))
-      .then(
-        () => net.cancel(),
-        () => undefined,
-      );
+    const startTimer = (ms: number) => {
+      const scope = new CancellationScope();
+      void scope
+        .run(() => sleep(ms))
+        .then(
+          () => net.cancel(),
+          () => undefined,
+        );
+      return scope;
+    };
+    let timer = startTimer(settings.maxDurationMs);
+    // Date.now() is the workflow's clock: the time of the task, the same in a replay.
+    let timerFrom = Date.now();
+    let timeLeft = settings.maxDurationMs;
     try {
       // #308: why the gate refused the generation before, which the next one records as it begins.
       let refusedFor: RedoReason | undefined;
+      // #386: the paused reply the next generation goes on from, and how many waits for an approval the run made.
+      let resume: ResumedReply | undefined;
+      let park = 0;
       for (let redoCount = 0; ; redoCount++) {
-        let generated: Awaited<ReturnType<typeof generateReply>>;
+        let generated: Awaited<ReturnType<typeof generateReplyV2>>;
         // #305, G5: the version this generation began with, posted with its reply.
         let generatedWith: number | undefined;
         const redo = refusedFor === undefined ? undefined : { count: redoCount, reason: refusedFor };
@@ -185,8 +269,10 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
                 : await beginGeneration(request);
             // Before the patch, G0 answered nothing.
             if (carriesVersion) generatedWith = begun.permissionsVersion;
-            return generateReply(request, { keepPartial: true });
+            if (!patched(APPROVAL_PATCH)) return generateReply(request, { keepPartial: true });
+            return generateReplyV2(request, { keepPartial: true, ...(resume !== undefined && { resume }) });
           });
+          resume = undefined;
         } catch (error) {
           const failure = failureOf(error);
           if (failure === undefined) throw error;
@@ -203,7 +289,43 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
         if (generated.kind === "ended") return await settled(() => endRun(request, generated.outcome));
         // #20: a run at one of its limits posts nothing; the Room sees it stopped.
         if (generated.kind === "limit_reached") return await settled(() => endRun(request, generated.limit));
-        if (generated.kind === "permissions_changed") refusedFor = "permissions_changed";
+        if (generated.kind === "approval_needed") {
+          // #386 (E5): the reply paused on a write. Only a generation begun by G0 meets one.
+          const permissionsVersion = generatedWith;
+          if (permissionsVersion === undefined) throw unbegunGeneration();
+          park++;
+          const asked = await settled(() =>
+            requestApproval(request, { park, permissionsVersion, action: generated.action }),
+          );
+          if ("outcome" in asked) return asked;
+          if ("approvalId" in asked) {
+            const { approvalId } = asked;
+            timer.cancel();
+            timeLeft -= Date.now() - timerFrom;
+            parkedOn = approvalId;
+            if (scheduled(request)) await tellPark(request, RUN_PARKED_SIGNAL, park);
+            // P9: nobody deciding in time counts as declined, by the same path; a decision that came first stands.
+            const expired = !(await condition(() => heard.has(approvalId), settings.approvalTtlMs));
+            // E6: back to the schedule, ahead of the waiting runs, until it gives the run its place again.
+            if (scheduled(request)) {
+              await tellPark(request, RUN_RESUME_SIGNAL, park);
+              await condition(() => granted >= park);
+            }
+            const decision = await settled(() => resumeAfterDecision(request, { approvalId, expired }));
+            parkedOn = undefined;
+            timerFrom = Date.now();
+            timer = startTimer(Math.max(timeLeft, 1));
+            const result =
+              decision.decision === "approved"
+                ? (await act(request, settings, approvalId, permissionsVersion)).result
+                : decision.result;
+            resume = { transcript: generated.transcript, result, sources: generated.sources, permissionsVersion };
+            // Not a redo: the reply goes on, within the same limits.
+            redoCount--;
+            continue;
+          }
+          refusedFor = asked.redo;
+        } else if (generated.kind === "permissions_changed") refusedFor = "permissions_changed";
         else {
           // #250: with what it cites; #305: through the gate, which may answer that the Room's permissions changed;
           // #308: or that the reply cites outside the Room's slices.
@@ -238,6 +360,10 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
     // #37, item 2: the workflow is cancelled, so its steps from here run where the cancellation does not reach. The
     // run may still be queued, cancelled before it started working.
     await CancellationScope.nonCancellable(async () => {
+      // #386: cancelled while it waited for an approval, which nobody will now need: it expires, and the run works
+      // again only to end. Stopping by a person (#387) cancels it instead.
+      const waitedFor = parkedOn;
+      if (waitedFor !== undefined) await resumeAfterDecision(request, { approvalId: waitedFor, expired: true });
       await markRunWorking(request);
       await (partialVersion === undefined
         ? endCancelledRun(request, partial)
@@ -254,7 +380,7 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
   let partial = "";
   try {
     const settings = await runSettings();
-    const generateReply = modelTurn(settings);
+    const { generateReply } = modelTurn(settings);
     await markRunWorking(request);
     let generated: Awaited<ReturnType<typeof generateReply>>;
     try {
@@ -301,6 +427,25 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
   }
 }
 
+/**
+ * #386 (E5): the approved write runs once, to its end even if the workflow is cancelled meanwhile, so the record of
+ * what was done is exact. An execution Temporal gave up on, its worker gone, is never tried again: `interrupted`.
+ */
+async function act(
+  request: RunRequest,
+  settings: Awaited<ReturnType<typeof runSettings>>,
+  approvalId: string,
+  permissionsVersion: number,
+): Promise<{ result: string }> {
+  const executeAction = actionStep(settings);
+  try {
+    return await settled(() => executeAction(request, { approvalId, permissionsVersion }));
+  } catch (error) {
+    if (!(error instanceof ActivityFailure)) throw error;
+    return await settled(() => interruptAction(request, approvalId));
+  }
+}
+
 /** #302: only a reply posted whole, with what it was given to cite, is scored, when the Output Checker is on. */
 async function scoreInShadow(
   request: RunRequest,
@@ -344,7 +489,7 @@ const unbegunGeneration = () =>
 /** The run's steps as #20 left them, for the runs started before #37 (`RUN_OUTCOMES_PATCH`). */
 async function runBefore37(request: RunRequest): Promise<RunEnd> {
   const settings = await runSettings();
-  const generateReply = modelTurn(settings);
+  const { generateReply } = modelTurn(settings);
   await markRunWorking(request);
   let generated: Awaited<ReturnType<typeof generateReply>>;
   try {

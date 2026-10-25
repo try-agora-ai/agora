@@ -105,7 +105,16 @@ function fakeActivities(scenarioOf: Map<string, Scenario>, overrides: Partial<Ru
     counts.set(runId, made);
     return made;
   };
-  return {
+  const unscripted = async (): Promise<never> => {
+    throw new Error("No recorded scenario asks for an approval");
+  };
+  const activities: RunActivities = {
+    // #386: none of these scenarios asks for an approval; a run started now generates by `generateReplyV2`.
+    generateReplyV2: (request, options) => activities.generateReply(request, options),
+    requestApproval: unscripted,
+    resumeAfterDecision: unscripted,
+    executeAction: unscripted,
+    interruptAction: unscripted,
     runSettings: async () => ({ ...settings, ...overrides }),
     markRunWorking: async () => undefined,
     generateReply: async (request) => {
@@ -153,6 +162,7 @@ function fakeActivities(scenarioOf: Map<string, Scenario>, overrides: Partial<Ru
     endRun: async (_request, outcome) => ({ outcome }),
     checkReply: async () => undefined,
   };
+  return activities;
 }
 
 /** The model's turn writing until its workflow cancels it: the heartbeat is how the cancellation reaches it. */

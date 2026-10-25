@@ -145,6 +145,17 @@ const WorkerEnv = z.object({
    * before it continued as new) whether they are still open, while it holds one of them.
    */
   ROOM_SCHEDULE_CHECK_INTERVAL_MS: ms(60_000),
+  /**
+   * #386 (P9 of epic #4): how long an approval a run asked the Room for may wait for its decision; past it, it expires,
+   * which counts as declined. 24 hours; shorter for the demonstration (P15).
+   */
+  APPROVAL_TTL_MS: ms(86_400_000),
+  /**
+   * #386: a decision the run still has not heard this long after it was taken is told to it again, checked this often:
+   * the API tells it right after the commit, and that can be lost.
+   */
+  APPROVAL_RESEND_AFTER_MS: ms(10_000),
+  APPROVAL_RESEND_CHECK_INTERVAL_MS: ms(10_000),
   /** A run queued or working longer than this raises the alert "run stuck". */
   RUN_STUCK_AFTER_MS: ms(600_000),
   RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
@@ -219,6 +230,10 @@ export function loadConfig(env: Env = process.env) {
     shutdownGraceMs: parsed.SHUTDOWN_GRACE_MS,
     stuck: { afterMs: parsed.RUN_STUCK_AFTER_MS, checkEveryMs: parsed.RUN_STUCK_CHECK_INTERVAL_MS },
     relaunch: { afterMs: parsed.RUN_RELAUNCH_AFTER_MS, checkEveryMs: parsed.RUN_RELAUNCH_CHECK_INTERVAL_MS },
+    approvalResend: {
+      afterMs: parsed.APPROVAL_RESEND_AFTER_MS,
+      checkEveryMs: parsed.APPROVAL_RESEND_CHECK_INTERVAL_MS,
+    },
     run: {
       heartbeatIntervalMs: parsed.RUN_HEARTBEAT_INTERVAL_MS,
       heartbeatTimeoutMs: parsed.RUN_HEARTBEAT_TIMEOUT_MS,
@@ -235,6 +250,8 @@ export function loadConfig(env: Env = process.env) {
       },
       maxDurationMs: parsed.RUN_MAX_DURATION_MS,
       permissionsMaxRedos: parsed.RUN_PERMISSIONS_MAX_REDOS,
+      // #386: the workflow waits this long for an approval's decision, from the settings recorded in its history.
+      approvalTtlMs: parsed.APPROVAL_TTL_MS,
       // #383: read by the Room's schedule from the settings recorded in its history.
       roomMaxActiveRuns: parsed.ROOM_MAX_ACTIVE_RUNS,
       roomScheduleCheckMs: parsed.ROOM_SCHEDULE_CHECK_INTERVAL_MS,
