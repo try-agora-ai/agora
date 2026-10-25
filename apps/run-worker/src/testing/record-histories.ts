@@ -14,6 +14,7 @@ import {
   type RunRequest,
   roomScheduleWorkflowId,
   runWorkflowId,
+  SCHEDULED_RUNS_QUERY,
 } from "@agora/contracts";
 import { shutdownTelemetry, startTelemetry, workflowSpans } from "@agora/telemetry";
 import { Context } from "@temporalio/activity";
@@ -330,39 +331,60 @@ async function recordContinued(env: TestWorkflowEnvironment, mode: Mode) {
   await write(client, `${HISTORIES_DIR}${mode}/`, "room-schedule-continued", scheduleId, second);
 }
 
+/** Whether the schedule continued as new from `firstRunId` and its current execution has done its first task. */
+async function continuedAndWaiting(client: Client, scheduleId: string, firstRunId: string): Promise<boolean> {
+  const current = client.workflow.getHandle(scheduleId);
+  if ((await current.describe()).runId === firstRunId) return false;
+  const events = (await current.fetchHistory()).events ?? [];
+  return events.some((event) => event.workflowTaskCompletedEventAttributes);
+}
+
 /**
- * #383, the review's first round: the schedule continued as new with a run working, which is then terminated, so no
- * `runFinished` comes; the schedule's check finds it closed and starts the next run of the same agent. The second
- * execution, with the timer, the checks and the start, is the one recorded.
+ * #383: the schedule continued as new with a run working, which `end` stops; the second execution is the one recorded,
+ * as `file`. `next`, a run of the same agent, is sent before the schedule starts or, `later`, once it continued as new
+ * with nothing waiting. A cancelled run tells the schedule it ended; a terminated one does not, and only the schedule's
+ * check finds it closed.
  */
-async function recordChecked(env: TestWorkflowEnvironment, mode: Mode) {
+async function recordHeld(
+  env: TestWorkflowEnvironment,
+  mode: Mode,
+  { file, index, end, later = false }: { file: string; index: number; end: "cancel" | "terminate"; later?: boolean },
+  overrides: Partial<RunSettings> = {},
+) {
   // A Room of its own, apart from the other recordings'.
-  const index = mode === "with-interceptors" ? 3 : 4;
   const held = requestOf(index, 0);
   const next = { ...requestOf(index, 1), agentId: held.agentId };
   // The held run writes until it is stopped, as the cancelled one does.
-  const { worker, client } = await connect(env, mode, new Map([[held.runId, "cancelled"]]), {
-    roomScheduleCheckMs: 500,
-  });
+  const { worker, client } = await connect(env, mode, new Map([[held.runId, "cancelled"]]), overrides);
   const scheduleId = roomScheduleWorkflowId(held.roomId);
-  let firstRunId: string | undefined;
-  for (const request of [held, next]) {
-    const handle = await client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
+  const enqueue = (request: RunRequest) =>
+    client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
       workflowId: scheduleId,
       taskQueue: RUN_TASK_QUEUE,
       args: [],
       signal: ENQUEUE_RUN_SIGNAL,
       signalArgs: [request],
     });
-    firstRunId ??= handle.signaledRunId;
-  }
+  const firstRunId = (await enqueue(held)).signaledRunId;
+  if (!later) await enqueue(next);
   await worker.runUntil(async () => {
     await untilWriting(client, runWorkflowId(held.runId));
-    // The execution that started the held run is gone: the run is no child of the current one.
-    while ((await client.workflow.getHandle(scheduleId).describe()).runId === firstRunId) {
+    // The execution that started the held run is gone: the run is no child of the current one. Once the new one has
+    // done its first task, it waits: a run sent then wakes no timer of the code before the second round.
+    while (!(await continuedAndWaiting(client, scheduleId, firstRunId))) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    await client.workflow.getHandle(runWorkflowId(held.runId)).terminate();
+    if (later) {
+      await enqueue(next);
+      // ADR-0034: the schedule answers the sweep with the runs it holds; once it lists the next, it has seen it.
+      while (
+        !(await client.workflow.getHandle(scheduleId).query<string[]>(SCHEDULED_RUNS_QUERY)).includes(next.runId)
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    const run = client.workflow.getHandle(runWorkflowId(held.runId));
+    await (end === "cancel" ? run.cancel() : run.terminate());
     await untilStarted(client, runWorkflowId(next.runId));
     await client.workflow.getHandle(runWorkflowId(next.runId)).result();
     await client.workflow.getHandle(scheduleId).result();
@@ -370,7 +392,7 @@ async function recordChecked(env: TestWorkflowEnvironment, mode: Mode) {
   const events = (await client.workflow.getHandle(scheduleId, firstRunId).fetchHistory()).events ?? [];
   const second = events.at(-1)?.workflowExecutionContinuedAsNewEventAttributes?.newExecutionRunId ?? undefined;
   if (!second) throw new Error("the schedule did not continue as new");
-  await write(client, `${HISTORIES_DIR}${mode}/`, "room-schedule-checked", scheduleId, second);
+  await write(client, `${HISTORIES_DIR}${mode}/`, file, scheduleId, second);
 }
 
 // With a tracer provider, the client's interceptor has a span to put in the headers, as the API's request does.
@@ -383,7 +405,20 @@ try {
   for (const mode of ["with-interceptors", "without-interceptors"] as const) {
     await record(env, mode);
     await recordContinued(continuing, mode);
-    await recordChecked(continuing, mode);
+    const offset = mode === "with-interceptors" ? 0 : 1;
+    // #383, the review's first round: the schedule's check finds the run terminated after it continued as new.
+    await recordHeld(
+      continuing,
+      mode,
+      { file: "room-schedule-checked", index: 3 + offset, end: "terminate" },
+      {
+        roomScheduleCheckMs: 500,
+      },
+    );
+    // #383, the review's second round: a run cancelled after the schedule continued as new, with the next one waiting
+    // from the start or sent later: before the check, the schedule waited for it with no timer.
+    await recordHeld(continuing, mode, { file: "room-schedule-held", index: 5 + offset, end: "cancel" });
+    await recordHeld(continuing, mode, { file: "room-schedule-alone", index: 7 + offset, end: "cancel", later: true });
   }
 } finally {
   await continuing.teardown();

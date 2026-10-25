@@ -18,7 +18,12 @@
       "includeEntryExports": true
     },
     "apps/run-worker": {
-      "entry": ["prune-dependencies.ts", "src/testing/doomed-worker.ts", "src/testing/before-v2-post.ts"]
+      "entry": [
+        "prune-dependencies.ts",
+        "src/testing/doomed-worker.ts",
+        "src/testing/before-v2-post.ts",
+        "src/testing/timer-probe.ts"
+      ]
     },
     "apps/web": {
       "ignoreDependencies": ["lucide-react"]

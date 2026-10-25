@@ -88,15 +88,19 @@ export class ScheduledRuns {
   }
 
   /**
-   * The active runs whose end the schedule may never hear, when a run waits for a place: those that are not `children`
-   * of its current execution, which a forced end (a termination, a timeout) closes without a `runFinished`.
+   * The active runs whose end the schedule may never hear: those that are not `children` of its current execution,
+   * which a forced end (a termination, a timeout) closes without a `runFinished`.
    */
-  unheard(maxActive: number, children: ReadonlySet<string>): string[] {
-    const pending = this.waiting.length > 0 || this.inPhase("resuming").length > 0;
-    if (!pending || this.next(maxActive) !== undefined) return [];
+  unheard(children: ReadonlySet<string>): string[] {
     return this.inPhase("active")
       .map(({ runId }) => runId)
       .filter((runId) => !children.has(runId));
+  }
+
+  /** Whether a run waits for a place and none can take one. */
+  blocked(maxActive: number): boolean {
+    const pending = this.waiting.length > 0 || this.inPhase("resuming").length > 0;
+    return pending && this.next(maxActive) === undefined;
   }
 
   idle(): boolean {

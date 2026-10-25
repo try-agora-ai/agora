@@ -120,7 +120,7 @@ const WorkerEnv = z.object({
   ROOM_MAX_ACTIVE_RUNS: z.coerce.number().int().min(1).max(100).default(3),
   /**
    * #383, the review's first round: how often the Room's schedule asks the runs it no longer hears ending (started
-   * before it continued as new) whether they are still open, while a run waits for a place.
+   * before it continued as new) whether they are still open, while it holds one of them.
    */
   ROOM_SCHEDULE_CHECK_INTERVAL_MS: ms(60_000),
   /** A run queued or working longer than this raises the alert "run stuck". */

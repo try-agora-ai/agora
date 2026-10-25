@@ -49,6 +49,13 @@ const SCHEDULE_CHECK_SIGNAL = "scheduleCheck";
  */
 const CHECK_PATCH = "room-schedule-check-383";
 
+/**
+ * #383, the review's second round: the schedule checks those runs whenever it holds one, not only while another run
+ * waits for a place. A request that arrives while it waits wakes no timer: before, it waited with none, and the agent
+ * of a run terminated meanwhile stayed busy for good. The executions recorded before keep checking as they did.
+ */
+const CHECK_ALWAYS_PATCH = "room-schedule-check-always-383";
+
 const EMPTY: ScheduleState = { waiting: [], resuming: [], active: [], parked: [] };
 
 /**
@@ -63,8 +70,8 @@ const EMPTY: ScheduleState = { waiting: [], resuming: [], active: [], parked: []
  *
  * A run frees its place when it ends: the schedule hears the end of a child of its current execution, and the run tells
  * it too (`runFinished`). A run started before the schedule continued as new is no longer its child: if it ends by
- * force, with no `runFinished`, the schedule finds it closed by checking it every `roomScheduleCheckMs` while another
- * run waits for a place.
+ * force, with no `runFinished`, the schedule finds it closed by checking it every `roomScheduleCheckMs` while it holds
+ * such a run.
  */
 export async function roomScheduleWorkflow(state: ScheduleState = EMPTY): Promise<void> {
   const runs = new ScheduledRuns(state);
@@ -83,12 +90,17 @@ export async function roomScheduleWorkflow(state: ScheduleState = EMPTY): Promis
   setHandler(scheduledRuns, () => runs.ids());
 
   const checks = patched(CHECK_PATCH);
+  const checksAlways = checks && patched(CHECK_ALWAYS_PATCH);
   const { roomMaxActiveRuns, roomScheduleCheckMs } = await runSettings();
   const ready = () => runs.next(roomMaxActiveRuns) !== undefined || runs.idle();
+  const toCheck = () => {
+    if (checksAlways || (checks && runs.blocked(roomMaxActiveRuns))) return runs.unheard(children);
+    return [];
+  };
 
   for (;;) {
     // Started by signal-with-start: the first run is in the same task as the start, delivered with it.
-    const unheard = checks ? runs.unheard(roomMaxActiveRuns, children) : [];
+    const unheard = toCheck();
     if (unheard.length === 0) await condition(ready);
     else if (!(await condition(ready, roomScheduleCheckMs))) {
       await Promise.all(unheard.map((runId) => checkStillOpen(runId, () => runs.release(runId))));

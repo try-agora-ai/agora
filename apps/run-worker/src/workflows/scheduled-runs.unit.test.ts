@@ -168,7 +168,7 @@ function play(steps: Step[]) {
         break;
       }
       case "tick":
-        for (const run of schedule.unheard(MAX_ACTIVE, children)) {
+        for (const run of schedule.unheard(children)) {
           if (life.get(run) === "ended") schedule.release(run);
         }
         break;

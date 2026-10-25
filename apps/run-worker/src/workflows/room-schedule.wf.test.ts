@@ -457,3 +457,42 @@ it("after the schedule continues as new, a run terminated frees its agent once t
     await result(second, continuing);
   });
 });
+
+// fails if: a schedule that continued as new with a run working and nothing waiting waits with no timer, so a request
+// to the same agent that arrives later stays queued for good once that run is terminated (the review's second round)
+it("after the schedule continues as new alone, a request that arrives later starts once the terminated run is checked", async () => {
+  const request = roomOf();
+  const [first, second] = [request(1), request(1)];
+  const { activities, working, finish, releaseAll } = heldRuns({ roomScheduleCheckMs: 200 });
+  await continuingLauncher.launch(first);
+  const schedule = continuing.client.workflow.getHandle(roomScheduleWorkflowId(first.roomId));
+  const opened = await schedule.describe();
+  const worker = await workerWith(activities, continuing);
+
+  await whileHeld(worker, releaseAll, async () => {
+    await untilWorking(working, [first]);
+    // The execution that started the first run is gone, and the next one, its first task done, waits with nothing
+    // queued: the second arrives during that wait, not with the task.
+    await expect
+      .poll(
+        async () => {
+          if ((await schedule.describe()).runId === opened.runId) return false;
+          const events = (await schedule.fetchHistory()).events ?? [];
+          return events.some((event) => event.workflowTaskCompletedEventAttributes);
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    await continuingLauncher.launch(second);
+    // ADR-0034: the schedule answers the sweep with the runs it holds: the second is queued behind the first.
+    await expect.poll(() => continuingLauncher.isLaunched(second), { timeout: 30_000 }).toBe(true);
+    expect(await started(second, continuing)).toBe(false);
+    await continuing.client.workflow.getHandle(runWorkflowId(first.runId)).terminate();
+    // Its model turn, still held, ends too: the worker stops only once its activities end.
+    finish(first.runId);
+
+    await untilWorking(working, [second]);
+    finish(second.runId);
+    await result(second, continuing);
+  });
+});
