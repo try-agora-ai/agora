@@ -40,6 +40,7 @@ import {
   SignInPeopleResponse,
   StartConnectionResponse,
   WorkspaceResponse,
+  WorkspaceRunResponse,
   type WorkspaceRunsQuery,
   WorkspaceRunsResponse,
 } from "@agora/contracts";
@@ -467,6 +468,13 @@ export async function fetchWorkspaceRuns(
   if (res.status === 403) return refusal(res);
   return read(async () => res, 200, WorkspaceRunsResponse);
 }
+
+/**
+ * #311: a run of Manage → Runs with the gate's decisions and the checker's verdict. A run that is not there, or that
+ * the person may not see, is `unexpected`, as any failure: Manage → Runs only lists the runs an Owner sees.
+ */
+export const fetchWorkspaceRun = (client: ApiClient, runId: string) =>
+  read(() => client.runs[":runId"].$get({ param: { runId } }), 200, WorkspaceRunResponse);
 
 /** "Make admin" (`admin`) or "Remove admin role" (`member`). */
 export const changeMemberRole = (

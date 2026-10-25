@@ -237,6 +237,24 @@ test("the seven steps of the demo", async ({ browser }) => {
       await expect(run).toContainText(/\$0\.\d{4}/);
       await expect(run).not.toContainText("$0.0000");
     }
+
+    // #311 (design/300-gate-audit/, Decision filter open): at 1440 × 900, the chosen option's mark sits left of its
+    // name, as in every filter of the approved screens, on rows 35 high.
+    await helena.page.setViewportSize({ width: 1440, height: 900 });
+    await helena.page.getByRole("button", { name: "Decision: All decisions" }).click();
+    const chosen = helena.page.getByRole("menuitemradio", { name: "All decisions", checked: true });
+    const mark = await chosen.locator("svg").boundingBox();
+    // The name's own box: its text sits in the item itself, whose box starts left of both.
+    const nameX = await chosen.evaluate((item) => {
+      const text = document.createTreeWalker(item, NodeFilter.SHOW_TEXT).nextNode();
+      const range = document.createRange();
+      if (text !== null) range.selectNodeContents(text);
+      return range.getBoundingClientRect().x;
+    });
+    expect(mark?.x ?? Number.POSITIVE_INFINITY).toBeLessThan(nameX);
+    // Its layout height: the menu opens with a zoom, which a bounding box measures midway.
+    expect(await chosen.evaluate((item) => item.clientHeight)).toBe(35);
+    await helena.page.keyboard.press("Escape");
     await helena.context.close();
   });
 
