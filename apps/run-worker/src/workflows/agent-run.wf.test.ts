@@ -1,4 +1,4 @@
-import { agentQueueWorkflowId, RUN_WORKFLOW, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { RUN_WORKFLOW, type RunRequest, roomScheduleWorkflowId, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
   createTemporalRunLauncher,
@@ -12,7 +12,7 @@ import { WorkflowFailedError } from "@temporalio/client";
 import { CancelledFailure, defaultPayloadConverter } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #18: a run's durable execution, against Temporal's development server with a faked agent runtime.
 
@@ -50,9 +50,8 @@ async function queuedRun(deps: TestDeps): Promise<{ request: RunRequest; owner: 
   };
 }
 
-/** The agent's queue: it ends once it started the runs it was given. */
-const queueOf = (request: RunRequest) =>
-  env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId));
+/** The run's Room's schedule: it ends once its runs ended and nothing waits (ADR-0063). */
+const scheduleOf = (request: RunRequest) => env.client.workflow.getHandle(roomScheduleWorkflowId(request.roomId));
 
 /** The texts of the agents' messages in the Room, in the log's order: each reply of a run (#19). */
 async function agentReplies(deps: TestDeps, owner: AuthContext, roomId: string): Promise<string[]> {
@@ -92,7 +91,7 @@ it("a mention of an agent of the Room creates a queued run and a workflow with t
   expect(queued.map((event) => event.type === "run.state_changed" && event.payload.status)).toEqual(["queued"]);
   const runId = queued[0]?.type === "run.state_changed" ? queued[0].payload.runId : "";
   const reply = await worker.runUntil(async () => {
-    await env.client.workflow.getHandle(agentQueueWorkflowId(roomId, agentId)).result();
+    await untilStarted(env, runId);
     return env.client.workflow.getHandle(`run_${runId}`).result();
   });
   expect(reply).toEqual({ outcome: "posted" });
@@ -115,7 +114,7 @@ it("a launched run runs as the workflow with the run's id, goes queued, working,
 
   const reply = await worker.runUntil(async () => {
     await launcher.launch(request);
-    await queueOf(request).result();
+    await untilStarted(env, request.runId);
     return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
   });
 
@@ -160,11 +159,12 @@ it("launching a run again after it finished runs nothing again, and is a success
 
   await worker.runUntil(async () => {
     await launcher.launch(request);
-    await queueOf(request).result();
+    await untilStarted(env, request.runId);
     await env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
     await launcher.launch(request);
     await launcher.launch(request);
-    await queueOf(request).result();
+    // The schedule ends once it took both launches, each a duplicate of a run that ended (ADR-0063).
+    await scheduleOf(request).result();
   });
 
   expect(runtime.calls).toHaveLength(1);
@@ -176,10 +176,10 @@ it("launching a run again after it finished runs nothing again, and is a success
   expect(executions).toHaveLength(1);
 });
 
-/** Launches the run and waits for its queue to have started it; the run's workflow handle. */
+/** Launches the run and waits for its Room's schedule to have started it; the run's workflow handle. */
 async function launched(request: RunRequest) {
   await launcher.launch(request);
-  await queueOf(request).result();
+  await untilStarted(env, request.runId);
   return env.client.workflow.getHandle(runWorkflowId(request.runId));
 }
 

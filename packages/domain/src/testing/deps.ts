@@ -105,6 +105,8 @@ export function makeTestDeps(
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
     ownerOpeningWindowMs: 30 * 60_000,
+    // #383: the defaults of the configuration.
+    agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     libraryUpload: {
       maxBytes: 50 * 1024 * 1024,
       kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"],

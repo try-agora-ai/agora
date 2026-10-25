@@ -38,6 +38,13 @@ const ApiEnv = DatabaseEnv.extend({
     .int()
     .min(1)
     .default(30 * 60_000),
+  /** #383 (P1 of epic #4): a message that mentions more agents than this is refused whole (`too_many_agents`). */
+  MESSAGE_MAX_AGENTS: z.coerce.number().int().min(1).max(100).default(3),
+  /**
+   * #383 (P1 of epic #4): how many requests may wait queued for one agent in a Room; a message that would add one more
+   * is refused whole (`agent_queue_full`).
+   */
+  AGENT_MAX_QUEUED_RUNS: z.coerce.number().int().min(1).max(1_000).default(5),
   /** Signing in as a sample person without Google or Microsoft (#133). Never in production: see the refinement. */
   DEV_SIGN_IN: z.enum(["true", "false"]).default("false"),
   /** Sends the invite and sign-in emails through Resend (#134). Without it, outside production, they are only logged. */
@@ -179,6 +186,10 @@ export function loadConfig(env: Env = process.env) {
     fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
     devSignIn: parsed.DEV_SIGN_IN === "true",
     ownerOpeningWindowMs: parsed.OWNER_OPENING_WINDOW_MS,
+    agentRequestCaps: {
+      messageMaxAgents: parsed.MESSAGE_MAX_AGENTS,
+      agentMaxQueuedRuns: parsed.AGENT_MAX_QUEUED_RUNS,
+    },
     // The refinements make RESEND_FROM present whenever the key is.
     // The refinements make both present, or both absent.
     core: parsed.CORE_URL && parsed.CORE_API_TOKEN ? { url: parsed.CORE_URL, token: parsed.CORE_API_TOKEN } : undefined,

@@ -1,12 +1,12 @@
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type RunRequest, runWorkflowId } from "@agora/contracts";
 import { createTemporalRunLauncher, listRoomEvents, queueRuns, retryRun } from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
-// #233: "Try again" on the line of a run that failed launches a new run for the same message, through the agent's
-// queue as every run (ADR-0034), and its reply enters the Room once.
+// #233: "Try again" on the line of a run that failed launches a new run for the same message, through the Room's
+// schedule as every run (ADR-0063), and its reply enters the Room once.
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 
@@ -21,10 +21,10 @@ afterAll(async () => {
   await env?.teardown();
 });
 
-/** Launches the run through its agent's queue and waits for its end. */
+/** Launches the run through its Room's schedule and waits for its end. */
 async function runToEnd(request: RunRequest): Promise<unknown> {
   await launcher.launch(request);
-  await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+  await untilStarted(env, request.runId);
   return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
 }
 

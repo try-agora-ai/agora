@@ -125,10 +125,17 @@ export {
   AGENT_QUEUE_WORKFLOW,
   agentQueueWorkflowId,
   ENQUEUE_RUN_SIGNAL,
+  ROOM_SCHEDULE_WORKFLOW,
+  RUN_FINISHED_SIGNAL,
+  RUN_PARKED_SIGNAL,
+  RUN_RESUME_SIGNAL,
   RUN_TASK_QUEUE,
   RUN_WORKFLOW,
   type RunRequest,
+  roomScheduleWorkflowId,
   runWorkflowId,
+  SCHEDULED_RUNS_QUERY,
+  SLOT_GRANTED_SIGNAL,
 } from "./runs.ts";
 export {
   RUNS_CURSOR,

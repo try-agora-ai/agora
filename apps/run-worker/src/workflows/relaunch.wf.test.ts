@@ -1,4 +1,4 @@
-import { agentQueueWorkflowId, runWorkflowId } from "@agora/contracts";
+import { roomScheduleWorkflowId, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
   createTemporalRunLauncher,
@@ -65,8 +65,8 @@ it("a run whose launch failed after its message was announced is run once by two
   const { promise: barrier, resolve: bothAsked } = Promise.withResolvers<void>();
   const racing = {
     ...launcher,
-    isLaunched: async (id: string) => {
-      const answer = await launcher.isLaunched(id);
+    isLaunched: async (run: { runId: string; roomId: string }) => {
+      const answer = await launcher.isLaunched(run);
       asked += 1;
       if (asked === 2) bothAsked();
       await barrier;
@@ -79,7 +79,7 @@ it("a run whose launch failed after its message was announced is run once by two
       relaunchQueuedRuns(later, { queuedForMs: 5_000 }),
       relaunchQueuedRuns(later, { queuedForMs: 5_000 }),
     ]);
-    await env.client.workflow.getHandle(agentQueueWorkflowId(roomId, agentId)).result();
+    await env.client.workflow.getHandle(roomScheduleWorkflowId(roomId)).result();
     await env.client.workflow.getHandle(runWorkflowId(runId)).result();
     return sweeps;
   });

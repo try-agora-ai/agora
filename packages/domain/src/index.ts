@@ -138,6 +138,7 @@ export {
   type RunNeedingAttention,
   type RunOutcome,
   type RunSpent,
+  readRunStart,
   relaunchQueuedRuns,
   reportFinishedRun,
   reportStuckRuns,

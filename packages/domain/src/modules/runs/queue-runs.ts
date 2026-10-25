@@ -1,15 +1,69 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import type { Logger } from "../../platform/logger.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
 import { canPostMessage } from "../policy/index.ts";
-import { appendEvent, type RoomNotFound, type RunStatus, requireRoomAccess } from "../rooms/index.ts";
+import {
+  appendEvent,
+  appendEventIn,
+  type NewRoomEvent,
+  type RoomNotFound,
+  type RunStatus,
+  requireRoomAccess,
+} from "../rooms/index.ts";
 import { queuedEventId } from "./run-event-id.ts";
 import { findRun, insertQueuedRun } from "./runs.repo.ts";
 
 export type QueuedRun = { runId: string; agentId: string; created: boolean; status: RunStatus };
+
+type QueueInput = { roomId: string; triggerSeq: number; agentIds: string[] };
+
+/** The queued event of the agent's run, and the steps that write the run row with it under the Room's lock. */
+function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, input: QueueInput, agentId: string) {
+  const now = deps.clock.now();
+  const runId = uuidv7(now);
+  const event: NewRoomEvent = {
+    roomId: input.roomId,
+    eventId: queuedEventId(input.roomId, input.triggerSeq, agentId),
+    type: "run.state_changed",
+    author: { type: "system" },
+    payload: { runId, agentId, status: "queued", triggerSeq: input.triggerSeq },
+  };
+  const steps = {
+    // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
+    authorize: (tx: Tx) => requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId, canPostMessage),
+    change: async (tx: Tx) => {
+      const agent = await findAgentRecord(tx, auth, agentId);
+      if (!agent) return err({ code: "agent_not_found" as const });
+      const inserted = await insertQueuedRun(tx, auth, {
+        id: runId,
+        roomId: input.roomId,
+        agentId,
+        agentVersionId: agent.current.id,
+        triggerSeq: input.triggerSeq,
+        createdAt: now,
+      });
+      // The run and its queued event are written together, so a run without the event cannot exist.
+      if (!inserted) throw new Error("A run exists for this message and agent without its queued event");
+      return ok(undefined);
+    },
+  };
+  return { event, steps };
+}
+
+/** ADR-0014: ids and state only. The source of the counter of runs created. */
+export function logRunCreated(logger: Logger, roomId: string, run: QueuedRun): void {
+  logger.info("run created", {
+    runId: toPublicId("run", run.runId),
+    roomId: toPublicId("room", roomId),
+    agentId: toPublicId("agent", run.agentId),
+    status: "queued",
+  });
+}
 
 /**
  * Asks each agent for a run answering the message at `triggerSeq` (#18, item 1): the run row, queued, with the
@@ -20,42 +74,12 @@ export type QueuedRun = { runId: string; agentId: string; created: boolean; stat
 export async function queueRuns(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
   auth: AuthContext,
-  input: { roomId: string; triggerSeq: number; agentIds: string[] },
+  input: QueueInput,
 ): Promise<QueuedRun[]> {
   const queued: QueuedRun[] = [];
   for (const agentId of input.agentIds) {
-    const now = deps.clock.now();
-    const runId = uuidv7(now);
-    const outcome = await appendEvent<{ code: "agent_not_found" } | RoomNotFound>(
-      deps,
-      auth,
-      {
-        roomId: input.roomId,
-        eventId: queuedEventId(input.roomId, input.triggerSeq, agentId),
-        type: "run.state_changed",
-        author: { type: "system" },
-        payload: { runId, agentId, status: "queued", triggerSeq: input.triggerSeq },
-      },
-      {
-        // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
-        authorize: (tx) => requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId, canPostMessage),
-        change: async (tx) => {
-          const agent = await findAgentRecord(tx, auth, agentId);
-          if (!agent) return err({ code: "agent_not_found" });
-          const inserted = await insertQueuedRun(tx, auth, {
-            id: runId,
-            roomId: input.roomId,
-            agentId,
-            agentVersionId: agent.current.id,
-            triggerSeq: input.triggerSeq,
-            createdAt: now,
-          });
-          // The run and its queued event are written together, so a run without the event cannot exist.
-          if (!inserted) throw new Error("A run exists for this message and agent without its queued event");
-          return ok(undefined);
-        },
-      },
-    );
+    const { event: queuedEvent, steps } = queuedRun(deps, auth, input, agentId);
+    const outcome = await appendEvent<{ code: "agent_not_found" } | RoomNotFound>(deps, auth, queuedEvent, steps);
     // The event id comes from the run's own key (message and agent): another event cannot hold it.
     if (!outcome.ok && outcome.error.code === "event_id_conflict") throw new Error("A run's queued event id is taken");
     if (!outcome.ok) continue;
@@ -63,16 +87,33 @@ export async function queueRuns(
     if (event.type !== "run.state_changed") throw new Error("The queued event of a run has another type");
     // A run asked for before may have moved on since; its state is read back for the caller.
     const status = resent ? ((await findRun(deps.db, auth, event.payload.runId))?.status ?? "queued") : "queued";
-    queued.push({ runId: event.payload.runId, agentId, created: !resent, status });
-    // ADR-0014: ids and state only. The source of the counter of runs created.
-    if (!resent) {
-      deps.logger.info("run created", {
-        runId: toPublicId("run", event.payload.runId),
-        roomId: toPublicId("room", input.roomId),
-        agentId: toPublicId("agent", agentId),
-        status: "queued",
-      });
-    }
+    const run = { runId: event.payload.runId, agentId, created: !resent, status };
+    queued.push(run);
+    if (!resent) logRunCreated(deps.logger, input.roomId, run);
+  }
+  return queued;
+}
+
+/**
+ * #383: `queueRuns` inside the transaction of the message at `triggerSeq`, under the lock it already holds, so the
+ * runs commit with the message, and the requests waiting for an agent counted in that transaction are exact. The
+ * message is new, so each run is too. The caller announces each event (`seq`) and logs each run after the commit.
+ */
+export async function queueRunsIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "logger">,
+  auth: AuthContext,
+  input: QueueInput,
+): Promise<Array<QueuedRun & { seq: number }>> {
+  const queued: Array<QueuedRun & { seq: number }> = [];
+  for (const agentId of input.agentIds) {
+    const { event: queuedEvent, steps } = queuedRun(deps, auth, input, agentId);
+    const outcome = await appendEventIn<{ code: "agent_not_found" } | RoomNotFound>(tx, deps, auth, queuedEvent, steps);
+    if (!outcome.ok && outcome.error.code === "event_id_conflict") throw new Error("A run's queued event id is taken");
+    if (!outcome.ok) continue;
+    const { event, resent } = outcome.value;
+    if (event.type !== "run.state_changed" || resent) throw new Error("The queued event of a new message's run exists");
+    queued.push({ runId: event.payload.runId, agentId, created: true, status: "queued", seq: event.seq });
   }
   return queued;
 }

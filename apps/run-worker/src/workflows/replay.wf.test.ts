@@ -33,7 +33,7 @@ async function failures(options: ReplayWorkerOptions): Promise<string[]> {
 }
 
 // fails if: the folder of histories lost a recording, so the replay would pass with nothing to replay
-it("the histories of the queue and of a run's endings are recorded with and without the interceptors", () => {
+it("the histories of the schedule, of the queue and of a run's endings are recorded with and without the interceptors", () => {
   const modes = ["with-interceptors", "without-interceptors"];
   const before37 = [
     "agent-queue",
@@ -43,7 +43,7 @@ it("the histories of the queue and of a run's endings are recorded with and with
     "agent-run-requester-lost-access",
   ];
   const before305 = ["agent-run-cancelled", ...before37.slice(1, 3), "agent-run-posted-cited", ...before37.slice(3)];
-  const now = [
+  const before383 = [
     "agent-queue-continued",
     ...before37.slice(0, 1),
     "agent-run-cancelled",
@@ -57,6 +57,8 @@ it("the histories of the queue and of a run's endings are recorded with and with
     "agent-run-posted-cited",
     ...before37.slice(3),
   ];
+  // #383: every run now enters through the Room's schedule, which continues as new with a run working and two waiting.
+  const now = [...before383.slice(2), "room-schedule-continued", "room-schedule"];
   expect(recorded).toEqual([
     // #196: the queue continued as new with two runs waiting, as development had it at 1fa8fcb, before the state
     // carried each run's trace: the queue now takes that state as it was.
@@ -79,6 +81,9 @@ it("the histories of the queue and of a run's endings are recorded with and with
       (name) => `before-37/development-89e301b/${name}.json`,
     ),
     ...modes.flatMap((mode) => before37.map((name) => `before-37/${mode}/${name}.json`)),
+    // #383: the agent's queue and the runs it started, as development had them before the Room's schedule: the queue
+    // stays registered for the executions still open, and a run it started tells no schedule when it ends.
+    ...modes.flatMap((mode) => before383.map((name) => `before-383/${mode}/${name}.json`)),
     // #305, the review's first round: the posts through the gate before `patched("post-generation-version-305")`,
     // which posted with the run's version, kept replaying.
     ...modes.flatMap((mode) =>

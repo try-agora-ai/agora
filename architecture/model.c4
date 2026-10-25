@@ -252,15 +252,18 @@ model {
           Decide quem responde sem usar LLM no v1: menções ∩ agents da Room.
           Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022).
           Uma mensagem pode mencionar vários agents; cada um ganha o seu run.
-          Uma fila por (Room, agent): o mesmo agent atende um pedido por vez; agents
-          diferentes rodam em paralelo. Mantém o quadro de atividade da Room (runs na
+          Uma agenda por Room (roomScheduleWorkflow, ADR-0063): o mesmo agent atende um
+          pedido por vez; agents diferentes rodam em paralelo, até 3 runs por Room; quem
+          aguarda aprovação libera o lugar e, ao voltar, passa à frente. Uma mensagem
+          chama até 3 agents, e até 5 pedidos esperam por agent na Room; passou, a
+          mensagem é recusada inteira. Mantém o quadro de atividade da Room (runs na
           fila, trabalhando, aguardando outro agent ou aprovação), que todo run recebe
           no contexto (DEC-055). Menção escrita por agent não aciona agent no v1.
           Recebe decisões de aprovação (qualquer membro ativo, com registro; vale 24 h
           e expira como recusa) e relança o run a partir do step salvo. Recebe pedidos
           de parar um run ou retirar da fila (qualquer membro ativo, com registro).
           Try again na linha de um run que falhou ou parou num limite lança um run novo
-          para a mesma mensagem, pela mesma fila, que guarda o run que repete; um run é
+          para a mesma mensagem, pela mesma agenda, que guarda o run que repete; um run é
           repetido no máximo uma vez, e o motivo da falha não vai à Room (ADR-0040).
           v2: proatividade controlada pelo grupo e coordenação de tarefas.
         '''

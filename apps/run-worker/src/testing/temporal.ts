@@ -1,7 +1,9 @@
+import { runWorkflowId } from "@agora/contracts";
 import type { AgentRuntime, OutputChecker } from "@agora/domain";
 import { makeTestDeps } from "@agora/domain/testing";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import type { Worker } from "@temporalio/worker";
+import { expect } from "vitest";
 import { loadConfig, type RunSettings } from "../config.ts";
 import { createRunWorker, workflowsPath } from "../worker.ts";
 
@@ -64,4 +66,22 @@ export function runWorkerFor(
     workflows: { workflowsPath },
     ...(options.identity === undefined ? {} : { identity: options.identity }),
   });
+}
+
+/**
+ * Resolves once the Room's schedule started the run's workflow (ADR-0063): from then on, the run's own is there to
+ * wait on. The schedule ends only after its runs, so it is not what a test waits on to act on a run.
+ */
+export async function untilStarted(env: TestWorkflowEnvironment, runId: string): Promise<void> {
+  const handle = env.client.workflow.getHandle(runWorkflowId(runId));
+  await expect
+    .poll(
+      () =>
+        handle.describe().then(
+          () => true,
+          () => false,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }

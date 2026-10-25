@@ -18,6 +18,7 @@ import {
   type RunLimit,
   type RunOutcome,
   type RunSpent,
+  readRunStart,
   renewAgentWriting,
   reportFinishedRun,
   runSpentSoFar,
@@ -27,6 +28,7 @@ import {
   markRunEnd,
   recordFinishedRun,
   recordReplyCitations,
+  recordRunStarted,
   traceOutputCheck,
 } from "@agora/telemetry";
 import { ApplicationFailure, CancelledFailure, Context } from "@temporalio/activity";
@@ -245,6 +247,10 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       const moved = await changeRunState(deps, authOf(request), { runId: request.runId, status: "working" });
       // Neither comes right on another try: the run is gone from the workspace, or a step ran out of order.
       if (!moved.ok) throw ApplicationFailure.nonRetryable("The run could not become working", moved.error.code);
+      // #383: its wait in the Room's schedule, counted once, when it first became working.
+      if (moved.value.resent) return;
+      const start = await readRunStart(deps, authOf(request), request.runId);
+      if (start) recordRunStarted(start);
     },
 
     /**

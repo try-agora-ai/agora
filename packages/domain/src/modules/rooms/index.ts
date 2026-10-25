@@ -1,7 +1,7 @@
 export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
-export { appendEvent } from "./append-event.ts";
+export { appendEvent, appendEventIn } from "./append-event.ts";
 export {
   findAccessRequest,
   type GateEntry,
@@ -34,7 +34,7 @@ export { listRooms } from "./list-rooms.ts";
 export { markRoomRead } from "./mark-room-read.ts";
 export { announceMemberAccessChanges, changeMemberAccessIn, type MemberAccessChange } from "./member-access.ts";
 export { openRoomForReading } from "./owner-opening.ts";
-export { postMessage } from "./post-message.ts";
+export { type AgentRequestRefusal, postMessage } from "./post-message.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
 export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
@@ -46,6 +46,7 @@ export {
   isRunLimit,
   type Mention,
   type MessageCitation,
+  type NewRoomEvent,
   type RoomEvent,
   type RunCancellation,
   type RunFailure,

@@ -34,6 +34,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
       permissionsMaxRedos: 2,
+      roomMaxActiveRuns: 3,
       dailyCostAlertMicroUsd: 20_000_000,
     },
   });
@@ -83,6 +84,12 @@ it("reads a run's limits from the environment", () => {
 it("reads how many times a run is redone after the Room's permissions changed from the environment", () => {
   expect(loadConfig({ ...required, RUN_PERMISSIONS_MAX_REDOS: "5" }).run.permissionsMaxRedos).toBe(5);
   expect(() => loadConfig({ ...required, RUN_PERMISSIONS_MAX_REDOS: "-1" })).toThrow(ConfigError);
+});
+
+// fails if: the runs working at once in a Room are fixed in code, or accept zero (#383)
+it("reads how many runs work at once in a Room from the environment", () => {
+  expect(loadConfig({ ...required, ROOM_MAX_ACTIVE_RUNS: "5" }).run.roomMaxActiveRuns).toBe(5);
+  expect(() => loadConfig({ ...required, ROOM_MAX_ACTIVE_RUNS: "0" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:

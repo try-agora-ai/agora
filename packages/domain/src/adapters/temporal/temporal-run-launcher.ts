@@ -1,10 +1,11 @@
 import {
-  AGENT_QUEUE_WORKFLOW,
-  agentQueueWorkflowId,
   ENQUEUE_RUN_SIGNAL,
+  ROOM_SCHEDULE_WORKFLOW,
   RUN_TASK_QUEUE,
   type RunRequest,
+  roomScheduleWorkflowId,
   runWorkflowId,
+  SCHEDULED_RUNS_QUERY,
 } from "@agora/contracts";
 import { Client, Connection, WorkflowNotFoundError } from "@temporalio/client";
 import { OpenTelemetryWorkflowClientInterceptor } from "@temporalio/interceptors-opentelemetry-v2/lib/client/index.js";
@@ -22,9 +23,10 @@ type TemporalOptions = {
 };
 
 /**
- * Puts each run in its agent's queue in the Room by signal-with-start (ADR-0034): the signal starts the queue when it
- * is not running, and the queue starts the run's workflow, whose id is the run's, refusing a duplicate. The
- * connection opens on the first launch, so whoever holds the launcher starts without Temporal being up.
+ * Puts each run in its Room's schedule by signal-with-start (ADR-0034, ADR-0063): the signal starts the schedule when
+ * it is not running, and the schedule starts the run's workflow, whose id is the run's, refusing a duplicate, when the
+ * run's agent and the Room have room for it. The connection opens on the first launch, so whoever holds the launcher
+ * starts without Temporal being up.
  */
 export function createTemporalRunLauncher(options: TemporalOptions): RunLauncher {
   const connection = Connection.lazy({
@@ -40,18 +42,27 @@ export function createTemporalRunLauncher(options: TemporalOptions): RunLauncher
   });
   return {
     async launch(request: RunRequest) {
-      await client.workflow.signalWithStart(AGENT_QUEUE_WORKFLOW, {
-        workflowId: agentQueueWorkflowId(request.roomId, request.agentId),
+      await client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
+        workflowId: roomScheduleWorkflowId(request.roomId),
         taskQueue: RUN_TASK_QUEUE,
         args: [],
         signal: ENQUEUE_RUN_SIGNAL,
         signalArgs: [request],
       });
     },
-    async isLaunched(runId: string) {
+    async isLaunched({ runId, roomId }) {
       try {
         await client.workflow.getHandle(runWorkflowId(runId)).describe();
         return true;
+      } catch (error) {
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
+      }
+      // #383: a run waiting its turn has no workflow yet; its Room's schedule holds it.
+      try {
+        const held = await client.workflow
+          .getHandle(roomScheduleWorkflowId(roomId))
+          .query<string[]>(SCHEDULED_RUNS_QUERY);
+        return held.includes(runId);
       } catch (error) {
         if (error instanceof WorkflowNotFoundError) return false;
         throw error;

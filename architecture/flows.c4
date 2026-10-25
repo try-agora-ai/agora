@@ -17,7 +17,7 @@ views {
     agora.api.gateway -> agora.api.roomEngine 'permitido: anexa ao log com seq'
     agora.api.roomEngine -> agora.api.orchestrator 'após o commit: mensagem com menção'
     agora.api.orchestrator -> agora.api.policy 'confirma que Atlas segue na Room ao enfileirar'
-    agora.api.orchestrator -> temporal 'inicia workflow do run na fila do Atlas'
+    agora.api.orchestrator -> temporal 'põe o run na agenda da Room, que o inicia quando o Atlas está livre (ADR-0063)'
     temporal -> agora.runWorker.runExecutor 'entrega o run'
     agora.runWorker.runExecutor -> agora.redis 'estado: pensando e escrevendo'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room'
@@ -341,10 +341,10 @@ views {
     agora.web -> agora.api.gateway 'envia a mensagem'
     agora.api.gateway -> agora.api.roomEngine 'append com seq'
     agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem com duas menções'
-    agora.api.orchestrator -> agora.postgres 'cria dois runs e atualiza o quadro de atividade da Room' {
-      notes 'Se um dos agents já estiver ocupado nesta Room, o pedido dele entra na fila e a menção mostra "na fila".'
+    agora.api.orchestrator -> agora.postgres 'cria dois runs na transação da mensagem e atualiza o quadro de atividade da Room' {
+      notes 'Até 3 agents por mensagem e 5 pedidos esperando por agent na Room, contados sob a trava da Room; passou, a mensagem é recusada inteira (too_many_agents, agent_queue_full; ADR-0063). Se um dos agents já estiver ocupado nesta Room, ou a Room já tiver 3 runs trabalhando, o pedido espera na agenda da Room e a menção mostra "Queued".'
     }
-    agora.api.orchestrator -> temporal 'inicia os dois workflows em paralelo'
+    agora.api.orchestrator -> temporal 'põe os dois runs na agenda da Room, que os inicia em paralelo'
     temporal -> agora.runWorker.runExecutor 'run do Redator começa'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'contexto inicial com o quadro de atividade: "Analista trabalhando em churn"'
     agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'gera'

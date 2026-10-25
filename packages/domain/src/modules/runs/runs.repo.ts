@@ -329,3 +329,38 @@ export async function markRunDismissed(
     .returning({ id: run.id });
   return rows.length > 0;
 }
+
+/**
+ * #383: how many runs of each of `agentIds` wait queued in the Room. Read under the Room's lock, in the transaction of
+ * the message that would add to them, so two messages at once cannot both take the last place.
+ */
+export async function countQueuedRuns(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentIds: string[],
+): Promise<Map<string, number>> {
+  if (agentIds.length === 0) return new Map();
+  const rows = await tx
+    .select({ agentId: run.agentId, queued: sql<number>`count(*)::int` })
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, roomId),
+        inArray(run.agentId, agentIds),
+        eq(run.status, "queued"),
+      ),
+    )
+    .groupBy(run.agentId);
+  return new Map(rows.map((row) => [row.agentId, row.queued]));
+}
+
+/** #383: how many runs work in the Room now. */
+export async function countWorkingRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<number> {
+  const [row] = await db
+    .select({ working: sql<number>`count(*)::int` })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), eq(run.status, "working")));
+  return row?.working ?? 0;
+}
