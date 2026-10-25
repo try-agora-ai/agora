@@ -114,6 +114,34 @@ test("the library's Run label lists every state of a run beside a mention, for a
   ]);
 });
 
+// fails if: a Room of the list cannot show a pending approval beside an unread mention or a working agent, open or
+// not (#380; epic #4, P12)
+test("the library's Navigation / Item lists every combination of State, Mentioned, Working and Approval", () => {
+  const lib = JSON.parse(readFileSync(join(dir, "agora.lib.pen"), "utf8"));
+  const variants = lib.children
+    .filter((n) => n.metadata?.component === "Navigation / Item")
+    .map(({ metadata: { variant } }) => `${variant.State} ${variant.Mentioned} ${variant.Working} ${variant.Approval}`)
+    .sort();
+  assert.deepEqual(variants, [
+    "Active No No No",
+    "Active No No Yes",
+    "Active No Yes No",
+    "Active No Yes Yes",
+    "Active Yes No No",
+    "Active Yes No Yes",
+    "Active Yes Yes No",
+    "Active Yes Yes Yes",
+    "Default No No No",
+    "Default No No Yes",
+    "Default No Yes No",
+    "Default No Yes Yes",
+    "Default Yes No No",
+    "Default Yes No Yes",
+    "Default Yes Yes No",
+    "Default Yes Yes Yes",
+  ]);
+});
+
 // fails if: a composer state of #93 drawn with the text field focused (composer.tsx has autoFocus and focus-within)
 // shows the resting gray border instead of the border and the ring of the app
 test("the library draws the composer being written in with the focus border and ring", () => {
@@ -224,6 +252,10 @@ test("every override in the library and in the screens with agent pieces names a
     "178-agents-library/catalog.pen",
     "178-agents-library/form.pen",
     "178-agents-library/profile.pen",
+    "379-tools/tools.pen",
+    "379-tools/add.pen",
+    "379-tools/page.pen",
+    "379-tools/agent.pen",
   ];
   const found = [
     ...unresolvedOverrides(lib, components, ""),

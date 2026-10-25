@@ -8,6 +8,7 @@ import {
   type DriveList,
   type SharedDrive,
 } from "../ports/drive-api.ts";
+import { guardedRequest, NoAnswer } from "./guarded-request.ts";
 
 /** Which of Google's APIs a call went to, as the metric counts it. */
 type GoogleApi = "drive" | "sheets";
@@ -33,6 +34,11 @@ export type HttpDriveApiOptions = {
   timeoutMs: number;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
+  /**
+   * #316: runs before each request leaves, a repetition after a 429 and a redirect included (`guardedRequest`); what it
+   * throws ends the call before anything is sent, as the sync's check that its Connection was not removed meanwhile.
+   */
+  beforeEachCall: () => Promise<void>;
   /** Counts each answer of Google by API and result (`agora.drive.calls`). */
   recordCall: (api: GoogleApi, result: "ok" | DriveErrorCode) => void;
 };
@@ -94,11 +100,14 @@ export function createHttpDriveApi(options: HttpDriveApiOptions): DriveApi {
       await waitForSlot(api);
       let response: Response;
       try {
-        response = await fetch(url, {
+        response = await guardedRequest(url, {
+          method: "GET",
           headers: { authorization: `Bearer ${options.token}` },
           signal: AbortSignal.timeout(options.timeoutMs),
+          beforeEachCall: options.beforeEachCall,
         });
-      } catch {
+      } catch (error) {
+        if (!(error instanceof NoAnswer)) throw error;
         options.recordCall(api, "unavailable");
         throw new DriveApiError("unavailable", `Google did not answer GET ${path}`);
       }

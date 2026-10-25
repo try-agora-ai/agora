@@ -68,6 +68,8 @@ export {
   reconcileRoomAccess,
   refreshConnectionRoots,
   removeCollection,
+  removeConnection,
+  removeLibraryFile,
   renameCollection,
   requestAccess,
   revokeAccess,

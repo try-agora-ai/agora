@@ -12,6 +12,7 @@ import { storedRoots } from "./notion-roots.repo.ts";
 import { requestRootsRead } from "./notion-roots.ts";
 import { notionFor } from "./notion-sync.ts";
 import { type ConnectorRow, findConnector } from "./sync.repo.ts";
+import { ConnectorMoved, connectionRead } from "./watched-api.ts";
 
 // #251, #253, #318: the roots of a connector's source as the API lists them, Notion's as the Connectors keep them and
 // Google Drive's read now, and an Owner's refresh of Notion's; #298: what is under a node of the source. As in
@@ -24,7 +25,7 @@ export type SourceUnavailable = { code: "source_unavailable" };
 
 /** Notion's API with the connector's token, or why the source cannot be read now. */
 export async function notionOf(deps: Deps, row: ConnectorRow) {
-  const notion = await notionFor(deps, row);
+  const notion = await notionFor(deps, row, connectionRead(row));
   if (!notion.ok) {
     deps.logger.warn("notion source unavailable", {
       workspaceId: toPublicId("workspace", row.workspaceId),
@@ -53,10 +54,10 @@ async function readSource<T>(
   };
   const api =
     row.provider === "google_drive"
-      ? await driveFor(deps, row).then((drive) =>
+      ? await driveFor(deps, row, connectionRead(row)).then((drive) =>
           drive.ok ? { ok: true as const, run: () => read.drive(drive.value) } : drive,
         )
-      : await notionFor(deps, row).then((notion) =>
+      : await notionFor(deps, row, connectionRead(row)).then((notion) =>
           notion.ok ? { ok: true as const, run: () => read.notion(notion.value) } : notion,
         );
   if (!api.ok) {
@@ -67,6 +68,7 @@ async function readSource<T>(
   try {
     return { ok: true, value: await api.run() };
   } catch (error) {
+    if (error instanceof ConnectorMoved) return { ok: false, error: { code: "source_unavailable" } };
     if (!(error instanceof DriveApiError) && !(error instanceof NotionApiError)) throw error;
     // ADR-0014: the code only; the message names the path, and the token never is in it.
     deps.logger.warn(`${source} ${what} unavailable`, { ...fields, code: error.code });

@@ -60,6 +60,24 @@ pub struct ListDataSourcesResponse {
     pub data_sources: Vec<DataSourceSummary>,
 }
 
+/// #316: removes the data source of a Connection an Owner removed, with every document of it. From then on the data
+/// source is as one that does not exist: a write to it is refused, and nothing of it is listed or found. Repeating it
+/// finishes a removal whose deletion in the index failed.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemoveDataSourceRequest {
+    pub workspace_id: WorkspaceId,
+    pub data_source_id: DataSourceId,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RemoveDataSourceResponse {
+    /// False when the workspace had no such data source, or it was removed before.
+    pub removed: bool,
+    /// The documents this removal took out; zero when it removed nothing.
+    pub documents: u64,
+}
+
 /// One section of a document's text. The sections come in reading order; a section belongs to the nearest
 /// section before it with a lower `level`, and inherits its `prefix` (a heading, for instance).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -326,6 +344,8 @@ pub fn json_schema() -> serde_json::Value {
     generator.subschema_for::<UpsertDocumentResponse>();
     generator.subschema_for::<ExtractQuery>();
     generator.subschema_for::<ExtractResponse>();
+    generator.subschema_for::<RemoveDataSourceRequest>();
+    generator.subschema_for::<RemoveDataSourceResponse>();
     generator.subschema_for::<RemoveDocumentRequest>();
     generator.subschema_for::<RemoveDocumentResponse>();
     generator.subschema_for::<ListNodesRequest>();

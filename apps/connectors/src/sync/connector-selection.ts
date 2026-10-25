@@ -12,6 +12,7 @@ import { finishDriveSync } from "./drive-sync.ts";
 import { storedRoots } from "./notion-roots.repo.ts";
 import { finishNotionSync } from "./notion-sync.ts";
 import { type ConnectorRow, findConnector, queueNodes, startConnectorSync } from "./sync.repo.ts";
+import { ConnectorMoved } from "./watched-api.ts";
 
 // #251, #253, #318: the Owner's selection of a connector's roots, checked against the source, and the sync it starts.
 // As in connectors.ts, every read and write is limited to the workspace the API names.
@@ -64,6 +65,7 @@ async function selectedKinds(
       if (!(await isRootNow(notion.value, { nodeId, kind }))) return { ok: false, error: { code: "root_not_found" } };
     }
   } catch (error) {
+    if (error instanceof ConnectorMoved) return { ok: false, error: { code: "source_unavailable" } };
     if (!(error instanceof NotionApiError)) throw error;
     // ADR-0014: the code only; the message names the path, and the token never is in it.
     deps.logger.warn("notion roots unavailable", {

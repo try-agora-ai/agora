@@ -1,7 +1,12 @@
 import { metrics } from "@opentelemetry/api";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import { expect, it } from "vitest";
-import { recordConnectionReconnect, recordGrantChange, recordLibraryUpload } from "./library-metrics.ts";
+import {
+  recordConnectionReconnect,
+  recordGrantChange,
+  recordLibraryRemoval,
+  recordLibraryUpload,
+} from "./library-metrics.ts";
 
 class TestReader extends MetricReader {
   protected override onForceFlush(): Promise<void> {
@@ -98,6 +103,41 @@ it("each reconnection of a Connection is counted by provider and outcome, and by
           attributes: {
             "agora.connection.provider": "google_drive",
             "agora.connection.reconnect.outcome": "reconnected",
+          },
+          value: 1,
+        },
+      ],
+    },
+  ]);
+});
+
+// fails if: a removal is not counted by what was removed and its outcome, or the count carries anything else (#316,
+// ADR-0014)
+it("each removal from the Library is counted by what was removed and its outcome, and by nothing else", async () => {
+  recordLibraryRemoval("file", "removed");
+  recordLibraryRemoval("file", "removed");
+  recordLibraryRemoval("connection", "source_in_use");
+
+  const { resourceMetrics } = await reader.collect();
+  const removals = resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.library.removal.count")
+    .map((metric) => ({
+      unit: metric.descriptor.unit,
+      points: metric.dataPoints.map((point) => ({ attributes: point.attributes, value: point.value })),
+    }));
+  expect(removals).toEqual([
+    {
+      unit: "{removal}",
+      points: [
+        {
+          attributes: { "agora.library.removal.target": "file", "agora.library.removal.outcome": "removed" },
+          value: 2,
+        },
+        {
+          attributes: {
+            "agora.library.removal.target": "connection",
+            "agora.library.removal.outcome": "source_in_use",
           },
           value: 1,
         },

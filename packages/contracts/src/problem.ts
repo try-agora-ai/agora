@@ -59,6 +59,9 @@ export const ProblemCode = z.enum([
   "provider_unavailable",
   // #248: the Collection is linked to at least one Room and cannot be removed; `roomCount` says to how many.
   "collection_in_use",
+  // #316: the Connection or the file feeds a Collection linked to a Room and is not removed; `roomCount` and
+  // `collectionCount` say how many Rooms and Collections would lose content.
+  "source_in_use",
   // #301: linking the Collection would leave active members of the Room unable to read it; `userIds` says who.
   "members_without_access",
   // #303: the person does not read every Collection the Room requires to enter it; `collections` says which.
@@ -80,8 +83,11 @@ export const Problem = z.strictObject({
   requestId: z.string().optional(),
   // An extension member (RFC 9457) of `mention_not_available`: the mention refused, so the web names it.
   mention: z.strictObject({ type: z.enum(["agent", "user"]), id: z.string() }).optional(),
-  // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to.
+  // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to; and of
+  // `source_in_use` (#316): how many Rooms use a Collection the Connection or the file feeds.
   roomCount: z.number().int().positive().optional(),
+  // An extension member of `source_in_use` (#316): how many of those Collections are linked to a Room.
+  collectionCount: z.number().int().positive().optional(),
   // An extension member of `members_without_access` (#301): the active members of the Room who lack access.
   userIds: z.array(UserId).min(1).optional(),
   // An extension member of `missing_access` (#303): the Collections of the Room's entry requirement the person lacks.

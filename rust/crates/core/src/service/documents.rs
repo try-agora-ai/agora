@@ -239,7 +239,17 @@ impl Core {
         };
         self.index.write_revision(&payload, points).await?;
         write.chunk_count = chunk_count;
-        publish(conn, &write, version, moved_from.map(|old| (old, generation))).await?;
+        if let Err(error) = publish(conn, &write, version, moved_from.map(|old| (old, generation))).await {
+            // #316: the data source was removed while this write embedded; its cleanup may have run before these
+            // chunks reached the index, so the write takes them out itself. #372: they are in this write's collection;
+            // those in the one it was leaving are the removal's, which the unpublished row still points to.
+            if matches!(error, CoreError::DataSourceNotFound) {
+                self.index
+                    .delete_document(write.collection, workspace, write.id, None)
+                    .await?;
+            }
+            return Err(error);
+        }
         self.index
             .delete_other_revisions(workspace, write.id, &text_hash, generation)
             .await?;
@@ -371,6 +381,10 @@ async fn publish(
     moved_from: Option<(&str, i64)>,
 ) -> Result<(), CoreError> {
     let mut tx = sqlx::Connection::begin(conn).await?;
+    // #316: a data source removed since the write began takes nothing more; its removal waits for this one.
+    if !store::hold_active_data_source(&mut tx, write.workspace, write.data_source).await? {
+        return Err(CoreError::DataSourceNotFound);
+    }
     store::write_document(&mut tx, write).await?;
     if let Some((collection, generation)) = moved_from {
         store::record_move_cleanup(&mut tx, write, collection, generation).await?;

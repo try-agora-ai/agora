@@ -70,6 +70,19 @@ type FakeModelOptions = {
   fallback?: () => FakeModelAnswer;
 };
 
+/** The Output Checker's verdict (#302): "unsupported" is what the audit panel shows as "Flagged". */
+type OutputCheckVerdict = "supported" | "unsupported";
+
+/** The reply the Output Checker sends to score, or `undefined` for any other request: it asks for its own format. */
+function replyToCheck(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  const format = "text" in body && typeof body.text === "object" && body.text !== null ? body.text : undefined;
+  const named = format && "format" in format && typeof format.format === "object" ? format.format : undefined;
+  if (!named || !("name" in named) || named.name !== "output_check") return undefined;
+  const input = "input" in body && typeof body.input === "string" ? JSON.parse(body.input) : {};
+  return typeof input.reply === "string" ? input.reply : "";
+}
+
 /** The usage each reply reports, so a run has a cost to show (#22). */
 const USAGE = { input_tokens: 420, input_tokens_details: { cached_tokens: 0 }, output_tokens: 60, total_tokens: 480 };
 
@@ -80,6 +93,7 @@ export class FakeModel {
   abandoned = 0;
   private readonly script: FakeModelAnswer[];
   private readonly fallback: (() => FakeModelAnswer) | undefined;
+  private verdict: ((reply: string) => OutputCheckVerdict) | undefined;
   private readonly waiters: Array<{ count: number; resolve: () => void }> = [];
   private readonly open = new Set<ServerResponse>();
   private readonly server = createServer((request, response) => {
@@ -95,6 +109,15 @@ export class FakeModel {
   /** Adds answers to the end of the script. */
   willAnswer(...answers: FakeModelAnswer[]): this {
     this.script.push(...answers);
+    return this;
+  }
+
+  /**
+   * How the fake answers the Output Checker (#302), which calls the same provider as the agents: with the verdict
+   * `verdict` gives the reply it scores, apart from the script (#312). Without it, a check gets a 500.
+   */
+  willCheck(verdict: (reply: string) => OutputCheckVerdict): this {
+    this.verdict = verdict;
     return this;
   }
 
@@ -128,6 +151,23 @@ export class FakeModel {
       this.waiters.splice(this.waiters.indexOf(waiter), 1);
       waiter.resolve();
     }
+    const body = JSON.parse(Buffer.concat(parts).toString("utf8") || "{}");
+    const checked = replyToCheck(body);
+    if (checked !== undefined) {
+      if (!this.verdict) {
+        response.writeHead(500, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: { message: "FakeModel: unscripted check", type: "test" } }));
+        return;
+      }
+      // As the Responses API answers a structured output, not streamed: the adapter reads it whole.
+      const verdict = this.verdict(checked);
+      const text = JSON.stringify({ verdict, score: verdict === "supported" ? 0.9 : 0.2 });
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text, annotations: [] }] }] }),
+      );
+      return;
+    }
     const answer = this.script.shift() ?? this.fallback?.();
     if (!answer) {
       response.writeHead(500, { "content-type": "application/json" });
@@ -159,10 +199,7 @@ export class FakeModel {
       response.end();
       return;
     }
-    const text =
-      typeof answer.text === "string"
-        ? answer.text
-        : answer.text(chunksOf(JSON.parse(Buffer.concat(parts).toString("utf8") || "{}")));
+    const text = typeof answer.text === "string" ? answer.text : answer.text(chunksOf(body));
     this.open.add(response);
     let closed = false;
     response.on("close", () => {

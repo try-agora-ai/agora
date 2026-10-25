@@ -1,5 +1,5 @@
 import { addRoomAgent, addRoomMember, createRoom, type Deps, entryAccess, listRooms } from "@agora/domain";
-import { seedDemoData } from "./demo-data.ts";
+import { type DemoData, seedDemoData } from "./demo-data.ts";
 import { messageEventId } from "./sample-data.ts";
 
 // #261: the demo of the epic "Library na Room" (#262) starts from the demo of the epic 1 and a Room that Julia runs,
@@ -10,10 +10,12 @@ const ROOM = "Handbook questions";
 
 /**
  * Writes the demo data, then Julia's Room with Igor and Atlas. As in the demo data, each step looks for what it would
- * write first, and every event goes with an id fixed by where it goes, so running it again changes nothing.
+ * write first, and every event goes with an id fixed by where it goes, so running it again changes nothing. Returns
+ * what the demo wrote, for the demo of the permissions (#312) that builds on this one.
  */
-export async function seedLibraryDemoData(deps: Deps): Promise<void> {
-  const { members, atlasId } = await seedDemoData(deps);
+export async function seedLibraryDemoData(deps: Deps): Promise<DemoData> {
+  const demo = await seedDemoData(deps);
+  const { members, atlasId } = demo;
   const julia = members.get("julia@northwind.test");
   const igor = members.get("igor@northwind.test");
   if (!julia || !igor) throw new Error("The demo data has no Julia or Igor to run the Library's Room");
@@ -41,4 +43,5 @@ export async function seedLibraryDemoData(deps: Deps): Promise<void> {
   if (!agentAdded.ok && agentAdded.error.code !== "agent_already_in_room") {
     throw new Error(`Atlas was refused in the Library's Room: ${agentAdded.error.code}`);
   }
+  return demo;
 }

@@ -135,7 +135,7 @@ export const profileButtons = ["Default", "Open"].map((state) => {
 // One link of the sidebar: a page of Manage, and the row of a Room in production (the "@" of a mention follows the
 // label there). Active is the page or the Room open, in the sidebar's primary colour.
 // #91: Mentioned and Working are axes added after these two, which keep their ids and drawing as Mentioned=No,
-// Working=No (the variants with a signal are `navRoomItems`, below).
+// Working=No (the variants with a signal are `navRoomItems`, below); #380 added Approval the same way.
 const navItems = ["Default", "Active"].map((state) => {
   const id = `nav-item-${state.toLowerCase()}`;
   const color = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-foreground";
@@ -143,7 +143,7 @@ const navItems = ["Default", "Active"].map((state) => {
     id,
     "Navigation",
     "Item",
-    { State: state, Mentioned: "No", Working: "No" },
+    { State: state, Mentioned: "No", Working: "No", Approval: "No" },
     {
       width: 240,
       height: 36,
@@ -170,55 +170,103 @@ const navItems = ["Default", "Active"].map((state) => {
 // run in that Room; with both, the dots come first and the "@" keeps the right edge it has alone, as #176 drew them.
 // On State=Active both take `sidebar-primary-foreground`: the app's `sidebar-primary` "@" would vanish on the
 // `sidebar-primary` fill (new drawing, founder's acceptance pending).
+// #380 (proposal, founder's acceptance pending): Approval=Yes is "Approval needed" while the Room has a pending
+// approval, for every active member (epic #4, P12). It says only that there is one: never the agent, the Tool or what
+// it would do. A pill between the dots and the "@", which keeps the right edge; on Active, the colours swap.
+const roomItem = (state, mentioned, working, approval) => {
+  const kind = [mentioned === "Yes" && "mentioned", working === "Yes" && "working", approval === "Yes" && "approval"]
+    .filter(Boolean)
+    .join("-");
+  const id = `nav-item-${state.toLowerCase()}-${kind}`;
+  const color = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-foreground";
+  const signal = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-primary";
+  const onSignal = state === "Active" ? "$color/sidebar-primary" : "$color/sidebar-primary-foreground";
+  const label = text(`${id}-label`, "Label", "Launch plan", 13, "500", color, {
+    lineHeight: 1.5,
+    textGrowth: "fixed-width",
+    width: "fill_container",
+  });
+  return component(
+    id,
+    "Navigation",
+    "Item",
+    { State: state, Mentioned: mentioned, Working: working, Approval: approval },
+    {
+      width: 240,
+      height: 36,
+      layout: "horizontal",
+      gap: "$spacing/2",
+      padding: "$spacing/2",
+      alignItems: "center",
+      cornerRadius: "$radius/lg",
+      ...(state === "Active" && { fill: "$color/sidebar-primary" }),
+      children: [
+        icon(`${id}-icon`, "hash", 20, color),
+        ...(approval === "Yes"
+          ? [
+              // With the pill, a name can be cut: the code truncates it on one line; the drawing clips the line.
+              {
+                type: "frame",
+                id: `${id}-label-line`,
+                name: "Label line",
+                width: "fill_container",
+                height: 20,
+                layout: "vertical",
+                clip: true,
+                children: [label],
+              },
+            ]
+          : [label]),
+        ...(working === "Yes"
+          ? [
+              {
+                type: "ref",
+                id: `${id}-dots`,
+                name: "Working dots",
+                ref: "working-dots",
+                descendants: Object.fromEntries([1, 2, 3].map((n) => [`working-dots-dot-${n}`, { fill: color }])),
+              },
+            ]
+          : []),
+        ...(approval === "Yes"
+          ? [
+              {
+                type: "frame",
+                id: `${id}-approval`,
+                name: "Approval needed",
+                layout: "horizontal",
+                padding: ["$spacing/0.5", "$spacing/1.5"],
+                alignItems: "center",
+                cornerRadius: "$radius/full",
+                fill: signal,
+                children: [text(`${id}-approval-label`, "Label", "Approval needed", 11, "500", onSignal)],
+              },
+            ]
+          : []),
+        ...(mentioned === "Yes"
+          ? [text(`${id}-mention`, "Mention", "@", 13, "600", signal, { lineHeight: 20 / 13 })]
+          : []),
+      ],
+    },
+  );
+};
+
 const navRoomItems = ["Default", "Active"].flatMap((state) =>
   [
     ["Yes", "No"],
     ["No", "Yes"],
     ["Yes", "Yes"],
-  ].map(([mentioned, working]) => {
-    const kind = [mentioned === "Yes" && "mentioned", working === "Yes" && "working"].filter(Boolean).join("-");
-    const id = `nav-item-${state.toLowerCase()}-${kind}`;
-    const color = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-foreground";
-    const signal = state === "Active" ? "$color/sidebar-primary-foreground" : "$color/sidebar-primary";
-    return component(
-      id,
-      "Navigation",
-      "Item",
-      { State: state, Mentioned: mentioned, Working: working },
-      {
-        width: 240,
-        height: 36,
-        layout: "horizontal",
-        gap: "$spacing/2",
-        padding: "$spacing/2",
-        alignItems: "center",
-        cornerRadius: "$radius/lg",
-        ...(state === "Active" && { fill: "$color/sidebar-primary" }),
-        children: [
-          icon(`${id}-icon`, "hash", 20, color),
-          text(`${id}-label`, "Label", "Launch plan", 13, "500", color, {
-            lineHeight: 1.5,
-            textGrowth: "fixed-width",
-            width: "fill_container",
-          }),
-          ...(working === "Yes"
-            ? [
-                {
-                  type: "ref",
-                  id: `${id}-dots`,
-                  name: "Working dots",
-                  ref: "working-dots",
-                  descendants: Object.fromEntries([1, 2, 3].map((n) => [`working-dots-dot-${n}`, { fill: color }])),
-                },
-              ]
-            : []),
-          ...(mentioned === "Yes"
-            ? [text(`${id}-mention`, "Mention", "@", 13, "600", signal, { lineHeight: 20 / 13 })]
-            : []),
-        ],
-      },
-    );
-  }),
+  ].map(([mentioned, working]) => roomItem(state, mentioned, working, "No")),
+);
+
+// #380: the Rooms with a pending approval, with or without the other two signals.
+const approvalItems = ["Default", "Active"].flatMap((state) =>
+  [
+    ["No", "No"],
+    ["Yes", "No"],
+    ["No", "Yes"],
+    ["Yes", "Yes"],
+  ].map(([mentioned, working]) => roomItem(state, mentioned, working, "Yes")),
 );
 
 // #91: the list of Rooms of Work and Library, as the app draws it under the workspace (room-list.tsx), copied, not
@@ -575,4 +623,6 @@ export const rows = [
   // #91: below everything else, so no component above moves.
   navRoomItems,
   roomLists,
+  // #380: below everything else in Navigation; the areas after it move down, and nothing above them moves.
+  approvalItems,
 ];

@@ -112,7 +112,9 @@ async function service(
   const wrap = options.wrap;
   const deps: Deps = {
     ...base,
-    ...(wrap === undefined ? {} : { drive: (token: string) => wrap(base.drive(token)) }),
+    ...(wrap === undefined
+      ? {}
+      : { drive: (token: string, check: () => Promise<void>) => wrap(base.drive(token, check)) }),
     ...(options.coreUrl === undefined
       ? {}
       : {
