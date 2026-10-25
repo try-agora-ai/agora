@@ -1,4 +1,4 @@
-# ADR-0065: Toda geração recebe o quadro de atividade da Room, e o agent espera por um run pedido antes do seu pela tool `wait_for_run`, dentro do turno do modelo, lendo o Postgres até 10 minutos
+# ADR-0067: Toda geração recebe o quadro de atividade da Room, e o agent espera por um run pedido antes do seu pela tool `wait_for_run`, dentro do turno do modelo, lendo o Postgres até 10 minutos
 
 Status: proposta
 Data: 2026-10-25

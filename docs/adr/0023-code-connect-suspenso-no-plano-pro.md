@@ -1,6 +1,6 @@
 # ADR-0023: O Code Connect fica suspenso no plano Pro, e o nome liga o componente do Figma ao do código
 
-Status: aceita; a prova da ligação no pull request de cada componente passa a ser o `.pen`, o PNG e o nome do componente na biblioteca do pen.dev, no lugar do link do node e das screenshots do Figma (ADR-0028)
+Status: substituída por ADR-0065
 Data: 2026-10-15
 Origem: #124 — decisão do fundador registrada na issue em 2026-10-15
 Substitui: ADR-0022, só o item de Code Connect (o resto do ADR-0022 continua valendo)

@@ -6,7 +6,7 @@ Catálogo das skills deste repositório. Esta pasta é a fonte única; `.claude/
 | --- | --- | --- |
 | `arquitetura` | Criar ou mover módulo, rota, caso de uso, repositório, tabela ou workflow; decidir onde um arquivo mora. | Como testar: veja `testes`. |
 | `testes` | Antes de escrever código de produção ou teste; corrigir bug; teste instável. | Onde o código mora: veja `arquitetura`. |
-| `componentes` | Implementar ou atualizar um componente aprovado no pen.dev, lendo o `.pen` e o PNG do repositório (ADR-0028). Na sincronização com o Figma, carrega as skills oficiais pelo MCP (`skill://figma/...`), que não são instaladas aqui (ADR-0022); sem Code Connect no plano Pro (ADR-0023). | Organização do arquivo, aprovação de telas e sincronização: `docs/DESIGN.md`. Primitives do shadcn: `shadcn`. |
+| `componentes` | Implementar ou atualizar um componente de tela aprovado no protótipo (`agora-design-system`), lendo o componente, o estado endereçável e a captura (ADR-0065); também os do épico 4 aprovados em `design/`. | Montagem e aprovação da tela: `docs/DESIGN.md`. Primitives do shadcn: `shadcn`. |
 
 ## Skills instaladas
 

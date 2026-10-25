@@ -258,7 +258,7 @@ model {
           chama até 3 agents, e até 5 pedidos esperam por agent na Room; passou, a
           mensagem é recusada inteira. O quadro de atividade da Room (os runs não
           terminados, na ordem dos pedidos, com agent, estado e quem pediu) é lido dos
-          runs e entra no contexto de toda geração (DEC-055, ADR-0065); o agent espera
+          runs e entra no contexto de toda geração (DEC-055, ADR-0067); o agent espera
           por um run pedido antes do seu pela tool wait_for_run, até 10 minutos.
           Menção escrita por agent não aciona agent no v1.
           Recebe decisões de aprovação (qualquer membro ativo, com registro; vale 24 h

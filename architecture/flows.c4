@@ -350,7 +350,7 @@ views {
     agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'contexto com o quadro de atividade (origem room): "run_…: Analista, working; asked by Ada in the same message as you, before you"'
     agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'gera, com a tool wait_for_run, oferecida porque há run pedido antes'
     agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'o agent deduz a dependência e chama wait_for_run com o run do Analista' {
-      notes 'ADR-0065: relê a versão das permissões (G0); só aceita run da mesma Room pedido antes (seq do queued menor), senão aviso fixo; conta um passo. A espera é dentro do turno do modelo: o run segue working, no teto da Room e no tempo ativo.'
+      notes 'ADR-0067: relê a versão das permissões (G0); só aceita run da mesma Room pedido antes (seq do queued menor), senão aviso fixo; conta um passo. A espera é dentro do turno do modelo: o run segue working, no teto da Room e no tempo ativo.'
     }
     agora.runWorker.toolGateway -> agora.redis 'passo waiting_for_run com o agent esperado, renovado a cada leitura; a Room vê "Waiting for @Analista"'
     agora.runWorker.toolGateway -> agora.postgres 'relê o run do Analista a cada 2 s, até ele terminar ou passarem 10 min'
