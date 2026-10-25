@@ -140,8 +140,9 @@ impl Core {
         };
 
         let mut lost_chunks = false;
-        // #372: after a change of prefix only, the hash is the same, and the count below finds the chunks missing from
-        // this collection: the write takes the full path, which also moves the document.
+        // #372: after a change of prefix only, the hash is the same, and the count below looks in this collection. It
+        // finds the chunks missing, and the write takes the full path; or finds those of a move refused after writing
+        // them, and this path publishes it. Both move the document the same way.
         if let Some(doc) = existing.as_ref().filter(|doc| doc.text_hash == text_hash) {
             let chunk_count = u32::try_from(doc.chunk_count).unwrap_or(0);
             // #323: the row's hash says which revision was published, not that the index holds its chunks.
@@ -155,13 +156,17 @@ impl Core {
                 // undoes it. A new date is a new revision (#319, #323), and takes the path below without embedding.
                 self.index.set_parents(workspace, doc.id, &request.parents).await?;
                 write.chunk_count = chunk_count;
-                publish(conn, &write, version, None).await?;
+                publish(conn, &write, version, moved_from.map(|old| (old, generation))).await?;
                 if points.all != points.of_revision {
                     self.revision_divergence(&of, "upsert", points.all - points.of_revision);
                     self.index
                         .delete_other_revisions(workspace, doc.id, &text_hash, generation)
                         .await?;
                     self.revision_repair(&of, "stale_chunks");
+                }
+                if moved_from.is_some() {
+                    self.finish_move(conn, workspace, data_source, &request.document_id)
+                        .await?;
                 }
                 tracing::Span::current().record("embedder_tokens", 0);
                 return Ok(UpsertDocumentResponse {
@@ -239,11 +244,8 @@ impl Core {
             .delete_other_revisions(workspace, write.id, &text_hash, generation)
             .await?;
         if moved_from.is_some() {
-            let cleanups = self
-                .finish_index_cleanups(conn, workspace, data_source, &request.document_id)
-                .await;
-            self.measure_pending_cleanups().await;
-            cleanups?;
+            self.finish_move(conn, workspace, data_source, &request.document_id)
+                .await?;
         }
         if lost_chunks {
             self.revision_repair(&of, "missing_chunks");
@@ -312,6 +314,22 @@ impl Core {
             removed: removed.is_some(),
             superseded: false,
         })
+    }
+
+    /// #372: after a write published the document in this collection, deletes its chunks from the one it left. The
+    /// cleanup was recorded with the publication, so a failure here leaves it pending for the next write.
+    async fn finish_move(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        workspace: WorkspaceId,
+        data_source: DataSourceId,
+        external_id: &str,
+    ) -> Result<(), CoreError> {
+        let cleanups = self
+            .finish_index_cleanups(conn, workspace, data_source, external_id)
+            .await;
+        self.measure_pending_cleanups().await;
+        cleanups.map(|_| ())
     }
 
     /// #324: deletes from Qdrant the chunks of the document's removed rows whose cleanup is pending, this removal's

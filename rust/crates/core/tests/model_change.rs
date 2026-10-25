@@ -206,3 +206,49 @@ async fn a_document_written_again_under_another_prefix_leaves_the_first_collecti
     assert_eq!(first.indexed_texts(&ws).await, Vec::<String>::new());
     assert_eq!(second.indexed_texts(&ws).await, vec![chunk(A)]);
 }
+
+// fails if: the repetition of a write under another prefix, whose chunks reached the new collection before its
+// publication was refused, publishes the document there without recording the cleanup of the collection it leaves
+#[tokio::test]
+async fn a_move_refused_after_its_chunks_were_written_and_repeated_leaves_no_chunk_in_the_first_collection() {
+    let first = TestCore::start().await;
+    let ws = workspace();
+    let ds = first.data_source(&ws, "notion").await;
+    first.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    let prefix = format!("test_{}", uuid::Uuid::now_v7().simple());
+    let second = first.restart_with_prefix(&prefix).await;
+    second.execute_as_admin(REFUSE_THE_VERSION).await;
+
+    let (refused, _) = second.post("/v1/documents", &page(&ws, &ds, A, 2)).await;
+    second.execute_as_admin(ACCEPT_THE_VERSION).await;
+    let (repeated, _) = second.post("/v1/documents", &page(&ws, &ds, A, 2)).await;
+    let indexed_after_repetition = first.indexed_texts(&ws).await;
+    let (removed, body) = second.post("/v1/documents/remove", &removal(&ws, &ds, 3)).await;
+
+    assert_eq!((refused, repeated, removed), (500, 200, 200), "{body}");
+    assert_eq!(indexed_after_repetition, Vec::<String>::new());
+    assert_eq!(first.indexed_texts(&ws).await, Vec::<String>::new());
+    assert_eq!(second.indexed_texts(&ws).await, Vec::<String>::new());
+    assert_eq!(second.pending_cleanups().await, 0);
+}
+
+// fails if: the cleanup of the collection a document leaves is recorded outside the transaction that publishes the
+// move, and stays pending, for the chunks the row still publishes, when that transaction is rolled back
+#[tokio::test]
+async fn a_move_whose_publication_is_refused_records_no_cleanup_and_the_first_collection_keeps_answering() {
+    let first = TestCore::start().await;
+    let ws = workspace();
+    let ds = first.data_source(&ws, "notion").await;
+    first.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+    let second = first.restart_with_model("fake-v2").await;
+    second.execute_as_admin(REFUSE_THE_VERSION).await;
+
+    let (refused, body) = second.post("/v1/documents", &page(&ws, &ds, B, 2)).await;
+    let pending = second.pending_cleanups().await;
+    let found = first.search("offsite", &ws, json!([{ "data_source_id": ds }])).await;
+
+    assert_eq!(refused, 500, "{body}");
+    assert_eq!(pending, 0);
+    assert_eq!(found, vec![chunk(A)]);
+    assert_eq!(first.indexed_texts(&ws).await, vec![chunk(A)]);
+}
