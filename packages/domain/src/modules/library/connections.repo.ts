@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -95,7 +95,8 @@ export async function lockConnectionForRemoval(
       credentialId: connection.credentialId,
     })
     .from(connection)
-    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId)))
+    // ADR-0063: a Tool's Connection (`mcp`) leaves only with its Tool, by `retireTool`; here it is not found.
+    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), ne(connection.kind, "mcp")))
     .for("update");
   return (
     row && {

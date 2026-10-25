@@ -4,6 +4,7 @@ import type { ToolServerOperation } from "../../ports/tool-server.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { listToolEntries } from "../rooms/index.ts";
 import { changeToolAudience } from "./change-tool-audience.ts";
 import { classifyToolOperations } from "./classify-tool-operations.ts";
@@ -11,6 +12,7 @@ import { createCollection } from "./create-collection.ts";
 import { createTool } from "./create-tool.ts";
 import { getTool } from "./get-tool.ts";
 import { listTools } from "./list-tools.ts";
+import { removeConnection } from "./remove-connection.ts";
 import { replaceToolToken } from "./replace-tool-token.ts";
 import { retireTool } from "./retire-tool.ts";
 
@@ -296,4 +298,24 @@ it("an Owner retires a Tool: it leaves the list, its token leaves the vault, and
     "tool token replaced",
     "tool retired",
   ]);
+});
+
+// fails if: removing a Connection by id reaches a Tool's Connection, retiring its token while the Tool stays listed
+it("a Tool's Connection is not removed as a Connection: not found, and the Tool keeps its token", async () => {
+  const { deps } = withLinear();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createdLinear(deps, owner.auth);
+  // The id nothing answers with: the Tool shows its own, never its Connection's.
+  const { rows } = await testWorker().db.$client.query<{ connection_id: string }>(
+    "select connection_id::text from tool where id = $1",
+    [tool.id],
+  );
+  const connectionId = rows[0]?.connection_id ?? "";
+
+  const removed = await removeConnection(deps, owner.auth, connectionId);
+
+  expect(removed).toEqual({ ok: false, error: { code: "connection_not_found" } });
+  expect((await getTool(deps, owner.auth, { toolId: tool.id })).ok).toBe(true);
+  const credential = deps.connectionCredentials.credentials.find((each) => each.workspaceId === owner.auth.workspaceId);
+  expect(credential && deps.connectionCredentials.tokenOf(credential.id)).toBe(TOKEN);
 });
