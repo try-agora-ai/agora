@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 // #390: Library → Tools as design/379-tools draws it, against the API faked at the network edge.
@@ -30,6 +30,7 @@ const LINEAR = {
   connectedBy: ANA,
   connectedAt: "2026-10-25T13:14:00.000Z",
   needsReconnecting: false,
+  needsReconnectingSince: null,
   operations: [
     operation("create_issue", "write", false, "Create a new issue in a team."),
     operation("get_issue", "read", true, "Get an issue with its description, state and comments."),
@@ -45,8 +46,19 @@ const DOCS_SEARCH = {
   connectedBy: ANA,
   connectedAt: "2026-10-22T10:00:00.000Z",
   needsReconnecting: false,
+  needsReconnectingSince: null,
   operations: [operation("search", "read", true)],
 };
+// #405: the day the server refused Linear's token, a day before the screens are seen.
+const REFUSED_LINEAR = { ...LINEAR, needsReconnecting: true, needsReconnectingSince: "2026-10-24T10:30:00.000Z" };
+const seenOn = () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(new Date("2026-10-25T12:00:00.000Z"));
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 const NO_TOOLS = { status: 200, body: { tools: [] } };
 
 // fails if: the list leaves out the audience, who connected it with which account, how many operations only read, or
@@ -102,6 +114,22 @@ it("a Tool whose token was refused reads Needs reconnecting and offers Replace t
   expect(within(linear).getByText("Agents can't use it")).toBeVisible();
   expect(within(linear).getByRole("button", { name: "Replace token" })).toBeVisible();
   expect(within(linear).queryByRole("button", { name: "Manage" })).toBeNull();
+});
+
+// fails if: the list does not say since when agents can't use a Tool whose token was refused (#405)
+it("a Tool whose token was refused says since when agents can't use it", async () => {
+  seenOn();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/tools": { status: 200, body: { tools: [REFUSED_LINEAR] } },
+    },
+    "/library/tools",
+  );
+
+  const linear = await screen.findByRole("listitem", { name: "Linear" });
+  expect(within(linear).getByText("Since Oct 24 · agents can't use it")).toBeVisible();
 });
 
 // fails if: Library hides Tools from an Owner, or the sidebar does not lead there
@@ -457,6 +485,19 @@ it("a Tool that needs reconnecting says so on its page, with Replace token first
   ).toBeVisible();
   expect(screen.getByText("Refused by Linear")).toBeVisible();
   expect(screen.queryByText("Saved on Oct 25, 2026. Agora never shows it again.")).toBeNull();
+});
+
+// fails if: the page of a Tool whose token was refused does not say on which day, in the notice and the Token row (#405)
+it("a Tool that needs reconnecting tells on its page the day its token was refused", async () => {
+  seenOn();
+  pageOf({}, REFUSED_LINEAR);
+
+  expect(
+    await screen.findByText(
+      "Linear refused the API key of agora-bot@acme.com on Oct 24. Agents can't use Linear in any Room until an Owner replaces the token.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByText("Refused by Linear on Oct 24, 2026")).toBeVisible();
 });
 
 // fails if: Replace token does not send the new key, keeps the dialog after the API took it, gives the refused key back,

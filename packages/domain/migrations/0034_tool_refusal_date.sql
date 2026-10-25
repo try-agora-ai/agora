@@ -1,0 +1,1 @@
+ALTER TABLE "connection" ADD COLUMN "needs_reconnecting_since" timestamp with time zone;

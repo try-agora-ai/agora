@@ -35,6 +35,9 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
   const writtenIn = new Map<string, { period: number; openedAtSeq: number | undefined | Reading }>();
   // #365: the period each reading of the Room opened, so its answer acts on that period and the ones before it only.
   const openedWith = new WeakMap<Reading, number>();
+  // #397: the period current once each reading was asked, opened by it or not: its answer changes the view only while
+  // no newer period started.
+  const askedIn = new WeakMap<Reading, number>();
   /** What is still to be sent of the period `last` or before it; none without a period. */
   const upTo = (last: number | undefined) => {
     if (last === undefined) return [];
@@ -86,10 +89,16 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
      * than that suspension: what is written from now on is of a new period, sent with the Room read again.
      */
     reopen(eventId: string, read: Reading) {
-      if (writtenIn.get(eventId)?.period !== period) return;
-      period += 1;
-      openedAtSeq = read;
-      openedWith.set(read, period);
+      if (writtenIn.get(eventId)?.period === period) {
+        period += 1;
+        openedAtSeq = read;
+        openedWith.set(read, period);
+      }
+      askedIn.set(read, period);
+    },
+    /** #397: no period started since `read` was asked. */
+    isCurrent(read: Reading): boolean {
+      return askedIn.get(read) === period;
     },
     show(next: OutboxView, nextOpenedAtSeq: number | undefined) {
       period += 1;
@@ -163,4 +172,12 @@ export function forgetOpenedUpTo(client: ApiClient, roomId: string, read: Readin
  */
 export function reopenOutbox(client: ApiClient, roomId: string, eventId: string, read: Reading) {
   outboxes.get(client)?.get(roomId)?.reopen(eventId, read);
+}
+
+/**
+ * #397: whether the Room read again with `read` is still of the current access period. An answer to an older reading,
+ * as its late 404 once the Room opened again, does not change the open Room.
+ */
+export function isCurrentReading(client: ApiClient, roomId: string, read: Reading): boolean {
+  return outboxes.get(client)?.get(roomId)?.isCurrent(read) ?? false;
 }

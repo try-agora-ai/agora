@@ -30,6 +30,8 @@ export type ToolView = {
   connectedAt: Date;
   /** #390: a run's server refused the token the Tool holds (#384), so it applies in no Room until a new one. */
   needsReconnecting: boolean;
+  /** #405: when the server first refused that token; null while it holds a token not refused, or one refused before. */
+  needsReconnectingSince: Date | null;
   operations: ToolOperationView[];
 };
 
@@ -56,6 +58,9 @@ export async function toolViews(db: Db | Tx, auth: AuthContext, records: ToolRec
     connectedBy: { id: record.connectedBy, name: people.get(record.connectedBy) ?? null },
     connectedAt: record.connectedAt,
     needsReconnecting: record.needsReconnectingGrant === record.credentialGrant,
+    // A new token moves the grant on, which clears the day with the mark.
+    needsReconnectingSince:
+      record.needsReconnectingGrant === record.credentialGrant ? record.needsReconnectingSince : null,
     operations: operations
       .filter((operation) => operation.toolId === record.id)
       .map(({ toolId: _, ...operation }) => operation),

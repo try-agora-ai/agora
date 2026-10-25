@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type ApiClient, type ApiFailure, fetchTools } from "@/lib/api.ts";
-import { markOf, operationsText, type Tool, toolConnectedText } from "@/lib/tools.ts";
+import { markOf, operationsText, refusedText, type Tool, toolConnectedText } from "@/lib/tools.ts";
 import { AddToolDialog } from "./add-tool-dialog.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
 import { ToolRow } from "./tool-row.tsx";
@@ -25,6 +25,7 @@ type Props = {
 export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner }: Props) {
   const [tools, setTools] = useState<Tool[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const now = new Date();
   const [adding, setAdding] = useState(false);
   // The Tool whose token is being replaced, from its row (design/379-tools, Needs reconnecting).
   const [replacing, setReplacing] = useState<Tool | null>(null);
@@ -84,7 +85,7 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
               meta={toolConnectedText(tool)}
               audience={tool.audience?.name ?? null}
               state={tool.needsReconnecting ? "needs-reconnecting" : "active"}
-              detail={tool.needsReconnecting ? "Agents can't use it" : operationsText(tool)}
+              detail={tool.needsReconnecting ? refusedText(tool, now) : operationsText(tool)}
               action={
                 tool.needsReconnecting ? (
                   <Button onClick={() => setReplacing(tool)}>
