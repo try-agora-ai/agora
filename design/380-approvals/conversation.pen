@@ -1,0 +1,4395 @@
+{
+  "version": "2.21",
+  "children": [
+    {
+      "type": "frame",
+      "id": "I7robP",
+      "x": 0,
+      "y": 0,
+      "name": "Room / Approval / Pending · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "w9eXHQ",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "MNScJ",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "PG8S2",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "Kt0G8",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "S7vID2",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active-approval",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-approval-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-approval-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "djsSO",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "rGTbL",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "eXItB",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "ZWVOV",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "wOtAa",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "CwZZr",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "tqUAC",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "HQVPd",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "j6Y1c",
+                          "type": "ref",
+                          "ref": "agora:approval-card-pending-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-pending-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "X2QXQs",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "J5Thx1",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "gL5Fl",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "P6E22",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "J7I7A",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "s6w0cQ",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "sUJZC",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "p8SCvv",
+      "x": 1600,
+      "y": 0,
+      "name": "Room / Approval / Pending · Owner reading · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "atdCE",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "Y9pDGT",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "wJnVf",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "v092IK",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "WbUju",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "CD"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Carla Dias"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "NvBYc",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "ukuJK",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "KoYOf",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "eGA3x",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "ejsXO",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "hdSKd",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Z5CFyZ",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "S00Wgu",
+                          "type": "ref",
+                          "ref": "agora:approval-card-pending-reader",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-pending-reader-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "Jy2JL",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "OrqQg",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "OZqi0",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "WdhVp",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "pMh5k",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "svz17",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "r55eD",
+                  "type": "ref",
+                  "ref": "agora:read-only-bar-default",
+                  "name": "Read-only bar",
+                  "width": "fill_container"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "rjl3w",
+      "x": 3200,
+      "y": 0,
+      "name": "Room / Approval / Long argument · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "u2Nak",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "fZyFx",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "ND7Sl",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "Fa5gg",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "Glst9",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active-approval",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-approval-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-approval-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "A6ClTg",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "p2Uoa",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "H63cfE",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "giq5I",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "b6Wnkm",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "rHMZo",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "WpXgE",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, with everything we found today in it."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "j0BEqQ",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "UBufy",
+                          "type": "ref",
+                          "ref": "agora:approval-card-pending-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-pending-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "YTPWU",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "G5rUa",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "MUyN4",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "aOKDK",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "TmvUb",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "KKEQW",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-cut",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-cut-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-cut-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25.\n\nWhat we know:\n- The drop happens on the screen that asks for the team size, after the email is confirmed.\n- It started with the release of Oct 18, when the field became required.\n- Mobile is worse than desktop: 46% against 31%.\n- Support got 14 tickets about it this week.\n\nWhat to do first:\n1. Make the team size optional again behind the onboarding flag.\n2. Add an event for leaving step 3, so we can see where people stop.\n3. Check with Sales whether they still need the field before the first call.\n\nOwner until the review: Ana Souza. Review on Thursday, with Bruno Lima and Carla Dias."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "R95jR",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Z0QcH1",
+      "x": 4800,
+      "y": 0,
+      "name": "Room / Approval / Long argument · Shown all · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 1240,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "qdCIn",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 1240,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "Q3pEJK",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "V8LXx",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "bFvXJ",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "rhp79",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active-approval",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-approval-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-approval-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "AjsF5",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "veoOQ",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "lwhww",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "AHyga",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "w7uA1c",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "EkF6C",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "D0nJv",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, with everything we found today in it."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dv2Ok",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "WeYSL",
+                          "type": "ref",
+                          "ref": "agora:approval-card-pending-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-pending-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "g3jsDA",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "rqRUN",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "H2yMX",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "mn3w1",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "jLDUf",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "QZQ7I",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-expanded",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-expanded-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-expanded-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25.\n\nWhat we know:\n- The drop happens on the screen that asks for the team size, after the email is confirmed.\n- It started with the release of Oct 18, when the field became required.\n- Mobile is worse than desktop: 46% against 31%.\n- Support got 14 tickets about it this week.\n\nWhat to do first:\n1. Make the team size optional again behind the onboarding flag.\n2. Add an event for leaving step 3, so we can see where people stop.\n3. Check with Sales whether they still need the field before the first call.\n\nOwner until the review: Ana Souza. Review on Thursday, with Bruno Lima and Carla Dias."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "TBS1s",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "itf9k",
+      "x": 0,
+      "y": 1400,
+      "name": "Room / Approval / Approved · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "evPQH",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "uIT14",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "z5nqUD",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "fxiLH",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "S54hW",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "YaOYk",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "Rkp2v",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "h0G5J",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "Yemuo",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "rGPIj",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "jbaJu",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "QJuUd",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FGEdo",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "iwvJC",
+                          "type": "ref",
+                          "ref": "agora:approval-card-approved-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-approved-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "ioRTW",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "qE2X4",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "t1eusF",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "TK1vy",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "QvXMM",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "Zj0ih",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "ZVvnv",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "F6b6sN",
+      "x": 1600,
+      "y": 1400,
+      "name": "Room / Approval / Running · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "Br4Kr",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "Abm3I",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "CSKgm",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "Ferdc",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "oJebP",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "mI9Ed",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "TDh1u",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "l7TvEK",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "O7CwSv",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "HFNaU",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "v8H7Z",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "cak8T",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ViFCd",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "LwB6A",
+                          "type": "ref",
+                          "ref": "agora:approval-card-running-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-running-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "U6xuJ",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "ifQnp",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "EYLba",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "Guhhn",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "zRKHV",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "yC27r",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "n2M6rQ",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "JrcOO",
+      "x": 3200,
+      "y": 1400,
+      "name": "Room / Approval / Done · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "TaizH",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "hlvbi",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "narse",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "T3VaBX",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "CEATC",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "ZJ2B5",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "G5ie5D",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "sm6wU",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "s8Bqf",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "yu0xU",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "Bg49a",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "bRq2X",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pxoTc",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "j7wJfL",
+                          "type": "ref",
+                          "ref": "agora:approval-card-done-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-done-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "WiHfx",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "J227u",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "A3ABD",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "DbW7r",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "YQopT",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "v7n3s",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "jXqBp",
+                      "type": "ref",
+                      "ref": "agora:message-agent-default",
+                      "name": "Message / Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-agent-default-text": {
+                          "content": "Created PRO-142 in Linear: Onboarding drop-off at step 3 is above target. It's high priority, with the launch and onboarding labels."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "mVlCp",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "cC6j9",
+      "x": 4800,
+      "y": 1400,
+      "name": "Room / Approval / Failed · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "v4tAr",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "N138SA",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "r0020T",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "et2qv",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "sQDMb",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "y8ckJS",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "FqUDg",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "gtfna",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "DbATw",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "u2IN7",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "J5nsX5",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "RDKH3",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "YizEV",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "D2oIjr",
+                          "type": "ref",
+                          "ref": "agora:approval-card-failed-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-failed-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "KcHWD",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "A1g1E1",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "M2VCf",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "V5K9Hy",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "X5mIB",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "waOQq",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "MFuDc",
+                      "type": "ref",
+                      "ref": "agora:message-agent-default",
+                      "name": "Message / Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-agent-default-text": {
+                          "content": "Linear returned an error, so the issue wasn't created. Ask me again to retry."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "kS1nU",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "mMi5n",
+      "x": 0,
+      "y": 2800,
+      "name": "Room / Approval / Interrupted · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "tQPkN",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "EPokS",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "G4HtvZ",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "F4R92c",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "TKjdo",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "PFgEh",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "qzUQ1",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "Z1Eo3",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "O98ot4",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "mcKV1",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "Qtduc",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "xoYaB",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s7lZi9",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "E1gof7",
+                          "type": "ref",
+                          "ref": "agora:approval-card-interrupted-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-interrupted-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "KVwWW",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "QaAUZ",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "aJjtu",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "A7Jmm",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "LN8JS",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "vCpmZ",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "MUmTV",
+                      "type": "ref",
+                      "ref": "agora:message-agent-default",
+                      "name": "Message / Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-agent-default-text": {
+                          "content": "I lost track of the request to Linear, so the issue may or may not exist. Check Product in Linear before asking me again."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "x16cmo",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "j8LgCS",
+      "x": 1600,
+      "y": 2800,
+      "name": "Room / Approval / Not allowed · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "RVb9M",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "m5Qo4z",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "AHevB",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "Njd2F",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "zw5Nn",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "gDhSk",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "qgMkn",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "qNGOs",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "jaQYa",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "MNznA",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "jIqnq",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "geCow",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "LhthS",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "K0H8hD",
+                          "type": "ref",
+                          "ref": "agora:approval-card-not-allowed-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-not-allowed-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "BYZEt",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "hPWIr",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "gbjou",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "myGKO",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "Sd5qz",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "tfGSP",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "IP2he",
+                      "type": "ref",
+                      "ref": "agora:message-agent-default",
+                      "name": "Message / Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-agent-default-text": {
+                          "content": "Linear is no longer allowed in this Room, so I couldn't create the issue."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "uzMOT",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "Y9zMIi",
+      "x": 3200,
+      "y": 2800,
+      "name": "Room / Approval / Declined · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "nG2fT",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "eAE1S",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "b4EHq",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "ePXKH",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "A9qDt",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "v9WpE",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "Trj6z",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "Ud745",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "h786F",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "jFqh4",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "deRl2",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "R5rC8",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "U1b5g",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "HIRF0",
+                          "type": "ref",
+                          "ref": "agora:approval-card-declined-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-declined-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "BF5OT",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "TkNiw",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "Pt3BH",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "Z47yM",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "TjGKp",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "I4zd8",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "z2fxa1",
+                      "type": "ref",
+                      "ref": "agora:message-agent-default",
+                      "name": "Message / Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-agent-default-text": {
+                          "content": "Bruno Lima declined, so I didn't create the issue. The title I had was: Onboarding drop-off at step 3 is above target."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "Q3OwP",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "DZrTV",
+      "x": 4800,
+      "y": 2800,
+      "name": "Room / Approval / Expired · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "W0MvVC",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "rVgCh",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "i0szNc",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "mIwML",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "CynV4",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "lrQWd",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "bbWL9",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "I1WHVH",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "alJsG",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "mzSOz",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "LKSp0",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "nJVsX",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mpUwl",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "f8YFV",
+                          "type": "ref",
+                          "ref": "agora:approval-card-expired-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-expired-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "XRLCv",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "qxVoq",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "Xq8U6",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "xxC3t",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "Sr3zE",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "M4nzb",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "J6ngy2",
+                      "type": "ref",
+                      "ref": "agora:message-agent-default",
+                      "name": "Message / Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-agent-default-text": {
+                          "content": "No one decided on the request in 24 h, so I didn't create the issue."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "s6iRW",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "PJGlZ",
+      "x": 0,
+      "y": 4200,
+      "name": "Room / Approval / Not needed · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "lhDSp",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "DwjzC",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "TDinZ",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "v6oO9i",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "QhYZx",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "UTvSd",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "pnVfj",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "omYLv",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "nNzqj",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "Z9Z8x",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "aXuyp",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "GPieA",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "RMqcv",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "QMsm0",
+                          "type": "ref",
+                          "ref": "agora:approval-card-not-needed-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-not-needed-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "Osyib",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "mvgwC",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "O8Kfg",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "Kguz1",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "gLjEp",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "izUDQ",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "Ryldg",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "rP6RB",
+      "x": 1600,
+      "y": 4200,
+      "name": "Room / Approval / Approved too late · pending founder approval",
+      "clip": true,
+      "width": 1440,
+      "height": 900,
+      "fill": "$agora:color/background",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "wTwR4",
+          "x": 0,
+          "y": 0,
+          "name": "Page",
+          "width": 1440,
+          "height": 900,
+          "fill": "$agora:color/background",
+          "children": [
+            {
+              "id": "bCHDS",
+              "type": "ref",
+              "ref": "agora:app-sidebar-work-some",
+              "name": "Sidebar",
+              "height": "fill_container",
+              "descendants": {
+                "agora:app-sidebar-work-some-area-manage": {
+                  "enabled": false
+                },
+                "agora:app-sidebar-work-some-rooms-list": {
+                  "type": "frame",
+                  "id": "GvqCb",
+                  "name": "Rooms",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/1",
+                  "children": [
+                    {
+                      "id": "JLNsM",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default",
+                      "name": "Item / general",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-label": {
+                          "content": "general"
+                        }
+                      }
+                    },
+                    {
+                      "id": "xGP4R",
+                      "type": "ref",
+                      "ref": "agora:nav-item-active",
+                      "name": "Item / launch-plan",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-active-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-active-label": {
+                          "content": "launch-plan"
+                        }
+                      }
+                    },
+                    {
+                      "id": "cMBfs",
+                      "type": "ref",
+                      "ref": "agora:nav-item-default-mentioned",
+                      "name": "Item / research",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:nav-item-default-mentioned-icon": {
+                          "icon": "hash",
+                          "name": "Icon / Lucide / hash"
+                        },
+                        "agora:nav-item-default-mentioned-label": {
+                          "content": "research"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-avatar/agora:avatar-person-initials": {
+                  "content": "BL"
+                },
+                "agora:app-sidebar-work-some-profile/agora:profile-button-default-name": {
+                  "content": "Bruno Lima"
+                }
+              }
+            },
+            {
+              "type": "frame",
+              "id": "EK0Ia",
+              "name": "Room",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": "$agora:spacing/5",
+              "padding": [
+                "$agora:spacing/4",
+                "$agora:spacing/7",
+                "$agora:spacing/5",
+                "$agora:spacing/7"
+              ],
+              "children": [
+                {
+                  "id": "AfNKk",
+                  "type": "ref",
+                  "ref": "agora:work-header-room-rename-no-online-no",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:work-header-room-rename-no-online-no-title": {
+                      "content": "launch-plan"
+                    },
+                    "agora:work-header-room-rename-no-online-no-members": {
+                      "type": "frame",
+                      "id": "p42jRb",
+                      "name": "Panels",
+                      "gap": "$agora:spacing/3",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "id": "o4rez",
+                          "type": "ref",
+                          "ref": "agora:button-ghost-icon",
+                          "name": "Members",
+                          "width": 36,
+                          "height": 36,
+                          "descendants": {
+                            "agora:button-ghost-icon-glyph": {
+                              "icon": "users",
+                              "name": "Icon / Lucide / users",
+                              "fill": "$agora:color/primary"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "g9eLv",
+                  "name": "Conversation",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": "$agora:spacing/5",
+                  "justifyContent": "end",
+                  "children": [
+                    {
+                      "id": "OK3Eq",
+                      "type": "ref",
+                      "ref": "agora:message-start-default",
+                      "name": "Message / Ana Souza",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-start-default-avatar-initials": {
+                          "content": "AS"
+                        },
+                        "agora:message-start-default-author": {
+                          "content": "Ana Souza"
+                        },
+                        "agora:message-start-default-text": {
+                          "content": "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product."
+                        }
+                      }
+                    },
+                    {
+                      "type": "frame",
+                      "id": "f8tG2h",
+                      "name": "Approval",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        "$agora:spacing/10"
+                      ],
+                      "children": [
+                        {
+                          "id": "qDguj",
+                          "type": "ref",
+                          "ref": "agora:approval-card-too-late-member",
+                          "name": "Approval card",
+                          "descendants": {
+                            "agora:approval-card-too-late-member-arguments": {
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "D7mAu8",
+                                  "name": "Argument list",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": "$agora:spacing/2",
+                                  "children": [
+                                    {
+                                      "id": "S21kk",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / team",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "team"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Product"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "BM3c1",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / title",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "title"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Onboarding drop-off at step 3 is above target"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "MMj8e",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / priority",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "priority"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "2"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "eOvfl",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / labels",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "labels"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "[\"launch\", \"onboarding\"]"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "gSCCj",
+                                      "type": "ref",
+                                      "ref": "agora:approval-argument-default",
+                                      "name": "Argument / description",
+                                      "width": "fill_container",
+                                      "descendants": {
+                                        "agora:approval-argument-default-name": {
+                                          "content": "description"
+                                        },
+                                        "agora:approval-argument-default-value": {
+                                          "content": "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "v2gZ0t",
+                      "type": "ref",
+                      "ref": "agora:message-agent-default",
+                      "name": "Message / Atlas",
+                      "width": "fill_container",
+                      "descendants": {
+                        "agora:message-agent-default-text": {
+                          "content": "No one decided on the request in 24 h, so I didn't create the issue."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "k1sCM",
+                  "type": "ref",
+                  "ref": "agora:composer-empty",
+                  "name": "Composer",
+                  "width": "fill_container",
+                  "descendants": {
+                    "agora:composer-empty-placeholder": {
+                      "content": "Message #launch-plan…"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "imports": {
+    "agora": "../spike-pen/agora.lib.pen"
+  },
+  "fileToken": "d466f1f1-0b34-47ab-aef7-12a480103e81"
+}

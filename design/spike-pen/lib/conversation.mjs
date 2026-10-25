@@ -976,6 +976,314 @@ const accessLines = [
   );
 });
 
+// #380 (proposal, founder's acceptance pending): the approval request in the conversation (epic #4, P3, P9, P10 and
+// P13), where approval.requested entered the log, aligned with the bubbles. Every active member sees all of it: the
+// agent, who asked for the run, the Tool, the operation, the account it acts as, each argument whole and exactly as it
+// will run, and the deadline. Approve and Decline are for members only (Viewer=Member); the Owner who reads the Room
+// without being a member sees the same card without them (Viewer=Reader). After the decision the card stays, saying
+// who decided and what happened to the action; Too late is the approval refused because it came after the request
+// expired (approval_expired).
+
+// One argument: its name and its value whole. Cut is a long value folded to five lines with "Show all"; the value
+// stays whole in the card, only hidden (Expanded shows it, with "Show less").
+const LONG_VALUE =
+  "Drop-off at step 3 of onboarding is 38%, above the 25% target set for the launch. Found in launch-plan on Oct 25.";
+
+const approvalArguments = ["Default", "Cut", "Expanded"].map((state) => {
+  const id = `approval-argument-${state.toLowerCase()}`;
+  const value = text(
+    `${id}-value`,
+    "Value",
+    state === "Default" ? "Product" : LONG_VALUE,
+    13,
+    "400",
+    "$color/foreground",
+    {
+      textGrowth: "fixed-width",
+      width: "fill_container",
+      lineHeight: LINE_13,
+    },
+  );
+  return component(
+    id,
+    "Conversation",
+    "Approval argument",
+    { State: state },
+    {
+      width: 476,
+      layout: "horizontal",
+      gap: "$spacing/3",
+      children: [
+        text(`${id}-name`, "Name", state === "Default" ? "team" : "description", 12, "500", "$color/muted-foreground", {
+          textGrowth: "fixed-width",
+          width: 88,
+          lineHeight: LINE_13 * (13 / 12),
+        }),
+        {
+          type: "frame",
+          id: `${id}-body`,
+          name: "Body",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/1",
+          children: [
+            state === "Cut"
+              ? {
+                  type: "frame",
+                  id: `${id}-fold`,
+                  name: "Fold",
+                  width: "fill_container",
+                  height: 100,
+                  layout: "vertical",
+                  clip: true,
+                  children: [value],
+                }
+              : value,
+            ...(state === "Default"
+              ? []
+              : [
+                  link(
+                    `${id}-toggle`,
+                    state === "Cut" ? "Show all" : "Show less",
+                    state === "Cut" ? "Show all" : "Show less",
+                  ),
+                ]),
+          ],
+        },
+      ],
+    },
+  );
+});
+
+const AT = "Approved by Bruno Lima at 14:05";
+const DEADLINE = "Expires in 24 h · Oct 26 at 14:02";
+const EXPIRED = "Expired on Oct 26 at 14:02 · no one decided in 24 h";
+// [state, badge variant, badge label, status icon, status, status icon colour]
+const approvalLook = [
+  ["Pending", "Accent", "Awaiting approval", "clock", DEADLINE],
+  ["Approved", "Secondary", "Approved", "check", `${AT} · waiting to run`],
+  ["Running", "Outline", "Running", "loader-circle", `${AT} · running in Linear…`],
+  ["Done", "Secondary", "Done", "circle-check", `${AT} · done in Linear at 14:05`],
+  ["Failed", "Destructive", "Failed", "circle-alert", `${AT} · Linear returned an error, so nothing was done`, true],
+  [
+    "Interrupted",
+    "Destructive",
+    "Interrupted",
+    "triangle-alert",
+    `${AT} · interrupted, so it may or may not have happened in Linear`,
+    true,
+  ],
+  ["Not allowed", "Outline", "Not allowed", "ban", `${AT} · No longer allowed in this Room, so it didn't run`],
+  ["Declined", "Outline", "Declined", "x", "Declined by Bruno Lima at 14:05"],
+  ["Expired", "Outline", "Expired", "timer-off", EXPIRED],
+  ["Not needed", "Outline", "Not needed", "octagon-pause", "Not needed: Ana Souza stopped Atlas."],
+  ["Too late", "Outline", "Expired", "timer-off", EXPIRED],
+];
+
+// The arguments of Linear's create_issue in the demonstration of epic #4; a screen replaces the list with its own.
+const SAMPLE_ARGUMENTS = [
+  ["team", "Product"],
+  ["title", "Onboarding drop-off at step 3 is above target"],
+  ["priority", "2"],
+  ["labels", '["launch", "onboarding"]'],
+  ["description", LONG_VALUE],
+];
+
+const approvalCard = ([state, badge, label, glyph, status, alarm], viewer) => {
+  const id = `approval-card-${state.toLowerCase().replace(" ", "-")}-${viewer.toLowerCase()}`;
+  const b = `badge-${badge.toLowerCase()}`;
+  const pending = state === "Pending";
+  const small = (sid, name, content, fill = "$color/muted-foreground", extra = {}) =>
+    text(sid, name, content, 12, "400", fill, { lineHeight: LINE_12, ...extra });
+  // A status or a note can be longer than a line: it wraps beside its icon.
+  const wraps = { textGrowth: "fixed-width", width: "fill_container" };
+  return component(
+    id,
+    "Conversation",
+    "Approval card",
+    { State: state, Viewer: viewer },
+    {
+      width: 540,
+      layout: "vertical",
+      gap: "$spacing/3",
+      padding: "$spacing/4",
+      cornerRadius: "$radius/lg",
+      fill: "$color/background",
+      stroke: pending ? "$color/primary" : "$color/border",
+      strokeWidth: 1,
+      children: [
+        {
+          type: "frame",
+          id: `${id}-head`,
+          name: "Head",
+          width: "fill_container",
+          layout: "horizontal",
+          gap: "$spacing/2",
+          alignItems: "center",
+          children: [
+            { type: "ref", id: `${id}-avatar`, name: "Avatar", ref: "avatar-agent" },
+            {
+              type: "frame",
+              id: `${id}-who`,
+              name: "Who",
+              width: "fill_container",
+              layout: "vertical",
+              gap: "$spacing/0.5",
+              children: [
+                {
+                  type: "frame",
+                  id: `${id}-title`,
+                  name: "Title",
+                  layout: "horizontal",
+                  gap: "$spacing/2",
+                  alignItems: "center",
+                  children: [
+                    text(`${id}-agent`, "Agent", "Atlas", 13, "500", "$color/foreground", { lineHeight: LINE_13 }),
+                    { type: "ref", id: `${id}-agent-badge`, name: "Agent badge", ref: "badge-agent" },
+                    text(`${id}-asks`, "Asks", "asks to use a tool", 13, "400", "$color/muted-foreground", {
+                      lineHeight: LINE_13,
+                    }),
+                  ],
+                },
+                small(`${id}-requester`, "Requester", "Asked by Ana Souza at 14:02"),
+              ],
+            },
+            {
+              type: "ref",
+              id: `${id}-state`,
+              name: "State",
+              ref: b,
+              descendants: { [`${b}-label`]: { content: label } },
+            },
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-operation`,
+          name: "Operation",
+          width: "fill_container",
+          layout: "horizontal",
+          gap: "$spacing/1.5",
+          alignItems: "center",
+          children: [
+            icon(`${id}-tool-icon`, "wrench", 14, "$color/muted-foreground"),
+            text(`${id}-tool`, "Tool", "Linear", 13, "500", "$color/foreground", { lineHeight: LINE_13 }),
+            text(`${id}-dot`, "Separator", "·", 13, "400", "$color/muted-foreground", { lineHeight: LINE_13 }),
+            text(`${id}-name`, "Operation", "create_issue", 13, "500", "$color/foreground", { lineHeight: LINE_13 }),
+            small(`${id}-account`, "Account", "as agora-bot@acme.com"),
+          ],
+        },
+        {
+          type: "frame",
+          id: `${id}-arguments`,
+          name: "Arguments",
+          width: "fill_container",
+          layout: "vertical",
+          gap: "$spacing/2",
+          padding: "$spacing/3",
+          cornerRadius: "$radius/md",
+          fill: "$color/muted",
+          children: [
+            {
+              type: "frame",
+              id: `${id}-argument-list`,
+              name: "Argument list",
+              width: "fill_container",
+              layout: "vertical",
+              gap: "$spacing/2",
+              children: SAMPLE_ARGUMENTS.map(([name, value], i) => ({
+                type: "ref",
+                id: `${id}-argument-${i + 1}`,
+                name: "Argument",
+                ref: "approval-argument-default",
+                width: "fill_container",
+                descendants: {
+                  "approval-argument-default-name": { content: name },
+                  "approval-argument-default-value": { content: value },
+                },
+              })),
+            },
+          ],
+        },
+        ...(pending ? [small(`${id}-exactly`, "Exactly", "Approving runs this once, exactly as shown.")] : []),
+        {
+          type: "frame",
+          id: `${id}-status`,
+          name: "Status",
+          width: "fill_container",
+          layout: "horizontal",
+          gap: "$spacing/1.5",
+          alignItems: "start",
+          children: [
+            icon(`${id}-status-icon`, glyph, 14, alarm ? "$color/destructive" : "$color/muted-foreground"),
+            small(`${id}-status-text`, "Text", status, alarm ? "$color/destructive" : "$color/muted-foreground", wraps),
+          ],
+        },
+        ...(state === "Too late"
+          ? [
+              {
+                type: "frame",
+                id: `${id}-late`,
+                name: "Late",
+                width: "fill_container",
+                layout: "horizontal",
+                gap: "$spacing/1.5",
+                alignItems: "center",
+                children: [
+                  icon(`${id}-late-icon`, "circle-alert", 14, "$color/destructive"),
+                  small(
+                    `${id}-late-text`,
+                    "Text",
+                    "Your approval arrived after the request expired, so it wasn't used. Nothing was done.",
+                    "$color/destructive",
+                    wraps,
+                  ),
+                ],
+              },
+            ]
+          : []),
+        ...(pending && viewer === "Member"
+          ? [
+              {
+                type: "frame",
+                id: `${id}-actions`,
+                name: "Actions",
+                width: "fill_container",
+                layout: "horizontal",
+                gap: "$spacing/2",
+                justifyContent: "end",
+                children: [
+                  {
+                    type: "ref",
+                    id: `${id}-decline`,
+                    name: "Decline",
+                    ref: "button-outline",
+                    descendants: { "button-outline-label": { content: "Decline" } },
+                  },
+                  {
+                    type: "ref",
+                    id: `${id}-approve`,
+                    name: "Approve",
+                    ref: "button-default",
+                    descendants: { "button-default-label": { content: "Approve" } },
+                  },
+                ],
+              },
+            ]
+          : []),
+        ...(pending && viewer === "Reader"
+          ? [small(`${id}-reader`, "Reader", "Members of the Room approve or decline. Join to decide.")]
+          : []),
+      ],
+    },
+  );
+};
+
+const approvalCards = [
+  ...approvalLook.map((look) => approvalCard(look, "Member")),
+  approvalCard(approvalLook[0], "Reader"),
+];
+
 // #242 and #299: the rows of Conversation; the areas after it in build-lib.mjs move down, and nothing above them moves.
 export const rows = [
   [...sourceIcons, ...collectionLines],
@@ -986,4 +1294,12 @@ export const rows = [
   sourceItems.slice(0, 3),
   sourceItems.slice(3),
   accessLines,
+  // #380: the cards are taller than a row, so each row of them is followed by an empty one.
+  approvalArguments,
+  approvalCards.slice(0, 4),
+  [],
+  approvalCards.slice(4, 8),
+  [],
+  approvalCards.slice(8),
+  [],
 ];
