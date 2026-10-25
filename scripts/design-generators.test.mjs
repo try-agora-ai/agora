@@ -215,6 +215,15 @@ const nodesIn = (node) => [
     .filter((d) => d.type)
     .flatMap(nodesIn),
 ];
+// The nodes of a screen, also those a Replace put in an instance: the in-memory pen.dev keeps the replacing node (with a
+// type), pen.dev writes it as the children of the replaced node's parent.
+const placedNodes = (node) => [
+  node,
+  ...(node.children ?? []).flatMap(placedNodes),
+  ...Object.values(node.descendants ?? {}).flatMap((d) =>
+    d.type ? placedNodes(d) : (d.children ?? []).flatMap(placedNodes),
+  ),
+];
 const framed = (screen, name) => {
   const frame = nodesIn(screen).find((n) => n.type === "frame" && n.name === name);
   assert.ok(frame, `no frame ${name} in ${screen.name}`);
@@ -607,9 +616,14 @@ const shownTexts = (instance) => {
           .map((id) => `${prefix}${id}`)
           .join("/")
       ];
+    // A node the screen replaced inside the instance (a dialog's body) is the screen's own, with its own instances.
+    const replaced = written(layers[0]);
+    if (replaced?.type) return visibleTexts(replaced);
     // The innermost layer first, so what the screen wrote wins over what the library did.
     const shown = Object.assign({}, node, ...layers.toReversed().map(written));
     if (shown.enabled === false || shown.opacity === 0) return [];
+    // pen.dev writes what the screen put there as the children of the replaced node's parent (see placedNodes).
+    if (replaced?.children) return replaced.children.flatMap(visibleTexts);
     if (shown.type === "text") return [shown.content];
     if (shown.type === "ref") {
       const nested = [...layers, { depth: path.length, prefix: "", descendants: shown.descendants }];
@@ -620,6 +634,41 @@ const shownTexts = (instance) => {
   return component(instance.ref).children.flatMap((c) =>
     visit(c, [], [{ depth: 0, prefix: "agora:", descendants: instance.descendants }]),
   );
+};
+// Every text a node of a screen shows, in order, leaving out what is turned off or fully transparent at any level.
+const visibleTexts = (node) => {
+  if (node.enabled === false || node.opacity === 0) return [];
+  if (node.type === "text") return [node.content];
+  if (node.type === "ref") return shownTexts(node);
+  return (node.children ?? []).flatMap(visibleTexts);
+};
+// The instances a screen shows whose ref starts with the prefix, leaving out those under a node that is turned off,
+// also those a Replace put in an instance (see placedNodes).
+const visibleRefs = (node, prefix) => {
+  if (node.enabled === false || node.opacity === 0) return [];
+  const own = node.type === "ref" && node.ref.startsWith(`agora:${prefix}`) ? [node] : [];
+  const placed = Object.values(node.descendants ?? {}).flatMap((d) =>
+    d.type ? [d] : d.enabled === false || d.opacity === 0 ? [] : (d.children ?? []),
+  );
+  return [...own, ...[...(node.children ?? []), ...placed].flatMap((c) => visibleRefs(c, prefix))];
+};
+// The texts of a screen, and of the library components it places, that are not allowed: a closed list keeps a real
+// argument, a message or a secret off a screen, even turned off.
+const unlistedTexts = (screen, allowed) => {
+  const nodes = placedNodes(screen);
+  const placed = nodes
+    .filter((n) => n.type === "ref")
+    .map((n) => library.find((c) => c.id === n.ref.slice("agora:".length)));
+  const texts = [
+    ...nodes.flatMap((n) => [
+      ...(n.type === "text" ? [n.content] : []),
+      ...Object.values(n.descendants ?? {})
+        .filter((d) => !d.type && typeof d.content === "string")
+        .map((d) => d.content),
+    ]),
+    ...placed.flatMap((component) => textsIn(component)),
+  ];
+  return texts.filter((text) => !allowed(text));
 };
 const ROOM_ACCESS_FILES = ["access", "collections", "suspension"];
 
@@ -766,15 +815,7 @@ const allowedGateAuditText = (text) =>
 test("300-gate-audit: every text a screen shows is a label, a reason, a sample name, a time or a score", (t) => {
   for (const [drawing, screens] of gateAudit(t)) {
     for (const screen of screens) {
-      const placed = nodesIn(screen)
-        .filter((n) => n.type === "ref")
-        .map((n) => library.find((c) => c.id === n.ref.slice("agora:".length)));
-      const texts = [...textsIn(screen), ...placed.flatMap((component) => textsIn(component))];
-      assert.deepEqual(
-        texts.filter((text) => !allowedGateAuditText(text)),
-        [],
-        `${drawing}: ${screen.name}`,
-      );
+      assert.deepEqual(unlistedTexts(screen, allowedGateAuditText), [], `${drawing}: ${screen.name}`);
     }
   }
 });
@@ -887,22 +928,13 @@ const LONG_DESCRIPTION =
   "2. Add an event for leaving step 3, so we can see where people stop.\n" +
   "3. Check with Sales whether they still need the field before the first call.\n\n" +
   "Owner until the review: Ana Souza. Review on Thursday, with Bruno Lima and Carla Dias.";
-// The nodes of a screen, also those a Replace put in an instance: the in-memory pen.dev keeps the replacing node (with a
-// type), pen.dev writes it as the children of the replaced node's parent.
-const placedNodes = (node) => [
-  node,
-  ...(node.children ?? []).flatMap(placedNodes),
-  ...Object.values(node.descendants ?? {}).flatMap((d) =>
-    d.type ? placedNodes(d) : (d.children ?? []).flatMap(placedNodes),
-  ),
-];
 const approvalArgs = (card) =>
   placedNodes(card)
     .filter((n) => n.type === "ref" && n.ref.startsWith("agora:approval-argument-"))
     .map((n) => [n.ref.slice("agora:approval-argument-".length), field(n, "name"), field(n, "value")]);
-const approvalCards = (screen) => refsIn(screen, "approval-card-");
+// The one approval card a screen shows: a card turned off, or under a node turned off, is not shown (review 1 of #399).
 const approvalCard = (screen) => {
-  const cards = approvalCards(screen);
+  const cards = visibleRefs(screen, "approval-card-");
   assert.equal(cards.length, 1, `${screen.name}: ${cards.length} approval cards`);
   return cards[0];
 };
@@ -964,18 +996,28 @@ test("380-approvals conversation: the pending card shows every argument whole, a
   }
 });
 
-// fails if: a long argument is cut without "Show all", or the cut drops part of its value instead of only hiding it
+// fails if: a long argument is cut without "Show all" shown with its words (turned off or relabeled, review 1 of
+// #399), or the cut drops part of its value instead of only hiding it
 test("380-approvals conversation: a long argument is cut with Show all and shows whole when asked", (t) => {
   for (const [drawing, screens] of bothDrawings(t, "380-approvals", "conversation")) {
-    for (const [name, state, link] of [
-      ["Long argument", "cut", "Show all"],
-      ["Long argument · Shown all", "expanded", "Show less"],
+    for (const [name, state, link, other] of [
+      ["Long argument", "cut", "Show all", "Show less"],
+      ["Long argument · Shown all", "expanded", "Show less", "Show all"],
     ]) {
       const card = approvalCard(screenNamed(screens, `Room / Approval / ${name}`));
       const args = approvalArgs(card);
       assert.deepEqual(args, [...APPROVAL_ARGUMENTS.slice(0, -1), [state, "description", LONG_DESCRIPTION]], drawing);
-      const long = placedNodes(card).find((n) => n.type === "ref" && n.ref === `agora:approval-argument-${state}`);
-      assert.ok(partsOf(long).includes(link), `${drawing}: ${name} has no ${link}`);
+      const texts = shownTexts(card);
+      assert.deepEqual(
+        texts.filter((text) => text === link || text === other),
+        [link],
+        `${drawing}: ${name}`,
+      );
+      assert.equal(
+        texts[texts.indexOf(link) - 1],
+        LONG_DESCRIPTION,
+        `${drawing}: ${name}: ${link} is not under the value`,
+      );
     }
   }
 });
@@ -983,16 +1025,17 @@ test("380-approvals conversation: a long argument is cut with Show all and shows
 // fails if: the Owner who only reads the Room gets Approve or Decline, or a member doesn't (epic #4, P3 and P9)
 test("380-approvals conversation: only a member of the Room gets Approve and Decline", (t) => {
   for (const [drawing, screens] of bothDrawings(t, "380-approvals", "conversation")) {
+    // The buttons by the words they show, so turning one off or relabeling it fails (review 1 of #399).
     const member = approvalCard(screenNamed(screens, "Room / Approval / Pending"));
     assert.deepEqual(
-      ["Decline", "Approve"].filter((b) => shownParts(member).includes(b)),
+      shownTexts(member).filter((text) => ["Decline", "Approve"].includes(text)),
       ["Decline", "Approve"],
       drawing,
     );
     const screen = screenNamed(screens, "Room / Approval / Pending · Owner reading");
     const reader = approvalCard(screen);
     assert.deepEqual(
-      ["Decline", "Approve"].filter((b) => shownParts(reader).includes(b)),
+      shownTexts(reader).filter((text) => ["Decline", "Approve"].includes(text)),
       [],
       drawing,
     );
@@ -1013,7 +1056,7 @@ test("380-approvals conversation: an approval that arrives after the request exp
       drawing,
     );
     assert.deepEqual(
-      ["Decline", "Approve"].filter((b) => shownParts(card).includes(b)),
+      texts.filter((text) => ["Decline", "Approve"].includes(text)),
       [],
       drawing,
     );
@@ -1025,7 +1068,7 @@ test("380-approvals conversation: an approval that arrives after the request exp
 test("380-approvals work: the Room list marks a pending approval and tells nothing of it", (t) => {
   for (const [drawing, screens] of bothDrawings(t, "380-approvals", "work")) {
     const screen = screenNamed(screens, "Work / Approval needed / Room list");
-    const items = refsIn(screen, "nav-item-").map((item) => [
+    const items = visibleRefs(screen, "nav-item-").map((item) => [
       item.ref.slice("agora:nav-item-".length),
       shownTexts(item),
     ]);
@@ -1039,5 +1082,67 @@ test("380-approvals work: the Room list marks a pending approval and tells nothi
       ],
       drawing,
     );
+  }
+});
+
+// The only texts a screen of #380 may show, every one written out: labels, the words of each state, sample names,
+// the sample messages and the sample arguments. A real argument or a secret is none of these.
+const APPROVAL_TEXTS = new Set([
+  // the header, the Room list and the Room
+  ...["Work", "Acme", "AC", "Rooms", "Weekly sync", "Launch plan", "General", "Members", "@", "·"],
+  ...["general", "launch-plan", "pricing", "research", "Message #general…", "Message #launch-plan…"],
+  ...["Read-only", "You're reading as a workspace Owner. Join to write and be mentioned.", "Join Room"],
+  // sample names: agents, people and their initials
+  ...["Atlas", "AS", "Ana Souza", "BL", "Bruno Lima", "CD", "Carla Dias", "DR", "Diego Rocha", "AL", "Ana Lima"],
+  // the card and each state's words
+  ...["Approval needed", "asks to use a tool", "Asked by Ana Souza at 14:02", "Linear", "create_issue"],
+  ...["as agora-bot@acme.com", "Approving runs this once, exactly as shown.", "Decline", "Approve"],
+  ...["Show all", "Show less", "Members of the Room approve or decline. Join to decide."],
+  ...["Awaiting approval", "Expires in 24 h · Oct 26 at 14:02", "Approved", "Running", "Done", "Failed"],
+  ...["Interrupted", "Not allowed", "Declined", "Expired", "Not needed"],
+  "Approved by Bruno Lima at 14:05 · waiting to run",
+  "Approved by Bruno Lima at 14:05 · running in Linear…",
+  "Approved by Bruno Lima at 14:05 · done in Linear at 14:05",
+  "Approved by Bruno Lima at 14:05 · Linear returned an error, so nothing was done",
+  "Approved by Bruno Lima at 14:05 · interrupted, so it may or may not have happened in Linear",
+  "Approved by Bruno Lima at 14:05 · No longer allowed in this Room, so it didn't run",
+  "Declined by Bruno Lima at 14:05",
+  "Expired on Oct 26 at 14:02 · no one decided in 24 h",
+  "Not needed: Ana Souza stopped Atlas.",
+  "Your approval arrived after the request expired, so it wasn't used. Nothing was done.",
+  // the sample arguments, those of the demonstration of epic #4
+  ...APPROVAL_ARGUMENTS.flatMap(([, name, value]) => [name, value]),
+  LONG_DESCRIPTION,
+  // the sample messages
+  "@Atlas open an issue in Linear for the onboarding drop-off at step 3, high priority, for Product.",
+  "@Atlas open an issue in Linear for the onboarding drop-off at step 3, with everything we found today in it.",
+  "Created PRO-142 in Linear: Onboarding drop-off at step 3 is above target. It's high priority, with the launch and onboarding labels.",
+  "Can you check the remaining risks before Thursday?",
+  "Linear returned an error, so the issue wasn't created. Ask me again to retry.",
+  "I lost track of the request to Linear, so the issue may or may not exist. Check Product in Linear before asking me again.",
+  "Linear is no longer allowed in this Room, so I couldn't create the issue.",
+  "Bruno Lima declined, so I didn't create the issue. The title I had was: Onboarding drop-off at step 3 is above target.",
+  "No one decided on the request in 24 h, so I didn't create the issue.",
+  "Welcome to the new folks this week!",
+  "Reminder: the launch review moved to Thursday at 10.",
+  "Thanks, I'll be there.",
+  // the placeholders of the library components the screens place
+  ...["AN", "Ana", "Message text"],
+]);
+
+// fails if: a screen of #380, or a library component it places, shows a text out of the closed list above, such as a
+// real argument or a secret next to an item of the Room list (review 1 of #399), even turned off
+test("380-approvals: every text a screen shows is in the closed list", (t) => {
+  for (const file of ["conversation", "work"]) {
+    for (const [drawing, screens] of bothDrawings(t, "380-approvals", file)) {
+      assert.notEqual(screens.length, 0, `${drawing}: ${file} has no screens`);
+      for (const screen of screens) {
+        assert.deepEqual(
+          unlistedTexts(screen, (text) => APPROVAL_TEXTS.has(text)),
+          [],
+          `${drawing}: ${screen.name}`,
+        );
+      }
+    }
   }
 });
