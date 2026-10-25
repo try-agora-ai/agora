@@ -1,5 +1,6 @@
 import type { MeResponse, SignInPeopleResponse } from "@agora/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type ApiClient,
@@ -25,12 +26,14 @@ import {
 } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
+import { manageAllRooms, manageRuns, members, work } from "@/screens/areas.ts";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
-import { ManageAllRooms } from "@/screens/ManageAllRooms.tsx";
-import { ManageRuns } from "@/screens/ManageRuns.tsx";
-import { Members } from "@/screens/Members.tsx";
 import { type EmailLinkOutcome, SignIn } from "@/screens/SignIn.tsx";
-import { Work } from "@/screens/Work.tsx";
+
+const { Area: Work } = work;
+const { Area: ManageAllRooms } = manageAllRooms;
+const { Area: ManageRuns } = manageRuns;
+const { Area: Members } = members;
 
 const failureText: Record<Exclude<ApiFailure, "unauthenticated">, string> = {
   unreachable: "Could not reach the API.",
@@ -40,6 +43,15 @@ const textOf = (failure: Exclude<ApiFailure, "unauthenticated">) => failureText[
 
 /** The page the login lands on when it does not finish (the API redirects there with `?error=`). */
 const SIGN_IN_PATH = "/sign-in";
+
+/** #457: the area an address opens for a person signed in, whose chunk downloads beside the reading of the session. */
+function areaAt(pathname: string) {
+  const path = pathname.replace(/\/$/, "");
+  if (path === SIGN_IN_PATH || path === INVITE_PATH) return null;
+  if (path === ALL_ROOMS_PATH) return manageAllRooms;
+  if (path === RUNS_PATH) return manageRuns;
+  return isManagePath(path) ? members : work;
+}
 
 type State =
   | { kind: "loading" }
@@ -57,7 +69,16 @@ type Props = {
   navigate?: (url: string) => void;
 };
 
-export default function App({
+export default function App(props: Props) {
+  // #457: a screen opened before its chunk is in, as a page of Manage from Work, waits here.
+  return (
+    <Suspense fallback={<AreaLoading className="m-6 h-24" />}>
+      <Screens {...props} />
+    </Suspense>
+  );
+}
+
+function Screens({
   client,
   realtime,
   location = window.location,
@@ -72,6 +93,7 @@ export default function App({
     return location.pathname;
   });
   const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
+  const [opening] = useState(() => areaAt(location.pathname));
 
   useEffect(() => {
     const onPopState = () => setPath(window.location.pathname);
@@ -88,14 +110,17 @@ export default function App({
     const result = await fetchMe(client);
     if (result.ok) {
       forgetSignInEmail();
+      // The loading skeleton stays until the chunk of the area the page opens at is in, rather than a blank page.
+      if (opening && result.value.workspace && !opening.loaded()) await opening.preload();
       setState({ kind: "signed-in", me: result.value });
     } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
     else setState({ kind: "failed", failure: result.failure });
-  }, [client]);
+  }, [client, opening]);
 
   useEffect(() => {
+    void opening?.preload();
     void load();
-  }, [load]);
+  }, [load, opening]);
 
   const [people, setPeople] = useState<SignInPeopleResponse["people"]>([]);
   const signedOutNow = state.kind === "signed-out";
