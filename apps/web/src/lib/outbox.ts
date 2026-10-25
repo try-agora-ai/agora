@@ -33,6 +33,15 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
   // in, so the API refuses it if the person was suspended after it, whatever this tab learned meanwhile.
   let openedAtSeq: number | undefined | Reading = firstOpenedAtSeq;
   const writtenIn = new Map<string, { period: number; openedAtSeq: number | undefined | Reading }>();
+  // #365: the period each reading of the Room opened, so its answer acts on that period and the ones before it only.
+  const openedWith = new WeakMap<Reading, number>();
+  /** What is still to be sent of the period `last` or before it; none without a period. */
+  const upTo = (last: number | undefined) => {
+    if (last === undefined) return [];
+    return outgoing
+      .filter((message) => (writtenIn.get(message.eventId)?.period ?? last) <= last)
+      .map((message) => message.eventId);
+  };
   const queue = createSendQueue({
     // While the Room is closed, it keeps sending with how the last open view sent. A message is sent as it is added,
     // before it is in `writtenIn`: then it is of the current period.
@@ -66,11 +75,11 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
     },
     /** The messages written in the access period of `eventId` or before it; none when it is not in this queue. */
     writtenUpTo(eventId: string): string[] {
-      const last = writtenIn.get(eventId)?.period;
-      if (last === undefined) return [];
-      return outgoing
-        .filter((message) => (writtenIn.get(message.eventId)?.period ?? last) <= last)
-        .map((message) => message.eventId);
+      return upTo(writtenIn.get(eventId)?.period);
+    },
+    /** #365: the messages written in the period opened with `read` or before it; none when no period was. */
+    openedUpTo(read: Reading): string[] {
+      return upTo(openedWith.get(read));
     },
     /**
      * #365: `eventId` was refused as written before a suspension. If it is of the current period, its opening is older
@@ -80,6 +89,7 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
       if (writtenIn.get(eventId)?.period !== period) return;
       period += 1;
       openedAtSeq = read;
+      openedWith.set(read, period);
     },
     show(next: OutboxView, nextOpenedAtSeq: number | undefined) {
       period += 1;
@@ -134,6 +144,16 @@ export function forgetOutbox(client: ApiClient, roomId: string) {
 export function forgetWrittenUpTo(client: ApiClient, roomId: string, eventId: string) {
   const outbox = outboxes.get(client)?.get(roomId);
   outbox?.queue.drop(outbox.writtenUpTo(eventId));
+}
+
+/**
+ * #365: the Room read again with `read` answered 404: the person had no access when it was read. What was written in
+ * the period that reading opened goes, with what was written before it; what was written after the Room opened again
+ * stays and is sent. A reading that opened no period, or of a queue already forgotten, drops nothing.
+ */
+export function forgetOpenedUpTo(client: ApiClient, roomId: string, read: Reading) {
+  const outbox = outboxes.get(client)?.get(roomId);
+  outbox?.queue.drop(outbox.openedUpTo(read));
 }
 
 /**

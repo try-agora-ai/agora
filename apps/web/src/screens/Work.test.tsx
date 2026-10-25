@@ -603,66 +603,192 @@ it.each(AFTER_THE_RETURN.map((steps) => [steps.join(" → "), steps] as const))(
 const lastPosted = (bodies: unknown[]) =>
   bodies.filter((body) => body && typeof body === "object" && "text" in body).at(-1);
 
+const UNAVAILABLE = {
+  status: 503,
+  body: { type: "about:blank", title: "Service unavailable", status: 503, code: "unavailable" },
+};
+type Reply = { status: number; body: unknown };
+/** After the refusal, the order of what is left: the old reading's 404, the new opening's history, the stored reply. */
+type Then = "404 of the old reading" | "history of the new opening" | "reply to the new message";
+const THEN: Then[] = ["404 of the old reading", "history of the new opening", "reply to the new message"];
+function orders<T>(items: T[]): T[][] {
+  if (items.length <= 1) return [items];
+  return items.flatMap((item, i) => orders(items.filter((_, j) => j !== i)).map((rest) => [item, ...rest]));
+}
+/**
+ * How the Room's reading after the refusal goes: it answers; it fails once and the next send reads again; or it is held
+ * through another suspension and answers 404 once access is back and the Room opened again, in every order.
+ */
+type RoomReading = "answers" | "fails once" | "answers 404 after the Room opened again";
+const READINGS: Array<{ reading: RoomReading; afterwards: Then[] }> = [
+  { reading: "answers", afterwards: [] },
+  { reading: "fails once", afterwards: [] },
+  ...orders(THEN).map((afterwards) => ({ reading: "answers 404 after the Room opened again" as const, afterwards })),
+];
+const BEFORE_THE_REFUSAL = [
+  ["history", "late 404"],
+  ["late 404", "history"],
+] as const;
+/**
+ * A draft is sent, the Room opens again with access and "Written before the suspension" is written while its history
+ * is on its way; the grant is taken and given back, and the API refuses that message as written before the suspension.
+ */
+async function refuseWrittenBeforeTheSuspension(
+  api: { requests: string[]; bodies: unknown[] },
+  steps: readonly ("history" | "late 404")[],
+  replies: Record<"before" | "written" | "history", PromiseWithResolvers<Reply>>,
+) {
+  const composer = await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
+  fireEvent.keyDown(composer, { key: "Enter" });
+  expect(await screen.findByText("Draft before the suspension")).toBeVisible();
+  await reopenProductLaunch();
+  await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
+  const back = await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.change(back, { target: { value: "Written before the suspension" } });
+  fireEvent.keyDown(back, { key: "Enter" });
+  expect(await screen.findByText("Written before the suspension")).toBeVisible();
+  for (const step of steps) {
+    if (step === "history") await act(async () => replies.history.resolve(HISTORY_AFTER_RETURN));
+    if (step === "late 404") await act(async () => replies.before.resolve(NOT_FOUND));
+  }
+  await waitFor(() =>
+    expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written before the suspension"]),
+  );
+  await act(async () => replies.written.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+  await waitFor(() => expect(screen.queryByText("Written before the suspension")).toBeNull());
+}
+
 // fails if: after the API refuses a message written before a suspension, the next message still goes with the opening
-// read before it, so it is refused too and disappears; the Room has to read itself again first (#365, the 1st round of
-// the review of #378)
+// read before it, so it is refused too and disappears (the 1st round of the review of #378); a reading that failed is
+// never asked again, so the next message is never sent; or the late 404 of a reading of an opening that is no longer
+// the current one drops what was written in the current one (the 2nd round): in any order, the new message is sent (#365)
 it.each(
-  [
-    ["history", "late 404"],
-    ["late 404", "history"],
-  ].map((steps) => [steps.join(" → "), steps] as const),
+  BEFORE_THE_REFUSAL.flatMap((before) =>
+    READINGS.map(
+      ({ reading, afterwards }) =>
+        [before.join(" → "), reading, afterwards.join(" → ") || "-", before, reading, afterwards] as const,
+    ),
+  ),
 )(
-  "after a message written before a suspension is refused, one written after the return is sent, in the order %s",
-  async (_order, steps) => {
-    const before = Promise.withResolvers<{ status: number; body: unknown }>();
-    const written = Promise.withResolvers<{ status: number; body: unknown }>();
-    const afterTheReturn = Promise.withResolvers<{ status: number; body: unknown }>();
-    const history = Promise.withResolvers<{ status: number; body: unknown }>();
+  "after a message written before a suspension is refused (%s), and the Room's reading %s (%s), one written after the return is sent",
+  async (_before, _reading, _afterwards, steps, reading, afterwards) => {
+    const before = Promise.withResolvers<Reply>();
+    const written = Promise.withResolvers<Reply>();
+    const afterTheReturn = Promise.withResolvers<Reply>();
+    const history = Promise.withResolvers<Reply>();
+    const readAgain = Promise.withResolvers<Reply>();
+    const newOpening = Promise.withResolvers<Reply>();
+    const readings: Record<RoomReading, Array<Reply | Promise<Reply>>> = {
+      answers: [openedAt(5)],
+      "fails once": [UNAVAILABLE, openedAt(5)],
+      "answers 404 after the Room opened again": [readAgain.promise, openedAt(5)],
+    };
     const { api } = renderApp(
       {
         "/api/me": AS_MEMBER,
-        "/api/rooms": [ROOMS, ROOMS, ROOMS, ROOMS],
-        [`/api/rooms/${ROOM_A.id}`]: [openedAt(2), openedAt(3), openedAt(5)],
-        [`/api/rooms/${ROOM_A.id}/events`]: [{ status: 200, body: { events: [], lastSeq: 2 } }, history.promise],
-        [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
-        [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+        "/api/rooms": [ROOMS, ROOMS, ROOMS, ROOMS, ROOMS, ROOMS],
+        [`/api/rooms/${ROOM_A.id}`]: [openedAt(2), openedAt(3), ...readings[reading]],
+        [`/api/rooms/${ROOM_A.id}/events`]: [
+          { status: 200, body: { events: [], lastSeq: 2 } },
+          history.promise,
+          newOpening.promise,
+        ],
+        [`/api/rooms/${ROOM_B.id}`]: [roomDetail(ROOM_B), roomDetail(ROOM_B)],
+        [`/api/rooms/${ROOM_B.id}/events`]: [NO_EVENTS, NO_EVENTS],
         [`POST /api/rooms/${ROOM_A.id}/messages`]: [before.promise, written.promise, afterTheReturn.promise],
       },
       `/rooms/${ROOM_A.id}`,
     );
-    const composer = await screen.findByRole("textbox", { name: "Message" });
-    fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
-    fireEvent.keyDown(composer, { key: "Enter" });
-    expect(await screen.findByText("Draft before the suspension")).toBeVisible();
-    await reopenProductLaunch();
-    await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
-    const back = await screen.findByRole("textbox", { name: "Message" });
-    fireEvent.change(back, { target: { value: "Written before the suspension" } });
-    fireEvent.keyDown(back, { key: "Enter" });
-    expect(await screen.findByText("Written before the suspension")).toBeVisible();
-    for (const step of steps) {
-      if (step === "history") await act(async () => history.resolve(HISTORY_AFTER_RETURN));
-      if (step === "late 404") await act(async () => before.resolve(NOT_FOUND));
+    const roomReads = () => api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}`).length;
+    await refuseWrittenBeforeTheSuspension(api, steps, { before, written, history });
+    await waitFor(() => expect(roomReads()).toBe(3));
+    if (reading === "answers 404 after the Room opened again") {
+      // The reading is held through another suspension; access comes back and the Room opens again before it answers.
+      await reopenProductLaunch();
+      await waitFor(() => expect(roomReads()).toBe(4));
     }
-    await waitFor(() =>
-      expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written before the suspension"]),
-    );
-    await act(async () => written.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
-    await waitFor(() => expect(screen.queryByText("Written before the suspension")).toBeNull());
 
     // Written once the API said the person was suspended since the opening: access is back by then.
-    const again = screen.getByRole("textbox", { name: "Message" });
+    const again = await screen.findByRole("textbox", { name: "Message" });
     fireEvent.change(again, { target: { value: "Written after the return" } });
     fireEvent.keyDown(again, { key: "Enter" });
     await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Written after the return"));
     expect(lastPosted(api.bodies)).toMatchObject({ text: "Written after the return", openedAtSeq: 5 });
-    await act(async () => afterTheReturn.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+    const replied = answerAsTheApi(lastPosted(api.bodies), 6);
+    let stored = false;
+    for (const step of afterwards.length > 0 ? afterwards : (["reply to the new message"] as const)) {
+      if (step === "404 of the old reading") {
+        await act(async () => readAgain.resolve(NOT_FOUND));
+        // Still on its way, it shows as sending: the old reading's 404 takes nothing of the current opening.
+        if (!stored) expect(screen.getByText("Written after the return")).toBeVisible();
+      }
+      if (step === "history of the new opening") {
+        // A history read after the reply has the new message in it.
+        const events = stored ? [replied.body] : [];
+        await act(async () => newOpening.resolve({ status: 200, body: { events, lastSeq: stored ? 6 : 5 } }));
+      }
+      if (step === "reply to the new message") {
+        await act(async () => afterTheReturn.resolve(replied));
+        stored = true;
+      }
+    }
 
     expect(await screen.findByText("Written after the return")).toBeVisible();
     await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
     expect(screen.queryByText(/Not sent/)).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: "Room not found" })).toBeNull();
+    expect(postedTexts(api.bodies)).toEqual([
+      "Draft before the suspension",
+      "Written before the suspension",
+      "Written after the return",
+    ]);
   },
 );
+
+// fails if: when the Room's reading after the refusal answers 404 while it is still the current opening, what was
+// written waiting for it stays in the tab, to show again when the Room opens once more (#310, #365)
+it("a 404 to the Room's reading after a refusal drops what was written waiting for it, and it does not show again", async () => {
+  const before = Promise.withResolvers<Reply>();
+  const written = Promise.withResolvers<Reply>();
+  const history = Promise.withResolvers<Reply>();
+  const readAgain = Promise.withResolvers<Reply>();
+  const { api } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": [ROOMS, ROOMS, ROOMS, ROOMS, ROOMS, ROOMS],
+      [`/api/rooms/${ROOM_A.id}`]: [openedAt(2), openedAt(3), readAgain.promise, openedAt(5)],
+      [`/api/rooms/${ROOM_A.id}/events`]: [
+        { status: 200, body: { events: [], lastSeq: 2 } },
+        history.promise,
+        { status: 200, body: { events: [], lastSeq: 5 } },
+      ],
+      [`/api/rooms/${ROOM_B.id}`]: [roomDetail(ROOM_B), roomDetail(ROOM_B)],
+      [`/api/rooms/${ROOM_B.id}/events`]: [NO_EVENTS, NO_EVENTS],
+      [`POST /api/rooms/${ROOM_A.id}/messages`]: [before.promise, written.promise],
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await refuseWrittenBeforeTheSuspension(api, ["history", "late 404"], { before, written, history });
+  const again = screen.getByRole("textbox", { name: "Message" });
+  fireEvent.change(again, { target: { value: "Written while the Room is read again" } });
+  fireEvent.keyDown(again, { key: "Enter" });
+  expect(await screen.findByText("Written while the Room is read again")).toBeVisible();
+
+  await act(async () => readAgain.resolve(NOT_FOUND));
+  expectRoomNotFound(await screen.findByRole("heading", { name: "Room not found" }));
+  // Access comes back and the person opens the Room's address again.
+  act(() => window.history.pushState(null, "", `/rooms/${ROOM_B.id}`));
+  act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  expect(await screen.findByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  act(() => window.history.pushState(null, "", `/rooms/${ROOM_A.id}`));
+  act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(3));
+  expect(screen.queryByText("Written while the Room is read again")).toBeNull();
+  expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written before the suspension"]);
+});
 
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
 it("choosing a Room opens its empty conversation with the name in the header and the composer ready", async () => {
