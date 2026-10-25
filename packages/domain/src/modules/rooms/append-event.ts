@@ -30,6 +30,11 @@ type AppendSteps<E extends { code: string }> = {
    * event without running it again.
    */
   change?: ((tx: Tx) => Promise<Result<void, E>>) | undefined;
+  /**
+   * #383: writes what commits with the new event, after it is inserted, under the same lock: the runs a message asks
+   * for. Not run for a resend.
+   */
+  after?: ((tx: Tx, event: RoomEvent) => Promise<void>) | undefined;
 };
 
 type AppendResult<E extends { code: string }> = Result<
@@ -120,5 +125,6 @@ export async function appendEventIn<E extends { code: string } = never>(
   const seq = await incrementLastSeq(tx, auth, input.roomId);
   const now = deps.clock.now();
   const event = await insertEvent(tx, auth, { ...input, id: uuidv7(now), seq, createdAt: now });
+  await steps.after?.(tx, event);
   return ok({ event, resent: false });
 }

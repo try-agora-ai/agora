@@ -8,14 +8,21 @@ import { findAgentSummaries } from "../agents/index.ts";
 import { canAppearInRoom, canPostMessage } from "../policy/index.ts";
 import { appendEvent, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
-import { announceMention } from "./room-channel.ts";
+import { announceMention, announceRoomEvent } from "./room-channel.ts";
 import type { Mention, MentionSpan, RoomEvent } from "./room-event.ts";
 import { findActiveMemberships, listRoomAgentIds, wasSuspendedAfter } from "./rooms.repo.ts";
 
 const MAX_TEXT_LENGTH = 20_000;
 
+/**
+ * #383: why the Room Orchestrator refuses a message that calls agents, decided by whoever posts it (`admit`): more
+ * agents than a message may call, or an agent whose requests waiting in the Room are at their cap.
+ */
+export type AgentRequestRefusal = { code: "too_many_agents" } | { code: "agent_queue_full"; agentId: string };
+
 type PostMessageError =
   | RoomNotFound
+  | AgentRequestRefusal
   | EventIdConflict
   | { code: "not_a_member" }
   | { code: "message_text_required" }
@@ -69,6 +76,15 @@ export async function postMessage(
     mentionSpans?: MentionSpan[];
     openedAtSeq?: number | undefined;
   },
+  /**
+   * #383: the Room Orchestrator, under the Room's lock and in the message's transaction, neither run for a resend:
+   * `admit`, once every mention is found available, refuses the whole message for the agents it calls; `queue`, once
+   * the message is inserted, writes the runs it asks for, and gives the seqs of their events, announced with it.
+   */
+  orchestrator?: {
+    admit: (tx: Tx, mentions: Mention[]) => Promise<AgentRequestRefusal | undefined>;
+    queue: (tx: Tx, event: RoomEvent) => Promise<number[]>;
+  },
 ): Promise<Result<{ event: RoomEvent; resent: boolean }, PostMessageError>> {
   const text = input.text.trim();
   if (text === "") return err({ code: "message_text_required" });
@@ -98,6 +114,7 @@ export async function postMessage(
   const allowed = await authorize(deps.db);
   if (!allowed.ok) return allowed;
   const ids = { roomId: toPublicId("room", input.roomId), authorId: toPublicId("user", auth.userId) };
+  let queuedSeqs: number[] = [];
   const outcome = await appendEvent<PostMessageError>(
     deps,
     auth,
@@ -122,11 +139,26 @@ export async function postMessage(
           return err({ code: "suspended_since_opened" });
         }
         const refused = await unavailableMention(tx, auth, input.roomId, mentions);
-        return refused ? err({ code: "mention_not_available", mention: refused }) : ok(undefined);
+        if (refused) return err({ code: "mention_not_available", mention: refused });
+        const refusal = await orchestrator?.admit(tx, mentions);
+        return refusal ? err(refusal) : ok(undefined);
       },
+      after: orchestrator
+        ? async (tx, event) => {
+            queuedSeqs = await orchestrator.queue(tx, event);
+          }
+        : undefined,
     },
   );
   if (!outcome.ok) {
+    if (outcome.error.code === "too_many_agents" || outcome.error.code === "agent_queue_full") {
+      // ADR-0014: ids only, never the text. The source of the count of messages refused, by reason (#383).
+      deps.logger.info("room message refused", {
+        ...ids,
+        reason: outcome.error.code,
+        ...(outcome.error.code === "agent_queue_full" && { agentId: toPublicId("agent", outcome.error.agentId) }),
+      });
+    }
     if (outcome.error.code === "mention_not_available") {
       // ADR-0014: ids only, never the text.
       const { mention } = outcome.error;
@@ -140,6 +172,7 @@ export async function postMessage(
   }
   const { event, resent } = outcome.value;
   if (resent) return outcome;
+  for (const seq of queuedSeqs) await announceRoomEvent(deps, { roomId: input.roomId, seq });
   const agentMentions = mentions.filter((mention) => mention.type === "agent").length;
   // The source of the metric of messages that mention an agent, by Room.
   if (agentMentions > 0) deps.logger.info("room message mentioned agents", { ...ids, seq: event.seq, agentMentions });

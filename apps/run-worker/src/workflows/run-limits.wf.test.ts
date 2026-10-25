@@ -1,9 +1,9 @@
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type RunRequest, runWorkflowId } from "@agora/contracts";
 import { type AuthContext, createTemporalRunLauncher, listRoomEvents, queueRuns } from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { defaultSettings, runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { defaultSettings, runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #20: every run ends on its own, at one of its limits or when the provider keeps failing, and posts nothing then.
 
@@ -41,10 +41,10 @@ async function queuedRun(deps: TestDeps): Promise<{ request: RunRequest; owner: 
   };
 }
 
-/** Launches the run through its agent's queue and waits for its end. */
+/** Launches the run through its Room's schedule and waits for its end. */
 async function runToEnd(request: RunRequest): Promise<unknown> {
   await launcher.launch(request);
-  await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+  await untilStarted(env, request.runId);
   return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
 }
 

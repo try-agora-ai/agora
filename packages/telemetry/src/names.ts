@@ -223,6 +223,13 @@ export const METRIC_ROOM_MEMBER_SUSPENDED = "agora.room.member.suspended";
 export const METRIC_ROOM_MEMBER_REINSTATED = "agora.room.member.reinstated";
 
 /**
+ * #383: each run's wait in its Room's schedule, from when it was asked for to when it worked, and how many runs worked
+ * in the Room as it started. Neither carries an attribute: never the workspace, the Room, the agent nor the run.
+ */
+export const METRIC_SCHEDULE_WAIT = "agora.schedule.wait";
+export const METRIC_SCHEDULE_ACTIVE = "agora.schedule.active";
+
+/**
  * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
  * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
  */

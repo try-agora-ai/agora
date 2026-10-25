@@ -278,8 +278,8 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   const named = (name: string) => trace.find((span) => span.name === name);
   // fails if: a hop is missing, or opens a trace of its own
   for (const [name, service] of [
-    ["SignalWithStartWorkflow:agentQueueWorkflow", "agora-api-test"],
-    ["RunWorkflow:agentQueueWorkflow", "agora-run-worker-test"],
+    ["SignalWithStartWorkflow:roomScheduleWorkflow", "agora-api-test"],
+    ["RunWorkflow:roomScheduleWorkflow", "agora-run-worker-test"],
     ["StartChildWorkflow:agentRunWorkflow", "agora-run-worker-test"],
     ["RunWorkflow:agentRunWorkflow", "agora-run-worker-test"],
     ["RunActivity:generateReply", "agora-run-worker-test"],
@@ -323,13 +323,13 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   ).toEqual([]);
 });
 
-// fails if: a run enqueued while its agent's queue is open goes on in the trace of the request that opened the queue,
+// fails if: a run enqueued while its Room's schedule is open goes on in the trace of the request that opened it,
 // instead of its own: two mentions made before the worker is up end in one trace
-it("each run stays in the trace of the request that asked for it, even when its agent's queue was already open", async () => {
+it("each run stays in the trace of the request that asked for it, even when its Room's schedule was already open", async () => {
   const answer = { kind: "reply", text: reply, usage: { input: 1000, output: 500 } } as const;
   const { receiver, api, startWorker, mention, runsDone } = await startStack(answer, answer);
 
-  // With the worker down, the first mention opens the agent's queue and the second one only signals it.
+  // With the worker down, the first mention opens the Room's schedule and the second one only signals it.
   expect(await mention(`@Atlas ${message} one`)).toBe(201);
   expect(await mention(`@Atlas ${message} two`)).toBe(201);
   const worker = await startWorker();
@@ -365,11 +365,13 @@ it("every span of a run carries agora.run.id, the Postgres ones included, and no
   const [runId] = await runIds();
   const root = receiver.spans.find((span) => span.name === "RunWorkflow:agentRunWorkflow");
   const ofRun = new Set([root?.spanId]);
-  // The run's spans: its workflow's and every span below it, in the order the receiver got them or not.
+  // The run's spans: its workflow's and every span below it, in the order the receiver got them or not. #383: not the
+  // Room schedule's handling of the run's `runFinished`, a span of the schedule's workflow below the run's signal.
+  const ofOtherWorkflow = (span: (typeof receiver.spans)[number]) => span.name === "HandleSignal:runFinished";
   for (let grew = true; grew; ) {
     grew = false;
     for (const span of receiver.spans) {
-      if (!ofRun.has(span.spanId) && ofRun.has(span.parentSpanId)) {
+      if (!ofRun.has(span.spanId) && ofRun.has(span.parentSpanId) && !ofOtherWorkflow(span)) {
         ofRun.add(span.spanId);
         grew = true;
       }
@@ -416,6 +418,8 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
   expect([...new Set(without)].sort()).toEqual([
     "RunActivity:runSettings",
     "RunWorkflow:agentRunWorkflow",
+    // #383: the run tells its Room's schedule it ended.
+    "SignalWorkflow:runFinished",
     "StartActivity:beginGeneration",
     "StartActivity:generateReply",
     "StartActivity:markRunWorking",
@@ -466,6 +470,9 @@ it("a finished run's metrics reach the OTLP endpoint", async () => {
     "agora.run.duration",
     "agora.run.cost",
     "agora.run.token.usage",
+    // #383: the run's wait in its Room's schedule and the runs working in the Room as it started.
+    "agora.schedule.wait",
+    "agora.schedule.active",
     "agora.workspace.id",
     "gpt-4.1",
     "posted",

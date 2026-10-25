@@ -135,6 +135,16 @@ const WorkerEnv = z.object({
    */
   RUN_SEARCH_TOP_K: topK.default(16),
   RUN_SEARCH_TOP_K_BY_MODEL: topKByModel.prefault(SEARCH_TOP_K_BY_MODEL),
+  /**
+   * #383 (P1 of epic #4): how many runs work at once in a Room; the next waits queued in the Room's schedule. A run
+   * that waits for an approval does not count.
+   */
+  ROOM_MAX_ACTIVE_RUNS: z.coerce.number().int().min(1).max(100).default(3),
+  /**
+   * #383, the review's first round: how often the Room's schedule asks the runs it no longer hears ending (started
+   * before it continued as new) whether they are still open, while it holds one of them.
+   */
+  ROOM_SCHEDULE_CHECK_INTERVAL_MS: ms(60_000),
   /** A run queued or working longer than this raises the alert "run stuck". */
   RUN_STUCK_AFTER_MS: ms(600_000),
   RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
@@ -225,6 +235,9 @@ export function loadConfig(env: Env = process.env) {
       },
       maxDurationMs: parsed.RUN_MAX_DURATION_MS,
       permissionsMaxRedos: parsed.RUN_PERMISSIONS_MAX_REDOS,
+      // #383: read by the Room's schedule from the settings recorded in its history.
+      roomMaxActiveRuns: parsed.ROOM_MAX_ACTIVE_RUNS,
+      roomScheduleCheckMs: parsed.ROOM_SCHEDULE_CHECK_INTERVAL_MS,
       dailyCostAlertMicroUsd: parsed.RUN_DAILY_COST_ALERT_USD,
       // #302: off without a model; the workflow reads it from the settings recorded in its history.
       outputCheck:

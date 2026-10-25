@@ -11,29 +11,30 @@ import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 // meant to change the history (a `patched()` keeps the old ones replaying).
 
 const HISTORIES = fileURLToPath(new URL("./histories/", import.meta.url));
+const TIMER_PROBE = fileURLToPath(new URL("../testing/timer-probe.ts", import.meta.url));
 
 /** Every recorded history, as `<mode>/<file>`. */
 const recorded = readdirSync(HISTORIES, { recursive: true, encoding: "utf8" })
   .filter((path) => path.endsWith(".json"))
   .sort();
 
-async function* histories() {
-  for (const path of recorded) {
+async function* histories(paths: string[]) {
+  for (const path of paths) {
     yield { workflowId: path, history: historyFromJSON(JSON.parse(readFileSync(`${HISTORIES}${path}`, "utf8"))) };
   }
 }
 
-/** The histories that fail to replay with `options`, with why. */
-async function failures(options: ReplayWorkerOptions): Promise<string[]> {
+/** The histories of `paths` that fail to replay with `options`, with why. */
+async function failures(options: ReplayWorkerOptions, paths = recorded): Promise<string[]> {
   const failed: string[] = [];
-  for await (const result of Worker.runReplayHistories(options, histories())) {
+  for await (const result of Worker.runReplayHistories(options, histories(paths))) {
     if (result.error) failed.push(`${result.workflowId}: ${result.error.message}`);
   }
   return failed;
 }
 
 // fails if: the folder of histories lost a recording, so the replay would pass with nothing to replay
-it("the histories of the queue and of a run's endings are recorded with and without the interceptors", () => {
+it("the histories of the schedule, of the queue and of a run's endings are recorded with and without the interceptors", () => {
   const modes = ["with-interceptors", "without-interceptors"];
   const before37 = [
     "agent-queue",
@@ -43,7 +44,7 @@ it("the histories of the queue and of a run's endings are recorded with and with
     "agent-run-requester-lost-access",
   ];
   const before305 = ["agent-run-cancelled", ...before37.slice(1, 3), "agent-run-posted-cited", ...before37.slice(3)];
-  const now = [
+  const before383 = [
     "agent-queue-continued",
     ...before37.slice(0, 1),
     "agent-run-cancelled",
@@ -57,6 +58,23 @@ it("the histories of the queue and of a run's endings are recorded with and with
     "agent-run-posted-cited",
     ...before37.slice(3),
   ];
+  // #383: every run now enters through the Room's schedule, which continues as new with a run working and two waiting.
+  const beforeCheck = ["room-schedule-continued", "room-schedule"];
+  // #383, the review's first round: and, continued as new, finds by its check a run terminated after it continued.
+  const beforeCheckAlways = ["room-schedule-checked", ...beforeCheck];
+  // #383, the review's second round: and holds a run cancelled after it continued, the next run waiting from the
+  // start, or sent once it continued alone.
+  const beforeDeadline = [
+    "room-schedule-alone",
+    "room-schedule-checked",
+    "room-schedule-continued",
+    "room-schedule-held",
+    "room-schedule",
+  ];
+  // #383, the review's third round: and, holding a run it does not hear ending, is woken by another agent's request
+  // while it waits for its check.
+  const schedule = [...beforeDeadline.slice(0, 4), "room-schedule-woken", "room-schedule"];
+  const now = [...before383.slice(2), ...schedule];
   expect(recorded).toEqual([
     // #196: the queue continued as new with two runs waiting, as development had it at 1fa8fcb, before the state
     // carried each run's trace: the queue now takes that state as it was.
@@ -79,11 +97,32 @@ it("the histories of the queue and of a run's endings are recorded with and with
       (name) => `before-37/development-89e301b/${name}.json`,
     ),
     ...modes.flatMap((mode) => before37.map((name) => `before-37/${mode}/${name}.json`)),
+    // #383: the agent's queue and the runs it started, as development had them before the Room's schedule: the queue
+    // stays registered for the executions still open, and a run it started tells no schedule when it ends.
+    ...modes.flatMap((mode) => before383.map((name) => `before-383/${mode}/${name}.json`)),
     // #305, the review's first round: the posts through the gate before `patched("post-generation-version-305")`,
     // which posted with the run's version, kept replaying.
     ...modes.flatMap((mode) =>
       ["permissions-changed", "permissions-redone", "posted"].map(
         (name) => `before-post-version/${mode}/agent-run-${name}.json`,
+      ),
+    ),
+    // #383, the review's second round: the schedule before `patched("room-schedule-check-always-383")`, which checked
+    // only while a run waited for a place; and a run cancelled after it continued alone, the next one sent then, which
+    // it waited for with no timer.
+    ...modes.flatMap((mode) =>
+      ["room-schedule-alone", ...beforeCheckAlways].map((name) => `before-schedule-check-always/${mode}/${name}.json`),
+    ),
+    // #383, the review's third round: the schedule before `patched("room-schedule-check-deadline-383")`, which waited
+    // the whole interval again after every wake, kept replaying.
+    ...modes.flatMap((mode) => schedule.map((name) => `before-schedule-check-deadline/${mode}/${name}.json`)),
+    // #383, the review's first round: the Room's schedule before `patched("room-schedule-check-383")`, which set no
+    // timer to check the runs it no longer hears ending, kept replaying.
+    // #383, the review's second round: and a run cancelled after the schedule continued as new, the next one waiting
+    // from the start, which it waited for with no timer.
+    ...modes.flatMap((mode) =>
+      [beforeCheck[0], "room-schedule-held", beforeCheck[1]].map(
+        (name) => `before-schedule-check/${mode}/${name}.json`,
       ),
     ),
     ...modes.flatMap((mode) => now.map((name) => `${mode}/${name}.json`)),
@@ -93,6 +132,104 @@ it("the histories of the queue and of a run's endings are recorded with and with
 // fails if: a change to a workflow, or to the interceptors' version, makes a history recorded before fail to replay
 it("every recorded history replays with the interceptors on, as the worker runs", async () => {
   expect(await failures({ workflowsPath, interceptors: { workflowModules: workflowInterceptorModules } })).toEqual([]);
+});
+
+// fails if: a `patched()` of the schedule's check answers true for an execution recorded before it (say,
+// `patched(...) || true`): that execution, holding a run it no longer hears ending, asks for a timer where it waited
+// with none. The replay alone passes: Temporal drops the timer once the run's `runFinished` cancels it (the review's
+// second round), so the probe counts the timers the workflow asks for.
+it.each([
+  ["room-schedule-check-383", "before-schedule-check", "room-schedule-held"],
+  ["room-schedule-check-always-383", "before-schedule-check-always", "room-schedule-alone"],
+])("the schedule recorded before %s replays waiting with no timer", async (_, dir, name) => {
+  const paths = ["with-interceptors", "without-interceptors"].map((mode) => `${dir}/${mode}/${name}.json`);
+  for (const path of paths) {
+    const events: Array<{ eventType: string }> = JSON.parse(readFileSync(`${HISTORIES}${path}`, "utf8")).events;
+    const types = events.map(({ eventType }) => eventType.replace("EVENT_TYPE_", ""));
+    // What makes the history tell the paths apart: the run held is still active once the first task is done, so the
+    // schedule waits across tasks until a signal, and only then starts the next run.
+    expect(types.filter((type) => type.startsWith("TIMER_"))).toEqual([]);
+    expect(types.indexOf("WORKFLOW_TASK_COMPLETED")).toBeLessThan(types.indexOf("WORKFLOW_EXECUTION_SIGNALED"));
+    expect(types.indexOf("WORKFLOW_EXECUTION_SIGNALED")).toBeLessThan(
+      types.indexOf("START_CHILD_WORKFLOW_EXECUTION_INITIATED"),
+    );
+  }
+
+  const timers: string[] = [];
+  const replayed = await failures(
+    {
+      workflowsPath,
+      interceptors: { workflowModules: [TIMER_PROBE] },
+      sinks: {
+        probe: {
+          timer: {
+            fn: (info, durationMs) => {
+              timers.push(`${info.workflowId}: ${String(durationMs)}`);
+            },
+            callDuringReplay: true,
+          },
+        },
+      },
+    },
+    paths,
+  );
+  expect(replayed).toEqual([]);
+  expect(timers).toEqual([]);
+});
+
+/** The duration of each timer the workflow asks for, in milliseconds, replaying `paths`. */
+async function timersOf(paths: string[]): Promise<number[]> {
+  const timers: number[] = [];
+  const replayed = await failures(
+    {
+      workflowsPath,
+      interceptors: { workflowModules: [TIMER_PROBE] },
+      sinks: {
+        probe: {
+          timer: {
+            fn: (_, durationMs) => {
+              timers.push(Number(durationMs));
+            },
+            callDuringReplay: true,
+          },
+        },
+      },
+    },
+    paths,
+  );
+  expect(replayed).toEqual([]);
+  return timers;
+}
+
+// fails if: `patched("room-schedule-check-deadline-383")` answers true for an execution recorded before it (say,
+// `patched(...) || true`): woken while it waited for its check, that execution waited the whole interval again, and
+// now would wait only what was left. Or the schedule recorded now waits the whole interval again after a wake (the
+// review's third round).
+it("woken while it waits for its check, the schedule recorded before the deadline waits the whole interval again, and the one recorded now what is left", async () => {
+  const paths = (dir: string) =>
+    ["with-interceptors", "without-interceptors"].map((mode) => `${dir}${mode}/room-schedule-woken.json`);
+  for (const path of [...paths("before-schedule-check-deadline/"), ...paths("")]) {
+    const events: Array<{ eventType: string }> = JSON.parse(readFileSync(`${HISTORIES}${path}`, "utf8")).events;
+    const types = events.map(({ eventType }) => eventType.replace("EVENT_TYPE_", ""));
+    // What makes the history tell the paths apart: a request cancels the first timer, and the second starts in a later
+    // task, when part of the interval has gone.
+    expect(types.filter((type) => type.startsWith("TIMER_"))).toEqual([
+      "TIMER_STARTED",
+      "TIMER_CANCELED",
+      "TIMER_STARTED",
+      "TIMER_FIRED",
+    ]);
+    expect(types.lastIndexOf("WORKFLOW_TASK_STARTED", types.indexOf("TIMER_CANCELED"))).toBeLessThan(
+      types.lastIndexOf("WORKFLOW_TASK_STARTED", types.lastIndexOf("TIMER_STARTED")),
+    );
+  }
+
+  for (const path of paths("before-schedule-check-deadline/")) expect(await timersOf([path])).toEqual([1_500, 1_500]);
+  for (const path of paths("")) {
+    const [first, second] = await timersOf([path]);
+    expect(first).toBe(1_500);
+    expect(second).toBeLessThan(1_500);
+  }
 });
 
 // fails if: turning the interceptors off would break a workflow already open (the investigation of #8 says it does not)

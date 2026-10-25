@@ -318,3 +318,57 @@ it("the stream tells the person mentioned, in a Room it does not follow, as it h
   expect(RealtimeMentioned.parse(JSON.parse(mentioned?.data ?? ""))).toEqual({ roomId });
   await sse.close();
 });
+
+// #383 (P1 of epic #4): a message calls at most 3 agents, and an agent takes at most 5 requests waiting in the Room.
+
+/** Ada's Room with `count` agents of hers in it. */
+async function roomWithAgents(app: App, deps: TestDeps, count: number) {
+  const ada_ = await owner(app, deps, ada, "Acme");
+  const roomId = await createRoom(app, ada_.session, "Launch");
+  const agents: string[] = [];
+  for (let n = 1; n <= count; n += 1) {
+    const agentId = await createAgent(app, ada_.session, `Helper ${n}`);
+    expect((await addAgent(app, ada_.session, roomId, agentId)).status).toBe(201);
+    agents.push(agentId);
+  }
+  return { session: ada_.session, roomId, agents };
+}
+
+/** A message mentioning each of `agents`, its places in the text included. */
+const asking = (agents: string[]) => ({
+  text: agents.map((_, n) => `@A${n}`).join(" "),
+  mentions: agents.map((id) => ({ type: "agent", id })),
+  mentionSpans: agents.map((id, n) => ({ start: n * 4, end: n * 4 + 3, type: "agent", id })),
+});
+
+// fails if: a message mentioning four agents is stored, or its refusal is not told by its own code
+it("a message mentioning four agents answers 409 too_many_agents, and nothing is written", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, roomId, agents } = await roomWithAgents(app, deps, 4);
+  const before = await eventsOf(app, session, roomId);
+
+  const res = await postMessage(app, session, roomId, asking(agents));
+
+  expect(await expectJson(res, 409, Problem)).toMatchObject({ code: "too_many_agents" });
+  expect(await eventsOf(app, session, roomId)).toEqual(before);
+});
+
+// fails if: a sixth request waiting for an agent is stored, or the refusal does not name the agent
+it("with five requests waiting for an agent, a sixth answers 409 agent_queue_full naming it", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, roomId, agents } = await roomWithAgents(app, deps, 1);
+  for (let n = 0; n < 5; n += 1) {
+    await expectJson(await postMessage(app, session, roomId, asking(agents)), 201, RoomEvent);
+  }
+  const before = await eventsOf(app, session, roomId);
+
+  const res = await postMessage(app, session, roomId, asking(agents));
+
+  expect(await expectJson(res, 409, Problem)).toMatchObject({
+    code: "agent_queue_full",
+    mention: { type: "agent", id: agents[0] },
+  });
+  expect(await eventsOf(app, session, roomId)).toEqual(before);
+});

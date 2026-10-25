@@ -1,6 +1,6 @@
 # ADR-0034: Todo run entra por uma fila do agent na Room, que é um workflow do Temporal e inicia o run com o id dele
 
-Status: proposta
+Status: proposta; emendada (ADR-0064)
 Data: 2026-10-16
 Origem: #18 (decisão do fundador em 2026-10-15, no comentário da issue: as filas de pedidos por agent nascem no Temporal desde o primeiro run)
 
@@ -10,7 +10,7 @@ No épico 1 cada menção vira um run independente, e nada espera. No épico 4 o
 
 ## Decisão
 
-- **A fila é um workflow por (Room, agent):** `agentQueueWorkflow`, com id `queue_room_<id>_agent_<id>` (`agentQueueWorkflowId` em `packages/contracts/src/runs.ts`), na fila de tarefas `agent-runs` do Run Worker.
+- **A fila é um workflow por (Room, agent):** substituída pela agenda da Room (`roomScheduleWorkflow`, ADR-0064), que espera o run terminar e aplica os tetos; a fila fica registrada só para as execuções abertas. Era a `agentQueueWorkflow`, com id `queue_room_<id>_agent_<id>` (`agentQueueWorkflowId` em `packages/contracts/src/runs.ts`), na fila de tarefas `agent-runs` do Run Worker.
 - **Todo run entra por ela:** quem lança um run (a porta `RunLauncher`, implementada em `packages/domain/src/adapters/temporal/`) manda o sinal `enqueueRun` por signal-with-start. O sinal inicia a fila quando ela não está aberta.
 - **A fila inicia o run como workflow filho** (`agentRunWorkflow`) com o id do próprio run (`run_<id>`), `workflowIdReusePolicy: "REJECT_DUPLICATE"` e `parentClosePolicy: ABANDON`. `WorkflowExecutionAlreadyStartedError` é sucesso: o run já foi iniciado, talvez já terminou, e não roda de novo.
 - **No épico 1 a fila não espera:** inicia cada run assim que ele chega e termina quando fica vazia. O próximo run a abre de novo. O épico 4 troca "iniciar e seguir" por "iniciar e esperar o run terminar" no mesmo laço, e a fila passa a durar enquanto houver pedido.

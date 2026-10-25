@@ -20,7 +20,7 @@ export class FakeRunLauncher implements RunLauncher {
     this.launched.push({ ...request });
   }
 
-  async isLaunched(runId: string): Promise<boolean> {
+  async isLaunched({ runId }: { runId: string }): Promise<boolean> {
     return this.launched.some((request) => request.runId === runId);
   }
 

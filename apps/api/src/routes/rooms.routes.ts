@@ -181,6 +181,22 @@ export const roomRoutes = (deps: Deps) =>
               mention: toMentionDto(mention),
             });
           }
+          // #383: the composer keeps the text and says why (P1 of epic #4).
+          case "too_many_agents":
+            return problem(c, {
+              status: 409,
+              code: "too_many_agents",
+              title: "Too many agents",
+              detail: "Mention up to 3 agents in one message.",
+            });
+          case "agent_queue_full":
+            return problem(c, {
+              status: 409,
+              code: "agent_queue_full",
+              title: "Agent queue full",
+              detail: "This agent already has the most requests waiting here. Try again when one finishes.",
+              mention: toMentionDto({ type: "agent", id: result.error.agentId }),
+            });
           case "message_text_required":
             return problem(c, {
               status: 400,

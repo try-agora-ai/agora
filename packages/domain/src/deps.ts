@@ -23,6 +23,11 @@ export type Deps = {
   modelProviders: ModelProvider[];
   /** Starts the durable execution of a run (#18): Temporal, behind our port. */
   runLauncher: RunLauncher;
+  /**
+   * #383 (P1 of epic #4): how many agents a person's message may call, and how many requests may wait for one agent
+   * in a Room; past either, the whole message is refused.
+   */
+  agentRequestCaps: { messageMaxAgents: number; agentMaxQueuedRuns: number };
   /** The data sources and the tree of nodes the Core indexed (#245): what a Collection is chosen from. */
   libraryIndex: LibraryIndex;
   /** The sources the Connectors keep (#246): the files an Owner sends, on their way to the Core. */

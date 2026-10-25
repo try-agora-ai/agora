@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type RunRequest, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
   createCollection,
@@ -15,7 +15,7 @@ import {
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #308: G4 at the post of the run's workflow. A reply citing a document the Room's slices no longer cover is not
 // posted, and the run generates it again within the redos of #305; each decision goes to the log of audit. Against
@@ -111,7 +111,7 @@ async function runToEnd(deps: TestDeps, runtime: FakeAgentRuntime, request: RunR
   const worker = await runWorkerFor(env, runtime, { deps });
   return worker.runUntil(async () => {
     await launcher.launch(request);
-    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    await untilStarted(env, request.runId);
     return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
   });
 }

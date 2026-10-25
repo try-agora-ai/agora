@@ -19,6 +19,7 @@ export { postMessageAndRequestRuns } from "./request-runs.ts";
 export { retryRun } from "./retry-run.ts";
 export { afterWork, type RunSpent } from "./run-budget.ts";
 export { runSpentSoFar } from "./run-spent.ts";
+export { readRunStart } from "./run-start.ts";
 export type { RunOutcome } from "./runs.repo.ts";
 export { reportStuckRuns } from "./stuck-runs.ts";
 export type { WorkspaceRun } from "./workspace-run.ts";

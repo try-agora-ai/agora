@@ -8,12 +8,14 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  AGENT_QUEUE_WORKFLOW,
-  agentQueueWorkflowId,
   ENQUEUE_RUN_SIGNAL,
+  ROOM_SCHEDULE_WORKFLOW,
   RUN_TASK_QUEUE,
+  RUN_WORKFLOW,
   type RunRequest,
+  roomScheduleWorkflowId,
   runWorkflowId,
+  SCHEDULED_RUNS_QUERY,
 } from "@agora/contracts";
 import { shutdownTelemetry, startTelemetry, workflowSpans } from "@agora/telemetry";
 import { Context } from "@temporalio/activity";
@@ -28,9 +30,10 @@ import {
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import type { RunActivities } from "../activities/index.ts";
-import { loadConfig } from "../config.ts";
+import { loadConfig, type RunSettings } from "../config.ts";
 import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 import { MODEL_REFUSED } from "../workflows/model-failure.ts";
+import type { ScheduleState } from "../workflows/scheduled-runs.ts";
 
 const HISTORIES_DIR = fileURLToPath(new URL("../workflows/histories/", import.meta.url));
 
@@ -77,12 +80,15 @@ const SOURCE = {
   dataSourceId: "0199e5c2-0000-7000-8000-000000000999",
 } as const;
 
-/** The ids of one recording: fixed, so the files keep their names; a mode apart from the other. */
+/**
+ * The ids of one recording: fixed, so the files keep their names; a mode apart from the other. #383: one Room for each
+ * mode, whose schedule starts every run of it.
+ */
 function requestOf(mode: number, scenario: number): RunRequest {
   const id = (kind: number) => `0199e5c2-0000-7000-8000-${String(kind * 100 + mode * 10 + scenario).padStart(12, "0")}`;
   return {
     runId: id(1),
-    roomId: id(2),
+    roomId: `0199e5c2-0000-7000-8000-${String(200 + mode * 10).padStart(12, "0")}`,
     agentId: id(5),
     workspaceId: id(3),
     requestedBy: id(4),
@@ -90,7 +96,7 @@ function requestOf(mode: number, scenario: number): RunRequest {
   };
 }
 
-function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
+function fakeActivities(scenarioOf: Map<string, Scenario>, overrides: Partial<RunSettings> = {}): RunActivities {
   // #305: how many generations and posts each run made so far, for the scenarios whose permissions change.
   const generations = new Map<string, number>();
   const posts = new Map<string, number>();
@@ -100,7 +106,7 @@ function fakeActivities(scenarioOf: Map<string, Scenario>): RunActivities {
     return made;
   };
   return {
-    runSettings: async () => ({ ...settings }),
+    runSettings: async () => ({ ...settings, ...overrides }),
     markRunWorking: async () => undefined,
     generateReply: async (request) => {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
@@ -164,15 +170,33 @@ async function untilCancelled() {
   } as const;
 }
 
-/** Cancels the run's workflow once its model's turn has sent a heartbeat: a cancellation reaches it only then. */
-async function cancelWhenWriting(client: Client, workflowId: string) {
+/** Resolves once the run's model's turn has sent a heartbeat: a cancellation or a termination reaches it only then. */
+async function untilWriting(client: Client, workflowId: string) {
   const handle = client.workflow.getHandle(workflowId);
   for (;;) {
     const described = await handle.describe().catch(() => undefined);
-    if (described?.raw.pendingActivities?.[0]?.lastHeartbeatTime) break;
+    if (described?.raw.pendingActivities?.[0]?.lastHeartbeatTime) return;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  await handle.cancel();
+}
+
+/** Cancels the run's workflow once its model's turn is writing. */
+async function cancelWhenWriting(client: Client, workflowId: string) {
+  await untilWriting(client, workflowId);
+  await client.workflow.getHandle(workflowId).cancel();
+}
+
+/** Resolves once the run's workflow was started. */
+async function untilStarted(client: Client, workflowId: string) {
+  const handle = client.workflow.getHandle(workflowId);
+  while (
+    !(await handle.describe().then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 const withoutStacks = (key: string, value: unknown) => (key === "stackTrace" ? "" : value);
@@ -180,7 +204,12 @@ const withoutStacks = (key: string, value: unknown) => (key === "stackTrace" ? "
 type Mode = "with-interceptors" | "without-interceptors";
 
 /** A worker and a client of `env` with the activities `fakeActivities` gives `scenarioOf`, traced or not as `mode`. */
-async function connect(env: TestWorkflowEnvironment, mode: Mode, scenarioOf: Map<string, Scenario>) {
+async function connect(
+  env: TestWorkflowEnvironment,
+  mode: Mode,
+  scenarioOf: Map<string, Scenario>,
+  overrides: Partial<RunSettings> = {},
+) {
   const traced = mode === "with-interceptors";
   const worker = await Worker.create({
     connection: env.nativeConnection,
@@ -189,7 +218,7 @@ async function connect(env: TestWorkflowEnvironment, mode: Mode, scenarioOf: Map
     // Not the default `pid@host`: the files are committed, and the machine's name has no place in them.
     identity: IDENTITY,
     workflowsPath,
-    activities: fakeActivities(scenarioOf),
+    activities: fakeActivities(scenarioOf, overrides),
     ...(traced
       ? {
           interceptors: {
@@ -240,11 +269,11 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
   );
   const [first] = requests;
   if (!first) throw new Error("no scenario");
-  const queueId = agentQueueWorkflowId(first.request.roomId, first.request.agentId);
+  const scheduleId = roomScheduleWorkflowId(first.request.roomId);
   await worker.runUntil(async () => {
     for (const { request } of requests) {
-      await client.workflow.signalWithStart(AGENT_QUEUE_WORKFLOW, {
-        workflowId: queueId,
+      await client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
+        workflowId: scheduleId,
         taskQueue: RUN_TASK_QUEUE,
         args: [],
         signal: ENQUEUE_RUN_SIGNAL,
@@ -254,7 +283,7 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
     for (const { name, request } of requests) {
       if (name === "cancelled") await cancelWhenWriting(client, runWorkflowId(request.runId));
     }
-    await client.workflow.getHandle(queueId).result();
+    await client.workflow.getHandle(scheduleId).result();
     for (const { name, request } of requests) {
       const ended = client.workflow.getHandle(runWorkflowId(request.runId)).result();
       // A cancelled workflow fails with the cancellation, as it was asked to.
@@ -264,24 +293,25 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
   const dir = `${HISTORIES_DIR}${mode}/`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  await write(client, dir, "agent-queue", queueId);
+  await write(client, dir, "room-schedule", scheduleId);
   for (const { name, request } of requests) await write(client, dir, `agent-run-${name}`, runWorkflowId(request.runId));
 }
 
 /**
- * #196: the queue continuing as new with runs still waiting, on a server that suggests it after every event. Three
- * runs wait in its first task; the second execution starts with two of them waiting, and is the one recorded.
+ * #196, #383: the schedule continuing as new with runs still waiting, on a server that suggests it after every event.
+ * Three runs of the same agent wait in its first task; the second execution starts with one of them working and two
+ * waiting, and is the one recorded.
  */
 async function recordContinued(env: TestWorkflowEnvironment, mode: Mode) {
-  const requests = [5, 6, 7].map((index) => requestOf(mode === "with-interceptors" ? 1 : 2, index));
-  const { worker, client } = await connect(env, mode, new Map());
-  const [first] = requests;
+  const [first, ...others] = [5, 6, 7].map((index) => requestOf(mode === "with-interceptors" ? 1 : 2, index));
   if (!first) throw new Error("no request");
-  const queueId = agentQueueWorkflowId(first.roomId, first.agentId);
+  const requests = [first, ...others.map((request) => ({ ...request, agentId: first.agentId }))];
+  const { worker, client } = await connect(env, mode, new Map());
+  const scheduleId = roomScheduleWorkflowId(first.roomId);
   let firstRunId: string | undefined;
   for (const request of requests) {
-    const handle = await client.workflow.signalWithStart(AGENT_QUEUE_WORKFLOW, {
-      workflowId: queueId,
+    const handle = await client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
+      workflowId: scheduleId,
       taskQueue: RUN_TASK_QUEUE,
       args: [],
       signal: ENQUEUE_RUN_SIGNAL,
@@ -291,24 +321,135 @@ async function recordContinued(env: TestWorkflowEnvironment, mode: Mode) {
   }
   await worker.runUntil(async () => {
     for (const request of requests) {
-      const run = client.workflow.getHandle(runWorkflowId(request.runId));
+      await untilStarted(client, runWorkflowId(request.runId));
+      await client.workflow.getHandle(runWorkflowId(request.runId)).result();
+    }
+    // With nothing left to run, the schedule ends; a worker runs its last task.
+    await client.workflow.getHandle(scheduleId).result();
+  });
+  const events = (await client.workflow.getHandle(scheduleId, firstRunId).fetchHistory()).events ?? [];
+  const second = events.at(-1)?.workflowExecutionContinuedAsNewEventAttributes?.newExecutionRunId ?? undefined;
+  if (!second) throw new Error("the schedule did not continue as new");
+  await write(client, `${HISTORIES_DIR}${mode}/`, "room-schedule-continued", scheduleId, second);
+}
+
+/** Whether the schedule continued as new from `firstRunId` and its current execution has done its first task. */
+async function continuedAndWaiting(client: Client, scheduleId: string, firstRunId: string): Promise<boolean> {
+  const current = client.workflow.getHandle(scheduleId);
+  if ((await current.describe()).runId === firstRunId) return false;
+  const events = (await current.fetchHistory()).events ?? [];
+  return events.some((event) => event.workflowTaskCompletedEventAttributes);
+}
+
+/**
+ * #383: the schedule continued as new with a run working, which `end` stops; the second execution is the one recorded,
+ * as `file`. `next`, a run of the same agent, is sent before the schedule starts or, `later`, once it continued as new
+ * with nothing waiting. A cancelled run tells the schedule it ended; a terminated one does not, and only the schedule's
+ * check finds it closed.
+ */
+async function recordHeld(
+  env: TestWorkflowEnvironment,
+  mode: Mode,
+  { file, index, end, later = false }: { file: string; index: number; end: "cancel" | "terminate"; later?: boolean },
+  overrides: Partial<RunSettings> = {},
+) {
+  // A Room of its own, apart from the other recordings'.
+  const held = requestOf(index, 0);
+  const next = { ...requestOf(index, 1), agentId: held.agentId };
+  // The held run writes until it is stopped, as the cancelled one does.
+  const { worker, client } = await connect(env, mode, new Map([[held.runId, "cancelled"]]), overrides);
+  const scheduleId = roomScheduleWorkflowId(held.roomId);
+  const enqueue = (request: RunRequest) =>
+    client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
+      workflowId: scheduleId,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [],
+      signal: ENQUEUE_RUN_SIGNAL,
+      signalArgs: [request],
+    });
+  const firstRunId = (await enqueue(held)).signaledRunId;
+  if (!later) await enqueue(next);
+  await worker.runUntil(async () => {
+    await untilWriting(client, runWorkflowId(held.runId));
+    // The execution that started the held run is gone: the run is no child of the current one. Once the new one has
+    // done its first task, it waits: a run sent then wakes no timer of the code before the second round.
+    while (!(await continuedAndWaiting(client, scheduleId, firstRunId))) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (later) {
+      await enqueue(next);
+      // ADR-0034: the schedule answers the sweep with the runs it holds; once it lists the next, it has seen it.
       while (
-        !(await run.describe().then(
-          () => true,
-          () => false,
-        ))
+        !(await client.workflow.getHandle(scheduleId).query<string[]>(SCHEDULED_RUNS_QUERY)).includes(next.runId)
       ) {
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      await run.result();
     }
+    const run = client.workflow.getHandle(runWorkflowId(held.runId));
+    await (end === "cancel" ? run.cancel() : run.terminate());
+    await untilStarted(client, runWorkflowId(next.runId));
+    await client.workflow.getHandle(runWorkflowId(next.runId)).result();
+    await client.workflow.getHandle(scheduleId).result();
   });
-  // Continued once more after the last run, the queue waits, empty, for the next one.
-  await client.workflow.getHandle(queueId).terminate();
-  const events = (await client.workflow.getHandle(queueId, firstRunId).fetchHistory()).events ?? [];
+  const events = (await client.workflow.getHandle(scheduleId, firstRunId).fetchHistory()).events ?? [];
   const second = events.at(-1)?.workflowExecutionContinuedAsNewEventAttributes?.newExecutionRunId ?? undefined;
-  if (!second) throw new Error("the queue did not continue as new");
-  await write(client, `${HISTORIES_DIR}${mode}/`, "agent-queue-continued", queueId, second);
+  if (!second) throw new Error("the schedule did not continue as new");
+  await write(client, `${HISTORIES_DIR}${mode}/`, file, scheduleId, second);
+}
+
+/**
+ * #383, the review's third round: a schedule holding a run it does not hear ending, as one continued as new does, and
+ * the next run of its agent waiting; a run of another agent sent while it waits for its check wakes it, and the run held
+ * is terminated after. Started with that state on a server that does not suggest continuing as new, so the wait that
+ * follows the wake is in the same execution.
+ */
+async function recordWoken(env: TestWorkflowEnvironment, mode: Mode, index: number) {
+  const held = requestOf(index, 0);
+  const next = { ...requestOf(index, 1), agentId: held.agentId };
+  const other = requestOf(index, 2);
+  const { worker, client } = await connect(env, mode, new Map([[held.runId, "cancelled"]]), {
+    roomScheduleCheckMs: 1_500,
+  });
+  const scheduleId = roomScheduleWorkflowId(held.roomId);
+  await worker.runUntil(async () => {
+    // Started by no schedule: the one recorded holds it only by its state.
+    await client.workflow.start(RUN_WORKFLOW, {
+      workflowId: runWorkflowId(held.runId),
+      taskQueue: RUN_TASK_QUEUE,
+      args: [held],
+    });
+    await untilWriting(client, runWorkflowId(held.runId));
+    const state: ScheduleState = {
+      waiting: [{ request: next }],
+      resuming: [],
+      active: [{ runId: held.runId, agentId: held.agentId }],
+      parked: [],
+    };
+    const schedule = await client.workflow.start(ROOM_SCHEDULE_WORKFLOW, {
+      workflowId: scheduleId,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [state],
+    });
+    while (
+      !((await schedule.fetchHistory()).events ?? []).some((event) => event.workflowTaskCompletedEventAttributes)
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
+      workflowId: scheduleId,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [],
+      signal: ENQUEUE_RUN_SIGNAL,
+      signalArgs: [other],
+    });
+    await untilStarted(client, runWorkflowId(other.runId));
+    await client.workflow.getHandle(runWorkflowId(other.runId)).result();
+    await client.workflow.getHandle(runWorkflowId(held.runId)).terminate();
+    await untilStarted(client, runWorkflowId(next.runId));
+    await client.workflow.getHandle(runWorkflowId(next.runId)).result();
+    await schedule.result();
+  });
+  await write(client, `${HISTORIES_DIR}${mode}/`, "room-schedule-woken", scheduleId);
 }
 
 // With a tracer provider, the client's interceptor has a span to put in the headers, as the API's request does.
@@ -321,6 +462,22 @@ try {
   for (const mode of ["with-interceptors", "without-interceptors"] as const) {
     await record(env, mode);
     await recordContinued(continuing, mode);
+    const offset = mode === "with-interceptors" ? 0 : 1;
+    // #383, the review's first round: the schedule's check finds the run terminated after it continued as new.
+    await recordHeld(
+      continuing,
+      mode,
+      { file: "room-schedule-checked", index: 3 + offset, end: "terminate" },
+      {
+        roomScheduleCheckMs: 500,
+      },
+    );
+    // #383, the review's second round: a run cancelled after the schedule continued as new, with the next one waiting
+    // from the start or sent later: before the check, the schedule waited for it with no timer.
+    await recordHeld(continuing, mode, { file: "room-schedule-held", index: 5 + offset, end: "cancel" });
+    await recordHeld(continuing, mode, { file: "room-schedule-alone", index: 7 + offset, end: "cancel", later: true });
+    // #383, the review's third round: a run of another agent wakes the schedule while it waits for its check.
+    await recordWoken(env, mode, 9 + offset);
   }
 } finally {
   await continuing.teardown();

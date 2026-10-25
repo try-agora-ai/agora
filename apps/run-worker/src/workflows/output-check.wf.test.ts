@@ -1,4 +1,4 @@
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type RunRequest, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
   createTemporalRunLauncher,
@@ -16,7 +16,7 @@ import {
 } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #302: the Output Checker in shadow. After a reply posted with sources, a step of its own asks the classifier whether
 // the chunks support the reply and records its verdict in the log of audit; the post never waits for it, and nothing
@@ -79,7 +79,7 @@ const citingRuntime = () =>
 /** Launches the run and waits for its workflow's end. */
 const launched = (request: RunRequest) => async () => {
   await launcher.launch(request);
-  await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+  await untilStarted(env, request.runId);
   return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
 };
 
