@@ -2,9 +2,10 @@ import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
-import { AGENTS_PATH, type Route, toolPath } from "@/lib/route.ts";
+import { AGENTS_PATH, type Route, TOOLS_PATH, toolPath } from "@/lib/route.ts";
 import { ConnectionNotFound } from "./connection-page.tsx";
 import { ToolList } from "./tool-list.tsx";
+import { ToolPage } from "./tool-page.tsx";
 
 type Props = {
   route: Route;
@@ -32,5 +33,14 @@ export function toolsPageOf({ route, role, go, ...common }: Props): ReactNode {
   );
   if (role !== "owner") return <ConnectionNotFound action={toAgents} />;
   if (route.kind === "tools") return <ToolList {...common} onOpenTool={(id) => go(toolPath(id))} />;
-  return null;
+  // The `key` remounts the page when the address names another Tool, so nothing read for it stays.
+  return (
+    <ToolPage
+      key={route.toolId}
+      {...common}
+      toolId={route.toolId}
+      onBack={() => go(TOOLS_PATH)}
+      onRemoved={() => go(TOOLS_PATH)}
+    />
+  );
 }

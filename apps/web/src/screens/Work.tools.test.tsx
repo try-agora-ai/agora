@@ -313,3 +313,185 @@ it("Cancel on the second step removes the Tool Connect created", async () => {
   await waitFor(() => expect(api.requests).toContain(`DELETE /api/library/tools/${LINEAR.id}`));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+const pageOf = (routes: Parameters<typeof renderApp>[0], tool: object = LINEAR) =>
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/collections": COLLECTIONS,
+      [`/api/library/tools/${LINEAR.id}`]: { status: 200, body: tool },
+      ...routes,
+    },
+    `/library/tools/${LINEAR.id}`,
+  );
+
+// fails if: the page leaves out the address, that the token is kept and never shown, the audience, or an operation with
+// its access and the server's hint
+it("a Tool's page shows its address, the token only as saved, its audience and every operation", async () => {
+  pageOf({});
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Linear" })).toBeVisible();
+  expect(screen.getByText("Active")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com")).toBeVisible();
+  expect(screen.getByText("https://mcp.linear.app/mcp")).toBeVisible();
+  expect(screen.getByText("Saved on Oct 25, 2026. Agora never shows it again.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Audience: Product docs" })).toBeVisible();
+  expect(screen.getByText("Agents can use Linear only in the Rooms that have Product docs.")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Operations · 3" })).toBeVisible();
+  expect(screen.getByText(/^Updated Oct 25, \d{2}:\d{2}$/)).toBeVisible();
+  const create = screen.getByRole("listitem", { name: "create_issue" });
+  expect(within(create).getByRole("radio", { name: "Needs approval" })).toBeChecked();
+  expect(within(create).getByText("Create a new issue in a team.")).toBeVisible();
+  const list = screen.getByRole("listitem", { name: "list_issues" });
+  expect(within(list).getByRole("radio", { name: "Read" })).toBeChecked();
+  expect(within(list).getByText("Server: read-only")).toBeVisible();
+});
+
+// fails if: a change of access or of audience is not sent, or the page does not show what the API answered
+it("an Owner marks an operation Read and changes the audience, and the page shows what the API kept", async () => {
+  const marked = {
+    ...LINEAR,
+    operations: LINEAR.operations.map((each) => (each.name === "create_issue" ? { ...each, access: "read" } : each)),
+  };
+  const { api } = pageOf({
+    [`PUT /api/library/tools/${LINEAR.id}/operations`]: { status: 200, body: marked },
+    [`PUT /api/library/tools/${LINEAR.id}/audience`]: { status: 200, body: { ...marked, audience: null } },
+  });
+
+  const create = await screen.findByRole("listitem", { name: "create_issue" });
+  fireEvent.click(within(create).getByRole("radio", { name: "Read" }));
+  await waitFor(() => expect(within(create).getByRole("radio", { name: "Read" })).toBeChecked());
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Audience: Product docs" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Workspace" }));
+
+  expect(await screen.findByRole("button", { name: "Audience: Workspace" })).toBeVisible();
+  expect(api.bodies).toEqual([{ operations: [{ name: "create_issue", access: "read" }] }, { audience: null }]);
+});
+
+// fails if: a Tool whose token was refused reads Active, or does not say that agents can't use it anywhere
+it("a Tool that needs reconnecting says so on its page, with Replace token first", async () => {
+  pageOf({}, { ...LINEAR, needsReconnecting: true });
+
+  expect(await screen.findByText("Needs reconnecting")).toBeVisible();
+  expect(
+    screen.getByText(
+      "Linear refused the API key of agora-bot@acme.com. Agents can't use Linear in any Room until an Owner replaces the token.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByText("Refused by Linear")).toBeVisible();
+  expect(screen.queryByText("Saved on Oct 25, 2026. Agora never shows it again.")).toBeNull();
+});
+
+// fails if: Replace token does not send the new key, keeps the dialog after the API took it, gives the refused key back,
+// or the page keeps reading Needs reconnecting once the new key works
+it("Replace token sends the new key; refused, it clears the field and the old one stays; taken, the page is Active", async () => {
+  const { api } = pageOf(
+    {
+      [`POST /api/library/tools/${LINEAR.id}/token`]: [
+        problem(422, "tool_token_refused"),
+        { status: 200, body: LINEAR },
+      ],
+    },
+    { ...LINEAR, needsReconnecting: true },
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Replace token" }));
+  const dialog = await screen.findByRole("dialog", { name: "Replace token" });
+  expect(within(dialog).getByLabelText("Account")).toHaveValue("agora-bot@acme.com");
+  fireEvent.change(within(dialog).getByLabelText("API key"), { target: { value: "lin_api_wrong" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Replace token" }));
+  expect(
+    await within(dialog).findByText("Linear refused this API key too, so the old one stays. Check that you copied all of it."),
+  ).toBeVisible();
+  expect(within(dialog).getByLabelText("API key")).toHaveValue("");
+  fireEvent.change(within(dialog).getByLabelText("API key"), { target: { value: TOKEN } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Replace token" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("Active")).toBeVisible();
+  expect(api.bodies).toEqual([{ token: "lin_api_wrong" }, { token: TOKEN }]);
+  expect(document.body.innerHTML).not.toContain(TOKEN);
+});
+
+// fails if: Update list does not read the operations again, a new one is not marked New and Needs approval, or the one
+// the server stopped offering is not named
+it("Update list asks for the key again, marks the new operations New, and names the one that left", async () => {
+  const updated = {
+    ...LINEAR,
+    operations: [
+      operation("archive_issue", "write", false, "Archive an issue."),
+      ...LINEAR.operations.filter((each) => each.name !== "get_issue"),
+    ],
+  };
+  const { api } = pageOf({ [`POST /api/library/tools/${LINEAR.id}/token`]: { status: 200, body: updated } });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
+  const dialog = await screen.findByRole("dialog", { name: "Update list" });
+  fireEvent.change(within(dialog).getByLabelText("API key"), { target: { value: TOKEN } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Update list" }));
+
+  expect(
+    await screen.findByText(
+      "Linear offers 1 new operation, archive_issue. It needs approval until you mark it Read. get_issue isn't offered anymore, so agents can't use it.",
+    ),
+  ).toBeVisible();
+  const archive = screen.getByRole("listitem", { name: "archive_issue" });
+  expect(within(archive).getByText("New")).toBeVisible();
+  expect(within(archive).getByRole("radio", { name: "Needs approval" })).toBeChecked();
+  expect(screen.queryByRole("listitem", { name: "get_issue" })).toBeNull();
+  expect(screen.getByText("Updated just now")).toBeVisible();
+  expect(api.bodies).toEqual([{ token: TOKEN }]);
+  expect(document.body.innerHTML).not.toContain(TOKEN);
+});
+
+// fails if: Remove tool does not ask first, does not retire the Tool, or leaves the page on a Tool that is gone
+it("Remove tool asks first, retires the Tool and goes back to the list", async () => {
+  const { api } = pageOf({
+    [`DELETE /api/library/tools/${LINEAR.id}`]: { status: 204, body: null },
+    "/api/library/tools": NO_TOOLS,
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Remove tool" }));
+  const confirm = await screen.findByRole("alertdialog", { name: "Remove Linear?" });
+  expect(
+    within(confirm).getByText(
+      "Agents stop using it in every Room right away, and approvals waiting for it won't run. Its token is deleted, and what agents already did in Linear stays there. This can't be undone.",
+    ),
+  ).toBeVisible();
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove tool" }));
+
+  expect(await screen.findByRole("heading", { name: "No tools yet" })).toBeVisible();
+  expect(window.location.pathname).toBe("/library/tools");
+  expect(api.requests).toContain(`DELETE /api/library/tools/${LINEAR.id}`);
+});
+
+// fails if: a Tool that does not exist, or was retired, shows anything but Page not found
+it("a Tool the API does not find reads Page not found", async () => {
+  pageOf({ [`/api/library/tools/${LINEAR.id}`]: problem(404, "not_found") });
+
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Go to Tools" })).toBeVisible();
+});
+
+// fails if: Replace token on a row of the list does not replace it, or the row keeps reading Needs reconnecting
+it("Replace token from the list's row turns the Tool Active again", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/tools": { status: 200, body: { tools: [{ ...LINEAR, needsReconnecting: true }] } },
+      [`POST /api/library/tools/${LINEAR.id}/token`]: { status: 200, body: LINEAR },
+    },
+    "/library/tools",
+  );
+
+  const row = await screen.findByRole("listitem", { name: "Linear" });
+  fireEvent.click(within(row).getByRole("button", { name: "Replace token" }));
+  const dialog = await screen.findByRole("dialog", { name: "Replace token" });
+  fireEvent.change(within(dialog).getByLabelText("API key"), { target: { value: TOKEN } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Replace token" }));
+
+  await waitFor(() => expect(within(row).getByText("Active")).toBeVisible());
+  expect(api.bodies).toEqual([{ token: TOKEN }]);
+});
