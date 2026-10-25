@@ -41,7 +41,7 @@ export const audienceEffectText = (name: string, audience: { name: string } | nu
     : `Agents can use ${name} only in the Rooms that have ${audience.name}.`;
 
 /** The host of an address, as the errors name the server: "mcp.docs.acme.com". */
-export function hostOf(serverUrl: string): string {
+function hostOf(serverUrl: string): string {
   try {
     return new URL(serverUrl).hostname;
   } catch {
@@ -50,7 +50,7 @@ export function hostOf(serverUrl: string): string {
 }
 
 /** The three answers of the server the screens draw (design/379-tools), by the problem's `code` (ADR-0011). */
-export type ServerRefusal = "address" | "unavailable" | "token";
+type ServerRefusal = "address" | "unavailable" | "token";
 
 export function serverRefusalOf(code: ProblemCode): ServerRefusal | null {
   switch (code) {
