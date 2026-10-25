@@ -117,6 +117,8 @@ export class FakeDrive {
   #down = false;
   /** The lists of changes waiting to be released, while `holdChanges` holds them. */
   #heldChanges: (() => void)[] | undefined;
+  /** The file whose next download `holdDownloadOf` holds, and the release of that download once it arrived. */
+  #heldDownload: { fileId: string; release: (() => void) | undefined } | undefined;
   #url = "";
   readonly #server = createServer((request, response) => {
     void this.#answer(request, response);
@@ -197,6 +199,29 @@ export class FakeDrive {
     const held = this.#heldChanges ?? [];
     this.#heldChanges = undefined;
     for (const release of held) release();
+    return this;
+  }
+
+  /**
+   * #316: the next download of the file waits until `redirectHeldDownload`, which answers it with a 307 to the same
+   * address, as Google sends a download on to where its content is.
+   */
+  holdDownloadOf(fileId: string): this {
+    this.#heldDownload = { fileId, release: undefined };
+    return this;
+  }
+
+  /** Whether a download held by `holdDownloadOf` arrived and waits. */
+  get holdingDownload(): boolean {
+    return this.#heldDownload?.release !== undefined;
+  }
+
+  /** The held download is answered with a 307, and the next ones are no longer held. */
+  redirectHeldDownload(): this {
+    const release = this.#heldDownload?.release;
+    if (release === undefined) throw new Error("FakeDrive: no download is held");
+    this.#heldDownload = undefined;
+    release();
     return this;
   }
 
@@ -473,6 +498,14 @@ export class FakeDrive {
       const found = this.#visible(decodeURIComponent(file[1] ?? ""), query);
       if (!found) return error(response, "not_found");
       if (query.get("alt") !== "media") return send(response, 200, found);
+      const hold = this.#heldDownload;
+      if (hold?.fileId === found.id && hold.release === undefined) {
+        await new Promise<void>((release) => {
+          hold.release = release;
+        });
+        response.writeHead(307, { location: `${this.#url}${request.url ?? ""}` }).end();
+        return;
+      }
       const media = this.#media[found.id];
       if (media === undefined) return fail(response, `FakeDrive: no media of ${found.id}`);
       response.writeHead(200, { "content-type": found.mimeType }).end(media);

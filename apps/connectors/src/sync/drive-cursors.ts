@@ -9,6 +9,7 @@ import { pausedFor } from "./connection-state.ts";
 import { type DriveNodeRow, driveNodesByNodeId, queueDriveNodes, replaceDriveCursors } from "./drive.repo.ts";
 import { asOwner, driveFor, driveInterruption, ownedConnector, type Step, syncLogFields } from "./drive-sync.ts";
 import { type ConnectorRow, lockConnector, startConnectorSync } from "./sync.repo.ts";
+import { ConnectorMoved, syncRead } from "./watched-api.ts";
 
 // #254: the cursors of a Google Drive connector's sync in Drive's changes, as Dust's connector keeps them
 // (temporal/activities/incremental_sync.ts, commit 8320e01b96ba8533f2771360004e50733a2682db; the code here is ours): one
@@ -66,7 +67,7 @@ export async function startDriveCursors(
   if (!row) return { ok: true, value: "superseded" };
   // #255: until an Owner reconnects, the step does not ask the vault again for a credential it knows does not work.
   if (row.connectionState === "needs_reconnecting") return { ok: true, value: "paused" };
-  const drive = await driveFor(deps, row);
+  const drive = await driveFor(deps, row, syncRead(input));
   if (!drive.ok) {
     if (drive.error.code !== "credential_invalid") return drive;
     return { ok: true, value: await pausedFor(deps, row, "credential_invalid") };
@@ -79,6 +80,7 @@ export async function startDriveCursors(
       items.push({ driveId, pageToken: await drive.value.startPageToken(driveId) });
     }
   } catch (error) {
+    if (error instanceof ConnectorMoved) return { ok: true, value: "superseded" };
     if (!(error instanceof DriveApiError)) throw error;
     if (error.code === "unauthorized") return { ok: true, value: await pausedFor(deps, row, "provider_unauthorized") };
     return driveInterruption(error);
