@@ -30,6 +30,8 @@ type TestDeps = Deps & {
   connectionCredentials: FakeConnectionCredentials;
   /** #384: the Tools of the agent versions, as the API hands them to the agents' use cases. */
   agentTools: AgentTools;
+  /** #384: the vault as the Run Worker reads a Tool's token from it: the same fake as `connectionCredentials`. */
+  toolTokens: FakeConnectionCredentials;
 };
 
 const closers: Array<() => Promise<void>> = [];
@@ -107,6 +109,7 @@ export function makeTestDeps(
   const logger = memoryLogger();
   const mailer = new FakeMailer();
   const libraryIndex = new FakeLibraryIndex();
+  const connectionCredentials = new FakeConnectionCredentials();
   const base = {
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
@@ -130,7 +133,8 @@ export function makeTestDeps(
     runLauncher: new FakeRunLauncher(),
     libraryIndex,
     librarySources: new FakeLibrarySources(libraryIndex),
-    connectionCredentials: new FakeConnectionCredentials(),
+    connectionCredentials,
+    toolTokens: connectionCredentials,
     agentTools,
   };
   const identity = directSignIn

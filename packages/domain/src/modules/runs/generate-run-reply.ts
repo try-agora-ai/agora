@@ -9,7 +9,7 @@ import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
-import { runTools, type SearchTopK, topKFor } from "./tool-gateway.ts";
+import { runTools, type SearchTopK, type ToolGatewayDeps, topKFor } from "./tool-gateway.ts";
 
 /**
  * The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20); or that `signal`
@@ -38,7 +38,9 @@ type GeneratedRunReply =
  * `signal` aborted it.
  */
 export async function generateRunReply(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & { agentRuntime: AgentRuntime },
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & {
+    agentRuntime: AgentRuntime;
+  } & ToolGatewayDeps,
   auth: AuthContext,
   input: GenerateInput,
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
@@ -80,7 +82,9 @@ type GenerateInput = {
 };
 
 async function generate(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & { agentRuntime: AgentRuntime },
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & {
+    agentRuntime: AgentRuntime;
+  } & ToolGatewayDeps,
   auth: AuthContext,
   input: GenerateInput & { onUsage: (usage: AgentUsage) => void },
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
@@ -109,6 +113,7 @@ async function generate(
     runId: input.runId,
     roomId: run.roomId,
     agentId: run.agentId,
+    agentVersionId: run.agentVersionId,
     topK: topKFor(input.searchTopK, context.value.model),
     received,
     permissionsVersion: run.permissionsVersion,

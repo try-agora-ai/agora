@@ -52,33 +52,46 @@ const userMessage = (text: string): UserMessage => ({
 });
 
 /**
- * #250: our tool as pi's, its arguments an object of strings, required unless optional (#319). A tool that throws
- * gives the model an error result with a fixed text: the error's message may quote what the tool read, and the reply
- * goes on without it.
+ * #250: our tool as pi's, its arguments an object of strings, required unless optional (#319); #384, or the JSON Schema
+ * of an operation of a Tool, which pi checks the model's arguments against before the call. A tool that throws gives
+ * the model an error result with a fixed text: the error's message may quote what the tool read, and the reply goes on
+ * without it.
  */
 function piToolOf(tool: AgentTool, fallback: AbortSignal): PiTool {
-  const properties = Object.fromEntries(
-    Object.entries(tool.parameters).map(([name, parameter]) => {
-      const text = Type.String({ description: parameter.description });
-      return [name, parameter.optional ? Type.Optional(text) : text];
-    }),
-  );
+  const run = async (params: unknown, signal: AbortSignal | undefined) => {
+    const given = typeof params === "object" && params !== null ? params : {};
+    try {
+      const output =
+        "inputSchema" in tool
+          ? await tool.execute({ ...given }, signal ?? fallback)
+          : // pi validated the arguments against the schema: an object of strings.
+            await tool.execute(
+              Object.fromEntries(Object.entries(given).map(([name, value]) => [name, String(value)])),
+              signal ?? fallback,
+            );
+      return { content: [{ type: "text" as const, text: output.content }], details: undefined };
+    } catch {
+      return { content: [{ type: "text" as const, text: "The tool failed." }], details: undefined, isError: true };
+    }
+  };
+  const parameters =
+    "inputSchema" in tool
+      ? // The server's JSON Schema as it is: TypeBox's schemas are JSON Schema, and pi checks against it.
+        Type.Unsafe<Record<string, unknown>>(tool.inputSchema)
+      : Type.Object(
+          Object.fromEntries(
+            Object.entries(tool.parameters).map(([name, parameter]) => {
+              const text = Type.String({ description: parameter.description });
+              return [name, parameter.optional ? Type.Optional(text) : text];
+            }),
+          ),
+        );
   return {
     name: tool.name,
     label: tool.name,
     description: tool.description,
-    parameters: Type.Object(properties),
-    async execute(_toolCallId, params, signal) {
-      // pi validated the arguments against the schema: an object of strings.
-      const given = typeof params === "object" && params !== null ? Object.entries(params) : [];
-      const args = Object.fromEntries(given.map(([name, value]) => [name, String(value)]));
-      try {
-        const output = await tool.execute(args, signal ?? fallback);
-        return { content: [{ type: "text", text: output.content }], details: undefined };
-      } catch {
-        return { content: [{ type: "text", text: "The tool failed." }], details: undefined, isError: true };
-      }
-    },
+    parameters,
+    execute: (_toolCallId, params, signal) => run(params, signal),
   };
 }
 

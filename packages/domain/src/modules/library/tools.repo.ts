@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -25,6 +25,8 @@ export type ToolRecord = {
   accountName: string;
   connectedBy: string;
   connectedAt: Date;
+  /** #384: the grant whose token the server refused during a run; the Connection needs reconnecting while it holds it. */
+  needsReconnectingGrant: number | null;
 };
 
 export type ToolOperationRecord = {
@@ -53,6 +55,7 @@ const toolColumns = {
   accountName: connection.accountName,
   connectedBy: connection.connectedBy,
   connectedAt: connection.connectedAt,
+  needsReconnectingGrant: connection.needsReconnectingGrant,
 };
 
 type ToolRow = Omit<ToolRecord, "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt"> & {
@@ -368,4 +371,31 @@ export async function insertVersionTools(
       createdAt: input.now,
     })),
   );
+}
+
+/**
+ * #384: a run's call was refused the token of `grant` (401 or 403): the Connection needs reconnecting while it still
+ * holds that grant. A token replaced since moved the grant on, and the late refusal of the old one marks nothing.
+ * Whether it was marked.
+ */
+export async function markNeedsReconnecting(
+  db: Db | Tx,
+  auth: AuthContext,
+  change: { connectionId: string; grant: number },
+): Promise<boolean> {
+  const marked = await db
+    .update(connection)
+    .set({ needsReconnectingGrant: change.grant })
+    .where(
+      and(
+        inWorkspace(connection.workspaceId, auth),
+        eq(connection.id, change.connectionId),
+        eq(connection.kind, "mcp"),
+        eq(connection.status, "active"),
+        // Null until the first replacement: the credential still holds the grant the vault starts it with.
+        sql`coalesce(${connection.credentialGrant}, 1) = ${change.grant}`,
+      ),
+    )
+    .returning({ id: connection.id });
+  return marked.length > 0;
 }

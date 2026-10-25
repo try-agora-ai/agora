@@ -40,6 +40,7 @@ export { requestAccess } from "./request-access.ts";
 export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
+export { markToolNeedsReconnecting, type RoomTool } from "./room-tools.ts";
 export {
   countOutsideRoomSlices,
   type RoomLibraryHit,

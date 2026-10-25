@@ -1,0 +1,49 @@
+import { createMcpToolServer } from "../adapters/mcp/mcp-tool-server.ts";
+import { editAgent } from "../modules/agents/edit-agent.ts";
+import { classifyToolOperations } from "../modules/library/classify-tool-operations.ts";
+import { createTool } from "../modules/library/create-tool.ts";
+import type { AuthContext } from "../platform/auth-context.ts";
+import type { ToolServer } from "../ports/tool-server.ts";
+import type { makeTestDeps } from "./deps.ts";
+import type { FakeLinearMcpServer } from "./fake-linear-mcp-server.ts";
+import { ATLAS } from "./runs.ts";
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+/** #384: the real client of the Tools, allowed to reach the fake Linear on this machine over plain HTTP. */
+export const toolServerFor = (linear: FakeLinearMcpServer): ToolServer =>
+  createMcpToolServer({ allowedHosts: [linear.host] });
+
+/**
+ * #384: a Tool of `owner`'s workspace bound to the fake Linear with `token`, its audience the workspace or the
+ * Collection `audienceCollectionId`, and the operations in `read` marked "Read" by the Owner; the rest stay "Needs
+ * approval". `deps.toolServer` must reach the fake (`toolServerFor`).
+ */
+export async function linearTool(
+  deps: TestDeps,
+  owner: AuthContext,
+  linear: FakeLinearMcpServer,
+  input: { token: string; name?: string; audienceCollectionId?: string | null; read?: string[] },
+): Promise<string> {
+  const created = await createTool(deps, owner, {
+    name: input.name ?? "Linear",
+    serverUrl: linear.url,
+    token: input.token,
+    accountName: "agora-bot@acme.test",
+    audienceCollectionId: input.audienceCollectionId ?? null,
+  });
+  if (!created.ok) throw new Error(created.error.code);
+  const read = input.read ?? [];
+  if (read.length > 0) {
+    const operations = read.map((name) => ({ name, access: "read" as const }));
+    const classified = await classifyToolOperations(deps, owner, { toolId: created.value.id, operations });
+    if (!classified.ok) throw new Error(classified.error.code);
+  }
+  return created.value.id;
+}
+
+/** #384: Atlas, as `roomWithAgent` creates it, given `toolIds` in a new version. */
+export async function giveAtlasTools(deps: TestDeps, owner: AuthContext, agentId: string, toolIds: string[]) {
+  const edited = await editAgent(deps, owner, agentId, { ...ATLAS, toolIds });
+  if (!edited.ok) throw new Error(edited.error.code);
+}

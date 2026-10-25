@@ -5,6 +5,7 @@ import type { SearchHit, SearchSlice } from "../../ports/library-index.ts";
 import { findPermissionsVersion } from "../rooms/index.ts";
 import { type ConnectionAccount, listConnectionAccounts, locationOf } from "./connections.repo.ts";
 import { holdRoomCollections, listRoomSearchItems } from "./room-collections.repo.ts";
+import { listRoomTools, type RoomTool } from "./room-tools.ts";
 import { collectionsCovering, type RoomSearchItem } from "./search-labels.ts";
 
 /**
@@ -18,7 +19,12 @@ export type RoomLibraryHit = SearchHit & { connection: string | null; collection
  * #307: what a Room's search may see, read in one snapshot: the items of its Collections and the version of its
  * permissions they belong to, which a run compares with its generation's before searching (G2).
  */
-export type RoomSearchScope = { permissionsVersion: number; items: RoomSearchItem[] };
+export type RoomSearchScope = {
+  permissionsVersion: number;
+  items: RoomSearchItem[];
+  /** #384: the Tools the run's agent version was given that apply in the Room, in the same snapshot (ADR-0064). */
+  tools: RoomTool[];
+};
 
 /**
  * What a Room's search found, or that the Room has no Collection to search right now. #307: `dropped`, the chunks the
@@ -32,17 +38,22 @@ function connectionOf(account: ConnectionAccount | undefined): string | null {
   return location === null ? account.name : `${account.name} (${location})`;
 }
 
-/** #307: the Room's search scope now, its Collections' items and its permissions' version in one snapshot. */
+/**
+ * #307: the Room's search scope now, its Collections' items and its permissions' version in one snapshot. #384: and the
+ * Tools among `agentToolIds` that apply in it.
+ */
 export async function readRoomSearchScope(
   deps: Pick<Deps, "db">,
   auth: AuthContext,
   roomId: string,
+  agentToolIds: string[] = [],
 ): Promise<RoomSearchScope | undefined> {
   return deps.db.transaction(
     async (tx) => {
       const permissionsVersion = await findPermissionsVersion(tx, auth, roomId);
       if (permissionsVersion === undefined) return undefined;
-      return { permissionsVersion, items: await listRoomSearchItems(tx, auth, roomId) };
+      const items = await listRoomSearchItems(tx, auth, roomId);
+      return { permissionsVersion, items, tools: await listRoomTools(tx, auth, roomId, agentToolIds) };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
