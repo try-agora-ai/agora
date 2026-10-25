@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -11,6 +12,7 @@ import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.t
 import { testWorker } from "../../testing/worker.ts";
 import { createCollection, grantAccess, linkCollection, unlinkCollection } from "../library/index.ts";
 import { listApprovalEntries, listRoomEvents } from "../rooms/index.ts";
+import { transitionApproval } from "./approvals.repo.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { decideApproval } from "./decide-approval.ts";
@@ -395,6 +397,39 @@ it("an action interrupted while it runs stays interrupted, and the execution ans
     event.type === "action.finished" ? [event.payload.status] : [],
   );
   expect(finished).toEqual(["interrupted"]);
+});
+
+// fails if: the execution calls the server though its compare-and-set to executing returned no row, because an
+// interruption came after it read the approval and before it began (the review's first round of #447)
+it("an interruption that comes after the execution read the approval, before it began, stands, and nothing is called", async () => {
+  const { deps, linear } = await withLinear();
+  const run = await pendingApproval(deps, linear);
+  expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
+  await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+
+  // The approval's row held: the execution reads it, checks the Room, and waits at its compare-and-set, while the
+  // interruption moves the row, with the machine's own writer, in the transaction that holds it.
+  const executing = await deps.db.transaction(async (tx) => {
+    await tx.execute(sql`select id from approval where id = ${run.approvalId} for update`);
+    const started = await startAndWait(1, () =>
+      executeAction(deps, run.owner, {
+        runId: run.runId,
+        approvalId: run.approvalId,
+        permissionsVersion: run.permissionsVersion,
+      }),
+    );
+    const moved = await transitionApproval(tx, run.owner, {
+      approvalId: run.approvalId,
+      from: "approved",
+      to: "interrupted",
+    });
+    expect(moved?.status).toBe("interrupted");
+    return started;
+  });
+  const executed = await executing.pending;
+
+  expect(executed.ok && executed.value.status).toBe("interrupted");
+  expect(linear.calls).toEqual([]);
 });
 
 // fails if: the deadline is checked with the time read before the Room's lock, so a decision that waited on the lock
