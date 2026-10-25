@@ -9,16 +9,45 @@ export const RUN_TASK_QUEUE = "agent-runs";
 /** The workflow of one run of an agent. Its id is the run's id (`run_…`). */
 export const RUN_WORKFLOW = "agentRunWorkflow";
 
-/** The queue of the runs of one agent in one Room (ADR-0034): every run enters through it. */
+/**
+ * The queue of the runs of one agent in one Room (ADR-0034), through which every run entered before #383. It stays
+ * registered on the worker for the executions still open.
+ */
 export const AGENT_QUEUE_WORKFLOW = "agentQueueWorkflow";
 
-/** The signal that puts a run in its agent's queue. */
+/** #383: the schedule of the runs of one Room (ADR-0064): every run enters through it. */
+export const ROOM_SCHEDULE_WORKFLOW = "roomScheduleWorkflow";
+
+/** The signal that puts a run in its Room's schedule (and, before #383, in its agent's queue). */
 export const ENQUEUE_RUN_SIGNAL = "enqueueRun";
+
+/**
+ * #383: a run of the schedule went to wait for an approval: its agent and its place in the Room are free. With the run's
+ * id and the number of that wait, from 1, which tells a copy or a late signal from the run's next wait.
+ */
+export const RUN_PARKED_SIGNAL = "runParked";
+
+/**
+ * #383: a parked run has its decision and asks the schedule for a place again, ahead of the waiting runs. With the
+ * run's id and the number of the wait it ends; one that arrives before its `runParked` waits for it.
+ */
+export const RUN_RESUME_SIGNAL = "runResume";
+
+/** #383: a run the schedule started ended: its agent and its place in the Room are free. */
+export const RUN_FINISHED_SIGNAL = "runFinished";
+
+/** #383: the ids of the runs the schedule holds, waiting, working or parked: what the sweep asks (ADR-0034). */
+export const SCHEDULED_RUNS_QUERY = "scheduledRuns";
+
+/** #383: the schedule's answer to `runResume`, sent to the run: it may work again. */
+export const SLOT_GRANTED_SIGNAL = "slotGranted";
 
 export const runWorkflowId = (runId: string): string => toPublicId("run", runId);
 
 export const agentQueueWorkflowId = (roomId: string, agentId: string): string =>
   `queue_${toPublicId("room", roomId)}_${toPublicId("agent", agentId)}`;
+
+export const roomScheduleWorkflowId = (roomId: string): string => `schedule_${toPublicId("room", roomId)}`;
 
 /**
  * What the queue of an agent receives and its run's workflow starts with: the run and who asked for it, whose

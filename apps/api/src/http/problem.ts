@@ -8,7 +8,7 @@ export type ProblemInput<S extends ContentfulStatusCode> = {
   code: ProblemCode;
   title: string;
   detail?: string;
-  /** Only with `mention_not_available` (#17): which mention, with its public id. */
+  /** Only with `mention_not_available` (#17) and `agent_queue_full` (#383): which mention, with its public id. */
   mention?: { type: "agent" | "user"; id: string };
   /**
    * Only with `collection_in_use` (#248): how many Rooms the Collection is linked to; and with `source_in_use` (#316):

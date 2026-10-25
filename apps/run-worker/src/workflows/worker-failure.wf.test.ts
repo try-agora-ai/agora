@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type RunRequest, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
   createTemporalRunLauncher,
@@ -14,7 +14,7 @@ import { FakeAgentRuntime, makeTestDeps, roomWithAgent, testWorkerConnections } 
 import { defaultPayloadConverter } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { defaultSettings, runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { defaultSettings, runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #18: a run survives the worker that executes it. The generation starts over on another worker (pi does not resume
 // one), and the run still ends with a single reply.
@@ -135,7 +135,7 @@ it("a worker shut down during the generation stops it at once, and another worke
   const first = await runWorkerFor(env, leaving, { deps });
   const firstRunning = first.run();
   await launcher.launch(request);
-  await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+  await untilStarted(env, request.runId);
   await leaving.callStarted(1);
 
   first.shutdown();

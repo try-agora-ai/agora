@@ -12,6 +12,7 @@ export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";
 export { recordOriginRefusal } from "./origin-metrics.ts";
 export { recordRoomCollectionChange } from "./room-collection-metrics.ts";
 export { recordFinishedRun } from "./run-metrics.ts";
+export { recordRunStarted } from "./schedule-metrics.ts";
 export { recordSyncDelayed } from "./sync-metrics.ts";
 export {
   exportLog,

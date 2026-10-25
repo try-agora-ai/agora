@@ -1,11 +1,11 @@
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type RunRequest, runWorkflowId } from "@agora/contracts";
 import { type AuthContext, createTemporalRunLauncher, listRoomEvents, queueRuns } from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
 import { WorkflowFailedError } from "@temporalio/client";
 import { CancelledFailure, defaultPayloadConverter } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #37: every outcome of a run has a final state and what the Room shows for it, against Temporal's development
 // server with a faked agent runtime that writes slowly, hangs, and reports zero usage when aborted, as the real model.
@@ -43,10 +43,10 @@ async function queuedRun(
   return { request, owner, roomId, requestSeq };
 }
 
-/** Launches the run and waits for its queue to have started it; the run's workflow handle. */
+/** Launches the run and waits for its Room's schedule to have started it; the run's workflow handle. */
 async function launched(request: RunRequest) {
   await launcher.launch(request);
-  await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+  await untilStarted(env, request.runId);
   return env.client.workflow.getHandle(runWorkflowId(request.runId));
 }
 

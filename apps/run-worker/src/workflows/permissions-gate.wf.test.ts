@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { agentQueueWorkflowId, RUN_TASK_QUEUE, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { RUN_TASK_QUEUE, type RunRequest, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
   createTemporalRunLauncher,
@@ -23,7 +23,13 @@ import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createActivities } from "../activities/index.ts";
 import type { RunSettings } from "../config.ts";
-import { defaultSettings, heartbeatThrottleMs, runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import {
+  defaultSettings,
+  heartbeatThrottleMs,
+  runWorkerFor,
+  startTemporal,
+  untilStarted,
+} from "../testing/temporal.ts";
 import { workflowsPath } from "../worker.ts";
 
 // #305: the gate's G0 and G5. The run keeps the version of the Room's permissions it generated with, the post enters
@@ -93,8 +99,7 @@ async function runToEnd(
   const worker = await runWorkerFor(env, runtime, { deps, settings });
   return worker.runUntil(async () => {
     await launcher.launch(request);
-    // The queue only starts the run's workflow and ends (ADR-0034): from then on, the run's own is there to wait on.
-    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    await untilStarted(env, request.runId);
     const ended = env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
     await during(ended);
     return ended;
@@ -253,7 +258,7 @@ it("a reply redone at the post is scored by the Output Checker once, as it enter
 
   const end = await worker.runUntil(async () => {
     await launcher.launch(request);
-    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    await untilStarted(env, request.runId);
     return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
   });
 
@@ -299,7 +304,7 @@ it("an old attempt of the post, held past its timeout while the reply was redone
 
   const end = await worker.runUntil(async () => {
     await launcher.launch(request);
-    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    await untilStarted(env, request.runId);
     const ended = env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
     await held.promise;
     const unlinked = await unlinkCollection(deps, owner, {
@@ -386,7 +391,7 @@ it("a cancelled run's partial text, generated before a Collection left the Room,
 
   const result = await worker.runUntil(async () => {
     await launcher.launch(request);
-    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    await untilStarted(env, request.runId);
     const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
     await held.promise;
     // The retry of G0 recorded the Room's version, and the generation writes with it.

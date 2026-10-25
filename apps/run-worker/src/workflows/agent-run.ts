@@ -1,4 +1,4 @@
-import { type RunRequest, toPublicId } from "@agora/contracts";
+import { RUN_FINISHED_SIGNAL, type RunRequest, roomScheduleWorkflowId, toPublicId } from "@agora/contracts";
 import type { RunFailure } from "@agora/domain";
 import {
   ActivityCancellationType,
@@ -6,6 +6,7 @@ import {
   ApplicationFailure,
   CancellationScope,
   CancelledFailure,
+  getExternalWorkflowHandle,
   isCancellation,
   log,
   patched,
@@ -13,6 +14,7 @@ import {
   proxyLocalActivities,
   sleep,
   TimeoutFailure,
+  workflowInfo,
 } from "@temporalio/workflow";
 import type { RunActivities, RunEnd } from "../activities/index.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
@@ -69,6 +71,13 @@ const OUTPUT_CHECK_PATCH = "output-check-302";
  */
 const CITATION_GATE_PATCH = "citation-gate-308";
 
+/**
+ * #383: a run started by its Room's schedule tells the schedule when it ends, so its agent and its place in the Room
+ * are free. The marker is written at the end, only by a run whose parent is the schedule: a run the agent's queue
+ * started (ADR-0034), and one replayed from before, keeps the history it had.
+ */
+const SCHEDULE_PATCH = "room-schedule-383";
+
 const { checkReply } = proxyActivities<RunActivities>({
   startToCloseTimeout: OUTPUT_CHECK_TIMEOUT,
   retry: { maximumAttempts: OUTPUT_CHECK_ATTEMPTS },
@@ -115,6 +124,29 @@ function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
  * a run whose last refusal was one ends failed with `held_by_gate`. Each redo is recorded as its generation begins.
  */
 export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
+  try {
+    return await runSteps(request);
+  } finally {
+    await tellSchedule(request);
+  }
+}
+
+/**
+ * #383: the run ended, cancelled too: its Room's schedule frees its agent and its place. The schedule ended, or this
+ * run was started before it (the agent's queue): nothing to tell.
+ */
+async function tellSchedule(request: RunRequest): Promise<void> {
+  const schedule = roomScheduleWorkflowId(request.roomId);
+  if (workflowInfo().parent?.workflowId !== schedule || !patched(SCHEDULE_PATCH)) return;
+  await CancellationScope.nonCancellable(() =>
+    getExternalWorkflowHandle(schedule)
+      .signal(RUN_FINISHED_SIGNAL, request.runId)
+      .catch(() => undefined),
+  );
+}
+
+/** The run's steps, from #37 on, and the older ones for a run started before. */
+async function runSteps(request: RunRequest): Promise<RunEnd> {
   if (!patched(RUN_OUTCOMES_PATCH)) return runBefore37(request);
   if (!patched(PERMISSIONS_GATE_PATCH)) return runBefore305(request);
   const carriesVersion = patched(POST_VERSION_PATCH);

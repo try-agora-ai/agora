@@ -1,9 +1,9 @@
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type RunRequest, runWorkflowId } from "@agora/contracts";
 import { type AuthContext, createTemporalRunLauncher, listRoomEvents, queueRuns } from "@agora/domain";
 import { collectionInRoom, FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #250: the agent searches the Room's Collections on its own and its reply cites what it found, against Temporal's
 // development server, with a faked model and a faked Core.
@@ -77,7 +77,7 @@ it("the posted reply carries the citation of the chunk found", async () => {
 
   const end = await worker.runUntil(async () => {
     await launcher.launch(request);
-    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    await untilStarted(env, request.runId);
     return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
   });
 

@@ -1,4 +1,4 @@
-import { agentQueueWorkflowId, type RunRequest, runWorkflowId } from "@agora/contracts";
+import { type RunRequest, roomScheduleWorkflowId, runWorkflowId } from "@agora/contracts";
 import { type AuthContext, createTemporalRunLauncher, listRoomEvents, queueRuns } from "@agora/domain";
 import {
   FakeAgentRuntime,
@@ -72,7 +72,8 @@ it("the agent reads Linear through its Tool, and the reply on what it read is po
 
   const end = await worker.runUntil(async () => {
     await launcher.launch(request);
-    await env.client.workflow.getHandle(agentQueueWorkflowId(request.roomId, request.agentId)).result();
+    // ADR-0064: the Room's schedule starts the run, and ends once its runs ended and nothing waits.
+    await env.client.workflow.getHandle(roomScheduleWorkflowId(request.roomId)).result();
     return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
   });
 

@@ -1,4 +1,5 @@
 import {
+  AgentResponse,
   CollectionResponse,
   fromPublicId,
   MeResponse,
@@ -259,4 +260,48 @@ it("only the author's own suspension in that Room refuses a message written in a
   await expectJson(await postMessage(app, member.session, other.id, "in-another-room", openedOther), 201, RoomEvent);
   expect(await postedTexts(app, admin.session, roomId)).toEqual(["admin-never-suspended"]);
   expect(await postedTexts(app, admin.session, other.id)).toEqual(["in-another-room"]);
+});
+
+// fails if: the caps of #383 are read before the refusal of #365, so a message written before its author's suspension
+// is told it calls too many agents instead of being dropped, or it asks any agent for a run
+it("a message written before the author's suspension that mentions four agents is refused as suspended_since_opened, and asks no run", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { adaSession, admin, member, roomId, collectionId } = await scenario(app, deps);
+  const agents: string[] = [];
+  for (let n = 1; n <= 4; n += 1) {
+    const created = await send(app, adaSession, "POST", "/agents", {
+      name: `Helper ${n}`,
+      description: "",
+      instructions: "Be brief.",
+      model: "test-small",
+    });
+    const agentId = (await expectJson(created, 201, AgentResponse)).id;
+    const added = await send(app, admin.session, "POST", `/rooms/${roomId}/agents`, {
+      eventId: nextEventId(),
+      agentId,
+    });
+    expect(added.status).toBe(201);
+    agents.push(agentId);
+  }
+  const opened = await lastSeqOf(app, member.session, roomId);
+  const grant = `/collections/${collectionId}/grants/${member.userId}`;
+  expect((await send(app, adaSession, "DELETE", grant)).status).toBe(204);
+  expect((await send(app, adaSession, "PUT", grant)).status).toBe(204);
+
+  const refused = await expectJson(
+    await send(app, member.session, "POST", `/rooms/${roomId}/messages`, {
+      eventId: nextEventId(),
+      text: agents.map((_, n) => `@A${n}`).join(" "),
+      mentions: agents.map((id) => ({ type: "agent", id })),
+      mentionSpans: agents.map((id, n) => ({ start: n * 4, end: n * 4 + 3, type: "agent", id })),
+      openedAtSeq: opened,
+    }),
+    409,
+    Problem,
+  );
+
+  expect(refused.code).toBe("suspended_since_opened");
+  expect(await postedTexts(app, admin.session, roomId)).toEqual([]);
+  expect(deps.runLauncher.launched).toEqual([]);
 });

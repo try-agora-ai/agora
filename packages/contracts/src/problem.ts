@@ -39,6 +39,11 @@ export const ProblemCode = z.enum([
   "agent_archived",
   // #17: a mention of an agent not in the Room or archived, or of a person not in it; `mention` says which.
   "mention_not_available",
+  // #383: a message that mentions more agents than one message may call (3 by default) is refused whole.
+  "too_many_agents",
+  // #383: an agent the message mentions already has the most requests waiting in the Room (5 by default); `mention`
+  // says which agent, and the message is refused whole.
+  "agent_queue_full",
   // #162: the eventId was already used in the Room by another person or for another operation; the event is not sent.
   "event_id_conflict",
   // #20: the run did not stop at a limit nor fail, so it has no line in the Room to dismiss.
@@ -89,7 +94,8 @@ export const Problem = z.strictObject({
   code: ProblemCode,
   detail: z.string().optional(),
   requestId: z.string().optional(),
-  // An extension member (RFC 9457) of `mention_not_available`: the mention refused, so the web names it.
+  // An extension member (RFC 9457) of `mention_not_available` and `agent_queue_full`: the mention refused, so the web
+  // names it.
   mention: z.strictObject({ type: z.enum(["agent", "user"]), id: z.string() }).optional(),
   // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to; and of
   // `source_in_use` (#316): how many Rooms use a Collection the Connection or the file feeds.

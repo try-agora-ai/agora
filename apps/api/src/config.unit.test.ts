@@ -91,6 +91,7 @@ it("uses the defaults when only the required variables are set", () => {
     fullErrorStack: false,
     devSignIn: false,
     ownerOpeningWindowMs: 1_800_000,
+    agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
     toolServerAllowedHosts: [],
     resend: { apiKey: "re_config_test_key", from: "Ágora <no-reply@tryagora.ai>" },
@@ -179,6 +180,14 @@ it("turns the sign-in without a provider on only with DEV_SIGN_IN=true and NODE_
 // fails if: the window that keeps one recorded opening per reading session of an Owner cannot be set (#21)
 it("reads the window of an Owner's openings from the environment", () => {
   expect(loadConfig({ ...valid, OWNER_OPENING_WINDOW_MS: "60000" }).ownerOpeningWindowMs).toBe(60_000);
+});
+
+// fails if: the caps on the agents a message calls are fixed in code, or accept zero (#383)
+it("reads the caps on the agents a message calls from the environment", () => {
+  const config = loadConfig({ ...valid, MESSAGE_MAX_AGENTS: "2", AGENT_MAX_QUEUED_RUNS: "8" });
+  expect(config.agentRequestCaps).toEqual({ messageMaxAgents: 2, agentMaxQueuedRuns: 8 });
+  expect(() => loadConfig({ ...valid, MESSAGE_MAX_AGENTS: "0" })).toThrow("MESSAGE_MAX_AGENTS");
+  expect(() => loadConfig({ ...valid, AGENT_MAX_QUEUED_RUNS: "0" })).toThrow("AGENT_MAX_QUEUED_RUNS");
 });
 
 it.each(["0", "-1", "1.5", "abc"])("rejects an Owner opening window of %s", (value) => {

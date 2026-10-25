@@ -37,7 +37,7 @@ export async function relaunchQueuedRuns(
         workspaceId: toPublicId("workspace", run.workspaceId),
       };
       try {
-        if (await deps.runLauncher.isLaunched(run.id)) continue;
+        if (await deps.runLauncher.isLaunched({ runId: run.id, roomId: run.roomId })) continue;
         // The run acts for the person who asked for it, with the role they have now (ADR-0009). The role given here
         // only completes the type: the lookup filters by the workspace alone.
         const requester = { userId: run.requestedBy, workspaceId: run.workspaceId, role: "member" as const };

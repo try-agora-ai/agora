@@ -1,25 +1,32 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { listRoomAgentIds, postMessage, type RoomEvent } from "../rooms/index.ts";
-import { queueRuns } from "./queue-runs.ts";
-import { selectAgentsToRun } from "./select-agents.ts";
+import { listRoomAgentIds, type Mention, postMessage, type RoomEvent } from "../rooms/index.ts";
+import { logRunCreated, type QueuedRun, queueRuns, queueRunsIn } from "./queue-runs.ts";
+import { countQueuedRuns } from "./runs.repo.ts";
+import { refuseAgentRequests, selectAgentsToRun } from "./select-agents.ts";
 
-type PostMessageDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">;
+type PostMessageDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "agentRequestCaps">;
 
 /**
- * What the Room Orchestrator does after a message is stored (#18, items 1 and 2): the agents of the Room it mentions,
- * each asked for a run, queued, and each run launched. A run still queued is launched again when the same message is
- * processed again (a resend after a lost answer), and by the worker's sweep when its launch was lost (ADR-0034); one
- * that already started or ended is not, so the agent never runs twice for one message.
+ * The agents a message calls, and the launch of each run still queued (#18, items 1 and 2). For a resend of a message
+ * already stored (a lost answer), its runs are asked for again, finding the ones already there: one still queued is
+ * launched again, as by the worker's sweep when its launch was lost (ADR-0034); one that already started or ended is
+ * not, so the agent never runs twice for one message.
  */
-async function requestRuns(deps: PostMessageDeps, auth: AuthContext, roomId: string, event: RoomEvent): Promise<void> {
-  if (event.type !== "message.posted") return;
+async function requestRunsAgain(
+  deps: PostMessageDeps,
+  auth: AuthContext,
+  roomId: string,
+  event: RoomEvent,
+): Promise<QueuedRun[]> {
+  if (event.type !== "message.posted") return [];
   const mentions = event.payload.mentions ?? [];
   // Most messages call no agent: they cost no read.
-  if (!mentions.some((mention) => mention.type === "agent")) return;
+  if (!mentions.some((mention) => mention.type === "agent")) return [];
   const inRoom = await listRoomAgentIds(deps.db, auth, roomId);
   const agents = await findAgentSummaries(deps.db, auth, inRoom);
   const agentIds = selectAgentsToRun({
@@ -28,13 +35,68 @@ async function requestRuns(deps: PostMessageDeps, auth: AuthContext, roomId: str
     // An agent archived in the catalog stays in the Room but answers no one (#16).
     agentsInRoom: inRoom.filter((agentId) => agents.get(agentId)?.archived === false),
   });
-  if (agentIds.length === 0) return;
-  const runs = await queueRuns(deps, auth, { roomId, triggerSeq: event.seq, agentIds });
+  if (agentIds.length === 0) return [];
+  return queueRuns(deps, auth, { roomId, triggerSeq: event.seq, agentIds });
+}
+
+/** The agents of `mentions`, each once: every one is in the Room and not archived, or the message was refused. */
+const mentionedAgents = (mentions: Mention[]) =>
+  selectAgentsToRun({
+    authorType: "user",
+    mentions,
+    agentsInRoom: mentions.flatMap((mention) => (mention.type === "agent" ? [mention.id] : [])),
+  });
+
+/**
+ * #383 (P1 of epic #4): the caps on the agents a person's message calls, under the Room's lock: at most
+ * `messageMaxAgents` agents, and none with `agentMaxQueuedRuns` requests waiting in the Room, counted in the Postgres
+ * in the transaction that writes the message's runs, so two messages at once cannot both take an agent's last place.
+ */
+async function admitAgentRequests(
+  deps: PostMessageDeps,
+  auth: AuthContext,
+  roomId: string,
+  tx: Tx,
+  mentions: Mention[],
+) {
+  const agentIds = mentionedAgents(mentions);
+  if (agentIds.length === 0) return undefined;
+  return refuseAgentRequests({
+    agentIds,
+    queuedByAgent: await countQueuedRuns(tx, auth, roomId, agentIds),
+    maxAgents: deps.agentRequestCaps.messageMaxAgents,
+    maxQueued: deps.agentRequestCaps.agentMaxQueuedRuns,
+  });
+}
+
+/**
+ * What the Room Orchestrator does with a person's message (#18, items 1 and 2): `postMessage`, and, in its transaction,
+ * a run queued for each agent of the Room it mentions, within the caps (#383); after the commit, each run still queued
+ * is launched. A launch that fails leaves the run's row queued, and the worker's sweep (`relaunchQueuedRuns`) launches
+ * it again (ADR-0034); the message is stored, so the request still succeeds (orchestrator's decision on #19).
+ */
+export async function postMessageAndRequestRuns(
+  deps: PostMessageDeps,
+  auth: AuthContext,
+  input: Parameters<typeof postMessage>[2],
+): ReturnType<typeof postMessage> {
+  const { roomId } = input;
+  let created: QueuedRun[] = [];
+  const posted = await postMessage(deps, auth, input, {
+    admit: (tx, mentions) => admitAgentRequests(deps, auth, roomId, tx, mentions),
+    queue: async (tx, event) => {
+      if (event.type !== "message.posted") return [];
+      const agentIds = mentionedAgents(event.payload.mentions ?? []);
+      const queued = await queueRunsIn(tx, deps, auth, { roomId, triggerSeq: event.seq, agentIds });
+      created = queued;
+      return queued.map((run) => run.seq);
+    },
+  });
+  if (!posted.ok) return posted;
+  for (const run of created) logRunCreated(deps.logger, roomId, run);
+  const runs = posted.value.resent ? await requestRunsAgain(deps, auth, roomId, posted.value.event) : created;
   for (const run of runs) {
     if (run.status !== "queued") continue;
-    // ADR-0034: the fast path. A launch that fails leaves the run's row queued, and the worker's sweep
-    // (`relaunchQueuedRuns`) launches it again; the message is stored, so the request still succeeds (orchestrator's
-    // decision on #19). The client's resend launches it too.
     try {
       await deps.runLauncher.launch({
         runId: run.runId,
@@ -52,15 +114,5 @@ async function requestRuns(deps: PostMessageDeps, auth: AuthContext, roomId: str
       });
     }
   }
-}
-
-/** A person posts a message (`postMessage`), and the agents it mentions in the Room are asked for their runs. */
-export async function postMessageAndRequestRuns(
-  deps: PostMessageDeps,
-  auth: AuthContext,
-  input: Parameters<typeof postMessage>[2],
-): ReturnType<typeof postMessage> {
-  const posted = await postMessage(deps, auth, input);
-  if (posted.ok) await requestRuns(deps, auth, input.roomId, posted.value.event);
   return posted;
 }
