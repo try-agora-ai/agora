@@ -402,7 +402,7 @@ model {
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
           postada e a Room recebe um registro do que já foi executado), espera por
           outro run (só por runs iniciados antes, com tempo máximo), limites fixos de
-          tempo, passos e custo, aprovação humana (#386, ADR-0066: a escrita pausa a
+          tempo, passos e custo, aprovação humana (#386, ADR-0069: a escrita pausa a
           geração, o pedido entra pelo gate, e o workflow espera o sinal da decisão com
           prazo de 24 h, sem terminar, liberando o agent e o lugar na agenda e parando o
           relógio do run; a ação aprovada roda uma vez numa activity própria, e a geração
@@ -449,7 +449,7 @@ model {
           #384 (ADR-0064): oferece ao run as operações das Tools da agent version que valem
           na Room, lidas com a versão das permissões e relidas a cada chamada; a leitura roda
           no laço com o token lido do cofre e volta rotulada com a origem tool.
-          #386 (ADR-0066): a escrita não roda no laço: vira pedido de aprovação, e a ação
+          #386 (ADR-0069): a escrita não roda no laço: vira pedido de aprovação, e a ação
           aprovada roda uma vez, pela activity executeAction, revalidada sob a trava da Room.
           Host MCP: filtra as tools pela capability do run, rotula cada resultado com
           sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação

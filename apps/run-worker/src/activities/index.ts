@@ -92,7 +92,7 @@ type GeneratedReply =
 /**
  * #386: what the model's turn of a run that pauses on writes delivers (`generateReplyV2`): as `GeneratedReply`, or that
  * the reply paused on the write `action`, with what it goes on from once the Room decides it. The workflow holds the
- * transcript in its history until then, as it holds a reply until the post (ADR-0035, ADR-0066).
+ * transcript in its history until then, as it holds a reply until the post (ADR-0035, ADR-0069).
  */
 type GeneratedReplyV2 =
   | GeneratedReply
@@ -653,7 +653,7 @@ async function modelTurn(
 }
 
 /**
- * #386: the activities of a run's wait for an approval and of its action (ADR-0066), registered with the others by the
+ * #386: the activities of a run's wait for an approval and of its action (ADR-0069), registered with the others by the
  * worker. Apart from `createActivities`, whose tests about other steps register only those.
  */
 export function createApprovalActivities(deps: ActivityDeps, settings: RunSettings) {

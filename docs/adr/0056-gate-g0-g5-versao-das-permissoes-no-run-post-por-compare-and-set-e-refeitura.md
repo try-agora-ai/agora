@@ -1,6 +1,6 @@
 # ADR-0056: O run grava a versão das permissões a cada geração (G0), o post só entra com ela, por compare-and-set sob a trava da Room (G5), e a geração é refeita até 2 vezes
 
-Status: proposta; emendada pelo ADR-0060 (o G4 refaz no mesmo orçamento, o esgotamento por citação termina `held_by_gate`, e o post dos runs novos é `postGatedReplyV3`) e pelo ADR-0066 (o pedido de aprovação passa pelo mesmo compare-and-set, e a geração retomada recomeça da Room quando a versão mudou desde a pausa)
+Status: proposta; emendada pelo ADR-0060 (o G4 refaz no mesmo orçamento, o esgotamento por citação termina `held_by_gate`, e o post dos runs novos é `postGatedReplyV3`) e pelo ADR-0069 (o pedido de aprovação passa pelo mesmo compare-and-set, e a geração retomada recomeça da Room quando a versão mudou desde a pausa)
 Data: 2026-10-23
 Origem: #305. Aplica o épico #3 ("Decisões já tomadas (2026-10-23)": P2, E1 e E7) e o ADR-0053 (versão das permissões na Room, sem cache). Emenda o ADR-0035 e o ADR-0040.
 
