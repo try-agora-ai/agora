@@ -12,6 +12,12 @@ type OutboxView = {
 
 type Outbox = ReturnType<typeof createOutbox>;
 
+/**
+ * #365: the Room read again for the opening of a period: its last seq, or `null` while it cannot be read. Called by every
+ * attempt to send what was written in that period, so it reads once and again only after a failure.
+ */
+type Reading = () => Promise<{ lastSeq: number | undefined } | null>;
+
 // One map per API client, and the client is one per tab: a queue lives as long as the tab, not the open Room.
 const outboxes = new WeakMap<ApiClient, Map<string, Outbox>>();
 
@@ -25,13 +31,17 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
   let period = 0;
   // #365: the Room's last seq when the opening of this period read it. Each message goes with the one it was written
   // in, so the API refuses it if the person was suspended after it, whatever this tab learned meanwhile.
-  let openedAtSeq = firstOpenedAtSeq;
-  const writtenIn = new Map<string, { period: number; openedAtSeq: number | undefined }>();
+  let openedAtSeq: number | undefined | Reading = firstOpenedAtSeq;
+  const writtenIn = new Map<string, { period: number; openedAtSeq: number | undefined | Reading }>();
   const queue = createSendQueue({
     // While the Room is closed, it keeps sending with how the last open view sent. A message is sent as it is added,
     // before it is in `writtenIn`: then it is of the current period.
-    send: (eventId, text, mentions) =>
-      view.send(eventId, text, mentions, (writtenIn.get(eventId) ?? { openedAtSeq }).openedAtSeq),
+    send: async (eventId, text, mentions) => {
+      const opening = (writtenIn.get(eventId) ?? { openedAtSeq }).openedAtSeq;
+      if (typeof opening !== "function") return view.send(eventId, text, mentions, opening);
+      const read = await opening();
+      return read ? view.send(eventId, text, mentions, read.lastSeq) : { kind: "retry" };
+    },
     onChange: (next) => {
       outgoing = next;
       const left = new Set(next.map((message) => message.eventId));
@@ -61,6 +71,15 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
       return outgoing
         .filter((message) => (writtenIn.get(message.eventId)?.period ?? last) <= last)
         .map((message) => message.eventId);
+    },
+    /**
+     * #365: `eventId` was refused as written before a suspension. If it is of the current period, its opening is older
+     * than that suspension: what is written from now on is of a new period, sent with the Room read again.
+     */
+    reopen(eventId: string, read: Reading) {
+      if (writtenIn.get(eventId)?.period !== period) return;
+      period += 1;
+      openedAtSeq = read;
     },
     show(next: OutboxView, nextOpenedAtSeq: number | undefined) {
       period += 1;
@@ -115,4 +134,13 @@ export function forgetOutbox(client: ApiClient, roomId: string) {
 export function forgetWrittenUpTo(client: ApiClient, roomId: string, eventId: string) {
   const outbox = outboxes.get(client)?.get(roomId);
   outbox?.queue.drop(outbox.writtenUpTo(eventId));
+}
+
+/**
+ * #365: the API refused `eventId` because the person was suspended after the opening it was written in, and is back:
+ * the open Room reads itself again, and what is written next goes with that reading instead of the old one. Call it
+ * before `forgetWrittenUpTo`, while `eventId` is still in the queue.
+ */
+export function reopenOutbox(client: ApiClient, roomId: string, eventId: string, read: Reading) {
+  outboxes.get(client)?.get(roomId)?.reopen(eventId, read);
 }

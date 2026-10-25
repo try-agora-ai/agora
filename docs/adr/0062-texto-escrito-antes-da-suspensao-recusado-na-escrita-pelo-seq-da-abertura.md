@@ -12,8 +12,9 @@ A web guarda no outbox o que a pessoa escreveu e a Room ainda não guardou (#13)
 
 - **O texto escrito antes de uma suspensão não é enviado depois dela**, mesmo escrito e enviado com acesso. A regra do #310 ("a Room que perde o acesso esquece o que tinha na memória") vale em qualquer ordem de chegada das respostas.
 - **Quem decide é a escrita, no servidor.** `GET /rooms/:roomId` traz `lastSeq`, lido na mesma consulta que a participação da pessoa (`findRoomWithMembership`): se ela estava ativa, toda suspensão dela que essa leitura não viu tem `seq` maior. `POST /rooms/:roomId/messages` aceita `openedAtSeq`, o `lastSeq` da leitura que abriu a vista em que o texto foi escrito. Sob a trava da Room, no passo `change` do `appendEvent`, um `member.suspended` do autor nessa Room com `seq` maior que `openedAtSeq` recusa a mensagem com 409 `suspended_since_opened`. A recusa vem antes da conferência das menções e de qualquer escrita.
-- **A web manda o `seq` da abertura em que o texto foi escrito, não o da abertura atual.** O outbox guarda, por mensagem, o período de acesso e o `openedAtSeq` dele; ao receber `suspended_since_opened`, descarta a mensagem e as do mesmo período ou de antes, como já faz com o 404 (#310). Uma releitura da Room com a vista aberta não muda o `openedAtSeq` do período.
+- **A web manda o `seq` da abertura em que o texto foi escrito, não o da abertura atual.** O outbox guarda, por mensagem, o período de acesso e o `openedAtSeq` dele; ao receber `suspended_since_opened`, descarta a mensagem e as do mesmo período ou de antes, como já faz com o 404 (#310). Uma releitura da Room com a vista aberta não muda o `openedAtSeq` do período. Se a mensagem recusada é do período atual, a vista aberta relê a Room na hora e abre um período novo: o que a pessoa escreve depois do 409 sai com o `lastSeq` dessa releitura, e o envio espera por ela; uma releitura com 404 descarta o outbox e encerra a Room, como o 404 de um envio.
 - **Sem `openedAtSeq`, nada muda**: a escrita é aceita como antes. É o caso da web publicada antes desta decisão e de quem escreve fora da web.
+- **`openedAtSeq` não é fronteira de segurança.** Ele existe para o cliente honesto não reenviar um rascunho de antes da suspensão; quem forja o número só envia o próprio texto enquanto tem acesso à Room, porque a participação ativa continua conferida em todo envio (`room-suspension.routes.int.test.ts` › "a suspended member who sends any openedAtSeq gets 404, and nothing is stored").
 
 ## Alternativas rejeitadas
 
@@ -28,12 +29,15 @@ A web guarda no outbox o que a pessoa escreveu e a Room ainda não guardou (#13)
 - Mais fácil: a regra vale para toda ordem de respostas e para o texto parado sem rede, porque a escrita confere o log sob a trava da Room, onde a suspensão também é escrita (ADR-0054).
 - Mais difícil: cada envio com `openedAtSeq` faz uma leitura a mais no log da Room, dentro da transação do `appendEvent`.
 - A remoção da Room seguida de nova adição não entra na regra: a pessoa removida volta por outra participação, e o texto antigo dela já é descartado pelo 404 enquanto está fora.
+- Fica aberto um caso mais raro: uma segunda suspensão e um segundo retorno entre o 409 e a resposta da releitura, com a mensagem escrita nesse meio. Ela sai com o `lastSeq` de depois do segundo retorno.
 - Proibido: a web enviar o `lastSeq` da abertura atual para um texto escrito numa abertura anterior.
 
 ## Como é conferido
 
 - `apps/api/src/routes/room-suspension.routes.int.test.ts` › "a message written in an opening read before the author's suspension is refused after the return" (a recusa com o `seq` de antes da suspensão; a aceitação com o de depois do retorno e sem `openedAtSeq`) e "only the author's own suspension in that Room refuses a message written in an opening read before it" (outro membro, outra Room).
+- `apps/api/src/routes/room-suspension.routes.int.test.ts` › "a suspended member who sends any openedAtSeq gets 404, and nothing is stored": um número forjado (999999, 0 ou nenhum) não dá acesso a quem está suspenso.
 - `apps/web/src/screens/Work.test.tsx` › "a message written before a suspension is never sent after it, in the order …": o roteiro da 4ª rodada do #364, nas ordens histórico → 404, 404 → histórico e histórico → nova abertura → 404.
+- `apps/web/src/screens/Work.test.tsx` › "after a message written before a suspension is refused, one written after the return is sent, in the order …": depois do 409, a mensagem escrita em seguida sai com a Room relida (1ª rodada da revisão do #378), nas ordens histórico → 404 e 404 → histórico.
 
 ## Quando rever
 

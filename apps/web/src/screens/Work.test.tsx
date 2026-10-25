@@ -599,6 +599,71 @@ it.each(AFTER_THE_RETURN.map((steps) => [steps.join(" → "), steps] as const))(
   },
 );
 
+/** The body of the last message sent. */
+const lastPosted = (bodies: unknown[]) =>
+  bodies.filter((body) => body && typeof body === "object" && "text" in body).at(-1);
+
+// fails if: after the API refuses a message written before a suspension, the next message still goes with the opening
+// read before it, so it is refused too and disappears; the Room has to read itself again first (#365, the 1st round of
+// the review of #378)
+it.each(
+  [
+    ["history", "late 404"],
+    ["late 404", "history"],
+  ].map((steps) => [steps.join(" → "), steps] as const),
+)(
+  "after a message written before a suspension is refused, one written after the return is sent, in the order %s",
+  async (_order, steps) => {
+    const before = Promise.withResolvers<{ status: number; body: unknown }>();
+    const written = Promise.withResolvers<{ status: number; body: unknown }>();
+    const afterTheReturn = Promise.withResolvers<{ status: number; body: unknown }>();
+    const history = Promise.withResolvers<{ status: number; body: unknown }>();
+    const { api } = renderApp(
+      {
+        "/api/me": AS_MEMBER,
+        "/api/rooms": [ROOMS, ROOMS, ROOMS, ROOMS],
+        [`/api/rooms/${ROOM_A.id}`]: [openedAt(2), openedAt(3), openedAt(5)],
+        [`/api/rooms/${ROOM_A.id}/events`]: [{ status: 200, body: { events: [], lastSeq: 2 } }, history.promise],
+        [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+        [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+        [`POST /api/rooms/${ROOM_A.id}/messages`]: [before.promise, written.promise, afterTheReturn.promise],
+      },
+      `/rooms/${ROOM_A.id}`,
+    );
+    const composer = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(await screen.findByText("Draft before the suspension")).toBeVisible();
+    await reopenProductLaunch();
+    await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
+    const back = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(back, { target: { value: "Written before the suspension" } });
+    fireEvent.keyDown(back, { key: "Enter" });
+    expect(await screen.findByText("Written before the suspension")).toBeVisible();
+    for (const step of steps) {
+      if (step === "history") await act(async () => history.resolve(HISTORY_AFTER_RETURN));
+      if (step === "late 404") await act(async () => before.resolve(NOT_FOUND));
+    }
+    await waitFor(() =>
+      expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written before the suspension"]),
+    );
+    await act(async () => written.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+    await waitFor(() => expect(screen.queryByText("Written before the suspension")).toBeNull());
+
+    // Written once the API said the person was suspended since the opening: access is back by then.
+    const again = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(again, { target: { value: "Written after the return" } });
+    fireEvent.keyDown(again, { key: "Enter" });
+    await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Written after the return"));
+    expect(lastPosted(api.bodies)).toMatchObject({ text: "Written after the return", openedAtSeq: 5 });
+    await act(async () => afterTheReturn.resolve(answerAsTheApi(lastPosted(api.bodies), 6)));
+
+    expect(await screen.findByText("Written after the return")).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+    expect(screen.queryByText(/Not sent/)).toBeNull();
+  },
+);
+
 // fails if: choosing a Room in the list does not open it, or the address does not change to the Room's
 it("choosing a Room opens its empty conversation with the name in the header and the composer ready", async () => {
   const { api } = renderApp({

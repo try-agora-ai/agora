@@ -213,6 +213,22 @@ it("a message written in an opening read before the author's suspension is refus
   ]);
 });
 
+// fails if: an `openedAtSeq` the client made up lets someone suspended write in the Room: the number only tells when
+// a message was written, and access is still checked on every send (#365, ADR-0062; the 1st round of the review of #378)
+it("a suspended member who sends any openedAtSeq gets 404, and nothing is stored", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { adaSession, admin, member, roomId, collectionId } = await scenario(app, deps);
+  expect((await send(app, adaSession, "DELETE", `/collections/${collectionId}/grants/${member.userId}`)).status).toBe(
+    204,
+  );
+
+  await expectJson(await postMessage(app, member.session, roomId, "forged-far-ahead", 999_999), 404, Problem);
+  await expectJson(await postMessage(app, member.session, roomId, "forged-at-zero", 0), 404, Problem);
+  await expectJson(await postMessage(app, member.session, roomId, "forged-without-reading"), 404, Problem);
+  expect(await postedTexts(app, admin.session, roomId)).toEqual([]);
+});
+
 // fails if: the refusal of #365 reads anyone's suspension in the Room, or the author's in any Room: the admin, never
 // suspended, or the member in a Room they were not suspended in, would lose a message written with access
 it("only the author's own suspension in that Room refuses a message written in an opening read before it", async () => {

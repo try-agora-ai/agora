@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type ApiClient,
   type ApiFailure,
+  fetchRoom,
   fetchRoomEvents,
   type MessageMentions,
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
-import { forgetWrittenUpTo, openOutbox } from "@/lib/outbox.ts";
+import { forgetOutbox, forgetWrittenUpTo, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
@@ -138,6 +139,29 @@ export function useRoomLog({
       apply: addEvents,
     });
     syncOfRoom.current = sync;
+    /**
+     * #365: reads the Room again now, for what is written after the API refused a message written before a suspension.
+     * A failure of the network or the API is read again by the next attempt to send; a 404 is the person without
+     * access again, and what they wrote goes, as with the 404 of a send.
+     */
+    const readAgain = () => {
+      let reading: Promise<{ lastSeq: number | undefined } | null> | null = null;
+      const read = () => {
+        reading ??= fetchRoom(client, roomId).then((result) => {
+          if (result.ok) return { lastSeq: result.value.lastSeq };
+          if (result.failure === "unreachable" || result.failure === "unexpected") reading = null;
+          if (result.failure === "unauthenticated") callbacks.current.onSignedOut();
+          if (result.failure === "not_found") {
+            forgetOutbox(client, roomId);
+            if (current) callbacks.current.onEnded("not_a_member");
+          }
+          return null;
+        });
+        return reading;
+      };
+      void read();
+      return read;
+    };
     // The queue outlives this view: what is still being sent goes on while another Room is open (#13).
     const { queue, close: closeOutbox } = openOutbox(
       client,
@@ -163,8 +187,10 @@ export function useRoomLog({
               callbacks.current.onSignedOut();
               return { kind: "stop" };
             case "not_found":
-            // #365: written before a suspension that came and went; the API is the one that knows the order.
+            // #365: written before a suspension that came and went; the API is the one that knows the order. The
+            // person is back, so what they write next goes with the Room read again, not with this old opening.
             case "suspended_since_opened":
+              if (result.failure === "suspended_since_opened") reopenOutbox(client, roomId, eventId, readAgain());
               // #310 (#3, P5): the person is no longer in the Room, removed or suspended. What they wrote until then goes
               // with it, here or while another Room is open, so it neither shows again nor is sent if the Room opens
               // once more; what they wrote after access came back stays, so a late 404 does not take it.
