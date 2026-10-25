@@ -238,6 +238,8 @@ function SetUpStep({
 }: Omit<Props, "onClose"> & { tool: Tool; onClose: () => void }) {
   const [collections, setCollections] = useState<Collections>([]);
   const [audience, setAudience] = useState(WORKSPACE);
+  // What the API kept, not what the dialog started with: a retry after a failure sends the audience only if it differs.
+  const [savedAudience, setSavedAudience] = useState(WORKSPACE);
   const [read, setRead] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -265,9 +267,15 @@ function SetUpStep({
   async function add() {
     setSubmitting(true);
     setSubmitError(null);
-    if (chosen !== null && !settle(await changeToolAudience(client, tool.id, { collectionId: chosen.id }))) {
-      setSubmitting(false);
-      return;
+    if (audience !== savedAudience) {
+      const saved = settle(
+        await changeToolAudience(client, tool.id, chosen === null ? null : { collectionId: chosen.id }),
+      );
+      if (!saved) {
+        setSubmitting(false);
+        return;
+      }
+      setSavedAudience(audience);
     }
     const marked = [...read].map((name) => ({ name, access: "read" as const }));
     if (marked.length > 0 && !settle(await classifyToolOperations(client, tool.id, marked))) {

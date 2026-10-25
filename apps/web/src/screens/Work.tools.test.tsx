@@ -337,6 +337,59 @@ it("Cancel on the second step removes the Tool Connect created", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+// fails if: a retry after the audience was saved compares the choice with the dialog's start instead of what the API
+// kept, so going back to Workspace never reaches the API and the Tool stays limited to the Collection
+it("a retry after a failed Add tool sends Workspace when the audience was saved on a Collection", async () => {
+  const { api } = await openAdd({
+    "/api/library/tools": [NO_TOOLS, { status: 200, body: { tools: [CONNECTED] } }],
+    "POST /api/library/tools": { status: 201, body: CONNECTED },
+    [`PUT /api/library/tools/${LINEAR.id}/audience`]: [
+      { status: 200, body: { ...CONNECTED, audience: PRODUCT_DOCS } },
+      { status: 200, body: CONNECTED },
+    ],
+    [`PUT /api/library/tools/${LINEAR.id}/operations`]: [
+      problem(503, "service_unavailable"),
+      { status: 200, body: CONNECTED },
+    ],
+  });
+  type("API key", TOKEN);
+  type("Account", "agora-bot@acme.com");
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+
+  const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
+  const audience = async (from: string, to: string) => {
+    fireEvent.pointerDown(within(setUp).getByRole("button", { name: `Audience: ${from}` }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: to }));
+  };
+  await audience("Workspace", "Product docs");
+  fireEvent.click(
+    within(within(setUp).getByRole("listitem", { name: "list_issues" })).getByRole("radio", { name: "Read" }),
+  );
+  fireEvent.click(within(setUp).getByRole("button", { name: "Add tool" }));
+  expect(await within(setUp).findByRole("alert")).toBeVisible();
+
+  await audience("Product docs", "Workspace");
+  fireEvent.click(within(setUp).getByRole("button", { name: "Add tool" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(api.bodies).toEqual([
+    {
+      name: "Linear",
+      serverUrl: "https://mcp.linear.app/mcp",
+      token: TOKEN,
+      accountName: "agora-bot@acme.com",
+      audience: null,
+    },
+    { audience: { collectionId: PRODUCT_DOCS.collectionId } },
+    { operations: [{ name: "list_issues", access: "read" }] },
+    { audience: null },
+    { operations: [{ name: "list_issues", access: "read" }] },
+  ]);
+});
+
 const pageOf = (routes: Parameters<typeof renderApp>[0], tool: object = LINEAR) =>
   renderApp(
     {
