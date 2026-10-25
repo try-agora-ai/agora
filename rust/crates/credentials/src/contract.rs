@@ -148,6 +148,8 @@ pub struct CredentialMetadata {
 pub struct AccessTokenResponse {
     pub access_token: Secret,
     pub access_token_expires_at_ms: Option<i64>,
+    /// The authorization the token came from (#384): the one a refusal of it marks, as a renewal keeps it.
+    pub grant: i64,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]

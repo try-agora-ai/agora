@@ -68,6 +68,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0030_gate_audit.sql",
     "0031_source_removal.sql",
     "0032_tools.sql",
+    "0033_agent_version_tool.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

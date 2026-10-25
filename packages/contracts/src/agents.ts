@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, RoomId, UserId } from "./ids.ts";
+import { AgentId, RoomId, ToolId, UserId } from "./ids.ts";
 
 // The catalog of agents of the workspace (#16): Library → Agents.
 
@@ -27,6 +27,15 @@ export const AgentBody = z.strictObject({
     .max(20_000, { error: "Use at most 20,000 characters." }),
   /** The id of one of the models of `GET /agents/models`; the API refuses any other. */
   model: z.string().min(1, { error: "Choose a model." }).max(200),
+  /**
+   * #384: the Tools of the workspace the agent may use, each once (P8); the API refuses one that is not an active Tool
+   * of the workspace. Left out, a new agent has none and an edit keeps the agent's; an empty list takes them away.
+   */
+  toolIds: z
+    .array(ToolId)
+    .max(20, { error: "Choose at most 20 Tools." })
+    .refine((ids) => new Set(ids).size === ids.length, { error: "Choose each Tool once." })
+    .optional(),
 });
 export type AgentBody = z.infer<typeof AgentBody>;
 
@@ -60,6 +69,8 @@ export const AgentResponse = z.strictObject({
   editedBy: Author,
   /** Whether the person asking may edit, archive and restore it. */
   canManage: z.boolean(),
+  /** #384: the active Tools of the current version, by name. Choosing one grants nothing: the Room decides. */
+  tools: z.array(z.strictObject({ id: ToolId, name: z.string() })),
 });
 export type AgentResponse = z.infer<typeof AgentResponse>;
 

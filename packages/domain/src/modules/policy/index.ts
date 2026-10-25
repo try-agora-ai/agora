@@ -20,4 +20,5 @@ export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
+export { canUseToolInRoom } from "./can-use-tool-in-room.ts";
 export { type CollectionAccessFacts, missingCollections } from "./missing-collections.ts";

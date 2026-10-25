@@ -97,13 +97,21 @@ async fn a_tools_token_is_kept_alone() {
     assert_eq!((status, problem["code"].as_str()), (400, Some("invalid_request")));
 }
 
-// fails if: a new token given by the API is not the one the Run Worker reads next, or a retired one is still read
+// fails if: a new token given by the API is not the one the Run Worker reads next, the read does not name the grant
+// of the token it gives (which a refusal of it marks, #384), or a retired one is still read
 #[tokio::test]
 async fn the_api_replaces_and_retires_a_tools_token() {
     let vault = TestVault::start().await;
     let ws = workspace();
     let tool = stored_mcp(&vault, &ws, "lin_api_first").await;
     let one = json!({ "workspace_id": ws, "credential_id": tool });
+    let (_, first) = vault
+        .post_as("/v1/credentials/access-token", &one, Some(RUN_WORKER))
+        .await;
+    assert_eq!(
+        (&first["access_token"], &first["grant"]),
+        (&json!("lin_api_first"), &json!(1))
+    );
     let replace = json!({
         "workspace_id": ws, "credential_id": tool, "grant": 1,
         "tokens": { "access_token": "lin_api_second", "refresh_token": null, "access_token_expires_at_ms": null },
@@ -115,7 +123,10 @@ async fn the_api_replaces_and_retires_a_tools_token() {
     let (_, token) = vault
         .post_as("/v1/credentials/access-token", &one, Some(RUN_WORKER))
         .await;
-    assert_eq!(token["access_token"], json!("lin_api_second"));
+    assert_eq!(
+        (&token["access_token"], &token["grant"]),
+        (&json!("lin_api_second"), &json!(2))
+    );
 
     let (status, _) = vault.post_as("/v1/credentials/retire", &one, Some(API)).await;
     assert_eq!(status, 200);

@@ -2,6 +2,7 @@ import {
   type AuthContext,
   addRoomAgent,
   addRoomMember,
+  agentTools,
   createAgent,
   createRoom,
   createWorkspaceWithDefaultRoom,
@@ -105,9 +106,10 @@ export async function seedDemoData(deps: Deps): Promise<DemoData> {
   const members = new Map<string, AuthContext>();
   for (const sample of MEMBERS) members.set(sample.email, await join(sample));
 
-  let atlas = (await listAgents(deps, ownerAuth)).agents.find((agent) => agent.name === ATLAS.name);
+  const withTools = { ...deps, agentTools };
+  let atlas = (await listAgents(withTools, ownerAuth)).agents.find((agent) => agent.name === ATLAS.name);
   if (!atlas) {
-    const created = await createAgent(deps, ownerAuth, ATLAS);
+    const created = await createAgent(withTools, ownerAuth, ATLAS);
     if (!created.ok) throw new Error(`The demo agent was refused: ${created.error.code}`);
     atlas = created.value;
   }

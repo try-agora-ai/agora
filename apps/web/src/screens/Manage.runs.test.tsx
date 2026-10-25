@@ -88,6 +88,7 @@ const FILTERS = {
           createdBy: { id: USER.id, name: USER.name },
           editedBy: { id: USER.id, name: USER.name },
           canManage: true,
+          tools: [],
         },
       ],
       canCreate: true,

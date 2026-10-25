@@ -33,29 +33,62 @@ export type AgentRuntimeInput = {
 };
 
 /**
- * #250: a tool the agent decides to call, as many times as it wants within the run's limits. Its arguments are
- * strings the model fills, required unless `optional` (#319). A tool that throws gives the model an error result, and
- * the reply goes on.
+ * #250: a tool the agent decides to call, as many times as it wants within the run's limits. A tool that throws gives
+ * the model an error result, and the reply goes on. Its arguments are either strings the model fills, required unless
+ * `optional` (#319), or, #384, an object the JSON Schema of an operation of a Tool describes, as its server gave it.
  */
-export type AgentTool = {
+export type AgentTool = TextAgentTool | SchemaAgentTool;
+
+type AgentToolBase = {
   name: string;
   description: string;
+  /**
+   * #384: what the telemetry may tell of a call of an operation of a Tool: its kind, the Tool's id and the operation's
+   * name, both of the workspace's configuration. Without it, the tool's `name` is a name of our code (`search_library`).
+   */
+  trace?: { kind: "mcp"; toolId: string; operation: string } | undefined;
+};
+
+type TextAgentTool = AgentToolBase & {
   /** Each argument by name, with what the model is told it is. */
   parameters: Record<string, { description: string; optional?: boolean }>;
   execute(args: Record<string, string>, signal: AbortSignal): Promise<AgentToolOutput>;
 };
 
+type SchemaAgentTool = AgentToolBase & {
+  /** #384: the JSON Schema of the arguments, an object; the model's arguments are checked against it before a call. */
+  inputSchema: Record<string, unknown>;
+  execute(args: Record<string, unknown>, signal: AbortSignal): Promise<AgentToolOutput>;
+};
+
 /**
- * What the model reads back (`content`), and how many results it holds. Only `resultCount`, `search` and `dropped`
- * may be measured: #319, how many chunks a search asked for and whether it was cut by time; #307, how many results
- * the Room Output Gate left out (G2).
+ * What the model reads back (`content`), and how many results it holds. Only `resultCount`, `search`, `dropped` and
+ * `outcome` may be measured: #319, how many chunks a search asked for and whether it was cut by time; #307, how many
+ * results the Room Output Gate left out (G2); #384, how a call of an operation of a Tool ended, a code.
  */
 export type AgentToolOutput = {
   content: string;
   resultCount: number;
   search?: { topK: number; cutByTime: boolean } | undefined;
   dropped?: number | undefined;
+  outcome?: ToolCallOutcome | undefined;
 };
+
+/**
+ * #384: how a call of an operation of a Tool ended. `ok` and `error`: the server answered, with a result or one it
+ * says failed; the others did not reach it: `needs_approval` (a write, until #386), `not_available` (the Tool no
+ * longer applies in the Room), `permissions_changed` (G0), `limit_reached`, `token_refused` (it answered 401 or 403),
+ * `unavailable` (the server or the vault did not answer).
+ */
+export type ToolCallOutcome =
+  | "ok"
+  | "error"
+  | "needs_approval"
+  | "not_available"
+  | "permissions_changed"
+  | "limit_reached"
+  | "token_refused"
+  | "unavailable";
 
 /** The usage of one call to the model, or of every call in one reply, summed. */
 export type AgentUsage = {

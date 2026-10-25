@@ -175,7 +175,8 @@ async fn a_used_code_is_refused_and_keeps_nothing() {
     assert_eq!(credential_rows(&vault).await, 1);
 }
 
-// fails if: an access token past its end is handed out as it is, instead of renewed
+// fails if: an access token past its end is handed out as it is, instead of renewed, or the renewed one names another
+// grant than the one it was renewed from (#384)
 #[tokio::test]
 async fn an_expired_access_token_is_renewed_on_the_next_reading() {
     let (provider, vault) = setup().await;
@@ -188,6 +189,7 @@ async fn an_expired_access_token_is_renewed_on_the_next_reading() {
     assert_eq!(status, 200, "{after}");
     assert_eq!(provider.refreshes(), 1);
     assert_ne!(after["access_token"], before["access_token"]);
+    assert_eq!((&before["grant"], &after["grant"]), (&json!(1), &json!(1)));
     assert!(provider.takes(after["access_token"].as_str().expect("token")));
     let (_, again) = vault.read_token(&ws, &credential).await;
     assert_eq!(

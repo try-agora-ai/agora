@@ -2,7 +2,16 @@
 // (#18): its agent runtime makes `modelCalls` calls to the model (#20), then generates until aborted, and it says
 // "generating" on stdout when the reply started.
 // The test passes everything as one JSON argument; it reads no environment.
-import { closeDb, createCoreLibraryIndex, createDb, createJsonLogger, createRedis, systemClock } from "@agora/domain";
+import {
+  closeDb,
+  createCoreLibraryIndex,
+  createDb,
+  createJsonLogger,
+  createMcpToolServer,
+  createRedis,
+  createVaultToolTokens,
+  systemClock,
+} from "@agora/domain";
 import { FakeAgentRuntime } from "@agora/domain/testing";
 import { NativeConnection } from "@temporalio/worker";
 import type { RunSettings } from "../config.ts";
@@ -35,6 +44,9 @@ const worker = await createRunWorker({
     agentRuntime: runtime,
     // Its Rooms have no Collection, so the run offers no search and the Core is never asked (#250).
     libraryIndex: createCoreLibraryIndex(undefined),
+    // Nor a Tool: no server nor the vault is ever asked (#384).
+    toolServer: createMcpToolServer({ allowedHosts: [] }),
+    toolTokens: createVaultToolTokens(undefined),
   },
   settings: input.settings,
   maxHeartbeatThrottleMs: 1_000,

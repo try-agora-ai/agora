@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { agent, agentVersion } from "../agents/index.ts";
 import { workspace, workspaceMember } from "../identity/index.ts";
 import { room } from "../rooms/index.ts";
 
@@ -189,6 +190,13 @@ export const connection = pgTable(
      * cleared only by the confirmation of the reconnection still recorded, so no lost, repeated or late word skips it.
      */
     fullLoadPending: boolean("full_load_pending").notNull().default(false),
+    /**
+     * #384: the grant whose token a Tool's MCP server refused (401 or 403) during a run: while the Connection still
+     * holds it, the Connection "Needs reconnecting" and its Tool applies in no Room. A new token moves the grant on
+     * (`credential_grant`), which clears it without a write of its own, and a refusal of an older token, heard late,
+     * marks nothing.
+     */
+    needsReconnectingGrant: bigint("needs_reconnecting_grant", { mode: "number" }),
   },
   (table) => [
     // The target of the composite foreign key of an OAuth state that reconnects the Connection (#255).
@@ -299,6 +307,44 @@ export const toolOperation = pgTable(
     check("tool_operation_access_check", sql`${table.access} in ('read', 'write')`),
     check("tool_operation_status_check", sql`${table.status} in ('active', 'removed')`),
     check("tool_operation_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
+ * #384 (P8): a Tool an agent version may use. Choosing it grants nothing: a run of the version gets the Tool's
+ * operations only in a Room where the Tool applies (ADR-0064). In the Library, which owns the Tools, and not in the
+ * agents' module, which the Library's tables already depend on through the Rooms'. Insert only, as its version: a
+ * trigger in migration 0033 refuses any update or delete, so a run can always tell which Tools it was given. A Tool
+ * retired later keeps its row (ADR-0024), and the version keeps pointing at it.
+ */
+export const agentVersionTool = pgTable(
+  "agent_version_tool",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    agentVersionId: uuid("agent_version_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "agent_version_tool_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    // The version is one of this agent's own, so it sits in the agent's workspace too.
+    foreignKey({
+      name: "agent_version_tool_version_fk",
+      columns: [table.agentId, table.agentVersionId],
+      foreignColumns: [agentVersion.agentId, agentVersion.id],
+    }),
+    foreignKey({
+      name: "agent_version_tool_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    uniqueIndex("agent_version_tool_agent_version_id_tool_id_key").on(table.agentVersionId, table.toolId),
   ],
 );
 

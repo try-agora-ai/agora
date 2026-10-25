@@ -22,6 +22,7 @@ import {
   renewAgentWriting,
   reportFinishedRun,
   runSpentSoFar,
+  type ToolTokens,
 } from "@agora/domain";
 import {
   markGateDecision,
@@ -97,8 +98,10 @@ type RedoReason = "permissions_changed" | "citation_outside_room";
 /** #308: the gate refused the post, and why; the run is still working, nothing posted. */
 type RedoWithReason = { redo: RedoReason };
 
-export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "libraryIndex"> & {
+export type ActivityDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "libraryIndex" | "toolServer"> & {
   agentRuntime: AgentRuntime;
+  /** #384: the vault, where an operation of a Tool reads its token (ADR-0063). */
+  toolTokens: ToolTokens;
   /** #302: the Output Checker, when OUTPUT_CHECKER_MODEL is set; without it no reply is scored. */
   outputChecker?: OutputChecker;
 };

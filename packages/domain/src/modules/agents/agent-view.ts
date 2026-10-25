@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { findAgentManager, findPeopleNames } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
+import type { WithAgentTools } from "./agent-tools.ts";
 import type { AgentRecord } from "./agents.repo.ts";
 import { listSupportedModels } from "./models.ts";
 
@@ -19,11 +20,13 @@ export type AgentView = {
   createdBy: Author;
   editedBy: Author;
   canManage: boolean;
+  /** #384: the active Tools of its current version, by name; one retired since is no longer shown. */
+  tools: Array<{ id: string; name: string }>;
 };
 
 /** Turns agents of the caller's workspace into what the caller sees, with who may change each. */
 export async function toAgentViews(
-  deps: Pick<Deps, "db" | "modelProviders">,
+  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools,
   auth: AuthContext,
   records: AgentRecord[],
 ): Promise<{ agents: AgentView[]; canCreate: boolean }> {
@@ -34,6 +37,21 @@ export async function toAgentViews(
     listSupportedModels(deps),
   ]);
   const modelNames = new Map(models.map((model) => [model.id, model.name]));
+  const versionTools = await deps.agentTools.versionToolIds(
+    deps.db,
+    auth,
+    records.map((record) => record.current.id),
+  );
+  const toolNames = await deps.agentTools.activeToolNames(deps.db, auth, [
+    ...new Set([...versionTools.values()].flat()),
+  ]);
+  const toolsOf = (record: AgentRecord) =>
+    (versionTools.get(record.current.id) ?? [])
+      .flatMap((id) => {
+        const name = toolNames.get(id);
+        return name === undefined ? [] : [{ id, name }];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   // A person who left the workspace keeps their id on the agents they created; the name is no longer shown.
   const author = (id: string): Author => ({ id, name: names.get(id) ?? null });
   return {
@@ -48,6 +66,7 @@ export async function toAgentViews(
       createdBy: author(record.createdBy),
       editedBy: author(record.current.createdBy),
       canManage: viewer !== undefined && canManageAgents(viewer, record),
+      tools: toolsOf(record),
     })),
     canCreate: viewer !== undefined && canManageAgents(viewer),
   };
@@ -55,7 +74,7 @@ export async function toAgentViews(
 
 /** One agent as the caller sees it. */
 export async function toAgentView(
-  deps: Pick<Deps, "db" | "modelProviders">,
+  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools,
   auth: AuthContext,
   record: AgentRecord,
 ): Promise<AgentView> {

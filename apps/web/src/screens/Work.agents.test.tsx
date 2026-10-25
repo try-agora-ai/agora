@@ -19,6 +19,7 @@ const ATLAS: AgentResponse = {
   createdBy: ADA,
   editedBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Grace Hopper" },
   canManage: true,
+  tools: [],
 };
 const SCOUT: AgentResponse = {
   ...ATLAS,
