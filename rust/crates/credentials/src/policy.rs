@@ -141,7 +141,11 @@ mod tests {
             (Service::Api, Provider::Notion, false),
         ];
         for (service, provider, allowed) in cases {
-            assert_eq!(may_read_token_of(service, provider), allowed, "{service:?} {provider:?}");
+            assert_eq!(
+                may_read_token_of(service, provider),
+                allowed,
+                "{service:?} {provider:?}"
+            );
         }
     }
 }

@@ -27,7 +27,10 @@ async fn the_run_worker_reads_the_token_of_a_tool_and_is_forbidden_any_other() {
     let (status, token) = vault
         .post_as("/v1/credentials/access-token", &read(&tool), Some(RUN_WORKER))
         .await;
-    assert_eq!((status, &token["access_token"]), (200, &json!("lin_api_dedicated-account")));
+    assert_eq!(
+        (status, &token["access_token"]),
+        (200, &json!("lin_api_dedicated-account"))
+    );
 
     let (status, problem) = vault
         .post_as("/v1/credentials/access-token", &read(&notion), Some(RUN_WORKER))

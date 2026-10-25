@@ -281,7 +281,10 @@ async fn metadata(State(state): State<AppState>, Extension(service): Extension<S
 async fn access_token(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
     operate(&state, service, Operation::ReadAccessToken, async {
         let may_read = |provider| policy::may_read_token_of(service, provider);
-        Ok(ok(StatusCode::OK, state.vault.access_token(parse(&body)?, may_read).await?))
+        Ok(ok(
+            StatusCode::OK,
+            state.vault.access_token(parse(&body)?, may_read).await?,
+        ))
     })
     .await
 }
