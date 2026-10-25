@@ -22,6 +22,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     shutdownGraceMs: 0,
     stuck: { afterMs: 600_000, checkEveryMs: 60_000 },
     relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
+    toolServerAllowedHosts: [],
     run: {
       heartbeatIntervalMs: 2_000,
       heartbeatTimeoutMs: 30_000,
@@ -167,4 +168,43 @@ it("the Output Checker is on only with OUTPUT_CHECKER_MODEL, its time limit unde
   expect(() =>
     loadConfig({ ...required, OUTPUT_CHECKER_MODEL: "gpt-4.1-mini", OUTPUT_CHECKER_TIMEOUT_MS: "10000" }),
   ).toThrow("OUTPUT_CHECKER_TIMEOUT_MS is invalid");
+});
+
+// fails if: the worker cannot read a Tool's token from the vault with its own token (#384), or starts with half of
+// what it needs to reach it
+it("the vault's address and the run worker's token go together, and without them there is no vault", () => {
+  const vault = {
+    CREDENTIALS_URL: "http://credentials.internal:3200",
+    CREDENTIALS_RUN_WORKER_TOKEN: "a-token-of-at-least-thirty-two-chars",
+  };
+
+  expect(loadConfig({ ...required, ...vault }).credentials).toEqual({
+    url: "http://credentials.internal:3200",
+    token: "a-token-of-at-least-thirty-two-chars",
+  });
+  expect(loadConfig(required).credentials).toBeUndefined();
+  expect(() => loadConfig({ ...required, CREDENTIALS_URL: vault.CREDENTIALS_URL })).toThrow(
+    "CREDENTIALS_RUN_WORKER_TOKEN is required",
+  );
+  expect(() => loadConfig({ ...required, CREDENTIALS_RUN_WORKER_TOKEN: vault.CREDENTIALS_RUN_WORKER_TOKEN })).toThrow(
+    "CREDENTIALS_URL is required",
+  );
+  expect(() => loadConfig({ ...required, ...vault, CREDENTIALS_RUN_WORKER_TOKEN: "short" })).toThrow(
+    "CREDENTIALS_RUN_WORKER_TOKEN is invalid",
+  );
+});
+
+// fails if: a host that skips the defence against SSRF is taken in production, or the hosts are not read (#384)
+it("the Tools' servers allowed over plain HTTP are read, and refused in production", () => {
+  expect(loadConfig(required).toolServerAllowedHosts).toEqual([]);
+  const development = { ...required, NODE_ENV: "development" };
+  expect(
+    loadConfig({ ...development, TOOL_SERVER_ALLOWED_HOSTS: "127.0.0.1:4100, localhost:4101" }).toolServerAllowedHosts,
+  ).toEqual(["127.0.0.1:4100", "localhost:4101"]);
+  expect(() =>
+    loadConfig({ ...required, NODE_ENV: "production", TOOL_SERVER_ALLOWED_HOSTS: "127.0.0.1:4100" }),
+  ).toThrow("TOOL_SERVER_ALLOWED_HOSTS is invalid");
+  expect(() => loadConfig({ ...required, TOOL_SERVER_ALLOWED_HOSTS: "127.0.0.1:4100" })).toThrow(
+    "TOOL_SERVER_ALLOWED_HOSTS is invalid",
+  );
 });

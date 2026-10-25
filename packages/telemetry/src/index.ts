@@ -21,6 +21,7 @@ export {
   startTelemetry,
   traceFields,
   traceHeaders,
+  traceMcpToolCall,
   traceModelCall,
   traceOutputCheck,
   traceRequest,

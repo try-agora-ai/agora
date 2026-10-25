@@ -1,12 +1,12 @@
 import { createMcpToolServer } from "../adapters/mcp/mcp-tool-server.ts";
 import { editAgent } from "../modules/agents/edit-agent.ts";
+import { getAgent } from "../modules/agents/get-agent.ts";
 import { classifyToolOperations } from "../modules/library/classify-tool-operations.ts";
 import { createTool } from "../modules/library/create-tool.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
 import type { ToolServer } from "../ports/tool-server.ts";
 import type { makeTestDeps } from "./deps.ts";
 import type { FakeLinearMcpServer } from "./fake-linear-mcp-server.ts";
-import { ATLAS } from "./runs.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -42,8 +42,11 @@ export async function linearTool(
   return created.value.id;
 }
 
-/** #384: Atlas, as `roomWithAgent` creates it, given `toolIds` in a new version. */
+/** #384: the agent `agentId`, as it is, given `toolIds` in a new version. */
 export async function giveAtlasTools(deps: TestDeps, owner: AuthContext, agentId: string, toolIds: string[]) {
-  const edited = await editAgent(deps, owner, agentId, { ...ATLAS, toolIds });
+  const agent = await getAgent(deps, owner, agentId);
+  if (!agent.ok) throw new Error(agent.error.code);
+  const { name, description, instructions, model } = agent.value;
+  const edited = await editAgent(deps, owner, agentId, { name, description, instructions, model: model.id, toolIds });
   if (!edited.ok) throw new Error(edited.error.code);
 }

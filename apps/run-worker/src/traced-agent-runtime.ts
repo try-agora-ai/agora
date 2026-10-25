@@ -1,5 +1,24 @@
-import type { AgentRuntime } from "@agora/domain";
-import { traceModelCall, traceToolCall } from "@agora/telemetry";
+import type { AgentRuntime, AgentTool } from "@agora/domain";
+import { traceMcpToolCall, traceModelCall, traceToolCall } from "@agora/telemetry";
+
+/** #250: a tool whose every call runs in a span of its own; #384: an operation of a Tool in the span of its kind. */
+function tracedTool(tool: AgentTool): AgentTool {
+  if (!("inputSchema" in tool)) {
+    return {
+      ...tool,
+      execute: (args: Record<string, string>, signal: AbortSignal) =>
+        traceToolCall(tool.name, () => tool.execute(args, signal)),
+    };
+  }
+  const { trace } = tool;
+  return {
+    ...tool,
+    execute: (args: Record<string, unknown>, signal: AbortSignal) =>
+      trace === undefined
+        ? traceToolCall(tool.name, () => tool.execute(args, signal))
+        : traceMcpToolCall(trace, () => tool.execute(args, signal)),
+  };
+}
 
 /**
  * The agent runtime with its reply in the span of the call to the model (#173): the model, the tokens, the cost and
@@ -10,17 +29,8 @@ import { traceModelCall, traceToolCall } from "@agora/telemetry";
 export function tracedAgentRuntime(runtime: AgentRuntime): AgentRuntime {
   return {
     reply: (input) =>
-      traceModelCall(
-        input.model,
-        () =>
-          runtime.reply({
-            ...input,
-            tools: input.tools?.map((tool) => ({
-              ...tool,
-              execute: (args, signal) => traceToolCall(tool.name, () => tool.execute(args, signal)),
-            })),
-          }),
-        { contextSectionTokens: input.contextSectionTokens },
-      ),
+      traceModelCall(input.model, () => runtime.reply({ ...input, tools: input.tools?.map(tracedTool) }), {
+        contextSectionTokens: input.contextSectionTokens,
+      }),
   };
 }

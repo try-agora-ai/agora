@@ -42,6 +42,10 @@ import {
   ATTR_AGORA_RUN_OUTCOME,
   ATTR_AGORA_RUN_RETRY_OF,
   ATTR_AGORA_RUN_STATUS,
+  ATTR_AGORA_TOOL_ID,
+  ATTR_AGORA_TOOL_KIND,
+  ATTR_AGORA_TOOL_OPERATION,
+  ATTR_AGORA_TOOL_OUTCOME,
   ATTR_AGORA_TOOL_RESULT_COUNT,
   ATTR_AGORA_TOOL_RESULT_DROPPED,
   ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT,
@@ -68,6 +72,7 @@ import {
   LOG_TRACE_ID,
   SPAN_OUTPUT_CHECK,
   SPAN_TOOL_SERVER_LIST,
+  TOOL_KIND_MCP,
 } from "./names.ts";
 import { recordOutputCheck } from "./output-check-metrics.ts";
 import { safeSpanExporters } from "./safe-span-exporter.ts";
@@ -374,6 +379,48 @@ export async function traceToolCall<
         span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
         span.setStatus({ code: SpanStatusCode.ERROR });
         recordToolCall(tool, "failed");
+        throw error;
+      } finally {
+        span.end();
+      }
+    },
+  );
+}
+
+/**
+ * #384: runs `call`, one call of an operation of a Tool, in a span named `execute_tool mcp` with the Tool's id, the
+ * operation and how it ended, and counts it by its outcome. What the operation read never reaches the span (ADR-0014).
+ */
+export async function traceMcpToolCall<T extends { resultCount: number; outcome?: string | undefined }>(
+  call: { kind: "mcp"; toolId: string; operation: string },
+  run: () => Promise<T>,
+): Promise<T> {
+  const tracer = trace.getTracer("@agora/telemetry");
+  return tracer.startActiveSpan(
+    `${GEN_AI_OPERATION_EXECUTE_TOOL} ${TOOL_KIND_MCP}`,
+    {
+      kind: SpanKind.INTERNAL,
+      attributes: {
+        [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_EXECUTE_TOOL,
+        [ATTR_GEN_AI_TOOL_NAME]: TOOL_KIND_MCP,
+        [ATTR_AGORA_TOOL_KIND]: call.kind,
+        [ATTR_AGORA_TOOL_ID]: call.toolId,
+        [ATTR_AGORA_TOOL_OPERATION]: call.operation,
+      },
+    },
+    async (span) => {
+      try {
+        const output = await run();
+        const outcome = output.outcome ?? "ok";
+        span.setAttribute(ATTR_AGORA_TOOL_OUTCOME, outcome);
+        span.setAttribute(ATTR_AGORA_TOOL_RESULT_COUNT, output.resultCount);
+        recordToolCall(TOOL_KIND_MCP, outcome);
+        return output;
+      } catch (error) {
+        span.setAttribute(ATTR_AGORA_TOOL_OUTCOME, "failed");
+        span.setAttribute(ATTR_ERROR_TYPE, errorType(error));
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        recordToolCall(TOOL_KIND_MCP, "failed");
         throw error;
       } finally {
         span.end();
