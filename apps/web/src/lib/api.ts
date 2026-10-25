@@ -6,6 +6,7 @@ import {
   AgentListResponse,
   AgentResponse,
   AgentRoomsResponse,
+  AgentToolChoiceListResponse,
   AllRoomsResponse,
   CitationStatesResponse,
   CollectionGrantListResponse,
@@ -39,6 +40,8 @@ import {
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
   StartConnectionResponse,
+  ToolListResponse,
+  ToolResponse,
   WorkspaceResponse,
   WorkspaceRunResponse,
   type WorkspaceRunsQuery,
@@ -669,13 +672,13 @@ export const fetchAgents = (client: ApiClient) => read(() => client.agents.$get(
 /** The models an agent can use, from every provider the API knows. */
 export const fetchModels = (client: ApiClient) => read(() => client.agents.models.$get(), 200, ModelListResponse);
 
-// #384: the text fields of the form; a refusal of the Tools has no field of its own there yet (#390).
-type AgentField = Exclude<keyof AgentBody, "toolIds">;
+// #390: a refusal of the Tools shows in the form's Tools section, as one of a text field shows on it.
+type AgentField = keyof AgentBody;
 
 /** A change the API refused, with the field it is about (`null` when it is about no field) and the message to show. */
 export type AgentRefusal = { ok: false; failure: "refused"; field: AgentField | null; message: string };
 
-const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model"];
+const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model", "toolIds"];
 
 async function agentChange(
   request: () => Promise<Response>,
@@ -687,7 +690,8 @@ async function agentChange(
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if ([400, 403, 404, 409].includes(res.status)) {
+  // #384: a Tool that is not an active one of the workspace is a 422 on `toolIds`.
+  if ([400, 403, 404, 409, 422].includes(res.status)) {
     const problem = Problem.safeParse(await res.json().catch(() => undefined));
     if (!problem.success) return { ok: false, failure: "unexpected" };
     // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
@@ -1004,3 +1008,65 @@ export const fetchConnectionDocuments = (
     ConnectionDocumentListResponse,
     [403, 404],
   );
+
+/** Library → Tools (#390): the Tools of the workspace, the oldest first; only for Owners, and a 404 for anyone else. */
+export const fetchTools = (client: ApiClient) =>
+  decided(() => client.library.tools.$get(), 200, ToolListResponse, [403, 404]);
+
+/** One Tool; a 404 is a Tool that does not exist, was retired, or that the person cannot see. */
+export const fetchTool = (client: ApiClient, toolId: string) =>
+  decided(() => client.library.tools[":toolId"].$get({ param: { toolId } }), 200, ToolResponse, [400, 403, 404]);
+
+/**
+ * "Connect" (#390): the API asks the server for its operations with the token before it keeps anything; a refusal says
+ * why by its `code` (`tool_server_refused`, `tool_server_unavailable`, `tool_token_refused`).
+ */
+export const createTool = (
+  client: ApiClient,
+  body: {
+    name: string;
+    serverUrl: string;
+    token: string;
+    accountName: string;
+    audience: { collectionId: string } | null;
+  },
+) => decided(() => client.library.tools.$post({ json: body }), 201, ToolResponse, [400, 403, 404, 422, 503]);
+
+/** "Audience": the whole workspace (`null`) or one Collection. */
+export const changeToolAudience = (client: ApiClient, toolId: string, audience: { collectionId: string } | null) =>
+  decided(
+    () => client.library.tools[":toolId"].audience.$put({ param: { toolId }, json: { audience } }),
+    200,
+    ToolResponse,
+    [400, 403, 404, 422],
+  );
+
+/** "Read" or "Needs approval" for the operations named; the others stay as they are. */
+export const classifyToolOperations = (
+  client: ApiClient,
+  toolId: string,
+  operations: Array<{ name: string; access: "read" | "write" }>,
+) =>
+  decided(
+    () => client.library.tools[":toolId"].operations.$put({ param: { toolId }, json: { operations } }),
+    200,
+    ToolResponse,
+    [400, 403, 404, 422],
+  );
+
+/** "Replace token" and "Update list" (ADR-0063): the operations are read again with the token sent, which then stays. */
+export const replaceToolToken = (client: ApiClient, toolId: string, body: { token: string; accountName?: string }) =>
+  decided(
+    () => client.library.tools[":toolId"].token.$post({ param: { toolId }, json: body }),
+    200,
+    ToolResponse,
+    [400, 403, 404, 422, 503],
+  );
+
+/** "Remove tool": agents stop using it in every Room, and its token leaves the vault. */
+export const retireTool = (client: ApiClient, toolId: string) =>
+  act(() => client.library.tools[":toolId"].$delete({ param: { toolId } }), noContent);
+
+/** #390: the Tools to pick in the agent's editor, for whoever creates agents. */
+export const fetchAgentToolChoices = (client: ApiClient) =>
+  read(() => client.agents.tools.$get(), 200, AgentToolChoiceListResponse);

@@ -74,6 +74,23 @@ export const AgentResponse = z.strictObject({
 });
 export type AgentResponse = z.infer<typeof AgentResponse>;
 
+/**
+ * Response of `GET /agents/tools` (#390, P8): the active Tools of the workspace an agent may be given, the oldest first,
+ * for whoever creates agents. Who each one is for, by the Collection's name (`null`, the whole workspace); never its
+ * token, account nor operations, which only an Owner sees in Library → Tools.
+ */
+export const AgentToolChoiceListResponse = z.strictObject({
+  tools: z.array(
+    z.strictObject({
+      id: ToolId,
+      name: z.string(),
+      serverUrl: z.string(),
+      audience: z.strictObject({ name: z.string() }).nullable(),
+    }),
+  ),
+});
+export type AgentToolChoiceListResponse = z.infer<typeof AgentToolChoiceListResponse>;
+
 /** Response of `GET /agents`: every agent of the workspace, archived ones included, by name. */
 export const AgentListResponse = z.strictObject({
   agents: z.array(AgentResponse),

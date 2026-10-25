@@ -60,6 +60,7 @@ export {
   grantAccess,
   type LibraryFileView,
   linkCollection,
+  listAgentToolChoices,
   listCitationStates,
   listCollections,
   listConnectionChildren,

@@ -122,7 +122,7 @@ model {
     '''
 
     web = frontend 'Web app' {
-      #typescript #v1 #proprio #e1 #e5
+      #typescript #v1 #proprio #e1 #e4 #e5
       technology 'React, Vite, shadcn'
       description '''
         Interface de Work (Rooms e chats), Library e Metis.

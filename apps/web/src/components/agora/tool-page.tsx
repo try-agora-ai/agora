@@ -1,0 +1,324 @@
+import type { CollectionListResponse } from "@agora/contracts";
+import { ChevronLeft, CircleAlert, KeyRound, LockKeyhole, RefreshCw, Trash2, Unplug } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  type ApiClient,
+  type ApiFailure,
+  changeToolAudience,
+  classifyToolOperations,
+  fetchCollections,
+  fetchTool,
+  retireTool,
+} from "@/lib/api.ts";
+import { andList } from "@/lib/connections.ts";
+import { audienceEffectText, dateText, markOf, type Tool, tokenNameOf, toolConnectedText } from "@/lib/tools.ts";
+import { cn } from "@/lib/utils.ts";
+import { Badge } from "./badge.tsx";
+import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { ConnectionNotFound } from "./connection-page.tsx";
+import { FilterSelect } from "./filter-select.tsx";
+import { Notice } from "./notice.tsx";
+import { OperationRow } from "./operation-row.tsx";
+import { ProviderMark } from "./provider-mark.tsx";
+import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
+
+type Props = {
+  client: ApiClient;
+  toolId: string;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  onBack: () => void;
+  /** The Tool was retired: the page goes back to the list. */
+  onRemoved: () => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
+};
+
+const WORKSPACE = "workspace";
+
+/** "Oct 25, 10:14", as the design writes when the list was read. */
+const updatedText = (at: Date) =>
+  at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** What "Update list" changed (design/379-tools, Linear · List updated): what the server offers now and what it left. */
+function listChangeText(name: string, added: string[], removed: string[]): string {
+  const offered =
+    added.length === 0
+      ? `${name} offers no new operations.`
+      : added.length === 1
+        ? `${name} offers 1 new operation, ${added[0]}. It needs approval until you mark it Read.`
+        : `${name} offers ${added.length} new operations, ${andList(added)}. They need approval until you mark them Read.`;
+  if (removed.length === 0) return offered;
+  const gone =
+    removed.length === 1
+      ? `${removed[0]} isn't offered anymore, so agents can't use it.`
+      : `${andList(removed)} aren't offered anymore, so agents can't use them.`;
+  return `${offered} ${gone}`;
+}
+
+/**
+ * The page of a Tool (#390), as `page.pen` draws it (design/379-tools, decision 2): who connected it, the address, the
+ * token only as saved (never shown), the audience and every operation with its access, "Update list", "Replace token"
+ * and "Remove tool". Each change goes to the API at once, and the page shows what it kept.
+ */
+export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onRemoved, banner }: Props) {
+  const [tool, setTool] = useState<Tool | "not-found" | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [collections, setCollections] = useState<CollectionListResponse["collections"]>([]);
+  const [changeError, setChangeError] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
+  const [dialog, setDialog] = useState<"replace" | "update" | null>(null);
+  // What the last token sent changed in the list: the new operations, marked New, and the notice.
+  const [listChange, setListChange] = useState<{ added: string[]; text: string } | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removal, setRemoval] = useState<{ submitting: boolean; error: string | null }>({
+    submitting: false,
+    error: null,
+  });
+
+  useEffect(() => {
+    let current = true;
+    void Promise.all([fetchTool(client, toolId), fetchCollections(client)]).then(([read, listed]) => {
+      if (!current) return;
+      if (listed.ok) setCollections(listed.value.collections);
+      if (read.ok) setTool(read.value);
+      else if (read.failure === "unauthenticated") onSignedOut();
+      else if (read.failure === "refused") setTool("not-found");
+      else setLoadError(failureText(read.failure));
+    });
+    return () => {
+      current = false;
+    };
+  }, [client, toolId, failureText, onSignedOut]);
+
+  if (tool === "not-found") {
+    return (
+      <ConnectionNotFound
+        action={
+          <Button variant="outline" onClick={onBack}>
+            Go to Tools
+          </Button>
+        }
+      />
+    );
+  }
+
+  /** Sends one change and shows what the API kept; a refusal stays above the operations until the next change. */
+  async function change(request: Promise<Awaited<ReturnType<typeof changeToolAudience>>>) {
+    setChanging(true);
+    setChangeError(null);
+    const result = await request;
+    setChanging(false);
+    if (result.ok) setTool(result.value);
+    else if (result.failure === "unauthenticated") onSignedOut();
+    else setChangeError(result.failure === "refused" ? result.message : failureText(result.failure));
+  }
+
+  function replaced(next: Tool, before: Tool) {
+    const was = new Set(before.operations.map((operation) => operation.name));
+    const now = new Set(next.operations.map((operation) => operation.name));
+    const added = next.operations.map((operation) => operation.name).filter((name) => !was.has(name));
+    const removed = before.operations.map((operation) => operation.name).filter((name) => !now.has(name));
+    setListChange(
+      dialog === "update" || added.length > 0 || removed.length > 0
+        ? { added, text: listChangeText(next.name, added, removed) }
+        : null,
+    );
+    setTool(next);
+    setDialog(null);
+  }
+
+  async function remove(current: Tool) {
+    setRemoval({ submitting: true, error: null });
+    const result = await retireTool(client, current.id);
+    if (result.ok) return onRemoved();
+    if (result.failure === "unauthenticated") return onSignedOut();
+    setRemoval({
+      submitting: false,
+      error: result.failure === "refused" ? result.message : failureText(result.failure),
+    });
+  }
+
+  const back = (
+    <Button variant="link" onClick={onBack} className="h-auto self-start p-0 text-13 text-muted-foreground">
+      <ChevronLeft aria-hidden />
+      Tools
+    </Button>
+  );
+  if (tool === null) {
+    return (
+      <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
+        {back}
+        {loadError === null ? <Skeleton className="h-14" /> : <p role="alert">{loadError}</p>}
+      </div>
+    );
+  }
+
+  const chosen = tool.audience === null ? WORKSPACE : tool.audience.collectionId;
+  const options = [
+    { value: WORKSPACE, name: "Workspace" },
+    ...collections.map((collection) => ({ value: collection.id, name: collection.name })),
+  ];
+  // The audience's Collection stays a choice even when the list of Collections did not come.
+  if (tool.audience !== null && !options.some((option) => option.value === chosen)) {
+    options.push({ value: chosen, name: tool.audience.name });
+  }
+  const added = new Set(listChange?.added ?? []);
+  const operations = [
+    ...tool.operations.filter((operation) => added.has(operation.name)),
+    ...tool.operations.filter((operation) => !added.has(operation.name)),
+  ];
+  const label = "w-36 shrink-0 text-sm leading-normal text-muted-foreground";
+
+  return (
+    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+      {back}
+      <header className="flex items-center gap-4">
+        <ProviderMark provider={markOf(tool.serverUrl)} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex items-center gap-2">
+            <h1 className="truncate text-lg leading-normal font-semibold">{tool.name}</h1>
+            {tool.needsReconnecting ? (
+              <Badge variant="destructive" icon={Unplug}>
+                Needs reconnecting
+              </Badge>
+            ) : (
+              <Badge variant="secondary">Active</Badge>
+            )}
+          </div>
+          <p className="text-13 leading-5 text-muted-foreground">{toolConnectedText(tool)}</p>
+        </div>
+        <Button variant={tool.needsReconnecting ? "default" : "outline"} onClick={() => setDialog("replace")}>
+          <KeyRound aria-hidden />
+          Replace token
+        </Button>
+        <Button variant="outline" onClick={() => setRemoving(true)}>
+          <Trash2 aria-hidden />
+          Remove tool
+        </Button>
+      </header>
+      {banner}
+      {tool.needsReconnecting && (
+        <Notice>{`${tool.name} refused the ${tokenNameOf(tool.serverUrl)} of ${tool.account.name}. Agents can't use ${tool.name} in any Room until an Owner replaces the token.`}</Notice>
+      )}
+      {listChange !== null && <Notice variant="info">{listChange.text}</Notice>}
+      <dl className="flex shrink-0 flex-col gap-2 rounded-lg border border-border px-5 py-4">
+        <div className="flex items-center">
+          <dt className={label}>Address</dt>
+          <dd className="min-w-0 truncate text-sm leading-normal">{tool.serverUrl}</dd>
+        </div>
+        <div className="flex items-center">
+          <dt className={label}>Token</dt>
+          <dd
+            className={cn(
+              "flex items-center gap-6 text-sm leading-normal",
+              tool.needsReconnecting && "text-destructive",
+            )}
+          >
+            {tool.needsReconnecting ? (
+              <>
+                <CircleAlert aria-hidden className="size-4 shrink-0" />
+                {`Refused by ${tool.name}`}
+              </>
+            ) : (
+              <>
+                <LockKeyhole aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                {`Saved on ${dateText(new Date(tool.connectedAt))}. Agora never shows it again.`}
+              </>
+            )}
+          </dd>
+        </div>
+        <div className="flex items-center">
+          <dt className={label}>Audience</dt>
+          <dd className="flex min-w-0 items-center gap-6">
+            <FilterSelect
+              label="Audience"
+              width="w-60"
+              separateFirst
+              disabled={changing}
+              value={chosen}
+              options={options}
+              onChange={(value) =>
+                void change(changeToolAudience(client, tool.id, value === WORKSPACE ? null : { collectionId: value }))
+              }
+            />
+            <span className="text-sm leading-normal text-muted-foreground">
+              {audienceEffectText(tool.name, tool.audience)}
+            </span>
+          </dd>
+        </div>
+      </dl>
+      <section aria-labelledby="tool-operations" className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex items-start gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h2 id="tool-operations" className="text-sm leading-normal font-semibold">
+              {`Operations · ${tool.operations.length}`}
+            </h2>
+            <p className="text-13 leading-5 text-muted-foreground">
+              {`Each one not marked Read waits for someone in the Room to approve the call. What ${tool.name} starts to offer reaches agents only after Update list, and as Needs approval.`}
+            </p>
+          </div>
+          <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
+            {listChange === null ? `Updated ${updatedText(new Date(tool.connectedAt))}` : "Updated just now"}
+          </span>
+          <Button variant="outline" onClick={() => setDialog("update")}>
+            <RefreshCw aria-hidden />
+            Update list
+          </Button>
+        </div>
+        {changeError !== null && (
+          <p role="alert" className="text-13 leading-5 text-destructive">
+            {changeError}
+          </p>
+        )}
+        <ul
+          aria-label="Operations"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border border-border p-1"
+        >
+          {operations.map((operation) => (
+            <OperationRow
+              key={operation.name}
+              name={operation.name}
+              description={operation.description}
+              access={operation.access}
+              readOnlyHint={operation.readOnlyHint}
+              isNew={added.has(operation.name)}
+              disabled={changing}
+              onChange={(access) =>
+                void change(classifyToolOperations(client, tool.id, [{ name: operation.name, access }]))
+              }
+            />
+          ))}
+        </ul>
+      </section>
+      {dialog !== null && (
+        <ReplaceTokenDialog
+          client={client}
+          tool={tool}
+          mode={dialog}
+          failureText={failureText}
+          onSignedOut={onSignedOut}
+          onClose={() => setDialog(null)}
+          onReplaced={(next) => replaced(next, tool)}
+        />
+      )}
+      <ConfirmDialog
+        open={removing}
+        onClose={() => {
+          setRemoving(false);
+          setRemoval({ submitting: false, error: null });
+        }}
+        title={`Remove ${tool.name}?`}
+        description={`Agents stop using it in every Room right away, and approvals waiting for it won't run. Its token is deleted, and what agents already did in ${tool.name} stays there. This can't be undone.`}
+        confirmLabel="Remove tool"
+        submittingLabel="Removing…"
+        submittingText={`Removing ${tool.name}…`}
+        onConfirm={() => void remove(tool)}
+        submitting={removal.submitting}
+        submitError={removal.error}
+      />
+    </div>
+  );
+}
