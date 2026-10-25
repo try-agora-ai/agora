@@ -12,6 +12,8 @@ export type RoomDetail = RoomView & {
   members: Array<{ userId: string; name: string; role: RoomRole; status: "active" | "suspended" }>;
   /** The agents in the Room, with their current name; an archived one stays (#17). */
   agents: Array<{ agentId: string; name: string; archived: boolean }>;
+  /** #365: the Room's last seq, read with the person's membership; what they write in this opening is sent with it. */
+  lastSeq: number;
 };
 
 export async function getRoom(
@@ -31,6 +33,7 @@ export async function getRoom(
   const agents = await findAgentSummaries(deps.db, auth, agentIds);
   return ok({
     ...access.value.room,
+    lastSeq: access.value.lastSeq,
     agents: agentIds.map((agentId) => {
       const agent = agents.get(agentId);
       // room_agent points to agent with a foreign key in the same workspace, and agents are never deleted.

@@ -171,3 +171,92 @@ it("the Room read by its admin lists the suspended member as suspended, and as a
     { userId: member.userId, name: "Cal", role: "member", status: "active" },
   ]);
 });
+
+const lastSeqOf = async (app: App, session: Headers, roomId: string) =>
+  (await expectJson(await app.request(`/rooms/${roomId}`, { headers: session }), 200, RoomResponse)).lastSeq;
+const postMessage = (app: App, session: Headers, roomId: string, text: string, openedAtSeq?: number) =>
+  send(app, session, "POST", `/rooms/${roomId}/messages`, {
+    eventId: nextEventId(),
+    text,
+    ...(openedAtSeq !== undefined && { openedAtSeq }),
+  });
+const postedTexts = async (app: App, session: Headers, roomId: string) =>
+  (
+    await expectJson(await app.request(`/rooms/${roomId}/events`, { headers: session }), 200, RoomEventsResponse)
+  ).events.flatMap((event) => (event.type === "message.posted" ? [event.payload.text] : []));
+
+// fails if: a message written in an opening of the Room read before the author's suspension is stored once they are
+// back, so text written before a suspension is sent after it (#365); or the refusal reaches a message written in an
+// opening read after the return, or one sent without `openedAtSeq`
+it("a message written in an opening read before the author's suspension is refused after the return", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { adaSession, admin, member, roomId, collectionId } = await scenario(app, deps);
+  const opened = await lastSeqOf(app, member.session, roomId);
+  const grant = `/collections/${collectionId}/grants/${member.userId}`;
+  expect((await send(app, adaSession, "DELETE", grant)).status).toBe(204);
+  expect((await send(app, adaSession, "PUT", grant)).status).toBe(204);
+
+  const refused = await expectJson(
+    await postMessage(app, member.session, roomId, "written-before-5c1e", opened),
+    409,
+    Problem,
+  );
+  expect(refused.code).toBe("suspended_since_opened");
+
+  const reopened = await lastSeqOf(app, member.session, roomId);
+  await expectJson(await postMessage(app, member.session, roomId, "written-after-return", reopened), 201, RoomEvent);
+  await expectJson(await postMessage(app, member.session, roomId, "written-without-the-reading"), 201, RoomEvent);
+  expect(await postedTexts(app, admin.session, roomId)).toEqual([
+    "written-after-return",
+    "written-without-the-reading",
+  ]);
+});
+
+// fails if: an `openedAtSeq` the client made up lets someone suspended write in the Room: the number only tells when
+// a message was written, and access is still checked on every send (#365, ADR-0062; the 1st round of the review of #378)
+it("a suspended member who sends any openedAtSeq gets 404, and nothing is stored", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { adaSession, admin, member, roomId, collectionId } = await scenario(app, deps);
+  expect((await send(app, adaSession, "DELETE", `/collections/${collectionId}/grants/${member.userId}`)).status).toBe(
+    204,
+  );
+
+  await expectJson(await postMessage(app, member.session, roomId, "forged-far-ahead", 999_999), 404, Problem);
+  await expectJson(await postMessage(app, member.session, roomId, "forged-at-zero", 0), 404, Problem);
+  await expectJson(await postMessage(app, member.session, roomId, "forged-without-reading"), 404, Problem);
+  expect(await postedTexts(app, admin.session, roomId)).toEqual([]);
+});
+
+// fails if: the refusal of #365 reads anyone's suspension in the Room, or the author's in any Room: the admin, never
+// suspended, or the member in a Room they were not suspended in, would lose a message written with access
+it("only the author's own suspension in that Room refuses a message written in an opening read before it", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { adaSession, admin, member, roomId, collectionId } = await scenario(app, deps);
+  const other = await expectJson(
+    await send(app, admin.session, "POST", "/rooms", { name: "Ops" }),
+    201,
+    RoomCreatedResponse,
+  );
+  const joined = await send(app, admin.session, "POST", `/rooms/${other.id}/members`, {
+    eventId: nextEventId(),
+    userId: member.userId,
+  });
+  expect(joined.status).toBe(201);
+  const openedByAdmin = await lastSeqOf(app, admin.session, roomId);
+  const openedOther = await lastSeqOf(app, member.session, other.id);
+  expect((await send(app, adaSession, "DELETE", `/collections/${collectionId}/grants/${member.userId}`)).status).toBe(
+    204,
+  );
+
+  await expectJson(
+    await postMessage(app, admin.session, roomId, "admin-never-suspended", openedByAdmin),
+    201,
+    RoomEvent,
+  );
+  await expectJson(await postMessage(app, member.session, other.id, "in-another-room", openedOther), 201, RoomEvent);
+  expect(await postedTexts(app, admin.session, roomId)).toEqual(["admin-never-suspended"]);
+  expect(await postedTexts(app, admin.session, other.id)).toEqual(["in-another-room"]);
+});
