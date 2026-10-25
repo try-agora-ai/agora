@@ -23,7 +23,7 @@ type TemporalOptions = {
 };
 
 /**
- * Puts each run in its Room's schedule by signal-with-start (ADR-0034, ADR-0064): the signal starts the schedule when
+ * Puts each run in its Room's schedule by signal-with-start (ADR-0034, ADR-0066): the signal starts the schedule when
  * it is not running, and the schedule starts the run's workflow, whose id is the run's, refusing a duplicate, when the
  * run's agent and the Room have room for it. The connection opens on the first launch, so whoever holds the launcher
  * starts without Temporal being up.

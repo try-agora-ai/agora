@@ -175,6 +175,24 @@ function adrIndexProblems(root) {
     .map((path) => `${path}: not in the index of ${ADR_INDEX}. Add its row.`);
 }
 
+/**
+ * One file per ADR number: two pull requests that each take the next number pass on their own and, merged at
+ * the same time, leave one `ADR-NNNN` naming two decisions (docs/ORCHESTRATION.md, "Número repetido").
+ */
+function adrNumberProblems(root) {
+  const byNumber = new Map();
+  for (const path of listFiles(root, ADR_DIR, (path) => posix.dirname(path) === ADR_DIR)) {
+    const number = ADR_FILE.exec(posix.basename(path))?.[1];
+    if (number) byNumber.set(number, [...(byNumber.get(number) ?? []), path]);
+  }
+  return [...byNumber]
+    .filter(([, paths]) => paths.length > 1)
+    .map(
+      ([number, paths]) =>
+        `${ADR_DIR}: ADR-${number} is the number of ${paths.join(" and of ")}. Give the newer one the next free number.`,
+    );
+}
+
 /** The catalog lists a skill in a table row whose first cell is `name`: one row per folder, and a folder per row. */
 function skillsCatalogProblems(root) {
   if (!existsSync(join(root, SKILLS_CATALOG))) return [];
@@ -219,6 +237,7 @@ export function checkDocs(root) {
     ...documents(root).flatMap((file) => pointerProblems(root, file, scripts)),
     ...docsMapProblems(root),
     ...adrIndexProblems(root),
+    ...adrNumberProblems(root),
     ...(existsSync(join(root, SKILLS_DIR)) ? skillsCatalogProblems(root) : []),
   ];
 }

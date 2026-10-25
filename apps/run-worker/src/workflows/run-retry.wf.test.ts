@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #233: "Try again" on the line of a run that failed launches a new run for the same message, through the Room's
-// schedule as every run (ADR-0064), and its reply enters the Room once.
+// schedule as every run (ADR-0066), and its reply enters the Room once.
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 

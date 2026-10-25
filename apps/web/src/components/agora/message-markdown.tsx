@@ -14,7 +14,7 @@ type Mark = { written: string; piece: Extract<TextPiece, { kind: "citations" }> 
 type Context = { citations: ReadonlyMap<number, CitedSource>; marks: readonly Mark[] };
 
 /**
- * ADR-0054: before the parser, each citation mark becomes a token the Markdown reads as plain text and the model cannot
+ * ADR-0067: before the parser, each citation mark becomes a token the Markdown reads as plain text and the model cannot
  * write: the mark's index between two private-use characters, after the colon the mark starts with, so the text around
  * it reads as it did with the mark. Whatever the model writes, the parser never sees a mark's `[n]`.
  */
@@ -37,7 +37,7 @@ function tokenized(text: string): { markdown: string; marks: Mark[] } {
       markdown += piece.text;
       continue;
     }
-    // ADR-0054: an escaped mark (`\:cite[1]`) is still the citation the post read (ADR-0048), and the escape goes with
+    // ADR-0067: an escaped mark (`\:cite[1]`) is still the citation the post read (ADR-0048), and the escape goes with
     // it; after an escaped backslash (`\\:cite[1]`) the mark is not escaped.
     const escaped = (/\\+$/.exec(markdown)?.[0].length ?? 0) % 2 === 1;
     if (escaped) markdown = markdown.slice(0, -1);
@@ -90,7 +90,7 @@ const stringsOf = (node: Nodes): string[] => [
 const tokensOf = (strings: string[]) => strings.flatMap((each) => each.match(TOKEN) ?? []);
 
 /**
- * ADR-0054: the marks in a link's or an image's address and title that its text does not show. They show after the
+ * ADR-0067: the marks in a link's or an image's address and title that its text does not show. They show after the
  * text as any citation, so dropping the address never drops a citation.
  */
 function marksBeyond(node: Link | Image | ImageReference, shown: string[], context: Context, key: string) {
@@ -212,7 +212,7 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
     case "table":
       return renderTable(node, context, key);
     case "link": {
-      // ADR-0054: a link with a mark anywhere in it (its text, address or title, or an image's in it) is not a link,
+      // ADR-0067: a link with a mark anywhere in it (its text, address or title, or an image's in it) is not a link,
       // so the run's source is never inside the model's link nor its address made of a mark.
       const holdsMark = stringsOf(node).some((each) => each.search(TOKEN) !== -1);
       const href = holdsMark ? null : safeHref(node.url);
@@ -250,7 +250,7 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
 }
 
 /**
- * ADR-0054: reference definitions (`[1]: https://…`) are not read, so they show as the text the model wrote, and
+ * ADR-0067: reference definitions (`[1]: https://…`) are not read, so they show as the text the model wrote, and
  * `[text][label]` stays text; the models write links inline.
  */
 const NO_DEFINITIONS = { disable: { null: ["definition"] } };

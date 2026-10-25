@@ -1,4 +1,4 @@
-# ADR-0054: A resposta do agent é lida como Markdown numa árvore mdast e a web a renderiza nó a nó, sem HTML, com as citações lidas na mesma árvore
+# ADR-0067: A resposta do agent é lida como Markdown numa árvore mdast e a web a renderiza nó a nó, sem HTML, com as citações lidas na mesma árvore
 
 Status: proposta
 Data: 2026-10-23
