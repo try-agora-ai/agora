@@ -4,8 +4,11 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
+import { collectionInRoom } from "../../testing/library.ts";
 import { roomWithAgents } from "../../testing/runs.ts";
+import { unlinkCollection } from "../library/index.ts";
 import { addRoomAgent, createRoom, postMessage, readRoomLiveState } from "../rooms/index.ts";
+import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endCancelledRun } from "./end-cancelled-run.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
@@ -112,6 +115,38 @@ it("the run waits for a run asked before it and gets its reply, labelled with th
     outcome: "answered",
     waitedRunId: toPublicId("run", analista),
   });
+});
+
+// fails if: `wait_for_run` does not read the Room's permissions again (G0, ADR-0056), so a Room that lost a Collection
+// during the generation still lets the run wait and go on with the reply it waited for
+it("a Room whose permissions changed during the generation refuses the wait, as every tool of G0 does", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, runIds } = await runsOf(deps);
+  const [analista = "", redator = ""] = runIds;
+  const { collectionId } = await collectionInRoom(deps, owner, roomId, {
+    name: "Launch",
+    source: { name: "Acme Notion", kind: "notion" },
+    documents: [{ documentId: "page-launch-plan", title: "Launch plan", text: "We ship on Friday." }],
+  });
+  const begun = await beginGeneration(deps, owner, { runId: redator });
+  if (!begun.ok) throw new Error(begun.error.code);
+  const unlink = async () => {
+    const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
+    if (!unlinked.ok) throw new Error(unlinked.error.code);
+  };
+  const runtime = new FakeAgentRuntime().willCallTools(
+    [{ tool: "wait_for_run", args: { run: toPublicId("run", analista) }, before: unlink }],
+    ([output]) => output ?? "",
+  );
+
+  // A short wait, so that a wait the gate let through ends and fails the expectations rather than the test's time.
+  const reply = await generate(deps, runtime, owner, redator, { pollMs: 20, maxMs: 200 });
+
+  expect(reply.ok && reply.value.kind).toBe("permissions_changed");
+  expect(await stepsShown(deps, roomId)).toEqual([]);
+  expect(deps.logger.lines.filter((line) => line.msg === "run tool called").map((line) => line.outcome)).toEqual([
+    "permissions_changed",
+  ]);
 });
 
 // fails if: a run may wait for a run asked after it (a cycle), of another Room or of another workspace, or for an id
