@@ -369,7 +369,7 @@ test("the six steps of the Library demo", async ({ browser }) => {
   await julia.context.close();
 });
 
-/** Where a dialog sits once its opening animation ended: a box measured midway is the zoom's, not the layout's. */
+// Where a dialog sits once its opening animation ended: a box measured midway is the zoom's, not the layout's.
 const settledBox = (dialog: Locator) =>
   dialog.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
