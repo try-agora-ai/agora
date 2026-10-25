@@ -304,8 +304,9 @@ it("keeps a Tool's token as an mcp credential, with the token alone, and returns
   ]);
 });
 
-// fails if: a Tool's new token does not replace the credential's, a credential gone is not said, or a vault down throws
-it("replaces a Tool's token in its credential and passes on a credential gone or a vault down (#382)", async () => {
+// fails if: a Tool's new token does not replace the credential's under the grant named, a newer grant, a credential
+// gone or a vault down is not said, or one throws
+it("replaces a Tool's token under its grant and passes on a newer grant, a credential gone or a vault down (#382)", async () => {
   const metadata = {
     credential_id: `credential_${CREDENTIAL}`,
     connection_id: `connection_${CONNECTION}`,
@@ -316,19 +317,31 @@ it("replaces a Tool's token in its credential and passes on a credential gone or
     access_token_expires_at_ms: null,
     created_at_ms: 1,
     updated_at_ms: 2,
+    grant: 4,
   };
-  const input = { workspaceId: WORKSPACE, credentialId: CREDENTIAL, token: "lin_api_y", accountName: "agora-bot" };
+  const input = {
+    workspaceId: WORKSPACE,
+    credentialId: CREDENTIAL,
+    grant: 3,
+    token: "lin_api_y",
+    accountName: "agora-bot",
+  };
   const vault = await fakeVault({ "/v1/credentials/replace": { status: 200, body: metadata } });
+  const superseded = await fakeVault({
+    "/v1/credentials/replace": { status: 409, body: { ...problem(409, "credential_superseded").body, grant: 5 } },
+  });
   const gone = await fakeVault({ "/v1/credentials/replace": problem(404, "credential_not_found") });
 
   const results = [
     await createVaultConnectionCredentials({ url: vault.url, token: TOKEN }).replaceToken(input),
+    await createVaultConnectionCredentials({ url: superseded.url, token: TOKEN }).replaceToken(input),
     await createVaultConnectionCredentials({ url: gone.url, token: TOKEN }).replaceToken(input),
     await createVaultConnectionCredentials({ url: await closedPort(), token: TOKEN }).replaceToken(input),
   ];
 
   expect(results).toEqual([
-    { ok: true, value: undefined },
+    { ok: true, value: { grant: 4 } },
+    { ok: false, error: { code: "credential_superseded", grant: 5 } },
     { ok: false, error: { code: "credential_not_found" } },
     { ok: false, error: { code: "vault_unavailable" } },
   ]);
@@ -336,6 +349,7 @@ it("replaces a Tool's token in its credential and passes on a credential gone or
     {
       workspace_id: `workspace_${WORKSPACE}`,
       credential_id: `credential_${CREDENTIAL}`,
+      grant: 3,
       tokens: { access_token: "lin_api_y", refresh_token: null, access_token_expires_at_ms: null },
       account: { id: "agora-bot", name: "agora-bot", email: null },
     },

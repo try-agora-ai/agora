@@ -157,6 +157,8 @@ export function createMcpToolServer(options: {
     const timedOut = new Promise<never>((_, reject) => {
       deadline.addEventListener("abort", () => reject(deadline.reason), { once: true });
     });
+    // Raced only while the name resolves; a call that never waits on it would leave its rejection unhandled, which
+    // ends the process, when the deadline passes later.
     timedOut.catch(() => undefined);
     let addresses: string[] | undefined;
     if (!checked.allowed) {

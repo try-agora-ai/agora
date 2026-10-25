@@ -47,6 +47,8 @@ pub enum VaultError {
     /// A reconnection asked for the credential's account, and the provider authorized another (#255), which the refusal
     /// names (#298): its id, name and email, never a token.
     AccountMismatch(ConnectedAccount),
+    /// #382: a replacement named a grant the credential no longer holds; the one it holds now.
+    Superseded(i64),
     /// #382: the caller may not read the tokens of this credential's provider.
     Forbidden,
 }
@@ -65,6 +67,7 @@ impl fmt::Display for VaultError {
             Self::CodeRefused => write!(f, "the provider refused the code"),
             Self::ProviderUnavailable(reason) => write!(f, "provider unavailable: {reason}"),
             Self::AccountMismatch(_) => write!(f, "the provider authorized another account"),
+            Self::Superseded(grant) => write!(f, "the credential holds grant {grant} now"),
             Self::Forbidden => write!(f, "the caller may not read this provider's tokens"),
         }
     }
@@ -247,17 +250,21 @@ impl Vault {
         // #382: the same rule as at the store: a Tool's token is replaced alone, or the Run Worker would try to renew it.
         check_tokens_of(provider, &request.tokens)?;
         let tokens = self.seal(request.workspace_id, connection, &request.tokens)?;
-        let row = store::replace_tokens(
+        let replaced = store::replace_tokens(
             &self.pool,
             request.workspace_id,
             request.credential_id,
             connection,
+            Some(request.grant),
             tokens,
             &request.account,
         )
-        .await?
-        .ok_or(VaultError::NotFound)?;
-        Ok(metadata(row))
+        .await?;
+        match replaced {
+            store::Replaced::Done(row) => Ok(metadata(row)),
+            store::Replaced::Superseded(grant) => Err(VaultError::Superseded(grant)),
+            store::Replaced::Gone => Err(VaultError::NotFound),
+        }
     }
 
     /// Marks the credential invalid while it holds the tokens of `grant` (#255), renewed or not; a credential reconnected
@@ -351,5 +358,6 @@ fn metadata(row: CredentialRow) -> CredentialMetadata {
         access_token_expires_at_ms: row.access_token_expires_at_ms,
         created_at_ms: row.created_at_ms,
         updated_at_ms: row.updated_at_ms,
+        grant: row.grant,
     }
 }

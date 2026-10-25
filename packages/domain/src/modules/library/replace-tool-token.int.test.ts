@@ -92,3 +92,76 @@ it("two replacements whose answers cross leave the vault and the Tool with the s
   expect((await second.pending).ok).toBe(true);
   expect(await keptAndShown(deps, owner.auth, tool.id)).toEqual({ token: "lin_api_b", account: "b@acme.test" });
 });
+
+// fails if: a write to the vault that outlives the API's deadline lands after a newer replacement, so the vault keeps
+// the late token and the Tool shows the newer account, as the 2nd round of review reproduced
+it("a replacement whose write outlives the deadline is refused after a newer one, and the vault and the Tool keep the newer", async () => {
+  const { deps, toolServer } = withLinear();
+  toolServer.alsoTakes(LINEAR, "lin_api_a");
+  toolServer.alsoTakes(LINEAR, "lin_api_b");
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createdLinear(deps, owner.auth);
+  const held = deps.connectionCredentials.holdNextWrite();
+
+  const first = replaceToolToken(deps, owner.auth, { toolId: tool.id, token: "lin_api_a", accountName: "a@acme.test" });
+  await held.arrived;
+  held.giveUp();
+  expect(await first).toEqual({ ok: false, error: { code: "provider_unavailable" } });
+  const second = await replaceToolToken(deps, owner.auth, {
+    toolId: tool.id,
+    token: "lin_api_b",
+    accountName: "b@acme.test",
+  });
+  const late = await held.release();
+
+  expect(second.ok).toBe(true);
+  expect(late).toEqual({ ok: false, error: { code: "credential_superseded", grant: 2 } });
+  expect(await keptAndShown(deps, owner.auth, tool.id)).toEqual({ token: "lin_api_b", account: "b@acme.test" });
+});
+
+// fails if: a write that landed after its replacement gave up leaves the vault ahead of the Tool, so every replacement
+// after it is refused and the Tool keeps showing an account whose token the vault no longer holds
+it("a replacement after a late write that landed takes the Tool, and the vault and the Tool keep it", async () => {
+  const { deps, toolServer } = withLinear();
+  toolServer.alsoTakes(LINEAR, "lin_api_a");
+  toolServer.alsoTakes(LINEAR, "lin_api_b");
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createdLinear(deps, owner.auth);
+  const held = deps.connectionCredentials.holdNextWrite();
+
+  const first = replaceToolToken(deps, owner.auth, { toolId: tool.id, token: "lin_api_a", accountName: "a@acme.test" });
+  await held.arrived;
+  held.giveUp();
+  expect(await first).toEqual({ ok: false, error: { code: "provider_unavailable" } });
+  expect(await held.release()).toEqual({ ok: true, value: { grant: 2 } });
+  const second = await replaceToolToken(deps, owner.auth, {
+    toolId: tool.id,
+    token: "lin_api_b",
+    accountName: "b@acme.test",
+  });
+
+  expect(second.ok).toBe(true);
+  expect(await keptAndShown(deps, owner.auth, tool.id)).toEqual({ token: "lin_api_b", account: "b@acme.test" });
+});
+
+// fails if: a replacement that waited for the Tool's lock reads its Connection as it was before the wait, so it keeps
+// an account, and names a grant, the one it waited behind has replaced
+it("a replacement that waited for another reads the Connection that one left", async () => {
+  const { deps, toolServer } = withLinear();
+  toolServer.alsoTakes(LINEAR, "lin_api_a");
+  toolServer.alsoTakes(LINEAR, "lin_api_b");
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createdLinear(deps, owner.auth);
+  const held = deps.connectionCredentials.holdNextAnswer();
+
+  const first = replaceToolToken(deps, owner.auth, { toolId: tool.id, token: "lin_api_a", accountName: "a@acme.test" });
+  await held.arrived;
+  const second = await startAndWait((await lockWaiters()) + 1, () =>
+    replaceToolToken(deps, owner.auth, { toolId: tool.id, token: "lin_api_b" }),
+  );
+  held.release();
+
+  expect((await first).ok).toBe(true);
+  expect((await second.pending).ok).toBe(true);
+  expect(await keptAndShown(deps, owner.auth, tool.id)).toEqual({ token: "lin_api_b", account: "a@acme.test" });
+});

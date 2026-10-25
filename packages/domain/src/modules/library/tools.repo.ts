@@ -20,6 +20,8 @@ export type ToolRecord = {
   audienceCollectionId: string | null;
   connectionId: string;
   credentialId: string;
+  /** #382: the vault's grant whose token and account the row shows, the one a replacement names. */
+  credentialGrant: number;
   accountName: string;
   connectedBy: string;
   connectedAt: Date;
@@ -47,25 +49,28 @@ const toolColumns = {
   audienceCollectionId: tool.audienceCollectionId,
   connectionId: tool.connectionId,
   credentialId: connection.credentialId,
+  credentialGrant: connection.credentialGrant,
   accountName: connection.accountName,
   connectedBy: connection.connectedBy,
   connectedAt: connection.connectedAt,
 };
 
-type ToolRow = Omit<ToolRecord, "credentialId" | "accountName" | "connectedBy" | "connectedAt"> & {
+type ToolRow = Omit<ToolRecord, "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt"> & {
   credentialId: string | null;
+  credentialGrant: number | null;
   accountName: string | null;
   connectedBy: string | null;
   connectedAt: Date | null;
 };
 
 function toToolRecord(row: ToolRow): ToolRecord {
-  const { credentialId, accountName, connectedBy, connectedAt } = row;
+  const { credentialId, credentialGrant, accountName, connectedBy, connectedAt } = row;
   // connection_oauth_check: an `mcp` Connection always has who connected it, when, the account and the credential.
   if (credentialId === null || accountName === null || connectedBy === null || connectedAt === null) {
     throw new Error("A Tool's Connection lacks who connected it, its account or its credential");
   }
-  return { ...row, credentialId, accountName, connectedBy, connectedAt };
+  // Null until the first replacement is recorded: the credential still holds the grant the vault starts it with.
+  return { ...row, credentialId, credentialGrant: credentialGrant ?? 1, accountName, connectedBy, connectedAt };
 }
 
 const isActiveTool = eq(tool.status, "active");
@@ -98,13 +103,14 @@ export async function findToolRecord(db: Db | Tx, auth: AuthContext, toolId: str
  * workspace row and before a Collection's (ADR-0026, order of locks).
  */
 export async function lockToolRecord(tx: Tx, auth: AuthContext, toolId: string): Promise<ToolRecord | undefined> {
-  const [row] = await tx
-    .select(toolColumns)
+  const [locked] = await tx
+    .select({ id: tool.id })
     .from(tool)
-    .innerJoin(connection, joinConnection)
     .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool, eq(tool.id, toolId)))
-    .for("update", { of: tool });
-  return row && toToolRecord(row);
+    .for("update");
+  // Read again once the lock is held: a lock that waited re-reads only the row it locks, so a join in the same
+  // statement would show the Connection as it was before the change it waited behind.
+  return locked && findToolRecord(tx, auth, toolId);
 }
 
 /** The active operations of the Tools among `toolIds`, by Tool and then by name. */
@@ -266,12 +272,15 @@ export async function setToolAudience(
     .where(and(inWorkspace(tool.workspaceId, auth), eq(tool.id, toolId), isActiveTool));
 }
 
-/** The Tool's Connection was given a new token now, by the caller, under the account they named. */
+/**
+ * The Tool's Connection was given a new token now, by the caller, under the account they named: the token of `grant`,
+ * the one the vault returned for it.
+ */
 export async function setToolConnectionAccount(
   tx: Tx,
   auth: AuthContext,
   connectionId: string,
-  change: { accountName: string; now: Date },
+  change: { accountName: string; grant: number; now: Date },
 ): Promise<void> {
   await tx
     .update(connection)
@@ -280,6 +289,7 @@ export async function setToolConnectionAccount(
       connectedAt: change.now,
       accountId: change.accountName,
       accountName: change.accountName,
+      credentialGrant: change.grant,
     })
     .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), eq(connection.kind, "mcp")));
 }

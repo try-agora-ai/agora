@@ -91,7 +91,9 @@ struct ApiError {
     code: ErrorCode,
     title: &'static str,
     detail: Option<String>,
-    account: Option<ConnectedAccount>,
+    // Boxed, so the error stays small enough to return by value (clippy::result_large_err).
+    account: Option<Box<ConnectedAccount>>,
+    grant: Option<i64>,
 }
 
 impl ApiError {
@@ -102,6 +104,7 @@ impl ApiError {
             title,
             detail,
             account: None,
+            grant: None,
         }
     }
 
@@ -123,7 +126,8 @@ impl IntoResponse for ApiError {
             status: self.status.as_u16(),
             code: self.code,
             detail: self.detail,
-            account: self.account,
+            account: self.account.map(|account| *account),
+            grant: self.grant,
         };
         let mut response = (self.status, Json(problem)).into_response();
         response.headers_mut().insert(
@@ -178,12 +182,22 @@ impl From<VaultError> for ApiError {
             ),
             // #298: the account refused is named, for the Owner to see which one it was; the tokens are dropped.
             VaultError::AccountMismatch(account) => Self {
-                account: Some(account),
+                account: Some(Box::new(account)),
                 ..Self::new(
                     StatusCode::CONFLICT,
                     ErrorCode::AccountMismatch,
                     "The provider authorized another account",
                     Some("reconnect with the account the credential was connected with".to_string()),
+                )
+            },
+            // #382: the grant held now, so the caller that holds the Tool's lock can name it and write over the late one.
+            VaultError::Superseded(grant) => Self {
+                grant: Some(grant),
+                ..Self::new(
+                    StatusCode::CONFLICT,
+                    ErrorCode::CredentialSuperseded,
+                    "A newer replacement came first",
+                    None,
                 )
             },
             VaultError::ProviderUnavailable(reason) => {

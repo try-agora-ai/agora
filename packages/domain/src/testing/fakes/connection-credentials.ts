@@ -3,6 +3,7 @@ import { err, ok } from "../../platform/result.ts";
 import type { ConnectedAccount, ConnectionCredentials, OAuthProvider } from "../../ports/connection-credentials.ts";
 
 type ConnectInput = Parameters<ConnectionCredentials["connect"]>[0];
+type ReplaceAnswer = Awaited<ReturnType<ConnectionCredentials["replaceToken"]>>;
 
 /** What the provider sends back to the redirect address: a code on approval, an error on refusal. */
 export type ProviderReturn = { state: string; code: string } | { state: string; error: string };
@@ -29,6 +30,14 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
   private unavailable = false;
   private held: { arrived: () => void; released: Promise<void> } | undefined;
   private heldAnswer: { arrived: () => void; released: Promise<void> } | undefined;
+  private heldWrite:
+    | {
+        arrived: () => void;
+        gaveUp: Promise<void>;
+        released: Promise<void>;
+        written: (answer: Promise<ReplaceAnswer>) => void;
+      }
+    | undefined;
 
   async authorizationUrl(input: { provider: OAuthProvider; state: string; redirectUri: string }) {
     const query = new URLSearchParams({ state: input.state, redirect_uri: input.redirectUri });
@@ -76,6 +85,32 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     const released = Promise.withResolvers<void>();
     this.heldAnswer = { arrived: arrived.resolve, released: released.promise };
     return { arrived: arrived.promise, release: released.resolve };
+  }
+
+  /**
+   * The next replacement of a Tool's token reaches the vault and waits there before it writes: `arrived` settles then.
+   * `giveUp` answers the API `vault_unavailable`, as its deadline passing would, while the write is still on its way;
+   * `release` lets the write go on and settles with the vault's answer to it, which no one waits for any more.
+   */
+  holdNextWrite(): { arrived: Promise<void>; giveUp: () => void; release: () => Promise<ReplaceAnswer> } {
+    const arrived = Promise.withResolvers<void>();
+    const gaveUp = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const written = Promise.withResolvers<ReplaceAnswer>();
+    this.heldWrite = {
+      arrived: arrived.resolve,
+      gaveUp: gaveUp.promise,
+      released: released.promise,
+      written: written.resolve,
+    };
+    return {
+      arrived: arrived.promise,
+      giveUp: gaveUp.resolve,
+      release: () => {
+        released.resolve();
+        return written.promise;
+      },
+    };
   }
 
   /** The provider takes the code once, after the hold and the outage a test asked for. */
@@ -165,11 +200,26 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
     return ok({ credentialId: id });
   }
 
-  async replaceToken(input: Parameters<ConnectionCredentials["replaceToken"]>[0]) {
+  async replaceToken(input: Parameters<ConnectionCredentials["replaceToken"]>[0]): Promise<ReplaceAnswer> {
+    const heldWrite = this.heldWrite;
+    this.heldWrite = undefined;
+    if (heldWrite) {
+      heldWrite.arrived();
+      heldWrite.written(heldWrite.released.then(() => this.writeToken(input)));
+      await heldWrite.gaveUp;
+      return err({ code: "vault_unavailable" as const });
+    }
+    return this.writeToken(input);
+  }
+
+  private async writeToken(input: Parameters<ConnectionCredentials["replaceToken"]>[0]): Promise<ReplaceAnswer> {
     const credential = this.credentials.find(
       (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
     );
     if (!credential) return err({ code: "credential_not_found" as const });
+    if (credential.grant !== input.grant) {
+      return err({ code: "credential_superseded" as const, grant: credential.grant });
+    }
     credential.account = { id: input.accountName, name: input.accountName, email: null };
     credential.status = "active";
     credential.grant += 1;
@@ -180,7 +230,7 @@ export class FakeConnectionCredentials implements ConnectionCredentials {
       held.arrived();
       await held.released;
     }
-    return ok(undefined);
+    return ok({ grant: credential.grant });
   }
 
   async retire(input: { workspaceId: string; credentialId: string }) {

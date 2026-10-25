@@ -66,7 +66,7 @@ async fn the_run_worker_only_reads_and_the_api_never_reads_a_tools_token() {
     let tool = stored_mcp(&vault, &ws, "lin_api_dedicated-account").await;
     let one = json!({ "workspace_id": ws, "credential_id": tool });
     let replace = json!({
-        "workspace_id": ws, "credential_id": tool,
+        "workspace_id": ws, "credential_id": tool, "grant": 1,
         "tokens": { "access_token": "taken", "refresh_token": null, "access_token_expires_at_ms": null },
         "account": { "id": "x", "name": null, "email": null },
     });
@@ -105,7 +105,7 @@ async fn the_api_replaces_and_retires_a_tools_token() {
     let tool = stored_mcp(&vault, &ws, "lin_api_first").await;
     let one = json!({ "workspace_id": ws, "credential_id": tool });
     let replace = json!({
-        "workspace_id": ws, "credential_id": tool,
+        "workspace_id": ws, "credential_id": tool, "grant": 1,
         "tokens": { "access_token": "lin_api_second", "refresh_token": null, "access_token_expires_at_ms": null },
         "account": { "id": "agora-bot@acme.test", "name": "agora-bot@acme.test", "email": null },
     });
@@ -134,7 +134,7 @@ async fn a_tools_token_is_replaced_alone() {
     let tool = stored_mcp(&vault, &ws, "lin_api_first").await;
     let replace = |refresh_token: serde_json::Value, expires_at_ms: serde_json::Value| {
         json!({
-            "workspace_id": ws, "credential_id": tool,
+            "workspace_id": ws, "credential_id": tool, "grant": 1,
             "tokens": {
                 "access_token": "lin_api_second",
                 "refresh_token": refresh_token,
@@ -163,4 +163,44 @@ async fn a_tools_token_is_replaced_alone() {
         )
         .await;
     assert_eq!((status, &token["access_token"]), (200, &json!("lin_api_first")));
+}
+
+// fails if: a replacement that reaches the vault after a newer one writes over it, as the 2nd review of #382 reproduced
+// with a write that outlived the API's deadline: the vault then kept the late token and the API showed the newer account
+#[tokio::test]
+async fn a_replacement_behind_a_newer_one_is_refused_and_the_vault_keeps_the_newer_token() {
+    let vault = TestVault::start().await;
+    let ws = workspace();
+    let tool = stored_mcp(&vault, &ws, "lin_api_first").await;
+    let replace = |token: &str, grant: i64| {
+        json!({
+            "workspace_id": ws, "credential_id": tool, "grant": grant,
+            "tokens": { "access_token": token, "refresh_token": null, "access_token_expires_at_ms": null },
+            "account": { "id": token, "name": token, "email": null },
+        })
+    };
+
+    let (status, newer) = vault
+        .post_as("/v1/credentials/replace", &replace("lin_api_b", 1), Some(API))
+        .await;
+    assert_eq!((status, &newer["grant"]), (200, &json!(2)), "{newer}");
+    let (status, late) = vault
+        .post_as("/v1/credentials/replace", &replace("lin_api_a", 1), Some(API))
+        .await;
+    assert_eq!(
+        (status, late["code"].as_str(), &late["grant"]),
+        (409, Some("credential_superseded"), &json!(2)),
+        "{late}"
+    );
+
+    let one = json!({ "workspace_id": ws, "credential_id": tool });
+    let (_, token) = vault
+        .post_as("/v1/credentials/access-token", &one, Some(RUN_WORKER))
+        .await;
+    assert_eq!(token["access_token"], json!("lin_api_b"));
+    let (_, metadata) = vault.post_as("/v1/credentials/metadata", &one, Some(API)).await;
+    assert_eq!(
+        (&metadata["account"]["name"], &metadata["grant"]),
+        (&json!("lin_api_b"), &json!(2))
+    );
 }

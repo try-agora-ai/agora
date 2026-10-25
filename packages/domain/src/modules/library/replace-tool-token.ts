@@ -7,7 +7,13 @@ import { canManageTools } from "../policy/index.ts";
 import { insertToolEntry } from "../rooms/index.ts";
 import { logToolChange } from "./library-log.ts";
 import { type ToolServerRefusal, type ToolView, toolServerRefusal, toolViews } from "./tool-view.ts";
-import { findToolRecord, lockToolRecord, setToolConnectionAccount, syncToolOperations } from "./tools.repo.ts";
+import {
+  findToolRecord,
+  lockToolRecord,
+  setToolConnectionAccount,
+  syncToolOperations,
+  type ToolRecord,
+} from "./tools.repo.ts";
 
 type ReplaceDeps = Pick<Deps, "db" | "clock" | "logger" | "toolServer" | "connectionCredentials">;
 
@@ -37,16 +43,10 @@ export async function replaceToolToken(
     const record = await lockToolRecord(tx, auth, input.toolId);
     if (!record) return err({ code: "tool_not_found" as const });
     const accountName = input.accountName ?? record.accountName;
-    // #382, 1st review: the vault is written here, under the role read again and the Tool's row locked, rather than
-    // before the transaction: a person demoted while the server listed changes nothing, and of two replacements the
-    // vault keeps the token of the one whose account and operations the row shows. It is our own service, not a
-    // third party's, and its call has its own deadline; a failure rolls the row back with the vault untouched.
-    const replaced = await deps.connectionCredentials.replaceToken({
-      workspaceId: auth.workspaceId,
-      credentialId: record.credentialId,
-      token: input.token,
-      accountName,
-    });
+    // The vault is written under the role read again and the Tool's row locked, so a person demoted while the server
+    // listed changes nothing. It is our own service, with its own deadline, not a third party's; a failure rolls the
+    // row back, and the grant keeps a write that outlives the deadline from landing over a newer one (`writeToken`).
+    const replaced = await writeToken(deps, auth, record, { token: input.token, accountName });
     if (!replaced.ok) {
       // The credential gone is the Tool retired meanwhile: its Connection went with it.
       return err({
@@ -57,7 +57,7 @@ export async function replaceToolToken(
       });
     }
     const operations = await syncToolOperations(tx, auth, record.id, listed.value, now);
-    await setToolConnectionAccount(tx, auth, record.connectionId, { accountName, now });
+    await setToolConnectionAccount(tx, auth, record.connectionId, { accountName, grant: replaced.value.grant, now });
     await insertToolEntry(tx, auth, {
       id: uuidv7(now),
       type: "tool.token_replaced",
@@ -71,4 +71,28 @@ export async function replaceToolToken(
   if (!updated.ok) return updated;
   logToolChange(deps, auth, "replace token", { toolId: input.toolId, operations: updated.value.operations });
   return ok(updated.value.view);
+}
+
+/**
+ * Puts the token in the vault under the grant the Tool's row shows, so a write that outlived its replacement's deadline
+ * and reaches the vault after a newer one is refused. A grant moved on means such a write landed first, or a commit
+ * failed after its write: neither is what the row records, and the caller holds the row's lock, so its write is the
+ * one recorded next. It names the vault's grant once, to write over it.
+ */
+async function writeToken(
+  deps: ReplaceDeps,
+  auth: AuthContext,
+  record: ToolRecord,
+  change: { token: string; accountName: string },
+) {
+  const write = (grant: number) =>
+    deps.connectionCredentials.replaceToken({
+      workspaceId: auth.workspaceId,
+      credentialId: record.credentialId,
+      grant,
+      ...change,
+    });
+  const replaced = await write(record.credentialGrant);
+  if (replaced.ok || replaced.error.code !== "credential_superseded") return replaced;
+  return write(replaced.error.grant);
 }
