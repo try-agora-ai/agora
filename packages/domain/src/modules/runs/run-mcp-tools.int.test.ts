@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { ToolTokens } from "../../ports/tool-tokens.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
@@ -45,7 +46,7 @@ async function withLinear() {
 }
 
 const generate = (
-  deps: TestDeps,
+  deps: Omit<TestDeps, "toolTokens"> & { toolTokens: ToolTokens },
   agentRuntime: FakeAgentRuntime,
   auth: AuthContext,
   runId: string,
@@ -218,6 +219,35 @@ it("a Needs approval operation does not reach the server, and the agent is told 
   expect(linear.calls).toEqual([]);
 });
 
+// fails if: an operation an Owner moves to "Needs approval" after the run's tools were built still reaches the server,
+// because the call goes by the classification the tool was offered with (1st review of #404)
+it("an operation moved to Needs approval during the run does not reach the server on the next call", async () => {
+  const { deps, linear } = await withLinear();
+  let toolId = "";
+  const { owner, runId } = await runWithTools(deps, async (auth) => {
+    toolId = await workspaceLinear(deps, auth, linear);
+    return [toolId];
+  });
+  const reclassify = async () => {
+    const classified = await classifyToolOperations(deps, owner, {
+      toolId,
+      operations: [{ name: "list_issues", access: "write" }],
+    });
+    if (!classified.ok) throw new Error(classified.error.code);
+  };
+  const runtime = new FakeAgentRuntime().willCallTools(
+    [{ tool: "linear__list_issues", args: {}, before: reclassify }],
+    ([output]) => output ?? "",
+  );
+
+  const reply = await generate(deps, runtime, owner, runId);
+
+  expect(reply.ok && reply.value.kind === "finished" && reply.value.text).toBe(
+    "This action needs approval, which is not available yet.",
+  );
+  expect(linear.calls).toEqual([]);
+});
+
 // fails if: unlinking the Collection of the audience during the run lets the next call reach the server
 it("unlinking the Collection of its audience during the run makes the next call give the fixed notice", async () => {
   const { deps, linear } = await withLinear();
@@ -299,6 +329,39 @@ it("a token the server refuses marks the Tool to reconnect: it is not offered un
     "The Tool's account needs reconnecting by an Owner of the workspace: nothing was done.",
   );
   expect(runtime.toolsOffered).toEqual([LINEAR_OPERATIONS, [], LINEAR_OPERATIONS]);
+  expect(linear.calls).toEqual([]);
+});
+
+// fails if: the refusal marks the grant the run read with the Room instead of the grant of the token refused, so a token
+// replaced between the two reads is refused and the Tool stays offered (1st review of #404)
+it("a refused token replaced during the call marks the grant of the token the server refused", async () => {
+  const { deps, linear } = await withLinear();
+  let toolId = "";
+  const { owner, roomId, agentId, runId } = await runWithTools(deps, async (auth) => {
+    toolId = await workspaceLinear(deps, auth, linear);
+    return [toolId];
+  });
+  // Between the Room's read (grant 1) and the vault's: an Owner gives grant 2, and the server then refuses it too.
+  const replacingVault: ToolTokens = {
+    async readToolToken(input) {
+      linear.acceptToken("lin_api_second");
+      const replaced = await replaceToolToken(deps, owner, { toolId, token: "lin_api_second" });
+      if (!replaced.ok) throw new Error(replaced.error.code);
+      linear.acceptToken("lin_api_third");
+      return deps.toolTokens.readToolToken(input);
+    },
+  };
+  const runtime = new FakeAgentRuntime()
+    .willCallTool("linear__list_issues", {}, (output) => output)
+    .willReply("Nothing.");
+
+  const refused = await generate({ ...deps, toolTokens: replacingVault }, runtime, owner, runId);
+  await generate(deps, runtime, owner, await runOf(deps, owner, roomId, agentId));
+
+  expect(refused.ok && refused.value.kind === "finished" && refused.value.text).toBe(
+    "The Tool's account needs reconnecting by an Owner of the workspace: nothing was done.",
+  );
+  expect(runtime.toolsOffered).toEqual([LINEAR_OPERATIONS, []]);
   expect(linear.calls).toEqual([]);
 });
 
