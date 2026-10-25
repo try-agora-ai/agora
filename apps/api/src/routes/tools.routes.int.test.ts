@@ -80,7 +80,7 @@ async function createdTool(app: App, session: Headers, url: string) {
 }
 
 // fails if: the Tool is not created through the API, its operations do not start Needs approval with the hint apart,
-// or the answer is not the contract's
+// or the answer is not the contract's, with whether the Tool needs reconnecting (#390)
 it("an Owner creates a Tool and reads it with its operations, all Needs approval and the hint apart", async () => {
   const { deps, app, linear } = await withLinear();
   const owner = await ownerOf(app, deps, ada, "Acme");
@@ -108,6 +108,7 @@ it("an Owner creates a Tool and reads it with its operations, all Needs approval
     audience: null,
     account: { name: "agora-bot@acme.test" },
     connectedBy: { name: "Ada" },
+    needsReconnecting: false,
   });
   expect(listed.tools.map((tool) => tool.id)).toEqual([created.id]);
 });

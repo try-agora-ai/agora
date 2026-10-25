@@ -48,6 +48,7 @@ const toToolDto = (tool: ToolView): ToolResponse => ({
   account: { name: tool.accountName },
   connectedBy: { id: toPublicId("user", tool.connectedBy.id), name: tool.connectedBy.name },
   connectedAt: tool.connectedAt.toISOString(),
+  needsReconnecting: tool.needsReconnecting,
   operations: tool.operations.map((operation) => ({
     name: operation.name,
     description: operation.description,

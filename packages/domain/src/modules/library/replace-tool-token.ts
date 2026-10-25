@@ -64,7 +64,9 @@ export async function replaceToolToken(
       toolId: record.id,
       createdAt: now,
     });
-    const [view] = await toolViews(tx, auth, [{ ...record, accountName, connectedBy: auth.userId, connectedAt: now }]);
+    const [view] = await toolViews(tx, auth, [
+      { ...record, accountName, connectedBy: auth.userId, connectedAt: now, credentialGrant: replaced.value.grant },
+    ]);
     if (!view) throw new Error("a Tool changed has no view");
     return ok({ view, operations });
   });

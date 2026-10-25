@@ -15,6 +15,8 @@ import { listTools } from "./list-tools.ts";
 import { removeConnection } from "./remove-connection.ts";
 import { replaceToolToken } from "./replace-tool-token.ts";
 import { retireTool } from "./retire-tool.ts";
+import { markToolNeedsReconnecting } from "./room-tools.ts";
+import { findToolRecord } from "./tools.repo.ts";
 
 // #382: an Owner binds a Tool to a remote MCP server with a shared account; its operations come from the server.
 
@@ -162,6 +164,30 @@ it("a new token the server refuses gives tool_token_refused and keeps the old on
   expect(updated).toEqual({ ok: false, error: { code: "tool_token_refused" } });
   const [credential] = deps.connectionCredentials.credentials;
   expect(credential && deps.connectionCredentials.tokenOf(credential.id)).toBe(TOKEN);
+});
+
+// fails if: the list and the page do not tell an Owner that a run's server refused the token, or keep telling it after
+// a new token (#390)
+it("a Tool whose token the server refused reads Needs reconnecting until an Owner gives a new one", async () => {
+  const { deps, toolServer } = withLinear();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createdLinear(deps, owner.auth);
+  const record = await findToolRecord(deps.db, owner.auth, tool.id);
+  if (!record) throw new Error("no Tool");
+
+  const before = await listTools(deps, owner.auth);
+  await markToolNeedsReconnecting(deps, owner.auth, record, record.credentialGrant);
+  const marked = await listTools(deps, owner.auth);
+  const page = await getTool(deps, owner.auth, { toolId: tool.id });
+  toolServer.serve(LINEAR, "lin_api_new-token", linearOperations);
+  const replaced = await replaceToolToken(deps, owner.auth, { toolId: tool.id, token: "lin_api_new-token" });
+  const after = await getTool(deps, owner.auth, { toolId: tool.id });
+
+  expect(before.ok && before.value.map((each) => each.needsReconnecting)).toEqual([false]);
+  expect(marked.ok && marked.value.map((each) => each.needsReconnecting)).toEqual([true]);
+  expect(page.ok && page.value.needsReconnecting).toBe(true);
+  expect(replaced.ok && replaced.value.needsReconnecting).toBe(false);
+  expect(after.ok && after.value.needsReconnecting).toBe(false);
 });
 
 // fails if: a member of the workspace reads, creates, changes or retires a Tool
