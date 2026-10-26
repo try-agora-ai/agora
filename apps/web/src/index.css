@@ -3,8 +3,6 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/dm-sans";
 @import "@fontsource/instrument-serif/400.css";
-/* #488: Google's sign-in button, in Google Sans Medium as its guidelines ask. */
-@import "@fontsource/google-sans/500.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -13,13 +11,6 @@
   --font-sans: "DM Sans Variable", sans-serif;
   /* #170: pen.dev font/serif, the wordmark and the brand titles of the Branding file. */
   --font-serif: "Instrument Serif", serif;
-  /* #488: each sign-in button in its brand's font. Google names no fallback, so this is its own button's stack;
-     Segoe UI ships with Windows only and its licence keeps it out of a bundle, so the rest is Microsoft's Fluent stack. */
-  --font-google: "Google Sans", arial, sans-serif;
-  --font-microsoft: "Segoe UI", "Segoe UI Web (West European)", -apple-system, BlinkMacSystemFont, Roboto,
-    "Helvetica Neue", sans-serif;
-  /* #488: the size Microsoft's redlines set for its button's label; a brand's, not a step of the type scale. */
-  --microsoft-sign-in-text: 15px;
   /* #225: the steps of the type scale Tailwind does not have; no --line-height pair, so a size sets only the size,
      as the literal it replaced. */
   --text-11: 11px;

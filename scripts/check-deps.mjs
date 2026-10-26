@@ -115,8 +115,6 @@ export const BOUNDARIES = {
       "tw-animate-css",
       "@fontsource-variable/dm-sans",
       "@fontsource/instrument-serif",
-      // #488: Google's sign-in button guidelines set it in Google Sans Medium, which no system has.
-      "@fontsource/google-sans",
       // #314: the Markdown of an agent's reply, read into a tree the web renders itself, never as HTML.
       "mdast-util-from-markdown",
       "mdast-util-gfm",

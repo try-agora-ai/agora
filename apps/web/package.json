@@ -13,7 +13,6 @@
   "dependencies": {
     "@agora/contracts": "workspace:*",
     "@fontsource-variable/dm-sans": "catalog:",
-    "@fontsource/google-sans": "catalog:",
     "@fontsource/instrument-serif": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "class-variance-authority": "catalog:",
