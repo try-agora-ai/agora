@@ -12,6 +12,7 @@ const Page = ({ title }: { title: string }) => <h1>{title}</h1>;
 function heldArea() {
   let arrive: () => void = () => undefined;
   const area = lazyArea<{ title: string }>(
+    "page",
     () =>
       new Promise((resolve) => {
         arrive = () => resolve(Page);
@@ -60,4 +61,47 @@ it("an area whose chunk is in renders at once, with no fallback", async () => {
 
   expect(screen.getByRole("heading", { name: "Members" })).toBeVisible();
   expect(screen.queryByText("Waiting")).toBeNull();
+});
+
+/** What an area's chunk does on one load of the page: it arrives, or the server answers that it is gone. */
+const arrives = () => lazyArea<{ title: string }>("work", () => Promise.resolve(Page), reloadPage);
+const gone = new Error("Failed to fetch dynamically imported module: /assets/library-area-old.js");
+const missing = () => lazyArea<{ title: string }>("library", () => Promise.reject(gone), reloadPage);
+let reloads = 0;
+const reloadPage = () => {
+  reloads += 1;
+};
+/** What `preload` settled with once the pending work ran: the area, the error, or "pending" for a page reloading. */
+const settled = (loading: Promise<unknown>) =>
+  Promise.race([
+    loading.catch((error: unknown) => error),
+    new Promise((resolve) => setTimeout(() => resolve("pending"), 0)),
+  ]);
+
+afterEach(() => {
+  reloads = 0;
+  window.sessionStorage.clear();
+});
+
+// fails if: another area loading clears the mark of a chunk that is gone, so the page reloads without end
+it("a chunk that is gone reloads the page once, though another area loads after each reload", async () => {
+  const before = { work: arrives(), library: missing() };
+  expect(await settled(before.work.preload())).toBe(Page);
+  expect(await settled(before.library.preload())).toBe("pending");
+
+  // The page loaded again: the same chunks, the same browser tab.
+  const after = { work: arrives(), library: missing() };
+  expect(await settled(after.work.preload())).toBe(Page);
+  expect(await settled(after.library.preload())).toBe(gone);
+  expect(reloads).toBe(1);
+});
+
+// fails if: the mark of a chunk outlives the load that brought it, so the next deploy leaves the tab broken
+it("a chunk that loads after its reload can reload the page again at the next deploy", async () => {
+  expect(await settled(missing().preload())).toBe("pending");
+  const returned = lazyArea<{ title: string }>("library", () => Promise.resolve(Page), reloadPage);
+  expect(await settled(returned.preload())).toBe(Page);
+
+  expect(await settled(missing().preload())).toBe("pending");
+  expect(reloads).toBe(2);
 });

@@ -24,7 +24,7 @@ beforeAll(async () => {
   const [{ preloadAreas }, { preloadLibrary }, { loadMarkdown }] = await Promise.all([
     import("@/screens/areas.ts"),
     import("@/screens/Work.tsx"),
-    import("@/components/agora/message-markdown.tsx"),
+    import("@/lib/load-markdown.ts"),
   ]);
   await Promise.all([preloadAreas(), preloadLibrary(), loadMarkdown()]);
 });

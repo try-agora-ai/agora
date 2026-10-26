@@ -4,7 +4,6 @@ import { type CSSProperties, Suspense, useCallback, useEffect, useRef, useState 
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
-import { loadMarkdown } from "@/components/agora/message-markdown.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
@@ -21,6 +20,7 @@ import type { ListedRoom } from "@/lib/api.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
+import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import {
@@ -34,12 +34,14 @@ import {
 } from "@/lib/route.ts";
 
 // #457: Library is a chunk of its own, downloaded when the person enters it.
-const library = lazyArea(() => import("@/components/agora/library-area.tsx").then((module) => module.LibraryArea));
+const library = lazyArea("library", () =>
+  import("@/components/agora/library-area.tsx").then((module) => module.LibraryArea),
+);
 const { Area: LibraryArea } = library;
 /** Library in, as the screen tests render it. */
 export const preloadLibrary = library.preload;
 
-// #457: the Markdown parser downloads as Work does, beside the reading of the Room, so its replies seldom wait for it.
+// #457: the Markdown parser downloads as Work does, beside the reading of the Room, which waits for it.
 void loadMarkdown();
 
 type Props = {

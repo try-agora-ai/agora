@@ -11,7 +11,7 @@ const NO_DEFINITIONS = { disable: { null: ["definition"] } };
 
 /**
  * #314: an agent's reply read as Markdown, GitHub's flavor, as the models write it. #457: this module is a chunk of its
- * own, imported only by `message-markdown.tsx`, so the page to sign in never downloads the parser.
+ * own, imported only by `load-markdown.ts`, so the page to sign in never downloads the parser.
  */
 export const parseMarkdown = (markdown: string): Root =>
   fromMarkdown(markdown, { extensions: [gfm(), NO_DEFINITIONS], mdastExtensions: [gfmFromMarkdown()] });

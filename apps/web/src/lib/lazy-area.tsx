@@ -1,26 +1,34 @@
 import { type ComponentType, lazy, useState } from "react";
 
-/** Set while the page reloads for a chunk it could not download, so a chunk that is really gone is not a loop. */
-const RELOADED_FOR_CHUNK = "agora.reloaded-for-chunk";
+/**
+ * Set, for one chunk, while the page reloads because that chunk could not download, so a chunk that is really gone is
+ * not a loop. One per chunk: another area that loads says nothing of this one.
+ */
+const reloadedFor = (chunk: string) => `agora.reloaded-for-chunk.${chunk}`;
 
 /**
  * #457: a screen in a chunk of its own. Once the chunk is in (`preload`, or a first render), the screen renders at once,
  * as a static import does; only a render before that suspends, and the nearest `Suspense` shows its fallback.
  */
-export function lazyArea<P extends object>(load: () => Promise<ComponentType<P>>) {
+export function lazyArea<P extends object>(
+  chunk: string,
+  load: () => Promise<ComponentType<P>>,
+  /** Loads the page again; only tests pass it. */
+  reload = () => window.location.reload(),
+) {
   let loaded: ComponentType<P> | null = null;
   const preload = () =>
     load().then(
       (area) => {
         loaded = area;
-        window.sessionStorage.removeItem(RELOADED_FOR_CHUNK);
+        window.sessionStorage.removeItem(reloadedFor(chunk));
         return area;
       },
       (error: unknown) => {
         // A deploy replaced the chunks the open page knows: it reloads once, for the new ones.
-        if (window.sessionStorage.getItem(RELOADED_FOR_CHUNK) !== null) throw error;
-        window.sessionStorage.setItem(RELOADED_FOR_CHUNK, "1");
-        window.location.reload();
+        if (window.sessionStorage.getItem(reloadedFor(chunk)) !== null) throw error;
+        window.sessionStorage.setItem(reloadedFor(chunk), "1");
+        reload();
         return new Promise<never>(() => undefined);
       },
     );

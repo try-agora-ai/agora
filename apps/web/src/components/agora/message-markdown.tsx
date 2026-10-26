@@ -1,7 +1,8 @@
-import type { Image, ImageReference, Link, Nodes, Root, RootContent, Table } from "mdast";
+import type { Image, ImageReference, Link, Nodes, RootContent, Table } from "mdast";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { type CitedSource, piecesOf, type TextPiece } from "@/lib/citations.ts";
+import { loadedMarkdown, loadMarkdown } from "@/lib/load-markdown.ts";
 import { cn } from "@/lib/utils.ts";
 import { Citation, openInNewTab } from "./citation.tsx";
 
@@ -246,36 +247,14 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
   }
 }
 
-type Parse = (markdown: string) => Root;
-
-let parse: Parse | null = null;
-let loading: Promise<Parse | null> | null = null;
-
-/**
- * #457: the parser is a chunk of its own, downloaded once. Work starts it as it opens, so a Room's replies seldom wait
- * for it; a download that fails is tried again by the next reply that renders, which shows its text meanwhile.
- */
-export function loadMarkdown(): Promise<Parse | null> {
-  loading ??= import("@/lib/parse-markdown.ts").then(
-    (module) => {
-      parse = module.parseMarkdown;
-      return parse;
-    },
-    () => {
-      loading = null;
-      return null;
-    },
-  );
-  return loading;
-}
-
 /**
  * #314: the text of an agent's reply read as Markdown (GitHub's flavor, as the models write it) into a tree that is
  * rendered element by element, so no text of the reply ever reaches the page as HTML. The citations (#259) are read on
- * the same tree, from the tokens their marks became. Until the parser arrives (#457), the text shows as written.
+ * the same tree, from the tokens their marks became. Until the parser arrives (#457), which only a download that failed
+ * leaves for a Room on screen, the text shows as written.
  */
 export function MessageMarkdown({ text, citations }: { text: string; citations: CitedSource[] }) {
-  const [parser, setParser] = useState(() => parse);
+  const [parser, setParser] = useState(loadedMarkdown);
   useEffect(() => {
     if (parser) return;
     let current = true;
