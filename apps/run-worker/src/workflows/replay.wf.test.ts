@@ -76,7 +76,22 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
   const schedule = [...beforeDeadline.slice(0, 4), "room-schedule-woken", "room-schedule"];
   // #386: two runs that wait for an approval, the second after a request the gate refused, and their schedule.
   const approvals = ["agent-run-approved-after-refusal", "agent-run-approved", "room-schedule-approvals"];
-  const now = [...approvals.slice(0, 2), ...before383.slice(2), schedule[0], approvals[2], ...schedule.slice(1)];
+  // #387: a run stopped during the model's turn, one stopped while it waited for a decision, and one removed from
+  // the queue before it started.
+  const stops = ["agent-run-removed", "agent-run-stopped-awaiting", "agent-run-stopped"];
+  const now = [
+    ...approvals.slice(0, 2),
+    ...before383.slice(2, 10),
+    stops[0],
+    before383[10],
+    ...stops.slice(1),
+    schedule[0],
+    approvals[2],
+    ...schedule.slice(1),
+  ];
+  // #387: the runs' workflow before `patched("stop-387")`; and a run of it that got a stop signal it did not act on,
+  // then was cancelled, which it posts as #37 did.
+  const beforeStop = ["agent-run-approved", "agent-run-cancelled", "agent-run-posted", "agent-run-stop-signalled"];
   expect(recorded).toEqual([
     // #196: the queue continued as new with two runs waiting, as development had it at 1fa8fcb, before the state
     // carried each run's trace: the queue now takes that state as it was.
@@ -131,6 +146,7 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
         (name) => `before-schedule-check/${mode}/${name}.json`,
       ),
     ),
+    ...modes.flatMap((mode) => beforeStop.map((name) => `before-stop/${mode}/${name}.json`)),
     ...modes.flatMap((mode) => now.map((name) => `${mode}/${name}.json`)),
   ]);
 });
@@ -236,6 +252,25 @@ it("woken while it waits for its check, the schedule recorded before the deadlin
     expect(first).toBe(1_500);
     expect(second).toBeLessThan(1_500);
   }
+});
+
+// fails if: `patched("stop-387")` answers true for a run recorded before it (say, `patched(...) || true`): that run got a
+// stop signal it did not act on, and was cancelled later; acting on it now cancels the model's turn and ends the run
+// stopped, where its history goes on generating until the cancellation.
+it("a run recorded before the stop, which got a stop signal, replays without acting on it", async () => {
+  const paths = ["with-interceptors", "without-interceptors"].map(
+    (mode) => `before-stop/${mode}/agent-run-stop-signalled.json`,
+  );
+  for (const path of paths) {
+    const events: Array<{ eventType: string }> = JSON.parse(readFileSync(`${HISTORIES}${path}`, "utf8")).events;
+    const types = events.map(({ eventType }) => eventType.replace("EVENT_TYPE_", ""));
+    // What makes the history tell the paths apart: the signal comes during the model's turn, the cancellation after.
+    expect(types.indexOf("WORKFLOW_EXECUTION_SIGNALED")).toBeGreaterThan(types.indexOf("ACTIVITY_TASK_STARTED"));
+    expect(types.indexOf("WORKFLOW_EXECUTION_SIGNALED")).toBeLessThan(
+      types.indexOf("WORKFLOW_EXECUTION_CANCEL_REQUESTED"),
+    );
+  }
+  expect(await failures({ workflowsPath }, paths)).toEqual([]);
 });
 
 // fails if: turning the interceptors off would break a workflow already open (the investigation of #8 says it does not)

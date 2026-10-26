@@ -1,7 +1,14 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { isRunCancellation, isRunFailure, isRunLimit, type RunFailure, type RunLimit } from "../rooms/index.ts";
+import {
+  isRunCancellation,
+  isRunFailure,
+  isRunLimit,
+  type RunFailure,
+  type RunLimit,
+  type RunStop,
+} from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import type { RedoReason } from "./check-before-post.ts";
 import type { RunSpent } from "./run-budget.ts";
@@ -57,7 +64,7 @@ export async function endRun(
   deps: EndDeps,
   auth: AuthContext,
   run: RunRecord,
-  outcome: Exclude<RunOutcome, "posted" | "partial_posted">,
+  outcome: Exclude<RunOutcome, "posted" | "partial_posted" | RunStop>,
   heldBy?: RedoReason,
 ): Promise<Result<Ended, { code: "run_not_found" }>> {
   const ended = await changeRunState(deps, auth, {

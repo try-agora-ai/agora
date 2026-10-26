@@ -9,10 +9,11 @@ import { appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/
 import { checkBeforePost, type RedoReason } from "./check-before-post.ts";
 import { citeSources, markedSources, originsOf, type RetrievedSource } from "./citations.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
+import { endStoppedRun } from "./end-stopped-run.ts";
 import { recordGateDecision } from "./gate-audit.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
-import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
+import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 /**
@@ -92,7 +93,7 @@ export async function postRunReply(
       return ok(undefined);
     };
     const posted = await appendEvent<
-      PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" | "held" }
+      PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" | "held" | "run_stopped" }
     >(
       deps,
       auth,
@@ -111,8 +112,9 @@ export async function postRunReply(
       },
       {
         // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
-        // the whole post or already gone.
+        // the whole post or already gone. #387: so is a stop, which posts nothing of the reply.
         authorize: async (tx) => {
+          if (await isRunStopped(tx, auth, run.id)) return err({ code: "run_stopped" });
           const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
           return allowed.ok ? gate(tx) : allowed;
         },
@@ -138,6 +140,9 @@ export async function postRunReply(
         case "requester_lost_access":
         case "agent_not_in_room":
           return endRun(deps, auth, run, posted.error.code);
+        // #387: a person stopped the run, and its workflow did not hear it before the post.
+        case "run_stopped":
+          return endStoppedRun(deps, auth, { runId: run.id });
         // #308: only a citation outside the Room holds a reply, in a run its workflow cannot redo.
         case "held":
           return endRun(deps, auth, run, "held", "citation_outside_room");

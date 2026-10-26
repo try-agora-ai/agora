@@ -7,6 +7,7 @@ import {
   roomScheduleWorkflowId,
   runWorkflowId,
   SCHEDULED_RUNS_QUERY,
+  STOP_RUN_SIGNAL,
 } from "@agora/contracts";
 import { Client, Connection, WorkflowNotFoundError } from "@temporalio/client";
 import { OpenTelemetryWorkflowClientInterceptor } from "@temporalio/interceptors-opentelemetry-v2/lib/client/index.js";
@@ -74,6 +75,14 @@ export function createTemporalRunLauncher(options: TemporalOptions): RunLauncher
         await client.workflow.getHandle(runWorkflowId(runId)).signal(APPROVAL_DECIDED_SIGNAL, approvalId);
       } catch (error) {
         // The run's workflow ended (stopped, failed): nothing waits for the decision any longer.
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
+      }
+    },
+    async tellStop({ runId }) {
+      try {
+        await client.workflow.getHandle(runWorkflowId(runId)).signal(STOP_RUN_SIGNAL);
+      } catch (error) {
+        // The run's workflow ended: there is nothing left to stop.
         if (!(error instanceof WorkflowNotFoundError)) throw error;
       }
     },

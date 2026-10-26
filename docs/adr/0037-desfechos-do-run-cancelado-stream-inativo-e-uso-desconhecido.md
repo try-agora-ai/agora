@@ -1,6 +1,6 @@
 # ADR-0037: O run cancelado posta o parcial com um aviso fixo ou nada e termina `cancelled`, o stream sem eventos é abortado e repetido, e o uso de uma chamada abortada fica desconhecido
 
-Status: proposta; emendada pelo ADR-0040 (texto da linha de falha e de limite, Try again, o motivo fora da Room)
+Status: proposta; emendada pelo ADR-0040 (texto da linha de falha e de limite, Try again, o motivo fora da Room) e pelo ADR-0070 (parado por uma pessoa e retirado da fila, sem postar nada)
 Data: 2026-10-16
 Origem: #37 (decisões recomendadas na issue, tomadas pelo autor e abertas ao fundador no pull request)
 

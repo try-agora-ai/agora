@@ -263,7 +263,12 @@ model {
           Menção escrita por agent não aciona agent no v1.
           Recebe decisões de aprovação (qualquer membro ativo, com registro; vale 24 h
           e expira como recusa) e relança o run a partir do step salvo. Recebe pedidos
-          de parar um run ou retirar da fila (qualquer membro ativo, com registro).
+          de parar um run ou retirar da fila (qualquer membro ativo, com registro;
+          #387, ADR-0070): sob a trava da Room, o run na fila vai a cancelled com
+          removed_from_queue e nunca trabalha (a agenda ainda o inicia na vez dele, e
+          ele termina na hora, liberando o lugar); o run trabalhando ou aguardando
+          ganha quem o parou e recebe o sinal stopRun; a entrada run.stopped vai ao log
+          de auditoria.
           Try again na linha de um run que falhou ou parou num limite lança um run novo
           para a mesma mensagem, pela mesma agenda, que guarda o run que repete; um run é
           repetido no máximo uma vez, e o motivo da falha não vai à Room (ADR-0040).
@@ -402,7 +407,12 @@ model {
         #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
-          postada e a Room recebe um registro do que já foi executado), espera por
+          postada e a Room recebe um registro do que já foi executado; #387, ADR-0070:
+          o sinal cancela a geração, a espera por outro run, pela decisão ou pelo
+          lugar na agenda, deixa terminar a ação em curso, cancela o pedido de
+          aprovação pendente e termina cancelled com stopped, quem parou e as ações
+          executadas; o post e o pedido de aprovação leem quem parou sob a trava da
+          Room e também não escrevem), espera por
           outro run (só por runs iniciados antes, com tempo máximo), limites fixos de
           tempo, passos e custo, aprovação humana (#386, ADR-0069: a escrita pausa a
           geração, o pedido entra pelo gate, e o workflow espera o sinal da decisão com

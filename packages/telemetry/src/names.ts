@@ -387,3 +387,7 @@ export const UNKNOWN_SPAN_NAME = "span";
 /** #303: the requests of access to the Owners, by result: `ok`, `resent` or the code of the refusal. */
 export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
 export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";
+
+/** #387: runs a person stopped or removed from the queue, by the state each was in when it was stopped. */
+export const METRIC_RUN_STOP_COUNT = "agora.run.stop.count";
+export const ATTR_AGORA_RUN_STOPPED_FROM = "agora.run.stopped_from";

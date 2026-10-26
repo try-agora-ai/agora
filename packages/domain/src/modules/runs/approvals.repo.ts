@@ -118,6 +118,16 @@ export async function findApprovalOfPark(
   return row && toRecord(row);
 }
 
+/** #387: every approval the run asked for, in the order of its waits. */
+export async function findRunApprovals(db: Db | Tx, auth: AuthContext, runId: string): Promise<ApprovalRecord[]> {
+  const rows = await db
+    .select(columns)
+    .from(approval)
+    .where(and(inWorkspace(approval.workspaceId, auth), eq(approval.runId, runId)))
+    .orderBy(asc(approval.park));
+  return rows.map(toRecord);
+}
+
 type Transition =
   | { approvalId: string; from: "pending"; to: "approved" | "declined"; at: Date }
   | {

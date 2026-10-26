@@ -144,6 +144,7 @@ export {
   dismissRun,
   endCancelledRun,
   endRunWithoutReply,
+  endStoppedRun,
   executeAction,
   expireApproval,
   generateRunReply,
@@ -171,6 +172,8 @@ export {
   resumeAfterDecision,
   retryRun,
   runSpentSoFar,
+  startRunWorking,
+  stopRun,
   type WorkspaceRun,
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";

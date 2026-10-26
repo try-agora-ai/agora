@@ -89,16 +89,24 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
           ...system,
           payload: { ...run, status: payload.status, requestedBy: toPublicId("user", payload.requestedBy) },
         };
-      case "cancelled":
-        return {
-          ...system,
-          payload: {
-            ...run,
-            status: payload.status,
-            reason: payload.reason,
-            requestedBy: toPublicId("user", payload.requestedBy),
-          },
-        };
+      case "cancelled": {
+        const cancelled = { ...run, status: payload.status, requestedBy: toPublicId("user", payload.requestedBy) };
+        // #387: who stopped it, and what it had done in other tools by then.
+        if (payload.reason === "stopped") {
+          const actions = payload.actions.map((action) => ({
+            approvalId: toPublicId("approval", action.approvalId),
+            toolName: action.toolName,
+            operation: action.operation,
+          }));
+          const stoppedBy = toPublicId("user", payload.stoppedBy);
+          return { ...system, payload: { ...cancelled, reason: payload.reason, stoppedBy, actions } };
+        }
+        if (payload.reason === "removed_from_queue") {
+          const stoppedBy = toPublicId("user", payload.stoppedBy);
+          return { ...system, payload: { ...cancelled, reason: payload.reason, stoppedBy } };
+        }
+        return { ...system, payload: { ...cancelled, reason: payload.reason } };
+      }
       case "queued":
         // #233: a run launched again by "Try again" says which run it repeats.
         return payload.retryOf === undefined
@@ -167,6 +175,21 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         operation: payload.operation,
         args: payload.args,
         expiresAt: payload.expiresAt,
+      },
+    };
+  }
+  // #387: the request of a run a person stopped, no longer needed, and who stopped the run.
+  if (event.type === "approval.cancelled") {
+    if (event.author.type !== "system") throw new Error("An approval.cancelled event has no system as its author");
+    const { payload } = event;
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: {
+        approvalId: toPublicId("approval", payload.approvalId),
+        runId: toPublicId("run", payload.runId),
+        stoppedBy: toPublicId("user", payload.stoppedBy),
       },
     };
   }

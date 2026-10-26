@@ -78,7 +78,8 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
-      event.type === "action.finished"
+      event.type === "action.finished" ||
+      event.type === "approval.cancelled"
     ) {
       throw new Error(`unexpected ${event.type}`);
     }

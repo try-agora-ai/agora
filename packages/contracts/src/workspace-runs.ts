@@ -23,6 +23,9 @@ const RunOutcome = z.enum([
   "held_by_gate",
   "partial_posted",
   "nothing_posted",
+  // #387: a person stopped the run, or removed it from the queue before it started.
+  "stopped",
+  "removed_from_queue",
 ]);
 
 /**

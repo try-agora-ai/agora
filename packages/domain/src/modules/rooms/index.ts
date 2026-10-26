@@ -4,6 +4,7 @@ export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent, appendEventIn } from "./append-event.ts";
 export {
   findAccessRequest,
+  findRunStopEntry,
   type GateEntry,
   holdAccessRequest,
   insertAccessEntry,
@@ -12,11 +13,13 @@ export {
   insertGateEntry,
   insertOutputCheckEntry,
   insertRemovalEntry,
+  insertRunStopEntry,
   insertToolEntry,
   listAccessEntries,
   listApprovalEntries,
   listGateEntries,
   listOutputCheckEntries,
+  listRunStopEntries,
   listTimedGateEntries,
   listTimedOutputCheckEntries,
   listToolEntries,
@@ -45,11 +48,13 @@ export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
+export { announceRoomEvent } from "./room-channel.ts";
 export {
   type ActionStatus,
   isRunCancellation,
   isRunFailure,
   isRunLimit,
+  isRunStop,
   type Mention,
   type MessageCitation,
   type NewRoomEvent,
@@ -58,6 +63,8 @@ export {
   type RunFailure,
   type RunLimit,
   type RunStatus,
+  type RunStop,
+  type StoppedAction,
 } from "./room-event.ts";
 export {
   endAgentStep,
