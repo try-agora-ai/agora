@@ -102,3 +102,29 @@ it.each([
   press("Enter");
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Reis ");
 });
+
+// fails if: the closed @ is matched by less than the text up to it, so a new @ after the same first letters stays closed
+it("a new @ in the middle of the text opens the list after the closed one was deleted", () => {
+  renderComposer([JULIA]);
+  write("Hi @");
+  press("Escape");
+
+  write("Hi ");
+  write("Hi @Jul");
+
+  expect(mentionList()).toBeInTheDocument();
+});
+
+// fails if: a mention pasted over the closed one, with the same text before its @, inherits the Esc (#499, round 1)
+it("a mention pasted over the closed one opens the list", () => {
+  renderComposer([JULIA, { ...JULIA, id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Other Person" }]);
+  write("@Other");
+  press("Escape");
+  expect(mentionList()).not.toBeInTheDocument();
+
+  write("@Jul");
+
+  expect(mentionList()).toBeInTheDocument();
+  press("Enter");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Reis ");
+});

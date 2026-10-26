@@ -62,6 +62,12 @@ function refusalOf(text: string): string | null {
   return null;
 }
 
+/** Whether the `@` at `at` in `before` is still there in `after`, with the same text before it and its name only written further. */
+function sameOccurrence(before: string, after: string, at: number): boolean {
+  const name = (text: string) => /^\S*/.exec(text.slice(at + 1))?.[0] ?? "";
+  return after.slice(0, at + 1) === before.slice(0, at + 1) && name(after).startsWith(name(before));
+}
+
 /** The State of Room / Composer in the library; Refused is a message the API gave back, with its reason. */
 function stateOf(text: string, refusal: string | null) {
   const length = text.trim().length;
@@ -160,10 +166,9 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
   });
 
   function change(next: Draft, at: number) {
-    // #495: the closed `@` is the one at that place in this text; once it, or the text before it, changes, an `@`
-    // written there is a new one and opens the list.
-    const closed = dismissedAt === null ? 0 : dismissedAt + 1;
-    if (next.text.slice(0, closed) !== draft.text.slice(0, closed)) setDismissedAt(null);
+    // #495: Esc closes this occurrence only while it lasts: the text up to its `@` unchanged and the name after it
+    // only written further. Any other edit makes an `@` there a new one, which opens the list.
+    if (dismissedAt !== null && !sameOccurrence(draft.text, next.text, dismissedAt)) setDismissedAt(null);
     setDraft(next);
     setCaret(at);
     onDraftChange(next.text);
