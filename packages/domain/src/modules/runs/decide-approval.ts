@@ -5,7 +5,13 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canDecideApproval } from "../policy/index.ts";
-import { appendEvent, insertApprovalEntry, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
+import {
+  announceAttention,
+  appendEvent,
+  insertApprovalEntry,
+  type RoomNotFound,
+  requireRoomAccess,
+} from "../rooms/index.ts";
 import { findApproval, transitionApproval } from "./approvals.repo.ts";
 
 type DecideApprovalError =
@@ -34,7 +40,12 @@ export async function decideApproval(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">,
   auth: AuthContext,
   input: { roomId: string; approvalId: string; eventId: string; decision: "approve" | "decline" },
-): Promise<Result<{ decided: boolean; decision: "approved" | "declined"; waitedMs: number }, DecideApprovalError>> {
+): Promise<
+  Result<
+    { decided: boolean; decision: "approved" | "declined"; waitedMs: number; noticed: number },
+    DecideApprovalError
+  >
+> {
   const found = await findApproval(deps.db, auth, input.approvalId);
   if (!found || found.roomId !== input.roomId) {
     // An approval of another Room reads the same as one that does not exist, once the Room itself may be read.
@@ -106,5 +117,7 @@ export async function decideApproval(
     // The decision is stored: the worker's sweep tells the run again.
     deps.logger.warn("approval decision not told to the run", { ...ids, ...errorFields(error) });
   }
-  return ok({ decided: !outcome.value.resent, decision: to, waitedMs });
+  // #388: the Room's pending approvals changed, for every active member's list of Rooms; a resend changed nothing.
+  const noticed = outcome.value.resent ? 0 : await announceAttention(deps, auth, found.roomId);
+  return ok({ decided: !outcome.value.resent, decision: to, waitedMs, noticed });
 }

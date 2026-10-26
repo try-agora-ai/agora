@@ -124,8 +124,9 @@ export async function wasSuspendedAfter(
 
 /**
  * The Rooms the caller is a member of, the most recent activity first (for now, the creation). `mentioned`: a message
- * after the last seq they saw mentions them, written by someone else (#17). #304: a Room they are suspended in comes
- * too, marked, and never mentioned: nothing of it reaches them.
+ * after the last seq they saw mentions them, written by someone else (#17); or, #388, the reply of a run they asked
+ * for, or the line of its failure or of its limit, is there. #304: a Room they are suspended in comes too, marked, and
+ * never mentioned: nothing of it reaches them.
  */
 export async function listRoomsOfCaller(
   db: Db,
@@ -143,9 +144,17 @@ export async function listRoomsOfCaller(
         where ${roomEvent.workspaceId} = ${roomMember.workspaceId}
           and ${roomEvent.roomId} = ${roomMember.roomId}
           and ${roomEvent.seq} > ${roomMember.lastReadSeq}
-          and ${roomEvent.type} = 'message.posted'
-          and ${roomEvent.authorId} is distinct from ${auth.userId}
-          and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb
+          and (
+            (${roomEvent.type} = 'message.posted'
+              and ${roomEvent.authorId} is distinct from ${auth.userId}
+              and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb)
+            or (${roomEvent.type} = 'message.posted'
+              and ${roomEvent.authorType} = 'agent'
+              and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})
+            or (${roomEvent.type} = 'run.state_changed'
+              and ${roomEvent.payload} ->> 'status' in ('failed', 'limit_reached')
+              and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})
+          )
       )`,
       suspended: sql<boolean>`${roomMember.status} = 'suspended'`,
     })
