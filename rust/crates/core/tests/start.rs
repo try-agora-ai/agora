@@ -4,7 +4,7 @@ mod common;
 use std::time::Duration;
 
 use common::slow_create::{Creation, SlowCreate};
-use common::{qdrant_url, start, start_error, start_error_within, start_reading_indexes};
+use common::{TOKEN, qdrant_url, run_the_binary, start, start_error, start_error_within, start_reading_indexes};
 
 /// An address on this machine where nothing listens, held by a socket that is bound and does not listen: a port
 /// released here could be taken by another process before the Core connects (#367). Keep the socket for the test.
@@ -13,6 +13,30 @@ fn closed_address() -> (tokio::net::TcpSocket, std::net::SocketAddr) {
     socket.bind("127.0.0.1:0".parse().expect("address")).expect("bind");
     let address = socket.local_addr().expect("address");
     (socket, address)
+}
+
+// fails if: without the key and without the fake chosen, the Core starts with the fake embedder, which moves every
+// document written afterwards to the fake's collection (#504); or refuses only after reaching its database, where the
+// migrations come before the collection
+#[tokio::test]
+async fn without_the_key_nor_the_fake_chosen_the_binary_exits_before_its_database() {
+    // Nothing listens at Qdrant's address: a Core that went on would fail there, after its migrations, and no test
+    // creates a collection under the service's fixed prefix in the shared Qdrant.
+    let (_held, address) = closed_address();
+    let qdrant = format!("http://{address}");
+    let tokens = format!("api={TOKEN}");
+
+    let ended = run_the_binary(&[("QDRANT_URL", &qdrant), ("CORE_CALLER_TOKENS", &tokens)]).await;
+
+    assert_eq!(
+        (ended.succeeded, ended.stderr.as_str(), ended.tables),
+        (
+            Some(false),
+            "invalid configuration: CORE_OPENAI_API_KEY is missing; CORE_EMBEDDER=fake chooses the fake embedder, \
+             never in production\n",
+            0
+        )
+    );
 }
 
 // fails if: a start without Qdrant ends with a bare gRPC code ("Cancelled", "Internal") instead of the address
