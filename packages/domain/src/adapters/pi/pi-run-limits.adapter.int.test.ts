@@ -49,6 +49,7 @@ it("a search that takes the run past its active time stops the reply before the 
   const reply = await generateRunReply({ ...deps, agentRuntime }, owner, {
     runId: run.runId,
     contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
     searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     limits: { maxSteps: 64, maxActiveMs: 1_000, maxCostMicroUsd: 5_000_000 },

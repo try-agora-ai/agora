@@ -60,6 +60,7 @@ export {
   endAgentStep,
   type RoomLiveState,
   readRoomLiveState,
+  renewAgentStep,
   renewAgentWriting,
   renewPresence,
   signalTyping,
@@ -71,6 +72,7 @@ export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   findCollectionsAnsweredWith,
   findEventBySeq,
+  findEventSeqs,
   findEventsBySeqs,
   findMembership,
   findPermissionsVersion,

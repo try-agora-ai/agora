@@ -53,3 +53,41 @@ export async function roomWithAgent(
   if (!message.ok) throw new Error(message.error.code);
   return { owner, roomId: room.id, agentId: agent.value.id, requestSeq: message.value.event.seq };
 }
+
+/**
+ * #385: a new workspace of `account`, with an agent of each name in `names` in its default Room (Atlas's settings,
+ * each with its own instructions), and a message of its Owner there that mentions them all, in the order of `names`.
+ */
+export async function roomWithAgents(
+  deps: TestDeps,
+  account: FakeAccount,
+  names: string[],
+): Promise<{ owner: AuthContext; roomId: string; agentIds: string[]; requestSeq: number }> {
+  const { auth: owner } = await ownerOfNewWorkspace(deps, account);
+  const [room] = await listRooms(deps, owner);
+  if (!room) throw new Error("the workspace has no default Room");
+  const agentIds: string[] = [];
+  for (const name of names) {
+    const agent = await createAgent(deps, owner, { ...ATLAS, name, instructions: `You are ${name}.` });
+    if (!agent.ok) throw new Error(agent.error.code);
+    const added = await addRoomAgent(deps, owner, { roomId: room.id, eventId: randomUUID(), agentId: agent.value.id });
+    if (!added.ok) throw new Error(added.error.code);
+    agentIds.push(agent.value.id);
+  }
+  let text = "";
+  const mentionSpans = agentIds.map((id, index) => {
+    const start = text.length;
+    text += `@${names[index]} `;
+    return { type: "agent" as const, id, start, end: start + (names[index]?.length ?? 0) + 1 };
+  });
+  text += "give me the summary of the quarter";
+  const message = await postMessage(deps, owner, {
+    roomId: room.id,
+    eventId: randomUUID(),
+    text,
+    mentions: agentIds.map((id) => ({ type: "agent" as const, id })),
+    mentionSpans,
+  });
+  if (!message.ok) throw new Error(message.error.code);
+  return { owner, roomId: room.id, agentIds, requestSeq: message.value.event.seq };
+}

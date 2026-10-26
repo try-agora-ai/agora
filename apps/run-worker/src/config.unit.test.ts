@@ -10,8 +10,9 @@ const required = {
 // fails if: the starting values of #18 (items 9 and 11), of #20 (the limits, and 4 attempts waiting from 2 seconds),
 // of #22 (the daily cost alert) and of #37 (60 seconds of a silent stream) are not the ones the worker runs with when
 // nothing is set, or a run left queued without its workflow waits longer than a few seconds to be launched again
-// (ADR-0034), or a search does not ask for 32 chunks on the models the worker knows and 16 on any other (#319, ADR-0048)
-it("with only the required variables, a run uses the starting values of #18, #20, #22, #37 and #319", () => {
+// (ADR-0034), or a search does not ask for 32 chunks on the models the worker knows and 16 on any other (#319, ADR-0048),
+// or a wait for another run does not read every 2 s for up to 10 minutes, within a model's turn of 20 (#385, P2)
+it("with only the required variables, a run uses the starting values of #18, #20, #22, #37, #319 and #385", () => {
   expect(loadConfig(required)).toEqual({
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     redisUrl: "redis://cache.internal:6379",
@@ -26,7 +27,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     run: {
       heartbeatIntervalMs: 2_000,
       heartbeatTimeoutMs: 30_000,
-      modelTimeoutMs: 600_000,
+      modelTimeoutMs: 1_200_000,
       streamIdleTimeoutMs: 60_000,
       modelMaxAttempts: 4,
       modelRetryInitialMs: 2_000,
@@ -37,9 +38,26 @@ it("with only the required variables, a run uses the starting values of #18, #20
       permissionsMaxRedos: 2,
       roomMaxActiveRuns: 3,
       roomScheduleCheckMs: 60_000,
+      runWait: { pollMs: 2_000, maxMs: 600_000 },
       dailyCostAlertMicroUsd: 20_000_000,
     },
   });
+});
+
+// fails if: the wait for another run is fixed in code (#385, P2 of epic #4)
+it("reads how often and how long a run waits for another run from the environment", () => {
+  const config = loadConfig({ ...required, RUN_WAIT_POLL_MS: "500", RUN_WAIT_MAX_MS: "120000" });
+
+  expect(config.run.runWait).toEqual({ pollMs: 500, maxMs: 120_000 });
+});
+
+// fails if: a model's turn may end before a wait for another run that it holds, so a run waiting its whole time fails
+// as timed out instead of going on without the other (#385)
+it("refuses a model's turn that is not longer than the wait for another run", () => {
+  const env = { ...required, RUN_MODEL_TIMEOUT_MS: "600000", RUN_WAIT_MAX_MS: "600000" };
+
+  expect(() => loadConfig(env)).toThrow(ConfigError);
+  expect(() => loadConfig(env)).toThrow("RUN_MODEL_TIMEOUT_MS is invalid");
 });
 
 // fails if: the number of chunks of a search is not read by model from the environment, or a list the worker cannot

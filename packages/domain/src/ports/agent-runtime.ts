@@ -62,17 +62,33 @@ type SchemaAgentTool = AgentToolBase & {
 };
 
 /**
- * What the model reads back (`content`), and how many results it holds. Only `resultCount`, `search`, `dropped` and
- * `outcome` may be measured: #319, how many chunks a search asked for and whether it was cut by time; #307, how many
- * results the Room Output Gate left out (G2); #384, how a call of an operation of a Tool ended, a code.
+ * What the model reads back (`content`), and how many results it holds. Only `resultCount`, `search`, `dropped`,
+ * `outcome` and `waitedMs` may be measured: #319, how many chunks a search asked for and whether it was cut by time;
+ * #307, how many results the Room Output Gate left out (G2); #384, how a call of an operation of a Tool ended, a code;
+ * #385, how a wait for another run ended, and how long it waited.
  */
 export type AgentToolOutput = {
   content: string;
   resultCount: number;
   search?: { topK: number; cutByTime: boolean } | undefined;
   dropped?: number | undefined;
-  outcome?: ToolCallOutcome | undefined;
+  outcome?: ToolCallOutcome | WaitOutcome | undefined;
+  waitedMs?: number | undefined;
 };
+
+/**
+ * #385: how a wait for another run ended: `answered` (its reply was posted), `ended` (it ended without one), `timeout`
+ * (it still worked when the wait's limit passed); or it did not wait: `not_waitable` (a run asked after this one, of
+ * another Room, or no run), `permissions_changed` (G0), `limit_reached`, `aborted` (the run was stopped meanwhile).
+ */
+export type WaitOutcome =
+  | "answered"
+  | "ended"
+  | "timeout"
+  | "not_waitable"
+  | "permissions_changed"
+  | "limit_reached"
+  | "aborted";
 
 /**
  * #384: how a call of an operation of a Tool ended. `ok` and `error`: the server answered, with a result or one it
