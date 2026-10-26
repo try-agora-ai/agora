@@ -10,7 +10,7 @@ import { record } from "./common.mjs";
 
 // A reduced e2e/support/stack.mjs: same migrations, processes, Temporal and Vite preview;
 // only this checkout's Postgres/Valkey. Rooms without Collections need no Core or Connectors.
-export async function startLabStack(endpoint, output) {
+export async function startLabStack(endpoint, output, { streamLifetimeMs = 0 } = {}) {
   const { adminUrl, redisUrl } = loadTestEnv();
   if (!adminUrl || !redisUrl) throw new Error("The checkout test infrastructure is missing");
   if (
@@ -36,7 +36,12 @@ export async function startLabStack(endpoint, output) {
     if (temporal) await temporal.teardown();
     if (madeDatabase) await admin.query(`DROP DATABASE ${admin.escapeIdentifier(database)} WITH (FORCE)`);
     await admin.end();
-    record(`${output}/cleanup.jsonl`, { database, dropped: madeDatabase, temporalStopped: Boolean(temporal) });
+    record(`${output}/cleanup.jsonl`, {
+      database,
+      dropped: madeDatabase,
+      temporalStopped: Boolean(temporal),
+      temporalAddress: temporal?.address,
+    });
     if (failures.length) throw new AggregateError(failures, "Process cleanup failed");
   };
   try {
@@ -66,6 +71,7 @@ export async function startLabStack(endpoint, output) {
       OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
       OTEL_BSP_SCHEDULE_DELAY: "200",
       LAB_PROBE_FILE: `${output}/probe.jsonl`,
+      LAB_STREAM_LIFETIME_MS: String(streamLifetimeMs),
       RAYON_NUM_THREADS: "4",
       TOKIO_WORKER_THREADS: "4",
       UV_THREADPOOL_SIZE: "4",

@@ -1,62 +1,82 @@
-import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { connect } from "node:net";
+import { join } from "node:path";
 import { createRedis } from "@agora/domain";
 import pg from "pg";
 import { loadTestEnv } from "../../tests/config.ts";
-import { print } from "./common.mjs";
 
-const root = resolve("experiments/latency-lab/results");
-const databases = new Set();
-let manifests = 0;
-for (const directory of readdirSync(root, { withFileTypes: true })) {
-  if (!directory.isDirectory()) continue;
-  for (const name of ["cleanup.jsonl", "cleanup.json"]) {
-    const file = `${root}/${directory.name}/${name}`;
-    if (!existsSync(file)) continue;
-    const entries = readFileSync(file, "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-    manifests++;
-    for (const entry of entries) {
-      if (entry.database) {
-        assert.equal(entry.dropped, true);
-        databases.add(entry.database);
-      }
-      if (entry.name) assert.equal(entry.stopped, true);
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+const listening = (address) =>
+  new Promise((resolve) => {
+    const [host, port] = address.split(":");
+    const socket = connect({ host, port: Number(port) });
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+
+/**
+ * Checks what a run opened, from its own manifests: every PID it started is gone, every database it created was
+ * dropped and every local Temporal stopped answering. The checkout's Postgres and Valkey were never the run's: they
+ * must still answer. Nothing is stopped or removed here.
+ */
+export async function checkCleanup(run) {
+  const pids = [];
+  const databases = [];
+  const temporals = [];
+  const missing = [];
+  for (const entry of readdirSync(run, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const file = join(run, entry.name, "cleanup.jsonl");
+    if (!existsSync(file)) {
+      missing.push(entry.name);
+      continue;
+    }
+    for (const line of readFileSync(file, "utf8").split("\n").filter(Boolean)) {
+      const item = JSON.parse(line);
+      if (item.pid) pids.push(item.pid);
+      if (item.harnessPid) pids.push(item.harnessPid);
+      if (item.workerPid) pids.push(item.workerPid);
+      if (item.database) databases.push({ name: item.database, dropped: item.dropped });
+      if (item.temporalAddress) temporals.push(item.temporalAddress);
     }
   }
-}
-assert.ok(databases.size >= 3);
-const { adminUrl, redisUrl } = loadTestEnv();
-if (!adminUrl || !redisUrl) throw new Error("Missing checkout infrastructure");
-for (const url of [adminUrl, redisUrl]) {
-  if (!["127.0.0.1", "localhost"].includes(new URL(url).hostname))
-    throw new Error("Only local infrastructure is allowed");
-}
-const client = new pg.Client({ connectionString: adminUrl });
-const redis = createRedis({ url: redisUrl });
-try {
-  await client.connect();
-  const { rows } = await client.query("select datname from pg_database where datname = any($1::text[])", [
-    [...databases],
-  ]);
-  assert.deepEqual(rows, []);
-  await redis.ping();
-  const result = {
-    at: new Date().toISOString(),
-    manifests,
-    ownedDatabases: databases.size,
-    remainingDatabases: rows,
-    postgresPort: new URL(adminUrl).port,
-    valkeyPort: new URL(redisUrl).port,
-    suppliedInfrastructure: "alive",
-    processProof:
-      "Each stopService awaited the disappearance of its own PID group; SDK and browser teardown completed before the manifests were written",
-  };
-  writeFileSync(`${root}/final-resource-check.json`, JSON.stringify(result, null, 2));
-  print(`Cleanup verified: ${databases.size} owned databases absent; checkout Postgres and Valkey still answer.`);
-} finally {
-  await Promise.all([client.end(), redis.close()]);
+  const { adminUrl, redisUrl } = loadTestEnv();
+  if (!adminUrl || !redisUrl) throw new Error("The checkout test infrastructure is missing");
+  const client = new pg.Client({ connectionString: adminUrl });
+  const redis = createRedis({ url: redisUrl });
+  try {
+    await client.connect();
+    const { rows } = await client.query("select datname from pg_database where datname = any($1::text[])", [
+      databases.map((d) => d.name),
+    ]);
+    await redis.ping();
+    const result = {
+      at: new Date().toISOString(),
+      passesWithoutManifest: missing,
+      livePids: pids.filter(alive),
+      ownedDatabases: databases.length,
+      remainingDatabases: rows.map((row) => row.datname),
+      temporalAddresses: temporals.length,
+      temporalListening: (await Promise.all(temporals.map(async (a) => ((await listening(a)) ? a : null)))).filter(
+        Boolean,
+      ),
+      postgresPort: new URL(adminUrl).port,
+      valkeyPort: new URL(redisUrl).port,
+      suppliedInfrastructure: "de pé",
+    };
+    writeFileSync(join(run, "cleanup-check.json"), `${JSON.stringify(result, null, 2)}\n`);
+    return result;
+  } finally {
+    await Promise.all([client.end(), redis.close()]);
+  }
 }

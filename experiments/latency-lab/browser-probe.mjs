@@ -53,6 +53,15 @@ export function browserProbe() {
         marks.push({ kind: "dom", id, at });
         requestAnimationFrame(() => marks.push({ kind: "frame", id, at: now(), domAt: at }));
       }
+      // The first visible sign of the agent: its working line. The label beside the mention (#392) joins this
+      // selector when it exists. Marked when it appears, not while it stays.
+      const working = Boolean(document.querySelector('[role="status"][aria-label="Agents working"]'));
+      if (working && !w.lab.working) {
+        const at = now();
+        marks.push({ kind: "agent-signal", at });
+        requestAnimationFrame(() => marks.push({ kind: "agent-signal-frame", at: now(), domAt: at }));
+      }
+      w.lab.working = working;
       const log = document.querySelector('[role="log"][aria-label="Conversation"]');
       const box = document.querySelector('[aria-label="Message"]');
       if (log && box && document.querySelector('[data-testid="message-text"]') && !w.lab.useful) {
