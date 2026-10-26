@@ -127,17 +127,18 @@ for (const [label, brand] of Object.entries(BRAND_BUTTONS)) {
   });
 }
 
-// fails if: a provider button loses its visible focus or its hover state, which the brands' assets do not draw
+// fails if: a provider button loses its visible focus or its hover state, which the brands' assets do not draw, or
+// the focus ring stops following the corners the brand drew (Google's 4 px, Microsoft's square)
 test("the brands' buttons show the keyboard focus and the hover", async ({ page }) => {
   await openSignIn(page, SIZES[0] ?? { width: 1440, height: 900, column: 384 });
-  const states: Record<string, { focusRing: boolean; hoverChanges: boolean }> = {};
+  const states: Record<string, { focusRing: boolean; ringCorner: string; hoverChanges: boolean }> = {};
   for (const label of Object.keys(BRAND_BUTTONS)) {
     const button = page.getByRole("button", { name: label });
     const look = () =>
       button.evaluate(async (node) => {
         await Promise.all(node.getAnimations().map((animation) => animation.finished));
         const style = getComputedStyle(node);
-        return { filter: style.filter, ring: style.boxShadow };
+        return { filter: style.filter, ring: style.boxShadow, corner: style.borderTopLeftRadius };
       });
     await page.mouse.move(0, 0);
     const resting = await look();
@@ -146,14 +147,16 @@ test("the brands' buttons show the keyboard focus and the hover", async ({ page 
     await page.mouse.move(0, 0);
     await button.focus();
     const focused = await button.evaluate((node) => node.matches(":focus-visible"));
+    const focusLook = await look();
     states[label] = {
-      focusRing: focused && (await look()).ring !== "none",
+      focusRing: focused && focusLook.ring !== "none",
+      ringCorner: focusLook.corner,
       hoverChanges: hovered.filter !== resting.filter,
     };
     await button.blur();
   }
   expect(states).toEqual({
-    "Sign in with Google": { focusRing: true, hoverChanges: true },
-    "Sign in with Microsoft": { focusRing: true, hoverChanges: true },
+    "Sign in with Google": { focusRing: true, ringCorner: "4px", hoverChanges: true },
+    "Sign in with Microsoft": { focusRing: true, ringCorner: "0px", hoverChanges: true },
   });
 });
