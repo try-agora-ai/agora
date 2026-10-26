@@ -1,9 +1,8 @@
 import { EmailSignInBody, type SignInPeopleResponse } from "@agora/contracts";
 import { Hourglass, Mail, MailCheck } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
-import googleLogo from "@/assets/brand/google-g-logo.svg";
-// Not inlined like a small file would be: both marks are files, the same way.
-import microsoftLogo from "@/assets/brand/microsoft-logo.svg?no-inline";
+import googleButton from "@/assets/brand/google-signin-light-square.svg";
+import microsoftButton from "@/assets/brand/ms-symbollockup_signin_light.svg";
 import { AuthHeader, AuthPage } from "@/components/agora/auth-page.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { Button } from "@/components/ui/button";
@@ -25,32 +24,19 @@ const EXPIRED_LINK = "INVALID_TOKEN";
 const LINK_MINUTES = 10;
 
 /**
- * Each brand's sign-in button, to the letter of its guidelines (#488, the founder's call): the label they allow, their
- * official mark, font, colours, border, height and spacing, even where that sets the two apart from each other and
- * from the page. Google: the light, square, Android + Web button of `signin-assets.zip`, 40 px high with 4 px corners,
- * a 1 px #747775 stroke inside, the 20 px "G" 12 px from the edge and 10 px before Google Sans Medium 14/20 in
- * #1F1F1F. Microsoft: the light redlines, 41 px high, square, a 1 px #8C8C8C border, the 19 px logo 12 px inside it
- * and 12 px before Segoe UI 15 px at 600 in #5E5E5E. Both keep the label at the mark, as the brands draw it, and the
- * app's focus ring. The marks are the kits' SVGs with only the viewBox cropped to the mark, and Google's button frame
- * dropped; no path or colour was touched. Google's guidelines forbid the old four-colour "G": its current one is the
- * gradient.
+ * Each brand's sign-in button, to the letter of its guidelines (#488, the founder's call): the button the brand itself
+ * publishes, label drawn as vectors, so it reads the same on any system without the brand's font (Segoe UI ships only
+ * with Windows and cannot be bundled). The files are the brands' own, byte for byte, at the size they drew them; their
+ * SHA-256 is checked in e2e/sign-in-page.spec.ts.
+ * - Google: "Theme=Light, Show text=Yes, Shape=Square, Platform=Android+Web.svg" of
+ *   https://developers.google.com/static/identity/images/signin-assets.zip (https://developers.google.com/identity/branding-guidelines).
+ * - Microsoft: https://learn.microsoft.com/en-us/entra/identity-platform/media/howto-add-branding-in-apps/ms-symbollockup_signin_light.svg
+ *   (https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps).
  */
 const PROVIDERS = [
-  {
-    id: "google",
-    label: "Sign in with Google",
-    logo: googleLogo,
-    look: "h-10 gap-2.5 rounded-[4px] border-[#747775] px-[11px] font-google text-sm leading-5 font-medium text-[color:#1F1F1F] hover:bg-[color-mix(in_srgb,#fff,#1F1F1F_8%)]",
-    mark: "size-5",
-  },
-  {
-    id: "microsoft",
-    label: "Sign in with Microsoft",
-    logo: microsoftLogo,
-    look: "h-[41px] gap-3 rounded-none border-[#8C8C8C] px-3 font-microsoft text-[length:var(--microsoft-sign-in-text)] font-semibold text-[color:#5E5E5E] hover:bg-[color-mix(in_srgb,#fff,#5E5E5E_8%)]",
-    mark: "size-[19px]",
-  },
-] as const satisfies readonly { id: SignInProvider; label: string; logo: string; look: string; mark: string }[];
+  { id: "google", label: "Sign in with Google", asset: googleButton },
+  { id: "microsoft", label: "Sign in with Microsoft", asset: microsoftButton },
+] as const satisfies readonly { id: SignInProvider; label: string; asset: string }[];
 
 /** How asking for an emailed link went. */
 export type EmailLinkOutcome = "sent" | "rate_limited" | "failed";
@@ -190,14 +176,16 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
       {failure !== null && <Notice>{failure}</Notice>}
       <div className="flex flex-col gap-3">
         {PROVIDERS.map((provider) => (
+          // The asset draws neither hover nor focus: the hover dims it as a whole, without touching its colours, and
+          // the focus is the app's ring.
           <button
             key={provider.id}
             type="button"
-            className={`flex items-center border bg-white whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 ${provider.look}`}
+            className="self-start transition-[filter] outline-none select-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50"
             onClick={() => onSignIn(provider.id)}
           >
-            <img src={provider.logo} alt="" className={`shrink-0 ${provider.mark}`} />
-            {provider.label}
+            <img src={provider.asset} alt="" aria-hidden="true" className="block max-w-none" />
+            <span className="sr-only">{provider.label}</span>
           </button>
         ))}
       </div>
