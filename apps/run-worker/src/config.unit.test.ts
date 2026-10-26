@@ -11,8 +11,9 @@ const required = {
 // of #22 (the daily cost alert) and of #37 (60 seconds of a silent stream) are not the ones the worker runs with when
 // nothing is set, or a run left queued without its workflow waits longer than a few seconds to be launched again
 // (ADR-0034), or a search does not ask for 32 chunks on the models the worker knows and 16 on any other (#319, ADR-0048),
-// or a wait for another run does not read every 2 s for up to 10 minutes, within a model's turn of 20 (#385, P2)
-it("with only the required variables, a run uses the starting values of #18, #20, #22, #37, #319 and #385", () => {
+// or a wait for another run does not read every 2 s for up to 10 minutes, within a model's turn of 20 (#385, P2), or an
+// approval does not wait 24 hours for its decision (#386)
+it("with only the required variables, a run uses the starting values of #18, #20, #22, #37, #319, #385 and #386", () => {
   expect(loadConfig(required)).toEqual({
     databaseUrl: "postgres://user:pass@db.internal:5432/agora_api",
     redisUrl: "redis://cache.internal:6379",
@@ -23,6 +24,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     shutdownGraceMs: 0,
     stuck: { afterMs: 600_000, checkEveryMs: 60_000 },
     relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
+    approvalResend: { afterMs: 10_000, checkEveryMs: 10_000 },
     toolServerAllowedHosts: [],
     run: {
       heartbeatIntervalMs: 2_000,
@@ -36,6 +38,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
       limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
       maxDurationMs: 2_700_000,
       permissionsMaxRedos: 2,
+      approvalTtlMs: 86_400_000,
       roomMaxActiveRuns: 3,
       roomScheduleCheckMs: 60_000,
       runWait: { pollMs: 2_000, maxMs: 600_000 },
@@ -117,6 +120,20 @@ it("reads how many runs work at once in a Room from the environment", () => {
 it("reads how often the Room's schedule checks the runs it does not hear from the environment", () => {
   expect(loadConfig({ ...required, ROOM_SCHEDULE_CHECK_INTERVAL_MS: "5000" }).run.roomScheduleCheckMs).toBe(5000);
   expect(() => loadConfig({ ...required, ROOM_SCHEDULE_CHECK_INTERVAL_MS: "0" })).toThrow(ConfigError);
+});
+
+// fails if: how long an approval waits for its decision, or when a decision is told again, is not read from the
+// environment, or a time of zero is taken (#386)
+it("reads how long an approval waits, and when a decision is told again, from the environment", () => {
+  const config = loadConfig({
+    ...required,
+    APPROVAL_TTL_MS: "120000",
+    APPROVAL_RESEND_AFTER_MS: "3000",
+    APPROVAL_RESEND_CHECK_INTERVAL_MS: "4000",
+  });
+  expect(config.run.approvalTtlMs).toBe(120_000);
+  expect(config.approvalResend).toEqual({ afterMs: 3_000, checkEveryMs: 4_000 });
+  expect(() => loadConfig({ ...required, APPROVAL_TTL_MS: "0" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:

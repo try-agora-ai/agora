@@ -1,4 +1,4 @@
-import { Agent, type AgentTool as PiTool } from "@earendil-works/pi-agent-core";
+import { Agent, type AgentMessage, type AgentTool as PiTool } from "@earendil-works/pi-agent-core";
 import { type AssistantMessage, createModels, Type, type UserMessage } from "@earendil-works/pi-ai";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import {
@@ -6,6 +6,7 @@ import {
   type AgentRuntime,
   AgentRuntimeError,
   type AgentTool,
+  type AgentTranscript,
   type AgentUsage,
 } from "../../ports/agent-runtime.ts";
 
@@ -45,6 +46,29 @@ const usageOf = (message: AssistantMessage): AgentUsage => ({
   costUsd: message.usage.cost.total,
 });
 
+/** #386: what the model reads for a second write in one batch; it may ask for it again once the first is decided. */
+const ONE_ACTION_AT_A_TIME =
+  "Only one action at a time: this one was not asked for. Ask for it again once the first one is decided.";
+
+/** #386: a message of pi's, as the runtime wrote it in a paused reply's transcript and it came back through JSON. */
+const isAgentMessage = (value: unknown): value is AgentMessage =>
+  typeof value === "object" && value !== null && "role" in value && typeof value.role === "string";
+
+/**
+ * #386: the conversation of a paused reply, to go on from, with `result` in place of what stood for the result of the
+ * call it paused on. The system messages are left out: the reply that goes on has its own instructions and tools.
+ */
+function resumedMessages(transcript: AgentTranscript, result: string): AgentMessage[] {
+  return transcript.messages
+    .filter(isAgentMessage)
+    .filter((message) => message.role !== "system")
+    .map((message) =>
+      message.role === "toolResult" && message.toolCallId === transcript.pausedCallId
+        ? { ...message, content: [{ type: "text", text: result }], isError: false }
+        : message,
+    );
+}
+
 const userMessage = (text: string): UserMessage => ({
   role: "user",
   content: [{ type: "text", text }],
@@ -57,8 +81,8 @@ const userMessage = (text: string): UserMessage => ({
  * the model an error result with a fixed text: the error's message may quote what the tool read, and the reply goes on
  * without it.
  */
-function piToolOf(tool: AgentTool, fallback: AbortSignal): PiTool {
-  const run = async (params: unknown, signal: AbortSignal | undefined) => {
+function piToolOf(tool: AgentTool, fallback: AbortSignal, onPaused: (toolCallId: string) => void): PiTool {
+  const run = async (toolCallId: string, params: unknown, signal: AbortSignal | undefined) => {
     const given = typeof params === "object" && params !== null ? params : {};
     try {
       const output =
@@ -69,6 +93,8 @@ function piToolOf(tool: AgentTool, fallback: AbortSignal): PiTool {
               Object.fromEntries(Object.entries(given).map(([name, value]) => [name, String(value)])),
               signal ?? fallback,
             );
+      // #386: a write that asked for an approval: the reply pauses on this call once its batch ends.
+      if ("inputSchema" in tool && tool.write && output.outcome === "needs_approval") onPaused(toolCallId);
       return { content: [{ type: "text" as const, text: output.content }], details: undefined };
     } catch {
       return { content: [{ type: "text" as const, text: "The tool failed." }], details: undefined, isError: true };
@@ -91,7 +117,7 @@ function piToolOf(tool: AgentTool, fallback: AbortSignal): PiTool {
     label: tool.name,
     description: tool.description,
     parameters,
-    execute: (_toolCallId, params, signal) => run(params, signal),
+    execute: (toolCallId, params, signal) => run(toolCallId, params, signal),
   };
 }
 
@@ -107,6 +133,12 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       const model = options.baseUrl === undefined ? listed : { ...listed, baseUrl: options.baseUrl };
 
       let stopped = false;
+      // #386 (P4): the call a write paused the reply on, and, by call to the model, whether its batch has a write.
+      let pausedCallId: string | undefined;
+      const batchWrites = new Set<AssistantMessage>();
+      const writes = new Set(
+        (input.tools ?? []).flatMap((tool) => ("inputSchema" in tool && tool.write ? [tool.name] : [])),
+      );
       // ADR-0036: pi runs a call's tools before its finishTurn, so a call that asks for tools is counted as its first
       // tool is prepared, and the run's answer decides whether any of them runs; finishTurn does not count it again.
       const heard = new Map<AssistantMessage, boolean>();
@@ -121,16 +153,35 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         initialState: {
           systemPrompt: input.systemPrompt,
           model,
-          tools: (input.tools ?? []).map((tool) => piToolOf(tool, input.signal)),
+          tools: (input.tools ?? []).map((tool) =>
+            piToolOf(tool, input.signal, (toolCallId) => {
+              pausedCallId = toolCallId;
+            }),
+          ),
+          // #386: a paused reply goes on from where it stopped.
+          ...(input.resume !== undefined && {
+            messages: resumedMessages(input.resume.transcript, input.resume.result),
+          }),
         },
         streamFn: models.streamSimple.bind(models),
         getApiKey: () => options.apiKey,
-        beforeToolCall: async ({ assistantMessage }) =>
-          hear(assistantMessage) ? undefined : { block: true, reason: "The run reached its limit.", terminate: true },
+        beforeToolCall: async ({ assistantMessage, toolCall }) => {
+          if (!hear(assistantMessage)) return { block: true, reason: "The run reached its limit.", terminate: true };
+          if (!writes.has(toolCall.name)) return undefined;
+          // #386 (P4): one write a batch; the calls of a batch are prepared in order, before any of them runs.
+          if (batchWrites.has(assistantMessage)) return { block: true, reason: ONE_ACTION_AT_A_TIME };
+          batchWrites.add(assistantMessage);
+          return undefined;
+        },
         // #20: each call to the model ends here, a failed one too, before pi makes the next. A no from the run, while
         // the agent still has tool results to answer, ends the loop without that call.
         finishTurn: (turn) => {
           const counted = heard.has(turn.message);
+          // #386: the batch ran its reads; the write waits for the Room, and nothing more is asked of the model.
+          if (pausedCallId !== undefined) {
+            hear(turn.message);
+            return { action: "end" };
+          }
           const mayGoOn = hear(turn.message) && (!counted || input.mayCallModelAgain());
           if (mayGoOn || turn.toolResults.length === 0) return undefined;
           stopped = true;
@@ -153,7 +204,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         if (input.signal.aborted) return { kind: "aborted", text: "" };
         // prompt() does not reject on a model error nor on an abort: it resolves, and the outcome is in the last
         // message (spike #7).
-        await agent.prompt(input.messages.map(userMessage));
+        if (input.resume === undefined) await agent.prompt(input.messages.map(userMessage));
+        else await agent.continue();
       } finally {
         input.signal.removeEventListener("abort", abort);
         unsubscribe();
@@ -173,6 +225,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         totalTokens: total.totalTokens + call.totalTokens,
         costUsd: total.costUsd + call.costUsd,
       }));
+      if (pausedCallId !== undefined) {
+        const messages = agent.state.messages.filter((message) => message.role !== "system");
+        return { kind: "paused", usage, transcript: { messages: [...messages], pausedCallId } };
+      }
       return stopped ? { kind: "stopped", usage } : { kind: "finished", text: textOf(last), usage };
     },
   };
