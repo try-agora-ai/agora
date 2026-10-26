@@ -160,6 +160,10 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
   });
 
   function change(next: Draft, at: number) {
+    // #495: the closed `@` is the one at that place in this text; once it, or the text before it, changes, an `@`
+    // written there is a new one and opens the list.
+    const closed = dismissedAt === null ? 0 : dismissedAt + 1;
+    if (next.text.slice(0, closed) !== draft.text.slice(0, closed)) setDismissedAt(null);
     setDraft(next);
     setCaret(at);
     onDraftChange(next.text);

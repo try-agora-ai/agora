@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { expect, it } from "vitest";
+import type { MentionTarget } from "@/lib/mentions.ts";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 
 // pen.dev: Room / Composer in design/spike-pen/agora.lib.pen; each test is one of its states.
 const noop = () => undefined;
-const renderComposer = () => {
+const JULIA: MentionTarget = { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Julia Reis" };
+const renderComposer = (candidates: MentionTarget[] = []) => {
   const ref = createRef<ComposerHandle>();
   const { container } = render(
     <Composer
@@ -14,7 +16,7 @@ const renderComposer = () => {
       onSend={noop}
       onDraftChange={noop}
       typingNames={[]}
-      candidates={[]}
+      candidates={candidates}
       onViewMembers={noop}
     />,
   );
@@ -22,6 +24,8 @@ const renderComposer = () => {
 };
 const write = (text: string) =>
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
+const press = (key: string) => fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key });
+const mentionList = () => screen.queryByRole("listbox", { name: "Mention" });
 
 // fails if: the composer does not name State=Empty or State=Drafting as the person writes and clears the text
 it("State=Empty while nothing is written, State=Drafting with text", () => {
@@ -67,4 +71,34 @@ it("State=Refused when the API gives a message back, with its reason above the c
   expect(composer()).toHaveAttribute("data-state", "refused");
   expect(screen.getByRole("alert")).toHaveTextContent("Someone mentioned is no longer available in this Room.");
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Ask Nova");
+});
+
+// fails if: Esc does not close the list of the `@` being written, or the list comes back as the person goes on typing
+it("Esc closes the mention list for the @ being written, which stays closed as the name goes on", () => {
+  renderComposer([JULIA]);
+
+  write("@");
+  expect(mentionList()).toBeInTheDocument();
+  press("Escape");
+  expect(mentionList()).not.toBeInTheDocument();
+
+  write("@Jul");
+  expect(mentionList()).not.toBeInTheDocument();
+});
+
+// fails if: the @ closed with Esc keeps a new @ written in the same place closed, after the old one was deleted (#495)
+it.each([
+  ["deleted", ""],
+  ["replaced", "Hi"],
+])("a new @ in the same place opens the list after the closed one was %s", (_how, between) => {
+  renderComposer([JULIA]);
+  write("@");
+  press("Escape");
+
+  write(between);
+  write("@Jul");
+
+  expect(mentionList()).toBeInTheDocument();
+  press("Enter");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Reis ");
 });
