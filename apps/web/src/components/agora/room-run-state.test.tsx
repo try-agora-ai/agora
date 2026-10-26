@@ -72,3 +72,79 @@ it("the states of a run in the log leave the conversation with its messages only
   expect(await screen.findByText("sum it up")).toBeVisible();
   expect(screen.queryByRole("note")).toBeNull();
 });
+
+const APPROVAL = "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
+const RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+
+// fails if: an approval's events break the conversation or show as a line, before their cards exist (#386, #391)
+it("the request for an approval, its decision and its action leave the conversation with its messages only", async () => {
+  const at = "2026-10-02T10:00:00.000Z";
+  const api = fakeApiFetch({
+    [`/api/rooms/${ROOM_ID}/events`]: {
+      status: 200,
+      body: {
+        events: [
+          {
+            seq: 1,
+            eventId: eventId(1),
+            type: "message.posted",
+            author: { type: "user", id: ADA.id },
+            payload: { text: "file the Safari bug" },
+            createdAt: at,
+          },
+          runState(2, "working"),
+          {
+            seq: 3,
+            eventId: eventId(3),
+            type: "approval.requested",
+            author: { type: "agent", id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1" },
+            payload: {
+              approvalId: APPROVAL,
+              runId: RUN,
+              requestedBy: ADA.id,
+              toolId: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2",
+              toolName: "Linear",
+              operation: "create_issue",
+              args: { title: "Checkout fails on Safari" },
+              expiresAt: "2026-10-03T10:00:00.000Z",
+            },
+            createdAt: at,
+          },
+          {
+            seq: 4,
+            eventId: eventId(4),
+            type: "approval.approved",
+            author: { type: "user", id: ADA.id },
+            payload: { approvalId: APPROVAL, runId: RUN },
+            createdAt: at,
+          },
+          {
+            seq: 5,
+            eventId: eventId(5),
+            type: "action.finished",
+            author: { type: "system" },
+            payload: { approvalId: APPROVAL, runId: RUN, status: "executed" },
+            createdAt: at,
+          },
+        ],
+        lastSeq: 5,
+      },
+    },
+  });
+  render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={fakeRealtime().realtime}
+      room={ROOM}
+      workspaceName="Acme"
+      user={ADA}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onRemoved={() => undefined}
+      onRenamed={() => undefined}
+    />,
+  );
+
+  expect(await screen.findByText("file the Safari bug")).toBeVisible();
+  expect(screen.queryByRole("note")).toBeNull();
+});

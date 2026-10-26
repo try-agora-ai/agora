@@ -3,6 +3,7 @@ import type {
   addRoomAgent,
   addRoomMember,
   changeMemberRole,
+  decideApproval,
   dismissRun,
   joinRoom,
   linkCollection,
@@ -296,6 +297,42 @@ export function retryRunProblem(error: RetryRunError): ProblemInput<404 | 403 | 
         title: "Nothing to try again",
         detail: "This run did not fail nor stop at a limit, or its line is gone.",
       };
+    default:
+      return assertNever(error);
+  }
+}
+
+type DecideApprovalError = Exclude<Awaited<ReturnType<typeof decideApproval>>, { ok: true }>["error"];
+
+/** #386: a decision on an agent's request for a write of a Tool. */
+export function decideApprovalProblem(error: DecideApprovalError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+    case "approval_not_found":
+      return NOT_FOUND;
+    case "cannot_decide_approval":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only active members of the Room can approve or decline an action.",
+      };
+    case "approval_not_pending":
+      return {
+        status: 409,
+        code: "approval_not_pending",
+        title: "Already decided",
+        detail: "Someone decided this action already.",
+      };
+    case "approval_expired":
+      return {
+        status: 409,
+        code: "approval_expired",
+        title: "Expired",
+        detail: "Nobody decided this action in time, so it was declined.",
+      };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
     default:
       return assertNever(error);
   }

@@ -90,7 +90,8 @@ const WorkerEnv = z.object({
   RUN_HEARTBEAT_INTERVAL_MS: ms(2_000),
   RUN_HEARTBEAT_TIMEOUT_MS: ms(30_000),
   RUN_MAX_HEARTBEAT_THROTTLE_MS: ms(2_000),
-  RUN_MODEL_TIMEOUT_MS: ms(600_000),
+  // #385: longer than a wait for another run (RUN_WAIT_MAX_MS), which happens inside the model's turn.
+  RUN_MODEL_TIMEOUT_MS: ms(1_200_000),
   // #37, item 4: a stream of the model silent this long has hung; the call is aborted and the attempt retried. A
   // starting value, to calibrate: reasoning models stay silent for long stretches before they write.
   RUN_STREAM_IDLE_TIMEOUT_MS: ms(60_000),
@@ -145,6 +146,23 @@ const WorkerEnv = z.object({
    * before it continued as new) whether they are still open, while it holds one of them.
    */
   ROOM_SCHEDULE_CHECK_INTERVAL_MS: ms(60_000),
+  /**
+   * #386 (P9 of epic #4): how long an approval a run asked the Room for may wait for its decision; past it, it expires,
+   * which counts as declined. 24 hours; shorter for the demonstration (P15).
+   */
+  APPROVAL_TTL_MS: ms(86_400_000),
+  /**
+   * #386: a decision the run still has not heard this long after it was taken is told to it again, checked this often:
+   * the API tells it right after the commit, and that can be lost.
+   */
+  APPROVAL_RESEND_AFTER_MS: ms(10_000),
+  APPROVAL_RESEND_CHECK_INTERVAL_MS: ms(10_000),
+  /**
+   * #385 (P2 of epic #4): how often a run waiting for another run (`wait_for_run`) reads whether it ended, and for how
+   * long at most; past it, the run goes on without the other. The wait counts in the run's active time.
+   */
+  RUN_WAIT_POLL_MS: ms(2_000),
+  RUN_WAIT_MAX_MS: ms(600_000),
   /** A run queued or working longer than this raises the alert "run stuck". */
   RUN_STUCK_AFTER_MS: ms(600_000),
   RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
@@ -195,6 +213,11 @@ export function loadConfig(env: Env = process.env) {
       "Invalid environment: RUN_MAX_DURATION_MS is invalid (it must be longer than RUN_MAX_ACTIVE_MS)",
     );
   }
+  if (parsed.RUN_MODEL_TIMEOUT_MS <= parsed.RUN_WAIT_MAX_MS) {
+    throw new ConfigError(
+      "Invalid environment: RUN_MODEL_TIMEOUT_MS is invalid (it must be longer than RUN_WAIT_MAX_MS, as the wait for another run happens in the model's turn)",
+    );
+  }
   return {
     databaseUrl: parsed.API_DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
@@ -219,6 +242,10 @@ export function loadConfig(env: Env = process.env) {
     shutdownGraceMs: parsed.SHUTDOWN_GRACE_MS,
     stuck: { afterMs: parsed.RUN_STUCK_AFTER_MS, checkEveryMs: parsed.RUN_STUCK_CHECK_INTERVAL_MS },
     relaunch: { afterMs: parsed.RUN_RELAUNCH_AFTER_MS, checkEveryMs: parsed.RUN_RELAUNCH_CHECK_INTERVAL_MS },
+    approvalResend: {
+      afterMs: parsed.APPROVAL_RESEND_AFTER_MS,
+      checkEveryMs: parsed.APPROVAL_RESEND_CHECK_INTERVAL_MS,
+    },
     run: {
       heartbeatIntervalMs: parsed.RUN_HEARTBEAT_INTERVAL_MS,
       heartbeatTimeoutMs: parsed.RUN_HEARTBEAT_TIMEOUT_MS,
@@ -235,9 +262,12 @@ export function loadConfig(env: Env = process.env) {
       },
       maxDurationMs: parsed.RUN_MAX_DURATION_MS,
       permissionsMaxRedos: parsed.RUN_PERMISSIONS_MAX_REDOS,
+      // #386: the workflow waits this long for an approval's decision, from the settings recorded in its history.
+      approvalTtlMs: parsed.APPROVAL_TTL_MS,
       // #383: read by the Room's schedule from the settings recorded in its history.
       roomMaxActiveRuns: parsed.ROOM_MAX_ACTIVE_RUNS,
       roomScheduleCheckMs: parsed.ROOM_SCHEDULE_CHECK_INTERVAL_MS,
+      runWait: { pollMs: parsed.RUN_WAIT_POLL_MS, maxMs: parsed.RUN_WAIT_MAX_MS },
       dailyCostAlertMicroUsd: parsed.RUN_DAILY_COST_ALERT_USD,
       // #302: off without a model; the workflow reads it from the settings recorded in its history.
       outputCheck:

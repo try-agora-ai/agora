@@ -1,6 +1,6 @@
 # ADR-0035: A resposta do run fica retida no workflow e entra na Room com o done, numa transação, e a indicação de escrita é efêmera e renovada pelo heartbeat
 
-Status: proposta; emendada (ADR-0054, ADR-0056)
+Status: proposta; emendada (ADR-0054, ADR-0056, ADR-0068: o passo `waiting_for_run`, com o agent esperado, renovado enquanto a espera dura; ADR-0069)
 Data: 2026-10-16
 Origem: #19 (e as decisões do orquestrador de 2026-10-16 na issue: revalidar o acesso antes de gerar e de postar; responder sucesso quando a mensagem foi gravada e o lançamento falhou). Emendado pela #320 (2026-10-23): a indicação de escrita leva o passo do run, hoje só a busca na Library, e o tempo desde que ele começou.
 
@@ -11,7 +11,7 @@ O run da #18 gera a resposta inteira numa activity e a devolve ao workflow. A #1
 ## Decisão
 
 - **A resposta fica retida no workflow.** O texto volta da activity do modelo ao workflow (o histórico do Temporal é o buffer do run) e só sai dali para a activity de post. Nada parcial vai ao navegador nem ao log.
-- **Um ponto único de checagem.** `checkBeforePost(run, resposta)` (`packages/domain/src/modules/runs/check-before-post.ts`) devolve `release` ou `hold`, e só `postRunReply` o chama. No épico 1 ele sempre libera. Um teste de unidade confere que nenhum outro arquivo do produto grava um evento com autor `agent` e que o post chama a checagem antes de gravar.
+- **Um ponto único de checagem.** `checkBeforePost(run, resposta)` (`packages/domain/src/modules/runs/check-before-post.ts`) devolve `release` ou `hold`, e só `postRunReply` o chama (e, desde o ADR-0069, `requestApproval`, o pedido de aprovação, o segundo escritor como agent). No épico 1 ele sempre libera. Um teste de unidade confere que nenhum outro arquivo do produto grava um evento com autor `agent` e que o post chama a checagem antes de gravar.
 - **Mensagem e done na mesma transação.** `postRunReply` grava o `message.posted` do agent (`author_type = agent`, payload `{ text, replyToSeq }`) pelo `appendEvent`, e o passo `change` dessa mesma escrita leva o run de `working` a `done` com `outcome = posted`. O `event_id` é `nameBasedUuid("run.reply:<run_id>")`. Repetir o post encontra o run já `done` (ou, em corrida, o evento já gravado) e não grava nada. O `run.state_changed` done vem logo depois, com o `event_id` próprio do estado, e é escrito uma vez quem quer que o repita.
 - **Revalidação antes de gerar e de postar.** Antes de chamar o modelo, e de novo sob o lock da Room no post, o run confere que quem pediu ainda lê a Room (`canReadRoom`, que inclui o Owner) e que o agent ainda está nela. Emendado pelo ADR-0054: quem pediu pode estar suspenso na Room (`canRunAnswerFor`); o run continua e só o removido o para. Se não, o run vai a `done` sem postar e o motivo fica em `run.outcome` (`requester_lost_access`, `agent_not_in_room`; `held` para o gate), sem conteúdo. Um agent arquivado no catálogo continua na Room e o run em curso termina normalmente (#16).
 - **`run.outcome`.** Coluna nova, anulável: vazia enquanto o run não termina e nos runs terminados antes da #19. Um check garante que só um run `done` a tem, com um dos quatro valores.

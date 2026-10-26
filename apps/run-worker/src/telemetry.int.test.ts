@@ -4,10 +4,12 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { toPublicId } from "@agora/contracts";
+import { runWorkflowId, toPublicId } from "@agora/contracts";
 import {
+  addRoomAgent,
   applyMigrations,
   closeDb,
+  createAgent,
   createDb,
   createOpenAiModels,
   listOutputChecks,
@@ -190,8 +192,15 @@ async function startStackExportingTo(
         },
         "run worker started",
       ),
-    /** The person's message mentioning Atlas, through the API, with `headers` added; its status. */
-    mention: async (text: string, headers: Record<string, string> = {}) => {
+    /**
+     * The person's message mentioning Atlas, through the API, with `headers` added; its status. #385: or mentioning
+     * `mentioned` instead.
+     */
+    mention: async (
+      text: string,
+      headers: Record<string, string> = {},
+      mentioned: ReturnType<typeof mentionOf> = mentionOf(text, agentId),
+    ) => {
       const posted = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/messages`, {
         method: "POST",
         // The browser on a page of the app: its origin goes with every change (ADR-0055).
@@ -201,9 +210,21 @@ async function startStackExportingTo(
           origin: "http://127.0.0.1",
           "content-type": "application/json",
         },
-        body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentionOf(text, agentId)) }),
+        body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentioned) }),
       });
       return posted.status;
+    },
+    /** #386: a decision on the Room's request for an approval, through the API; its status. */
+    decide: async (approvalId: string, decision: "approve" | "decline") => {
+      const decided = await fetch(
+        `${apiUrl}/rooms/${toPublicId("room", roomId)}/approvals/${toPublicId("approval", approvalId)}/decision`,
+        {
+          method: "POST",
+          headers: { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1", "content-type": "application/json" },
+          body: JSON.stringify({ eventId: crypto.randomUUID(), decision }),
+        },
+      );
+      return decided.status;
     },
     /** "Try again" on the line of the run `runId` (`run_…`), through the API; its status. */
     retry: async (runId: string) => {
@@ -282,7 +303,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     ["RunWorkflow:roomScheduleWorkflow", "agora-run-worker-test"],
     ["StartChildWorkflow:agentRunWorkflow", "agora-run-worker-test"],
     ["RunWorkflow:agentRunWorkflow", "agora-run-worker-test"],
-    ["RunActivity:generateReply", "agora-run-worker-test"],
+    ["RunActivity:generateReplyV2", "agora-run-worker-test"],
   ]) {
     expect({ name, service: named(name ?? "")?.service }).toEqual({ name, service });
   }
@@ -290,7 +311,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   expect(model).toMatchObject({
     service: "agora-run-worker-test",
     kind: CLIENT,
-    parentSpanId: named("RunActivity:generateReply")?.spanId,
+    parentSpanId: named("RunActivity:generateReplyV2")?.spanId,
     attributes: {
       "gen_ai.operation.name": "chat",
       "gen_ai.request.model": "gpt-4.1",
@@ -305,7 +326,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   });
   expect(model?.durationNanos).toBeGreaterThan(0);
   // The worker's log line of the model's turn, in the standard output and by OTLP, tied to the activity's span.
-  const activity = named("RunActivity:generateReply");
+  const activity = named("RunActivity:generateReplyV2");
   expect(worker.stdout.find((line) => line.msg === "run reply generated")).toMatchObject({
     trace_id: request?.traceId,
     span_id: activity?.spanId,
@@ -421,7 +442,8 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
     // #383: the run tells its Room's schedule it ended.
     "SignalWorkflow:runFinished",
     "StartActivity:beginGeneration",
-    "StartActivity:generateReply",
+    // #386: a run started now generates by `generateReplyV2`.
+    "StartActivity:generateReplyV2",
     "StartActivity:markRunWorking",
     "StartActivity:postGatedReplyV3",
     "StartActivity:runSettings",
@@ -638,6 +660,86 @@ it("a search of the agent leaves a span, a log line and a count, never the query
   ).toEqual([]);
 });
 
+// fails if: a wait for another run leaves no span with how it ended, how long it waited and the run's id, no log line
+// or no count; or the activity board, which names who asked, or a message reaches the telemetry or the logs (#385,
+// ADR-0014)
+it("a wait for another run leaves a span, a log line and a count, never the activity board nor a message", async () => {
+  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack({
+    kind: "endless",
+    piece: "Counting ",
+  });
+  const iris = await createAgent(deps, owner, {
+    name: "Iris",
+    description: "Writes summaries",
+    instructions: "Answer in one sentence.",
+    model: "gpt-4.1",
+  });
+  if (!iris.ok) throw new Error(iris.error.code);
+  const added = await addRoomAgent(deps, owner, { roomId, eventId: crypto.randomUUID(), agentId: iris.value.id });
+  if (!added.ok) throw new Error(added.error.code);
+  const worker = await startWorker({ RUN_WAIT_MAX_MS: "1500", RUN_WAIT_POLL_MS: "100" });
+
+  // Atlas works without end; Iris, asked after it, waits for its run until the wait's limit, then replies.
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await expect.poll(() => openai.requests.length, { timeout: 30_000 }).toBe(1);
+  const [atlasRun = ""] = await runIds();
+  openai.willAnswer(
+    { kind: "tool_call", name: "wait_for_run", args: { run: atlasRun }, usage: { input: 100, output: 10 } },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const text = `@Iris ${message}`;
+  const span = { type: "agent" as const, id: iris.value.id };
+  expect(await mention(text, {}, { mentions: [span], mentionSpans: [{ ...span, start: 0, end: 5 }] })).toBe(201);
+  await runsDone(1);
+  await env.client.workflow.getHandle(runWorkflowId(fromRunId(atlasRun))).cancel();
+  await expect.poll(async () => (await runIds()).length, { timeout: 30_000 }).toBe(2);
+  await expect
+    .poll(
+      async () => {
+        const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+        return (
+          log.ok && log.value.events.some((e) => e.type === "run.state_changed" && e.payload.status === "cancelled")
+        );
+      },
+      { timeout: 30_000, interval: 250 },
+    )
+    .toBe(true);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [, irisRun] = await runIds();
+  const wait = receiver.spans.find((each) => each.name === "execute_tool wait_for_run");
+  expect(wait).toMatchObject({
+    service: "agora-run-worker-test",
+    attributes: {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "wait_for_run",
+      "agora.tool.outcome": "timeout",
+      "agora.tool.result_count": 0,
+      "agora.run.id": irisRun,
+    },
+  });
+  expect(wait?.attributes["agora.tool.waited_ms"]).toBeGreaterThanOrEqual(1_500);
+  expect(worker.stdout.find((line) => line.msg === "run tool called")).toMatchObject({
+    runId: irisRun,
+    tool: "wait_for_run",
+    waitedRunId: atlasRun,
+    outcome: "timeout",
+  });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.run.tool.call.count");
+  // The board did reach Iris's model, naming who asked each run: the canaries are absent from the telemetry because
+  // they were kept out of it.
+  expect(JSON.stringify(openai.requests[1])).toContain("Activity board of this Room");
+  expect(JSON.stringify(openai.requests[1])).toContain(person.name);
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
+/** The run's id in the database, from the public one the telemetry carries. */
+const fromRunId = (publicId: string) => publicId.slice("run_".length);
+
 /** #384: the vault at the network edge, answering every read of a token with `token`, and keeping who asked. */
 async function fakeVaultOf(token: string) {
   const reads: Array<string | undefined> = [];
@@ -715,6 +817,69 @@ it("an operation of a Tool leaves a span, a log line and a count, never its argu
   expect(vault.reads).toEqual([`Bearer ${VAULT_TOKEN}`]);
   expect(linear.calls).toEqual([{ operation: "get_issue", args: { id: argument } }]);
   expect(JSON.stringify(openai.requests)).toContain(argument);
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
+// fails if: a write's request, its decision or its action leaves no log line or no count, or an argument of the
+// write, which the Room and the server did get, reaches the telemetry or the logs (#386, ADR-0014)
+it("a write's approval and its action leave log lines and counts, never an argument", async () => {
+  const argument = "zzcanary-write-argument";
+  const toolToken = "lin_api_zzcanary-token";
+  const linear = await startFakeLinearMcpServer(toolToken);
+  stops.push(() => linear.close());
+  const { receiver, api, deps, owner, roomId, agentId, startWorker, mention, decide, runsDone } = await startStack(
+    {
+      kind: "tool_call",
+      name: "linear__create_issue",
+      args: { title: argument, team: "ENG" },
+      usage: { input: 100, output: 10 },
+    },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const withLinear = { ...deps, toolServer: toolServerFor(linear) };
+  const toolId = await linearTool(withLinear, owner, linear, { token: toolToken });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const vault = await fakeVaultOf(toolToken);
+  const worker = await startWorker({
+    NODE_ENV: "development",
+    TOOL_SERVER_ALLOWED_HOSTS: linear.host,
+    CREDENTIALS_URL: vault.url,
+    CREDENTIALS_RUN_WORKER_TOKEN: VAULT_TOKEN,
+  });
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  let approvalId: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+        const asked = log.ok ? log.value.events.find((e) => e.type === "approval.requested") : undefined;
+        approvalId = asked?.type === "approval.requested" ? asked.payload.approvalId : undefined;
+        return approvalId !== undefined;
+      },
+      { timeout: 30_000, interval: 250 },
+    )
+    .toBe(true);
+  expect(await decide(approvalId ?? "", "approve")).toBe(204);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const ids = { approvalId: toPublicId("approval", approvalId ?? "") };
+  expect(worker.stdout.find((line) => line.msg === "approval requested")).toMatchObject({
+    ...ids,
+    operation: "create_issue",
+  });
+  expect(api.stdout.find((line) => line.msg === "approval decided")).toMatchObject({ ...ids, decision: "approved" });
+  expect(worker.stdout.find((line) => line.msg === "action executed")).toMatchObject({ ...ids, status: "executed" });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.approval.count");
+  expect(metrics.join("\n")).toContain("agora.action.count");
+  // The write did reach the server with its argument, which the Room shows: the canary is absent from the telemetry
+  // because it was kept out of it.
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: { title: argument, team: "ENG" } }]);
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);

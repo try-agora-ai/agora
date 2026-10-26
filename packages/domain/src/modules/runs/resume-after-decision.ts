@@ -1,0 +1,76 @@
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { findPeopleNames } from "../identity/index.ts";
+import { appendEvent, startAgentWriting } from "../rooms/index.ts";
+import type { ActDeps } from "./action-end.ts";
+import { findApproval } from "./approvals.repo.ts";
+import { resumedEventId } from "./run-event-id.ts";
+import { findRun, transitionRun } from "./runs.repo.ts";
+
+// #386 (E5 of epic #4): what the model reads in place of the result of a write that was not approved.
+const EXPIRED = "Nobody decided on this action in time, which counts as declined: it was not done.";
+const declinedBy = (name: string) => `${name} declined this action: it was not done.`;
+
+/** How the approval the run waited for was decided: approved, or what the model reads instead of the action's result. */
+export type Decision = { decision: "approved" } | { decision: "declined" | "expired"; result: string };
+
+/**
+ * #386: the run goes on once its approval is decided or expired: `awaiting_approval → working`, with its
+ * `run.state_changed`, once for its wait `park`, and the Room sees the agent writing again. Answers the decision.
+ */
+export async function resumeAfterDecision(
+  deps: ActDeps,
+  auth: AuthContext,
+  input: { runId: string; approvalId: string },
+): Promise<Result<Decision, { code: "run_not_found" } | { code: "run_not_in_state" }>> {
+  const run = await findRun(deps.db, auth, input.runId);
+  if (!run) return err({ code: "run_not_found" });
+  const found = await findApproval(deps.db, auth, input.approvalId);
+  if (!found || found.runId !== run.id) throw new Error("A run went on with an approval that is not its own");
+  if (found.status === "pending") throw new Error("A run went on with its approval still pending");
+  const moved = await appendEvent<{ code: "run_not_in_state" }>(
+    deps,
+    auth,
+    {
+      roomId: run.roomId,
+      eventId: resumedEventId(run.id, found.park),
+      type: "run.state_changed",
+      author: { type: "system" },
+      payload: { runId: run.id, agentId: run.agentId, triggerSeq: run.triggerSeq, status: "working" },
+    },
+    {
+      // The system moves a run it already accepted (ADR-0030).
+      authorize: async () => ok(undefined),
+      change: async (tx) =>
+        (await transitionRun(tx, auth, { runId: run.id, from: "awaiting_approval", to: "working" }))
+          ? ok(undefined)
+          : err({ code: "run_not_in_state" }),
+    },
+  );
+  if (!moved.ok) {
+    if (moved.error.code === "run_not_in_state") return err(moved.error);
+    throw new Error(`A run's working state could not be written: ${moved.error.code}`);
+  }
+  await startAgentWriting(deps, { roomId: run.roomId, agentId: run.agentId, runId: run.id });
+  switch (found.status) {
+    case "approved":
+      return ok({ decision: "approved" });
+    case "declined": {
+      const decidedBy = found.decidedBy ?? "";
+      const name = (await findPeopleNames(deps.db, auth, [decidedBy])).get(decidedBy) ?? "A person of the Room";
+      return ok({ decision: "declined", result: declinedBy(name) });
+    }
+    case "expired":
+      return ok({ decision: "expired", result: EXPIRED });
+    // #387 cancels an approval only with its run stopped, which does not go on; and the action runs only after this.
+    case "cancelled":
+    case "executing":
+    case "executed":
+    case "failed":
+    case "interrupted":
+    case "not_allowed":
+      throw new Error(`A run went on with its approval ${found.status}`);
+    default:
+      throw new Error(`An approval state this code does not know: ${JSON.stringify(found.status satisfies never)}`);
+  }
+}

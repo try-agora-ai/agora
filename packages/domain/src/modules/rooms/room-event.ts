@@ -60,7 +60,7 @@ type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
  * Where a run of an agent is (#18): asked for, generating, finished; or, posting nothing, stopped at one of its limits
  * or failed (#20); or cancelled while it worked, with what it had written posted, if anything (#37).
  */
-export type RunStatus = "queued" | "working" | "done" | "failed" | "limit_reached" | "cancelled";
+export type RunStatus = "queued" | "working" | "awaiting_approval" | "done" | "failed" | "limit_reached" | "cancelled";
 
 const RUN_LIMITS = ["step_limit", "active_time_limit", "cost_limit"] as const;
 // #305: `permissions_changed`, the Room's permissions changed through every redo of the reply. #308: `held_by_gate`, the
@@ -105,7 +105,8 @@ type RunStateChanged = {
   type: "run.state_changed";
   payload: // #233: a run launched again by "Try again" says which run it repeats.
     | (RunPayload & { status: "queued"; retryOf?: string })
-    | (RunPayload & { status: "working" | "done" })
+    // #386: a run paused on a write until it is decided, and working again once it goes on.
+    | (RunPayload & { status: "working" | "done" | "awaiting_approval" })
     | (RunPayload & { status: "limit_reached"; reason: RunLimit; requestedBy: string })
     | (RunPayload & { status: "failed"; requestedBy: string })
     | (RunPayload & { status: "cancelled"; reason: RunCancellation; requestedBy: string });
@@ -113,6 +114,32 @@ type RunStateChanged = {
 
 /** A person dismissed, for everyone in the Room, the line of a run that stopped or failed (#20). */
 type RunDismissed = { type: "run.dismissed"; payload: { runId: string; agentId: string } };
+
+/**
+ * #386: an agent's run asks the Room to approve a write of a Tool, with each argument as it will run: only this event
+ * holds them, the approval's row only their hash.
+ */
+type ApprovalRequested = {
+  type: "approval.requested";
+  payload: {
+    approvalId: string;
+    runId: string;
+    requestedBy: string;
+    toolId: string;
+    toolName: string;
+    operation: string;
+    args: Record<string, unknown>;
+    expiresAt: string;
+  };
+};
+
+/** #386: a person decided the request, or it expired. */
+type ApprovalDecisionType = "approval.approved" | "approval.declined" | "approval.expired";
+type ApprovalDecided<T extends ApprovalDecisionType> = { type: T; payload: { approvalId: string; runId: string } };
+
+/** #386: how an approved action ended; its state, never what the Tool answered. */
+export type ActionStatus = "executed" | "failed" | "interrupted" | "not_allowed";
+type ActionFinished = { type: "action.finished"; payload: { approvalId: string; runId: string; status: ActionStatus } };
 
 /**
  * The events this code writes. A new type is added here in the pull request that first writes it. A message without
@@ -137,7 +164,12 @@ type RoomEventBody =
   | CollectionChange
   | RoomRenamed
   | RunStateChanged
-  | RunDismissed;
+  | RunDismissed
+  | ApprovalRequested
+  | ApprovalDecided<"approval.approved">
+  | ApprovalDecided<"approval.declined">
+  | ApprovalDecided<"approval.expired">
+  | ActionFinished;
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

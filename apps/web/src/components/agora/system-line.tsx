@@ -15,7 +15,18 @@ import {
   UserX,
 } from "lucide-react";
 
-type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.state_changed" | "run.dismissed" }>;
+type SystemEvent = Exclude<
+  RoomEvent,
+  { type: "message.posted" | "run.state_changed" | "run.dismissed" | ApprovalLine }
+>;
+
+/** #386: the request for an approval, its decision and its action; their cards are #391's, and no line shows them yet. */
+type ApprovalLine =
+  | "approval.requested"
+  | "approval.approved"
+  | "approval.declined"
+  | "approval.expired"
+  | "action.finished";
 
 /**
  * What a change of members (#14), of agents (#17), of Collections (#248) or of the Room's name (#115) reads as in the

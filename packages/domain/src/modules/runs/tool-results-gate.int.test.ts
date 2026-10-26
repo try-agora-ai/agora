@@ -23,6 +23,7 @@ const generate = (deps: TestDeps, agentRuntime: FakeAgentRuntime, auth: AuthCont
   generateRunReply({ ...deps, agentRuntime }, auth, {
     runId,
     contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
     searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },

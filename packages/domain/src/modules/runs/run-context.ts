@@ -4,6 +4,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries, findAgentVersionById } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findRoomRoster, listMessagesUpTo, type RoomMessage, type RoomRoster } from "../rooms/index.ts";
+import { activityBoardSection } from "./activity-board.ts";
 import { findRun } from "./runs.repo.ts";
 
 /**
@@ -80,6 +81,9 @@ function contextSection(now: Date, agentName: string, roster: RoomRoster): strin
  *
  * #307, G1: each item is labelled with where it came from, and `checkRunContext` refuses the whole context when one
  * is not of the run's Room or agent version.
+ *
+ * #385: between the section and the instructions, the Room's activity board (`activityBoardSection`), an item of the
+ * Room, when another of its runs is open.
  */
 export async function buildRunContext(
   deps: Pick<Deps, "db" | "clock">,
@@ -103,6 +107,9 @@ export async function buildRunContext(
     origin: { kind: "agent_version", agentVersionId: version.id },
     text: version.instructions,
   };
+  const boardText = await activityBoardSection(deps, auth, run, stampOf);
+  const board: ContextItem[] =
+    boardText === null ? [] : [{ origin: { kind: "room", roomId: run.roomId }, text: boardText }];
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
@@ -110,7 +117,7 @@ export async function buildRunContext(
     `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
   // #307, G1: each message labelled with the Room its row of the log belongs to.
   const lines: ContextItem[] = [];
-  let tokens = tokensOf(section.text);
+  let tokens = tokensOf(section.text) + board.reduce((sum, item) => sum + tokensOf(item.text), 0);
   let upTo = run.triggerSeq;
   reading: for (;;) {
     const page = await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE });
@@ -134,9 +141,9 @@ export async function buildRunContext(
     upTo = oldest.seq - 1;
   }
 
-  checkRunContext(run, [section, instructions, ...lines]);
+  checkRunContext(run, [section, ...board, instructions, ...lines]);
   return ok({
-    systemPrompt: `${section.text}\n\n${instructions.text}`,
+    systemPrompt: [section, ...board, instructions].map((item) => item.text).join("\n\n"),
     model: version.model,
     messages: lines.reverse().map((line) => line.text),
     contextSectionTokens: tokensOf(section.text),

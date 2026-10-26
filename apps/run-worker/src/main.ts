@@ -14,6 +14,7 @@ import {
   errorFields,
   relaunchQueuedRuns,
   reportStuckRuns,
+  resendUnheardDecisions,
   systemClock,
 } from "@agora/domain";
 import { exportLog, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
@@ -116,6 +117,10 @@ const stopStuckCheck = every(config.stuck.checkEveryMs, "stuck run check failed"
 const stopRelaunch = every(config.relaunch.checkEveryMs, "run relaunch failed", async () => {
   await relaunchQueuedRuns(deps, { queuedForMs: config.relaunch.afterMs });
 });
+// #386: the decision of an approval reaches its run from the API right after the commit; this sweep is the safe path.
+const stopDecisionResend = every(config.approvalResend.checkEveryMs, "approval decision resend failed", async () => {
+  await resendUnheardDecisions(deps, { decidedForMs: config.approvalResend.afterMs });
+});
 
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
@@ -125,6 +130,7 @@ try {
 } finally {
   stopStuckCheck();
   stopRelaunch();
+  stopDecisionResend();
   await connection.close();
   await Promise.allSettled([deps.runLauncher.close(), closeDb(db), redis.close()]);
   await shutdownTelemetry(TELEMETRY_SHUTDOWN_MS);

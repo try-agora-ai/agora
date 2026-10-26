@@ -8,11 +8,13 @@ export {
   holdAccessRequest,
   insertAccessEntry,
   insertAccessRequest,
+  insertApprovalEntry,
   insertGateEntry,
   insertOutputCheckEntry,
   insertRemovalEntry,
   insertToolEntry,
   listAccessEntries,
+  listApprovalEntries,
   listGateEntries,
   listOutputCheckEntries,
   listTimedGateEntries,
@@ -44,6 +46,7 @@ export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 export {
+  type ActionStatus,
   isRunCancellation,
   isRunFailure,
   isRunLimit,
@@ -60,6 +63,7 @@ export {
   endAgentStep,
   type RoomLiveState,
   readRoomLiveState,
+  renewAgentStep,
   renewAgentWriting,
   renewPresence,
   signalTyping,
@@ -70,7 +74,9 @@ export {
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   findCollectionsAnsweredWith,
+  findEventByEventId,
   findEventBySeq,
+  findEventSeqs,
   findEventsBySeqs,
   findMembership,
   findPermissionsVersion,

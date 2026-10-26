@@ -7,6 +7,7 @@ import { agentTools, hasRoomCollections, readRoomSearchScope } from "../library/
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
+import { WAIT_INSTRUCTIONS, waitForRunTool } from "./wait-for-run.ts";
 
 // #250: the Tool Gateway: it builds the tools of a run. `search_library` (D15 of epic #2) reaches the index only through
 // the Room's Collections (Retrieval Tools, in the model; `search-tool.ts`). #384: and each operation of the Tools the
@@ -28,6 +29,9 @@ export type RunTools = { tools: AgentTool[]; instructions: string | null };
 /** #384: what the operations of the Tools need besides the Room: the servers, and the vault for their tokens. */
 export type ToolGatewayDeps = { toolServer: ToolServer; toolTokens: ToolTokens };
 
+/** #385: how often a wait for another run reads the Postgres, and for how long at most (P2: 10 minutes). */
+export type RunWait = { pollMs: number; maxMs: number };
+
 export type RunToolsInput = {
   runId: string;
   roomId: string;
@@ -39,7 +43,19 @@ export type RunToolsInput = {
   step: () => boolean;
   permissionsVersion: number | null;
   onPermissionsChanged: (current: number) => void;
+  /**
+   * #386: told the write the model asked for, once it may be asked: the run pauses on it for the Room's approval.
+   * Without it, as in a run of a workflow from before #386, a write only answers that it needs an approval.
+   */
+  onApprovalNeeded?: ((action: PendingAction) => void) | undefined;
+  /** #385: the wait for another run (`wait_for_run`). */
+  runWait: RunWait;
+  /** #385: a sign of life of the run while a tool waits, as the model's stream gives one while it writes. */
+  onProgress: () => void;
 };
+
+/** #386: a write of a Tool the run waits for a person of the Room to approve, as the model asked for it. */
+export type PendingAction = { toolId: string; toolName: string; operation: string; args: Record<string, unknown> };
 
 /**
  * The tools of the run of `run.roomId`, decided as its model's turn starts: `search_library` only when the Room has a
@@ -58,12 +74,14 @@ export async function runTools(
   if (scope === undefined) throw new Error("The Room of a run was not found");
   const operations = operationTools(deps, auth, input, agentToolIds, scope.tools);
   const search = (await hasRoomCollections(deps.db, auth, input.roomId)) ? searchTool(deps, auth, input) : [];
+  const wait = await waitForRunTool(deps, auth, input);
   const instructions = [
     ...(search.length > 0 ? [CITATION_INSTRUCTIONS] : []),
     ...(operations.length > 0 ? [TOOL_INSTRUCTIONS] : []),
+    ...(wait.length > 0 ? [WAIT_INSTRUCTIONS] : []),
   ];
   return {
-    tools: [...search, ...operations],
+    tools: [...search, ...operations, ...wait],
     instructions: instructions.length === 0 ? null : instructions.join("\n\n"),
   };
 }
