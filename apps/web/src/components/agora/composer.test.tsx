@@ -73,8 +73,8 @@ it("State=Refused when the API gives a message back, with its reason above the c
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Ask Nova");
 });
 
-// fails if: Esc does not close the list of the `@` being written, or the list comes back as the person goes on typing
-it("Esc closes the mention list for the @ being written, which stays closed as the name goes on", () => {
+// fails if: Esc does not close the list of the `@` being written, or a change to the draft after it keeps the list closed
+it("Esc closes the mention list for the @ being written, until the draft changes", () => {
   renderComposer([JULIA]);
 
   write("@");
@@ -83,7 +83,26 @@ it("Esc closes the mention list for the @ being written, which stays closed as t
   expect(mentionList()).not.toBeInTheDocument();
 
   write("@Jul");
-  expect(mentionList()).not.toBeInTheDocument();
+  expect(mentionList()).toBeInTheDocument();
+});
+
+// fails if: moving the caret, with the draft unchanged, opens again the list closed with Esc (#499, round 2)
+it("moving the caret with the arrows after Esc keeps the mention list closed", () => {
+  renderComposer([JULIA]);
+  write("@Jul");
+  press("Escape");
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+
+  for (const [key, caret] of [
+    ["ArrowLeft", 3],
+    ["ArrowLeft", 2],
+    ["ArrowRight", 3],
+  ] as const) {
+    press(key);
+    box.setSelectionRange(caret, caret);
+    fireEvent.select(box);
+    expect(mentionList()).not.toBeInTheDocument();
+  }
 });
 
 // fails if: the @ closed with Esc keeps a new @ written in the same place closed, after the old one was deleted (#495)
@@ -127,4 +146,19 @@ it("a mention pasted over the closed one opens the list", () => {
   expect(mentionList()).toBeInTheDocument();
   press("Enter");
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Reis ");
+});
+
+// fails if: the closed @ is matched by its first word only, so a pasted name with the same first name stays closed (#499, round 2)
+it("a mention pasted over the closed one with the same first name opens the list", () => {
+  const smith: MentionTarget = { ...JULIA, id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7", name: "Julia Smith" };
+  renderComposer([JULIA, smith]);
+  write("@Julia Re");
+  press("Escape");
+  expect(mentionList()).not.toBeInTheDocument();
+
+  write("@Julia Sm");
+
+  expect(mentionList()).toBeInTheDocument();
+  press("Enter");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Smith ");
 });

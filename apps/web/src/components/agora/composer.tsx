@@ -62,12 +62,6 @@ function refusalOf(text: string): string | null {
   return null;
 }
 
-/** Whether the `@` at `at` in `before` is still there in `after`, with the same text before it and its name only written further. */
-function sameOccurrence(before: string, after: string, at: number): boolean {
-  const name = (text: string) => /^\S*/.exec(text.slice(at + 1))?.[0] ?? "";
-  return after.slice(0, at + 1) === before.slice(0, at + 1) && name(after).startsWith(name(before));
-}
-
 /** The State of Room / Composer in the library; Refused is a message the API gave back, with its reason. */
 function stateOf(text: string, refusal: string | null) {
   const length = text.trim().length;
@@ -130,7 +124,7 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [caret, setCaret] = useState(0);
   const [refusal, setRefusal] = useState<string | null>(null);
-  // The `@` whose list the person closed with Esc; it opens again for another `@`.
+  // The `@` whose list the person closed with Esc; it opens again once the draft changes.
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
@@ -166,9 +160,9 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
   });
 
   function change(next: Draft, at: number) {
-    // #495: Esc closes this occurrence only while it lasts: the text up to its `@` unchanged and the name after it
-    // only written further. Any other edit makes an `@` there a new one, which opens the list.
-    if (dismissedAt !== null && !sameOccurrence(draft.text, next.text, dismissedAt)) setDismissedAt(null);
+    // #495: Esc closes the list only while the draft stays as it was. Moving the caret or the selection keeps it
+    // closed; any change to the text opens it again, since no comparison of names tells a pasted one from one typed on.
+    if (next.text !== draft.text) setDismissedAt(null);
     setDraft(next);
     setCaret(at);
     onDraftChange(next.text);
