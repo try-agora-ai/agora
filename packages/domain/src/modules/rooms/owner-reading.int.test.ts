@@ -68,8 +68,18 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
   const page = await listRoomEvents(deps, viewer, { roomId, limit: 50 });
   if (!page.ok) throw new Error(page.error.code);
   return page.value.events.map((event) => {
-    // The system writes only the state of runs (#18), and nobody dismisses a run (#20): this test asks for neither.
-    if (event.author.type !== "user" || event.type === "run.state_changed" || event.type === "run.dismissed") {
+    // The system writes only the state of runs (#18), and nobody dismisses a run (#20) nor decides an approval (#386):
+    // this test asks for none of them.
+    if (
+      event.author.type !== "user" ||
+      event.type === "run.state_changed" ||
+      event.type === "run.dismissed" ||
+      event.type === "approval.requested" ||
+      event.type === "approval.approved" ||
+      event.type === "approval.declined" ||
+      event.type === "approval.expired" ||
+      event.type === "action.finished"
+    ) {
       throw new Error(`unexpected ${event.type}`);
     }
     const authorId = event.author.id;

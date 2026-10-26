@@ -438,7 +438,8 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
 
     // Observability of #312: the run's two generations, in one trace with its id.
     const spans = (): ReceivedSpan[] => telemetry?.spans ?? [];
-    const generations = () => spans().filter((span) => span.name === "RunActivity:generateReply");
+    // #386: a run started now generates by `generateReplyV2`, the model's turn that may pause on a write.
+    const generations = () => spans().filter((span) => span.name === "RunActivity:generateReplyV2");
     const byRun = () => Map.groupBy(generations(), (span) => span.attributes["agora.run.id"]);
     // The worker exports its spans in batches, apart from the reply's post: the first generation's batch can arrive
     // well before the second's. So this waits for every generation of both runs, step 4's one and this run's two, not
