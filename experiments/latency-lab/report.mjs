@@ -47,8 +47,6 @@ function measure(pass) {
   const put = (row, metric, value) => {
     if (value === undefined || !Number.isFinite(value))
       throw new Error(`Missing ${metric}: ${row.count}/${row.rtt}/${row.i} in ${pass}`);
-    if (value < -2 && metric !== "otimismo atual: vantagem sobre aguardar HTTP")
-      throw new Error(`Negative ${metric}: ${value}`);
     values.push({ count: row.count, rtt: row.rtt, i: row.i, metric, value });
   };
   for (const row of rows) {
@@ -287,11 +285,13 @@ export function buildReport(runs) {
   out();
   if (!refused.length) out("Nenhuma: toda célula medida tem ao menos 20 observações.");
   else {
-    out("Menos de 20 observações: ficam fora das tabelas.");
+    out(
+      "Menos de 20 observações válidas, ou alguma abaixo de zero (relógios de dois processos que discordaram): ficam fora das tabelas.",
+    );
     out();
-    out("| Medida | Pessoas | RTT | n |");
-    out("| --- | ---: | ---: | ---: |");
-    for (const r of refused) out(`| ${r.metric} | ${r.count} | ${r.rtt} | ${r.n} |`);
+    out("| Medida | Pessoas | RTT | n válidas | Abaixo de zero |");
+    out("| --- | ---: | ---: | ---: | ---: |");
+    for (const r of refused) out(`| ${r.metric} | ${r.count} | ${r.rtt} | ${r.n} | ${r.invalid ?? 0} |`);
   }
 
   for (const run of runs) {

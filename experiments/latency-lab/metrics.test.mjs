@@ -40,6 +40,12 @@ test("a cell with fewer than 20 observations is refused, not summarized", () => 
   assert.deepEqual(refused, [{ metric: "m", count: 50, rtt: 100, n: 19 }]);
 });
 
+// fails if: a negative span between two clocks (a measurement error, never a real order) is summarized.
+test("an observation below zero is invalid, and its cell is refused with how many were", () => {
+  const values = Array.from({ length: 20 }, (_, i) => ({ metric: "m", count: 50, rtt: 100, value: i - 5 }));
+  assert.deepEqual(cells(values), { accepted: [], refused: [{ metric: "m", count: 50, rtt: 100, n: 17, invalid: 3 }] });
+});
+
 // fails if: an interrupted or failed pass is read into the report.
 test("a pass without its completion mark, or with a failure, is left out of the report", () => {
   const root = mkdtempSync(join(tmpdir(), "latency-lab-"));

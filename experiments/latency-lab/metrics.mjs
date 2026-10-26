@@ -27,21 +27,31 @@ export function deliveryQueries(probes, row) {
   return { statements: statements.length, selects: statements.filter((p) => p.operation === "SELECT").length };
 }
 
-/** Percentiles of each (metric, people, RTT) cell; a cell short of the minimum is refused instead. */
+/** The one difference that may be negative for real: the pending bubble can come after the HTTP answer. */
+export const SIGNED_METRICS = new Set(["otimismo atual: vantagem sobre aguardar HTTP"]);
+// Marks from two processes' clocks agree to about this much; below it, the span is a measurement error.
+const CLOCK_TOLERANCE_MS = 2;
+
+/**
+ * Percentiles of each (metric, people, RTT) cell. An observation below zero is invalid (two clocks that disagreed,
+ * never a real order) and leaves the cell; a cell short of the minimum is refused instead, saying how many were.
+ */
 export function cells(values) {
   const groups = new Map();
   for (const value of values) {
     const key = JSON.stringify([value.metric, value.count, value.rtt]);
-    const group = groups.get(key) ?? [];
-    group.push(value.value);
+    const group = groups.get(key) ?? { valid: [], invalid: 0 };
+    if (value.value < -CLOCK_TOLERANCE_MS && !SIGNED_METRICS.has(value.metric)) group.invalid++;
+    else group.valid.push(value.value);
     groups.set(key, group);
   }
   const accepted = [];
   const refused = [];
-  for (const [key, group] of groups) {
+  for (const [key, { valid, invalid }] of groups) {
     const [metric, count, rtt] = JSON.parse(key);
-    if (group.length < MINIMUM_OBSERVATIONS) refused.push({ metric, count, rtt, n: group.length });
-    else accepted.push({ metric, count, rtt, ...percentiles(group) });
+    if (valid.length < MINIMUM_OBSERVATIONS || invalid)
+      refused.push({ metric, count, rtt, n: valid.length, ...(invalid ? { invalid } : {}) });
+    else accepted.push({ metric, count, rtt, ...percentiles(valid) });
   }
   return { accepted, refused };
 }
