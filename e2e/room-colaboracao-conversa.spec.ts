@@ -2,12 +2,15 @@ import { expect, type Page } from "@playwright/test";
 import {
   api,
   bodyOf,
+  citationCard,
   test as collaboration,
   composer,
   conversation,
   createRoom,
   gate,
+  leaveCitation,
   messages,
+  openCitation,
   type Person,
   send,
   syncedSource,
@@ -154,6 +157,7 @@ test("typing and presence distinguish people from their multiple tabs", async ({
   await julia.page.close();
   await send(igor.page, "Delivered to the remaining tab");
   await expect(messages(secondTab)).toHaveCount(3);
+  await expect(messages(secondTab).last()).toHaveText("Delivered to the remaining tab");
   await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
   await secondTab.close();
   await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(0);
@@ -165,6 +169,11 @@ test("a network drop replays missed messages and sends the offline outbox once w
   const { igor, julia, helena, path } = room;
   await send(igor.page, "Before the drop");
   await expect(messages(julia.page)).toHaveCount(1);
+  const roomId = path.split("/").at(-1);
+  const log = await bodyOf<{ events: Array<{ seq: number }> }>(await api(julia, "GET", `${path}/events`), 200);
+  const lastSeen = log.events.at(-1)?.seq;
+  // The Room's last event is the message Julia's page shows: the last seq her client saw before the drop.
+  expect(await seqsOf(julia.page)).toEqual([lastSeen]);
   const connections: string[] = [];
   let historyReads = 0;
   julia.page.on("request", (request) => {
@@ -186,14 +195,20 @@ test("a network drop replays missed messages and sends the offline outbox once w
     await julia.context.setOffline(false);
   }
   for (const page of [igor.page, julia.page, helena.page]) {
-    await expect(messages(page)).toHaveCount(4);
+    await expect(messages(page)).toHaveText([
+      "Before the drop",
+      "During the drop, one",
+      "During the drop, two",
+      "Written offline",
+    ]);
     await expect(
       conversation(page).locator('article[data-state="sending"], article[data-state="notSent"]'),
     ).toHaveCount(0);
   }
   await expect(julia.page.getByRole("status", { name: "Connection" })).toHaveCount(0);
-  // The reconnection resumes from the Room's cursor, "<roomId>:<seq>", instead of reading the history again.
-  expect(connections.some((search) => decodeURIComponent(search).includes(`${path.split("/").at(-1)}:`))).toBe(true);
+  // The reconnection resumes from Julia's cursor, "<roomId>:<the last seq she saw>", instead of reading the history
+  // again: a cursor further back would replay what she has, one further on would skip what she missed.
+  expect(new URLSearchParams(connections[0]).getAll("room")).toEqual([`${roomId}:${lastSeen}`]);
   expect(historyReads).toBe(0);
   expect(await seqsOf(julia.page)).toEqual(await seqsOf(igor.page));
   await julia.page.reload();
@@ -227,7 +242,9 @@ test("keyboard person mentions notify only their target and reading clears the m
   );
   await roomLink(julia.page, path).click();
   await read;
-  await expect(conversation(julia.page).locator('article[data-mentions-you="true"]')).toHaveCount(1);
+  await expect(
+    conversation(julia.page).locator('article[data-mentions-you="true"]').getByTestId("message-text"),
+  ).toHaveText([/^@Julia Reis\s+a person mention$/]);
   await expect(roomLink(julia.page, path)).not.toContainText(", mentioned");
   await julia.page.reload();
   await expect(messages(julia.page)).toHaveCount(2);
@@ -258,9 +275,10 @@ test("the composer preserves keyboard edits and pasted text and enforces empty a
   await expect(box).toHaveValue("First line\nSecond line");
   await expect(messages(julia.page)).toHaveCount(0);
   await box.press("Control+a");
-  await box.pressSequentially("Replacement");
+  // One insertion, so one step to undo: how the browser groups keystrokes into steps varies with timing.
+  await igor.page.keyboard.insertText("Replacement");
   await box.press("Control+z");
-  await expect(box).not.toHaveValue("Replacement");
+  await expect(box).toHaveValue("First line\nSecond line");
   await box.press("Control+Shift+z");
   await expect(box).toHaveValue("Replacement");
   await igor.context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -307,8 +325,13 @@ test("long history paginates to the start while live messages keep arriving in t
     element.scrollTop = 0;
   });
   await expect(messages(julia.page)).toHaveCount(126);
+  // Each message once; the history is written five at a time, so its seq order is not its numbering.
   const texts = await messages(julia.page).allTextContents();
-  expect(new Set(texts).size).toBe(126);
+  expect([...texts].sort()).toEqual([
+    ...Array.from({ length: 125 }, (_, index) => `History ${String(index).padStart(3, "0")}`),
+    "Live during the paging",
+  ]);
+  expect(texts.at(-1)).toBe("Live during the paging");
   expect(texts).toEqual(await messages(igor.page).allTextContents());
   const seqs = await seqsOf(julia.page);
   expect(seqs).toHaveLength(126);
@@ -409,18 +432,25 @@ test("an agent mention delivers one formatted cited answer to all three people",
     }
     const citation = julia.page.getByRole("link", { name: `Source 1: ${citedTitle}, Notion`, exact: true });
     await citation.hover();
-    await expect(julia.page.getByRole("blockquote").last()).toHaveText(citedSnippet);
+    await expect(citationCard(julia.page).getByRole("blockquote")).toHaveText(citedSnippet);
     await julia.context.route("https://app.notion.com/**", (route) =>
       route.fulfill({ contentType: "text/html", body: "<title>Source</title>" }),
     );
-    const opened = julia.context.waitForEvent("page");
-    await citation.click();
-    const origin = await opened;
+    const origin = await openCitation(julia.page, citation);
     await expect(origin).toHaveURL(/^https:\/\/app\.notion\.com\//);
     await origin.close();
-    await julia.page.mouse.move(0, 0);
+    await leaveCitation(julia.page);
+    // Igor's request, by its seq: the one message the quote leads to, among the others of the conversation.
+    const request = conversation(julia.page)
+      .locator('article[data-actor="person"]')
+      .filter({ has: julia.page.getByTestId("message-text").filter({ hasText: "a question about the handbook" }) });
+    await expect(request).toHaveAttribute("data-seq", /^\d+$/);
+    const requestSeq = await request.getAttribute("data-seq");
     await julia.page.getByRole("button", { name: /^Go to the request of Igor Santos:/ }).click();
-    await expect(conversation(julia.page).locator('article[data-highlighted="true"]')).toHaveCount(1);
+    await expect(conversation(julia.page).locator('article[data-highlighted="true"]')).toHaveAttribute(
+      "data-seq",
+      requestSeq ?? "",
+    );
     await julia.page.reload();
     await expect(conversation(julia.page).locator('article[data-actor="agent"]')).toHaveCount(1);
   } finally {
@@ -484,7 +514,11 @@ test("two tabs of one person send concurrently with another person without dupli
   ]);
   for (const page of [igor.page, secondTab, julia.page, helena.page]) {
     await expect(messages(page)).toHaveCount(3);
-    expect(new Set(await messages(page).allTextContents()).size).toBe(3);
+    expect((await messages(page).allTextContents()).sort()).toEqual([
+      "Another person at the same time",
+      "Same person, first tab",
+      "Same person, second tab",
+    ]);
     await expect(conversation(page).locator('article[data-state="sending"]')).toHaveCount(0);
   }
   await secondTab.reload();

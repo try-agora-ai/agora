@@ -3,10 +3,13 @@ import { expect, type Page } from "@playwright/test";
 import {
   api,
   bodyOf,
+  citationCard,
   composer,
   conversation,
   gate,
+  leaveCitation,
   messages,
+  openCitation,
   type Person,
   syncedSource,
   test,
@@ -148,6 +151,11 @@ test("two mentioned agents reply to both people while a member keeps writing", a
   for (const { page } of [owner, member]) {
     await expect(replies(page)).toHaveCount(2);
     await expect(working(page)).toHaveCount(0);
+    // Both released at once: either may land first.
+    expect((await replies(page).getByTestId("message-text").allTextContents()).sort()).toEqual([
+      "First collaborator reply.",
+      "Second collaborator reply.",
+    ]);
   }
   await expect(composer(member.page)).toHaveValue("I am still writing my proposal");
   await expect(composer(member.page)).toBeFocused();
@@ -178,7 +186,10 @@ test("two people request the same agent simultaneously and receive one answer pe
   await expect.poll(() => runStates(owner, roomId)).toEqual(["done", "working"]);
   second.open();
   for (const { page } of [owner, member]) {
-    await expect(replies(page)).toHaveCount(2);
+    await expect(replies(page).getByTestId("message-text")).toHaveText([
+      "First scheduled response.",
+      "Second scheduled response.",
+    ]);
     await expect(working(page)).toHaveCount(0);
     await expect(replies(page).getByRole("button", { name: /^Go to the request of Helena Prado:/ })).toHaveCount(1);
     await expect(replies(page).getByRole("button", { name: /^Go to the request of Julia Reis:/ })).toHaveCount(1);
@@ -277,18 +288,16 @@ test("both people can inspect citations and a removed Collection causes the held
     await expect(citation(page)).toHaveAttribute("href", PARTNER_TERMS_URL);
     await expect(citation(page)).toHaveAttribute("target", "_blank");
     await citation(page).hover();
-    await expect(page.getByRole("blockquote")).toContainText("Partners get a 10% discount.");
-    await page.mouse.move(0, 0);
+    await expect(citationCard(page).getByRole("blockquote")).toContainText("Partners get a 10% discount.");
+    await leaveCitation(page);
   }
   await member.context.route("https://docs.google.com/**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<title>Partner terms</title>" }),
   );
-  const popup = member.page.waitForEvent("popup");
-  await citation(member.page).click();
-  const origin = await popup;
+  const origin = await openCitation(member.page, citation(member.page));
   await expect(origin).toHaveURL(PARTNER_TERMS_URL);
   await origin.close();
-  await member.page.mouse.move(0, 0);
+  await leaveCitation(member.page);
   expect(searched).toEqual([true]);
 
   const first = held();

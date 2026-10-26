@@ -45,6 +45,32 @@ export async function send(page: Page, text: string) {
   await expect(messages(page).filter({ hasText: text })).toHaveCount(1);
 }
 
+/** The card a citation opens on hover or focus, with the passage the agent read. */
+export const citationCard = (page: Page) => page.locator('[data-slot="hover-card-content"]');
+
+/**
+ * Opens the origin of a citation as a person does: the pointer rests on the number until its card opens, then clicks.
+ * A click that brings the pointer and the focus at once starts two open timers in the card (Radix HoverCard does not
+ * clear the first), and leaving cancels only the second: the first opens the card after the pointer has gone.
+ */
+export async function openCitation(page: Page, citation: Locator) {
+  await citation.hover();
+  await expect(citationCard(page)).toBeVisible();
+  const popup = page.waitForEvent("popup");
+  await citation.click();
+  return popup;
+}
+
+/**
+ * Takes the pointer and the focus off a citation and waits for its card to close. The card closes a moment after both
+ * leave, and fades out: until it is gone, it covers whatever the next step clicks.
+ */
+export async function leaveCitation(page: Page) {
+  await page.mouse.move(0, 0);
+  await composer(page).focus();
+  await expect(citationCard(page)).toHaveCount(0);
+}
+
 /** Creates a Room through the main page's "New room" and returns its address. */
 export async function createRoom(page: Page, name: string) {
   await page.getByRole("main").getByRole("button", { name: "New room" }).click();
