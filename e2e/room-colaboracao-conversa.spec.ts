@@ -1,0 +1,493 @@
+import { expect, type Page } from "@playwright/test";
+import {
+  api,
+  bodyOf,
+  test as collaboration,
+  composer,
+  conversation,
+  createRoom,
+  gate,
+  messages,
+  type Person,
+  send,
+  syncedSource,
+  tick,
+} from "./support/collaboration.ts";
+import { FakeModel } from "./support/fake-model.ts";
+import type { Service } from "./support/processes.ts";
+import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+
+// The live conversation among people, from the QA of 2026-10-26: three people in browsers of their own, in a Room
+// of their own per test. The journeys that QA found broken belong to the issues that fix them (#466, #473, #495,
+// #496) and are not here. The file's name sorts after library-na-room.spec.ts, which connects Notion itself: Playwright
+// runs the files in name order, on one stack.
+
+type Room = { igor: Person; julia: Person; helena: Person; path: string };
+
+const test = collaboration.extend<{ room: Room }>({
+  room: async ({ signIn }, use) => {
+    const [igor, julia, helena] = await Promise.all([
+      signIn("Igor Santos"),
+      // Playwright's offline switch leaves an established SSE connection alive on localhost: Julia's page can be
+      // told to drop the real one, as a network that goes away does.
+      signIn("Julia Reis", (context) =>
+        context.addInitScript(() => {
+          const NativeEventSource = window.EventSource;
+          let source: EventSource | undefined;
+          window.EventSource = class extends NativeEventSource {
+            constructor(url: string | URL, options?: EventSourceInit) {
+              super(url, options);
+              source = this;
+            }
+          };
+          document.addEventListener("e2e-drop-stream", () => {
+            if (!source) throw new Error("The real SSE connection was not opened");
+            source.close();
+            source.dispatchEvent(new Event("error"));
+          });
+        }),
+      ),
+      signIn("Helena Prado"),
+    ]);
+    const path = await createRoom(igor.page, `Conversation ${crypto.randomUUID().slice(0, 8)}`);
+    await conversation(igor.page).getByRole("button", { name: "Add people" }).click();
+    const people = igor.page.getByRole("dialog", { name: "Add people" });
+    await people.getByText("julia@northwind.test").click();
+    await people.getByText("helena@northwind.test").click();
+    await people.getByRole("button", { name: "Add 2 members" }).click();
+    await expect(people).toHaveCount(0);
+    await Promise.all([julia.page.goto(path), helena.page.goto(path)]);
+    for (const person of [igor, julia, helena]) await expect(composer(person.page)).toBeVisible();
+    await use({ igor, julia, helena, path });
+  },
+});
+
+/** The `seq` of each message the page shows, in its order. */
+const seqsOf = (page: Page) =>
+  conversation(page)
+    .locator("article[data-seq]")
+    .evaluateAll((articles) => articles.map((article) => Number(article.getAttribute("data-seq"))));
+
+/** The person's link to the Room at `path`, in their list of Rooms. */
+const roomLink = (page: Page, path: string) => page.getByRole("list", { name: "Rooms" }).locator(`a[href="${path}"]`);
+
+/** Takes the person to a Room of their own, away from the journey's: a Room they create for it. */
+async function away(person: Person) {
+  const name = `Elsewhere ${crypto.randomUUID().slice(0, 8)}`;
+  const room = await bodyOf<{ id: string }>(await api(person, "POST", "/rooms", { name }), 201);
+  await person.page.goto(`/rooms/${room.id}`);
+  await expect(person.page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+}
+
+/** Writes `count` messages from `person` into the Room at `path` through the API, five at a time. */
+async function writeHistory(person: Person, path: string, count: number) {
+  for (let offset = 0; offset < count; offset += 5) {
+    const responses = await Promise.all(
+      Array.from({ length: Math.min(5, count - offset) }, (_, step) =>
+        api(person, "POST", `${path}/messages`, {
+          eventId: crypto.randomUUID(),
+          text: `History ${String(offset + step).padStart(3, "0")}`,
+        }),
+      ),
+    );
+    for (const response of responses) expect(response.status()).toBe(201);
+  }
+}
+
+// fails if: people writing at the same time lose or duplicate a message, see different orders, or need a reload
+test("two and three people receive simultaneous messages once in the same persisted order", async ({ room }) => {
+  const pages = [room.igor.page, room.julia.page, room.helena.page] as const;
+  for (let round = 0; round < 4; round++) {
+    await Promise.all(
+      (round === 0 ? pages.slice(0, 2) : pages).map((page, person) => send(page, `Round ${round} person ${person}`)),
+    );
+    for (const page of pages) await expect(messages(page)).toHaveCount([2, 5, 8, 11][round] ?? 0);
+  }
+  const order = await seqsOf(pages[0]);
+  expect(order).toHaveLength(11);
+  expect(new Set(order).size).toBe(11);
+  expect(order.every((seq, index) => index === 0 || seq > (order[index - 1] ?? 0))).toBe(true);
+  const expected = [
+    "Round 0 person 0",
+    "Round 0 person 1",
+    "Round 1 person 0",
+    "Round 1 person 1",
+    "Round 1 person 2",
+    "Round 2 person 0",
+    "Round 2 person 1",
+    "Round 2 person 2",
+    "Round 3 person 0",
+    "Round 3 person 1",
+    "Round 3 person 2",
+  ];
+  for (const page of pages) {
+    expect((await messages(page).allTextContents()).sort()).toEqual(expected);
+    expect(await seqsOf(page)).toEqual(order);
+  }
+  for (const page of pages) {
+    await page.reload();
+    await expect(messages(page)).toHaveCount(11);
+    expect(await seqsOf(page)).toEqual(order);
+  }
+});
+
+// fails if: two people typing at once lose a name, or closing one tab takes the person offline while another is open
+test("typing and presence distinguish people from their multiple tabs", async ({ room }) => {
+  const { igor, julia, helena, path } = room;
+  const online = igor.page.getByRole("list", { name: "Online" });
+  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
+  await expect(online.getByRole("listitem", { name: "Helena Prado", exact: true })).toHaveCount(1);
+  await expect(online.getByRole("listitem", { name: "Igor Santos", exact: true })).toHaveCount(0);
+  await Promise.all([composer(igor.page).fill("Draft one"), composer(julia.page).fill("Draft two")]);
+  const typing = helena.page.getByRole("status", { name: "Typing" });
+  await expect(typing).toContainText("Igor Santos");
+  await expect(typing).toContainText("Julia Reis");
+  await expect(typing).not.toContainText("Helena Prado");
+  await Promise.all([composer(igor.page).press("Enter"), composer(julia.page).press("Enter")]);
+  await expect(messages(helena.page)).toHaveCount(2);
+  await expect(typing).toHaveCount(0);
+
+  const secondTab = await julia.context.newPage();
+  await secondTab.goto(path);
+  await expect(messages(secondTab)).toHaveCount(2);
+  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
+  await julia.page.close();
+  await send(igor.page, "Delivered to the remaining tab");
+  await expect(messages(secondTab)).toHaveCount(3);
+  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
+  await secondTab.close();
+  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(0);
+  await expect(online.getByRole("listitem", { name: "Helena Prado", exact: true })).toHaveCount(1);
+});
+
+// fails if: a page that lost its connection does not resume from its cursor, or its offline outbox loses or repeats
+test("a network drop replays missed messages and sends the offline outbox once without reloading", async ({ room }) => {
+  const { igor, julia, helena, path } = room;
+  await send(igor.page, "Before the drop");
+  await expect(messages(julia.page)).toHaveCount(1);
+  const connections: string[] = [];
+  let historyReads = 0;
+  julia.page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/realtime") connections.push(url.search);
+    if (url.pathname.endsWith("/events")) historyReads++;
+  });
+  await julia.context.setOffline(true);
+  await julia.page.evaluate(() => document.dispatchEvent(new Event("e2e-drop-stream")));
+  try {
+    await expect(julia.page.getByRole("status", { name: "Connection" })).toContainText("You're offline.");
+    await send(igor.page, "During the drop, one");
+    await send(helena.page, "During the drop, two");
+    await expect(messages(igor.page)).toHaveCount(3);
+    await expect(messages(julia.page)).toHaveCount(1);
+    await send(julia.page, "Written offline");
+    await expect(messages(julia.page)).toHaveCount(2);
+  } finally {
+    await julia.context.setOffline(false);
+  }
+  for (const page of [igor.page, julia.page, helena.page]) {
+    await expect(messages(page)).toHaveCount(4);
+    await expect(
+      conversation(page).locator('article[data-state="sending"], article[data-state="notSent"]'),
+    ).toHaveCount(0);
+  }
+  await expect(julia.page.getByRole("status", { name: "Connection" })).toHaveCount(0);
+  // The reconnection resumes from the Room's cursor, "<roomId>:<seq>", instead of reading the history again.
+  expect(connections.some((search) => decodeURIComponent(search).includes(`${path.split("/").at(-1)}:`))).toBe(true);
+  expect(historyReads).toBe(0);
+  expect(await seqsOf(julia.page)).toEqual(await seqsOf(igor.page));
+  await julia.page.reload();
+  await expect(messages(julia.page)).toHaveCount(4);
+});
+
+// fails if: choosing a person by keyboard sends early, the mention marks someone else, or reading does not last
+test("keyboard person mentions notify only their target and reading clears the marker durably", async ({ room }) => {
+  const { igor, julia, helena, path } = room;
+  await Promise.all([away(julia), away(helena)]);
+  await send(igor.page, "An ordinary unread message");
+  await expect(roomLink(julia.page, path)).not.toContainText(", mentioned");
+  await composer(igor.page).pressSequentially("@Jul");
+  await expect(
+    igor.page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: "Julia Reis", exact: true }),
+  ).toBeVisible();
+  await composer(igor.page).press("ArrowDown");
+  await composer(igor.page).press("Tab");
+  await expect(composer(igor.page)).toHaveValue(/^@Julia Reis\s*$/);
+  await expect(composer(igor.page)).toBeFocused();
+  await expect(messages(igor.page)).toHaveCount(1);
+  await composer(igor.page).pressSequentially(" a person mention");
+  await composer(igor.page).press("Enter");
+  await expect(roomLink(julia.page, path)).toContainText(", mentioned");
+  await expect(roomLink(helena.page, path)).not.toContainText(", mentioned");
+  const read = julia.page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === `/api${path}/read` &&
+      response.request().method() === "POST" &&
+      response.ok(),
+  );
+  await roomLink(julia.page, path).click();
+  await read;
+  await expect(conversation(julia.page).locator('article[data-mentions-you="true"]')).toHaveCount(1);
+  await expect(roomLink(julia.page, path)).not.toContainText(", mentioned");
+  await julia.page.reload();
+  await expect(messages(julia.page)).toHaveCount(2);
+  await expect(roomLink(julia.page, path)).not.toContainText(", mentioned");
+  const list = await bodyOf<{ rooms: Array<{ id: string; mentioned: boolean }> }>(
+    await api(julia, "GET", "/rooms"),
+    200,
+  );
+  expect(list.rooms.find((entry) => path.endsWith(entry.id))?.mentioned).toBe(false);
+});
+
+// fails if: editing or pasting sends early, a blank message is stored, or the length limit loses the draft
+test("the composer preserves keyboard edits and pasted text and enforces empty and long message limits", async ({
+  room,
+}) => {
+  const { igor, julia } = room;
+  const box = composer(igor.page);
+  await box.press("Enter");
+  await expect(igor.page.getByRole("alert")).toContainText("Write a message before sending it.");
+  await expect(messages(julia.page)).toHaveCount(0);
+  await box.fill("  \n  ");
+  await box.press("Enter");
+  await expect(messages(julia.page)).toHaveCount(0);
+  await box.fill("");
+  await box.pressSequentially("First line");
+  await box.press("Shift+Enter");
+  await box.pressSequentially("Second line");
+  await expect(box).toHaveValue("First line\nSecond line");
+  await expect(messages(julia.page)).toHaveCount(0);
+  await box.press("Control+a");
+  await box.pressSequentially("Replacement");
+  await box.press("Control+z");
+  await expect(box).not.toHaveValue("Replacement");
+  await box.press("Control+Shift+z");
+  await expect(box).toHaveValue("Replacement");
+  await igor.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const pasted = "**Pasted Markdown**\n> A quotation\n<script>window.pasteExecuted=true</script>";
+  await igor.page.evaluate((text) => navigator.clipboard.writeText(text), pasted);
+  await box.press("Control+a");
+  await box.press("Control+v");
+  await expect(box).toHaveValue(pasted);
+  await box.press("Enter");
+  await expect(messages(julia.page)).toHaveCount(1);
+  // A person's message is shown as written: neither Markdown nor HTML.
+  expect(await messages(julia.page).first().textContent()).toBe(pasted);
+  await expect(messages(julia.page).locator("script, strong, blockquote")).toHaveCount(0);
+  await box.fill("x".repeat(20_001));
+  await box.press("Enter");
+  await expect(igor.page.getByRole("alert")).toContainText("This message is too long.");
+  expect((await box.inputValue()).length).toBe(20_001);
+  await expect(messages(julia.page)).toHaveCount(1);
+  await box.press("Backspace");
+  expect((await box.inputValue()).length).toBe(20_000);
+  await box.press("Enter");
+  await expect(messages(julia.page)).toHaveCount(2);
+  expect((await messages(julia.page).last().textContent())?.length).toBe(20_000);
+  await expect(box).toHaveValue("");
+  await julia.page.reload();
+  await expect(messages(julia.page)).toHaveCount(2);
+});
+
+// fails if: paging back skips, repeats or reorders stored messages, or loses one that arrived live meanwhile
+test("long history paginates to the start while live messages keep arriving in the same order", async ({ room }) => {
+  const { igor, julia, helena, path } = room;
+  await away(julia);
+  await writeHistory(igor, path, 125);
+  await expect(messages(igor.page)).toHaveCount(125);
+  await roomLink(julia.page, path).click();
+  await expect(messages(julia.page)).toHaveCount(50);
+  await conversation(julia.page).evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(messages(julia.page)).toHaveCount(100);
+  await send(helena.page, "Live during the paging");
+  await expect(messages(julia.page)).toHaveCount(101);
+  await conversation(julia.page).evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expect(messages(julia.page)).toHaveCount(126);
+  const texts = await messages(julia.page).allTextContents();
+  expect(new Set(texts).size).toBe(126);
+  expect(texts).toEqual(await messages(igor.page).allTextContents());
+  const seqs = await seqsOf(julia.page);
+  expect(seqs).toHaveLength(126);
+  expect(seqs.every((seq, index) => index === 0 || seq > (seqs[index - 1] ?? 0))).toBe(true);
+  await send(julia.page, "After reading the history");
+  for (const page of [igor.page, julia.page, helena.page]) await expect(messages(page)).toHaveCount(127);
+});
+
+// fails if: a mention of an agent loses, for anyone in the Room, its Markdown, its citation or the request it answers
+test("an agent mention delivers one formatted cited answer to all three people", async ({ room }) => {
+  const { igor, julia, helena, path } = room;
+  const model = new FakeModel();
+  model.willCheck(() => "supported");
+  let worker: Service | undefined;
+  try {
+    worker = await startRunWorker(await model.start());
+    await conversation(igor.page).getByRole("button", { name: "Add agent" }).click();
+    const agents = igor.page.getByRole("dialog", { name: "Add agent" });
+    await agents.getByText("Summarizes what the Room agreed on.").click();
+    await agents.getByRole("button", { name: "Add 1 agent" }).click();
+    await expect(agents).toHaveCount(0);
+
+    await syncedSource(helena.page, "Notion", "Handbook");
+    await helena.page.goto("/library/collections");
+    await helena.page.getByRole("button", { name: "New collection", exact: true }).click();
+    await helena.page.getByRole("button", { name: "Expand Notion" }).click();
+    await tick(helena.page.getByRole("checkbox", { name: "Handbook", exact: true }));
+    const collection = `Handbook ${crypto.randomUUID().slice(0, 8)}`;
+    await helena.page.getByRole("textbox", { name: "Name", exact: true }).fill(collection);
+    await helena.page.getByRole("button", { name: "Create collection", exact: true }).click();
+    await expect(helena.page.getByRole("heading", { level: 1, name: collection })).toBeVisible();
+    await helena.page.getByRole("button", { name: "Give access", exact: true }).click();
+    const access = helena.page.getByRole("dialog", { name: `Give access to ${collection}` });
+    for (const name of ["Igor Santos", "Julia Reis"])
+      await tick(access.getByRole("checkbox", { name: new RegExp(name) }));
+    await access.getByRole("button", { name: "Give access", exact: true }).click();
+    await expect(access).toHaveCount(0);
+    await igor.page.getByRole("button", { name: "Collections", exact: true }).click();
+    await igor.page
+      .getByRole("complementary", { name: "Collections" })
+      .getByRole("button", { name: "Add collection" })
+      .click();
+    const collections = igor.page.getByRole("dialog", { name: /^Add Collections to/ });
+    await tick(collections.getByRole("checkbox", { name: new RegExp(collection) }));
+    await collections.getByRole("button", { name: "Add 1 Collection" }).click();
+    await expect(collections).toHaveCount(0);
+    await igor.page.getByRole("button", { name: "Collections", exact: true }).click();
+    await helena.page.goto(path);
+    await expect(composer(helena.page)).toBeVisible();
+
+    let citedTitle = "";
+    let citedSnippet = "";
+    const reply = gate();
+    model.willAnswer(
+      { kind: "tool_call", name: "search_library", args: { query: "handbook holidays" } },
+      {
+        kind: "reply",
+        after: reply.opened,
+        text: (chunks) => {
+          const chunk = chunks[0];
+          if (!chunk) throw new Error("The real search returned no source");
+          citedTitle = chunk.title;
+          citedSnippet = chunk.text;
+          return `## Shared plan\n\n- **Read** the handbook\n\n> A shared quotation\n\n\`\`\`ts\nconst shared = true;\n\`\`\`\n\n[Checklist](https://example.com/checklist) :cite[${chunk.ref}]`;
+        },
+      },
+    );
+    await composer(igor.page).pressSequentially("@Atl");
+    await expect(
+      igor.page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: /^Atlas/ }),
+    ).toBeVisible();
+    // Enter chooses Atlas in the list; it does not send yet.
+    await composer(igor.page).press("Enter");
+    expect(model.received).toBe(0);
+    await composer(igor.page).pressSequentially(" a question about the handbook");
+    await composer(igor.page).press("Enter");
+    for (const page of [igor.page, julia.page, helena.page]) {
+      await expect(page.getByRole("status", { name: "Agents working" })).toContainText("Atlas");
+      await expect(conversation(page).locator('article[data-actor="agent"]')).toHaveCount(0);
+    }
+    await send(julia.page, "The conversation goes on during the answer");
+    reply.open();
+    for (const page of [igor.page, julia.page, helena.page]) {
+      const answer = conversation(page).locator('article[data-actor="agent"]');
+      await expect(answer).toHaveCount(1);
+      await expect(answer.getByRole("heading", { name: "Shared plan" })).toBeVisible();
+      await expect(answer.locator("strong")).toHaveText("Read");
+      await expect(answer.getByRole("blockquote")).toHaveText("A shared quotation");
+      await expect(answer.locator("pre code")).toContainText("const shared = true;");
+      await expect(answer.getByRole("link", { name: "Checklist", exact: true })).toHaveAttribute(
+        "rel",
+        "noopener noreferrer",
+      );
+      await expect(answer.getByRole("link", { name: `Source 1: ${citedTitle}, Notion`, exact: true })).toBeVisible();
+      await expect(answer.getByRole("region", { name: "Sources" }).getByRole("listitem")).toHaveCount(1);
+      await expect(answer.getByRole("button", { name: /^Go to the request of Igor Santos:/ })).toHaveCount(1);
+      await expect(page.getByRole("status", { name: "Agents working" })).toHaveCount(0);
+    }
+    const citation = julia.page.getByRole("link", { name: `Source 1: ${citedTitle}, Notion`, exact: true });
+    await citation.hover();
+    await expect(julia.page.getByRole("blockquote").last()).toHaveText(citedSnippet);
+    await julia.context.route("https://app.notion.com/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>Source</title>" }),
+    );
+    const opened = julia.context.waitForEvent("page");
+    await citation.click();
+    const origin = await opened;
+    await expect(origin).toHaveURL(/^https:\/\/app\.notion\.com\//);
+    await origin.close();
+    await julia.page.mouse.move(0, 0);
+    await julia.page.getByRole("button", { name: /^Go to the request of Igor Santos:/ }).click();
+    await expect(conversation(julia.page).locator('article[data-highlighted="true"]')).toHaveCount(1);
+    await julia.page.reload();
+    await expect(conversation(julia.page).locator('article[data-actor="agent"]')).toHaveCount(1);
+  } finally {
+    if (worker) await stopRunWorker(worker);
+    await model.stop();
+  }
+});
+
+// fails if: the other person needs a reload to see a message; the browsers' marks also measure Enter to their next frame
+test("two people exchange messages live and measure delivery to the other person's next frame", async ({
+  room,
+}, info) => {
+  const samples: number[] = [];
+  for (let index = 0; index < 10; index++) {
+    const sender = index % 2 === 0 ? room.igor.page : room.julia.page;
+    const receiver = index % 2 === 0 ? room.julia.page : room.igor.page;
+    await composer(sender).fill(`Sample ${index}`);
+    await receiver.evaluate(
+      ({ count, mark }) => {
+        const log = document.querySelector('[role="log"]');
+        if (!log) throw new Error("The conversation is not open");
+        const observer = new MutationObserver(() => {
+          if (log.querySelectorAll('[data-testid="message-text"]').length !== count) return;
+          observer.disconnect();
+          requestAnimationFrame(() => performance.mark(mark));
+        });
+        observer.observe(log, { childList: true, subtree: true });
+      },
+      { count: index + 1, mark: `received-${index}` },
+    );
+    await sender.evaluate((mark) => {
+      document.addEventListener("keydown", () => performance.mark(mark), { once: true, capture: true });
+    }, `sent-${index}`);
+    await composer(sender).press("Enter");
+    const timestamp = (page: Page, name: string) =>
+      page.evaluate((mark) => {
+        const entry = performance.getEntriesByName(mark).at(-1);
+        return entry ? performance.timeOrigin + entry.startTime : 0;
+      }, name);
+    await expect.poll(() => timestamp(receiver, `received-${index}`)).toBeGreaterThan(0);
+    const latency = (await timestamp(receiver, `received-${index}`)) - (await timestamp(sender, `sent-${index}`));
+    samples.push(Math.round(latency));
+    await expect(messages(room.helena.page)).toHaveCount(index + 1);
+  }
+  expect(samples).toHaveLength(10);
+  expect(samples.every((sample) => sample >= 0)).toBe(true);
+  // Only the times, in the report: no threshold here, as the machine running the journeys varies.
+  await info.attach("enter-to-peer-frame-ms", { body: JSON.stringify(samples), contentType: "application/json" });
+});
+
+// fails if: two tabs of one person writing alongside another person duplicate an echo or clash on an event
+test("two tabs of one person send concurrently with another person without duplicate echoes", async ({ room }) => {
+  const { igor, julia, helena, path } = room;
+  const secondTab = await igor.context.newPage();
+  await secondTab.goto(path);
+  await expect(composer(secondTab)).toBeVisible();
+  await Promise.all([
+    send(igor.page, "Same person, first tab"),
+    send(secondTab, "Same person, second tab"),
+    send(julia.page, "Another person at the same time"),
+  ]);
+  for (const page of [igor.page, secondTab, julia.page, helena.page]) {
+    await expect(messages(page)).toHaveCount(3);
+    expect(new Set(await messages(page).allTextContents()).size).toBe(3);
+    await expect(conversation(page).locator('article[data-state="sending"]')).toHaveCount(0);
+  }
+  await secondTab.reload();
+  await expect(messages(secondTab)).toHaveCount(3);
+  expect(await messages(secondTab).allTextContents()).toEqual(await messages(julia.page).allTextContents());
+});
