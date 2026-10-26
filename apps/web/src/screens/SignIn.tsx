@@ -25,16 +25,32 @@ const EXPIRED_LINK = "INVALID_TOKEN";
 const LINK_MINUTES = 10;
 
 /**
- * Each brand's sign-in guidelines (#488): the label they allow, their official mark and the space after it (Google
- * 10 px, Microsoft 12 px). The marks are the kits' SVGs, Google's "G" from `signin-assets.zip` (Light, Square,
- * Android + Web) and Microsoft's `ms-symbollockup_mssymbol_19.svg`, with only the viewBox cropped to the mark, and
- * Google's button frame dropped, so both are 20 px; no path or colour was touched. Google's guidelines forbid the old
- * four-colour "G": its current one is the gradient.
+ * Each brand's sign-in button, to the letter of its guidelines (#488, the founder's call): the label they allow, their
+ * official mark, font, colours, border, height and spacing, even where that sets the two apart from each other and
+ * from the page. Google: the light, square, Android + Web button of `signin-assets.zip`, 40 px high with 4 px corners,
+ * a 1 px #747775 stroke inside, the 20 px "G" 12 px from the edge and 10 px before Google Sans Medium 14/20 in
+ * #1F1F1F. Microsoft: the light redlines, 41 px high, square, a 1 px #8C8C8C border, the 19 px logo 12 px inside it
+ * and 12 px before Segoe UI 15 px at 600 in #5E5E5E. Both keep the label at the mark, as the brands draw it, and the
+ * app's focus ring. The marks are the kits' SVGs with only the viewBox cropped to the mark, and Google's button frame
+ * dropped; no path or colour was touched. Google's guidelines forbid the old four-colour "G": its current one is the
+ * gradient.
  */
 const PROVIDERS = [
-  { id: "google", label: "Sign in with Google", logo: googleLogo, gap: "gap-2.5" },
-  { id: "microsoft", label: "Sign in with Microsoft", logo: microsoftLogo, gap: "gap-3" },
-] as const satisfies readonly { id: SignInProvider; label: string; logo: string; gap: string }[];
+  {
+    id: "google",
+    label: "Sign in with Google",
+    logo: googleLogo,
+    look: "h-10 gap-2.5 rounded-[4px] border-[#747775] px-[11px] font-google text-[14px] leading-5 font-medium text-[#1F1F1F] hover:bg-[color-mix(in_srgb,#fff,#1F1F1F_8%)]",
+    mark: "size-5",
+  },
+  {
+    id: "microsoft",
+    label: "Sign in with Microsoft",
+    logo: microsoftLogo,
+    look: "h-[41px] gap-3 rounded-none border-[#8C8C8C] px-3 font-microsoft text-[15px] font-semibold text-[#5E5E5E] hover:bg-[color-mix(in_srgb,#fff,#5E5E5E_8%)]",
+    mark: "size-[19px]",
+  },
+] as const satisfies readonly { id: SignInProvider; label: string; logo: string; look: string; mark: string }[];
 
 /** How asking for an emailed link went. */
 export type EmailLinkOutcome = "sent" | "rate_limited" | "failed";
@@ -174,15 +190,15 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
       {failure !== null && <Notice>{failure}</Notice>}
       <div className="flex flex-col gap-3">
         {PROVIDERS.map((provider) => (
-          <Button
+          <button
             key={provider.id}
-            className={`h-10 ${provider.gap}`}
-            variant="outline"
+            type="button"
+            className={`flex items-center border bg-white whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 ${provider.look}`}
             onClick={() => onSignIn(provider.id)}
           >
-            <img src={provider.logo} alt="" className="size-5" />
+            <img src={provider.logo} alt="" className={`shrink-0 ${provider.mark}`} />
             {provider.label}
-          </Button>
+          </button>
         ))}
       </div>
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -200,8 +216,8 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
             <Button
               key={person.id}
               variant="ghost"
-              // The hover bleeds past the column so the names start on its edge, under the heading.
-              className="-mx-4 h-auto flex-col items-start gap-0 border-x-0 py-2"
+              // The hover fill reaches the transparent border, so it spans the column like the controls above.
+              className="h-auto flex-col items-start gap-0 bg-clip-border py-2"
               onClick={() => onSignInAs(person.id)}
             >
               <span>{person.name}</span>
