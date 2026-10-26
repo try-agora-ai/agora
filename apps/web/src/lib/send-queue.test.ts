@@ -217,6 +217,34 @@ it("a stored message stays as sent, is not sent again, and goes once the log of 
   expect(now()).toEqual([]);
 });
 
+// fails if: giving up on a message also fails the one before it that the API already stored, so Try again posts it again
+it("when the next message is given up on, a stored message waiting for the log stays sent and Try again does not post it", async () => {
+  const net = network();
+  const { q, now } = queue(net);
+  const first = q.add("one");
+  // The first attempt went offline; the second one is stored.
+  net.willAnswer({ kind: "sent", event: stored(first, "one", 1) });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(statuses(now())).toEqual([["one", "sent"]]);
+  const second = q.add("two");
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(statuses(now())).toEqual([
+    ["one", "sent"],
+    ["two", "failed"],
+  ]);
+
+  net.online();
+  const calls = net.calls.length;
+  q.retry(second);
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(net.calls.slice(calls)).toEqual([{ eventId: second, text: "two" }]);
+  expect(statuses(now())).toEqual([
+    ["one", "sent"],
+    ["two", "sent"],
+  ]);
+});
+
 // fails if: a refusal is retried forever instead of going back to the person
 it("a message the API refuses leaves the queue and the next one is sent", async () => {
   const net = network();

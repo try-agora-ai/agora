@@ -42,19 +42,22 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch(routes);
   const live = fakeRealtime();
   const client = createApiClient({ fetch: api.fetch });
-  render(
-    <RoomView
-      client={client}
-      realtime={live.realtime}
-      room={ROOM}
-      workspaceName="Acme"
-      user={ADA}
-      failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
-      onRemoved={() => undefined}
-    />,
-  );
-  return { ...api, live, sent: () => PostMessageBody.array().parse(api.bodies) };
+  const open = () =>
+    render(
+      <RoomView
+        client={client}
+        realtime={live.realtime}
+        room={ROOM}
+        workspaceName="Acme"
+        user={ADA}
+        failureText={() => "Could not reach Agora."}
+        onSignedOut={() => undefined}
+        onRemoved={() => undefined}
+      />,
+    );
+  const { unmount } = open();
+  // The same tab opens the Room again: the queue of what this person wrote outlives the view.
+  return { ...api, live, close: unmount, reopen: open, sent: () => PostMessageBody.array().parse(api.bodies) };
 }
 
 /** A reply the test releases when it wants, to see what the page shows while the request is on its way. */
@@ -169,4 +172,33 @@ it("a sent message the realtime log confirms shows once", async () => {
 
   await screen.findByText("from Bea");
   expect(textsOnScreen()).toEqual(["first", "from Bea", "only once"]);
+});
+
+// fails if: an older page of the history does not confirm the sent message, so it shows twice: in its place and at the end
+it("a sent message stored while the Room was closed shows once, in its place, when the older history reaches it", async () => {
+  const posted = held();
+  const older = held();
+  const recent = Array.from({ length: 50 }, (_, i) => message(i + 3, BEA_ID, `recent ${i + 3}`));
+  const api = renderRoom({
+    [EVENTS]: [page([message(1, BEA_ID, "first")], 1), page(recent, 52)],
+    [MESSAGES]: posted.reply,
+    [`${EVENTS}?before=3`]: older.reply,
+  });
+  await screen.findByText("first");
+
+  send("mine");
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  const [sent] = api.sent();
+  const stored = { ...message(2, ADA.id, "mine"), eventId: sent?.eventId ?? "" };
+  // The Room closes before the API answers; the answer stores the message at seq 2.
+  api.close();
+  await act(async () => posted.release({ status: 201, body: stored }));
+
+  api.reopen();
+  await screen.findByText("recent 52");
+  fireEvent.scroll(screen.getByRole("log", { name: "Conversation" }), { target: { scrollTop: 0 } });
+  older.release(page([message(1, BEA_ID, "first"), stored], 52));
+
+  expect(await screen.findByText("first")).toBeVisible();
+  expect(textsOnScreen()).toEqual(["first", "mine", ...recent.map((event) => event.payload.text)]);
 });
