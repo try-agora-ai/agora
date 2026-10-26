@@ -8,12 +8,8 @@ import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
 import { enterPresence, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
-import { findLastSeq, findMembership, listEvents } from "./rooms.repo.ts";
-
-// How many events one read of the log brings; a longer replay takes several reads.
-const PAGE = 200;
-
-type RoomFollowEnd = "not_a_member" | "suspended";
+import { ROOM_PAGE, type RoomFollowEnd } from "./room-readers.ts";
+import { findLastSeq } from "./rooms.repo.ts";
 
 /** Where the events of a followed Room go: the connection of the person who follows it. */
 type RoomFollowSink = {
@@ -61,7 +57,7 @@ export type RoomFollow = {
  * them off without waiting for a new event. Presence and typing are sent only when they differ from what this follow last sent, starting from nobody.
  */
 export async function followRoom(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs" | "roomReaders">,
   auth: AuthContext,
   input: { roomId: string; lastSeenSeq?: number | undefined; streamId?: string | undefined },
 ): Promise<Result<RoomFollow, RoomNotFound>> {
@@ -88,29 +84,10 @@ export async function followRoom(
       let count = 0;
       for (;;) {
         // Before every page, not once per read: a replay spans several pages, and a person removed while it runs
-        // must not receive what comes after the removal. The check and the page share one snapshot: a removal
-        // commits together with its `member.removed`, so a page read while the person is still a member holds
-        // nothing written after the removal. In two reads, a removal committed between them would leak.
-        const page = await deps.db.transaction(
-          async (tx): Promise<{ events: RoomEvent[]; ended?: RoomFollowEnd }> => {
-            const allowed = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
-            if (!allowed.ok) {
-              // #304 (#3, E5): a suspension commits with its `member.suspended`, so this snapshot, which no longer
-              // reads the Room, holds it, and the stream ends before it.
-              const own = await findMembership(tx, auth, input.roomId, auth.userId);
-              return { events: [], ended: own?.status === "suspended" ? "suspended" : "not_a_member" };
-            }
-            reading = allowed.value.membership === null;
-            const events = await listEvents(tx, auth, { roomId: input.roomId, after: delivered, limit: PAGE });
-            // #304 (#3, E5): the person's own `member.suspended` ends the stream where it is, whatever their status
-            // now: a return committed before this page was read must not deliver what was written while suspended.
-            const cut = events.findIndex(
-              (event) => event.type === "member.suspended" && event.payload.userId === auth.userId,
-            );
-            return cut === -1 ? { events } : { events: events.slice(0, cut), ended: "suspended" };
-          },
-          { isolationLevel: "repeatable read", accessMode: "read only" },
-        );
+        // must not receive what comes after the removal. The check and the page share one snapshot, read by the
+        // Room's reader of this instance together with the other follows at the same seq (#517).
+        const page = await deps.roomReaders.read(deps, auth, { roomId: input.roomId, after: delivered });
+        reading = page.reading;
         if (stopped) return;
         // An Owner who left the Room goes on reading it, but is no longer present in it (#21).
         if (reading && inPresence && input.streamId) {
@@ -140,7 +117,9 @@ export async function followRoom(
           await leave();
           return;
         }
-        if (events.length === 0) break;
+        // A short page is the end of the log as of its snapshot; whatever commits later is announced, and the notice
+        // sets `again`.
+        if (events.length < ROOM_PAGE) break;
       }
       replay = false;
     } while (again && !stopped);

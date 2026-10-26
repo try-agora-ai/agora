@@ -1,3 +1,4 @@
+import type { RoomReaders } from "./modules/rooms/index.ts";
 import type { Clock } from "./platform/clock.ts";
 import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
@@ -45,4 +46,6 @@ export type Deps = {
    * records nothing (#21): reconnections, reloads and pages of history.
    */
   ownerOpeningWindowMs: number;
+  /** The readers of the Rooms followed on this instance (#517): one per process, shared by all its streams. */
+  roomReaders: RoomReaders;
 };

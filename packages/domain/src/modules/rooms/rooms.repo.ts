@@ -100,6 +100,52 @@ export async function findRoomWithMembership(
   return { room: { id: row.id, name: row.name, createdAt: row.createdAt }, membership, lastSeq: row.lastSeq };
 }
 
+/**
+ * `findRoomWithMembership` for several people of the caller's workspace in one statement (#517): the memberships,
+ * active or suspended, by user id; someone absent from the map is not a member. Each person is still decided by the
+ * policy on their own.
+ */
+export async function findRoomWithMemberships(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  userIds: string[],
+): Promise<{ room: RoomView; memberships: Map<string, Membership>; lastSeq: number } | undefined> {
+  const rows = await db
+    .select({
+      id: room.id,
+      name: room.name,
+      createdAt: room.createdAt,
+      lastSeq: room.lastSeq,
+      userId: roomMember.userId,
+      role: roomMember.role,
+      status: roomMember.status,
+    })
+    .from(room)
+    .leftJoin(
+      roomMember,
+      and(
+        eq(roomMember.roomId, room.id),
+        inWorkspace(roomMember.workspaceId, auth),
+        inArray(roomMember.userId, userIds),
+        isLive,
+      ),
+    )
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
+  const [first] = rows;
+  if (!first) return undefined;
+  const memberships = new Map<string, Membership>();
+  for (const row of rows) {
+    if (row.userId && row.role && row.status)
+      memberships.set(row.userId, { role: asRole(row.role), status: asStatus(row.status) });
+  }
+  return {
+    room: { id: first.id, name: first.name, createdAt: first.createdAt },
+    memberships,
+    lastSeq: first.lastSeq,
+  };
+}
+
 /** #365: whether `userId` was suspended in the Room after `seq`, by a `member.suspended` of theirs in its log. */
 export async function wasSuspendedAfter(
   tx: Tx,

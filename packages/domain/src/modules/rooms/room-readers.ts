@@ -1,0 +1,125 @@
+import type { Deps } from "../../deps.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { findActiveRole } from "../identity/index.ts";
+import { decideRoomAccess } from "./require-room-access.ts";
+import type { RoomEvent } from "./room-event.ts";
+import { findRoomWithMemberships, listEvents, type Membership, type RoomView } from "./rooms.repo.ts";
+
+/** How many events one read of the log brings; a longer replay takes several reads, and a shorter page is the end. */
+export const ROOM_PAGE = 200;
+
+export type RoomFollowEnd = "not_a_member" | "suspended";
+
+/**
+ * What one read of the log gives one follow: the events it may receive and, when it must stop, why. `reading` is an
+ * Owner who reads the Room without being a member of it (#21).
+ */
+export type RoomPage = { events: RoomEvent[]; ended?: RoomFollowEnd; reading: boolean };
+
+/**
+ * The readers of the Rooms followed on this instance (#517): the follows of a Room that ask for the page after the
+ * same seq at the same time share one read of it, in one transaction, instead of one each. A follow at another seq (a
+ * replay, or one that fell behind) reads on its own, the same way.
+ */
+export type RoomReaders = {
+  read(
+    deps: Pick<Deps, "db" | "logger">,
+    auth: AuthContext,
+    input: { roomId: string; after: number },
+  ): Promise<RoomPage>;
+};
+
+type Asking = {
+  deps: Pick<Deps, "db" | "logger">;
+  auth: AuthContext;
+  resolve: (page: RoomPage) => void;
+  reject: (error: unknown) => void;
+};
+
+/** The follows that asked for the page after the same seq of a Room, before its read started. */
+type Together = { roomId: string; after: number; asking: Asking[] };
+
+type RoomFacts = { room: RoomView; memberships: Map<string, Membership>; lastSeq: number } | undefined;
+
+export function createRoomReaders(): RoomReaders {
+  const waiting = new Map<string, Together>();
+
+  /** One person's page, decided by the policy on their own facts, read in the same snapshot as the events. */
+  async function pageFor(
+    tx: Tx,
+    one: Asking,
+    roomId: string,
+    found: RoomFacts,
+    events: RoomEvent[],
+  ): Promise<RoomPage> {
+    const membership = found?.memberships.get(one.auth.userId) ?? null;
+    // Only someone outside the Room needs the role, as in requireRoomAccess: an Owner who reads it is rare.
+    const workspaceRole = found && membership === null ? await findActiveRole(tx, one.auth, one.auth.userId) : null;
+    const allowed =
+      found && decideRoomAccess(one.deps.logger, one.auth, roomId, { ...found, membership, workspaceRole });
+    if (!allowed?.ok) {
+      // #304 (#3, E5): a suspension commits with its `member.suspended`, so this snapshot, which no longer reads the
+      // Room, holds it, and the stream ends before it.
+      return { events: [], ended: membership?.status === "suspended" ? "suspended" : "not_a_member", reading: false };
+    }
+    const reading = membership === null;
+    // #304 (#3, E5): the person's own `member.suspended` ends the stream where it is, whatever their status now: a
+    // return committed before this page was read must not deliver what was written while suspended.
+    const cut = events.findIndex(
+      (event) => event.type === "member.suspended" && event.payload.userId === one.auth.userId,
+    );
+    return cut === -1 ? { events, reading } : { events: events.slice(0, cut), ended: "suspended", reading };
+  }
+
+  async function readTogether(roomId: string, after: number, asking: Asking[]): Promise<void> {
+    const [first] = asking;
+    if (!first) return;
+    try {
+      // The check and the page share one snapshot, for every person: a removal commits together with its
+      // `member.removed`, so a page read while the person is still a member holds nothing written after it.
+      const pages = await first.deps.db.transaction(
+        async (tx) => {
+          const userIds = [...new Set(asking.map((one) => one.auth.userId))];
+          // Everyone here asked with this workspace: it is part of the key they were put together by.
+          const found = await findRoomWithMemberships(tx, first.auth, roomId, userIds);
+          const events = found ? await listEvents(tx, first.auth, { roomId, after, limit: ROOM_PAGE }) : [];
+          const pages: RoomPage[] = [];
+          for (const one of asking) pages.push(await pageFor(tx, one, roomId, found, events));
+          return pages;
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+      // The source of the streams served by each read of a Room; a count, without the Room or the workspace.
+      first.deps.logger.info("room page read", { streams: asking.length });
+      asking.forEach((one, i) => {
+        const page = pages[i];
+        if (page) one.resolve(page);
+      });
+    } catch (error) {
+      for (const one of asking) one.reject(error);
+    }
+  }
+
+  return {
+    read(deps, auth, input) {
+      // The workspace is part of the key: a follow of one workspace never joins the read of another's.
+      const key = `${auth.workspaceId}:${input.roomId}:${input.after}`;
+      let together = waiting.get(key);
+      if (!together) {
+        const created: Together = { roomId: input.roomId, after: input.after, asking: [] };
+        together = created;
+        waiting.set(key, created);
+        // A notice reaches every follow of the Room in one turn (the Redis listeners of a channel run in one loop),
+        // and each asks before its first await; the read starts once they all have.
+        queueMicrotask(() => {
+          waiting.delete(key);
+          void readTogether(created.roomId, created.after, created.asking);
+        });
+      }
+      const page = Promise.withResolvers<RoomPage>();
+      together.asking.push({ deps, auth, resolve: page.resolve, reject: page.reject });
+      return page.promise;
+    },
+  };
+}
