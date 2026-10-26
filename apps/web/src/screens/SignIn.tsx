@@ -40,14 +40,14 @@ const PROVIDERS = [
     id: "google",
     label: "Sign in with Google",
     logo: googleLogo,
-    look: "h-10 gap-2.5 rounded-[4px] border-[#747775] px-[11px] font-google text-[14px] leading-5 font-medium text-[#1F1F1F] hover:bg-[color-mix(in_srgb,#fff,#1F1F1F_8%)]",
+    look: "h-10 gap-2.5 rounded-[4px] border-[#747775] px-[11px] font-google text-sm leading-5 font-medium text-[color:#1F1F1F] hover:bg-[color-mix(in_srgb,#fff,#1F1F1F_8%)]",
     mark: "size-5",
   },
   {
     id: "microsoft",
     label: "Sign in with Microsoft",
     logo: microsoftLogo,
-    look: "h-[41px] gap-3 rounded-none border-[#8C8C8C] px-3 font-microsoft text-[15px] font-semibold text-[#5E5E5E] hover:bg-[color-mix(in_srgb,#fff,#5E5E5E_8%)]",
+    look: "h-[41px] gap-3 rounded-none border-[#8C8C8C] px-3 font-microsoft text-[length:var(--microsoft-sign-in-text)] font-semibold text-[color:#5E5E5E] hover:bg-[color-mix(in_srgb,#fff,#5E5E5E_8%)]",
     mark: "size-[19px]",
   },
 ] as const satisfies readonly { id: SignInProvider; label: string; logo: string; look: string; mark: string }[];

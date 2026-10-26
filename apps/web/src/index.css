@@ -18,6 +18,8 @@
   --font-google: "Google Sans", arial, sans-serif;
   --font-microsoft: "Segoe UI", "Segoe UI Web (West European)", -apple-system, BlinkMacSystemFont, Roboto,
     "Helvetica Neue", sans-serif;
+  /* #488: the size Microsoft's redlines set for its button's label; a brand's, not a step of the type scale. */
+  --microsoft-sign-in-text: 15px;
   /* #225: the steps of the type scale Tailwind does not have; no --line-height pair, so a size sets only the size,
      as the literal it replaced. */
   --text-11: 11px;
