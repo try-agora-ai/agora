@@ -112,7 +112,11 @@ async function holdChunk(page: Page, name: RegExp) {
 
 // fails if: the page to sign in downloads Work, the Room, Library, Manage or the parser before the session is known
 test("a person without a session who opens / downloads no area and no Markdown parser", async ({ browser }) => {
-  const { context, page, unscripted } = await withFakeApi(browser, { "GET /api/me": UNAUTHENTICATED });
+  const { context, page, unscripted } = await withFakeApi(browser, {
+    "GET /api/me": UNAUTHENTICATED,
+    // The stack's web is a development build, whose sign-in page asks for people to sign in as (#133).
+    "GET /api/auth/people": { status: 200, body: { people: [] } },
+  });
   const scripts: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith(".js")) scripts.push(new URL(request.url()).pathname);
