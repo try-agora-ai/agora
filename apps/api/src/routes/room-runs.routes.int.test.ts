@@ -317,6 +317,45 @@ it("while the run searches the Library the stream says so on the agent, with the
   await sse.close();
 });
 
+// fails if: the stream does not say the agent waits for another run, naming that run's agent by its public id, with
+// how long it has been waiting (#385)
+it("while the run waits for another run the stream says so on the agent, naming the agent it waits for", async () => {
+  const deps = makeTestDeps({ clock: { now: () => new Date("2026-01-01T00:00:18.000Z") } });
+  const app = createApp(deps);
+  const { ada: owner, roomId, atlasId } = await scenario(app, deps);
+  await post(app, owner.session, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId));
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  const sse = openSse(await stream(app, owner.session, `room=${roomId}`));
+  await sse.events(2);
+  const analista = "0199e5c2-7f3a-7b4c-8d5e-0000000000b1";
+  const step = {
+    roomId: fromPublicId("room", roomId) ?? "",
+    agentId: fromPublicId("agent", atlasId) ?? "",
+    runId: launched.runId,
+    step: "waiting_for_run" as const,
+    agentWaitedFor: analista,
+    startedAtMs: Date.parse("2026-01-01T00:00:00.000Z"),
+  };
+
+  await startAgentStep(deps, step);
+  const [waiting] = await sse.events(1);
+
+  expect(RealtimeTyping.parse(JSON.parse(waiting?.data ?? ""))).toEqual({
+    roomId,
+    typing: [
+      {
+        type: "agent",
+        id: atlasId,
+        step: { kind: "waiting_for_run", agentId: `agent_${analista}`, elapsedMs: 18_000 },
+      },
+    ],
+  });
+  await sse.close();
+});
+
 // fails if: a run that stopped at a limit or failed breaks the read of the log, reaches the web without who asked for
 // it by their public id (#20), a failed one with why it failed, which stays out of the Room, or one stopped at a limit
 // without which, whose sentence the Room shows (#233)

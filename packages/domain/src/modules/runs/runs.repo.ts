@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -363,4 +363,22 @@ export async function countWorkingRuns(db: Db | Tx, auth: AuthContext, roomId: s
     .from(run)
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), eq(run.status, "working")));
   return row?.working ?? 0;
+}
+
+/**
+ * #385: the runs of the Room not finished (queued or working), for its activity board; the order they were asked for
+ * is the caller's to read, from the seq of each one's queued event.
+ */
+export async function findUnfinishedRoomRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<RunRecord[]> {
+  const rows = await db
+    .select(runColumns)
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, roomId),
+        notInArray(run.status, ["done", "limit_reached", "failed", "cancelled"]),
+      ),
+    );
+  return rows.map(toRecord);
 }
