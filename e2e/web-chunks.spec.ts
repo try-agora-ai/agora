@@ -96,6 +96,8 @@ const UNAUTHENTICATED: Reply = {
   body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
 };
 const SIGNED_IN: Reply = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "owner" } } };
+/** Ada as a member: an Owner reads every Room (#21), so a 404 to the history reads the Room again instead of ending it. */
+const SIGNED_IN_AS_MEMBER: Reply = { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } };
 
 /** Holds the chunk whose name matches until `release` is called, as a slow network would. */
 async function holdChunk(page: Page, name: RegExp) {
@@ -174,6 +176,58 @@ test("a Room opened before the Markdown parser arrives shows its replies formatt
   expect(unscripted).toEqual([]);
   await context.close();
 });
+
+const HISTORY_REFUSALS = [
+  {
+    answer: "401",
+    reply: UNAUTHENTICATED,
+    shows: (page: Page) => page.getByRole("heading", { name: "Welcome to Agora" }),
+  },
+  {
+    answer: "404",
+    reply: {
+      status: 404,
+      body: { type: "about:blank", title: "Room not found", status: 404, code: "room_not_found" },
+    },
+    shows: (page: Page) => page.getByRole("heading", { name: "Room not found" }),
+  },
+  {
+    answer: "500",
+    reply: { status: 500 },
+    shows: (page: Page) =>
+      page.getByRole("log", { name: "Conversation" }).getByRole("alert").filter({ hasText: "unexpected format" }),
+  },
+] as const;
+// fails if: the wait for the Markdown parser also holds what an answer to the history means: the Room stays with its
+// composer and "Loading messages" while a 401 should sign the person out, a 404 end the Room or a 500 show its alert
+// (the 2nd round of the review of #492)
+for (const { answer, reply, shows } of HISTORY_REFUSALS) {
+  test(`a ${answer} to the history of a Room opened before the Markdown parser arrives is shown at once`, async ({
+    browser,
+  }) => {
+    const { context, page, unscripted } = await withFakeApi(browser, {
+      "GET /api/me": SIGNED_IN_AS_MEMBER,
+      "GET /api/rooms": { status: 200, body: { rooms: [ROOM] } },
+      [`GET /api/rooms/${ROOM.id}`]: { status: 200, body: ROOM_DETAIL },
+      [`GET /api/rooms/${ROOM.id}/events`]: reply,
+      [`GET /api/rooms/${ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+      [`POST /api/rooms/${ROOM.id}/read`]: { status: 204 },
+      // The stack's web is a development build, whose sign-in page asks for people to sign in as (#133).
+      "GET /api/auth/people": { status: 200, body: { people: [] } },
+    });
+    // Never released: the parser stays on its way for the whole test.
+    await holdChunk(page, /\/assets\/parse-markdown-[\w-]+\.js$/);
+    const eventsRead = page.waitForResponse((response) => response.url().endsWith(`/api/rooms/${ROOM.id}/events`));
+
+    await page.goto(`/rooms/${ROOM.id}`);
+    await eventsRead;
+
+    await expect(shows(page)).toBeVisible();
+    await expect(page.getByRole("status", { name: "Loading messages" })).toHaveCount(0);
+    expect(unscripted).toEqual([]);
+    await context.close();
+  });
+}
 
 // fails if: going from Work to Manage before its chunk is in hides the sidebar and the header
 test("an Owner going to Manage before its chunk arrives keeps the sidebar and the header on screen", async ({
