@@ -35,6 +35,7 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
   const reply = await generateRunReply({ ...deps, agentRuntime }, owner, {
     runId: run?.runId ?? "",
     contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
     searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     ...budget,
@@ -110,6 +111,7 @@ it("a person removed from the Room before the model's turn gets no generation, a
   const reply = await generateRunReply({ ...deps, agentRuntime }, member.auth, {
     runId: run?.runId ?? "",
     contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
     searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     ...budget,
@@ -131,6 +133,7 @@ it("an agent taken out of the Room before the model's turn is not called", async
   const reply = await generateRunReply({ ...deps, agentRuntime }, owner, {
     runId: run?.runId ?? "",
     contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
     searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     ...budget,
@@ -153,6 +156,7 @@ it("nothing of the prompt is logged: not the Room's name, a member's name nor a 
   const reply = await generateRunReply({ ...deps, agentRuntime }, owner, {
     runId: run?.runId ?? "",
     contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
     searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     ...budget,

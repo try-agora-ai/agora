@@ -405,6 +405,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
           runId: request.runId,
           contextTokens: settings.contextTokens,
           searchTopK: settings.searchTopK,
+          runWait: settings.runWait,
           signal,
           limits: settings.limits,
           spent,
