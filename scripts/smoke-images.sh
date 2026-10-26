@@ -10,7 +10,7 @@ id="agora-smoke-$(date +%s)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 env_probe_dir=""
 cleanup() {
   docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-web-refused" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
-    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-credentials" \
+    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-core-refused" "$id-otlp-core" "$id-credentials" \
     "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" "agora-core:$id" \
@@ -648,10 +648,16 @@ wait_for "Qdrant's REST port" collections
 # fails if: without the OpenAI key and without the fake chosen, the Core starts with the fake embedder and creates its
 # collection, where every document written afterwards would move (#504)
 echo "== core: refuses to start without the OpenAI key unless the fake embedder is chosen, before any collection"
-if output=$(docker run --rm --network "$id" -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core \
-  -e QDRANT_URL=http://qdrant:6334 -e CORE_CALLER_TOKENS="api=$core_token" "agora-core:$id" 2>&1); then
-  echo "the Core started without CORE_OPENAI_API_KEY and without CORE_EMBEDDER=fake" >&2; exit 1
-fi
+# Detached, so a Core that starts instead of refusing fails this step rather than holding the smoke forever.
+docker run -d --name "$id-core-refused" --network "$id" \
+  -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core -e QDRANT_URL=http://qdrant:6334 \
+  -e CORE_CALLER_TOKENS="api=$core_token" "agora-core:$id" >/dev/null
+wait_for "the Core without CORE_OPENAI_API_KEY and without CORE_EMBEDDER=fake to exit, not to start" \
+  sh -c "[ \"\$(docker inspect -f '{{.State.Running}}' '$id-core-refused')\" = false ]"
+output=$(docker logs "$id-core-refused" 2>&1)
+[ "$(docker inspect -f '{{.State.ExitCode}}' "$id-core-refused")" != 0 ] ||
+  { echo "the Core without CORE_OPENAI_API_KEY exited with 0; got: $output" >&2; exit 1; }
+docker rm -f -v "$id-core-refused" >/dev/null
 echo "$output" | grep -q "CORE_OPENAI_API_KEY is missing" ||
   { echo "the startup error must name CORE_OPENAI_API_KEY; got: $output" >&2; exit 1; }
 created=$(collections)
