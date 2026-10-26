@@ -173,8 +173,11 @@ model {
           ser membro, que não entra na presença nem no "digitando", não pode ser
           mencionado e é cortado assim que perde o cargo (#21). O stream de quem é
           suspenso termina com room.ended (motivo suspended) antes do próprio
-          member.suspended, pela mesma foto que lê a página (#304, ADR-0054). Todo HTTP
-          e SSE da web passa por aqui.
+          member.suspended, pela mesma foto que lê a página (#304, ADR-0054). Em cada
+          instância, um leitor por Room lê a página uma vez para os streams que estão no
+          mesmo seq e decide o acesso de cada pessoa pelo policy, na mesma foto; um stream
+          atrasado lê sozinho até alcançar (#517, ADR-0005). Todo HTTP e SSE da web passa
+          por aqui.
         '''
       }
 
