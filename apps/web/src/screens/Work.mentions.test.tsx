@@ -237,7 +237,7 @@ it("the list is read again when the tab is focused", async () => {
 });
 
 // fails if: the list keeps being read while a Room is open, when its connection already brings the @
-it("with a Room open, the list is not read every 30 seconds nor on focus", async () => {
+it("with a Room open, the list is not read every 30 seconds", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   const { api } = renderApp(
     {
@@ -251,9 +251,63 @@ it("with a Room open, the list is not read every 30 seconds nor on focus", async
   await screen.findByRole("heading", { level: 1, name: "Product launch" });
 
   await act(() => vi.advanceTimersByTimeAsync(90_000));
+
+  expect(listReads(api.requests)).toHaveLength(1);
+});
+
+// #496: fails if: with a Room open, coming back to the tab keeps a list that another tab or device has changed since
+it("with a Room open, the list is read again when the tab is focused", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": [listed(true), listed(false)],
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+
   act(() => {
     window.dispatchEvent(new Event("focus"));
   });
 
-  expect(listReads(api.requests)).toHaveLength(1);
+  await waitFor(() => expect(marked()).toEqual([]));
+  expect(listReads(api.requests)).toHaveLength(2);
+});
+
+/** The Rooms that show the "@" in one tab of the two a test renders. */
+const markedIn = (tab: HTMLElement) =>
+  within(within(tab).getByRole("list", { name: "Rooms" }))
+    .getAllByRole("link")
+    .filter((link) => within(link).queryByText("@") !== null)
+    .map((link) => link.getAttribute("href"));
+
+// #496: fails if: a mention read in one tab of the person stays marked in their other tab, which follows another Room
+it("a mention read in another tab of the same person leaves this tab's list without its @", async () => {
+  const first = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": [listed(true), listed(false)],
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await within(first.container).findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+
+  const second = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": listed(true),
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: { status: 200, body: { events: [message(1), message(2)], lastSeq: 2 } },
+      [`POST /api/rooms/${ROOM_B.id}/read`]: NO_CONTENT,
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  await waitFor(() => expect(reads(second.api.requests)).toHaveLength(1));
+
+  await waitFor(() => expect(markedIn(first.container)).toEqual([]));
+  expect(listReads(first.api.requests)).toHaveLength(2);
 });
