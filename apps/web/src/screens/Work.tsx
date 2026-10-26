@@ -463,6 +463,13 @@ export function Work({
         signOutError={signOutError}
       />
       <main className="min-w-0 flex-1 bg-background">
+        {/* #497: always on the page, so a screen reader announces the access lost with the Room open; the Room's name
+            only, never anything of its conversation. */}
+        <p role="status" className="sr-only">
+          {roomSuspended && lostWhileOpen?.roomId === roomId
+            ? `You no longer have access to ${lostWhileOpen.name}.`
+            : ""}
+        </p>
         {room?.kind === "loading" && <Skeleton className="m-7 h-13" />}
         {roomSuspended && (
           <RoomNoAccess
