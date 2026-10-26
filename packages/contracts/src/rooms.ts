@@ -1,5 +1,16 @@
 import { z } from "zod";
-import { AgentId, CollectionId, DataSourceId, EventId, FileId, RoomId, RunId, UserId } from "./ids.ts";
+import {
+  AgentId,
+  ApprovalId,
+  CollectionId,
+  DataSourceId,
+  EventId,
+  FileId,
+  RoomId,
+  RunId,
+  ToolId,
+  UserId,
+} from "./ids.ts";
 
 const RoomName = z
   .string()
@@ -131,6 +142,13 @@ export const RoomEventType = z.enum([
   // #304: a member who lost access to a Collection the Room requires, and their return when they have it again.
   "member.suspended",
   "member.reinstated",
+  // #386: an agent's run asked the Room to approve a write of a Tool, a person approved or declined it, or it expired;
+  // and how the approved action ended.
+  "approval.requested",
+  "approval.approved",
+  "approval.declined",
+  "approval.expired",
+  "action.finished",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -381,7 +399,8 @@ const RunStateChanged = z.strictObject({
   payload: z.discriminatedUnion("status", [
     // #233: a run launched again by "Try again" on the line of a run that failed or stopped says which one it repeats.
     z.strictObject({ ...runOf, status: z.literal("queued"), retryOf: RunId.optional() }),
-    z.strictObject({ ...runOf, status: z.enum(["working", "done"]) }),
+    // #386: `awaiting_approval`, the run paused on a write until it is decided; `working` again once it goes on.
+    z.strictObject({ ...runOf, status: z.enum(["working", "done", "awaiting_approval"]) }),
     LimitReachedRun,
     FailedRun,
     CancelledRun,
@@ -402,6 +421,68 @@ const RunDismissed = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * #386 (P3 of epic #4): an agent's run asks the Room to approve a write of a Tool, and every active member sees it
+ * whole: who asked for the run, the Tool by its name then, the operation and each argument exactly as it will run, and
+ * until when it may be decided. The author is the agent: the request entered through the gate, as its replies do.
+ */
+const ApprovalRequested = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("approval.requested"),
+  author: z.strictObject({ type: z.literal("agent"), id: AgentId }),
+  payload: z.strictObject({
+    approvalId: ApprovalId,
+    runId: RunId,
+    requestedBy: UserId,
+    toolId: ToolId,
+    toolName: z.string(),
+    operation: z.string(),
+    args: z.record(z.string(), z.unknown()),
+    expiresAt: z.iso.datetime(),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
+/** #386: an active member of the Room approved or declined the request; the author is who decided. */
+const approvalDecision = <T extends "approval.approved" | "approval.declined">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal(type),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({ approvalId: ApprovalId, runId: RunId }),
+    createdAt: z.iso.datetime(),
+  });
+
+/** #386: nobody decided the request in its time, which counts as declined; nobody typed it. */
+const ApprovalExpired = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("approval.expired"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({ approvalId: ApprovalId, runId: RunId }),
+  createdAt: z.iso.datetime(),
+});
+
+/**
+ * #386: how the approved action ended, its state only, never what the Tool answered: done (`executed`), refused by the
+ * Tool (`failed`), stopped with its worker, never tried again (`interrupted`), or not called, as the Room no longer
+ * allowed it (`not_allowed`).
+ */
+const ActionFinished = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("action.finished"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({
+    approvalId: ApprovalId,
+    runId: RunId,
+    status: z.enum(["executed", "failed", "interrupted", "not_allowed"]),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
@@ -418,6 +499,11 @@ export const RoomEvent = z.discriminatedUnion("type", [
   RoomRenamed,
   RunStateChanged,
   RunDismissed,
+  ApprovalRequested,
+  approvalDecision("approval.approved"),
+  approvalDecision("approval.declined"),
+  ApprovalExpired,
+  ActionFinished,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
@@ -539,6 +625,16 @@ export const DismissRunBody = z.strictObject({ eventId: EventId });
  */
 export const RetryRunResponse = z.strictObject({ runId: RunId });
 export type RetryRunResponse = z.infer<typeof RetryRunResponse>;
+
+/** #386: the ids of an approval of a Room in a route. */
+export const ApprovalParam = z.strictObject({ roomId: RoomId, approvalId: ApprovalId });
+
+/**
+ * Body of `POST /rooms/:roomId/approvals/:approvalId/decision` (#386): an active member of the Room approves or declines
+ * an agent's request. `eventId` as in a message: a resend of it decides nothing again.
+ */
+export const DecideApprovalBody = z.strictObject({ eventId: EventId, decision: z.enum(["approve", "decline"]) });
+export type DecideApprovalBody = z.infer<typeof DecideApprovalBody>;
 
 /**
  * Response of `GET /rooms/:roomId/runs/attention` (#20): the runs of the Room that stopped or failed and whose line

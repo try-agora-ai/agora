@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { collectionInRoom } from "../../testing/library.ts";
 import { roomWithAgents } from "../../testing/runs.ts";
+import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { unlinkCollection } from "../library/index.ts";
 import { addRoomAgent, createRoom, postMessage, readRoomLiveState } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
@@ -15,6 +17,7 @@ import { endRunWithoutReply } from "./end-run-without-reply.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
+import { requestApproval } from "./request-approval.ts";
 import type { RunLimits } from "./run-budget.ts";
 
 // #385 (P2, E7 of epic #4): `wait_for_run`, the tool by which a run waits for another run of its Room asked before it,
@@ -228,6 +231,38 @@ it("a run waited for that is still working when the wait's limit passes ends the
 
   expect(reply.text).toBe("The run of Analista is still working, and the wait is over: go on without it.");
   expect(await stepsShown(deps, roomId)).toEqual([]);
+  expect(deps.logger.lines.find((line) => line.msg === "run tool called")).toMatchObject({ outcome: "timeout" });
+});
+
+let linear: FakeLinearMcpServer | undefined;
+afterEach(async () => {
+  await linear?.close();
+  linear = undefined;
+});
+
+// fails if: a run waited for that paused for the Room's approval of a write (#386) counts as ended, so the waiting run
+// goes on at once without its reply, told it ended in a way no run ends, instead of waiting for it as for a working one
+it("a run waited for that waits for an approval keeps the wait going until its limit, as a working one does", async () => {
+  linear = await startFakeLinearMcpServer("lin_api_dedicated-account");
+  const deps = makeTestDeps({ toolServer: toolServerFor(linear) });
+  const { owner, agentIds, runIds } = await runsOf(deps);
+  const [analista = "", redator = ""] = runIds;
+  const toolId = await linearTool(deps, owner, linear, { token: "lin_api_dedicated-account" });
+  await giveAtlasTools(deps, owner, agentIds[0] ?? "", [toolId]);
+  const begun = await beginGeneration(deps, owner, { runId: analista });
+  if (!begun.ok) throw new Error(begun.error.code);
+  const requested = await requestApproval(deps, owner, {
+    runId: analista,
+    park: 1,
+    permissionsVersion: begun.value.permissionsVersion,
+    action: { toolId, toolName: "Linear", operation: "create_issue", args: { title: "Quarter summary" } },
+    ttlMs: 60_000,
+  });
+  if (!requested.ok || requested.value.kind !== "requested") throw new Error("the approval was not requested");
+
+  const reply = replyText(await generate(deps, waitingFor(analista), owner, redator, { pollMs: 20, maxMs: 200 }));
+
+  expect(reply.text).toBe("The run of Analista is still working, and the wait is over: go on without it.");
   expect(deps.logger.lines.find((line) => line.msg === "run tool called")).toMatchObject({ outcome: "timeout" });
 });
 

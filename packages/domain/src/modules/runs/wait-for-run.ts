@@ -41,13 +41,16 @@ const WAIT_ABORTED = "The wait was stopped.";
 const ENDED_HOW: Record<RunRecord["status"], string> = {
   queued: "",
   working: "",
+  awaiting_approval: "",
   done: "its reply did not enter the Room",
   failed: "it failed",
   limit_reached: "it stopped at a limit",
   cancelled: "it was stopped",
 };
 
-const finished = (status: RunRecord["status"]) => status !== "queued" && status !== "working";
+// #386: a run waiting for the Room's approval of a write has not ended: it goes on once the Room decides (ADR-0069).
+const finished = (status: RunRecord["status"]) =>
+  status !== "queued" && status !== "working" && status !== "awaiting_approval";
 
 /** Resolves after `ms`, or as soon as `signal` aborts. */
 const pause = (ms: number, signal: AbortSignal) =>
@@ -94,7 +97,8 @@ export async function waitForRunTool(
 ): Promise<AgentTool[]> {
   const board = await readActivityBoard(deps.db, auth, input.roomId);
   const own = board.find((run) => run.id === input.runId);
-  // An earlier run of the same agent is never waited for: the Room's schedule starts this one only after it ended.
+  // An earlier run of the same agent is never waited for: the Room's schedule starts this one only after it ended or,
+  // since #386, parked for an approval (ADR-0069).
   if (!own || !board.some((run) => run.order < own.order && run.agentId !== own.agentId)) return [];
   const tool: AgentTool = {
     name: WAIT_FOR_RUN,

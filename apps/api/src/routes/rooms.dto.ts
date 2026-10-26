@@ -150,6 +150,36 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       },
     };
   }
+  // #386: the request of an agent's run for a write of a Tool, whole (P3), and what the system writes of it.
+  if (event.type === "approval.requested") {
+    if (event.author.type !== "agent") throw new Error("An approval.requested event has no agent as its author");
+    const { payload } = event;
+    return {
+      ...header,
+      type: event.type,
+      author: { type: event.author.type, id: toPublicId("agent", event.author.id) },
+      payload: {
+        approvalId: toPublicId("approval", payload.approvalId),
+        runId: toPublicId("run", payload.runId),
+        requestedBy: toPublicId("user", payload.requestedBy),
+        toolId: toPublicId("tool", payload.toolId),
+        toolName: payload.toolName,
+        operation: payload.operation,
+        args: payload.args,
+        expiresAt: payload.expiresAt,
+      },
+    };
+  }
+  if (event.type === "approval.expired" || event.type === "action.finished") {
+    if (event.author.type !== "system") throw new Error(`A ${event.type} event has no system as its author`);
+    const ids = {
+      approvalId: toPublicId("approval", event.payload.approvalId),
+      runId: toPublicId("run", event.payload.runId),
+    };
+    return event.type === "approval.expired"
+      ? { ...header, type: event.type, author: { type: "system" }, payload: ids }
+      : { ...header, type: event.type, author: { type: "system" }, payload: { ...ids, status: event.payload.status } };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
@@ -161,6 +191,16 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         ...base,
         type: event.type,
         payload: { runId: toPublicId("run", event.payload.runId), agentId: toPublicId("agent", event.payload.agentId) },
+      };
+    case "approval.approved":
+    case "approval.declined":
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          approvalId: toPublicId("approval", event.payload.approvalId),
+          runId: toPublicId("run", event.payload.runId),
+        },
       };
     case "agent.added":
     case "agent.removed":

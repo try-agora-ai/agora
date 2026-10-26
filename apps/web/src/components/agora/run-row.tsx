@@ -18,6 +18,8 @@ type Look = { label: string; variant: "secondary" | "outline" | "destructive" };
 export const RUN_STATE: Record<Run["status"], Look> = {
   queued: { label: "Queued", variant: "outline" },
   working: { label: "Working", variant: "outline" },
+  // #386 (P13 of epic #4).
+  awaiting_approval: { label: "Awaiting approval", variant: "outline" },
   done: { label: "Done", variant: "secondary" },
   limit_reached: { label: "Stopped", variant: "outline" },
   failed: { label: "Failed", variant: "destructive" },

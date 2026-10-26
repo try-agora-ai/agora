@@ -214,6 +214,18 @@ async function startStackExportingTo(
       });
       return posted.status;
     },
+    /** #386: a decision on the Room's request for an approval, through the API; its status. */
+    decide: async (approvalId: string, decision: "approve" | "decline") => {
+      const decided = await fetch(
+        `${apiUrl}/rooms/${toPublicId("room", roomId)}/approvals/${toPublicId("approval", approvalId)}/decision`,
+        {
+          method: "POST",
+          headers: { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1", "content-type": "application/json" },
+          body: JSON.stringify({ eventId: crypto.randomUUID(), decision }),
+        },
+      );
+      return decided.status;
+    },
     /** "Try again" on the line of the run `runId` (`run_…`), through the API; its status. */
     retry: async (runId: string) => {
       const retried = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/runs/${runId}/retry`, {
@@ -291,7 +303,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     ["RunWorkflow:roomScheduleWorkflow", "agora-run-worker-test"],
     ["StartChildWorkflow:agentRunWorkflow", "agora-run-worker-test"],
     ["RunWorkflow:agentRunWorkflow", "agora-run-worker-test"],
-    ["RunActivity:generateReply", "agora-run-worker-test"],
+    ["RunActivity:generateReplyV2", "agora-run-worker-test"],
   ]) {
     expect({ name, service: named(name ?? "")?.service }).toEqual({ name, service });
   }
@@ -299,7 +311,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   expect(model).toMatchObject({
     service: "agora-run-worker-test",
     kind: CLIENT,
-    parentSpanId: named("RunActivity:generateReply")?.spanId,
+    parentSpanId: named("RunActivity:generateReplyV2")?.spanId,
     attributes: {
       "gen_ai.operation.name": "chat",
       "gen_ai.request.model": "gpt-4.1",
@@ -314,7 +326,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   });
   expect(model?.durationNanos).toBeGreaterThan(0);
   // The worker's log line of the model's turn, in the standard output and by OTLP, tied to the activity's span.
-  const activity = named("RunActivity:generateReply");
+  const activity = named("RunActivity:generateReplyV2");
   expect(worker.stdout.find((line) => line.msg === "run reply generated")).toMatchObject({
     trace_id: request?.traceId,
     span_id: activity?.spanId,
@@ -430,7 +442,8 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
     // #383: the run tells its Room's schedule it ended.
     "SignalWorkflow:runFinished",
     "StartActivity:beginGeneration",
-    "StartActivity:generateReply",
+    // #386: a run started now generates by `generateReplyV2`.
+    "StartActivity:generateReplyV2",
     "StartActivity:markRunWorking",
     "StartActivity:postGatedReplyV3",
     "StartActivity:runSettings",
@@ -804,6 +817,69 @@ it("an operation of a Tool leaves a span, a log line and a count, never its argu
   expect(vault.reads).toEqual([`Bearer ${VAULT_TOKEN}`]);
   expect(linear.calls).toEqual([{ operation: "get_issue", args: { id: argument } }]);
   expect(JSON.stringify(openai.requests)).toContain(argument);
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
+// fails if: a write's request, its decision or its action leaves no log line or no count, or an argument of the
+// write, which the Room and the server did get, reaches the telemetry or the logs (#386, ADR-0014)
+it("a write's approval and its action leave log lines and counts, never an argument", async () => {
+  const argument = "zzcanary-write-argument";
+  const toolToken = "lin_api_zzcanary-token";
+  const linear = await startFakeLinearMcpServer(toolToken);
+  stops.push(() => linear.close());
+  const { receiver, api, deps, owner, roomId, agentId, startWorker, mention, decide, runsDone } = await startStack(
+    {
+      kind: "tool_call",
+      name: "linear__create_issue",
+      args: { title: argument, team: "ENG" },
+      usage: { input: 100, output: 10 },
+    },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const withLinear = { ...deps, toolServer: toolServerFor(linear) };
+  const toolId = await linearTool(withLinear, owner, linear, { token: toolToken });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const vault = await fakeVaultOf(toolToken);
+  const worker = await startWorker({
+    NODE_ENV: "development",
+    TOOL_SERVER_ALLOWED_HOSTS: linear.host,
+    CREDENTIALS_URL: vault.url,
+    CREDENTIALS_RUN_WORKER_TOKEN: VAULT_TOKEN,
+  });
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  let approvalId: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+        const asked = log.ok ? log.value.events.find((e) => e.type === "approval.requested") : undefined;
+        approvalId = asked?.type === "approval.requested" ? asked.payload.approvalId : undefined;
+        return approvalId !== undefined;
+      },
+      { timeout: 30_000, interval: 250 },
+    )
+    .toBe(true);
+  expect(await decide(approvalId ?? "", "approve")).toBe(204);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const ids = { approvalId: toPublicId("approval", approvalId ?? "") };
+  expect(worker.stdout.find((line) => line.msg === "approval requested")).toMatchObject({
+    ...ids,
+    operation: "create_issue",
+  });
+  expect(api.stdout.find((line) => line.msg === "approval decided")).toMatchObject({ ...ids, decision: "approved" });
+  expect(worker.stdout.find((line) => line.msg === "action executed")).toMatchObject({ ...ids, status: "executed" });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.approval.count");
+  expect(metrics.join("\n")).toContain("agora.action.count");
+  // The write did reach the server with its argument, which the Room shows: the canary is absent from the telemetry
+  // because it was kept out of it.
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: { title: argument, team: "ENG" } }]);
   expect(
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);
