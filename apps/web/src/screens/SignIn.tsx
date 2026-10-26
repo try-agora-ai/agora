@@ -34,9 +34,10 @@ const LINK_MINUTES = 10;
  *   (https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps).
  */
 const PROVIDERS = [
-  { id: "google", label: "Sign in with Google", asset: googleButton },
-  { id: "microsoft", label: "Sign in with Microsoft", asset: microsoftButton },
-] as const satisfies readonly { id: SignInProvider; label: string; asset: string }[];
+  // `corner`: the asset's own, so the focus ring follows the outline the brand drew.
+  { id: "google", label: "Sign in with Google", asset: googleButton, corner: "rounded-[4px]" },
+  { id: "microsoft", label: "Sign in with Microsoft", asset: microsoftButton, corner: "rounded-none" },
+] as const satisfies readonly { id: SignInProvider; label: string; asset: string; corner: string }[];
 
 /** How asking for an emailed link went. */
 export type EmailLinkOutcome = "sent" | "rate_limited" | "failed";
@@ -181,7 +182,7 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
           <button
             key={provider.id}
             type="button"
-            className="self-start transition-[filter] outline-none select-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={`self-start transition-[filter] outline-none select-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 ${provider.corner}`}
             onClick={() => onSignIn(provider.id)}
           >
             <img src={provider.asset} alt="" aria-hidden="true" className="block max-w-none" />
