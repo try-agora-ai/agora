@@ -605,6 +605,7 @@ async function modelTurn(
       runId: request.runId,
       contextTokens: settings.contextTokens,
       searchTopK: settings.searchTopK,
+      runWait: settings.runWait,
       signal,
       limits: settings.limits,
       spent,

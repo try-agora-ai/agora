@@ -4,10 +4,12 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { toPublicId } from "@agora/contracts";
+import { runWorkflowId, toPublicId } from "@agora/contracts";
 import {
+  addRoomAgent,
   applyMigrations,
   closeDb,
+  createAgent,
   createDb,
   createOpenAiModels,
   listOutputChecks,
@@ -190,8 +192,15 @@ async function startStackExportingTo(
         },
         "run worker started",
       ),
-    /** The person's message mentioning Atlas, through the API, with `headers` added; its status. */
-    mention: async (text: string, headers: Record<string, string> = {}) => {
+    /**
+     * The person's message mentioning Atlas, through the API, with `headers` added; its status. #385: or mentioning
+     * `mentioned` instead.
+     */
+    mention: async (
+      text: string,
+      headers: Record<string, string> = {},
+      mentioned: ReturnType<typeof mentionOf> = mentionOf(text, agentId),
+    ) => {
       const posted = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/messages`, {
         method: "POST",
         // The browser on a page of the app: its origin goes with every change (ADR-0055).
@@ -201,7 +210,7 @@ async function startStackExportingTo(
           origin: "http://127.0.0.1",
           "content-type": "application/json",
         },
-        body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentionOf(text, agentId)) }),
+        body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentioned) }),
       });
       return posted.status;
     },
@@ -650,6 +659,86 @@ it("a search of the agent leaves a span, a log line and a count, never the query
     canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
   ).toEqual([]);
 });
+
+// fails if: a wait for another run leaves no span with how it ended, how long it waited and the run's id, no log line
+// or no count; or the activity board, which names who asked, or a message reaches the telemetry or the logs (#385,
+// ADR-0014)
+it("a wait for another run leaves a span, a log line and a count, never the activity board nor a message", async () => {
+  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack({
+    kind: "endless",
+    piece: "Counting ",
+  });
+  const iris = await createAgent(deps, owner, {
+    name: "Iris",
+    description: "Writes summaries",
+    instructions: "Answer in one sentence.",
+    model: "gpt-4.1",
+  });
+  if (!iris.ok) throw new Error(iris.error.code);
+  const added = await addRoomAgent(deps, owner, { roomId, eventId: crypto.randomUUID(), agentId: iris.value.id });
+  if (!added.ok) throw new Error(added.error.code);
+  const worker = await startWorker({ RUN_WAIT_MAX_MS: "1500", RUN_WAIT_POLL_MS: "100" });
+
+  // Atlas works without end; Iris, asked after it, waits for its run until the wait's limit, then replies.
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await expect.poll(() => openai.requests.length, { timeout: 30_000 }).toBe(1);
+  const [atlasRun = ""] = await runIds();
+  openai.willAnswer(
+    { kind: "tool_call", name: "wait_for_run", args: { run: atlasRun }, usage: { input: 100, output: 10 } },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const text = `@Iris ${message}`;
+  const span = { type: "agent" as const, id: iris.value.id };
+  expect(await mention(text, {}, { mentions: [span], mentionSpans: [{ ...span, start: 0, end: 5 }] })).toBe(201);
+  await runsDone(1);
+  await env.client.workflow.getHandle(runWorkflowId(fromRunId(atlasRun))).cancel();
+  await expect.poll(async () => (await runIds()).length, { timeout: 30_000 }).toBe(2);
+  await expect
+    .poll(
+      async () => {
+        const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+        return (
+          log.ok && log.value.events.some((e) => e.type === "run.state_changed" && e.payload.status === "cancelled")
+        );
+      },
+      { timeout: 30_000, interval: 250 },
+    )
+    .toBe(true);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [, irisRun] = await runIds();
+  const wait = receiver.spans.find((each) => each.name === "execute_tool wait_for_run");
+  expect(wait).toMatchObject({
+    service: "agora-run-worker-test",
+    attributes: {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "wait_for_run",
+      "agora.tool.outcome": "timeout",
+      "agora.tool.result_count": 0,
+      "agora.run.id": irisRun,
+    },
+  });
+  expect(wait?.attributes["agora.tool.waited_ms"]).toBeGreaterThanOrEqual(1_500);
+  expect(worker.stdout.find((line) => line.msg === "run tool called")).toMatchObject({
+    runId: irisRun,
+    tool: "wait_for_run",
+    waitedRunId: atlasRun,
+    outcome: "timeout",
+  });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.run.tool.call.count");
+  // The board did reach Iris's model, naming who asked each run: the canaries are absent from the telemetry because
+  // they were kept out of it.
+  expect(JSON.stringify(openai.requests[1])).toContain("Activity board of this Room");
+  expect(JSON.stringify(openai.requests[1])).toContain(person.name);
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
+/** The run's id in the database, from the public one the telemetry carries. */
+const fromRunId = (publicId: string) => publicId.slice("run_".length);
 
 /** #384: the vault at the network edge, answering every read of a token with `token`, and keeping who asked. */
 async function fakeVaultOf(token: string) {

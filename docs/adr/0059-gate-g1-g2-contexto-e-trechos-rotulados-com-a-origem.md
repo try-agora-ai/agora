@@ -1,6 +1,6 @@
 # ADR-0059: O contexto do run e os trechos da busca são rotulados com a origem (G1 e G2), o que não tem origem compatível não chega ao modelo, e as Collections de origem ficam no run
 
-Status: proposta; emendada (ADR-0064: o escopo lido no mesmo instantâneo inclui as Tools da agent version que valem na Room, e o resultado de uma operação volta rotulado com a origem `tool`)
+Status: proposta; emendada (ADR-0064: o escopo lido no mesmo instantâneo inclui as Tools da agent version que valem na Room, e o resultado de uma operação volta rotulado com a origem `tool`; ADR-0068: o quadro de atividade é uma seção do contexto de origem `room`, e a resposta esperada por `wait_for_run` volta rotulada com a Room)
 Data: 2026-10-24
 Origem: #307. Aplica o épico #3 ("Decisões já tomadas (2026-10-23)": E8). Emenda o ADR-0048 e completa o ADR-0056.
 

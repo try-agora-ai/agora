@@ -906,6 +906,26 @@ export async function findEventsBySeqs(
   return rows.map(toRoomEvent);
 }
 
+/**
+ * #385: the seq of each event of the Room among `eventIds`, by event id, in one query by the Room's unique index of
+ * event ids; an id the Room does not have is left out. Only the seq: the caller reads no content.
+ */
+export async function findEventSeqs(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  eventIds: string[],
+): Promise<Map<string, number>> {
+  if (eventIds.length === 0) return new Map();
+  const rows = await db
+    .select({ eventId: roomEvent.eventId, seq: roomEvent.seq })
+    .from(roomEvent)
+    .where(
+      and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), inArray(roomEvent.eventId, eventIds)),
+    );
+  return new Map(rows.map((row) => [row.eventId, row.seq]));
+}
+
 /** Only appendEvent calls it, after locking the Room and taking the seq from its counter (ADR-0010). */
 export async function insertEvent(
   tx: Tx,

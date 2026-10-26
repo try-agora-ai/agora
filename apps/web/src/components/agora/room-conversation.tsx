@@ -84,8 +84,13 @@ export function RoomConversation({
   const writingAgents = [
     ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => author.id)),
   ].map(agentName);
-  // #320: the step of the agent working, when it is the only one; the server already shows one step per agent.
-  const [step] = log.typing.flatMap((author) => (author.type === "agent" && author.step ? [author.step] : []));
+  // #320: the step of the agent working, when it is the only one; the server already shows one step per agent. #385:
+  // a run waiting for another reads as writing here until the screens of #392 show "Waiting for @Analista".
+  const [step] = log.typing.flatMap((author) =>
+    author.type === "agent" && author.step?.kind === "searching_library"
+      ? [{ kind: author.step.kind, startedAt: author.step.startedAt }]
+      : [],
+  );
   const [atBottom, setAtBottom] = useState(true);
 
   function onScroll() {

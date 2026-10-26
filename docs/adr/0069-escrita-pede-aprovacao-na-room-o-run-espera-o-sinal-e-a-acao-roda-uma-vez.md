@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-25
-Origem: #386. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P3, P4, P9, P13, E5, E9, E11, E12 e E13). Emenda os ADRs 0035, 0036 e 0056.
+Origem: #386. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P3, P4, P9, P13, E5, E9, E11, E12 e E13). Emenda os ADRs 0035, 0036, 0056 e 0068.
 
 ## Contexto
 
@@ -46,6 +46,7 @@ Até a #384, uma operação "Needs approval" de uma Tool respondia ao modelo que
 - **Emenda do ADR-0035:** a resposta continua retida no workflow; agora também a transcrição de uma geração pausada, e o pedido de aprovação é o segundo escritor como agent, com a mesma checagem.
 - **Emenda do ADR-0036:** o pi não retoma uma geração interrompida, mas uma pausada de propósito continua pela transcrição; os limites contam através da pausa.
 - **Emenda do ADR-0056:** o compare-and-set do G5 vale também para o pedido de aprovação, no mesmo orçamento de refeituras, e uma geração retomada recomeça da Room quando a versão mudou desde a pausa.
+- **Emenda do ADR-0068 (no merge da `development` depois do #445):** o run `awaiting_approval` continua no quadro de atividade, com esse estado, e quem o espera por `wait_for_run` continua esperando, como espera um `working`, até ele terminar ou até `RUN_WAIT_MAX_MS`; a pausa não é um fim sem resposta. Um run do mesmo agent pedido depois, que a agenda inicia enquanto o primeiro aguarda a decisão, continua sem poder esperá-lo.
 - O que não está coberto: o cancelamento pelo Temporal durante a espera expira a aprovação em vez de cancelá-la (#387); a ação que termina depois de o worker morrer, com o servidor tendo feito o que pediu, aparece `interrupted`, e o agent é avisado de que pode ter sido feita.
 
 ## Como é conferido
@@ -55,6 +56,7 @@ Até a #384, uma operação "Needs approval" de uma Tool respondia ao modelo que
 - `approvals.wf.test.ts`, também: um pedido recusado pelo gate não abre espera, e o run termina.
 - `packages/domain/src/adapters/pi/pi-agent-runtime.adapter.int.test.ts`: a pausa e o `continue()` contra o OpenAI falso na rede (o experimento do P4), e "one action at a time".
 - `packages/domain/src/modules/policy/can-decide-approval.unit.test.ts`, `apps/api/src/routes/room-approvals.routes.int.test.ts` (204, 403, 404, 401, 409) e `apps/run-worker/src/telemetry.int.test.ts` (palavra-canário nos argumentos).
+- `packages/domain/src/modules/runs/wait-for-run.int.test.ts`: um run que espera outro em `awaiting_approval` continua esperando até o limite da espera.
 - `apps/run-worker/src/workflows/replay.wf.test.ts`: os históricos gravados antes repetem sem erro de não determinismo, inclusive os de `before-approval-wait/`, gravados com a contagem, em que o run depois de uma recusa do gate fica parado e é cancelado.
 
 ## Quando rever

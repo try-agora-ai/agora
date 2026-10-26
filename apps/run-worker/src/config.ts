@@ -90,7 +90,8 @@ const WorkerEnv = z.object({
   RUN_HEARTBEAT_INTERVAL_MS: ms(2_000),
   RUN_HEARTBEAT_TIMEOUT_MS: ms(30_000),
   RUN_MAX_HEARTBEAT_THROTTLE_MS: ms(2_000),
-  RUN_MODEL_TIMEOUT_MS: ms(600_000),
+  // #385: longer than a wait for another run (RUN_WAIT_MAX_MS), which happens inside the model's turn.
+  RUN_MODEL_TIMEOUT_MS: ms(1_200_000),
   // #37, item 4: a stream of the model silent this long has hung; the call is aborted and the attempt retried. A
   // starting value, to calibrate: reasoning models stay silent for long stretches before they write.
   RUN_STREAM_IDLE_TIMEOUT_MS: ms(60_000),
@@ -156,6 +157,12 @@ const WorkerEnv = z.object({
    */
   APPROVAL_RESEND_AFTER_MS: ms(10_000),
   APPROVAL_RESEND_CHECK_INTERVAL_MS: ms(10_000),
+  /**
+   * #385 (P2 of epic #4): how often a run waiting for another run (`wait_for_run`) reads whether it ended, and for how
+   * long at most; past it, the run goes on without the other. The wait counts in the run's active time.
+   */
+  RUN_WAIT_POLL_MS: ms(2_000),
+  RUN_WAIT_MAX_MS: ms(600_000),
   /** A run queued or working longer than this raises the alert "run stuck". */
   RUN_STUCK_AFTER_MS: ms(600_000),
   RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
@@ -204,6 +211,11 @@ export function loadConfig(env: Env = process.env) {
   if (parsed.RUN_MAX_DURATION_MS <= parsed.RUN_MAX_ACTIVE_MS) {
     throw new ConfigError(
       "Invalid environment: RUN_MAX_DURATION_MS is invalid (it must be longer than RUN_MAX_ACTIVE_MS)",
+    );
+  }
+  if (parsed.RUN_MODEL_TIMEOUT_MS <= parsed.RUN_WAIT_MAX_MS) {
+    throw new ConfigError(
+      "Invalid environment: RUN_MODEL_TIMEOUT_MS is invalid (it must be longer than RUN_WAIT_MAX_MS, as the wait for another run happens in the model's turn)",
     );
   }
   return {
@@ -255,6 +267,7 @@ export function loadConfig(env: Env = process.env) {
       // #383: read by the Room's schedule from the settings recorded in its history.
       roomMaxActiveRuns: parsed.ROOM_MAX_ACTIVE_RUNS,
       roomScheduleCheckMs: parsed.ROOM_SCHEDULE_CHECK_INTERVAL_MS,
+      runWait: { pollMs: parsed.RUN_WAIT_POLL_MS, maxMs: parsed.RUN_WAIT_MAX_MS },
       dailyCostAlertMicroUsd: parsed.RUN_DAILY_COST_ALERT_USD,
       // #302: off without a model; the workflow reads it from the settings recorded in its history.
       outputCheck:

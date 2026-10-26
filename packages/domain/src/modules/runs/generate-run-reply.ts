@@ -9,7 +9,14 @@ import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
-import { type PendingAction, runTools, type SearchTopK, type ToolGatewayDeps, topKFor } from "./tool-gateway.ts";
+import {
+  type PendingAction,
+  type RunWait,
+  runTools,
+  type SearchTopK,
+  type ToolGatewayDeps,
+  topKFor,
+} from "./tool-gateway.ts";
 
 /**
  * The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20); or that `signal`
@@ -95,6 +102,8 @@ type GenerateInput = {
   contextTokens: number;
   /** #319: how many chunks a search of the run asks for, by the run's model. */
   searchTopK: SearchTopK;
+  /** #385: the wait for another run, by the run worker's configuration. */
+  runWait: RunWait;
   signal: AbortSignal;
   limits: RunLimits;
   spent: RunSpent;
@@ -162,6 +171,8 @@ async function generate(
     topK: topKFor(input.searchTopK, context.value.model),
     received,
     permissionsVersion: run.permissionsVersion,
+    runWait: input.runWait,
+    onProgress: input.onProgress,
     onPermissionsChanged: (current) => {
       permissionsChangedTo = current;
     },

@@ -439,10 +439,12 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     // Observability of #312: the run's two generations, in one trace with its id.
     const spans = (): ReceivedSpan[] => telemetry?.spans ?? [];
     const generations = () => spans().filter((span) => span.name === "RunActivity:generateReply");
-    await expect.poll(() => new Set(generations().map((span) => span.attributes["agora.run.id"])).size).toBe(2);
-    const runId = generations().at(-1)?.attributes["agora.run.id"];
-    const ofTheRun = generations().filter((span) => span.attributes["agora.run.id"] === runId);
-    expect(ofTheRun).toHaveLength(2);
+    const byRun = () => Map.groupBy(generations(), (span) => span.attributes["agora.run.id"]);
+    // The worker exports its spans in batches, apart from the reply's post: the first generation's batch can arrive
+    // well before the second's. So this waits for every generation of both runs, step 4's one and this run's two, not
+    // for the first span of each run.
+    await expect.poll(() => [...byRun().values()].map((ofRun) => ofRun.length).sort((a, b) => a - b)).toEqual([1, 2]);
+    const ofTheRun = [...byRun().values()].find((ofRun) => ofRun.length === 2) ?? [];
     expect(new Set(ofTheRun.map((span) => span.traceId)).size).toBe(1);
   });
 

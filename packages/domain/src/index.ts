@@ -123,6 +123,7 @@ export {
   type RoomView,
   type RunFailure,
   type RunLimit,
+  readRoomLiveState,
   removeFromWorkspace,
   removeRoomAgent,
   removeRoomMember,
