@@ -2,16 +2,31 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { stackInfo } from "./support/stack.ts";
 
 // #488: the sign-in page measured in a real browser, which lays the page out; jsdom does not. Every control of the
-// column paints from its left edge to its right edge, and each provider's button follows its brand's guidelines:
-// Google's (https://developers.google.com/identity/branding-guidelines and the light, square, Android + Web button of
-// its `signin-assets.zip`) and Microsoft's redlines (https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps).
+// column paints from its left edge to its right edge, except the two provider buttons: each draws its brand's own
+// published button, at the size the brand drew it, from the column's left edge. Google's is the light, square,
+// Android + Web button of https://developers.google.com/static/identity/images/signin-assets.zip; Microsoft's, the
+// light "Sign in with Microsoft" SVG of https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps.
 
-/** The widths of the issue's acceptance criteria. */
+/** The widths of the issue's acceptance criteria, and the column's width at each (384, less the page's padding). */
 const SIZES = [
-  { width: 1440, height: 900 },
-  { width: 1280, height: 800 },
-  { width: 390, height: 844 },
+  { width: 1440, height: 900, column: 384 },
+  { width: 1280, height: 800, column: 384 },
+  { width: 390, height: 844, column: 342 },
 ];
+
+/** Each brand's published button: its SHA-256 as downloaded, and the size it is drawn at. */
+const BRAND_BUTTONS = {
+  "Sign in with Google": {
+    sha256: "9dbc9beb1660ca4de76a724cae014be02b22ecdd8124282318f9f0362579474c",
+    width: 180,
+    height: 40,
+  },
+  "Sign in with Microsoft": {
+    sha256: "e06fb6b9c489d5719260945b5b9108f12fedd77e61206229f5fdd77a060e77a8",
+    width: 215,
+    height: 41,
+  },
+} as const;
 
 /**
  * Where an element's paint starts and ends across: its border box when the border or the fill reaches it. Measured
@@ -31,15 +46,13 @@ function paintedEdges(element: Locator) {
 }
 
 async function openSignIn(page: Page, size: { width: number; height: number }) {
-  await page.setViewportSize(size);
+  await page.setViewportSize({ width: size.width, height: size.height });
   await page.goto(stackInfo().webUrl);
   await expect(page.getByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
 }
 
 for (const size of SIZES) {
-  test(`at ${size.width} wide every control of the sign-in column paints edge to edge of the column`, async ({
-    page,
-  }) => {
+  test(`at ${size.width} wide every control of the sign-in column lines up with the column`, async ({ page }) => {
     await openSignIn(page, size);
     const column = await page.getByRole("main").locator(":scope > div").boundingBox();
     if (!column) throw new Error("the sign-in column is not laid out");
@@ -65,90 +78,82 @@ for (const size of SIZES) {
       offsets[name] = [off(edges.left - column.x), off(column.x + column.width - edges.right)];
       expected[name] = [0, 0];
     }
+    // The brands' buttons keep the width the brands drew them at, from the column's left edge (the founder's call).
+    expected["Sign in with Google"] = [0, size.column - 180];
+    expected["Sign in with Microsoft"] = [0, size.column - 215];
 
-    // fails if: a control paints inside the column (the email button's fill stopping at its transparent border) or
-    // past it (the people of "Sign in as…" bleeding over the margin)
+    // fails if: a control paints inside the column (the email button's fill stopping at its transparent border), past
+    // it (the people of "Sign in as…" bleeding over the margin), or a brand's button is stretched or moved off the edge
     expect(offsets).toEqual(expected);
   });
 }
 
-/** The computed look of a provider's button and where its mark and its label sit, in CSS pixels. */
-function measureProvider(button: Locator) {
-  return button.evaluate((node) => {
-    const style = getComputedStyle(node);
+/** What a provider button draws: the asset's bytes, its own size and the size it is laid out at, in CSS pixels. */
+function drawnAsset(button: Locator) {
+  return button.evaluate(async (node) => {
+    const images = node.querySelectorAll("img");
+    const image = images[0];
+    if (images.length !== 1 || !image) throw new Error("the button does not draw exactly one image");
+    await image.decode();
+    const bytes = await (await fetch(image.currentSrc)).arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     const box = node.getBoundingClientRect();
-    const mark = node.querySelector("img")?.getBoundingClientRect();
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    let text = walker.nextNode();
-    while (text && !text.textContent?.trim()) text = walker.nextNode();
-    if (!mark || !text) throw new Error("the button has no mark or no label");
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    const label = range.getBoundingClientRect();
+    const drawn = image.getBoundingClientRect();
     return {
-      font: style.fontFamily.split(",")[0]?.replaceAll('"', "").trim(),
-      fontSize: style.fontSize,
-      fontWeight: style.fontWeight,
-      color: style.color,
-      background: style.backgroundColor,
-      border: `${style.borderTopWidth} ${style.borderTopColor}`,
-      radius: style.borderTopLeftRadius,
-      height: box.height,
-      mark: { width: mark.width, height: mark.height },
-      markFromEdge: mark.left - box.left,
-      labelAfterMark: label.left - mark.right,
-      // Within the issue's 1 px: the label's glyph box sits in its line box by the font's own ascent and descent.
-      markCentred: Math.abs(mark.top + mark.height / 2 - (box.top + box.height / 2)) < 1,
-      labelCentred: Math.abs(label.top + label.height / 2 - (box.top + box.height / 2)) < 1,
+      sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""),
+      natural: { width: image.naturalWidth, height: image.naturalHeight },
+      drawn: { width: drawn.width, height: drawn.height },
+      button: { width: box.width, height: box.height },
+      hidden: image.getAttribute("aria-hidden"),
     };
   });
 }
 
-test("the Google button follows Google's sign-in button guidelines", async ({ page }) => {
-  await openSignIn(page, SIZES[0] ?? { width: 1440, height: 900 });
-  const button = page.getByRole("button", { name: "Sign in with Google" });
+for (const [label, brand] of Object.entries(BRAND_BUTTONS)) {
+  test(`the ${label} button draws the brand's own published button, unedited and at its own size`, async ({ page }) => {
+    await openSignIn(page, SIZES[0] ?? { width: 1440, height: 900, column: 384 });
+    const button = page.getByRole("button", { name: label });
 
-  // fails if: the button falls back to another font because Google Sans Medium never loaded
-  const loaded = await page.evaluate(() => document.fonts.load('500 14px "Google Sans"', "Sign in with Google"));
-  expect(loaded.length).toBeGreaterThan(0);
-  // fails if: the button leaves Google's spec: Google Sans Medium 14/20 in #1F1F1F, white, a 1 px #747775 stroke, the
-  // kit's 40 px with 4 px corners, the 20 px "G" 12 px from the edge and 10 px before the label
-  expect(await measureProvider(button)).toEqual({
-    font: "Google Sans",
-    fontSize: "14px",
-    fontWeight: "500",
-    color: "rgb(31, 31, 31)",
-    background: "rgb(255, 255, 255)",
-    border: "1px rgb(116, 119, 117)",
-    radius: "4px",
-    height: 40,
-    mark: { width: 20, height: 20 },
-    markFromEdge: 12,
-    labelAfterMark: 10,
-    markCentred: true,
-    labelCentred: true,
+    // fails if: the asset is edited or swapped (its bytes leave the brand's file), stretched or squeezed, framed by a
+    // border or padding of ours, or read aloud on top of the button's label
+    const size = { width: brand.width, height: brand.height };
+    expect(await drawnAsset(button)).toEqual({
+      sha256: brand.sha256,
+      natural: size,
+      drawn: size,
+      button: size,
+      hidden: "true",
+    });
   });
-});
+}
 
-test("the Microsoft button follows Microsoft's sign-in button redlines", async ({ page }) => {
-  await openSignIn(page, SIZES[0] ?? { width: 1440, height: 900 });
-  const button = page.getByRole("button", { name: "Sign in with Microsoft" });
-
-  // fails if: the button leaves Microsoft's light redlines: Segoe UI 15 px at 600 in #5E5E5E, white, a 1 px #8C8C8C
-  // border, square, 41 px high, the 19 px logo 12 px inside the border and 12 px before the label
-  expect(await measureProvider(button)).toEqual({
-    font: "Segoe UI",
-    fontSize: "15px",
-    fontWeight: "600",
-    color: "rgb(94, 94, 94)",
-    background: "rgb(255, 255, 255)",
-    border: "1px rgb(140, 140, 140)",
-    radius: "0px",
-    height: 41,
-    mark: { width: 19, height: 19 },
-    markFromEdge: 13,
-    labelAfterMark: 12,
-    markCentred: true,
-    labelCentred: true,
+// fails if: a provider button loses its visible focus or its hover state, which the brands' assets do not draw
+test("the brands' buttons show the keyboard focus and the hover", async ({ page }) => {
+  await openSignIn(page, SIZES[0] ?? { width: 1440, height: 900, column: 384 });
+  const states: Record<string, { focusRing: boolean; hoverChanges: boolean }> = {};
+  for (const label of Object.keys(BRAND_BUTTONS)) {
+    const button = page.getByRole("button", { name: label });
+    const look = () =>
+      button.evaluate(async (node) => {
+        await Promise.all(node.getAnimations().map((animation) => animation.finished));
+        const style = getComputedStyle(node);
+        return { filter: style.filter, ring: style.boxShadow };
+      });
+    await page.mouse.move(0, 0);
+    const resting = await look();
+    await button.hover();
+    const hovered = await look();
+    await page.mouse.move(0, 0);
+    await button.focus();
+    const focused = await button.evaluate((node) => node.matches(":focus-visible"));
+    states[label] = {
+      focusRing: focused && (await look()).ring !== "none",
+      hoverChanges: hovered.filter !== resting.filter,
+    };
+    await button.blur();
+  }
+  expect(states).toEqual({
+    "Sign in with Google": { focusRing: true, hoverChanges: true },
+    "Sign in with Microsoft": { focusRing: true, hoverChanges: true },
   });
 });

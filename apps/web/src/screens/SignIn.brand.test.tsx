@@ -24,19 +24,22 @@ it("the sign-in page has one top heading, the wordmark", async () => {
   expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["Agora"]);
 });
 
-// fails if: a provider button loses its brand's official mark, or its label leaves the wording the brand allows
+// fails if: a provider button stops drawing the brand's own published button, or the label a screen reader reads
+// leaves the wording the brand allows
 it.each([
-  { label: "Sign in with Google", mark: /\/google-g-logo\.svg\b/ },
-  { label: "Sign in with Microsoft", mark: /\/microsoft-logo\.svg\b/ },
-])("$label shows the brand's own mark beside the label its guidelines allow", async ({ label, mark }) => {
+  { label: "Sign in with Google", asset: /\/google-signin-light-square\.svg\b/ },
+  { label: "Sign in with Microsoft", asset: /\/ms-symbollockup_signin_light\.svg\b/ },
+])("$label draws the brand's own button and is named by its label", async ({ label, asset }) => {
   renderApp({ "/api/me": UNAUTHENTICATED });
 
   const button = await screen.findByRole("button", { name: label });
-  // The mark is decorative: the label names the button, and an alt would read the brand twice.
-  const logo = within(button).getByRole("presentation");
-  expect(logo.tagName).toBe("IMG");
-  expect(logo).toHaveAttribute("src", expect.stringMatching(mark));
-  // Its size, font and spacing are each brand's own, measured where the page is laid out: e2e/sign-in-page.spec.ts.
+  // The asset already draws the label: hidden from assistive technology, so the brand is not read twice.
+  const images = button.querySelectorAll("img");
+  expect(images).toHaveLength(1);
+  expect(images[0]).toHaveAttribute("src", expect.stringMatching(asset));
+  expect(images[0]).toHaveAttribute("aria-hidden", "true");
+  expect(within(button).getByText(label)).toHaveClass("sr-only");
+  // That the asset is the brand's file, unedited and at its own size, is checked where it loads: e2e/sign-in-page.spec.ts.
 });
 
 // fails if: the invite page loses the brand scene
