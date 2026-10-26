@@ -36,7 +36,7 @@ it.each([
   const logo = within(button).getByRole("presentation");
   expect(logo.tagName).toBe("IMG");
   expect(logo).toHaveAttribute("src", expect.stringMatching(mark));
-  expect(logo).toHaveClass("size-5");
+  // Its size, font and spacing are each brand's own, measured where the page is laid out: e2e/sign-in-page.spec.ts.
 });
 
 // fails if: the invite page loses the brand scene
