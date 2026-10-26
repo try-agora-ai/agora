@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -67,6 +67,7 @@ export const asStatus = (status: string): RunStatus => {
   if (
     status === "queued" ||
     status === "working" ||
+    status === "awaiting_approval" ||
     status === "done" ||
     status === "limit_reached" ||
     status === "failed" ||
@@ -160,6 +161,9 @@ export async function transitionRun(
   auth: AuthContext,
   change:
     | { runId: string; from: RunStatus; to: "queued" | "working"; at: Date }
+    /** #386: the run pauses on a write, and goes on once it is decided; it keeps when it first started. */
+    | { runId: string; from: "working"; to: "awaiting_approval" }
+    | { runId: string; from: "awaiting_approval"; to: "working" }
     | {
         runId: string;
         from: RunStatus;
@@ -177,7 +181,7 @@ export async function transitionRun(
           outcome: change.outcome,
           ...(change.originCollectionIds !== undefined && { originCollectionIds: change.originCollectionIds }),
         }
-      : change.to === "working"
+      : "at" in change && change.to === "working"
         ? { startedAt: change.at }
         : {};
   const rows = await tx
@@ -363,4 +367,22 @@ export async function countWorkingRuns(db: Db | Tx, auth: AuthContext, roomId: s
     .from(run)
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), eq(run.status, "working")));
   return row?.working ?? 0;
+}
+
+/**
+ * #385: the runs of the Room not finished (queued or working), for its activity board; the order they were asked for
+ * is the caller's to read, from the seq of each one's queued event.
+ */
+export async function findUnfinishedRoomRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<RunRecord[]> {
+  const rows = await db
+    .select(runColumns)
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, roomId),
+        notInArray(run.status, ["done", "limit_reached", "failed", "cancelled"]),
+      ),
+    );
+  return rows.map(toRecord);
 }

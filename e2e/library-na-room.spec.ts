@@ -290,7 +290,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
     expect(tool?.attributes["agora.tool.result_count"]).toBeGreaterThan(0);
     const ofTheRun = spans().filter((span) => span.attributes["agora.run.id"] === runId);
     expect(new Set(ofTheRun.map((span) => span.traceId)).size).toBe(1);
-    expect(ofTheRun.map((span) => span.name)).toContain("RunActivity:generateReply");
+    // #386: a run started now generates by `generateReplyV2`, the model's turn that may pause on a write.
+    expect(ofTheRun.map((span) => span.name)).toContain("RunActivity:generateReplyV2");
     // #332: the search in the Core, its request's span a child of the tool's, in the run's trace and with its id.
     const ofTheCore = () => spans().filter((span) => span.service === "agora-core" && span.traceId === tool?.traceId);
     await expect

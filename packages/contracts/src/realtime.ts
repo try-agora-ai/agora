@@ -68,12 +68,13 @@ export type RealtimePresence = z.infer<typeof RealtimePresence>;
 
 /**
  * #320: what the agent's run is doing, and for how long it has been, by the server's clock when the event was sent;
- * the client counts on from there. Only the kind of step, never what the tool was asked.
+ * the client counts on from there. Only the kind of step, never what the tool was asked. #385: a run waiting for
+ * another run names that run's agent, so the Room shows "Waiting for @Analista".
  */
-const AgentStep = z.strictObject({
-  kind: z.enum(["searching_library"]),
-  elapsedMs: z.number().int().nonnegative(),
-});
+const AgentStep = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("searching_library"), elapsedMs: z.number().int().nonnegative() }),
+  z.strictObject({ kind: z.literal("waiting_for_run"), agentId: AgentId, elapsedMs: z.number().int().nonnegative() }),
+]);
 
 /** Who is writing. Only people send it for now; an agent writing comes from its run, with the same line on screen. */
 const TypingAuthor = z.discriminatedUnion("type", [
