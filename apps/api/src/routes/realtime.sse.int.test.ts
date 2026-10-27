@@ -29,7 +29,13 @@ it("reconnecting with Last-Event-ID receives exactly the events written while di
   expect(first.headers.get("content-type")).toContain("text/event-stream");
   const sse = openSse(first);
   const [ready] = await sse.events(1);
-  expect(ready).toEqual({ event: "ready", data: JSON.stringify({ rooms: [{ roomId: room.id, lastSeq: 3 }] }) });
+  expect(ready).toEqual({
+    event: "ready",
+    data: JSON.stringify({
+      rooms: [{ roomId: room.id, lastSeq: 3 }],
+      live: [{ roomId: room.id, present: [], typing: [] }],
+    }),
+  });
   await post(app, session, room.id, 4);
   expect(seqsAndTexts(await sse.events(1))).toEqual([[4, "message 4"]]);
   await sse.close();
@@ -38,7 +44,13 @@ it("reconnecting with Last-Event-ID receives exactly the events written while di
   const again = openSse(await stream(app, session, `room=${room.id}`, { "Last-Event-ID": "4" }));
 
   const [readyAgain, ...missed] = await again.events(4);
-  expect(readyAgain).toEqual({ event: "ready", data: JSON.stringify({ rooms: [{ roomId: room.id, lastSeq: 7 }] }) });
+  expect(readyAgain).toEqual({
+    event: "ready",
+    data: JSON.stringify({
+      rooms: [{ roomId: room.id, lastSeq: 7 }],
+      live: [{ roomId: room.id, present: [], typing: [] }],
+    }),
+  });
   expect(seqsAndTexts(missed)).toEqual([
     [5, "message 5"],
     [6, "message 6"],
@@ -88,7 +100,10 @@ it("without Last-Event-ID or a last seen seq, the stream gives the current seq a
   const [ready] = await sse.events(1);
   await post(app, session, room.id, 3);
 
-  expect(JSON.parse(ready?.data ?? "")).toEqual({ rooms: [{ roomId: room.id, lastSeq: 2 }] });
+  expect(JSON.parse(ready?.data ?? "")).toEqual({
+    rooms: [{ roomId: room.id, lastSeq: 2 }],
+    live: [{ roomId: room.id, present: [], typing: [] }],
+  });
   expect(seqsAndTexts(await sse.events(1))).toEqual([[3, "message 3"]]);
   await sse.close();
 });
@@ -152,6 +167,10 @@ it("one connection follows several Rooms and says which Room each event is from"
     rooms: [
       { roomId: room.id, lastSeq: 0 },
       { roomId: other.id, lastSeq: 1 },
+    ],
+    live: [
+      { roomId: room.id, present: [], typing: [] },
+      { roomId: other.id, present: [], typing: [] },
     ],
   });
   expect(RealtimeRoomEvent.parse(JSON.parse(replayed?.data ?? "")).roomId).toBe(other.id);

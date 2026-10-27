@@ -39,15 +39,6 @@ export const RealtimeQuery = z.strictObject({
 /** Headers of `GET /realtime`. The browser sends `Last-Event-ID` when it reconnects on its own: the last seq seen. */
 export const RealtimeHeaders = z.object({ "last-event-id": z.coerce.number().int().min(0).optional() });
 
-/**
- * `event: ready`, the first event of every connection: the Room's `seq` now, where the stream starts when no
- * position was given (the history comes from `GET /rooms/:roomId/events`).
- */
-export const RealtimeReady = z.strictObject({
-  rooms: z.array(z.strictObject({ roomId: RoomId, lastSeq: z.number().int().min(0) })),
-});
-export type RealtimeReady = z.infer<typeof RealtimeReady>;
-
 /** `event: room.event`, with `id:` set to the seq: an event of the log of the Room. */
 export const RealtimeRoomEvent = z.strictObject({ roomId: RoomId, event: RoomEvent });
 export type RealtimeRoomEvent = z.infer<typeof RealtimeRoomEvent>;
@@ -88,6 +79,24 @@ const TypingAuthor = z.discriminatedUnion("type", [
  */
 export const RealtimeTyping = z.strictObject({ roomId: RoomId, typing: z.array(TypingAuthor) });
 export type RealtimeTyping = z.infer<typeof RealtimeTyping>;
+
+/**
+ * `event: ready`, the first event: each Room's current seq and complete ephemeral state, including empty lists.
+ * Without a cursor, history comes from HTTP; `live` is optional for older servers (ADR-0005).
+ */
+export const RealtimeReady = z.strictObject({
+  rooms: z.array(z.strictObject({ roomId: RoomId, lastSeq: z.number().int().min(0) })),
+  live: z
+    .array(
+      z.strictObject({
+        roomId: RoomId,
+        present: RealtimePresence.shape.present,
+        typing: RealtimeTyping.shape.typing,
+      }),
+    )
+    .optional(),
+});
+export type RealtimeReady = z.infer<typeof RealtimeReady>;
 
 /** `POST /realtime/heartbeat`: the connection `streamId` is alive and keeps the person present in these Rooms. */
 export const RealtimeHeartbeatBody = z.strictObject({

@@ -96,9 +96,7 @@ export function createRealtime({
 
   function close() {
     if (source) {
-      // Who is typing or present is known only while a connection is open: the server sends it only when it changes,
-      // and a new connection starts from nobody. Shown past the drop, it would stay until the next one gets ready, or
-      // forever.
+      // ADR-0025: ephemeral state is trustworthy only while connected; ready supplies the next complete snapshot.
       for (const follower of followers.values()) {
         follower.typing?.([]);
         follower.presence?.([]);
@@ -153,13 +151,20 @@ export function createRealtime({
     };
     listen("ready", (message) => {
       if (source !== current) return;
+      const data = parse(RealtimeReady, message.data);
       // Without a history cursor, the initial ready is the baseline for writes during the next handoff.
-      for (const room of parse(RealtimeReady, message.data)?.rooms ?? []) {
+      for (const room of data?.rooms ?? []) {
         if (followers.get(room.roomId)?.position() === undefined && !delivered.has(room.roomId))
           delivered.set(room.roomId, room.lastSeq);
       }
       retiring?.close();
       retiring = undefined;
+      // ADR-0005: the replacement owns a complete snapshot, including expirations during the overlap.
+      for (const room of data?.live ?? []) {
+        const follower = followers.get(room.roomId);
+        follower?.presence?.(room.present);
+        follower?.typing?.(room.typing);
+      }
       if (beat) clearTimeout(beat);
       wait = FIRST_WAIT_MS;
       if (status !== "open") setStatus("open");

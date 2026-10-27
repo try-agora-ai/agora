@@ -129,6 +129,16 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         try {
           const ready: RealtimeReady = {
             rooms: follows.map((follow) => ({ roomId: toPublicId("room", follow.roomId), lastSeq: follow.lastSeq })),
+            live: await Promise.all(
+              follows.map(async (follow) => {
+                const state = await follow.snapshotLive();
+                return {
+                  roomId: toPublicId("room", follow.roomId),
+                  present: state.present.map((userId) => toPublicId("user", userId)),
+                  typing: state.typing.map((author) => toTypingAuthorDto(author, deps.clock.now().getTime())),
+                };
+              }),
+            ),
           };
           await stream.writeSSE({ event: "ready", data: JSON.stringify(ready) });
           // #17: a mention of the person in any of their Rooms, so the list marks it without being read again.

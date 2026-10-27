@@ -418,6 +418,44 @@ it("a typing signal of a Room goes to the API", () => {
   ]);
 });
 
+// fails if: expired typing survives promotion, replacement state is merged, or delayed old frames overwrite ready
+it("promotion replaces live state with the ready snapshot despite delayed old frames", async () => {
+  const realtime = createRealtime({ open });
+  const author = event(1).author;
+  const other = { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5" };
+  const typing: unknown[] = [];
+  const presence: unknown[] = [];
+  const stop = realtime.follow(ROOM_A, {
+    ...follower(0).handlers,
+    typing: (authors) => typing.push(authors),
+    presence: (people) => presence.push(people),
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  const old = last();
+  old.emit("ready", { rooms: [], live: [{ roomId: ROOM_A, present: [author.id], typing: [author] }] });
+  expect(typing).toEqual([[author]]);
+  expect(presence).toEqual([[author.id]]);
+  old.emit("room.typing", { roomId: ROOM_A, typing: [author] });
+  old.emit("room.presence", { roomId: ROOM_A, present: [author.id] });
+  old.emit("reconnect", { reason: "lifetime" });
+  const replacement = last();
+  // Typing expired on the server while both streams were open; the old frames arrive late.
+  old.emit("room.typing", { roomId: ROOM_A, typing: [other] });
+  old.emit("room.presence", { roomId: ROOM_A, present: [other.id] });
+  replacement.emit("ready", { rooms: [], live: [{ roomId: ROOM_A, present: [], typing: [] }] });
+  old.emit("room.typing", { roomId: ROOM_A, typing: [author] });
+  old.emit("room.presence", { roomId: ROOM_A, present: [author.id] });
+  expect(typing.at(-1)).toEqual([]);
+  expect(presence.at(-1)).toEqual([]);
+  // The replacement alone owns subsequent ephemeral changes.
+  replacement.emit("room.typing", { roomId: ROOM_A, typing: [other] });
+  replacement.emit("room.presence", { roomId: ROOM_A, present: [other.id] });
+  expect(typing.at(-1)).toEqual([other]);
+  expect(presence.at(-1)).toEqual([other.id]);
+  stop();
+  await vi.advanceTimersByTimeAsync(0);
+});
+
 // fails if: lifetime rotation waits, clears live state, closes the old stream before ready, or repeats overlap events
 it("a planned close opens immediately and keeps live state until the replacement is ready", async () => {
   const statuses: RealtimeStatus[] = [];
