@@ -22,6 +22,7 @@ import {
   waitFor,
   waitUntil,
 } from "./processes.ts";
+import { buildWeb } from "./web.ts";
 
 // The whole Ágora for the end-to-end run (#23, #261), each piece real: databases of its own with the real migrations,
 // the test Valkey, Temporal's development server through the SDK's test environment, the API from source, the web
@@ -236,11 +237,12 @@ export async function startStack(): Promise<() => Promise<void>> {
     api.process.stdout?.pipe(createWriteStream(apiLogFile));
     await waitUntil(api, answers(`http://127.0.0.1:${apiPort}/health`), 30_000);
 
-    // The web as it ships, built and served by Vite's preview with the dev server's /api forwarding. The dev server
-    // itself transforms each module on the first load, and under load it dropped some of those requests.
+    // The web built, in development mode for the direct sign-in, and served by Vite's preview with the dev server's
+    // /api forwarding. The dev server itself transforms each module on the first load, and under load it dropped some
+    // of those requests.
     const vite = `${repoRoot}apps/web/node_modules/vite/bin/vite.js`;
     const outDir = `${repoRoot}node_modules/.cache/e2e-web`;
-    await finished("web build", "apps/web/", [vite, "build", "--outDir", outDir, "--emptyOutDir"], {});
+    await buildWeb(outDir);
     const web = startService(
       "web",
       "apps/web/",

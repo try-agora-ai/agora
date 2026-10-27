@@ -27,8 +27,8 @@ type Props = {
 
 /**
  * The page of Library → Connections the address names (#257): the list, Files or one Connection; `null` outside
- * Connections, which is how Work knows the area is open. Only an Owner manages them: to anyone else every address of
- * Connections reads "Page not found", as a Connection that does not exist (design/240-library-connections, 6).
+ * Connections, which is how `LibraryArea` knows to look further. Only an Owner manages them: to anyone else every
+ * address of Connections reads "Page not found", as a Connection that does not exist (design/240-library-connections, 6).
  */
 export function connectionsPageOf({ route, role, user, navigate, providerReturn, go, ...common }: Props): ReactNode {
   const ofConnections = route.kind === "connections" || route.kind === "files" || route.kind === "connection";

@@ -9,6 +9,7 @@ import {
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
+import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { forgetOpenedUpTo, forgetWrittenUpTo, isCurrentReading, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
@@ -246,7 +247,9 @@ export function useRoomLog({
       if (status === "open") queue.wake();
       if (status === "offline") queue.connectionLost();
     });
-    void fetchRoomEvents(client, roomId).then((result) => {
+    // Downloaded alongside the history, never rejects: a download that fails resolves `null`.
+    const markdown = loadMarkdown();
+    void fetchRoomEvents(client, roomId).then(async (result) => {
       if (!current) return;
       if (!result.ok) {
         // The Room was read a moment ago: a 404 now means the person was removed in between, the same end as a
@@ -259,6 +262,11 @@ export function useRoomLog({
         if (message !== null) setHistory({ kind: "failed", message });
         return;
       }
+      // #457: the history shows once the Markdown parser is in too, so no agent's reply changes height when it gets
+      // formatted; a parser that failed to download leaves the replies as written. Only the messages wait for it: a
+      // refusal above is shown at once (the 2nd round of the review of #492).
+      await markdown;
+      if (!current) return;
       addEvents(result.value.events);
       sync.start(result.value.lastSeq);
       setHistory({ kind: "loaded" });
