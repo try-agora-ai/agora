@@ -464,3 +464,58 @@ it("Access log retries only its failed reading", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
   expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms/access-log"]);
 });
+
+// fails if: a changed filter keeps the old entries or error while the current reading is pending
+it.each([
+  { label: "Room: All rooms", choice: "Product launch", query: `roomId=${ROOM_A.id}` },
+  { label: "Owner: All Owners", choice: "Ada Lovelace", query: `userId=${USER.id}` },
+])("Access log clears the previous result while $label changes", async ({ label, choice, query }) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const filtered = `/api/rooms/access-log?${query}`;
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms/all": ALL_ROOMS,
+      "/api/rooms/access-log": LOG,
+      [filtered]: [held.promise, { status: 200, body: { entries: [], owners: OWNERS } }],
+    },
+    "/manage/rooms",
+  );
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Access log" }));
+  await screen.findByRole("list", { name: "Access log" });
+  fireEvent.keyDown(screen.getByRole("button", { name: label }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: choice }));
+  await waitFor(() => expect(api.requests).toContain(`GET ${filtered}`));
+  expect(screen.queryByRole("list", { name: "Access log" })).toBeNull();
+  expect(screen.getByRole("tabpanel").querySelector('[data-slot="skeleton"]')).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  await act(async () => held.resolve({ status: 503, body: {} }));
+  await screen.findByRole("alert");
+  const before = api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("No Owner has opened a Room they're not in yet.");
+  expect(api.requests.slice(before)).toEqual([`GET ${filtered}`]);
+});
+
+// fails if: changing a failed Access log filter leaves Try again attached to the old error
+it("Access log clears an old error before reading the new filter", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms/all": ALL_ROOMS,
+      "/api/rooms/access-log": { status: 503, body: {} },
+      [`/api/rooms/access-log?roomId=${ROOM_A.id}`]: held.promise,
+    },
+    "/manage/rooms",
+  );
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Access log" }));
+  await screen.findByRole("alert");
+  fireEvent.keyDown(screen.getByRole("button", { name: "Room: All rooms" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Product launch" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.getByRole("tabpanel").querySelector('[data-slot="skeleton"]')).toBeVisible();
+  await act(async () => held.resolve(LOG));
+  await screen.findByRole("list", { name: "Access log" });
+});

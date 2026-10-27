@@ -89,6 +89,11 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
       else if (read.failure === "refused") setTool("not-found");
       else setLoadError(failureText(read.failure));
     },
+    true,
+    () => {
+      setTool(null);
+      setLoadError(null);
+    },
   );
   useEffect(() => {
     let current = true;

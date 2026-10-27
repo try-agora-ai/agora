@@ -1,5 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { ToolPage } from "@/components/agora/tool-page.tsx";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 // #390: Library → Tools as design/379-tools draws it, against the API faked at the network edge.
@@ -635,4 +638,35 @@ it("a Tool page retries only its failed reading", async () => {
   await screen.findByRole("heading", { name: "Linear" });
   expect(screen.queryByRole("alert")).toBeNull();
   expect(api.api.requests.slice(before)).toEqual([`GET /api/library/tools/${LINEAR.id}`]);
+});
+
+// fails if: a Tool key change retains the previous Tool or its failed reading
+it.each(["loaded", "failed"])("a Tool key change clears the previous %s result while waiting", async (previous) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({
+    [`/api/library/tools/${LINEAR.id}`]:
+      previous === "loaded" ? { status: 200, body: LINEAR } : { status: 503, body: {} },
+    [`/api/library/tools/${DOCS_SEARCH.id}`]: [held.promise, { status: 200, body: DOCS_SEARCH }],
+    "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Couldn't load this.",
+    onSignedOut: () => undefined,
+    onBack: () => undefined,
+    onRemoved: () => undefined,
+  };
+  const view = render(<ToolPage {...props} toolId={LINEAR.id} />);
+  if (previous === "loaded") await screen.findByRole("heading", { name: "Linear" });
+  else await screen.findByRole("alert");
+  view.rerender(<ToolPage {...props} toolId={DOCS_SEARCH.id} />);
+  expect(screen.queryByRole("heading", { name: "Linear" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(view.container.querySelector('[data-slot="skeleton"]')).toBeVisible();
+  await act(async () => held.resolve({ status: 503, body: {} }));
+  await screen.findByRole("alert");
+  const before = api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Docs search" });
+  expect(api.requests.slice(before)).toEqual([`GET /api/library/tools/${DOCS_SEARCH.id}`]);
 });

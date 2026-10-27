@@ -76,6 +76,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
         });
     },
     tab === "access-log",
+    () => setLog({ kind: "loading" }),
   );
 
   const open = (roomId: string) => (event: MouseEvent<HTMLAnchorElement>) => {

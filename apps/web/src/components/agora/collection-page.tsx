@@ -101,6 +101,10 @@ export function CollectionPage({
       } else setGrantsError(messageOf(result.failure));
     },
     false,
+    () => {
+      setGrants(null);
+      setGrantsError(null);
+    },
   );
   const loadGrants = grantsReading.load;
 
@@ -123,6 +127,10 @@ export function CollectionPage({
         const message = messageOf(result.failure);
         if (message !== null) setState({ kind: "failed", message });
       }
+    },
+    true,
+    () => {
+      setState({ kind: "loading" });
     },
   );
 

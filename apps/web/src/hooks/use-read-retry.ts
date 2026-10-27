@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** One read and its recovery action. A newer read or an unmount invalidates every older answer. */
+/**
+ * The read callback's identity is its key. Reset drops the previous key's data and error, never on retry.
+ * A newer read or an unmount invalidates every older answer.
+ */
 export function useReadRetry<T>(
   read: () => Promise<T>,
   receive: (answer: T, current: () => boolean) => void,
   enabled = true,
+  reset?: () => void,
 ) {
   const [pending, setPending] = useState(false);
   const generation = useRef(0);
   const inFlight = useRef(false);
   const receiver = useRef(receive);
   receiver.current = receive;
+  const resetter = useRef(reset);
+  resetter.current = reset;
 
   const cancel = useCallback(() => {
     generation.current += 1;
@@ -37,6 +43,7 @@ export function useReadRetry<T>(
   }, [load]);
 
   useEffect(() => {
+    resetter.current?.();
     if (enabled) void load();
     return cancel;
   }, [load, cancel, enabled]);
