@@ -7,6 +7,7 @@ import { openRoomForReading } from "./owner-opening.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
+import type { ToolAccountLabels } from "./room-event-view.ts";
 import { enterPresence, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
 import { ROOM_PAGE, type RoomFollowEnd } from "./room-readers.ts";
 import { findLastSeq } from "./rooms.repo.ts";
@@ -57,7 +58,9 @@ export type RoomFollow = {
  * them off without waiting for a new event. Presence and typing are sent only when they differ from what this follow last sent, starting from nobody.
  */
 export async function followRoom(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs" | "roomReaders">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs" | "roomReaders"> & {
+    toolAccountLabels?: ToolAccountLabels;
+  },
   auth: AuthContext,
   input: { roomId: string; lastSeenSeq?: number | undefined; streamId?: string | undefined },
 ): Promise<Result<RoomFollow, RoomNotFound>> {

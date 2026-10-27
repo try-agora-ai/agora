@@ -3,13 +3,14 @@ import {
   fromPublicId,
   MeResponse,
   Problem,
+  RealtimeRoomEvent,
   RoomCreatedResponse,
   RoomEvent,
   RoomEventsResponse,
   toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { expireApproval } from "@agora/domain";
+import { changeToolAudience, createCollection, expireApproval, followRoom, toolAccountLabels } from "@agora/domain";
 import {
   askApproval,
   type FakeLinearMcpServer,
@@ -25,6 +26,7 @@ import {
 import { afterEach, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
+import { openSse } from "../testing/read-sse.ts";
 
 // #386: an active member of the Room approves or declines an agent's request for a write of a Tool, through the route
 // the web uses; every member reads the request whole in the Room's log.
@@ -107,7 +109,7 @@ async function scenario() {
     args: ISSUE,
   });
   const path = `/rooms/${roomId}/approvals/${toPublicId("approval", asked.approvalId)}/decision`;
-  return { deps, app, owner, session, beaSession, calSession, olgaSession, roomId, path, ...asked };
+  return { deps, app, owner, session, beaSession, calSession, olgaSession, roomId, toolId, path, ...asked };
 }
 
 const decide = (app: App, session: Headers, path: string, decision: "approve" | "decline" = "approve") =>
@@ -169,4 +171,139 @@ it("deciding after the approval expired answers 409 approval_expired", async () 
   expect((await expectJson(await decide(app, beaSession, path, "decline"), 409, Problem)).code).toBe(
     "approval_expired",
   );
+});
+
+// fails if: the member's approval request lacks the stored public account or exposes credential metadata
+it("a member reads the stored Tool account label without its token or vault metadata", async () => {
+  const { app, beaSession, roomId } = await scenario();
+  const log = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: beaSession }),
+    200,
+    RoomEventsResponse,
+  );
+  const request = log.events.find((event) => event.type === "approval.requested");
+  expect(request?.payload).toMatchObject({ toolAccountName: "agora-bot@acme.test" });
+  expect(request && Object.keys(request.payload).sort()).toEqual([
+    "approvalId",
+    "args",
+    "expiresAt",
+    "operation",
+    "requestedBy",
+    "runId",
+    "toolAccountName",
+    "toolId",
+    "toolName",
+  ]);
+  expect(JSON.stringify(log)).not.toContain(TOKEN);
+});
+
+// fails if: a member outside the Tool audience gets the account label, or an Owner cannot read it
+it("the account is omitted outside the Tool audience while its Owner can still read it", async () => {
+  const { app, deps, owner, beaSession, olgaSession, roomId, toolId } = await scenario();
+  const created = await createCollection(deps, owner, { name: "Private", items: [] });
+  expect(created.ok).toBe(true);
+  if (!created.ok) throw new Error(created.error.code);
+  expect((await changeToolAudience(deps, owner, { toolId, audienceCollectionId: created.value.id })).ok).toBe(true);
+  const read = async (headers: Headers) =>
+    expectJson(await app.request(`/rooms/${roomId}/events`, { headers }), 200, RoomEventsResponse);
+  const member = await read(beaSession);
+  const request = member.events.find((event) => event.type === "approval.requested");
+  expect(request?.payload).not.toHaveProperty("toolAccountName");
+  expect(JSON.stringify(member)).not.toContain("agora-bot@acme.test");
+  const owned = await read(olgaSession);
+  expect(owned.events.find((event) => event.type === "approval.requested")?.payload).toMatchObject({
+    toolAccountName: "agora-bot@acme.test",
+  });
+});
+
+// fails if: a second workspace, a nonmember or an anonymous caller can read the Room's account label
+it("the approval account cannot be read outside the Room or workspace", async () => {
+  const { app, deps, calSession, roomId } = await scenario();
+  const stranger = await signIn(deps, "google", bob);
+  await post(app, stranger, "/workspaces", { name: "Globex" });
+  for (const headers of [stranger, calSession]) {
+    const response = await app.request(`/rooms/${roomId}/events`, { headers });
+    expect((await expectJson(response, 404, Problem)).code).toBe("not_found");
+  }
+  expect((await app.request(`/rooms/${roomId}/events`)).status).toBe(401);
+});
+
+// fails if: the live/replay path skips account projection or reveals it after the Tool leaves the Room audience
+it("SSE approval replay includes only the account label the reader can see now", async () => {
+  const { app, deps, owner, beaSession, roomId, toolId } = await scenario();
+  const replay = async () => {
+    const log = await expectJson(
+      await app.request(`/rooms/${roomId}/events`, { headers: beaSession }),
+      200,
+      RoomEventsResponse,
+    );
+    const response = await app.request(`/realtime?room=${roomId}:0`, { headers: beaSession });
+    const sse = openSse(response);
+    try {
+      const frames = await sse.events(log.events.length + 1);
+      return frames
+        .filter((frame) => frame.event === "room.event")
+        .map((frame) => RealtimeRoomEvent.parse(JSON.parse(frame.data ?? "")))
+        .find((frame) => frame.event.type === "approval.requested")?.event.payload;
+    } finally {
+      await sse.close();
+    }
+  };
+  expect(await replay()).toMatchObject({ toolAccountName: "agora-bot@acme.test" });
+  const created = await createCollection(deps, owner, { name: "Private", items: [] });
+  if (!created.ok) throw new Error(created.error.code);
+  expect((await changeToolAudience(deps, owner, { toolId, audienceCollectionId: created.value.id })).ok).toBe(true);
+  expect(await replay()).not.toHaveProperty("toolAccountName");
+});
+
+// fails if: the shared reader omits approval projection, shares the first person's Tool permissions, or projects
+// outside the snapshot that authorized the page
+it("a shared approval replay projects each reader's account label in the same permission snapshot", async () => {
+  const { deps, owner, beaSession, roomId, toolId } = await scenario();
+  const collection = await createCollection(deps, owner, { name: "Private", items: [] });
+  if (!collection.ok) throw new Error(collection.error.code);
+  expect((await changeToolAudience(deps, owner, { toolId, audienceCollectionId: collection.value.id })).ok).toBe(true);
+  const beaIdentity = await deps.identity.readSession(beaSession);
+  if (!beaIdentity) throw new Error("Bea must have a session");
+  const beaAuth = { ...owner, userId: beaIdentity.user.id, role: "member" as const };
+  const snapshots = new Set<Parameters<typeof toolAccountLabels>[0]>();
+  const readers: string[] = [];
+  const enriched = {
+    ...deps,
+    toolAccountLabels: async (...args: Parameters<typeof toolAccountLabels>) => {
+      snapshots.add(args[0]);
+      readers.push(args[1].userId);
+      return toolAccountLabels(...args);
+    },
+  };
+  const bareRoomId = fromPublicId("room", roomId) ?? "";
+  const follows = await Promise.all(
+    [owner, beaAuth].map((auth) => followRoom(enriched, auth, { roomId: bareRoomId, lastSeenSeq: 0 })),
+  );
+  const received = follows.map((follow) => {
+    if (!follow.ok) throw new Error(follow.error.code);
+    const request = Promise.withResolvers<unknown>();
+    follow.value.start({
+      async deliver(_roomId, events) {
+        request.resolve(events.find((event) => event.type === "approval.requested")?.payload);
+      },
+      async end(_roomId, reason) {
+        request.reject(new Error(reason));
+      },
+      fail(_roomId, error) {
+        request.reject(error);
+      },
+    });
+    return request.promise;
+  });
+  try {
+    const [owned, member] = await Promise.all(received);
+    expect(owned).toMatchObject({ toolAccountName: "agora-bot@acme.test" });
+    expect(member).not.toHaveProperty("toolAccountName");
+    expect(readers).toEqual([owner.userId, beaAuth.userId]);
+    expect(snapshots.size).toBe(1);
+    expect(deps.logger.lines.filter((line) => line.msg === "room page read").map((line) => line.streams)).toContain(2);
+  } finally {
+    await Promise.all(follows.map((follow) => (follow.ok ? follow.value.stop() : Promise.resolve())));
+  }
 });

@@ -4,6 +4,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { decideRoomAccess } from "./require-room-access.ts";
 import type { RoomEvent } from "./room-event.ts";
+import { roomEventViews, type ToolAccountLabels } from "./room-event-view.ts";
 import { findRoomWithMemberships, listEvents, type Membership, type RoomView } from "./rooms.repo.ts";
 
 /** How many events one read of the log brings; a longer replay takes several reads, and a shorter page is the end. */
@@ -17,21 +18,19 @@ export type RoomFollowEnd = "not_a_member" | "suspended";
  */
 type RoomPage = { events: RoomEvent[]; ended?: RoomFollowEnd; reading: boolean };
 
+type ReadDeps = Pick<Deps, "db" | "logger"> & { toolAccountLabels?: ToolAccountLabels };
+
 /**
  * The readers of the Rooms followed on this instance (#517): the follows of a Room that ask for the page after the
  * same seq at the same time share one read of it, in one transaction, instead of one each. A follow at another seq (a
  * replay, or one that fell behind) reads on its own, the same way.
  */
 export type RoomReaders = {
-  read(
-    deps: Pick<Deps, "db" | "logger">,
-    auth: AuthContext,
-    input: { roomId: string; after: number },
-  ): Promise<RoomPage>;
+  read(deps: ReadDeps, auth: AuthContext, input: { roomId: string; after: number }): Promise<RoomPage>;
 };
 
 type Asking = {
-  deps: Pick<Deps, "db" | "logger">;
+  deps: ReadDeps;
   auth: AuthContext;
   resolve: (page: RoomPage) => void;
   reject: (error: unknown) => void;
@@ -69,7 +68,15 @@ export function createRoomReaders(): RoomReaders {
     const cut = events.findIndex(
       (event) => event.type === "member.suspended" && event.payload.userId === one.auth.userId,
     );
-    return cut === -1 ? { events, reading } : { events: events.slice(0, cut), ended: "suspended", reading };
+    // ADR-0047: account labels depend on this person's Tool access in the same snapshot, after their visibility cut.
+    const visible = await roomEventViews(
+      tx,
+      one.auth,
+      roomId,
+      cut === -1 ? events : events.slice(0, cut),
+      one.deps.toolAccountLabels,
+    );
+    return cut === -1 ? { events: visible, reading } : { events: visible, ended: "suspended", reading };
   }
 
   async function readTogether(roomId: string, after: number, asking: Asking[]): Promise<void> {

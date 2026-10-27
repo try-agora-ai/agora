@@ -91,6 +91,7 @@ export {
   startConnection,
   startReconnection,
   type ToolView,
+  toolAccountLabels,
   unlinkCollection,
   uploadLibraryFile,
 } from "./modules/library/index.ts";

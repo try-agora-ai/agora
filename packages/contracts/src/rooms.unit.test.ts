@@ -199,3 +199,27 @@ describe("RoomEvent of a stopped run (#387)", () => {
     expect(RoomEvent.parse(cancelled)).toEqual(cancelled);
   });
 });
+
+// fails if: adding the public Tool account label rejects old requests or drops the label
+it("approval requests accept the public account label and historical requests without it", () => {
+  const request = {
+    seq: 1,
+    eventId,
+    type: "approval.requested",
+    author: agent(atlas),
+    createdAt: "2026-10-26T14:02:00.000Z",
+    payload: {
+      approvalId: "approval_0199e5c2-7f3a-7b4c-8d5e-0000000000d1",
+      runId: "run_0199e5c2-7f3a-7b4c-8d5e-0000000000c1",
+      requestedBy: maya,
+      toolId: "tool_0199e5c2-7f3a-7b4c-8d5e-0000000000e1",
+      toolName: "Linear",
+      operation: "create_issue",
+      args: { title: "Checkout" },
+      expiresAt: "2026-10-27T14:02:00.000Z",
+    },
+  };
+  expect(RoomEvent.safeParse(request).success).toBe(true);
+  const labeled = { ...request, payload: { ...request.payload, toolAccountName: "agora-bot@acme.test" } };
+  expect(RoomEvent.safeParse(labeled)).toMatchObject({ success: true, data: labeled });
+});

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { renderApp, USER } from "@/testing/render-app.tsx";
 
@@ -22,6 +22,24 @@ it("the sign-in page has one top heading, the wordmark", async () => {
 
   await screen.findByRole("heading", { name: "Welcome to Agora" });
   expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["Agora"]);
+});
+
+// fails if: a provider button stops drawing the brand's own published button, or the label a screen reader reads
+// leaves the wording the brand allows
+it.each([
+  { label: "Sign in with Google", asset: /\/google-signin-light-square\.svg\b/ },
+  { label: "Sign in with Microsoft", asset: /\/ms-symbollockup_signin_light\.svg\b/ },
+])("$label draws the brand's own button and is named by its label", async ({ label, asset }) => {
+  renderApp({ "/api/me": UNAUTHENTICATED });
+
+  const button = await screen.findByRole("button", { name: label });
+  // The asset already draws the label: hidden from assistive technology, so the brand is not read twice.
+  const images = button.querySelectorAll("img");
+  expect(images).toHaveLength(1);
+  expect(images[0]).toHaveAttribute("src", expect.stringMatching(asset));
+  expect(images[0]).toHaveAttribute("aria-hidden", "true");
+  expect(within(button).getByText(label)).toHaveClass("sr-only");
+  // That the asset is the brand's file, unedited and at its own size, is checked where it loads: e2e/sign-in-page.spec.ts.
 });
 
 // fails if: the invite page loses the brand scene

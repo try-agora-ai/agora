@@ -1,0 +1,61 @@
+import type { RoomEvent } from "@agora/contracts";
+
+type Request = Extract<RoomEvent, { type: "approval.requested" }>;
+export type ApprovalState =
+  | "pending"
+  | "approved"
+  | "running"
+  | "done"
+  | "failed"
+  | "interrupted"
+  | "notAllowed"
+  | "declined"
+  | "expired"
+  | "notNeeded";
+
+/** Project only events after this request: a run may ask for several approvals in succession. */
+export function approvalAfter(request: Request, events: RoomEvent[]) {
+  let state: ApprovalState = "pending";
+  let decidedBy: string | undefined;
+  let decidedAt: string | undefined;
+  let stoppedBy: string | undefined;
+  let finishedAt: string | undefined;
+  for (const event of events) {
+    if (event.seq <= request.seq) continue;
+    if ("approvalId" in event.payload && event.payload.approvalId === request.payload.approvalId) {
+      switch (event.type) {
+        case "approval.approved":
+        case "approval.declined":
+          state = event.type === "approval.approved" ? "approved" : "declined";
+          decidedBy = event.author.id;
+          decidedAt = event.createdAt;
+          break;
+        case "approval.cancelled":
+          state = "notNeeded";
+          stoppedBy = event.payload.stoppedBy;
+          break;
+        case "approval.expired":
+          state = "expired";
+          break;
+        case "action.finished":
+          state = (
+            { executed: "done", failed: "failed", interrupted: "interrupted", not_allowed: "notAllowed" } as const
+          )[event.payload.status];
+          finishedAt = event.createdAt;
+          break;
+      }
+    }
+    if (event.type === "run.state_changed" && event.payload.runId === request.payload.runId) {
+      if (state === "approved" && event.payload.status === "working") state = "running";
+      if (
+        (state === "pending" || state === "expired") &&
+        event.payload.status === "cancelled" &&
+        event.payload.reason === "stopped"
+      ) {
+        state = "notNeeded";
+        stoppedBy = event.payload.stoppedBy;
+      }
+    }
+  }
+  return { state, decidedBy, decidedAt, finishedAt, stoppedBy };
+}
