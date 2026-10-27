@@ -19,7 +19,8 @@ Cada membro da Room precisa ver quem está presente e quem está escrevendo. Ess
 - **O selo da 1ª versão deste ADR saiu.** Ele bloqueava por 45 s a volta de uma entrada apagada. Sem a criação pelo heartbeat, ficou sem função, e o cliente continua sorteando um id novo a cada conexão.
 - "Digitando" chega por `POST /realtime/typing`, expira em 5 s e aceita no máximo um sinal a cada 2 s por pessoa e Room; o excedente é descartado e contado no log.
 - O canal `room-live:<room_id>` só avisa que algo mudou. Cada stream relê o estado, confere de novo que a pessoa é membro ativo e manda a lista inteira (`room.presence`, `room.typing`), sem `id`, só quando ela difere do último envio daquele stream. A expiração não avisa ninguém; o stream confere num intervalo.
-- O cliente considera "digitando" válido só enquanto a conexão está aberta: ao perdê-la, por queda ou reabertura, limpa a indicação, e a conexão nova recomeça de ninguém.
+- Na troca planejada (#519, ADR-0005), a conexão substituta registra sua presença antes de a antiga fechar. Como a pessoa conta enquanto tiver uma conexão válida, a lista dos outros não a perde. A web mantém presença e "digitando" durante a troca.
+- O cliente considera "digitando" válido só enquanto a conexão está aberta: ao perdê-la, por queda ou reabertura sem sobreposição, limpa a indicação, e a conexão nova recomeça de ninguém.
 
 ## Alternativas rejeitadas
 

@@ -272,7 +272,10 @@ it("the server closes the stream after its lifetime, and the subscription is rel
   const sse = openSse(await stream(app, session, `room=${room.id}`));
   await sse.events(1);
 
-  expect(await sse.ended()).toBe(true);
+  expect(await sse.events(1)).toEqual([{ event: "reconnect", data: '{"reason":"lifetime"}' }]);
+  const ended = await sse.ended();
+  await sse.close();
+  expect(ended).toBe(true);
   await expect
     .poll(() => deps.logger.lines.filter((line) => line.msg === "room subscription ended"))
     .toEqual([expect.objectContaining({ roomId: room.id, reason: "closed" })]);
@@ -331,4 +334,18 @@ it("opening the stream while Redis is down answers 500 instead of waiting", asyn
   expect(res).toBeInstanceOf(Response);
   if (res === "still waiting") return;
   expect((await expectJson(res, 500, Problem)).code).toBe("internal_error");
+});
+
+// fails if: the lifetime cut has no ephemeral warning or reason in the log
+it("lifetime rotation warns without an id and logs its reason", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps, { realtime: { maxStreamMs: 50 } });
+  const { session, room } = await acmeRoom(app, deps);
+  const res = await stream(app, session, `room=${room.id}`);
+  const body = await res.text();
+  expect(body).toContain('event: reconnect\ndata: {"reason":"lifetime"}\n\n');
+  expect(body).not.toContain("id:");
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ msg: "realtime stream rotating", reason: "lifetime" }),
+  );
 });

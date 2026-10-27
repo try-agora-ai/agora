@@ -65,6 +65,7 @@ const PROBED = new Set([
   // The planned close: the request id ties a stream's close to the person whose subscription it opened.
   "room subscription started",
   "realtime stream closed",
+  "realtime stream rotating",
 ]);
 const config = loadConfig();
 const logger = createJsonLogger({

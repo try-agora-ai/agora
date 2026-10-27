@@ -71,7 +71,7 @@ export function completedPasses(root) {
 }
 
 /**
- * From the server closing this person's stream at the end of its lifetime to the first ready of the next one. The
+ * From the server warning this person's stream at the end of its lifetime (closing in older versions) to the first ready of the next one. The
  * request id ties the close to the person: "room subscription started" logs both under the same request logger.
  */
 export function plannedCloseToReady(probes, row) {
@@ -83,7 +83,7 @@ export function plannedCloseToReady(probes, row) {
   const close = probes
     .filter(
       (p) =>
-        p.message === "realtime stream closed" &&
+        (p.message === "realtime stream rotating" || p.message === "realtime stream closed") &&
         p.reason === "lifetime" &&
         own.has(p.requestId) &&
         p.at >= row.start &&

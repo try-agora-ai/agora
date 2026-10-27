@@ -2,6 +2,8 @@ import {
   RealtimeAttention,
   RealtimeMentioned,
   RealtimePresence,
+  RealtimeReady,
+  RealtimeReconnect,
   RealtimeRoomEnded,
   RealtimeRoomEvent,
   RealtimeTyping,
@@ -79,6 +81,8 @@ export function createRealtime({
   const attentionListeners = new Set<(roomId: string) => void>();
   const mentionListeners = new Set<(roomId: string) => void>();
   let source: EventSourceLike | undefined;
+  let retiring: EventSourceLike | undefined;
+  const delivered = new Map<string, number>();
   let retry: ReturnType<typeof setTimeout> | undefined;
   let beat: ReturnType<typeof setTimeout> | undefined;
   let wait = FIRST_WAIT_MS;
@@ -100,6 +104,8 @@ export function createRealtime({
         follower.presence?.([]);
       }
     }
+    retiring?.close();
+    retiring = undefined;
     source?.close();
     source = undefined;
     if (retry) clearTimeout(retry);
@@ -119,50 +125,75 @@ export function createRealtime({
     }, HEARTBEAT_MS);
   }
 
-  function connect() {
-    close();
+  function connect(planned = false) {
+    if (planned) retiring = source;
+    else {
+      close();
+      delivered.clear();
+    }
     if (followers.size === 0) {
       if (status !== "idle") setStatus("idle");
       return;
     }
     const query = new URLSearchParams();
     for (const [roomId, follower] of followers) {
-      const position = follower.position();
-      query.append("room", position === undefined ? roomId : `${roomId}:${position}`);
+      const position = Math.max(follower.position() ?? -1, delivered.get(roomId) ?? -1);
+      query.append("room", position < 0 ? roomId : `${roomId}:${position}`);
     }
     // A new id per connection: the clean close of the old one must not take the new one's presence away.
     const streamId = signals ? crypto.randomUUID() : undefined;
     if (streamId) query.append("stream", streamId);
     const current = open(`${REALTIME_URL}?${query}`);
     source = current;
-    setStatus("connecting");
-    current.addEventListener("ready", () => {
+    if (!planned) setStatus("connecting");
+    const listen = (type: string, listener: (event: MessageEvent) => void) => {
+      current.addEventListener(type, (event) => {
+        if (source === current || retiring === current) listener(event);
+      });
+    };
+    listen("ready", (message) => {
+      if (source !== current) return;
+      // Without a history cursor, the initial ready is the baseline for writes during the next handoff.
+      for (const room of parse(RealtimeReady, message.data)?.rooms ?? []) {
+        if (followers.get(room.roomId)?.position() === undefined && !delivered.has(room.roomId))
+          delivered.set(room.roomId, room.lastSeq);
+      }
+      retiring?.close();
+      retiring = undefined;
+      if (beat) clearTimeout(beat);
       wait = FIRST_WAIT_MS;
-      setStatus("open");
+      if (status !== "open") setStatus("open");
       if (streamId) beatEvery(streamId, current);
     });
-    current.addEventListener("room.typing", (message) => {
+    listen("room.typing", (message) => {
       const data = parse(RealtimeTyping, message.data);
       if (data) followers.get(data.roomId)?.typing?.(data.typing);
     });
-    current.addEventListener("room.presence", (message) => {
+    listen("room.presence", (message) => {
       const data = parse(RealtimePresence, message.data);
       if (data) followers.get(data.roomId)?.presence?.(data.present);
     });
-    current.addEventListener("room.event", (message) => {
+    listen("room.event", (message) => {
       const data = parse(RealtimeRoomEvent, message.data);
-      if (data) followers.get(data.roomId)?.event(data.event);
+      if (!data) return;
+      const follower = followers.get(data.roomId);
+      const position = Math.max(delivered.get(data.roomId) ?? -1, follower?.position() ?? -1);
+      // ADR-0005: both streams can deliver the same seq while the replacement catches up.
+      if (follower && data.event.seq > position) {
+        delivered.set(data.roomId, data.event.seq);
+        follower.event(data.event);
+      }
     });
     // #17: a mention of the person in any of their Rooms, followed by this connection or not.
-    current.addEventListener("room.mentioned", (message) => {
+    listen("room.mentioned", (message) => {
       const data = parse(RealtimeMentioned, message.data);
       if (data) for (const listener of mentionListeners) listener(data.roomId);
     });
-    current.addEventListener("room.attention", (message) => {
+    listen("room.attention", (message) => {
       const data = parse(RealtimeAttention, message.data);
       if (data) for (const listener of attentionListeners) listener(data.roomId);
     });
-    current.addEventListener("room.ended", (message) => {
+    listen("room.ended", (message) => {
       const data = parse(RealtimeRoomEnded, message.data);
       const follower = data && followers.get(data.roomId);
       if (!data || !follower) return;
@@ -170,7 +201,15 @@ export function createRealtime({
       followers.delete(data.roomId);
       follower.ended(data.reason);
     });
+    listen("reconnect", (message) => {
+      if (source === current && !retiring && parse(RealtimeReconnect, message.data)) connect(true);
+    });
     current.onerror = () => {
+      if (retiring === current) {
+        retiring.close();
+        retiring = undefined;
+        return;
+      }
       if (source !== current) return;
       close();
       setStatus("offline");

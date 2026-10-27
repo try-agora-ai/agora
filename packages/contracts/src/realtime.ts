@@ -115,3 +115,7 @@ export type RealtimeMentioned = z.infer<typeof RealtimeMentioned>;
  */
 export const RealtimeAttention = z.strictObject({ roomId: RoomId, kind: z.literal("approvals") });
 export type RealtimeAttention = z.infer<typeof RealtimeAttention>;
+
+/** `event: reconnect`, without `id`: rotate before the stream lifetime ends, keeping the old stream until ready. */
+export const RealtimeReconnect = z.strictObject({ reason: z.literal("lifetime") });
+export type RealtimeReconnect = z.infer<typeof RealtimeReconnect>;

@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 import { openSse, type SseFrame } from "../testing/read-sse.ts";
-import { acmeRoom, beaIn, carl, stream } from "../testing/realtime-scenario.ts";
+import { acmeRoom, beaIn, carl, post, seqsAndTexts, stream } from "../testing/realtime-scenario.ts";
 
 const ADA_TAB = "0199e5c2-7f3a-7b4c-8d5e-00000000000a";
 const BEA_TAB = "0199e5c2-7f3a-7b4c-8d5e-00000000000b";
@@ -163,4 +163,42 @@ it("the heartbeat and the typing signal without a session get 401", async () => 
 
   await expectJson(beat, 401, Problem);
   await expectJson(typing, 401, Problem);
+});
+
+// fails if: the old stream closes at the warning, loses messages during rotation, or removes an overlapping presence
+it("planned rotation delivers through the overlap and never removes the person from the other stream", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const rotatingApp = createApp(deps, { realtime: { maxStreamMs: 50 } });
+  const { session, workspace, room } = await acmeRoom(app, deps);
+  const beaSession = await beaIn(deps, workspace.id, room.id, true);
+  const [ada, bea] = [await userIdOf(app, session), await userIdOf(app, beaSession)];
+  const observer = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
+  await observer.events(2);
+  const old = openSse(await stream(rotatingApp, session, `room=${room.id}:0&stream=${ADA_TAB}`));
+  await old.events(2);
+  expect(presentIn((await observer.events(1))[0], room.id)).toEqual([ada, bea].sort());
+  expect(await old.events(1)).toEqual([{ event: "reconnect", data: '{"reason":"lifetime"}' }]);
+  await post(app, session, room.id, 1);
+  await expect(old.events(1)).resolves.toEqual([
+    expect.objectContaining({ event: "room.event", id: "1", data: expect.stringContaining('"text":"message 1"') }),
+  ]);
+  const next = openSse(await stream(app, session, `room=${room.id}:0&stream=0199e5c2-7f3a-7b4c-8d5e-00000000000c`));
+  const replay = await next.events(3);
+  expect(replay[0]?.event).toBe("ready");
+  expect(seqsAndTexts(replay.filter((f) => f.event === "room.event"))).toEqual([[1, "message 1"]]);
+  await old.close();
+  await post(app, session, room.id, 2);
+  expect(seqsAndTexts(await next.events(1))).toEqual([[2, "message 2"]]);
+  // Both message frames form a barrier; a presence flicker would arrive among them and fail this assertion.
+  expect(seqsAndTexts(await observer.events(2))).toEqual([
+    [1, "message 1"],
+    [2, "message 2"],
+  ]);
+  await expect
+    .poll(() => deps.logger.lines.some((line) => line.msg === "realtime stream closed" && line.reason === "handoff"))
+    .toBe(true);
+  await next.close();
+  expect(presentIn((await observer.events(1))[0], room.id)).toEqual([bea]);
+  await observer.close();
 });

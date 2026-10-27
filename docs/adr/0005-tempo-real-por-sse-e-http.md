@@ -1,6 +1,6 @@
 # ADR-0005: O tempo real é SSE para receber e HTTP para enviar, com retomada pelo `seq` da Room
 
-Status: aceita; onde diz Redis, o servidor passou a ser o Valkey (ADR-0017); emendada pela #517 (um leitor por Room em cada instância)
+Status: aceita; onde diz Redis, o servidor passou a ser o Valkey (ADR-0017); emendada pela #517 (um leitor por Room em cada instância) e pela #519 (troca planejada de conexão)
 Data: 2026-10-10
 Origem: decisão do fundador sobre a stack. A implementação é da issue #13. Emendado pela #517 (2026-10-26) nas Consequências e no Como é conferido; a decisão não muda.
 
@@ -15,6 +15,7 @@ Quem está numa Room precisa ver cada evento assim que ele é gravado e, depois 
 - Evento efêmero (presença, "digitando", agent escrevendo) sai sem `id`.
 - O Redis só avisa as instâncias de que há evento novo, com `{ roomId, seq }`, depois do commit. Quem recebe lê o conteúdo do Postgres.
 - A autenticação e a autorização acontecem antes de abrir o stream.
+- Ao atingir os 10 minutos de vida, o servidor manda `reconnect`, com `{ reason: "lifetime" }`, efêmero e sem `id`. Continua entregando por até mais 1 s, antes do corte de 15 minutos do proxy (ADR-0021). A web abre imediatamente a substituta com um `stream` novo e a posição de cada Room; só fecha a antiga ao receber `ready`. Durante a sobreposição, descarta `seq` já entregue por Room, mantém o estado online e não limpa presença nem "digitando". Uma falha real continua com espera de 1 s, dobrando até 30 s. Se a substituta falhar, encerra as duas e segue a mesma espera.
 
 ## Alternativas rejeitadas
 
@@ -38,6 +39,7 @@ Quem está numa Room precisa ver cada evento assim que ele é gravado e, depois 
 - A pessoa precisa ser membro ativo antes de o stream abrir (senão, 404) e de novo antes de cada entrega: quem sai da Room deixa de receber no evento seguinte e recebe `room.ended`.
 - O leitor por Room (#517) está em `packages/domain/src/modules/rooms/room-readers.ts`. `follow-room-fanout.int.test.ts` prova que 50 streams de uma Room custam no máximo 52 consultas ao Postgres por mensagem entregue (contadas pelo driver), que o corte da suspensão e da remoção vale para cada pessoa numa leitura repartida e no meio de um replay, que o Owner leitor recebe sem entrar na presença, que um stream de outro workspace nunca entra na leitura, que dois cursores diferentes recebem cada um tudo, na ordem e uma vez, e que um stream parado não segura os outros. O log `room page read` diz quantos streams cada leitura serviu, sem a Room nem o workspace.
 - `realtime.sse.int.test.ts` prova a reconexão sem perda nem duplicata (com `Last-Event-ID` e com 50 mensagens gravadas durante a queda), o fan-out entre duas instâncias, o aviso perdido coberto pelo seguinte, a recusa sem sessão e sem ser membro, o corte, o batimento e o encerramento. `append-event.int.test.ts` prova que o aviso sai só depois do commit e que uma transação desfeita não avisa.
+- A #519 acrescenta o aviso e a troca planejada. `realtime.sse.int.test.ts` confere o aviso sem `id`, o log e o encerramento limitado de clientes que o ignoram; `presence.sse.int.test.ts` grava mensagens durante a troca e prova que a sobreposição não retira a pessoa da lista dos outros; `realtime.test.ts` confere troca imediata, deduplicação, estado preservado, callbacks atrasados, falha da substituta e limpeza. `realtime stream rotating` marca o início planejado; `realtime stream closed` usa `handoff` quando o cliente fecha após o aviso, `lifetime` quando esgota a tolerância, e mantém os motivos das falhas.
 - As regras de implementação estão em `.agents/skills/arquitetura/references/sse.md`.
 
 ## Quando rever
