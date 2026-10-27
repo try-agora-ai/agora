@@ -878,7 +878,8 @@ it("an operation of a Tool leaves a span, a log line and a count, never its argu
 });
 
 // fails if: a write's request, its decision or its action leaves no log line or no count, or an argument of the
-// write, which the Room and the server did get, reaches the telemetry or the logs (#386, ADR-0014)
+// write, which the Room and the server did get, reaches the telemetry or the logs (#386, ADR-0014); or the notices of
+// the request, of the decision and of the reply are not counted (#388)
 it("a write's approval and its action leave log lines and counts, never an argument", async () => {
   const argument = "zzcanary-write-argument";
   const toolToken = "lin_api_zzcanary-token";
@@ -932,6 +933,12 @@ it("a write's approval and its action leave log lines and counts, never an argum
   const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
   expect(metrics.join("\n")).toContain("agora.approval.count");
   expect(metrics.join("\n")).toContain("agora.action.count");
+  // #388: the notices of the request and of the reply, by the worker, and of the decision, by the API, by kind.
+  const noticesBy = (service: string) =>
+    metrics.filter((body) => body.includes(service) && body.includes("agora.attention.sent")).join("\n");
+  expect(noticesBy("agora-run-worker")).toMatch(/agora\.attention\.kind[\s\S]{0,8}approval/);
+  expect(noticesBy("agora-run-worker")).toMatch(/agora\.attention\.kind[\s\S]{0,8}run_end/);
+  expect(noticesBy("agora-api")).toMatch(/agora\.attention\.kind[\s\S]{0,8}approval/);
   // The write did reach the server with its argument, which the Room shows: the canary is absent from the telemetry
   // because it was kept out of it.
   expect(linear.calls).toEqual([{ operation: "create_issue", args: { title: argument, team: "ENG" } }]);

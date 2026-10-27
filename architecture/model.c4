@@ -168,6 +168,8 @@ model {
           por POST /realtime/heartbeat e /realtime/typing. A menção a uma pessoa chega a
           ela por room.mentioned, sem id, em qualquer Room dela, pelo canal da pessoa no
           Valkey; a marca "@" da lista de Rooms vem do Postgres (last_read_seq, #17).
+          Pelo mesmo canal, room.attention, sem id nem conteúdo, avisa que as
+          aprovações pendentes de uma Room mudaram (#388).
           Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
           ser membro, que não entra na presença nem no "digitando", não pode ser
@@ -378,8 +380,17 @@ model {
       }
 
       attention = modulo 'Attention Broker' {
-        #typescript #v1 #proprio #e4
-        description 'Notificações com prioridade, deduplicação, expiração e orçamento por pessoa. Avisa a Room quando um run precisa de aprovação e quem pediu quando ele termina ou a aprovação expira. Não envia conteúdo da Room a membros suspensos.'
+        #typescript #v1 #proprio #e4 #construindo
+        description '''
+          Simplificado (ADR-0070): sem serviço nem módulo próprio, duas leituras e um
+          aviso. GET /rooms conta, para membro ativo, as aprovações pendentes de cada
+          Room (pendingApprovals, do Postgres); depois do commit do pedido, da decisão
+          e da expiração, cada membro ativo recebe room.attention pelo canal da pessoa
+          no Valkey, sem seq nem conteúdo. A resposta ou a linha de falha de um run
+          conta como menção a quem pediu: marca "@" e room.mentioned. Não envia nada a
+          membros suspensos. Prioridade, deduplicação e orçamento por pessoa ficam
+          para quando um aviso sair do produto.
+        '''
       }
     }
 

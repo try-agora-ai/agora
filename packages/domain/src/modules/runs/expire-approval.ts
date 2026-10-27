@@ -1,7 +1,7 @@
 import { toPublicId } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
-import { appendEvent } from "../rooms/index.ts";
+import { announceAttention, appendEvent } from "../rooms/index.ts";
 import type { ActDeps } from "./action-end.ts";
 import { findApproval, transitionApproval } from "./approvals.repo.ts";
 import { approvalExpiredEventId } from "./run-event-id.ts";
@@ -14,7 +14,7 @@ export async function expireApproval(
   deps: ActDeps,
   auth: AuthContext,
   input: { approvalId: string },
-): Promise<{ expired: boolean; waitedMs: number }> {
+): Promise<{ expired: boolean; waitedMs: number; noticed: number }> {
   const found = await findApproval(deps.db, auth, input.approvalId);
   if (!found) throw new Error("An approval a run waits for was not found");
   const written = await appendEvent<{ code: "approval_not_pending" }>(
@@ -48,5 +48,7 @@ export async function expireApproval(
       waitedMs,
     });
   }
-  return { expired, waitedMs };
+  // #388: the Room's pending approvals changed, for every active member's list of Rooms.
+  const noticed = expired ? await announceAttention(deps, auth, found.roomId) : 0;
+  return { expired, waitedMs, noticed };
 }
