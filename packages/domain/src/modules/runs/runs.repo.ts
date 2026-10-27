@@ -203,6 +203,10 @@ export async function transitionRun(
         inWorkspace(run.workspaceId, auth),
         eq(run.id, change.runId),
         typeof change.from === "string" ? eq(run.status, change.from) : inArray(run.status, [...change.from]),
+        // #387: accepting a stop wins over every final effect that has not begun, including a post or a failure.
+        "outcome" in change && change.outcome !== "stopped" && change.outcome !== "removed_from_queue"
+          ? isNull(run.stoppedBy)
+          : undefined,
       ),
     )
     .returning({ id: run.id });

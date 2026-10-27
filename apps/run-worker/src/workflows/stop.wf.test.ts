@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   RUN_RESUME_SIGNAL,
+  RUN_TASK_QUEUE,
   type RunRequest,
   roomScheduleWorkflowId,
   runWorkflowId,
@@ -34,8 +35,11 @@ import {
   toolServerFor,
 } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
+import { Worker } from "@temporalio/worker";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
+import { createActivities, createApprovalActivities } from "../activities/index.ts";
+import { defaultSettings, runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
+import { workflowsPath } from "../worker.ts";
 
 // #387, step 6 of the demonstration of epic #4: an active member of the Room stops a run working, waiting for another
 // run or for an approval, or removes one from the queue; nothing of its reply is posted, and an action under way ends
@@ -472,4 +476,111 @@ it("stopping a run that waits for another run ends it with nothing posted, and t
 
   expect(results).toEqual([{ outcome: "stopped" }, { outcome: "posted" }]);
   expect(agentReplies(await eventsOf(deps, owner, roomId))).toEqual(["Revenue 12 million."]);
+});
+
+// fails if: a stop accepted while resumeAfterDecision returns still lets the approved action start in nonCancellable
+it.each(["resumeAfterDecision", "executeAction"] as const)(
+  "a stop during %s prevents the approved action from starting",
+  async (held) => {
+    const { deps, linear, owner, member, request } = await queuedRunWithLinear();
+    const runtime = new FakeAgentRuntime().willAskApproval("linear__create_issue", ISSUE).willResume(() => "Filed.");
+    const activities = createApprovalActivities({ ...deps, agentRuntime: runtime }, defaultSettings());
+    const reached = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const worker = await Worker.create({
+      connection: env.nativeConnection,
+      taskQueue: RUN_TASK_QUEUE,
+      workflowsPath,
+      activities: {
+        ...createActivities({ ...deps, agentRuntime: runtime }, defaultSettings()),
+        ...activities,
+        async resumeAfterDecision(...args: Parameters<typeof activities.resumeAfterDecision>) {
+          const decision = await activities.resumeAfterDecision(...args);
+          if (held === "resumeAfterDecision") {
+            reached.resolve();
+            await release.promise;
+          }
+          return decision;
+        },
+        async executeAction(...args: Parameters<typeof activities.executeAction>) {
+          if (held === "executeAction") {
+            reached.resolve();
+            await release.promise;
+          }
+          return activities.executeAction(...args);
+        },
+      },
+    });
+    const end = await worker.runUntil(async () => {
+      await launcher.launch(request);
+      const asked = await requested(deps, owner, request.roomId);
+      const decided = await decideApproval({ ...deps, runLauncher: launcher }, member, {
+        roomId: request.roomId,
+        approvalId: asked.payload.approvalId,
+        eventId: randomUUID(),
+        decision: "approve",
+      });
+      expect(decided.ok).toBe(true);
+      await reached.promise;
+      try {
+        expect((await stop(deps, member, request)).outcome).toBe("stopped");
+      } finally {
+        release.resolve();
+      }
+      return ended(request);
+    });
+    expect(linear.calls).toEqual([]);
+    expect(end).toEqual({ outcome: "stopped" });
+    const events = await eventsOf(deps, owner, request.roomId);
+    expect(approvalTrail(events)).toEqual(["approval.requested", "approval.approved", "action.finished interrupted"]);
+    expect(statesOf(events, request.runId).at(-1)).toMatchObject({
+      reason: "stopped",
+      stoppedBy: member.userId,
+      actions: [],
+    });
+    expect(agentReplies(events)).toEqual([]);
+    expect(runtime.resumedWith).toEqual([]);
+  },
+);
+
+// fails if: endRun writes model_refused after the database has already accepted the stop
+it("a stop accepted before endRun writes wins over the model refusal", async () => {
+  const deps = makeTestDeps();
+  const { owner, member, request } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime().willFail(401, false);
+  const activities = createActivities({ ...deps, agentRuntime: runtime }, defaultSettings());
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const worker = await Worker.create({
+    connection: env.nativeConnection,
+    taskQueue: RUN_TASK_QUEUE,
+    workflowsPath,
+    activities: {
+      ...activities,
+      ...createApprovalActivities({ ...deps, agentRuntime: runtime }, defaultSettings()),
+      async endRun(...args: Parameters<typeof activities.endRun>) {
+        reached.resolve();
+        await release.promise;
+        return activities.endRun(...args);
+      },
+    },
+  });
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    await reached.promise;
+    try {
+      expect((await stop(deps, member, request)).outcome).toBe("stopped");
+    } finally {
+      release.resolve();
+    }
+    return ended(request);
+  });
+  expect(end).toEqual({ outcome: "stopped" });
+  const events = await eventsOf(deps, owner, request.roomId);
+  expect(statesOf(events, request.runId)).toEqual([
+    { status: "queued" },
+    { status: "working" },
+    { status: "cancelled", reason: "stopped", requestedBy: owner.userId, stoppedBy: member.userId, actions: [] },
+  ]);
+  expect(agentReplies(events)).toEqual([]);
 });

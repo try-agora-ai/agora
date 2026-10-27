@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lt, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -153,9 +153,19 @@ export async function transitionApproval(tx: Tx, auth: AuthContext, change: Tran
     throw new Error(`An approval cannot go from ${refused ?? "nothing"} to ${change.to}`);
   }
   const decided = "at" in change;
+  // #387: the Room lock serializes this CAS with stopRun. The same UPDATE chooses interruption when the stop won;
+  // an earlier read would let an approved action start after the database accepted the stop.
+  const status =
+    change.to === "executing" || change.to === "not_allowed"
+      ? sql`case when exists (
+          select 1 from ${run}
+          where ${inWorkspace(run.workspaceId, auth)} and ${run.id} = ${approval.runId}
+            and ${run.stoppedBy} is not null
+        ) then 'interrupted' else ${change.to} end`
+      : change.to;
   const [row] = await tx
     .update(approval)
-    .set(decided ? { status: change.to, decidedBy: auth.userId, decidedAt: change.at } : { status: change.to })
+    .set(decided ? { status: change.to, decidedBy: auth.userId, decidedAt: change.at } : { status })
     .where(
       and(
         inWorkspace(approval.workspaceId, auth),

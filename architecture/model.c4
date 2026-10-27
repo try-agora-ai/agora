@@ -411,8 +411,10 @@ model {
           o sinal cancela a geração, a espera por outro run, pela decisão ou pelo
           lugar na agenda, deixa terminar a ação em curso, cancela o pedido de
           aprovação pendente e termina cancelled com stopped, quem parou e as ações
-          executadas; o post e o pedido de aprovação leem quem parou sob a trava da
-          Room e também não escrevem), espera por
+          executadas; sob a trava da Room, o CAS que inicia a ação aprovada escolhe
+          interrupted se a parada venceu; o CAS do encerramento, com ou sem post,
+          exige que o run não esteja parado, senão termina stopped com quem parou;
+          o pedido de aprovação também não escreve depois da parada), espera por
           outro run (só por runs iniciados antes, com tempo máximo), limites fixos de
           tempo, passos e custo, aprovação humana (#386, ADR-0069: a escrita pausa a
           geração, o pedido entra pelo gate, e o workflow espera o sinal da decisão com

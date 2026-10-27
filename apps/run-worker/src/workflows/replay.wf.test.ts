@@ -146,6 +146,7 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
         (name) => `before-schedule-check/${mode}/${name}.json`,
       ),
     ),
+    "before-stop-effects/agent-run-stopped-resuming.json",
     ...modes.flatMap((mode) => beforeStop.map((name) => `before-stop/${mode}/${name}.json`)),
     ...modes.flatMap((mode) => now.map((name) => `${mode}/${name}.json`)),
   ]);
@@ -288,4 +289,20 @@ it("the OpenTelemetry interceptor is pinned to the version of Temporal's SDK", (
   expect(catalog["@temporalio/interceptors-opentelemetry-v2"]).toMatch(/^\d+\.\d+\.\d+$/);
   expect(catalog["@temporalio/interceptors-opentelemetry-v2"]).toBe(catalog["@temporalio/workflow"]);
   expect(catalog["@temporalio/worker"]).toBe(catalog["@temporalio/workflow"]);
+});
+
+// fails if: stop-effects-387 is applied to the old history, skipping executeAction after resumeAfterDecision
+it("a run recorded before the stop effect guard replays its action scheduled after the stop signal", async () => {
+  // Recorded on Temporal's development server with the real activities and fake Linear, before stop-effects-387:
+  // resumeAfterDecision was held at its return while a member stopped the run (#514, review round 1).
+  const path = "before-stop-effects/agent-run-stopped-resuming.json";
+  const history = historyFromJSON(JSON.parse(readFileSync(`${HISTORIES}${path}`, "utf8")));
+  const events = history.events ?? [];
+  const stoppedAt = events.findIndex((e) => e.workflowExecutionSignaledEventAttributes?.signalName === "stopRun");
+  const actionAt = events.findIndex(
+    (e) => e.activityTaskScheduledEventAttributes?.activityType?.name === "executeAction",
+  );
+  expect(stoppedAt).toBeGreaterThan(-1);
+  expect(actionAt).toBeGreaterThan(stoppedAt);
+  expect(await failures({ workflowsPath }, [path])).toEqual([]);
 });

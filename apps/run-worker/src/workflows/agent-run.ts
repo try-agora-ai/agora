@@ -119,6 +119,9 @@ const APPROVAL_WAIT_PATCH = "approval-wait-386";
  */
 const STOP_PATCH = "stop-387";
 
+/** #387, review round 1: an old history still schedules its action after a stop during resumeAfterDecision. */
+const STOP_EFFECTS_PATCH = "stop-effects-387";
+
 const approvalDecided = defineSignal<[string]>(APPROVAL_DECIDED_SIGNAL);
 const slotGranted = defineSignal<[park?: number]>(SLOT_GRANTED_SIGNAL);
 const stopSignal = defineSignal(STOP_RUN_SIGNAL);
@@ -371,6 +374,8 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
               if (stopped()) return await endStopped();
             }
             const decision = await settled(() => resumeAfterDecision(request, { approvalId, expired }));
+            // The activity CAS also fences a stop accepted after this check, before the Tool begins.
+            if (patched(STOP_EFFECTS_PATCH) && stopped()) return await endStopped();
             parkedOn = undefined;
             timerFrom = Date.now();
             timer = startTimer(Math.max(timeLeft, 1));

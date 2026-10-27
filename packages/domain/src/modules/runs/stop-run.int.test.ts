@@ -374,3 +374,32 @@ async function findApprovalOf(deps: TestDeps, run: { owner: AuthContext; roomId:
   if (requested?.type !== "approval.requested") throw new Error("no approval.requested");
   return { id: requested.payload.approvalId };
 }
+
+// fails if: an accepted stop permits the approved action to start, or loses to a permission refusal at its CAS
+it.each([false, true])(
+  "a stopped run interrupts its unstarted action even with stale permissions: %s",
+  async (stale) => {
+    const { deps, linear, run, approvalId } = await awaitingRun();
+    expect(
+      codeOf(
+        await decideApproval(deps, run.member, {
+          roomId: run.roomId,
+          approvalId,
+          eventId: randomUUID(),
+          decision: "approve",
+        }),
+      ),
+    ).toBe("ok");
+    await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId });
+    expect(codeOf(await stop(deps, run.member, run))).toBe("ok");
+    const result = await executeAction(deps, run.owner, {
+      runId: run.runId,
+      approvalId,
+      permissionsVersion: stale ? run.permissionsVersion + 1 : run.permissionsVersion,
+    });
+    expect(result.ok && result.value.status).toBe("interrupted");
+    expect(linear.calls).toEqual([]);
+    const events = await eventsOf(deps, run.owner, run.roomId);
+    expect(events.filter((e) => e.type === "action.finished").map((e) => e.payload.status)).toEqual(["interrupted"]);
+  },
+);
