@@ -3,9 +3,17 @@ import { Activity, ShieldCheck } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { type ApiClient, fetchAgents, fetchAllRooms, fetchWorkspaceRun, fetchWorkspaceRuns } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  fetchAgents,
+  fetchAllRooms,
+  fetchWorkspaceRun,
+  fetchWorkspaceRuns,
+} from "@/lib/api.ts";
+import { readFailureText } from "@/lib/read-failure.ts";
 import { FilterSelect } from "./filter-select.tsx";
-import { Notice } from "./notice.tsx";
+import { LoadError } from "./load-error.tsx";
 import { type RunDecisions, RunDetail } from "./run-detail.tsx";
 import { formatRunCost, RUN_COLUMNS, RunRow } from "./run-row.tsx";
 
@@ -22,7 +30,7 @@ type Status = Run["status"];
 type Loaded =
   | { kind: "loading" }
   | { kind: "loaded"; runs: Run[]; next: string | null; total: WorkspaceRunsResponse["total"] }
-  | { kind: "failed" };
+  | { kind: "failed"; message: string };
 
 const ALL = "all";
 const DAY_MS = 86_400_000;
@@ -50,7 +58,8 @@ const DECISIONS = [
 type Decision = Exclude<(typeof DECISIONS)[number]["value"], typeof ALL>;
 const isDecision = (value: string): value is Decision => value === "held_or_redone" || value === "flagged";
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const FAILED = "Couldn't load the runs. Try again.";
+const failureMessage = (failure: Exclude<ApiFailure, "unauthenticated"> | "refused") =>
+  readFailureText(failure === "refused" ? "unavailable" : failure);
 
 /** When the period starts: midnight today, in the person's time zone, or 7 or 30 days before now. */
 function periodStart(period: string, now: Date): Date {
@@ -71,6 +80,7 @@ const formatTotal = (costMicroUsd: number) =>
  * by decision, and each run's detail in a Sheet. Only Owners reach it; the API refuses anyone else.
  */
 export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Props) {
+  const [reads, setReads] = useState(0);
   const [period, setPeriod] = useState("7d");
   const [roomId, setRoomId] = useState(ALL);
   const [agentId, setAgentId] = useState(ALL);
@@ -123,12 +133,12 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
       if (!current) return;
       if (result.ok) setList({ kind: "loaded", ...result.value });
       else if (result.failure === "unauthenticated") onSignedOut();
-      else setList({ kind: "failed" });
+      else setList({ kind: "failed", message: failureMessage(result.failure) });
     });
     return () => {
       current = false;
     };
-  }, [client, query, onSignedOut]);
+  }, [client, query, onSignedOut, reads]);
 
   const openRunId = openRun?.id ?? null;
   useEffect(() => {
@@ -156,7 +166,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
         was.kind === "loaded" ? { ...result.value, kind: "loaded", runs: [...was.runs, ...result.value.runs] } : was,
       );
     } else if (result.failure === "unauthenticated") onSignedOut();
-    else setList({ kind: "failed" });
+    else setList({ kind: "failed", message: failureMessage(result.failure) });
   }
 
   const days = period === "today" ? DAY.format(range.to) : `${DAY.format(range.from)} – ${DAY.format(range.to)}`;
@@ -205,7 +215,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
         )}
       </div>
       {list.kind === "loading" && <Skeleton className="h-44" />}
-      {list.kind === "failed" && <Notice>{FAILED}</Notice>}
+      {list.kind === "failed" && <LoadError message={list.message} onRetry={() => setReads((count) => count + 1)} />}
       {list.kind === "loaded" && (
         <div className="flex flex-col rounded-xl border border-border p-1">
           <div aria-hidden className={`${RUN_COLUMNS} h-8.5 text-xs font-medium text-muted-foreground`}>

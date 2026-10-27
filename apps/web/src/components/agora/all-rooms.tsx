@@ -8,6 +8,7 @@ import { type ApiClient, type ApiFailure, fetchAccessLog, fetchAllRooms } from "
 import { roomPath } from "@/lib/route.ts";
 import { Avatar } from "./avatar.tsx";
 import { FilterSelect } from "./filter-select.tsx";
+import { LoadError } from "./load-error.tsx";
 
 type Props = {
   client: ApiClient;
@@ -41,6 +42,7 @@ const COLUMNS_LOG = "grid grid-cols-[minmax(0,1fr)_240px_200px] items-center gap
  * Owners reach it; the API refuses anyone else, and the screen shows the refusal.
  */
 export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOpenRoom, banner }: Props) {
+  const [roomReads, setRoomReads] = useState(0);
   const [tab, setTab] = useState<"rooms" | "access-log">("rooms");
   const [rooms, setRooms] = useState<Loaded<AllRoomsResponse["rooms"]>>({ kind: "loading" });
   const [filter, setFilter] = useState<Filter>({});
@@ -60,7 +62,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
     return () => {
       current = false;
     };
-  }, [client, failureText, onSignedOut]);
+  }, [client, failureText, onSignedOut, roomReads]);
 
   useEffect(() => {
     if (tab !== "access-log") return;
@@ -101,9 +103,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
       </header>
       {banner}
       {rooms.kind === "failed" ? (
-        <p role="alert" className="text-sm">
-          {rooms.message}
-        </p>
+        <LoadError message={rooms.message} onRetry={() => setRoomReads((count) => count + 1)} />
       ) : (
         <Tabs value={tab} onValueChange={(value) => setTab(value === "access-log" ? "access-log" : "rooms")}>
           <TabsList>

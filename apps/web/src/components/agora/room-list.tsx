@@ -5,12 +5,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { ListedRoom } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
 import { Item } from "./item.tsx";
+import { LoadError } from "./load-error.tsx";
 
 type Props = {
   /** `null` while the list loads; State=Empty is an empty list. */
   rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
   error: string | null;
+  onRetry: () => Promise<void>;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
@@ -22,7 +24,7 @@ type Props = {
  * prop. The "@" is the Room's `mentioned`; no reading of the list says yet that an agent works in a Room, so the
  * Item's Working=Yes has no data here.
  */
-export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }: Props) {
+export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, onRetry }: Props) {
   return (
     <SidebarGroup className="gap-1 p-0">
       <div className="flex items-center">
@@ -43,9 +45,11 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }
         </Button>
       </div>
       {error !== null && (
-        <p role="alert" className="text-xs">
-          {error}
-        </p>
+        <LoadError
+          message={error}
+          onRetry={onRetry}
+          className="text-sidebar-foreground [&_button]:text-sidebar-foreground"
+        />
       )}
       {rooms === null && error === null && <Skeleton className="h-9 bg-sidebar-accent" />}
       {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}

@@ -17,6 +17,7 @@ const renderList = (props: Partial<Parameters<typeof RoomList>[0]> = {}) => {
       <RoomList
         rooms={rooms}
         error={null}
+        onRetry={vi.fn(async () => undefined)}
         selectedRoomId={rooms[1]?.id ?? null}
         onOpenRoom={onOpenRoom}
         onNewRoom={onNewRoom}

@@ -28,6 +28,7 @@ import { AgentFormDialog, type AgentSaveRefusal } from "./agent-form-dialog.tsx"
 import { AgentList, type AgentTab } from "./agent-list.tsx";
 import { AgentProfile } from "./agent-profile.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { LoadError } from "./load-error.tsx";
 import { RestoreWithNameDialog } from "./restore-name-dialog.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
@@ -41,7 +42,7 @@ type Props = {
   banner?: ReactNode;
 };
 
-type Catalog = { agents: AgentResponse[]; canCreate: boolean; models: ModelListResponse["models"] };
+type Catalog = { agents: AgentResponse[]; canCreate: boolean };
 
 type ChangeResult = Awaited<ReturnType<typeof archiveAgent>>;
 
@@ -83,6 +84,7 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
  * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
 export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, banner }: Props) {
+  const [reads, setReads] = useState(0);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>("workspace");
@@ -99,6 +101,25 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
   /** #390: the workspace's Tools to pick, read each time the form opens; `undefined` while being read. */
   const [toolChoices, setToolChoices] = useState<AgentToolChoiceListResponse["tools"] | "failed" | undefined>();
   const formOpen = form !== null;
+  const [modelReads, setModelReads] = useState(0);
+  const [models, setModels] = useState<ModelListResponse["models"]>([]);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!formOpen) return;
+    let current = true;
+    setModels([]);
+    setModelsError(null);
+    void fetchModels(client).then((result) => {
+      if (!current) return;
+      if (result.ok) setModels(result.value.models);
+      else if (result.failure === "unauthenticated") onSignedOut();
+      else setModelsError(failureText(result.failure));
+    });
+    return () => {
+      current = false;
+    };
+  }, [client, formOpen, modelReads, failureText, onSignedOut]);
 
   useEffect(() => {
     if (!formOpen) return;
@@ -117,20 +138,18 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
 
   useEffect(() => {
     let current = true;
-    void Promise.all([fetchAgents(client), fetchModels(client)]).then(([agents, models]) => {
+    void fetchAgents(client).then((agents) => {
       if (!current) return;
-      if (agents.ok && models.ok) {
-        setCatalog({ agents: agents.value.agents, canCreate: agents.value.canCreate, models: models.value.models });
-        return;
-      }
-      const failure = agents.ok ? (models.ok ? null : models.failure) : agents.failure;
-      if (failure === "unauthenticated") onSignedOut();
-      else if (failure !== null) setLoadError(failureText(failure));
+      if (agents.ok) {
+        setCatalog(agents.value);
+        setLoadError(null);
+      } else if (agents.failure === "unauthenticated") onSignedOut();
+      else setLoadError(failureText(agents.failure));
     });
     return () => {
       current = false;
     };
-  }, [client, failureText, onSignedOut]);
+  }, [client, failureText, onSignedOut, reads]);
 
   function replace(agent: AgentResponse) {
     setCatalog((current) =>
@@ -210,7 +229,7 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
         }
       />
       {banner}
-      {loadError !== null && <p role="alert">{loadError}</p>}
+      {loadError !== null && <LoadError message={loadError} onRetry={() => setReads((count) => count + 1)} />}
       {catalog === null && loadError === null && <Skeleton className="h-13" />}
       {catalog !== null && (
         <>
@@ -253,7 +272,12 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
           {form !== null && (
             <AgentFormDialog
               agent={form === "new" ? null : form}
-              models={catalog.models}
+              models={models}
+              modelNotice={
+                modelsError !== null && (
+                  <LoadError message={modelsError} onRetry={() => setModelReads((count) => count + 1)} />
+                )
+              }
               tools={toolChoices}
               workspaceName={workspaceName}
               onClose={() => setForm(null)}

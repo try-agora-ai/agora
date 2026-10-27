@@ -51,8 +51,10 @@ export function useMembers({ client, user, workspace, failureText, onSignedOut, 
 
   const load = useCallback(async () => {
     const result = await fetchMembers(client);
-    if (result.ok) setMembers(result.value);
-    else if (result.failure === "unauthenticated") onSignedOut();
+    if (result.ok) {
+      setMembers(result.value);
+      setError(null);
+    } else if (result.failure === "unauthenticated") onSignedOut();
     else setError(failureText(result.failure));
   }, [client, failureText, onSignedOut]);
 

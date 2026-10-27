@@ -25,6 +25,7 @@ it("Area=Library names its own button, keeps the others as icons and lists the R
         workspace={workspace}
         rooms={rooms}
         roomsError={null}
+        onRetryRooms={vi.fn(async () => undefined)}
         selectedRoomId={null}
         onOpenRoom={vi.fn()}
         onNewRoom={vi.fn()}

@@ -58,6 +58,7 @@ type RoomsArea = {
   rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
   roomsError: string | null;
+  onRetryRooms: () => Promise<void>;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
@@ -205,6 +206,7 @@ export function AppSidebar(props: Props) {
           <RoomList
             rooms={props.rooms}
             error={props.roomsError}
+            onRetry={props.onRetryRooms}
             selectedRoomId={props.selectedRoomId}
             onOpenRoom={props.onOpenRoom}
             onNewRoom={props.onNewRoom}

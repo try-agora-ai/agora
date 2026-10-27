@@ -1,6 +1,8 @@
 import type { MeResponse, SignInPeopleResponse } from "@agora/contracts";
 import { Suspense, startTransition, useCallback, useEffect, useState } from "react";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
+import { AuthPage } from "@/components/agora/auth-page.tsx";
+import { LoadError } from "@/components/agora/load-error.tsx";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type ApiClient,
@@ -14,6 +16,7 @@ import {
   signOut,
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
+import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import {
   AGENTS_PATH,
@@ -34,12 +37,6 @@ const { Area: Work } = work;
 const { Area: ManageAllRooms } = manageAllRooms;
 const { Area: ManageRuns } = manageRuns;
 const { Area: Members } = members;
-
-const failureText: Record<Exclude<ApiFailure, "unauthenticated">, string> = {
-  unreachable: "Could not reach the API.",
-  unexpected: "The API answered in an unexpected format.",
-};
-const textOf = (failure: Exclude<ApiFailure, "unauthenticated">) => failureText[failure];
 
 /** The page the login lands on when it does not finish (the API redirects there with `?error=`). */
 const SIGN_IN_PATH = "/sign-in";
@@ -164,9 +161,9 @@ function Screens({
   }
   if (state.kind === "failed") {
     return (
-      <p role="alert" className="m-6">
-        {failureText[state.failure]}
-      </p>
+      <AuthPage>
+        <LoadError message={readFailureText(state.failure)} onRetry={load} />
+      </AuthPage>
     );
   }
 
@@ -202,7 +199,7 @@ function Screens({
     const result = await signOut(client);
     // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
     if (!result.ok)
-      return result.failure === "unreachable" ? failureText.unreachable : "Could not sign out. Try again.";
+      return result.failure === "unreachable" ? readFailureText("unreachable") : "Could not sign out. Try again.";
     setState({ kind: "signed-out" });
     return null;
   }
@@ -247,7 +244,7 @@ function Screens({
             setState({ kind: "signed-out" });
             return null;
           }
-          return result.failure === "refused" ? result.message : failureText[result.failure];
+          return result.failure === "refused" ? result.message : readFailureText(result.failure);
         }}
       />
     );
@@ -261,7 +258,7 @@ function Screens({
         realtime={realtime}
         user={me.user}
         workspace={me.workspace}
-        failureText={textOf}
+        failureText={readFailureText}
         onSignedOut={signedOut}
         onSignOut={endSession}
         onOpenWork={() => go("/")}
@@ -295,7 +292,7 @@ function Screens({
         realtime={realtime}
         user={me.user}
         workspace={me.workspace}
-        failureText={textOf}
+        failureText={readFailureText}
         onSignedOut={signedOut}
         onSignOut={endSession}
         onOpenWork={() => go("/")}
@@ -319,7 +316,7 @@ function Screens({
       initialPath={path}
       initialSearch={location.search}
       navigate={navigate}
-      failureText={textOf}
+      failureText={readFailureText}
       onSignedOut={signedOut}
       onSignOut={endSession}
       onOpenManage={() => go(MEMBERS_PATH)}

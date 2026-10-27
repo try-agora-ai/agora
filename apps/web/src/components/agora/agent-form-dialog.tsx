@@ -5,7 +5,7 @@ import {
   type ModelListResponse,
 } from "@agora/contracts";
 import { ChevronDown, Wrench } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,6 +26,7 @@ type Props = {
   /** `null` creates an agent; an agent opens it for editing. */
   agent: AgentResponse | null;
   models: ModelListResponse["models"];
+  modelNotice?: ReactNode;
   /** #390: the workspace's Tools to pick (`GET /agents/tools`); left out while they are read, `"failed"` if not read. */
   tools?: AgentToolChoiceListResponse["tools"] | "failed";
   /** The workspace's name, which the Tools section names when it has none. */
@@ -56,7 +57,7 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
  * design/178-agents-library draws it on Overlay / Dialog (Kind=Form, Size=Medium) and Controls / Form field. Leaving
  * with changes asks before throwing them away.
  */
-export function AgentFormDialog({ agent, models, tools, workspaceName, onClose, onSave }: Props) {
+export function AgentFormDialog({ agent, models, modelNotice, tools, workspaceName, onClose, onSave }: Props) {
   const initial = draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
@@ -229,6 +230,7 @@ export function AgentFormDialog({ agent, models, tools, workspaceName, onClose, 
               />
             </div>
             {hint("model", "The model that writes the agent's answers.")}
+            {modelNotice}
           </Field>
           <fieldset aria-labelledby="agent-tools-label" className="flex flex-col gap-2">
             <legend id="agent-tools-label" className="text-13 leading-5 font-medium">

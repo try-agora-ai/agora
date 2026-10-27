@@ -97,7 +97,10 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     const eventId = uncertain.current.get(key) ?? crypto.randomUUID();
     uncertain.current.set(key, eventId);
     const result = await send(eventId);
-    if (result.ok || (result.failure !== "unreachable" && result.failure !== "unexpected")) {
+    if (
+      result.ok ||
+      (result.failure !== "unreachable" && result.failure !== "unexpected" && result.failure !== "unavailable")
+    ) {
       uncertain.current.delete(key);
     }
     return result;

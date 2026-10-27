@@ -111,6 +111,7 @@ export function useRoomLog({
   const quoteRetries = useRef(new Set<ReturnType<typeof setTimeout>>());
   const eventsRef = useRef(events);
   eventsRef.current = events;
+  const retryHistory = useRef<(() => void) | null>(null);
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   const syncOfRoom = useRef<ReturnType<typeof createRoomSync> | null>(null);
   // #450: the one way events join the log on screen, so every path also confirms what the queue holds.
@@ -173,7 +174,11 @@ export function useRoomLog({
       const read = () => {
         reading ??= fetchRoom(client, roomId).then((result) => {
           // The queue learns every answer: what waits for this reading goes with it, whatever opened since.
-          if (!result.ok && (result.failure === "unreachable" || result.failure === "unexpected")) reading = null;
+          if (
+            !result.ok &&
+            (result.failure === "unreachable" || result.failure === "unexpected" || result.failure === "unavailable")
+          )
+            reading = null;
           if (!result.ok && result.failure === "not_found") forgetOpenedUpTo(client, roomId, read);
           // #397: the view only from a reading of its own period, while it is open. The answer of an older one, whatever
           // it is, neither ends the Room nor signs the person out.
@@ -214,6 +219,7 @@ export function useRoomLog({
                 : { kind: "refused", message: result.message, code: result.code };
             case "unreachable":
             case "unexpected":
+            case "unavailable":
               return { kind: "retry" };
             case "unauthenticated":
               callbacks.current.onSignedOut();
@@ -242,14 +248,24 @@ export function useRoomLog({
     queueOfRoom.current = queue;
 
     let unfollow: (() => void) | undefined;
+    let historyFailed = false;
+    let readingHistory = false;
     // The connection came back: what waits to be sent goes now instead of at its next attempt.
     const stopListening = realtime.onStatus((status) => {
-      if (status === "open") queue.wake();
+      if (status === "open") {
+        queue.wake();
+        if (historyFailed) void loadHistory();
+      }
       if (status === "offline") queue.connectionLost();
     });
     // Downloaded alongside the history, never rejects: a download that fails resolves `null`.
     const markdown = loadMarkdown();
-    void fetchRoomEvents(client, roomId).then(async (result) => {
+    async function loadHistory() {
+      if (readingHistory || !current) return;
+      readingHistory = true;
+      historyFailed = false;
+      setHistory({ kind: "loading" });
+      const result = await fetchRoomEvents(client, roomId);
       if (!current) return;
       if (!result.ok) {
         // The Room was read a moment ago: a 404 now means the person was removed in between, the same end as a
@@ -259,6 +275,8 @@ export function useRoomLog({
           return;
         }
         const message = failureMessage(result.failure);
+        readingHistory = false;
+        historyFailed = true;
         if (message !== null) setHistory({ kind: "failed", message });
         return;
       }
@@ -269,6 +287,7 @@ export function useRoomLog({
       if (!current) return;
       addEvents(result.value.events);
       sync.start(result.value.lastSeq);
+      readingHistory = false;
       setHistory({ kind: "loaded" });
       // Following starts from where the history ends, so the stream sends exactly what came after it.
       unfollow = realtime.follow(roomId, {
@@ -283,9 +302,17 @@ export function useRoomLog({
         },
         presence: (people) => current && setPresent(people),
       });
-    });
+    }
+    const backOnline = () => {
+      if (historyFailed) void loadHistory();
+    };
+    window.addEventListener("online", backOnline);
+    retryHistory.current = () => void loadHistory();
+    void loadHistory();
     return () => {
       current = false;
+      retryHistory.current = null;
+      window.removeEventListener("online", backOnline);
       unfollow?.();
       stopListening();
       closeOutbox();
@@ -332,7 +359,8 @@ export function useRoomLog({
         return;
       }
       // Nothing re-renders the reply when only its quote failed: the request is fetched again by itself.
-      if (result.failure !== "unreachable" && result.failure !== "unexpected") return;
+      if (result.failure !== "unreachable" && result.failure !== "unexpected" && result.failure !== "unavailable")
+        return;
       const timer = setTimeout(() => {
         quoteRetries.current.delete(timer);
         asked.delete(seq);
@@ -404,6 +432,7 @@ export function useRoomLog({
 
   const newerCounts = useReplyCounts(client, roomId, events);
   return {
+    retryHistory: () => retryHistory.current?.(),
     newerCounts,
     events,
     pending,

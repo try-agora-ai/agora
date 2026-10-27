@@ -4,6 +4,7 @@ import { type CSSProperties, Suspense, useCallback, useEffect, useRef, useState 
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
+import { LoadError } from "@/components/agora/load-error.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
@@ -304,7 +305,10 @@ export function Work({
     setPath(next);
   }
 
-  const openRoom = (id: string) => go(roomPath(id));
+  const openRoom = (id: string) => {
+    if (id === roomId && room?.kind === "failed") setRoomReads((reads) => reads + 1);
+    go(roomPath(id));
+  };
 
   async function addRoom(name: string): Promise<string | null> {
     const result = await createRoom(client, name);
@@ -418,6 +422,7 @@ export function Work({
         workspace={workspace}
         rooms={rooms}
         roomsError={roomsError}
+        onRetryRooms={loadRooms}
         selectedRoomId={roomId}
         onOpenRoom={openRoom}
         onOpenLibrary={() => go(AGENTS_PATH)}
@@ -490,7 +495,9 @@ export function Work({
                   description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
                 />
               )}
-              {room?.kind === "failed" && <p role="alert">{room.message}</p>}
+              {room?.kind === "failed" && (
+                <LoadError message={room.message} onRetry={() => setRoomReads((reads) => reads + 1)} />
+              )}
               {route.kind === "home" && rooms?.length === 0 && (
                 <WorkEmptyState
                   icon={MessageSquare}

@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { type ApiClient, type ApiFailure, fetchTools } from "@/lib/api.ts";
 import { markOf, operationsText, refusedText, type Tool, toolConnectedText } from "@/lib/tools.ts";
 import { AddToolDialog } from "./add-tool-dialog.tsx";
+import { LoadError } from "./load-error.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
 import { ToolRow } from "./tool-row.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -62,7 +63,7 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
         {tools !== null && tools.length > 0 && addTool}
       </header>
       {banner}
-      {loadError !== null && <p role="alert">{loadError}</p>}
+      {loadError !== null && <LoadError message={loadError} onRetry={load} />}
       {tools === null && loadError === null && <Skeleton className="h-18" />}
       {tools !== null && tools.length === 0 && (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">

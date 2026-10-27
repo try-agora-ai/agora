@@ -241,7 +241,7 @@ it("says when the period has no runs, and when they could not be loaded", async 
   fireEvent.pointerDown(screen.getByRole("button", { name: "State: All states" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the runs. Try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Agora couldn't load this.");
 });
 
 // fails if: a member of the workspace sees Runs, or reaches it by its address
