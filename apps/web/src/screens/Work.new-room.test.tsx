@@ -34,7 +34,7 @@ it("New room creates the Room, puts it first in the sidebar as the current one a
   });
 
   await screen.findByRole("link", { name: "Product launch" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "New room" }));
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "New Room" }));
   const dialog = await screen.findByRole("dialog", { name: "New room" });
   fireEvent.change(nameField(), { target: { value: " Launch plan " } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Create room" }));
@@ -126,7 +126,7 @@ it("a Room created while the list is still loading stays in the sidebar when the
     [`/api/rooms/${ROOM_NEW.id}`]: NEVER_ANSWERED,
   });
   fireEvent.click(
-    await within(await screen.findByRole("navigation", { name: "Sidebar" })).findByRole("button", { name: "New room" }),
+    await within(await screen.findByRole("navigation", { name: "Sidebar" })).findByRole("button", { name: "New Room" }),
   );
   const dialog = await screen.findByRole("dialog", { name: "New room" });
   fireEvent.change(nameField(), { target: { value: "Launch plan" } });
@@ -196,7 +196,7 @@ it("the composer keeps the focus when the dialog of New room finishes closing af
     // The sidebar's button stays in the page after the Room opens, so a late give-back would land on it. A click in the
     // browser focuses the button; fireEvent does not.
     await screen.findByRole("heading", { level: 2, name: "No Rooms yet" });
-    const opener = within(sidebar()).getByRole("button", { name: "New room" });
+    const opener = within(sidebar()).getByRole("button", { name: "New Room" });
     opener.focus();
     fireEvent.click(opener);
     const dialog = await screen.findByRole("dialog", { name: "New room" });

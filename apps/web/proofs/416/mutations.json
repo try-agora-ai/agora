@@ -1,0 +1,184 @@
+[
+  {
+    "name": "Rooms return to Library",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 3 failed) 3166ms\n@agora/web test:  ❯ |web| src/components/agora/app-sidebar.test.tsx (2 tests | 1 failed) 847ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for Owner and keeps Rooms in Work\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member and keeps Rooms in Work\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member with can_manage_agents and keeps Rooms in Work\n@agora/web test: - Expected:\n@agora/web test: + Received:"
+  },
+  {
+    "name": "Owner loses Setup",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 1 failed) 3257ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for Owner and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  1 failed | 11 passed (12)"
+  },
+  {
+    "name": "Members gain Setup",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 2 failed) 3204ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member and keeps Rooms in Work\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member with can_manage_agents and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  2 failed | 10 passed (12)"
+  },
+  {
+    "name": "Members gain Manage",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 2 failed) 1515ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member and keeps Rooms in Work\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member with can_manage_agents and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  2 failed | 10 passed (12)"
+  },
+  {
+    "name": "Agents removed",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 3 failed) 1476ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for Owner and keeps Rooms in Work\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member and keeps Rooms in Work\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member with can_manage_agents and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  3 failed | 9 passed (12)"
+  },
+  {
+    "name": "Collections removed",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 3 failed) 1433ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for Owner and keeps Rooms in Work\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member and keeps Rooms in Work\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for member with can_manage_agents and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  3 failed | 9 passed (12)"
+  },
+  {
+    "name": "Connections removed",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 1 failed) 1278ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for Owner and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  1 failed | 11 passed (12)"
+  },
+  {
+    "name": "Tools removed",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 1 failed) 1287ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for Owner and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  1 failed | 11 passed (12)"
+  },
+  {
+    "name": "Setup label removed",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 1 failed) 1154ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for Owner and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  1 failed | 11 passed (12)"
+  },
+  {
+    "name": "Inactive areas have no label",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/components/agora/app-sidebar.test.tsx (2 tests | 1 failed) 907ms\n@agora/web test:  FAIL  |web| src/components/agora/app-sidebar.test.tsx > Area=Library labels every area and hides the Rooms from Work\n@agora/web test: Received:\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  1 failed | 11 passed (12)"
+  },
+  {
+    "name": "All Rooms lowercased",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/components/agora/app-sidebar.test.tsx (2 tests | 1 failed) 983ms\n@agora/web test:  FAIL  |web| src/components/agora/app-sidebar.test.tsx > Manage keeps Members, All Rooms and Runs without Setup or Rooms\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  1 failed | 11 passed (12)"
+  },
+  {
+    "name": "New Room lowercased",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/components/agora/room-list.test.tsx (7 tests | 3 failed) 322ms\n@agora/web test:  FAIL  |web| src/components/agora/room-list.test.tsx > the \"+\" is named New Room and opens it; a Room opens in the page\n@agora/web test:  FAIL  |web| src/components/agora/room-list.test.tsx > the keyboard reaches the \"+\" and then each Room, in the order of the list\n@agora/web test:  FAIL  |web| src/components/agora/room-list.test.tsx > State=Error announces why the list could not load, without the skeleton\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  3 failed | 9 passed (12)"
+  },
+  {
+    "name": "Workspace moves below areas",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/components/agora/app-sidebar.test.tsx (2 tests | 1 failed) 272ms\n@agora/web test:  FAIL  |web| src/components/agora/app-sidebar.test.tsx > Area=Library labels every area and hides the Rooms from Work\n@agora/web test: Received:\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  1 failed | 11 passed (12)"
+  },
+  {
+    "name": "Setup destinations reversed",
+    "test": "app-sidebar.test.tsx / Work.sidebar.test.tsx / room-list.test.tsx",
+    "caught": true,
+    "exit": 1,
+    "summary": "@agora/web test:  ❯ |web| src/screens/Work.sidebar.test.tsx (3 tests | 1 failed) 855ms\n@agora/web test:  FAIL  |web| src/screens/Work.sidebar.test.tsx > Library separates daily use from Setup for Owner and keeps Rooms in Work\n@agora/web test:  Test Files  1 failed | 2 passed (3)\n@agora/web test:       Tests  1 failed | 11 passed (12)"
+  },
+  {
+    "name": "Setup divider removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: 1\n    Received: 0\n  1 failed"
+  },
+  {
+    "name": "Default row weight removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"400\"\n    Received: \"500\"\n  1 failed"
+  },
+  {
+    "name": "Active row weight removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"500\"\n    Received: \"400\"\n  1 failed"
+  },
+  {
+    "name": "Row spacing removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"12px\"\n    Received: \"8px\"\n  1 failed"
+  },
+  {
+    "name": "Wide sidebar becomes 256 px",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"272px\"\n    Received: \"256px\"\n  1 failed"
+  },
+  {
+    "name": "Narrow width removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"224px\"\n    Received: \"272px\"\n  1 failed"
+  },
+  {
+    "name": "Breakpoint moves to 1181 px",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"272px\"\n    Received: \"224px\"\n  1 failed"
+  },
+  {
+    "name": "Equal segments removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: < 1\n    Received:   12.015625\n  1 failed"
+  },
+  {
+    "name": "Area text becomes 13 px",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"11px\"\n    Received: \"13px\"\n  1 failed"
+  },
+  {
+    "name": "Active area lift removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"oklch(0.318291 0.00910696 159.345)\"\n    Received: \"rgb(45, 52, 48)\"\n  1 failed"
+  },
+  {
+    "name": "Current row lift removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"oklch(0.318291 0.00910696 159.345)\"\n    Received: \"rgb(36, 92, 255)\"\n  1 failed"
+  },
+  {
+    "name": "Current row inset removed",
+    "test": "e2e/sidebar-by-area.spec.ts",
+    "caught": true,
+    "exit": 1,
+    "summary": "    Expected: \"rgb(36, 92, 255) 2px 0px 0px 0px inset\"\n    Received: \"none\"\n  1 failed"
+  }
+]
