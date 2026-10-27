@@ -75,7 +75,8 @@ async function sharedRoom(signIn: (name: string) => Promise<Person>, agentCount 
   ).toBe(201);
   const agents: string[] = [];
   for (let index = 0; index < agentCount; index++) {
-    const agentName = `Helper${index + 1} ${suffix}`;
+    // An HTTP status in the name must not be mistaken for a leaked provider error.
+    const agentName = `Helper${index + 1} 503${suffix}`;
     const agent = await bodyOf<{ id: string }>(
       await api(owner, "POST", "/agents", {
         name: agentName,
@@ -200,6 +201,7 @@ test("two people request the same agent simultaneously and receive one answer pe
 });
 
 // fails if: a provider failure looks different to each person, shows its technical reason, or Try again answers twice
+// fails if: an HTTP status in the agent's name is mistaken for a technical reason in the notice
 test("both people see a provider failure and the requester retries once while the other writes", async ({ signIn }) => {
   const { owner, member, agents } = await sharedRoom(signIn);
   const name = agents[0] ?? "";
@@ -208,7 +210,7 @@ test("both people see a provider failure and the requester retries once while th
   await mention(member.page, agents, "Recover this provider failure.");
   for (const { page } of [owner, member]) {
     await expect(notice(page)).toContainText(`${name} couldn't respond`);
-    await expect(notice(page)).not.toContainText(/503|OpenAI|provider|model|stack/i);
+    await expect(notice(page)).toHaveText(`${name} couldn't respondTry againDismiss`);
     await expect(working(page)).toHaveCount(0);
     await expect(replies(page)).toHaveCount(0);
     await expect(notice(page).getByRole("button", { name: "Try again" })).toBeVisible();
