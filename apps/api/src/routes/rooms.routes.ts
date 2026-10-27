@@ -24,6 +24,7 @@ import {
   markRoomRead,
   postMessageAndRequestRuns,
   renameRoom,
+  toolAccountLabels,
 } from "@agora/domain";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -228,7 +229,7 @@ export const roomRoutes = (deps: Deps) =>
     })
     .get("/:roomId/events", validate("param", RoomParam), validate("query", RoomEventsQuery), async (c) => {
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
-      const result = await listRoomEvents({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+      const result = await listRoomEvents({ ...deps, toolAccountLabels, logger: c.get("logger") }, c.get("auth"), {
         roomId,
         ...c.req.valid("query"),
       });

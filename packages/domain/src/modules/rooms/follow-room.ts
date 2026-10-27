@@ -7,6 +7,7 @@ import { openRoomForReading } from "./owner-opening.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
+import { roomEventViews, type ToolAccountLabels } from "./room-event-view.ts";
 import { enterPresence, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
 import { findLastSeq, findMembership, listEvents } from "./rooms.repo.ts";
 
@@ -61,7 +62,9 @@ export type RoomFollow = {
  * them off without waiting for a new event. Presence and typing are sent only when they differ from what this follow last sent, starting from nobody.
  */
 export async function followRoom(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs"> & {
+    toolAccountLabels?: ToolAccountLabels;
+  },
   auth: AuthContext,
   input: { roomId: string; lastSeenSeq?: number | undefined; streamId?: string | undefined },
 ): Promise<Result<RoomFollow, RoomNotFound>> {
@@ -107,7 +110,14 @@ export async function followRoom(
             const cut = events.findIndex(
               (event) => event.type === "member.suspended" && event.payload.userId === auth.userId,
             );
-            return cut === -1 ? { events } : { events: events.slice(0, cut), ended: "suspended" };
+            const visible = await roomEventViews(
+              tx,
+              auth,
+              input.roomId,
+              cut === -1 ? events : events.slice(0, cut),
+              deps.toolAccountLabels,
+            );
+            return cut === -1 ? { events: visible } : { events: visible, ended: "suspended" };
           },
           { isolationLevel: "repeatable read", accessMode: "read only" },
         );

@@ -23,6 +23,7 @@ import {
   type RoomLiveState,
   renewPresence,
   signalTyping,
+  toolAccountLabels,
 } from "@agora/domain";
 import { streamSSE } from "hono/streaming";
 import { factory } from "../http/factory.ts";
@@ -85,7 +86,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
       for (const subscription of subscriptions) {
         // The browser's own reconnection sends the last id it saw; it is a seq only when one Room is followed.
         const lastSeenSeq = subscription.lastSeenSeq ?? (subscriptions.length === 1 ? lastEventId : undefined);
-        const followed = await followRoom({ ...deps, logger }, c.get("auth"), {
+        const followed = await followRoom({ ...deps, toolAccountLabels, logger }, c.get("auth"), {
           // The schema already checked the prefix; the conversion cannot fail here.
           roomId: fromPublicId("room", subscription.roomId) ?? "",
           lastSeenSeq,
