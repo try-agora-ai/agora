@@ -25,8 +25,8 @@ it("without a session shows the sign-in page with Google, Microsoft and an email
   renderApp({ "/api/me": UNAUTHENTICATED });
 
   expect(await screen.findByRole("heading", { name: "Agora" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sign in with Microsoft" })).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Email" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
   expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0);
@@ -34,8 +34,8 @@ it("without a session shows the sign-in page with Google, Microsoft and an email
 
 // fails if: the buttons do not start the login with the provider, or lose the page the person was opening
 it.each([
-  { button: "Continue with Google", provider: "google" },
-  { button: "Continue with Microsoft", provider: "microsoft" },
+  { button: "Sign in with Google", provider: "google" },
+  { button: "Sign in with Microsoft", provider: "microsoft" },
 ])("$button starts the login and asks to come back to the page that was being opened", async ({ button, provider }) => {
   const { visited } = renderApp({ "/api/me": UNAUTHENTICATED }, "/rooms/42?tab=files");
 
@@ -53,7 +53,7 @@ it.each([
   const { visited } = renderApp({ "/api/me": UNAUTHENTICATED }, `/sign-in?error=${error}`);
 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
-  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
   expect(visited).toEqual(["/api/auth/sign-in/google?returnTo=%2F"]);
 });
 
@@ -128,7 +128,7 @@ it("Sign out ends the session on the server and shows the sign-in page", async (
 
   await signOut();
 
-  expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(screen.queryByText("Acme")).toBeNull();
   expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms", "POST /api/auth/sign-out"]);
 });
@@ -152,7 +152,7 @@ it.each([
 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   expect(screen.getByText("Acme")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Continue with Google" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign in with Google" })).toBeNull();
 });
 
 // fails if: a session that expires while the page is open leaves the person on a broken screen
@@ -162,7 +162,7 @@ it("a session that expired before creating the workspace leads back to the sign-
   fireEvent.change(await screen.findByRole("textbox", { name: "Workspace name" }), { target: { value: "Acme" } });
   fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
 
-  expect(await screen.findByRole("button", { name: "Continue with Microsoft" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Sign in with Microsoft" })).toBeVisible();
 });
 
 // fails if: the page keeps loading forever when the API does not answer
@@ -211,7 +211,7 @@ it("in development, Sign in as… lists the people and signs in as the one chose
   fireEvent.click(within(list).getByRole("button", { name: /Carla Dias/ }));
 
   expect(visited).toEqual(["/api/auth/sign-in-as/user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9?returnTo=%2Frooms%2F42"]);
-  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
 });
 
 // fails if: Sign in as… shows up where the API does not offer it, as in production
@@ -229,7 +229,7 @@ it("Sign in as… does not appear when the API answers 404", async () => {
     "/",
   );
 
-  expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await waitFor(() => expect(screen.queryByRole("region", { name: "Sign in as…" })).toBeNull());
 });
 
@@ -240,7 +240,7 @@ it("a production build never asks for the people one can sign in as", async () =
   vi.stubEnv("PROD", true);
   const { api } = renderApp({ "/api/me": UNAUTHENTICATED, "/api/auth/people": PEOPLE });
 
-  expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(api.requests).toEqual(["GET /api/me"]);
   expect(screen.queryByRole("region", { name: "Sign in as…" })).toBeNull();
 });

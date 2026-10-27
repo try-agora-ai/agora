@@ -25,7 +25,7 @@ it("signed out, the invite link asks to sign in with the invited address and com
   expect(await screen.findByRole("note")).toHaveTextContent(
     "You've been invited to a workspace on Agora. Sign in with the email address the invite was sent to.",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
 
   expect(visited).toEqual(["/api/auth/sign-in/google?returnTo=%2Finvite"]);
   expect(window.location.hash).toBe("");
@@ -84,7 +84,7 @@ it("a new link asked after an expired sign-in link still comes back to the invit
   expect(await screen.findByRole("heading", { name: "Check your email" })).toBeVisible();
   expect(EmailSignInBody.parse(api.bodies.at(-1))).toEqual({ email: "ada@example.com", returnTo: "/invite" });
   fireEvent.click(screen.getByRole("button", { name: "Use a different email" }));
-  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
   expect(visited).toEqual(["/api/auth/sign-in/google?returnTo=%2Finvite"]);
 });
 
