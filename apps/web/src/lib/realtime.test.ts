@@ -13,7 +13,7 @@ afterEach(() => {
 const ROOM_A = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ROOM_B = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2";
 
-const event = (seq: number): RoomEvent => ({
+const event = (seq: number): Extract<RoomEvent, { type: "message.posted" }> => ({
   seq,
   eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
   type: "message.posted",
