@@ -217,7 +217,8 @@ export async function startStack(): Promise<() => Promise<void>> {
     const apiEnv = {
       NODE_ENV: "development",
       DEV_SIGN_IN: "true",
-      LOG_LEVEL: "warn",
+      // Privacy checks must see info logs too, including the line for messages mentioning agents (#393).
+      LOG_LEVEL: "info",
       HOST: "127.0.0.1",
       PORT: String(apiPort),
       API_DATABASE_URL: databaseUrl,

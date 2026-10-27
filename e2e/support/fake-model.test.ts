@@ -73,20 +73,19 @@ test("a held reply can stream its text before the response completes", async () 
   const release = Promise.withResolvers<void>();
   try {
     model.willAnswer({ kind: "reply", text: "Held partial reply.", after: release.promise, streamBeforeHold: true });
-    const responseArrived = fetch(`${url}/responses`, {
+    const response = await fetch(`${url}/responses`, {
       method: "POST",
       body: "{}",
-    }).catch(() => undefined);
+    });
     await model.requestArrived(1);
     assert.equal(model.streamed, 1);
-    const response = await responseArrived;
-    assert.ok(response);
-    const reader = response.body?.getReader();
+    assert.ok(response.body);
+    const reader = response.body.getReader();
     let received = "";
     let streamed = false;
     for (;;) {
-      const chunk = await reader?.read();
-      if (!chunk || chunk.done) break;
+      const chunk = await reader.read();
+      if (chunk.done) break;
       received += new TextDecoder().decode(chunk.value);
       if (received.includes('"delta":"Held partial reply."')) {
         streamed = true;
@@ -98,8 +97,8 @@ test("a held reply can stream its text before the response completes", async () 
     release.resolve();
     let remainder = "";
     for (;;) {
-      const chunk = await reader?.read();
-      if (!chunk || chunk.done) break;
+      const chunk = await reader.read();
+      if (chunk.done) break;
       remainder += new TextDecoder().decode(chunk.value);
     }
     assert.equal(remainder.includes('"type":"response.completed"'), true);
