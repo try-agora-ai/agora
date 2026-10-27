@@ -30,7 +30,18 @@ export type AgentRuntimeInput = {
   onProgress: () => void;
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
   tools?: AgentTool[] | undefined;
+  /**
+   * #386: the reply goes on from where it paused (`paused`), with `result` as what the call it paused on gave back:
+   * the runtime starts from `transcript`, not from `messages`, and makes the next call to the model.
+   */
+  resume?: { transcript: AgentTranscript; result: string } | undefined;
 };
+
+/**
+ * #386: a paused reply as the runtime keeps it, a plain JSON value only the runtime reads: the conversation with the
+ * model so far, and the call it paused on.
+ */
+export type AgentTranscript = { messages: unknown[]; pausedCallId: string };
 
 /**
  * #250: a tool the agent decides to call, as many times as it wants within the run's limits. A tool that throws gives
@@ -59,20 +70,41 @@ type SchemaAgentTool = AgentToolBase & {
   /** #384: the JSON Schema of the arguments, an object; the model's arguments are checked against it before a call. */
   inputSchema: Record<string, unknown>;
   execute(args: Record<string, unknown>, signal: AbortSignal): Promise<AgentToolOutput>;
+  /**
+   * #386 (P4, E5): a write. One per batch of the model's calls: a second is refused with "one action at a time". When
+   * its `execute` answers `needs_approval`, the reply pauses there (`paused`), and nothing reached the Tool.
+   */
+  write?: true | undefined;
 };
 
 /**
- * What the model reads back (`content`), and how many results it holds. Only `resultCount`, `search`, `dropped` and
- * `outcome` may be measured: #319, how many chunks a search asked for and whether it was cut by time; #307, how many
- * results the Room Output Gate left out (G2); #384, how a call of an operation of a Tool ended, a code.
+ * What the model reads back (`content`), and how many results it holds. Only `resultCount`, `search`, `dropped`,
+ * `outcome` and `waitedMs` may be measured: #319, how many chunks a search asked for and whether it was cut by time;
+ * #307, how many results the Room Output Gate left out (G2); #384, how a call of an operation of a Tool ended, a code;
+ * #385, how a wait for another run ended, and how long it waited.
  */
 export type AgentToolOutput = {
   content: string;
   resultCount: number;
   search?: { topK: number; cutByTime: boolean } | undefined;
   dropped?: number | undefined;
-  outcome?: ToolCallOutcome | undefined;
+  outcome?: ToolCallOutcome | WaitOutcome | undefined;
+  waitedMs?: number | undefined;
 };
+
+/**
+ * #385: how a wait for another run ended: `answered` (its reply was posted), `ended` (it ended without one), `timeout`
+ * (it still worked when the wait's limit passed); or it did not wait: `not_waitable` (a run asked after this one, of
+ * another Room, or no run), `permissions_changed` (G0), `limit_reached`, `aborted` (the run was stopped meanwhile).
+ */
+export type WaitOutcome =
+  | "answered"
+  | "ended"
+  | "timeout"
+  | "not_waitable"
+  | "permissions_changed"
+  | "limit_reached"
+  | "aborted";
 
 /**
  * #384: how a call of an operation of a Tool ended. `ok` and `error`: the server answered, with a result or one it
@@ -108,7 +140,9 @@ export type AgentUsage = {
 export type AgentReply =
   | { kind: "finished"; text: string; usage: AgentUsage }
   | { kind: "stopped"; usage: AgentUsage }
-  | { kind: "aborted"; text: string };
+  | { kind: "aborted"; text: string }
+  /** #386: a write asked for an approval; the reply goes on from `transcript` once it is decided (`resume`). */
+  | { kind: "paused"; usage: AgentUsage; transcript: AgentTranscript };
 
 export type AgentRuntime = {
   /** Resolves with the reply, also when its signal aborted it, or throws `AgentRuntimeError` when the model fails. */

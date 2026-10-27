@@ -134,6 +134,11 @@ a:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
+/* A page's title takes the focus only from a script, when what opened a dialog is gone (#451): it marks where the
+   keyboard is, without a ring around the title. */
+h1[tabindex="-1"]:focus {
+  outline: none;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

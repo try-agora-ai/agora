@@ -4,17 +4,22 @@ export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent, appendEventIn } from "./append-event.ts";
 export {
   findAccessRequest,
+  findRunStopEntry,
   type GateEntry,
   holdAccessRequest,
   insertAccessEntry,
   insertAccessRequest,
+  insertApprovalEntry,
   insertGateEntry,
   insertOutputCheckEntry,
   insertRemovalEntry,
+  insertRunStopEntry,
   insertToolEntry,
   listAccessEntries,
+  listApprovalEntries,
   listGateEntries,
   listOutputCheckEntries,
+  listRunStopEntries,
   listTimedGateEntries,
   listTimedOutputCheckEntries,
   listToolEntries,
@@ -24,7 +29,7 @@ export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 export type { EntryAccess, EntryFacts, NamedCollection } from "./entry-access.ts";
-export { followMentions } from "./follow-mentions.ts";
+export { followAttention, followMentions } from "./follow-mentions.ts";
 export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";
 export { joinRoom } from "./join-room.ts";
@@ -43,10 +48,13 @@ export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
+export { announceAttention, announceRoomEvent, announceRunEndTo } from "./room-channel.ts";
 export {
+  type ActionStatus,
   isRunCancellation,
   isRunFailure,
   isRunLimit,
+  isRunStop,
   type Mention,
   type MessageCitation,
   type NewRoomEvent,
@@ -55,11 +63,14 @@ export {
   type RunFailure,
   type RunLimit,
   type RunStatus,
+  type RunStop,
+  type StoppedAction,
 } from "./room-event.ts";
 export {
   endAgentStep,
   type RoomLiveState,
   readRoomLiveState,
+  renewAgentStep,
   renewAgentWriting,
   renewPresence,
   signalTyping,
@@ -70,7 +81,9 @@ export {
 export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   findCollectionsAnsweredWith,
+  findEventByEventId,
   findEventBySeq,
+  findEventSeqs,
   findEventsBySeqs,
   findMembership,
   findPermissionsVersion,

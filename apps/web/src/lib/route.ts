@@ -62,6 +62,28 @@ export function routeOf(pathname: string): Route {
   }
 }
 
+/** The page of Library a route is on, or `null` out of Library; read from the address alone, before Library loads. */
+export function libraryPageOf(route: Route): "agents" | "collections" | "connections" | "tools" | null {
+  switch (route.kind) {
+    case "agents":
+      return "agents";
+    case "collections":
+    case "new-collection":
+    case "collection":
+    case "edit-collection":
+      return "collections";
+    case "connections":
+    case "files":
+    case "connection":
+      return "connections";
+    case "tools":
+    case "tool":
+      return "tools";
+    default:
+      return null;
+  }
+}
+
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
 
 export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${encodeURIComponent(collectionId)}`;

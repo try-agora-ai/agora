@@ -16,6 +16,7 @@ import {
   type RoomEvent,
   type RoomEventAuthor,
   type RunStatus,
+  type StoppedAction,
 } from "./room-event.ts";
 import { room, roomAgent, roomEvent, roomMember } from "./rooms.schema.ts";
 
@@ -124,11 +125,12 @@ export async function wasSuspendedAfter(
 
 /**
  * The Rooms the caller is a member of, the most recent activity first (for now, the creation). `mentioned`: a message
- * after the last seq they saw mentions them, written by someone else (#17). #304: a Room they are suspended in comes
- * too, marked, and never mentioned: nothing of it reaches them.
+ * after the last seq they saw mentions them, written by someone else (#17); or, #388, the reply of a run they asked
+ * for, or the line of its failure or of its limit, is there. #304: a Room they are suspended in comes too, marked, and
+ * never mentioned: nothing of it reaches them.
  */
 export async function listRoomsOfCaller(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
 ): Promise<Array<RoomView & { mentioned: boolean; suspended: boolean }>> {
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
@@ -143,9 +145,17 @@ export async function listRoomsOfCaller(
         where ${roomEvent.workspaceId} = ${roomMember.workspaceId}
           and ${roomEvent.roomId} = ${roomMember.roomId}
           and ${roomEvent.seq} > ${roomMember.lastReadSeq}
-          and ${roomEvent.type} = 'message.posted'
-          and ${roomEvent.authorId} is distinct from ${auth.userId}
-          and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb
+          and (
+            (${roomEvent.type} = 'message.posted'
+              and ${roomEvent.authorId} is distinct from ${auth.userId}
+              and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb)
+            or (${roomEvent.type} = 'message.posted'
+              and ${roomEvent.authorType} = 'agent'
+              and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})
+            or (${roomEvent.type} = 'run.state_changed'
+              and ${roomEvent.payload} ->> 'status' in ('failed', 'limit_reached')
+              and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})
+          )
       )`,
       suspended: sql<boolean>`${roomMember.status} = 'suspended'`,
     })
@@ -694,6 +704,7 @@ function citationsOf(value: unknown): MessageCitation[] {
 const isRunStatus = (status: unknown): status is RunStatus =>
   status === "queued" ||
   status === "working" ||
+  status === "awaiting_approval" ||
   status === "done" ||
   status === "limit_reached" ||
   status === "failed" ||
@@ -797,6 +808,19 @@ function toRoomEvent(row: EventRow): RoomEvent {
     if (status === "cancelled" && isRunCancellation(reason)) {
       return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
     }
+    // #387: a run a person stopped, or removed from the queue, says who.
+    const stoppedBy = field("stoppedBy");
+    if (status === "cancelled" && reason === "removed_from_queue" && typeof stoppedBy === "string") {
+      return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy, stoppedBy } };
+    }
+    if (status === "cancelled" && reason === "stopped" && typeof stoppedBy === "string") {
+      const actions = stoppedActionsOf(field("actions"));
+      return {
+        ...base,
+        type: "run.state_changed",
+        payload: { ...run, status, reason, requestedBy, stoppedBy, actions },
+      };
+    }
     throw new Error(`A ${status} run.state_changed event has no reason it knows`);
   }
   if (row.type === "run.dismissed") {
@@ -805,8 +829,84 @@ function toRoomEvent(row: EventRow): RoomEvent {
     if (typeof runId !== "string" || typeof agentId !== "string") throw new Error("A run.dismissed event has no run");
     return { ...base, type: "run.dismissed", payload: { runId, agentId } };
   }
+  if (row.type === "approval.requested") {
+    const ids = ["approvalId", "runId", "requestedBy", "toolId", "toolName", "operation", "expiresAt"] as const;
+    const [approvalId, runId, requestedBy, toolId, toolName, operation, expiresAt] = ids.map(field);
+    const args = field("args");
+    if (
+      typeof approvalId !== "string" ||
+      typeof runId !== "string" ||
+      typeof requestedBy !== "string" ||
+      typeof toolId !== "string" ||
+      typeof toolName !== "string" ||
+      typeof operation !== "string" ||
+      typeof expiresAt !== "string" ||
+      typeof args !== "object" ||
+      args === null ||
+      Array.isArray(args)
+    ) {
+      throw new Error("An approval.requested event is incomplete");
+    }
+    return {
+      ...base,
+      type: "approval.requested",
+      payload: {
+        approvalId,
+        runId,
+        requestedBy,
+        toolId,
+        toolName,
+        operation,
+        args: { ...args },
+        expiresAt,
+      },
+    };
+  }
+  if (row.type === "approval.approved" || row.type === "approval.declined" || row.type === "approval.expired") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    if (typeof approvalId !== "string" || typeof runId !== "string")
+      throw new Error(`A ${row.type} event has no approval`);
+    return { ...base, type: row.type, payload: { approvalId, runId } };
+  }
+  if (row.type === "approval.cancelled") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    const stoppedBy = field("stoppedBy");
+    if (typeof approvalId !== "string" || typeof runId !== "string" || typeof stoppedBy !== "string") {
+      throw new Error("An approval.cancelled event is incomplete");
+    }
+    return { ...base, type: "approval.cancelled", payload: { approvalId, runId, stoppedBy } };
+  }
+  if (row.type === "action.finished") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    const status = field("status");
+    if (
+      typeof approvalId !== "string" ||
+      typeof runId !== "string" ||
+      (status !== "executed" && status !== "failed" && status !== "interrupted" && status !== "not_allowed")
+    ) {
+      throw new Error("An action.finished event is incomplete");
+    }
+    return { ...base, type: "action.finished", payload: { approvalId, runId, status } };
+  }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
+}
+
+/** #387: the actions of a stopped run's event, as it wrote them. */
+function stoppedActionsOf(actions: unknown): StoppedAction[] {
+  if (!Array.isArray(actions)) throw new Error("A stopped run.state_changed event has no list of actions");
+  return actions.map((action: unknown) => {
+    const field = (name: string): unknown =>
+      typeof action === "object" && action !== null ? Reflect.get(action, name) : undefined;
+    const [approvalId, toolName, operation] = ["approvalId", "toolName", "operation"].map(field);
+    if (typeof approvalId !== "string" || typeof toolName !== "string" || typeof operation !== "string") {
+      throw new Error("A stopped run.state_changed event has an incomplete action");
+    }
+    return { approvalId, toolName, operation };
+  });
 }
 
 export async function findEventByEventId(
@@ -850,6 +950,26 @@ export async function findEventsBySeqs(
     .where(and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), inArray(roomEvent.seq, seqs)))
     .orderBy(asc(roomEvent.seq));
   return rows.map(toRoomEvent);
+}
+
+/**
+ * #385: the seq of each event of the Room among `eventIds`, by event id, in one query by the Room's unique index of
+ * event ids; an id the Room does not have is left out. Only the seq: the caller reads no content.
+ */
+export async function findEventSeqs(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  eventIds: string[],
+): Promise<Map<string, number>> {
+  if (eventIds.length === 0) return new Map();
+  const rows = await db
+    .select({ eventId: roomEvent.eventId, seq: roomEvent.seq })
+    .from(roomEvent)
+    .where(
+      and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId), inArray(roomEvent.eventId, eventIds)),
+    );
+  return new Map(rows.map((row) => [row.eventId, row.seq]));
 }
 
 /** Only appendEvent calls it, after locking the Room and taking the seq from its counter (ADR-0010). */

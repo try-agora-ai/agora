@@ -193,6 +193,8 @@ const WRITE_ROUTES = [
   "DELETE /rooms/:roomId/members/:userId",
   "POST /rooms/:roomId/runs/:runId/dismiss",
   "POST /rooms/:roomId/runs/:runId/retry",
+  "POST /rooms/:roomId/approvals/:approvalId/decision",
+  "POST /rooms/:roomId/runs/:runId/stop",
   "POST /realtime/heartbeat",
   "POST /realtime/typing",
   "PUT /members/:userId/role",

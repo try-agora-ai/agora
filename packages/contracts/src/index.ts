@@ -81,6 +81,7 @@ export {
 } from "./members.ts";
 export { Problem, ProblemCode } from "./problem.ts";
 export {
+  RealtimeAttention,
   RealtimeHeaders,
   RealtimeHeartbeatBody,
   RealtimeMentioned,
@@ -99,11 +100,13 @@ export {
   AddRoomAgentBody,
   AddRoomMemberBody,
   AllRoomsResponse,
+  ApprovalParam,
   ChangeRoomMemberRoleBody,
   CitationFileParam,
   CitationStatesQuery,
   CitationStatesResponse,
   CreateRoomBody,
+  DecideApprovalBody,
   DismissRunBody,
   JoinRoomBody,
   MarkRoomReadBody,
@@ -126,9 +129,12 @@ export {
   RoomResponse,
   RoomRunParam,
   RunsNeedingAttentionResponse,
+  StopRunBody,
+  StopRunResponse,
 } from "./rooms.ts";
 export {
   AGENT_QUEUE_WORKFLOW,
+  APPROVAL_DECIDED_SIGNAL,
   agentQueueWorkflowId,
   ENQUEUE_RUN_SIGNAL,
   ROOM_SCHEDULE_WORKFLOW,
@@ -142,6 +148,7 @@ export {
   runWorkflowId,
   SCHEDULED_RUNS_QUERY,
   SLOT_GRANTED_SIGNAL,
+  STOP_RUN_SIGNAL,
 } from "./runs.ts";
 export {
   ChangeToolAudienceBody,

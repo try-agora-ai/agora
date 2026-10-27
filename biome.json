@@ -28,6 +28,7 @@
       "!.agents/skills/likec4-dsl",
       "!.agents/skills/organization-best-practices",
       "!.agents/skills/prototype",
+      "!.agents/skills/qdrant-advisor",
       "!.agents/skills/research",
       "!.agents/skills/retro",
       "!.agents/skills/setup-matt-pocock-skills",

@@ -236,6 +236,7 @@ it("a change before a call to a tool stops the generation without calling the mo
   const generated = await generateRunReply({ ...deps, agentRuntime: runtime }, owner, {
     runId,
     contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
     searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },

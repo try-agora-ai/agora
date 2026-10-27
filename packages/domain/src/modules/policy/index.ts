@@ -1,4 +1,5 @@
 export { canAppearInRoom } from "./can-appear-in-room.ts";
+export { canDecideApproval } from "./can-decide-approval.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
 export { canJoin } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
@@ -20,5 +21,6 @@ export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeeRuns } from "./can-see-runs.ts";
+export { canStopRun } from "./can-stop-run.ts";
 export { canUseToolInRoom } from "./can-use-tool-in-room.ts";
 export { type CollectionAccessFacts, missingCollections } from "./missing-collections.ts";

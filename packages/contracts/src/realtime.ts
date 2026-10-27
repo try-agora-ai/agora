@@ -68,12 +68,13 @@ export type RealtimePresence = z.infer<typeof RealtimePresence>;
 
 /**
  * #320: what the agent's run is doing, and for how long it has been, by the server's clock when the event was sent;
- * the client counts on from there. Only the kind of step, never what the tool was asked.
+ * the client counts on from there. Only the kind of step, never what the tool was asked. #385: a run waiting for
+ * another run names that run's agent, so the Room shows "Waiting for @Analista".
  */
-const AgentStep = z.strictObject({
-  kind: z.enum(["searching_library"]),
-  elapsedMs: z.number().int().nonnegative(),
-});
+const AgentStep = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("searching_library"), elapsedMs: z.number().int().nonnegative() }),
+  z.strictObject({ kind: z.literal("waiting_for_run"), agentId: AgentId, elapsedMs: z.number().int().nonnegative() }),
+]);
 
 /** Who is writing. Only people send it for now; an agent writing comes from its run, with the same line on screen. */
 const TypingAuthor = z.discriminatedUnion("type", [
@@ -106,3 +107,11 @@ export const RealtimeTypingBody = z.strictObject({ roomId: RoomId, typing: z.boo
  */
 export const RealtimeMentioned = z.strictObject({ roomId: RoomId });
 export type RealtimeMentioned = z.infer<typeof RealtimeMentioned>;
+
+/**
+ * `event: room.attention`, without `id`: something in one of the person's Rooms asks for their attention, whichever
+ * Rooms the stream follows (#388). Only `approvals` for now: its pending approvals changed, and the list of Rooms reads
+ * `pendingApprovals` again. No content and no `seq`; a suspended member never gets it.
+ */
+export const RealtimeAttention = z.strictObject({ roomId: RoomId, kind: z.literal("approvals") });
+export type RealtimeAttention = z.infer<typeof RealtimeAttention>;

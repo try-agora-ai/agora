@@ -20,8 +20,7 @@ type Props = {
 };
 
 /**
- * The page of Library → Tools the address names (#390): the list or one Tool; `null` outside Tools, which is how Work
- * knows the area is open. Only an Owner manages them (P5): to anyone else every address of Tools reads "Page not
+ * The page of Library → Tools the address names (#390): the list or one Tool; `null` outside Tools. Only an Owner manages them (P5): to anyone else every address of Tools reads "Page not
  * found", as a Tool that does not exist, and the API is not asked (design/379-tools, Member view · Direct link).
  */
 export function toolsPageOf({ route, role, go, ...common }: Props): ReactNode {

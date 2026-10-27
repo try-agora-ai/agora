@@ -198,38 +198,39 @@ views {
   dynamic view fluxoBackground {
     title 'Fluxo 4 · Agent trabalhando depois que as pessoas saem'
     description '''
-      Se uma tool precisa de aprovação, o run grava o step e a ação pendente e o
-      workflow termina; a Room é avisada e qualquer membro ativo decide em até 24 h; a decisão relança o run a
-      partir do step salvo, que revalida as permissões. Aprovado, o run executa a
-      ação aprovada uma única vez, conclui a resposta e só posta depois de passar
-      pelo gate (G2 a G5), como no fluxo 1.
+      #386 (ADR-0069): uma escrita pausa a geração e vira um pedido de aprovação na
+      Room, pelo gate; o workflow espera o sinal da decisão por até 24 h, sem terminar,
+      e libera o agent e o lugar na agenda da Room. Qualquer membro ativo decide.
+      Aprovado, o run volta à agenda, revalida as permissões e executa a ação uma
+      única vez, numa activity própria; a geração continua pela transcrição e só
+      posta depois de passar pelo gate (G2 a G5), como no fluxo 1. Recusado ou
+      expirado, o agent recebe isso e responde sem a ação.
     '''
     temporal -> agora.runWorker.runExecutor 'continua o run (sem ninguém online)'
-    agora.runWorker.runExecutor -> agora.runWorker.toolGateway 'tool de escrita externa'
-    agora.runWorker.runExecutor <- agora.runWorker.toolGateway 'precisa de aprovação'
-    agora.runWorker.runExecutor -> agora.postgres 'grava o step e a ação pendente (args, payloadHash); run aguardando aprovação; o workflow encerra'
-    agora.runWorker.runExecutor -> agora.api.attention 'pedir aprovação na Room (vale 24 h)'
-    agora.api.attention -> agora.api.gateway 'pedido de aprovação visível aos membros ativos'
+    agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'geração'
+    agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'tool de escrita externa'
+    agora.runWorker.agentRuntime <- agora.runWorker.toolGateway 'precisa de aprovação: a geração pausa, nada chega ao servidor' {
+      notes 'Uma escrita por lote; a segunda recebe "one action at a time". A transcrição volta ao workflow e fica no histórico dele.'
+    }
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'pedido de aprovação pelo mesmo compare-and-set do post'
+    agora.runWorker.gate.g5 -> agora.api.roomEngine 'approval.requested com cada argumento, a linha approval (hash dos argumentos, prazo) e o run awaiting_approval, numa transação'
+    agora.runWorker.runExecutor -> temporal 'runParked à agenda da Room; espera o sinal da decisão com temporizador de 24 h; o relógio do run para'
     agora.web <- agora.api.gateway 'pedido de aprovação visível aos membros ativos'
     membro -> agora.web 'aprova'
-    agora.web -> agora.api.gateway 'POST decisão (run, ação, aprovar ou negar)'
-    agora.api.gateway -> agora.api.orchestrator 'decisão sobre a ação pendente'
-    agora.api.orchestrator -> agora.api.policy 'quem decide é membro ativo e a aprovação não expirou? (registra quem aprovou)'
-    agora.api.orchestrator -> temporal 'relança o run (mesmo workflowId determinístico)'
-    temporal -> agora.runWorker.runExecutor 'novo workflow a partir do step salvo, se a ação ainda estava pendente; link antigo é ignorado'
-    agora.runWorker.runExecutor -> agora.postgres 'grava a decisão no step'
-    agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'confere a versão das permissões da Room antes de executar a tool aprovada' {
-      notes 'Se as permissões mudaram e o contexto ficou incompatível, o run não executa a tool nem posta; o destino aguarda decisão do fundador.'
+    agora.web -> agora.api.gateway 'POST /rooms/:roomId/approvals/:approvalId/decision'
+    agora.api.gateway -> agora.api.policy 'canDecideApproval: membro ativo; agent nunca'
+    agora.api.gateway -> agora.api.roomEngine 'pending → approved por compare-and-set, com o horário lido sob a trava, approval.approved e o log de auditoria, numa transação'
+    agora.api.gateway -> temporal 'sinal approvalDecided depois do commit (o varredor do Run Worker reenvia o perdido)'
+    temporal -> agora.runWorker.runExecutor 'a decisão chega; runResume à agenda, que devolve o lugar (slotGranted com o número da espera)'
+    agora.runWorker.runExecutor -> agora.runWorker.toolGateway 'executeAction: revalida sob a trava da Room e executa a escrita aprovada uma única vez, sem retry' {
+      notes 'Confere a versão das permissões da geração, a Tool valendo na Room e o agent com ela; os argumentos são os do evento, conferidos pelo hash. Só chama a Tool se o compare-and-set approved → executing devolveu a linha. Se o worker cair no meio, fica interrupted e não é repetida (ADR-0069).'
     }
-    agora.runWorker.gate.g0 -> agora.postgres 'versão vigente das permissões'
-    agora.runWorker.runExecutor -> agora.runWorker.toolGateway 'executa a escrita aprovada (payload aprovado, uma única vez, sem retry)' {
-      notes 'Escrita externa não é idempotente; se o worker cair no meio, fica interrompida e não é repetida sozinha.'
-    }
-    agora.runWorker.toolGateway -> agora.oauth 'credencial de serviço'
+    agora.runWorker.toolGateway -> agora.oauth 'token da Tool (provedor mcp)'
     agora.runWorker.toolGateway -> mcpExterno 'escrita externa'
-    agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'G2: rotula ou retém o resultado'
-    agora.runWorker.runExecutor -> agora.runWorker.gate.g3 'G3: retoma a geração em buffer'
-    agora.runWorker.gate.g3 -> agora.runWorker.agentRuntime 'loop do pi a partir do step salvo, com o resultado rotulado'
+    agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'G2: rotula o resultado com a origem tool'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0 da geração retomada'
+    agora.runWorker.gate.g0 -> agora.postgres 'versão vigente das permissões'
+    agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'continue() a partir da transcrição, com o resultado (ou a recusa, a expiração, o not_allowed)'
     agora.runWorker.agentRuntime -> llm 'resposta final'
     agora.runWorker.runExecutor -> agora.runWorker.gate.g4 'G4: versão das permissões e citações'
     agora.runWorker.gate.g4 -> agora.postgres 'versão vigente e recortes'
@@ -341,20 +342,22 @@ views {
     agora.web -> agora.api.gateway 'envia a mensagem'
     agora.api.gateway -> agora.api.roomEngine 'append com seq'
     agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem com duas menções'
-    agora.api.orchestrator -> agora.postgres 'cria dois runs na transação da mensagem e atualiza o quadro de atividade da Room' {
+    agora.api.orchestrator -> agora.postgres 'cria dois runs na transação da mensagem, com o queued de cada um na ordem das menções' {
       notes 'Até 3 agents por mensagem e 5 pedidos esperando por agent na Room, contados sob a trava da Room; passou, a mensagem é recusada inteira (too_many_agents, agent_queue_full; ADR-0066). Se um dos agents já estiver ocupado nesta Room, ou a Room já tiver 3 runs trabalhando, o pedido espera na agenda da Room e a menção mostra "Queued".'
     }
     agora.api.orchestrator -> temporal 'põe os dois runs na agenda da Room, que os inicia em paralelo'
     temporal -> agora.runWorker.runExecutor 'run do Redator começa'
-    agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'contexto inicial com o quadro de atividade: "Analista trabalhando em churn"'
-    agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'gera'
-    agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'o agent deduz a dependência e chama: esperar pelo run do Analista' {
-      notes 'Proteções fixas: só espera por run iniciado antes; tempo máximo; se o run esperado falhar ou for parado, segue sem ele. A menção mostra "aguardando @Analista".'
+    agora.runWorker.runExecutor -> agora.postgres 'lê o quadro de atividade: os runs da Room não terminados, na ordem dos queued'
+    agora.runWorker.runExecutor -> agora.runWorker.gate.g1 'contexto com o quadro de atividade (origem room): "run_…: Analista, working; asked by Ada in the same message as you, before you"'
+    agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'gera, com a tool wait_for_run, oferecida porque há run pedido antes'
+    agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'o agent deduz a dependência e chama wait_for_run com o run do Analista' {
+      notes 'ADR-0068: relê a versão das permissões (G0); só aceita run da mesma Room pedido antes (seq do queued menor), senão aviso fixo; conta um passo. A espera é dentro do turno do modelo: o run segue working, no teto da Room e no tempo ativo.'
     }
-    agora.runWorker.toolGateway -> agora.runWorker.runExecutor 'suspende o workflow até o outro run postar'
-    agora.runWorker.runExecutor <- temporal 'run do Analista postou; retoma'
-    agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'confere a versão das permissões da Room'
-    agora.runWorker.runExecutor -> agora.runWorker.agentRuntime 'continua com a resposta do Analista no contexto'
+    agora.runWorker.toolGateway -> agora.redis 'passo waiting_for_run com o agent esperado, renovado a cada leitura; a Room vê "Waiting for @Analista"'
+    agora.runWorker.toolGateway -> agora.postgres 'relê o run do Analista a cada 2 s, até ele terminar ou passarem 10 min'
+    agora.runWorker.toolGateway -> agora.runWorker.agentRuntime 'devolve a resposta postada pelo Analista, rotulada room; ou que terminou sem resposta, ou que ainda trabalha' {
+      notes 'Se o esperado falhou, parou num limite, foi parado ou passou dos 10 min, o Redator segue e posta sem ele.'
+    }
     agora.runWorker.runExecutor -> agora.runWorker.gate.g5 'G4 e G5: post preso à mensagem do pedido' {
       notes 'Se a conversa andou enquanto o agent trabalhava, a resposta indica isso.'
     }

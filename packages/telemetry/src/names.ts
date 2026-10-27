@@ -58,6 +58,8 @@ export const ATTR_AGORA_TOOL_TOP_K = "agora.tool.top_k";
 export const ATTR_AGORA_TOOL_TIME_CUT = "agora.tool.time_cut";
 /** #307: how many results of the call the Room Output Gate left out (G2): a count, never which. */
 export const ATTR_AGORA_TOOL_RESULT_DROPPED = "agora.tool.result_dropped";
+/** #385: how long a wait for another run (`wait_for_run`) waited, in milliseconds; never the reply it got. */
+export const ATTR_AGORA_TOOL_WAITED_MS = "agora.tool.waited_ms";
 /** A tool's name: an identifier of our code (`search_library`). */
 export const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
 /**
@@ -229,6 +231,17 @@ export const METRIC_ROOM_MEMBER_REINSTATED = "agora.room.member.reinstated";
 export const METRIC_SCHEDULE_WAIT = "agora.schedule.wait";
 export const METRIC_SCHEDULE_ACTIVE = "agora.schedule.active";
 
+/** #386: approvals of the runs' writes decided, by decision, the time to it, and the actions by how they ended. */
+export const METRIC_APPROVAL_COUNT = "agora.approval.count";
+export const METRIC_APPROVAL_WAIT = "agora.approval.wait";
+export const ATTR_AGORA_APPROVAL_DECISION = "agora.approval.decision";
+export const METRIC_ACTION_COUNT = "agora.action.count";
+export const ATTR_AGORA_ACTION_STATUS = "agora.action.status";
+
+/** #388: the notices sent to people inside the product, by kind only; never the workspace (E10 of epic #4). */
+export const METRIC_ATTENTION_SENT = "agora.attention.sent";
+export const ATTR_AGORA_ATTENTION_KIND = "agora.attention.kind";
+
 /**
  * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
  * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
@@ -320,6 +333,8 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_AGORA_TOOL_TIME_CUT,
   // How many of its results the Room Output Gate left out (#307).
   ATTR_AGORA_TOOL_RESULT_DROPPED,
+  // How long a wait for another run waited (#385).
+  ATTR_AGORA_TOOL_WAITED_MS,
   // The Output Checker's verdict, as codes and numbers; never the reply nor the chunks it read (#302).
   ATTR_AGORA_OUTPUT_CHECK_VERDICT,
   ATTR_AGORA_OUTPUT_CHECK_SCORE,
@@ -376,3 +391,7 @@ export const UNKNOWN_SPAN_NAME = "span";
 /** #303: the requests of access to the Owners, by result: `ok`, `resent` or the code of the refusal. */
 export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
 export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";
+
+/** #387: runs a person stopped or removed from the queue, by the state each was in when it was stopped. */
+export const METRIC_RUN_STOP_COUNT = "agora.run.stop.count";
+export const ATTR_AGORA_RUN_STOPPED_FROM = "agora.run.stopped_from";

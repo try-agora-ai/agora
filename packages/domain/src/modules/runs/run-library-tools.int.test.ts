@@ -36,6 +36,7 @@ const generate = (
   generateRunReply({ ...deps, agentRuntime }, auth, {
     runId,
     contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
     searchTopK,
     signal: new AbortController().signal,
     limits,

@@ -102,6 +102,7 @@ export {
   createRoom,
   createWorkspaceWithDefaultRoom,
   endAgentStep,
+  followAttention,
   followMentions,
   followRoom,
   getRoom,
@@ -123,6 +124,7 @@ export {
   type RoomView,
   type RunFailure,
   type RunLimit,
+  readRoomLiveState,
   removeFromWorkspace,
   removeRoomAgent,
   removeRoomMember,
@@ -133,22 +135,32 @@ export {
   startAgentStep,
 } from "./modules/rooms/index.ts";
 export {
+  type ActionResult,
   afterWork,
   beginGeneration,
   changeRunState,
   checkRunReply,
+  type Decision,
+  decideApproval,
   dismissRun,
   endCancelledRun,
   endRunWithoutReply,
+  endStoppedRun,
+  executeAction,
+  expireApproval,
   generateRunReply,
   getWorkspaceRun,
+  interruptAction,
   listGateDecisions,
   listOutputChecks,
+  listRoomsWithApprovals,
   listRunsNeedingAttention,
   listWorkspaceRuns,
+  type PendingAction,
   postMessageAndRequestRuns,
   postRunReply,
   queueRuns,
+  type ResumedReply,
   type RetrievedSource,
   type RunNeedingAttention,
   type RunOutcome,
@@ -157,8 +169,13 @@ export {
   relaunchQueuedRuns,
   reportFinishedRun,
   reportStuckRuns,
+  requestApproval,
+  resendUnheardDecisions,
+  resumeAfterDecision,
   retryRun,
   runSpentSoFar,
+  startRunWorking,
+  stopRun,
   type WorkspaceRun,
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";
@@ -168,7 +185,12 @@ export { closeDb, createDb } from "./platform/db/create-db.ts";
 export { applyMigrations, ensureDatabase, MigrationRefusedError, MissingDatabaseError } from "./platform/db/migrate.ts";
 export { createJsonLogger, errorFields, type Logger } from "./platform/logger.ts";
 export { createRedis } from "./platform/redis.ts";
-export { type AgentRuntime, AgentRuntimeError, type AgentTool } from "./ports/agent-runtime.ts";
+export {
+  type AgentRuntime,
+  AgentRuntimeError,
+  type AgentTool,
+  type AgentTranscript,
+} from "./ports/agent-runtime.ts";
 export type { SourceRootList, SourceSync } from "./ports/library-sources.ts";
 export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";
 export type { ToolServer } from "./ports/tool-server.ts";

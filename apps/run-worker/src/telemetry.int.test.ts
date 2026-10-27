@@ -4,10 +4,12 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { toPublicId } from "@agora/contracts";
+import { runWorkflowId, toPublicId } from "@agora/contracts";
 import {
+  addRoomAgent,
   applyMigrations,
   closeDb,
+  createAgent,
   createDb,
   createOpenAiModels,
   listOutputChecks,
@@ -27,6 +29,7 @@ import {
   toolServerFor,
 } from "@agora/domain/testing";
 import { startOtlpReceiver } from "@agora/telemetry/testing";
+import { WorkflowNotFoundError } from "@temporalio/client";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, afterEach, beforeAll, expect, inject, it } from "vitest";
 import { startTemporal } from "./testing/temporal.ts";
@@ -62,6 +65,18 @@ afterAll(async () => {
 const stops: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
+  // #502: every test's worker polls the same task queue of the file's one Temporal. A test that ended mid-run (its
+  // time ran out) leaves the run open, and the next test's worker would take it and export its spans to that test's
+  // receiver; a Room's schedule closes on its own once idle, so only an interrupted test leaves anything open.
+  for await (const open of env.client.workflow.list({ query: 'ExecutionStatus = "Running"' })) {
+    await env.client.workflow
+      .getHandle(open.workflowId, open.runId)
+      .terminate("the test that started it ended")
+      .catch((error: unknown) => {
+        // A child closes with its parent: it may be gone by the time its turn comes.
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
+      });
+  }
 });
 
 /**
@@ -145,6 +160,9 @@ async function startStackExportingTo(
     TEMPORAL_ADDRESS: env.address,
     TEMPORAL_NAMESPACE: env.namespace ?? "default",
     OTEL_EXPORTER_OTLP_ENDPOINT: collector ?? receiver.endpoint,
+    // #502: the spans leave while the processes run, as in the e2e, so a test waits for them instead of counting on
+    // the exit's flush, which gives up after its deadline (3 s) with whatever is still queued.
+    OTEL_BSP_SCHEDULE_DELAY: "200",
   };
   const api = await startService(
     API_DIR,
@@ -190,8 +208,15 @@ async function startStackExportingTo(
         },
         "run worker started",
       ),
-    /** The person's message mentioning Atlas, through the API, with `headers` added; its status. */
-    mention: async (text: string, headers: Record<string, string> = {}) => {
+    /**
+     * The person's message mentioning Atlas, through the API, with `headers` added; its status. #385: or mentioning
+     * `mentioned` instead.
+     */
+    mention: async (
+      text: string,
+      headers: Record<string, string> = {},
+      mentioned: ReturnType<typeof mentionOf> = mentionOf(text, agentId),
+    ) => {
       const posted = await fetch(`${apiUrl}/rooms/${toPublicId("room", roomId)}/messages`, {
         method: "POST",
         // The browser on a page of the app: its origin goes with every change (ADR-0055).
@@ -201,9 +226,21 @@ async function startStackExportingTo(
           origin: "http://127.0.0.1",
           "content-type": "application/json",
         },
-        body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentionOf(text, agentId)) }),
+        body: JSON.stringify({ eventId: crypto.randomUUID(), text, ...publicMentions(mentioned) }),
       });
       return posted.status;
+    },
+    /** #386: a decision on the Room's request for an approval, through the API; its status. */
+    decide: async (approvalId: string, decision: "approve" | "decline") => {
+      const decided = await fetch(
+        `${apiUrl}/rooms/${toPublicId("room", roomId)}/approvals/${toPublicId("approval", approvalId)}/decision`,
+        {
+          method: "POST",
+          headers: { cookie: cookiesOf(signedIn), origin: "http://127.0.0.1", "content-type": "application/json" },
+          body: JSON.stringify({ eventId: crypto.randomUUID(), decision }),
+        },
+      );
+      return decided.status;
     },
     /** "Try again" on the line of the run `runId` (`run_…`), through the API; its status. */
     retry: async (runId: string) => {
@@ -236,6 +273,23 @@ async function startStackExportingTo(
         ),
       ];
     },
+    /**
+     * #502: resolves once the receiver got at least `count[name]` spans named `name`, for each name. The spans leave
+     * in batches, apart from the run's path to the Room, and a workflow's only once it closed, after the run is done.
+     */
+    spansArrived: (count: Record<string, number>) =>
+      expect
+        .poll(
+          () =>
+            Object.fromEntries(
+              Object.entries(count).map(([name, least]) => [
+                name,
+                Math.min(least, receiver.spans.filter((span) => span.name === name).length),
+              ]),
+            ),
+          { timeout: 30_000, interval: 100 },
+        )
+        .toEqual(count),
     /** Resolves once `count` runs of the Room are done. */
     runsDone: (count: number) =>
       expect
@@ -260,7 +314,7 @@ const REQUEST_SPAN = "POST /rooms/:roomId/messages";
 // also in the section of the prompt) or their email
 it("a mention's run is one trace from the API's request to the model's call, without the conversation", async () => {
   // The provider counts the 2,000 cached tokens in its input; pi reports them apart, the convention counts them in.
-  const { receiver, openai, api, startWorker, mention, runsDone } = await startStack({
+  const { receiver, openai, api, startWorker, mention, runsDone, spansArrived } = await startStack({
     kind: "reply",
     text: reply,
     usage: { input: 1000, output: 500, cached: 2000 },
@@ -269,6 +323,19 @@ it("a mention's run is one trace from the API's request to the model's call, wit
 
   expect(await mention(`@Atlas ${message}`)).toBe(201);
   await runsDone(1);
+  await spansArrived({
+    [REQUEST_SPAN]: 1,
+    "SignalWithStartWorkflow:roomScheduleWorkflow": 1,
+    "RunWorkflow:roomScheduleWorkflow": 1,
+    "StartChildWorkflow:agentRunWorkflow": 1,
+    "RunWorkflow:agentRunWorkflow": 1,
+    // #386: a run started now generates by `generateReplyV2`.
+    "RunActivity:generateReplyV2": 1,
+    "chat gpt-4.1": 1,
+  });
+  await expect
+    .poll(() => receiver.logs.some((log) => log.body === "run reply generated"), { timeout: 30_000, interval: 100 })
+    .toBe(true);
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -282,7 +349,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     ["RunWorkflow:roomScheduleWorkflow", "agora-run-worker-test"],
     ["StartChildWorkflow:agentRunWorkflow", "agora-run-worker-test"],
     ["RunWorkflow:agentRunWorkflow", "agora-run-worker-test"],
-    ["RunActivity:generateReply", "agora-run-worker-test"],
+    ["RunActivity:generateReplyV2", "agora-run-worker-test"],
   ]) {
     expect({ name, service: named(name ?? "")?.service }).toEqual({ name, service });
   }
@@ -290,7 +357,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   expect(model).toMatchObject({
     service: "agora-run-worker-test",
     kind: CLIENT,
-    parentSpanId: named("RunActivity:generateReply")?.spanId,
+    parentSpanId: named("RunActivity:generateReplyV2")?.spanId,
     attributes: {
       "gen_ai.operation.name": "chat",
       "gen_ai.request.model": "gpt-4.1",
@@ -305,7 +372,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   });
   expect(model?.durationNanos).toBeGreaterThan(0);
   // The worker's log line of the model's turn, in the standard output and by OTLP, tied to the activity's span.
-  const activity = named("RunActivity:generateReply");
+  const activity = named("RunActivity:generateReplyV2");
   expect(worker.stdout.find((line) => line.msg === "run reply generated")).toMatchObject({
     trace_id: request?.traceId,
     span_id: activity?.spanId,
@@ -327,13 +394,14 @@ it("a mention's run is one trace from the API's request to the model's call, wit
 // instead of its own: two mentions made before the worker is up end in one trace
 it("each run stays in the trace of the request that asked for it, even when its Room's schedule was already open", async () => {
   const answer = { kind: "reply", text: reply, usage: { input: 1000, output: 500 } } as const;
-  const { receiver, api, startWorker, mention, runsDone } = await startStack(answer, answer);
+  const { receiver, api, startWorker, mention, runsDone, spansArrived } = await startStack(answer, answer);
 
   // With the worker down, the first mention opens the Room's schedule and the second one only signals it.
   expect(await mention(`@Atlas ${message} one`)).toBe(201);
   expect(await mention(`@Atlas ${message} two`)).toBe(201);
   const worker = await startWorker();
   await runsDone(2);
+  await spansArrived({ [REQUEST_SPAN]: 2, "RunWorkflow:agentRunWorkflow": 2 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -350,7 +418,7 @@ it("each run stays in the trace of the request that asked for it, even when its 
 // not carry the run's id under its own name, or any span names an attribute run_id, Temporal's name for its own ids
 // (#22)
 it("every span of a run carries agora.run.id, the Postgres ones included, and none is named run_id", async () => {
-  const { receiver, api, startWorker, mention, runsDone, runIds } = await startStack({
+  const { receiver, api, startWorker, mention, runsDone, runIds, spansArrived } = await startStack({
     kind: "reply",
     text: reply,
     usage: { input: 1000, output: 500 },
@@ -359,6 +427,7 @@ it("every span of a run carries agora.run.id, the Postgres ones included, and no
 
   expect(await mention(`@Atlas ${message}`)).toBe(201);
   await runsDone(1);
+  await spansArrived({ "RunWorkflow:agentRunWorkflow": 1, "chat gpt-4.1": 1 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -388,7 +457,7 @@ it("every span of a run carries agora.run.id, the Postgres ones included, and no
 // and in its log lines, or the span of the step that ended the failed run does not say why (#233: the reason is told
 // there and in the run's record, never in the Room)
 it("a run tried again carries agora.run.retry_of in its spans and logs, and the failed run's end says why", async () => {
-  const { receiver, api, startWorker, mention, retry, runsEnded, runsDone, runIds } = await startStack(
+  const { receiver, api, startWorker, mention, retry, runsEnded, runsDone, runIds, spansArrived } = await startStack(
     { kind: "status", status: 400 },
     { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
   );
@@ -399,6 +468,7 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
   const [failed = ""] = await runIds();
   expect(await retry(failed)).toBe(201);
   await runsDone(1);
+  await spansArrived({ "RunActivity:endRun": 1, "RunWorkflow:agentRunWorkflow": 2 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -421,7 +491,8 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
     // #383: the run tells its Room's schedule it ended.
     "SignalWorkflow:runFinished",
     "StartActivity:beginGeneration",
-    "StartActivity:generateReply",
+    // #386: a run started now generates by `generateReplyV2`.
+    "StartActivity:generateReplyV2",
     "StartActivity:markRunWorking",
     "StartActivity:postGatedReplyV3",
     "StartActivity:runSettings",
@@ -587,10 +658,11 @@ async function fakeCoreSearch(dataSourceId: string, chunk: { title: string; text
 // telemetry (#319)
 it("a search of the agent leaves a span, a log line and a count, never the query, a chunk nor a title", async () => {
   const query = "zzcanary-search-query";
-  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
-    { kind: "tool_call", name: "search_library", args: { query, period: "1w" }, usage: { input: 100, output: 10 } },
-    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
-  );
+  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds, spansArrived } =
+    await startStack(
+      { kind: "tool_call", name: "search_library", args: { query, period: "1w" }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+    );
   const { dataSourceId } = await collectionInRoom(deps, owner, roomId, {
     name: "Launch",
     source: { name: "Acme Notion", kind: "notion" },
@@ -601,6 +673,7 @@ it("a search of the agent leaves a span, a log line and a count, never the query
 
   expect(await mention(`@Atlas ${message}`)).toBe(201);
   await runsDone(1);
+  await spansArrived({ "execute_tool search_library": 1 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -638,6 +711,88 @@ it("a search of the agent leaves a span, a log line and a count, never the query
   ).toEqual([]);
 });
 
+// fails if: a wait for another run leaves no span with how it ended, how long it waited and the run's id, no log line
+// or no count; or the activity board, which names who asked, or a message reaches the telemetry or the logs (#385,
+// ADR-0014)
+it("a wait for another run leaves a span, a log line and a count, never the activity board nor a message", async () => {
+  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds, spansArrived } =
+    await startStack({
+      kind: "endless",
+      piece: "Counting ",
+    });
+  const iris = await createAgent(deps, owner, {
+    name: "Iris",
+    description: "Writes summaries",
+    instructions: "Answer in one sentence.",
+    model: "gpt-4.1",
+  });
+  if (!iris.ok) throw new Error(iris.error.code);
+  const added = await addRoomAgent(deps, owner, { roomId, eventId: crypto.randomUUID(), agentId: iris.value.id });
+  if (!added.ok) throw new Error(added.error.code);
+  const worker = await startWorker({ RUN_WAIT_MAX_MS: "1500", RUN_WAIT_POLL_MS: "100" });
+
+  // Atlas works without end; Iris, asked after it, waits for its run until the wait's limit, then replies.
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await expect.poll(() => openai.requests.length, { timeout: 30_000 }).toBe(1);
+  const [atlasRun = ""] = await runIds();
+  openai.willAnswer(
+    { kind: "tool_call", name: "wait_for_run", args: { run: atlasRun }, usage: { input: 100, output: 10 } },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const text = `@Iris ${message}`;
+  const span = { type: "agent" as const, id: iris.value.id };
+  expect(await mention(text, {}, { mentions: [span], mentionSpans: [{ ...span, start: 0, end: 5 }] })).toBe(201);
+  await runsDone(1);
+  await env.client.workflow.getHandle(runWorkflowId(fromRunId(atlasRun))).cancel();
+  await expect.poll(async () => (await runIds()).length, { timeout: 30_000 }).toBe(2);
+  await expect
+    .poll(
+      async () => {
+        const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+        return (
+          log.ok && log.value.events.some((e) => e.type === "run.state_changed" && e.payload.status === "cancelled")
+        );
+      },
+      { timeout: 30_000, interval: 250 },
+    )
+    .toBe(true);
+  await spansArrived({ "execute_tool wait_for_run": 1 });
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const [, irisRun] = await runIds();
+  const wait = receiver.spans.find((each) => each.name === "execute_tool wait_for_run");
+  expect(wait).toMatchObject({
+    service: "agora-run-worker-test",
+    attributes: {
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "wait_for_run",
+      "agora.tool.outcome": "timeout",
+      "agora.tool.result_count": 0,
+      "agora.run.id": irisRun,
+    },
+  });
+  expect(wait?.attributes["agora.tool.waited_ms"]).toBeGreaterThanOrEqual(1_500);
+  expect(worker.stdout.find((line) => line.msg === "run tool called")).toMatchObject({
+    runId: irisRun,
+    tool: "wait_for_run",
+    waitedRunId: atlasRun,
+    outcome: "timeout",
+  });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.run.tool.call.count");
+  // The board did reach Iris's model, naming who asked each run: the canaries are absent from the telemetry because
+  // they were kept out of it.
+  expect(JSON.stringify(openai.requests[1])).toContain("Activity board of this Room");
+  expect(JSON.stringify(openai.requests[1])).toContain(person.name);
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
+/** The run's id in the database, from the public one the telemetry carries. */
+const fromRunId = (publicId: string) => publicId.slice("run_".length);
+
 /** #384: the vault at the network edge, answering every read of a token with `token`, and keeping who asked. */
 async function fakeVaultOf(token: string) {
   const reads: Array<string | undefined> = [];
@@ -669,10 +824,11 @@ it("an operation of a Tool leaves a span, a log line and a count, never its argu
   const toolToken = "lin_api_zzcanary-token";
   const linear = await startFakeLinearMcpServer(toolToken);
   stops.push(() => linear.close());
-  const { receiver, openai, api, deps, owner, agentId, startWorker, mention, runsDone, runIds } = await startStack(
-    { kind: "tool_call", name: "linear__get_issue", args: { id: argument }, usage: { input: 100, output: 10 } },
-    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
-  );
+  const { receiver, openai, api, deps, owner, agentId, startWorker, mention, runsDone, runIds, spansArrived } =
+    await startStack(
+      { kind: "tool_call", name: "linear__get_issue", args: { id: argument }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+    );
   const withLinear = { ...deps, toolServer: toolServerFor(linear) };
   const toolId = await linearTool(withLinear, owner, linear, { token: toolToken, read: ["get_issue"] });
   await giveAtlasTools(deps, owner, agentId, [toolId]);
@@ -686,6 +842,7 @@ it("an operation of a Tool leaves a span, a log line and a count, never its argu
 
   expect(await mention(`@Atlas ${message}`)).toBe(201);
   await runsDone(1);
+  await spansArrived({ "execute_tool mcp": 1 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -720,20 +877,91 @@ it("an operation of a Tool leaves a span, a log line and a count, never its argu
   ).toEqual([]);
 });
 
+// fails if: a write's request, its decision or its action leaves no log line or no count, or an argument of the
+// write, which the Room and the server did get, reaches the telemetry or the logs (#386, ADR-0014); or the notices of
+// the request, of the decision and of the reply are not counted (#388)
+it("a write's approval and its action leave log lines and counts, never an argument", async () => {
+  const argument = "zzcanary-write-argument";
+  const toolToken = "lin_api_zzcanary-token";
+  const linear = await startFakeLinearMcpServer(toolToken);
+  stops.push(() => linear.close());
+  const { receiver, api, deps, owner, roomId, agentId, startWorker, mention, decide, runsDone } = await startStack(
+    {
+      kind: "tool_call",
+      name: "linear__create_issue",
+      args: { title: argument, team: "ENG" },
+      usage: { input: 100, output: 10 },
+    },
+    { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
+  );
+  const withLinear = { ...deps, toolServer: toolServerFor(linear) };
+  const toolId = await linearTool(withLinear, owner, linear, { token: toolToken });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const vault = await fakeVaultOf(toolToken);
+  const worker = await startWorker({
+    NODE_ENV: "development",
+    TOOL_SERVER_ALLOWED_HOSTS: linear.host,
+    CREDENTIALS_URL: vault.url,
+    CREDENTIALS_RUN_WORKER_TOKEN: VAULT_TOKEN,
+  });
+
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  let approvalId: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const log = await listRoomEvents(deps, owner, { roomId, limit: 50 });
+        const asked = log.ok ? log.value.events.find((e) => e.type === "approval.requested") : undefined;
+        approvalId = asked?.type === "approval.requested" ? asked.payload.approvalId : undefined;
+        return approvalId !== undefined;
+      },
+      { timeout: 30_000, interval: 250 },
+    )
+    .toBe(true);
+  expect(await decide(approvalId ?? "", "approve")).toBe(204);
+  await runsDone(1);
+  expect(await api.stop()).toBe(0);
+  expect(await worker.stop()).toBe(0);
+
+  const ids = { approvalId: toPublicId("approval", approvalId ?? "") };
+  expect(worker.stdout.find((line) => line.msg === "approval requested")).toMatchObject({
+    ...ids,
+    operation: "create_issue",
+  });
+  expect(api.stdout.find((line) => line.msg === "approval decided")).toMatchObject({ ...ids, decision: "approved" });
+  expect(worker.stdout.find((line) => line.msg === "action executed")).toMatchObject({ ...ids, status: "executed" });
+  const metrics = receiver.raw.filter((r) => r.path === "/v1/metrics").map((r) => r.body.toString("latin1"));
+  expect(metrics.join("\n")).toContain("agora.approval.count");
+  expect(metrics.join("\n")).toContain("agora.action.count");
+  // #388: the notices of the request and of the reply, by the worker, and of the decision, by the API, by kind.
+  const noticesBy = (service: string) =>
+    metrics.filter((body) => body.includes(service) && body.includes("agora.attention.sent")).join("\n");
+  expect(noticesBy("agora-run-worker")).toMatch(/agora\.attention\.kind[\s\S]{0,8}approval/);
+  expect(noticesBy("agora-run-worker")).toMatch(/agora\.attention\.kind[\s\S]{0,8}run_end/);
+  expect(noticesBy("agora-api")).toMatch(/agora\.attention\.kind[\s\S]{0,8}approval/);
+  // The write did reach the server with its argument, which the Room shows: the canary is absent from the telemetry
+  // because it was kept out of it.
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: { title: argument, team: "ENG" } }]);
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
 // fails if: the Output Checker's verdict leaves no span with the verdict, the score, the latency and the run's id, no
 // log line, or no count and latency; or the reply or a chunk, which the classifier did get, reaches the telemetry or
 // the logs (#302, ADR-0014)
 it("the Output Checker's verdict leaves a span, a log line and a count, never the reply nor a chunk", async () => {
-  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
-    {
-      kind: "tool_call",
-      name: "search_library",
-      args: { query: "when do we ship" },
-      usage: { input: 100, output: 10 },
-    },
-    { kind: "citing_reply", text: reply, usage: { input: 1000, output: 500 } },
-    { kind: "json", text: '{"verdict":"unsupported","score":0.3}' },
-  );
+  const { receiver, openai, api, deps, owner, roomId, startWorker, mention, runsDone, runIds, spansArrived } =
+    await startStack(
+      {
+        kind: "tool_call",
+        name: "search_library",
+        args: { query: "when do we ship" },
+        usage: { input: 100, output: 10 },
+      },
+      { kind: "citing_reply", text: reply, usage: { input: 1000, output: 500 } },
+      { kind: "json", text: '{"verdict":"unsupported","score":0.3}' },
+    );
   const { dataSourceId } = await collectionInRoom(deps, owner, roomId, {
     name: "Launch",
     source: { name: "Acme Notion", kind: "notion" },
@@ -752,6 +980,7 @@ it("the Output Checker's verdict leaves a span, a log line and a count, never th
   await expect
     .poll(() => listOutputChecks(deps, owner, { runId: runId.replace(/^run_/, "") }), { timeout: 30_000 })
     .toEqual([{ type: "output_check.flagged", score: 0.3, latencyMs: expect.any(Number), reason: null }]);
+  await spansArrived({ output_check: 1 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -789,7 +1018,7 @@ it("the Output Checker's verdict leaves a span, a log line and a count, never th
 // fails if: the agent's search reaches the Core without the trace of the tool's span or without the run's id, so the
 // Core's spans would open in a trace of their own, outside the run (#332, ADR-0038)
 it("the agent's search carries to the Core the tool's span as the parent and the run's id", async () => {
-  const { receiver, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
+  const { receiver, api, deps, owner, roomId, startWorker, mention, runsDone, runIds, spansArrived } = await startStack(
     { kind: "tool_call", name: "search_library", args: { query: "launch" }, usage: { input: 100, output: 10 } },
     { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
   );
@@ -803,6 +1032,7 @@ it("the agent's search carries to the Core the tool's span as the parent and the
 
   expect(await mention(`@Atlas ${message}`)).toBe(201);
   await runsDone(1);
+  await spansArrived({ "execute_tool search_library": 1 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 
@@ -817,7 +1047,7 @@ it("the agent's search carries to the Core the tool's span as the parent and the
 // the standard outputs or the Core; or the run no longer goes from the API's request to the Core's call in one trace
 // with the run's id (#360, #332, ADR-0014)
 it("a tracestate sent with a mention reaches neither the telemetry nor the Core, and the run stays one trace", async () => {
-  const { receiver, api, deps, owner, roomId, startWorker, mention, runsDone, runIds } = await startStack(
+  const { receiver, api, deps, owner, roomId, startWorker, mention, runsDone, runIds, spansArrived } = await startStack(
     { kind: "tool_call", name: "search_library", args: { query: "launch" }, usage: { input: 100, output: 10 } },
     { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
   );
@@ -837,6 +1067,7 @@ it("a tracestate sent with a mention reaches neither the telemetry nor the Core,
   });
   expect(status).toBe(201);
   await runsDone(1);
+  await spansArrived({ [REQUEST_SPAN]: 1, "execute_tool search_library": 1 });
   expect(await api.stop()).toBe(0);
   expect(await worker.stop()).toBe(0);
 

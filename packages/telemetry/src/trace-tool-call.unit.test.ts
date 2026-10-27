@@ -1,4 +1,5 @@
-import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { metrics, SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
+import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { afterEach, expect, it } from "vitest";
 import { safeSpanExporter } from "./safe-span-exporter.ts";
@@ -11,6 +12,27 @@ trace.setGlobalTracerProvider(
   new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(safeSpanExporter(memory))] }),
 );
 afterEach(() => memory.reset());
+
+class TestReader extends MetricReader {
+  protected override onForceFlush(): Promise<void> {
+    return Promise.resolve();
+  }
+  protected override onShutdown(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+const reader = new TestReader();
+metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
+
+/** The calls of tools counted so far, by their attributes. */
+async function toolCallsCounted() {
+  const { resourceMetrics } = await reader.collect();
+  return resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.run.tool.call.count")
+    .flatMap((metric) => metric.dataPoints.map((point) => ({ attributes: point.attributes, value: point.value })));
+}
 
 const canary = "zzcanary-private-content";
 
@@ -94,4 +116,38 @@ it("a span named like a tool's leaves under that name only when the tool is a na
   tracer.startSpan(`execute_tool ${canary} said`).end();
 
   expect(memory.getFinishedSpans().map((span) => span.name)).toEqual(["execute_tool search_library", "span"]);
+});
+
+// fails if: a wait for another run leaves no span named by its tool, or one without how it ended and how long it waited,
+// or with what the run waited for posted, or it is not counted by how it ended (#385)
+it("a wait for another run becomes a span with how it ended and how long it waited, counted by how it ended", async () => {
+  await traceToolCall("wait_for_run", async () => ({
+    content: canary,
+    resultCount: 1,
+    outcome: "answered",
+    waitedMs: 41_250,
+  }));
+  await traceToolCall("wait_for_run", async () => ({
+    content: canary,
+    resultCount: 0,
+    outcome: "timeout",
+    waitedMs: 600_000,
+  }));
+
+  const spans = memory.getFinishedSpans();
+  expect(spans.map((span) => span.name)).toEqual(["execute_tool wait_for_run", "execute_tool wait_for_run"]);
+  expect(spans[0]?.attributes).toEqual({
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "wait_for_run",
+    "agora.tool.result_count": 1,
+    "agora.tool.outcome": "answered",
+    "agora.tool.waited_ms": 41_250,
+  });
+  expect(JSON.stringify(spans)).not.toContain(canary);
+  expect(await toolCallsCounted()).toEqual(
+    expect.arrayContaining([
+      { attributes: { "gen_ai.tool.name": "wait_for_run", "agora.tool.result": "answered" }, value: 1 },
+      { attributes: { "gen_ai.tool.name": "wait_for_run", "agora.tool.result": "timeout" }, value: 1 },
+    ]),
+  );
 });
