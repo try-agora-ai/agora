@@ -288,10 +288,11 @@ test("the six steps of the Library demo", async ({ browser }) => {
     const runId = tool?.attributes["agora.run.id"];
     expect(runId).toMatch(/^run_/);
     expect(tool?.attributes["agora.tool.result_count"]).toBeGreaterThan(0);
-    const ofTheRun = spans().filter((span) => span.attributes["agora.run.id"] === runId);
-    expect(new Set(ofTheRun.map((span) => span.traceId)).size).toBe(1);
-    // #386: a run started now generates by `generateReplyV2`, the model's turn that may pause on a write.
-    expect(ofTheRun.map((span) => span.name)).toContain("RunActivity:generateReplyV2");
+    const ofTheRun = () => spans().filter((span) => span.attributes["agora.run.id"] === runId);
+    // ADR-0072: new runs use the remote V3 generation; its export can arrive after the tool's batch.
+    // fails if: generation disappears, loses the run id, or leaves the search's trace.
+    await expect.poll(() => ofTheRun().map((span) => span.name)).toContain("RunActivity:generateReplyV3");
+    expect(new Set(ofTheRun().map((span) => span.traceId)).size).toBe(1);
     // #332: the search in the Core, its request's span a child of the tool's, in the run's trace and with its id.
     const ofTheCore = () => spans().filter((span) => span.service === "agora-core" && span.traceId === tool?.traceId);
     await expect

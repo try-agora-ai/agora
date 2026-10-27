@@ -438,13 +438,15 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
 
     // Observability of #312: the run's two generations, in one trace with its id.
     const spans = (): ReceivedSpan[] => telemetry?.spans ?? [];
-    // #386: a run started now generates by `generateReplyV2`, the model's turn that may pause on a write.
-    const generations = () => spans().filter((span) => span.name === "RunActivity:generateReplyV2");
+    // ADR-0072: new runs use V3 for both the initial and redone generation.
+    const generations = () => spans().filter((span) => span.name === "RunActivity:generateReplyV3");
     const byRun = () => Map.groupBy(generations(), (span) => span.attributes["agora.run.id"]);
     // The worker exports its spans in batches, apart from the reply's post: the first generation's batch can arrive
     // well before the second's. So this waits for every generation of both runs, step 4's one and this run's two, not
     // for the first span of each run.
     await expect.poll(() => [...byRun().values()].map((ofRun) => ofRun.length).sort((a, b) => a - b)).toEqual([1, 2]);
+    // fails if: either run's generations lose their public run id.
+    for (const runId of byRun().keys()) expect(runId).toMatch(/^run_/);
     const ofTheRun = [...byRun().values()].find((ofRun) => ofRun.length === 2) ?? [];
     expect(new Set(ofTheRun.map((span) => span.traceId)).size).toBe(1);
   });
