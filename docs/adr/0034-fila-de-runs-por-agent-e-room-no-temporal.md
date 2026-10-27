@@ -34,6 +34,8 @@ No épico 1 cada menção vira um run independente, e nada espera. No épico 4 o
 
 ## Consequências
 
+- ADR-0072 (#520): as activities curtas do começo do run são locais, com `patched()` e replay; os trechos do commit ao modelo e o TTFT são medidos sem conteúdo.
+
 - O workflow do run continua com o id do run e com `REJECT_DUPLICATE`: lançar de novo o mesmo run, inclusive depois de ele terminar, não roda o agent outra vez (`agent-run.wf.test.ts`).
 - Cada run custa, no Temporal, um workflow a mais (a fila) e um sinal. Uma fila que recebe muitos runs seguidos faz `continueAsNew` quando o Temporal sugere.
 - Um run cuja linha foi gravada e cujo lançamento falhou (a API caiu entre os dois, ou o Temporal estava fora) é relançado pelo varredor em alguns segundos, sem ação do cliente; o reenvio da mesma mensagem também lança de novo, e o aviso de run parado (`run stuck`) aponta o que sobrar.

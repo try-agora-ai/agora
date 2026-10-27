@@ -1,4 +1,4 @@
-import type { RunRequest } from "@agora/contracts";
+import { type RunRequest, toPublicId } from "@agora/contracts";
 import {
   type ActionResult,
   type AgentRuntime,
@@ -43,6 +43,7 @@ import {
   recordAttentionSent,
   recordFinishedRun,
   recordReplyCitations,
+  recordRunPhase,
   recordRunStarted,
   traceOutputCheck,
 } from "@agora/telemetry";
@@ -441,6 +442,32 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       options: { keepPartial: boolean; resume?: ResumedReply | undefined },
     ): Promise<GeneratedReplyV2> {
       return await modelTurn(deps, settings, request, options, true);
+    },
+
+    /** ADR-0072: a new signature/name keeps activities already scheduled with V2 replayable. */
+    async generateReplyV3(
+      request: RunRequest,
+      options: { keepPartial: boolean; resume?: ResumedReply | undefined; firstTaskAt: number },
+    ): Promise<GeneratedReplyV2 & { lastTokenAt?: number }> {
+      let called = false;
+      let lastTokenAt: number | undefined;
+      const agentRuntime: AgentRuntime = {
+        reply: (input) =>
+          deps.agentRuntime.reply({
+            ...input,
+            onModelTiming: (event) => {
+              const now = performance.timeOrigin + performance.now();
+              if (event === "request" && !called) {
+                called = true;
+                recordRunPhase("run.task_to_model", toPublicId("run", request.runId), options.firstTaskAt, now);
+              }
+              if (event === "token") lastTokenAt = now;
+              input.onModelTiming?.(event);
+            },
+          }),
+      };
+      const generated = await modelTurn({ ...deps, agentRuntime }, settings, request, options, true);
+      return { ...generated, ...(lastTokenAt !== undefined && { lastTokenAt }) };
     },
   };
 }

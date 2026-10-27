@@ -308,6 +308,42 @@ async function startStackExportingTo(
 
 const REQUEST_SPAN = "POST /rooms/:roomId/messages";
 
+// fails if: a startup or post segment disappears, loses its run/trace, or exports any conversation content
+it("a run exports the commit, schedule, working, model and post segments with provider token timing", async () => {
+  const { receiver, api, startWorker, mention, runsDone, runIds } = await startStack({
+    kind: "reply",
+    text: reply,
+    usage: { input: 1, output: 1 },
+  });
+  const worker = await startWorker();
+  expect(await mention(`@Atlas ${message}`)).toBe(201);
+  await runsDone(1);
+  expect(await worker.stop()).toBe(0);
+  expect(await api.stop()).toBe(0);
+  const [runId] = await runIds();
+  const stages = receiver.spans.filter((span) => span.name.startsWith("run."));
+  expect(stages.map((span) => span.name).sort()).toEqual([
+    "run.commit_to_signal",
+    "run.last_token_to_post",
+    "run.schedule_to_child",
+    "run.task_to_model",
+    "run.task_to_working",
+  ]);
+  const request = receiver.spans.find((span) => span.name === REQUEST_SPAN);
+  for (const span of stages) {
+    expect(span.traceId).toBe(request?.traceId);
+    expect(span.attributes).toEqual({ "agora.run.id": runId });
+    expect(span.durationNanos).toBeGreaterThan(0);
+  }
+  expect(receiver.spans.find((span) => span.name === "chat gpt-4.1")?.attributes).toMatchObject({
+    "gen_ai.response.time_to_first_token": expect.any(Number),
+    "agora.gen_ai.time_to_last_token": expect.any(Number),
+  });
+  expect(
+    canariesIn(...receiver.raw.map((r) => r.body), receiver.spans, receiver.logs, worker.stdout, api.stdout),
+  ).toEqual([]);
+});
+
 // fails if: the API's request, the Temporal hops and the model's call are not one trace, the model's span lacks the
 // model, the tokens (the cached ones among the input's), the cost or the tokens of the context's section (#315), the
 // worker's log line is not tied to its span, or any of it carries what the person wrote, the reply, their name (now
@@ -329,8 +365,8 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     "RunWorkflow:roomScheduleWorkflow": 1,
     "StartChildWorkflow:agentRunWorkflow": 1,
     "RunWorkflow:agentRunWorkflow": 1,
-    // #386: a run started now generates by `generateReplyV2`.
-    "RunActivity:generateReplyV2": 1,
+    // ADR-0072: a new run generates by V3 with startup timing.
+    "RunActivity:generateReplyV3": 1,
     "chat gpt-4.1": 1,
   });
   await expect
@@ -349,7 +385,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     ["RunWorkflow:roomScheduleWorkflow", "agora-run-worker-test"],
     ["StartChildWorkflow:agentRunWorkflow", "agora-run-worker-test"],
     ["RunWorkflow:agentRunWorkflow", "agora-run-worker-test"],
-    ["RunActivity:generateReplyV2", "agora-run-worker-test"],
+    ["RunActivity:generateReplyV3", "agora-run-worker-test"],
   ]) {
     expect({ name, service: named(name ?? "")?.service }).toEqual({ name, service });
   }
@@ -357,7 +393,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   expect(model).toMatchObject({
     service: "agora-run-worker-test",
     kind: CLIENT,
-    parentSpanId: named("RunActivity:generateReplyV2")?.spanId,
+    parentSpanId: named("RunActivity:generateReplyV3")?.spanId,
     attributes: {
       "gen_ai.operation.name": "chat",
       "gen_ai.request.model": "gpt-4.1",
@@ -372,7 +408,7 @@ it("a mention's run is one trace from the API's request to the model's call, wit
   });
   expect(model?.durationNanos).toBeGreaterThan(0);
   // The worker's log line of the model's turn, in the standard output and by OTLP, tied to the activity's span.
-  const activity = named("RunActivity:generateReplyV2");
+  const activity = named("RunActivity:generateReplyV3");
   expect(worker.stdout.find((line) => line.msg === "run reply generated")).toMatchObject({
     trace_id: request?.traceId,
     span_id: activity?.spanId,
@@ -491,11 +527,14 @@ it("a run tried again carries agora.run.retry_of in its spans and logs, and the 
     // #383: the run tells its Room's schedule it ended.
     "SignalWorkflow:runFinished",
     "StartActivity:beginGeneration",
-    // #386: a run started now generates by `generateReplyV2`.
-    "StartActivity:generateReplyV2",
+    // ADR-0072: a new run generates by V3 with startup timing.
+    "StartActivity:generateReplyV3",
     "StartActivity:markRunWorking",
     "StartActivity:postGatedReplyV3",
     "StartActivity:runSettings",
+    "run.last_token_to_post",
+    "run.schedule_to_child",
+    "run.task_to_working",
   ]);
   // #305: the post's span says what the gate decided, and how many times the run was redone before it.
   expect(ofRetry.find((span) => span.name === "RunActivity:postGatedReplyV3")?.attributes).toMatchObject({

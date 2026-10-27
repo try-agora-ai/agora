@@ -4,8 +4,9 @@
 // proves that the histories recorded before still replay. The activities are fakes with the real ones' types: a
 // replay never runs an activity, it reads its result from the history.
 //
-// Usage, from apps/run-worker: bun run histories:record
+// Usage, from apps/run-worker: bun run histories:record [output-directory]
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   APPROVAL_DECIDED_SIGNAL,
@@ -40,7 +41,10 @@ import { MODEL_REFUSED } from "../workflows/model-failure.ts";
 import { RUN_REMOVED_FROM_QUEUE } from "../workflows/run-stop.ts";
 import type { ScheduleState } from "../workflows/scheduled-runs.ts";
 
-const HISTORIES_DIR = fileURLToPath(new URL("../workflows/histories/", import.meta.url));
+const HISTORIES_DIR =
+  process.argv[2] === undefined
+    ? fileURLToPath(new URL("../workflows/histories/", import.meta.url))
+    : `${resolve(process.argv[2])}/`;
 
 /** How each recorded run ends: the model's turn the fake activity hands to the workflow. */
 const SCENARIOS = {
@@ -127,7 +131,8 @@ function fakeActivities(scenarioOf: Map<string, Scenario>, overrides: Partial<Ru
   };
   const requests = new Map<string, number>();
   const activities: RunActivities = {
-    // #386: a run started now generates by `generateReplyV2`; only the approval scenarios pause on a write.
+    generateReplyV3: (request, options) => activities.generateReplyV2(request, options),
+    // ADR-0072: V3 forwards to the same typed fake; only approval scenarios pause on a write.
     generateReplyV2: async (request, options) => {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
       if (scenario.kind !== "approval" || options.resume !== undefined) {

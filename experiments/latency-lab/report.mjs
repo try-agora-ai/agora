@@ -116,6 +116,12 @@ function measure(pass) {
       const firstActivity = row.workflow.find((event) => event.type === 12)?.at;
       const frame = row.marks.find((m) => m.kind === "frame" && m.id === row.token);
       if (!row.modelCallAt) throw new Error("The zero-wait model was not called");
+      if (row.requestId) {
+        const appended = byEvent.get(row.requestId);
+        const commit = byTrace.get(appended?.trace_id)?.find((probe) => probe.operation === "COMMIT" && probe.writer);
+        if (!commit) throw new Error(`Missing mention commit: ${row.requestId}`);
+        put(row, "agent: commit → filho iniciado", workflowCreated - commit.at);
+      }
       put(row, "agent: menção → workflow criado", workflowCreated - row.start);
       put(row, "agent: workflow criado → primeiro task iniciado", workflowStarted - workflowCreated);
       put(row, "agent: menção → primeiro task do run", workflowStarted - row.start);
@@ -130,6 +136,14 @@ function measure(pass) {
       for (const name of AGENT_SPANS)
         for (const span of spans.filter((s) => s.runId === row.runId && s.name === name))
           put(row, `span ${name}`, span.durationNanos / 1e6);
+      for (const span of spans.filter((s) => s.runId === row.runId && s.name === "chat gpt-5-mini")) {
+        for (const [attribute, metric] of [
+          ["gen_ai.response.time_to_first_token", "agent: provider TTFT"],
+          ["agora.gen_ai.time_to_last_token", "agent: provider last token"],
+        ]) {
+          if (span.attributes?.[attribute] !== undefined) put(row, metric, span.attributes[attribute] * 1000);
+        }
+      }
     } else if (row.kind === "opening") {
       const frame = row.marks.find((m) => m.kind === "useful-frame");
       put(row, "abertura: navegação → primeira tela útil (cache desligado)", frame.at - row.start);
