@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use agora_core::config::{
     Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES, DEFAULT_MAX_TABLE_ROWS, DEFAULT_QDRANT_CREATION_WAIT,
+    EmbedderChoice,
 };
 use agora_core::embedder::{BoxFuture, EmbedError, Embedder, Embeddings, FakeEmbedder};
 use agora_core::service::Core;
@@ -414,7 +415,7 @@ fn config(database: &str, qdrant_url: &str, collection_prefix: &str, options: Op
         max_document_text_bytes: options.max_document_text_bytes,
         max_table_rows: options.max_table_rows,
         qdrant_creation_wait: options.qdrant_creation_wait,
-        openai_api_key: None,
+        embedder: EmbedderChoice::Fake,
     }
 }
 
@@ -499,6 +500,63 @@ pub async fn start_error(qdrant_url: &str) -> String {
     match start(qdrant_url).await {
         Ok(_) => panic!("the core started against {qdrant_url}"),
         Err(error) => error,
+    }
+}
+
+/// How a run of the service's binary ended.
+pub struct BinaryRun {
+    /// `None` when it was still running at the deadline, and was killed.
+    pub succeeded: Option<bool>,
+    pub stderr: String,
+    /// The tables of its database when it ended: none if it stopped before the migrations.
+    pub tables: i64,
+}
+
+/// Runs the service's binary with only `vars` in its environment, plus `CORE_DATABASE_URL` naming a database of its
+/// own, dropped at the end, and waits at most 30 s for it to end.
+pub async fn run_the_binary(vars: &[(&str, &str)]) -> BinaryRun {
+    let database = format!("agora_core_test_{}", Uuid::new_v4().simple());
+    execute_as_admin(&format!("CREATE DATABASE {database}")).await;
+    let admin_url = setting("TEST_DATABASE_ADMIN_URL");
+    let (server, _) = admin_url
+        .rsplit_once('/')
+        .expect("TEST_DATABASE_ADMIN_URL ends with /<database>");
+    let database_url = format!("{server}/{database}");
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_agora-core"))
+        .env_clear()
+        .envs(vars.iter().copied())
+        .env("CORE_DATABASE_URL", &database_url)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("start the binary");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let succeeded = loop {
+        if let Some(status) = child.try_wait().expect("wait for the binary") {
+            break Some(status.success());
+        }
+        if tokio::time::Instant::now() >= deadline {
+            child.kill().expect("kill the binary");
+            child.wait().expect("reap the binary");
+            break None;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let mut stderr = String::new();
+    std::io::Read::read_to_string(&mut child.stderr.take().expect("stderr"), &mut stderr).expect("read stderr");
+    let mut db = sqlx::PgConnection::connect(&database_url)
+        .await
+        .expect("connect to the binary's database");
+    let tables = sqlx::query_scalar("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
+        .fetch_one(&mut db)
+        .await
+        .expect("count the tables");
+    db.close().await.expect("close the connection");
+    execute_as_admin(&format!("DROP DATABASE IF EXISTS {database} WITH (FORCE)")).await;
+    BinaryRun {
+        succeeded,
+        stderr,
+        tables,
     }
 }
 
