@@ -260,6 +260,13 @@
       "when": 1793041808213,
       "tag": "0036_approval_pending_room",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1793079810160,
+      "tag": "0037_stop_run",
+      "breakpoints": true
     }
   ]
 }

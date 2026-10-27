@@ -9,9 +9,10 @@ import { hashOfArgs } from "./approval-args.ts";
 import { findApprovalOfPark, insertApproval } from "./approvals.repo.ts";
 import { checkBeforePost } from "./check-before-post.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
+import { endStoppedRun } from "./end-stopped-run.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { approvalRequestEventId, parkedEventId } from "./run-event-id.ts";
-import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
+import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
 import type { PendingAction } from "./tool-gateway.ts";
 
 type RequestDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
@@ -68,7 +69,9 @@ export async function requestApproval(
     const decided = checkBeforePost(run, request, { permissionsVersion: current, citedOutside: 0 });
     return decided.decision === "release" ? ok(undefined) : err({ code: "permissions_changed" });
   };
-  const written = await appendEvent<RequestApprovalError | { code: "requester_lost_access" | "agent_not_in_room" }>(
+  const written = await appendEvent<
+    RequestApprovalError | { code: "requester_lost_access" | "agent_not_in_room" | "run_stopped" }
+  >(
     deps,
     auth,
     {
@@ -89,6 +92,8 @@ export async function requestApproval(
     },
     {
       authorize: async (tx) => {
+        // #387: a person stopped the run, and its workflow did not hear it before the request.
+        if (await isRunStopped(tx, auth, run.id)) return err({ code: "run_stopped" });
         const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
         return allowed.ok ? gate(tx) : allowed;
       },
@@ -116,6 +121,11 @@ export async function requestApproval(
       case "requester_lost_access":
       case "agent_not_in_room": {
         const ended = await endRun(deps, auth, run, written.error.code);
+        if (!ended.ok) return err(ended.error);
+        return ok({ kind: "ended", ended: ended.value });
+      }
+      case "run_stopped": {
+        const ended = await endStoppedRun(deps, auth, { runId: run.id });
         if (!ended.ok) return err(ended.error);
         return ok({ kind: "ended", ended: ended.value });
       }

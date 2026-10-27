@@ -6,6 +6,7 @@ import {
   type RunRequest,
   roomScheduleWorkflowId,
   SLOT_GRANTED_SIGNAL,
+  STOP_RUN_SIGNAL,
   toPublicId,
 } from "@agora/contracts";
 import type { RunFailure } from "@agora/domain";
@@ -35,6 +36,7 @@ type ResumedReply = NonNullable<Parameters<RunActivities["generateReplyV2"]>[1][
 
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "./model-failure.ts";
 import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
+import { RUN_REMOVED_FROM_QUEUE } from "./run-stop.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
 const {
@@ -110,10 +112,21 @@ const APPROVAL_PATCH = "approval-386";
  */
 const APPROVAL_WAIT_PATCH = "approval-wait-386";
 
+/**
+ * #387: a person may stop the run (`stopRun`), and a run removed from the queue ends as its workflow starts. The marker
+ * is written as the run's steps begin: a run from before does not stop, as a stop signal it got before the deploy
+ * reached no handler then.
+ */
+const STOP_PATCH = "stop-387";
+
+/** #387, review round 1: an old history still schedules its action after a stop during resumeAfterDecision. */
+const STOP_EFFECTS_PATCH = "stop-effects-387";
+
 const approvalDecided = defineSignal<[string]>(APPROVAL_DECIDED_SIGNAL);
 const slotGranted = defineSignal<[park?: number]>(SLOT_GRANTED_SIGNAL);
+const stopSignal = defineSignal(STOP_RUN_SIGNAL);
 
-const { requestApproval, resumeAfterDecision, interruptAction } = proxyActivities<RunActivities>({
+const { requestApproval, resumeAfterDecision, interruptAction, endStoppedRun } = proxyActivities<RunActivities>({
   startToCloseTimeout: "30 seconds",
 });
 
@@ -187,6 +200,11 @@ export async function agentRunWorkflow(request: RunRequest): Promise<RunEnd> {
     const wait = park ?? waitingFor;
     if (wait !== undefined) grants.add(wait);
   });
+  // #387: heard whenever it comes; the run acts on it only from `STOP_PATCH` on.
+  setHandler(stopSignal, () => {
+    stopRequested = true;
+    onStop?.();
+  });
   try {
     return await runSteps(request);
   } finally {
@@ -202,6 +220,10 @@ const heard = new Set<string>();
 const grants = new Set<number>();
 let waitingFor: number | undefined;
 let granted = 0;
+
+/** #387: a person stopped the run; and what stops the step it is in, when the stop comes. */
+let stopRequested = false;
+let onStop: (() => void) | undefined;
 
 /** #386: the run was started by its Room's schedule, which it tells when it parks and when it may go on. */
 const scheduled = (request: RunRequest) => workflowInfo().parent?.workflowId === roomScheduleWorkflowId(request.roomId);
@@ -237,6 +259,11 @@ async function tellSchedule(request: RunRequest): Promise<void> {
 async function runSteps(request: RunRequest): Promise<RunEnd> {
   if (!patched(RUN_OUTCOMES_PATCH)) return runBefore37(request);
   if (!patched(PERMISSIONS_GATE_PATCH)) return runBefore305(request);
+  const stops = patched(STOP_PATCH);
+  /** #387: a person stopped the run, and it is one that stops. */
+  const stopped = () => stops && stopRequested;
+  /** #387: nothing of the reply is posted; an action under way ended before this is called. */
+  const endStopped = () => settled(() => endStoppedRun(request));
   const carriesVersion = patched(POST_VERSION_PATCH);
   // #37: the text of a turn the workflow's cancellation stopped, posted once the run is cancelled; #305: with the
   // version its generation began with.
@@ -247,11 +274,13 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
   try {
     const settings = await runSettings();
     const { generateReply, generateReplyV2 } = modelTurn(settings);
-    await markRunWorking(request);
+    if (!(await startWorking(request, stops))) return { outcome: "removed_from_queue" };
     // #20, item 6: the safety net, over the whole run: the generations redone (#305) share its total time. Past it,
     // the scope is cancelled, and the call to the model with it. #386 (E9): it stops while the run waits for an
-    // approval, and goes on with the time that was left.
+    // approval, and goes on with the time that was left. #387: a stop cancels it too, and the run ends stopped.
     const net = new CancellationScope();
+    if (stops) onStop = () => net.cancel();
+    if (stopped()) net.cancel();
     const startTimer = (ms: number) => {
       const scope = new CancellationScope();
       void scope
@@ -291,10 +320,14 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
           });
           resume = undefined;
         } catch (error) {
+          // #387: the stop cancelled the turn, or it failed as the stop came: the run ends stopped either way.
+          if (stopped() && !workflowCancelled()) return await endStopped();
           const failure = failureOf(error);
           if (failure === undefined) throw error;
           return await settled(() => endRun(request, failure, lastHeartbeatOf(error)));
         }
+        // #387: whatever the turn returned, a reply whole or not, a pause or a limit, nothing of it reaches the Room.
+        if (stopped()) return await endStopped();
         if (generated.kind === "cancelled") {
           // The safety net's timer stopped the turn while the workflow was not cancelled: the run ran out of time,
           // and what it wrote stays out of the Room, as for every failure (ADR-0036).
@@ -326,17 +359,23 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
             parkedOn = approvalId;
             if (scheduled(request)) await tellPark(request, RUN_PARKED_SIGNAL, park);
             // P9: nobody deciding in time counts as declined, by the same path; a decision that came first stands.
-            const expired = !(await condition(() => heard.has(approvalId), settings.approvalTtlMs));
+            // #387: a stop ends the wait, and the run, whose request is no longer needed.
+            const expired = !(await condition(() => heard.has(approvalId) || stopped(), settings.approvalTtlMs));
+            if (stopped()) return await endStopped();
             // E6: back to the schedule, ahead of the waiting runs, until it gives the run its place again.
             if (scheduled(request)) {
               await tellPark(request, RUN_RESUME_SIGNAL, park);
               if (numbered) {
                 waitingFor = wait;
-                await condition(() => grants.has(wait));
+                await condition(() => grants.has(wait) || stopped());
                 waitingFor = undefined;
               } else await condition(() => granted >= wait);
+              // An action approved and not begun never begins.
+              if (stopped()) return await endStopped();
             }
             const decision = await settled(() => resumeAfterDecision(request, { approvalId, expired }));
+            // The activity CAS also fences a stop accepted after this check, before the Tool begins.
+            if (patched(STOP_EFFECTS_PATCH) && stopped()) return await endStopped();
             parkedOn = undefined;
             timerFrom = Date.now();
             timer = startTimer(Math.max(timeLeft, 1));
@@ -345,7 +384,8 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
                 ? (await act(request, settings, approvalId, permissionsVersion)).result
                 : decision.result;
             resume = { transcript: generated.transcript, result, sources: generated.sources, permissionsVersion };
-            // Not a redo: the reply goes on, within the same limits.
+            // Not a redo: the reply goes on, within the same limits. #387: a stop that came while the action ran
+            // cancelled the safety net, so the next generation ends the run stopped before it begins.
             redoCount--;
             continue;
           }
@@ -379,6 +419,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
       }
     } finally {
       timer.cancel();
+      onStop = undefined;
     }
   } catch (error) {
     if (!isCancellation(error) || !workflowCancelled()) throw error;
@@ -389,7 +430,8 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
       // again only to end. Stopping by a person (#387) cancels it instead.
       const waitedFor = parkedOn;
       if (waitedFor !== undefined) await resumeAfterDecision(request, { approvalId: waitedFor, expired: true });
-      await markRunWorking(request);
+      // #387: a run removed from the queue ended as it was removed.
+      if (!(await startWorking(request, stops))) return;
       await (partialVersion === undefined
         ? endCancelledRun(request, partial)
         : endCancelledRun(request, partial, partialVersion));
@@ -448,6 +490,21 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
       await endCancelledRun(request, partial);
     });
     // The workflow ends cancelled, as Temporal was asked.
+    throw error;
+  }
+}
+
+/**
+ * The run starts working; false for a run a person removed from the queue (#387), which never works, when the workflow
+ * is one that `stops`. A workflow from before fails, as it did, on a run that is not queued.
+ */
+async function startWorking(request: RunRequest, stops: boolean): Promise<boolean> {
+  try {
+    await markRunWorking(request);
+    return true;
+  } catch (error) {
+    const removed = error instanceof ActivityFailure && error.cause instanceof ApplicationFailure;
+    if (stops && removed && error.cause.type === RUN_REMOVED_FROM_QUEUE) return false;
     throw error;
   }
 }

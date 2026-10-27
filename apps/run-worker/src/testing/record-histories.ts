@@ -11,6 +11,7 @@ import {
   APPROVAL_DECIDED_SIGNAL,
   ENQUEUE_RUN_SIGNAL,
   ROOM_SCHEDULE_WORKFLOW,
+  RUN_PARKED_SIGNAL,
   RUN_TASK_QUEUE,
   RUN_WORKFLOW,
   type RunRequest,
@@ -18,6 +19,7 @@ import {
   runWorkflowId,
   SCHEDULED_RUNS_QUERY,
   SLOT_GRANTED_SIGNAL,
+  STOP_RUN_SIGNAL,
 } from "@agora/contracts";
 import { shutdownTelemetry, startTelemetry, workflowSpans } from "@agora/telemetry";
 import { Context } from "@temporalio/activity";
@@ -35,6 +37,7 @@ import type { RunActivities } from "../activities/index.ts";
 import { loadConfig, type RunSettings } from "../config.ts";
 import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 import { MODEL_REFUSED } from "../workflows/model-failure.ts";
+import { RUN_REMOVED_FROM_QUEUE } from "../workflows/run-stop.ts";
 import type { ScheduleState } from "../workflows/scheduled-runs.ts";
 
 const HISTORIES_DIR = fileURLToPath(new URL("../workflows/histories/", import.meta.url));
@@ -62,6 +65,12 @@ const SCENARIOS = {
   // #386, the review's first round: the gate refuses the first request; the redone generation asks again, and that
   // one is approved.
   "approved-after-refusal": { kind: "approval", refusals: 1 },
+  // #387: a person stops the run during the model's turn; it ends with nothing posted.
+  stopped: { kind: "stopped" },
+  // #387: a person removed the run from the queue before its schedule started it; it never works.
+  removed: { kind: "removed" },
+  // #387: the reply pauses on a write, and a person stops the run while it waits for the decision.
+  "stopped-awaiting": { kind: "approval", refusals: 0 },
 } as const;
 type Scenario = keyof typeof SCENARIOS;
 
@@ -141,12 +150,16 @@ function fakeActivities(scenarioOf: Map<string, Scenario>, overrides: Partial<Ru
     resumeAfterDecision: async () => ({ decision: "approved" }),
     executeAction: async () => ({ status: "executed", result: "Created ENG-2." }),
     interruptAction: async () => ({ status: "interrupted", result: "Interrupted." }),
+    endStoppedRun: async () => ({ outcome: "stopped" }),
     runSettings: async () => ({ ...settings, ...overrides }),
-    markRunWorking: async () => undefined,
+    markRunWorking: async (request) => {
+      if (scenarioOf.get(request.runId) !== "removed") return;
+      throw ApplicationFailure.nonRetryable("The run was removed from the queue", RUN_REMOVED_FROM_QUEUE);
+    },
     generateReply: async (request) => {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
       if (scenario.kind === "refused") throw ApplicationFailure.nonRetryable("refused", MODEL_REFUSED);
-      if (scenario.kind === "cancelled") return untilCancelled();
+      if (scenario.kind === "cancelled" || scenario.kind === "stopped") return untilCancelled();
       // #305: the first generation of a run whose permissions change is stopped before a tool.
       if (scenario.kind === "redone" && count(generations, request.runId) === 1) {
         return { kind: "permissions_changed" };
@@ -293,6 +306,8 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
     "permissions-changed",
     "posted-cited",
     "citation-held",
+    "stopped",
+    "removed",
   ];
   const requests = names.map((name, index) => ({
     name,
@@ -318,6 +333,10 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
     }
     for (const { name, request } of requests) {
       if (name === "cancelled") await cancelWhenWriting(client, runWorkflowId(request.runId));
+      if (name === "stopped") {
+        await untilWriting(client, runWorkflowId(request.runId));
+        await client.workflow.getHandle(runWorkflowId(request.runId)).signal(STOP_RUN_SIGNAL);
+      }
     }
     await client.workflow.getHandle(scheduleId).result();
     for (const { name, request } of requests) {
@@ -494,7 +513,7 @@ async function recordWoken(env: TestWorkflowEnvironment, mode: Mode, index: numb
  * does not go on once it has it (the review's first round of #447) is cancelled.
  */
 async function recordApprovals(env: TestWorkflowEnvironment, mode: Mode, index: number) {
-  const names = ["approved", "approved-after-refusal"] as const;
+  const names = ["approved", "approved-after-refusal", "stopped-awaiting"] as const;
   const runs = names.map((name, scenario) => ({ name, request: requestOf(index, scenario) }));
   const { worker, client } = await connect(env, mode, new Map(runs.map(({ name, request }) => [request.runId, name])), {
     roomScheduleCheckMs: 1_000,
@@ -512,9 +531,18 @@ async function recordApprovals(env: TestWorkflowEnvironment, mode: Mode, index: 
         signalArgs: [request],
       });
     }
-    for (const { request } of runs) {
+    for (const { name, request } of runs) {
       const run = client.workflow.getHandle(runWorkflowId(request.runId));
       await untilStarted(client, runWorkflowId(request.runId));
+      if (name === "stopped-awaiting") {
+        // #387: stopped once it waits for the decision, which it told its schedule.
+        while (!(await signalledOut(client, runWorkflowId(request.runId), RUN_PARKED_SIGNAL))) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        await run.signal(STOP_RUN_SIGNAL);
+        await run.result();
+        continue;
+      }
       await run.signal(APPROVAL_DECIDED_SIGNAL, approvalOf(request));
       // Once its schedule gave its place back, the run ends, or stays waiting for good.
       while (!(await signalled(client, runWorkflowId(request.runId), SLOT_GRANTED_SIGNAL))) {
@@ -536,6 +564,12 @@ async function recordApprovals(env: TestWorkflowEnvironment, mode: Mode, index: 
     await write(client, `${HISTORIES_DIR}${mode}/`, `agent-run-${name}`, runWorkflowId(request.runId));
   }
   await write(client, `${HISTORIES_DIR}${mode}/`, "room-schedule-approvals", scheduleId);
+}
+
+/** #387: whether the workflow `workflowId` sent the signal `name` to another one. */
+async function signalledOut(client: Client, workflowId: string, name: string): Promise<boolean> {
+  const events = (await client.workflow.getHandle(workflowId).fetchHistory()).events ?? [];
+  return events.some((event) => event.signalExternalWorkflowExecutionInitiatedEventAttributes?.signalName === name);
 }
 
 /** Whether the workflow `workflowId` received the signal `name`. */

@@ -24,13 +24,14 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       continue;
     if (event.type === "agent.added" || event.type === "agent.removed") continue;
     if (event.type === "collection.added" || event.type === "collection.removed") continue;
-    // #386: an approval and its action change no member.
+    // #386: an approval and its action change no member; #387, nor a request a stop cancelled.
     if (
       event.type === "approval.requested" ||
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
-      event.type === "action.finished"
+      event.type === "action.finished" ||
+      event.type === "approval.cancelled"
     )
       continue;
     const { userId, name } = event.payload;

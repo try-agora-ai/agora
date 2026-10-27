@@ -112,7 +112,7 @@ export function RoomConversation({
   }
 
   // #92: a run's state has no line of its own, so it starts no day; what this person is still sending is from now.
-  // Decisions update the request card instead of adding conversation lines.
+  // Decisions and stops update the request card instead of adding conversation lines.
   const shown = log.events.filter(
     (event) =>
       event.type !== "run.state_changed" &&
@@ -120,7 +120,8 @@ export function RoomConversation({
       event.type !== "approval.approved" &&
       event.type !== "approval.declined" &&
       event.type !== "approval.expired" &&
-      event.type !== "action.finished",
+      event.type !== "action.finished" &&
+      event.type !== "approval.cancelled",
   );
   // #221: the lines of the log (who was added, a rename) keep the start; the first message, even one still on its way,
   // takes it away. Limit: the API does not say whether a Room has messages, so while older pages are still to load
@@ -254,9 +255,11 @@ export function RoomConversation({
             <MessageBubble
               side="end"
               actor="self"
-              {...(message.status === "sending"
-                ? { state: "sending", writtenAt: message.writtenAt }
-                : { state: "notSent", onRetry: () => log.retry(message.eventId) })}
+              {...(message.status === "sent"
+                ? { state: "default" }
+                : message.status === "sending"
+                  ? { state: "sending", writtenAt: message.writtenAt }
+                  : { state: "notSent", onRetry: () => log.retry(message.eventId) })}
               authorName={user.name}
               text={message.text}
               mentionSpans={message.mentions?.mentionSpans}

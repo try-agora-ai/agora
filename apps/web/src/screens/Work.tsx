@@ -25,6 +25,7 @@ import type { ListedRoom } from "@/lib/api.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
+import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import {
   AGENTS_PATH,
@@ -151,12 +152,14 @@ export function Work({
     );
     return [...addedSince, ...fresh];
   }, []);
+  const readChannel = useRef<ReturnType<typeof openReadChannel> | null>(null);
   const seen = useCallback(
     async (id: string, seq: number) => {
       const reading = { mentioned: false, at: null };
       known.current.set(id, reading);
       markMentioned(id, false);
       const told = await markRoomRead(client, id, seq);
+      if (told) readChannel.current?.tell(id);
       // A mention heard meanwhile replaced this read: it stays the newest.
       if (known.current.get(id) === reading) {
         if (told) known.current.set(id, { mentioned: false, at: ++clock.current });
@@ -234,18 +237,28 @@ export function Work({
     };
   }, [loadRooms]);
 
+  // #496: the person's other tabs tell the reads the API took; the list they changed is read again here.
+  useEffect(() => {
+    const channel = openReadChannel(user.id, workspace.id, () => void loadRooms());
+    readChannel.current = channel;
+    return () => {
+      readChannel.current = null;
+      channel.close();
+    };
+  }, [user.id, workspace.id, loadRooms]);
+
   // #17: the "@" of a mention comes live only through the connection of an open Room. The home screen opens none
-  // (#122): while no Room is open, the list is read again when the tab comes back and every LIST_POLL_MS. #310: neither
-  // does a Room without access, whose stream ended; the list is how the person learns their access is back (#3, P5).
+  // (#122): while no Room is open, the list is read again every LIST_POLL_MS. #310: neither does a Room without access,
+  // whose stream ended; the list is how the person learns their access is back (#3, P5). #496: coming back to the tab
+  // reads it again in any case, since a stream tells mentions but not the reads of the person's other tabs or devices.
   const listWithoutStream = roomId === null || roomSuspended;
   useEffect(() => {
-    if (!listWithoutStream) return;
     const refresh = () => {
       if (document.visibilityState === "visible") void loadRooms();
     };
-    const timer = setInterval(refresh, LIST_POLL_MS);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
+    const timer = listWithoutStream ? setInterval(refresh, LIST_POLL_MS) : undefined;
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", refresh);

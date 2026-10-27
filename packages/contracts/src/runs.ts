@@ -51,6 +51,12 @@ export const SLOT_GRANTED_SIGNAL = "slotGranted";
  */
 export const APPROVAL_DECIDED_SIGNAL = "approvalDecided";
 
+/**
+ * #387: an active member of the Room stopped the run, with no arguments: who stopped it is on the run's row, written
+ * under the Room's lock before the signal. Sent after that commit; a resend of the stop sends it again.
+ */
+export const STOP_RUN_SIGNAL = "stopRun";
+
 export const runWorkflowId = (runId: string): string => toPublicId("run", runId);
 
 export const agentQueueWorkflowId = (roomId: string, agentId: string): string =>

@@ -16,6 +16,7 @@ import {
   type RoomEvent,
   type RoomEventAuthor,
   type RunStatus,
+  type StoppedAction,
 } from "./room-event.ts";
 import { room, roomAgent, roomEvent, roomMember } from "./rooms.schema.ts";
 
@@ -807,6 +808,19 @@ function toRoomEvent(row: EventRow): RoomEvent {
     if (status === "cancelled" && isRunCancellation(reason)) {
       return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
     }
+    // #387: a run a person stopped, or removed from the queue, says who.
+    const stoppedBy = field("stoppedBy");
+    if (status === "cancelled" && reason === "removed_from_queue" && typeof stoppedBy === "string") {
+      return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy, stoppedBy } };
+    }
+    if (status === "cancelled" && reason === "stopped" && typeof stoppedBy === "string") {
+      const actions = stoppedActionsOf(field("actions"));
+      return {
+        ...base,
+        type: "run.state_changed",
+        payload: { ...run, status, reason, requestedBy, stoppedBy, actions },
+      };
+    }
     throw new Error(`A ${status} run.state_changed event has no reason it knows`);
   }
   if (row.type === "run.dismissed") {
@@ -855,6 +869,15 @@ function toRoomEvent(row: EventRow): RoomEvent {
       throw new Error(`A ${row.type} event has no approval`);
     return { ...base, type: row.type, payload: { approvalId, runId } };
   }
+  if (row.type === "approval.cancelled") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    const stoppedBy = field("stoppedBy");
+    if (typeof approvalId !== "string" || typeof runId !== "string" || typeof stoppedBy !== "string") {
+      throw new Error("An approval.cancelled event is incomplete");
+    }
+    return { ...base, type: "approval.cancelled", payload: { approvalId, runId, stoppedBy } };
+  }
   if (row.type === "action.finished") {
     const approvalId = field("approvalId");
     const runId = field("runId");
@@ -870,6 +893,20 @@ function toRoomEvent(row: EventRow): RoomEvent {
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
+}
+
+/** #387: the actions of a stopped run's event, as it wrote them. */
+function stoppedActionsOf(actions: unknown): StoppedAction[] {
+  if (!Array.isArray(actions)) throw new Error("A stopped run.state_changed event has no list of actions");
+  return actions.map((action: unknown) => {
+    const field = (name: string): unknown =>
+      typeof action === "object" && action !== null ? Reflect.get(action, name) : undefined;
+    const [approvalId, toolName, operation] = ["approvalId", "toolName", "operation"].map(field);
+    if (typeof approvalId !== "string" || typeof toolName !== "string" || typeof operation !== "string") {
+      throw new Error("A stopped run.state_changed event has an incomplete action");
+    }
+    return { approvalId, toolName, operation };
+  });
 }
 
 export async function findEventByEventId(
