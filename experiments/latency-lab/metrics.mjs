@@ -29,8 +29,6 @@ export function deliveryQueries(probes, row) {
 
 /** The one difference that may be negative for real: the pending bubble can come after the HTTP answer. */
 export const SIGNED_METRICS = new Set(["otimismo atual: vantagem sobre aguardar HTTP"]);
-// Marks from two processes' clocks agree to about this much; below it, the span is a measurement error.
-const CLOCK_TOLERANCE_MS = 2;
 
 /**
  * Percentiles of each (metric, people, RTT) cell. An observation below zero is invalid (two clocks that disagreed,
@@ -41,7 +39,7 @@ export function cells(values) {
   for (const value of values) {
     const key = JSON.stringify([value.metric, value.count, value.rtt]);
     const group = groups.get(key) ?? { valid: [], invalid: 0 };
-    if (value.value < -CLOCK_TOLERANCE_MS && !SIGNED_METRICS.has(value.metric)) group.invalid++;
+    if (value.value < 0 && !SIGNED_METRICS.has(value.metric)) group.invalid++;
     else group.valid.push(value.value);
     groups.set(key, group);
   }

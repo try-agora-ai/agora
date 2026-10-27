@@ -43,7 +43,7 @@ test("a cell with fewer than 20 observations is refused, not summarized", () => 
 // fails if: a negative span between two clocks (a measurement error, never a real order) is summarized.
 test("an observation below zero is invalid, and its cell is refused with how many were", () => {
   const values = Array.from({ length: 20 }, (_, i) => ({ metric: "m", count: 50, rtt: 100, value: i - 5 }));
-  assert.deepEqual(cells(values), { accepted: [], refused: [{ metric: "m", count: 50, rtt: 100, n: 17, invalid: 3 }] });
+  assert.deepEqual(cells(values), { accepted: [], refused: [{ metric: "m", count: 50, rtt: 100, n: 15, invalid: 5 }] });
 });
 
 // fails if: an interrupted or failed pass is read into the report.
@@ -97,4 +97,23 @@ test("the agent's first sign is the working line, or its answer when the line ne
     { ms: 200, answerFirst: false },
   );
   assert.deepEqual(agentFirstSignal({ start: 100, token: "LAB9", marks: [answer] }), { ms: 400, answerFirst: true });
+});
+
+// fails if: the former clock tolerance admits even a tiny negative duration, or a signed difference is refused.
+test("all negative durations are refused while zero and the signed optimistic advantage remain valid", () => {
+  for (const value of [-Number.EPSILON, -1, -2]) {
+    assert.deepEqual(cells(Array.from({ length: 20 }, () => ({ metric: "m", count: 1, rtt: 0, value }))), {
+      accepted: [],
+      refused: [{ metric: "m", count: 1, rtt: 0, n: 0, invalid: 20 }],
+    });
+  }
+  for (const [metric, value] of [
+    ["m", 0],
+    ["otimismo atual: vantagem sobre aguardar HTTP", -1],
+  ]) {
+    assert.deepEqual(cells(Array.from({ length: 20 }, () => ({ metric, count: 1, rtt: 0, value }))), {
+      accepted: [{ metric, count: 1, rtt: 0, n: 20, p50: value, p95: value, p99: value }],
+      refused: [],
+    });
+  }
 });

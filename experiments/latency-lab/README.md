@@ -27,7 +27,7 @@ bun run lab:latency report results/<a> results/<b>    # um relatório de várias
 O comando usa metade dos CPUs que o processo recebeu (pela afinidade, herdada por Node, Chromium e Temporal) e roda as passadas em série. A matriz inteira leva perto de 15 minutos; numa máquina dividida com outros agentes, rode uma célula por vez (cada uma fica abaixo de 5 minutos) e junte com `report`. A rodada escreve em `results/` (ignorado pelo Git):
 
 - `run.json`: commit, branch, se `apps/`, `packages/`, `e2e/` ou `tests/` tinham mudança fora do commit, host, CPUs, Node e as opções;
-- uma pasta por passada (`cycle` e `planned-close`), com `baseline.jsonl` (marcas do navegador), `probe.jsonl` (sondas da API), `spans.json` (só os spans que o relatório lê), `network.jsonl` (controle do proxy), `cleanup.jsonl` e, se a amostragem terminou, `complete.json`;
+- uma pasta por passada (`cycle` e `planned-close`), com `baseline.jsonl` (marcas do navegador), `probe.jsonl` (sondas da API), `spans.json` (só os spans que o relatório lê), `network.jsonl` (controle do proxy), `resources.jsonl` e, se a amostragem terminou, `complete.json`;
 - `cleanup-check.json` e `REPORT.md`.
 
 ## Medir antes e depois de uma issue
@@ -58,7 +58,7 @@ Cada amostra roda as etapas pedidas nesta ordem, sempre com uma pessoa enviando 
 ## Como o relatório decide
 
 - Percentis por posto mais próximo: com n = 20, o p95 é a 19ª observação e o p99, o máximo. Não se somam percentis de trechos.
-- Uma célula com menos de 20 observações é recusada e listada, assim como uma com observação abaixo de zero: é um trecho entre relógios de dois processos (o histórico do Temporal usa o relógio de parede; navegador, API e laboratório usam `performance.timeOrigin + performance.now()`) que discordaram, nunca uma ordem real.
+- Uma célula com menos de 20 observações é recusada e listada, assim como uma duração com observação abaixo de zero, sem tolerância. A diferença assinada “otimismo atual: vantagem sobre aguardar HTTP” pode ser negativa; as demais medidas são durações: é um trecho entre relógios de dois processos (o histórico do Temporal usa o relógio de parede; navegador, API e laboratório usam `performance.timeOrigin + performance.now()`) que discordaram, nunca uma ordem real.
 - Uma passada sem `complete.json`, ou com `failure.jsonl`, foi interrompida e fica fora; o relatório diz qual. Uma amostra que falha não é repetida: encerra a passada.
 - A mesma célula e etapa em duas rodadas do mesmo relatório é erro: escolha uma rodada.
 
@@ -72,4 +72,4 @@ Cada amostra roda as etapas pedidas nesta ordem, sempre com uma pessoa enviando 
 
 ## Limpeza
 
-Cada passada fecha navegador, proxies, modelo e receptor, encerra pelos PIDs os processos que criou, desliga o Temporal, apaga só o banco que criou e o build e o cache que gravou. `SIGINT`, `SIGTERM` ou um arquivo `STOP` na pasta da passada disparam a mesma limpeza. No fim, `check-cleanup.mjs` confere pelos comprovantes que nenhum PID da rodada vive, que os bancos dela não existem e que o Temporal dela não responde, e que o Postgres e o Valkey do checkout continuam de pé; ele não encerra nem apaga nada. Não use `pkill`, `killall` nem remoção global no Docker.
+Os handlers de sinal são instalados antes do primeiro recurso. Cada aquisição registra imediatamente sua limpeza e seu identificador em `resources.jsonl`; uma aquisição assíncrona em andamento termina antes da limpeza, mesmo que o sinal chegue no meio dela. Cada passada fecha navegador, proxies, modelo e receptor, encerra pelos PIDs os processos que criou, desliga o Temporal, apaga só o banco que criou e o build e o cache que gravou. `SIGINT`, `SIGTERM` ou um arquivo `STOP` na pasta da passada disparam a mesma limpeza. No fim, `check-cleanup.mjs` consulta o Postgres, testa as portas e verifica os PIDs e grupos de processos registrados na aquisição, sem confiar em flags de sucesso da limpeza; assim confere que nenhum PID da rodada vive, que os bancos dela não existem e que o Temporal dela não responde, e que o Postgres e o Valkey do checkout continuam de pé; ele não encerra nem apaga nada. Não use `pkill`, `killall` nem remoção global no Docker.

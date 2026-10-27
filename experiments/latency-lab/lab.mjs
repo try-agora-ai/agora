@@ -125,5 +125,10 @@ print(
 );
 writeFileSync(join(directory, "REPORT.md"), buildReport([directory]));
 print(`Report written: ${join(directory, "REPORT.md")}`);
-const dirty = cleanup.livePids.length || cleanup.remainingDatabases.length || cleanup.temporalListening.length;
+const dirty =
+  cleanup.livePids.length ||
+  cleanup.remainingDatabases.length ||
+  cleanup.temporalListening.length ||
+  cleanup.listeningAddresses.length ||
+  cleanup.passesWithoutManifest.length;
 process.exitCode = failed || dirty ? 1 : 0;
