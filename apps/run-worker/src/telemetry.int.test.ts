@@ -29,6 +29,7 @@ import {
   toolServerFor,
 } from "@agora/domain/testing";
 import { startOtlpReceiver } from "@agora/telemetry/testing";
+import { WorkflowNotFoundError } from "@temporalio/client";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, afterEach, beforeAll, expect, inject, it } from "vitest";
 import { startTemporal } from "./testing/temporal.ts";
@@ -64,6 +65,18 @@ afterAll(async () => {
 const stops: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
   await Promise.all(stops.splice(0).map((stop) => stop()));
+  // #502: every test's worker polls the same task queue of the file's one Temporal. A test that ended mid-run (its
+  // time ran out) leaves the run open, and the next test's worker would take it and export its spans to that test's
+  // receiver; a Room's schedule closes on its own once idle, so only an interrupted test leaves anything open.
+  for await (const open of env.client.workflow.list({ query: 'ExecutionStatus = "Running"' })) {
+    await env.client.workflow
+      .getHandle(open.workflowId, open.runId)
+      .terminate("the test that started it ended")
+      .catch((error: unknown) => {
+        // A child closes with its parent: it may be gone by the time its turn comes.
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
+      });
+  }
 });
 
 /**
@@ -316,7 +329,8 @@ it("a mention's run is one trace from the API's request to the model's call, wit
     "RunWorkflow:roomScheduleWorkflow": 1,
     "StartChildWorkflow:agentRunWorkflow": 1,
     "RunWorkflow:agentRunWorkflow": 1,
-    "RunActivity:generateReply": 1,
+    // #386: a run started now generates by `generateReplyV2`.
+    "RunActivity:generateReplyV2": 1,
     "chat gpt-4.1": 1,
   });
   await expect
