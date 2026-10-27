@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, vi } from "vitest";
 
 // #340: a findBy or waitFor on a screen waits for CPU, not for a timer or a chain of fake answers: React renders the
 // whole App and the query runs again on every DOM change. The longest wait of Manage.runs, Work.agents and
@@ -14,6 +14,19 @@ configure({ asyncUtilTimeout: 5_000 });
 beforeEach(() => {
   vi.stubEnv("DEV", false);
   vi.stubEnv("PROD", true);
+});
+
+// #457: in the build each area and the Markdown parser are chunks, which Work and the App download as they open; here they
+// are in before the first test, so a screen and a reply render at once. `message-markdown.loading.test.tsx` covers the
+// reply that renders before the parser. Imported here, after the test file's own imports: `zod-config.test.ts` sets up
+// Zod before any contract is built.
+beforeAll(async () => {
+  const [{ preloadAreas }, { preloadLibrary }, { loadMarkdown }] = await Promise.all([
+    import("@/screens/areas.ts"),
+    import("@/screens/Work.tsx"),
+    import("@/lib/load-markdown.ts"),
+  ]);
+  await Promise.all([preloadAreas(), preloadLibrary(), loadMarkdown()]);
 });
 
 afterEach(() => {

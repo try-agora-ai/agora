@@ -1,6 +1,6 @@
 # ADR-0040: O run que falhou ou parou num limite mostra "couldn't respond", com uma frase por limite e Try again, que lança um run novo uma vez só, e o motivo técnico sai da Room
 
-Status: proposta; emendada (ADR-0056)
+Status: proposta; emendada (ADR-0056, ADR-0071)
 Data: 2026-10-17
 Origem: #233 (decisões do fundador em 2026-10-17: a Room mostra "Atlas couldn't respond" com "Try again", sem expor o motivo técnico; e, depois da pesquisa sobre a Dust, o card de limite com uma frase curta por tipo de limite). Emenda o ADR-0036 e o ADR-0037.
 

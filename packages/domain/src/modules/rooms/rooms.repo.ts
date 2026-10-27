@@ -16,6 +16,7 @@ import {
   type RoomEvent,
   type RoomEventAuthor,
   type RunStatus,
+  type StoppedAction,
 } from "./room-event.ts";
 import { room, roomAgent, roomEvent, roomMember } from "./rooms.schema.ts";
 
@@ -124,11 +125,12 @@ export async function wasSuspendedAfter(
 
 /**
  * The Rooms the caller is a member of, the most recent activity first (for now, the creation). `mentioned`: a message
- * after the last seq they saw mentions them, written by someone else (#17). #304: a Room they are suspended in comes
- * too, marked, and never mentioned: nothing of it reaches them.
+ * after the last seq they saw mentions them, written by someone else (#17); or, #388, the reply of a run they asked
+ * for, or the line of its failure or of its limit, is there. #304: a Room they are suspended in comes too, marked, and
+ * never mentioned: nothing of it reaches them.
  */
 export async function listRoomsOfCaller(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
 ): Promise<Array<RoomView & { mentioned: boolean; suspended: boolean }>> {
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
@@ -143,9 +145,17 @@ export async function listRoomsOfCaller(
         where ${roomEvent.workspaceId} = ${roomMember.workspaceId}
           and ${roomEvent.roomId} = ${roomMember.roomId}
           and ${roomEvent.seq} > ${roomMember.lastReadSeq}
-          and ${roomEvent.type} = 'message.posted'
-          and ${roomEvent.authorId} is distinct from ${auth.userId}
-          and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb
+          and (
+            (${roomEvent.type} = 'message.posted'
+              and ${roomEvent.authorId} is distinct from ${auth.userId}
+              and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb)
+            or (${roomEvent.type} = 'message.posted'
+              and ${roomEvent.authorType} = 'agent'
+              and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})
+            or (${roomEvent.type} = 'run.state_changed'
+              and ${roomEvent.payload} ->> 'status' in ('failed', 'limit_reached')
+              and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})
+          )
       )`,
       suspended: sql<boolean>`${roomMember.status} = 'suspended'`,
     })
@@ -798,6 +808,19 @@ function toRoomEvent(row: EventRow): RoomEvent {
     if (status === "cancelled" && isRunCancellation(reason)) {
       return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy } };
     }
+    // #387: a run a person stopped, or removed from the queue, says who.
+    const stoppedBy = field("stoppedBy");
+    if (status === "cancelled" && reason === "removed_from_queue" && typeof stoppedBy === "string") {
+      return { ...base, type: "run.state_changed", payload: { ...run, status, reason, requestedBy, stoppedBy } };
+    }
+    if (status === "cancelled" && reason === "stopped" && typeof stoppedBy === "string") {
+      const actions = stoppedActionsOf(field("actions"));
+      return {
+        ...base,
+        type: "run.state_changed",
+        payload: { ...run, status, reason, requestedBy, stoppedBy, actions },
+      };
+    }
     throw new Error(`A ${status} run.state_changed event has no reason it knows`);
   }
   if (row.type === "run.dismissed") {
@@ -846,6 +869,15 @@ function toRoomEvent(row: EventRow): RoomEvent {
       throw new Error(`A ${row.type} event has no approval`);
     return { ...base, type: row.type, payload: { approvalId, runId } };
   }
+  if (row.type === "approval.cancelled") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    const stoppedBy = field("stoppedBy");
+    if (typeof approvalId !== "string" || typeof runId !== "string" || typeof stoppedBy !== "string") {
+      throw new Error("An approval.cancelled event is incomplete");
+    }
+    return { ...base, type: "approval.cancelled", payload: { approvalId, runId, stoppedBy } };
+  }
   if (row.type === "action.finished") {
     const approvalId = field("approvalId");
     const runId = field("runId");
@@ -861,6 +893,20 @@ function toRoomEvent(row: EventRow): RoomEvent {
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);
+}
+
+/** #387: the actions of a stopped run's event, as it wrote them. */
+function stoppedActionsOf(actions: unknown): StoppedAction[] {
+  if (!Array.isArray(actions)) throw new Error("A stopped run.state_changed event has no list of actions");
+  return actions.map((action: unknown) => {
+    const field = (name: string): unknown =>
+      typeof action === "object" && action !== null ? Reflect.get(action, name) : undefined;
+    const [approvalId, toolName, operation] = ["approvalId", "toolName", "operation"].map(field);
+    if (typeof approvalId !== "string" || typeof toolName !== "string" || typeof operation !== "string") {
+      throw new Error("A stopped run.state_changed event has an incomplete action");
+    }
+    return { approvalId, toolName, operation };
+  });
 }
 
 export async function findEventByEventId(

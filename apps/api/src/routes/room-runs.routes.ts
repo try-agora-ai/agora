@@ -7,6 +7,8 @@ import {
   RoomParam,
   RoomRunParam,
   type RunsNeedingAttentionResponse,
+  StopRunBody,
+  type StopRunResponse,
   toPublicId,
 } from "@agora/contracts";
 import {
@@ -16,13 +18,20 @@ import {
   listRunsNeedingAttention,
   type RunNeedingAttention,
   retryRun,
+  stopRun,
 } from "@agora/domain";
-import { recordApprovalDecision } from "@agora/telemetry";
+import { recordApprovalDecision, recordAttentionSent, recordRunStop } from "@agora/telemetry";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
-import { decideApprovalProblem, dismissRunProblem, NOT_FOUND, retryRunProblem } from "./rooms.problems.ts";
+import {
+  decideApprovalProblem,
+  dismissRunProblem,
+  NOT_FOUND,
+  retryRunProblem,
+  stopRunProblem,
+} from "./rooms.problems.ts";
 
 const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentionResponse["runs"][number] => {
   const ids = {
@@ -46,8 +55,8 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
 /**
  * The runs of a Room that stopped at a limit or failed (#20), or were cancelled with nothing written (#37): the ones
  * whose line the Room still shows, the dismissal of that line, and "Try again" (#233); #386, the decision on a run's
- * request for an approval. Mounted only by `roomRoutes`,
- * behind its session and workspace check.
+ * request for an approval; #387, stopping a run or removing it from the queue. Mounted only by `roomRoutes`, behind its
+ * session and workspace check.
  */
 export const roomRunRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
@@ -87,6 +96,21 @@ export const roomRunRoutes = (deps: Deps) =>
       const body: RetryRunResponse = { runId: toPublicId("run", result.value.runId) };
       return c.json(body, result.value.retried ? 201 : 200);
     })
+    // #387: "Stop" on a run working, waiting for another or for an approval, and "Remove from queue" on one queued.
+    .post("/:roomId/runs/:runId/stop", validate("param", RoomRunParam), validate("json", StopRunBody), async (c) => {
+      const param = c.req.valid("param");
+      const result = await stopRun({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", param.roomId) ?? "",
+        runId: fromPublicId("run", param.runId) ?? "",
+        eventId: c.req.valid("json").eventId,
+      });
+      if (!result.ok) return problem(c, stopRunProblem(result.error));
+      const { outcome, stoppedFrom } = result.value;
+      if (stoppedFrom !== undefined) recordRunStop(stoppedFrom);
+      const body: StopRunResponse = { outcome };
+      // A removal is done; a stop is told to the run, which ends once an action under way ends.
+      return outcome === "removed_from_queue" ? c.json(body, 200) : c.json(body, 202);
+    })
     // #386: "Approve" or "Decline" on an agent's request for a write of a Tool.
     .post(
       "/:roomId/approvals/:approvalId/decision",
@@ -103,6 +127,7 @@ export const roomRunRoutes = (deps: Deps) =>
         });
         if (!result.ok) return problem(c, decideApprovalProblem(result.error));
         if (result.value.decided) recordApprovalDecision(result.value);
+        recordAttentionSent("approval", result.value.noticed);
         // Decided, by this call or by a resend of the same eventId.
         return c.body(null, 204);
       },

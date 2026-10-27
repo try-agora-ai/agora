@@ -149,3 +149,53 @@ describe("RoomEvent message.posted", () => {
     expect(RoomEvent.safeParse({ ...message, author: { type: "agent", id: atlas }, payload }).success).toBe(false);
   });
 });
+
+describe("RoomEvent of a stopped run (#387)", () => {
+  const stopped = {
+    seq: 9,
+    eventId,
+    type: "run.state_changed",
+    author: { type: "system" },
+    createdAt: "2026-10-26T12:00:00.000Z",
+  };
+  const run = { runId: "run_0199e5c2-7f3a-7b4c-8d5e-0000000000c1", agentId: atlas, triggerSeq: 2, requestedBy: maya };
+  const bea = "user_0199e5c2-7f3a-7b4c-8d5e-0000000000b2";
+  const created = {
+    approvalId: "approval_0199e5c2-7f3a-7b4c-8d5e-0000000000d1",
+    toolName: "Linear",
+    operation: "create_issue",
+  };
+
+  // fails if: who stopped a run, or the actions it had executed, cannot travel to the web, or the cancellations of #37
+  // stop being read (P10 of epic #4)
+  it.each([
+    ["stopped after an action", { ...run, status: "cancelled", reason: "stopped", stoppedBy: bea, actions: [created] }],
+    ["stopped with nothing done", { ...run, status: "cancelled", reason: "stopped", stoppedBy: bea, actions: [] }],
+    ["removed from the queue", { ...run, status: "cancelled", reason: "removed_from_queue", stoppedBy: bea }],
+    ["cancelled by Temporal (#37)", { ...run, status: "cancelled", reason: "nothing_posted" }],
+  ])("%s reads whole", (_case, payload) => {
+    expect(RoomEvent.parse({ ...stopped, payload })).toEqual({ ...stopped, payload });
+  });
+
+  // fails if: a stop without who stopped, or without the list of actions, passes as one
+  it.each([
+    ["a stopped run without who stopped it", { ...run, status: "cancelled", reason: "stopped", actions: [] }],
+    ["a stopped run without its actions", { ...run, status: "cancelled", reason: "stopped", stoppedBy: bea }],
+    [
+      "a run removed from the queue without who removed it",
+      { ...run, status: "cancelled", reason: "removed_from_queue" },
+    ],
+  ])("%s is refused", (_case, payload) => {
+    expect(RoomEvent.safeParse({ ...stopped, payload }).success).toBe(false);
+  });
+
+  // fails if: the approval a stop made unnecessary cannot travel to the web with who stopped the run
+  it("an approval cancelled by the stop reads with who stopped the run", () => {
+    const cancelled = {
+      ...stopped,
+      type: "approval.cancelled",
+      payload: { approvalId: created.approvalId, runId: run.runId, stoppedBy: bea },
+    };
+    expect(RoomEvent.parse(cancelled)).toEqual(cancelled);
+  });
+});
