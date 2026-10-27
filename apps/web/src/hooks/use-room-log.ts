@@ -14,6 +14,7 @@ import { forgetOpenedUpTo, forgetWrittenUpTo, isCurrentReading, openOutbox, reop
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
+import { useReadRetry } from "./use-read-retry.ts";
 import { useReplyCounts } from "./use-reply-counts.ts";
 
 type History = { kind: "loading" } | { kind: "loaded" } | { kind: "failed"; message: string };
@@ -111,7 +112,14 @@ export function useRoomLog({
   const quoteRetries = useRef(new Set<ReturnType<typeof setTimeout>>());
   const eventsRef = useRef(events);
   eventsRef.current = events;
-  const retryHistory = useRef<(() => void) | null>(null);
+  const retryHistory = useRef<(() => Promise<void>) | null>(null);
+  const historyReading = useReadRetry(
+    useCallback(async () => {
+      await retryHistory.current?.();
+    }, []),
+    () => undefined,
+    false,
+  );
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   const syncOfRoom = useRef<ReturnType<typeof createRoomSync> | null>(null);
   // #450: the one way events join the log on screen, so every path also confirms what the queue holds.
@@ -307,7 +315,7 @@ export function useRoomLog({
       if (historyFailed) void loadHistory();
     };
     window.addEventListener("online", backOnline);
-    retryHistory.current = () => void loadHistory();
+    retryHistory.current = loadHistory;
     void loadHistory();
     return () => {
       current = false;
@@ -432,7 +440,7 @@ export function useRoomLog({
 
   const newerCounts = useReplyCounts(client, roomId, events);
   return {
-    retryHistory: () => retryHistory.current?.(),
+    retryHistory: historyReading.retry,
     newerCounts,
     events,
     pending,

@@ -1,5 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
+import { AllRooms } from "@/components/agora/all-rooms.tsx";
+import { CollectionList } from "@/components/agora/collection-list.tsx";
+import { createApiClient } from "@/lib/api.ts";
+import { readFailureText } from "@/lib/read-failure.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { NO_EVENTS, NO_ROOMS, ROOM_A, ROOMS, renderApp, roomDetail, SIGNED_IN, USER } from "@/testing/render-app.tsx";
 
 const FAILED = { status: 503, body: {} };
@@ -237,4 +243,103 @@ it("a read retry waits for its answer before offering another attempt", async ()
   expect(api.api.requests.filter((call) => call === "GET /api/me")).toHaveLength(2);
   held.resolve(FAILED);
   await waitFor(() => expect(retry).toBeEnabled());
+});
+
+// fails if: a retry callback releases its button before the HTTP answer and permits a stale failure to win
+it.each([
+  ["Agents", "/library/agents", "/api/agents", { agents: [], canCreate: true }, "button", "New agent"],
+  [
+    "Collections",
+    "/library/collections",
+    "/api/collections",
+    { collections: [], canCreate: false },
+    "heading",
+    "No collections shared with you",
+  ],
+  ["All rooms", "/manage/rooms", "/api/rooms/all", { rooms: [] }, "list", "Rooms of the workspace"],
+] as const)(
+  "%s keeps its retry disabled until the reading answers",
+  async (_area, path, endpoint, body, role, name) => {
+    const success = Promise.withResolvers<{ status: number; body: unknown }>();
+    const stale = Promise.withResolvers<{ status: number; body: unknown }>();
+    const api = renderApp(
+      {
+        "/api/me": SIGNED_IN,
+        "/api/rooms": NO_ROOMS,
+        [endpoint]: [FAILED, success.promise, stale.promise],
+      },
+      path,
+    );
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(retry);
+    await waitFor(() => expect(api.api.requests.filter((call) => call === `GET ${endpoint}`)).toHaveLength(2));
+    expect(retry).toBeDisabled();
+    fireEvent.click(retry);
+    success.resolve({ status: 200, body });
+    await screen.findByRole(role, { name });
+    stale.resolve(FAILED);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(api.api.requests.filter((call) => call === `GET ${endpoint}`)).toHaveLength(2);
+  },
+);
+
+// fails if: an old failed retry survives a new reading generation and replaces its recovered content
+it.each([
+  ["Agents", "/api/agents", { agents: [], canCreate: true }, "button", "New agent"],
+  [
+    "Collections",
+    "/api/collections",
+    { collections: [], canCreate: false },
+    "heading",
+    "No collections shared with you",
+  ],
+  ["All rooms", "/api/rooms/all", { rooms: [] }, "list", "Rooms of the workspace"],
+] as const)("%s retains a newer 200 when an older retry answers 503", async (area, endpoint, body, role, name) => {
+  const old = Promise.withResolvers<{ status: number; body: unknown }>();
+  const first = fakeApiFetch({ [endpoint]: [FAILED, old.promise] });
+  const second = fakeApiFetch({ [endpoint]: { status: 200, body } });
+  const onSignedOut = () => undefined;
+  const view = (client: ReturnType<typeof createApiClient>) => {
+    const props = { client, failureText: readFailureText, onSignedOut };
+    if (area === "Agents") return <AgentCatalog {...props} />;
+    if (area === "Collections")
+      return <CollectionList {...props} onOpen={() => undefined} onNew={() => undefined} onEdit={() => undefined} />;
+    return <AllRooms {...props} workspaceName="Acme" onOpenRoom={() => undefined} />;
+  };
+  const page = render(view(createApiClient({ fetch: first.fetch })));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  fireEvent.click(retry);
+  fireEvent.click(retry);
+  expect(first.requests).toHaveLength(2);
+  page.rerender(view(createApiClient({ fetch: second.fetch })));
+  await screen.findByRole(role, { name });
+  await act(async () => {
+    old.resolve(FAILED);
+    await old.promise;
+  });
+  expect(screen.getByRole(role, { name })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: a superseded retry re-enables the sidebar button while its newer focus refresh is still pending
+it("the Rooms retry stays disabled while a newer focus reading is pending", async () => {
+  const old = Promise.withResolvers<{ status: number; body: unknown }>();
+  const fresh = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": [FAILED, old.promise, fresh.promise] });
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(api.api.requests.filter((call) => call === "GET /api/rooms")).toHaveLength(2));
+  fireEvent.focus(window);
+  await waitFor(() => expect(api.api.requests.filter((call) => call === "GET /api/rooms")).toHaveLength(3));
+  await act(async () => {
+    old.resolve(FAILED);
+    await old.promise;
+  });
+  expect(retry).toBeDisabled();
+  await act(async () => {
+    fresh.resolve(NO_ROOMS);
+    await fresh.promise;
+  });
+  await screen.findByRole("heading", { name: "No Rooms yet" });
+  expect(screen.queryByRole("alert")).toBeNull();
 });

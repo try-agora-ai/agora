@@ -1,6 +1,7 @@
 import type { MemberResponse, MembersResponse, MeResponse } from "@agora/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { InviteOutcome } from "@/components/agora/invite-people-dialog.tsx";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -49,18 +50,17 @@ export function useMembers({ client, user, workspace, failureText, onSignedOut, 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const result = await fetchMembers(client);
-    if (result.ok) {
-      setMembers(result.value);
-      setError(null);
-    } else if (result.failure === "unauthenticated") onSignedOut();
-    else setError(failureText(result.failure));
-  }, [client, failureText, onSignedOut]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const reading = useReadRetry(
+    useCallback(() => fetchMembers(client), [client]),
+    (result) => {
+      if (result.ok) {
+        setMembers(result.value);
+        setError(null);
+      } else if (result.failure === "unauthenticated") onSignedOut();
+      else setError(failureText(result.failure));
+    },
+  );
+  const load = reading.load;
 
   /** What a failed change says; `null` when there is nothing to show (signed out, or the list was read again). */
   function messageOf(result: Refused | { ok: false; failure: ApiFailure }) {
@@ -193,6 +193,7 @@ export function useMembers({ client, user, workspace, failureText, onSignedOut, 
     allowAgents,
     resend,
     invite,
-    reload: load,
+    reload: reading.retry,
+    pending: reading.pending,
   };
 }

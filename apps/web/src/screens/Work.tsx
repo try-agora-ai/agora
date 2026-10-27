@@ -17,6 +17,7 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import type { ListedRoom } from "@/lib/api.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
@@ -205,25 +206,26 @@ export function Work({
     setPath(next);
   }, [reopen]);
 
-  // Answers can arrive out of order: only the latest asked is shown.
-  const asked = useRef(0);
   const listShown = useRef(false);
-  const loadRooms = useCallback(async () => {
-    const ask = ++asked.current;
-    const askedAt = clock.current;
-    const result = await fetchRooms(client);
-    if (ask !== asked.current) return;
-    if (result.ok) {
-      // #310 (#3, P5): a Room listed without access keeps nothing the person wrote in it, even when its stream never
-      // told this tab, as with a Room not open when the suspension came.
-      for (const listed of result.value.rooms) if (listed.access === "suspended") forgetOutbox(client, listed.id);
-      listShown.current = true;
-      setRoomsError(null);
-      setRooms((shown) => fromList(result.value.rooms, askedAt, shown ?? []));
-    } else if (result.failure === "unauthenticated") onSignedOut();
-    // A list already on screen stays as it is until the next reading.
-    else if (!listShown.current) setRoomsError(failureText(result.failure));
-  }, [client, failureText, onSignedOut, fromList]);
+  const roomsReading = useReadRetry(
+    useCallback(async () => {
+      const askedAt = clock.current;
+      return { result: await fetchRooms(client), askedAt };
+    }, [client]),
+    ({ result, askedAt }) => {
+      if (result.ok) {
+        // #310 (#3, P5): a Room listed without access keeps nothing the person wrote in it, even when its stream never
+        // told this tab, as with a Room not open when the suspension came.
+        for (const listed of result.value.rooms) if (listed.access === "suspended") forgetOutbox(client, listed.id);
+        listShown.current = true;
+        setRoomsError(null);
+        setRooms((shown) => fromList(result.value.rooms, askedAt, shown ?? []));
+      } else if (result.failure === "unauthenticated") onSignedOut();
+      // A list already on screen stays as it is until the next reading.
+      else if (!listShown.current) setRoomsError(failureText(result.failure));
+    },
+  );
+  const loadRooms = roomsReading.load;
 
   useEffect(() => realtime.onAttention(() => void loadRooms()), [realtime, loadRooms]);
   // Attention is ephemeral: a fresh connection reconciles notices missed while offline.
@@ -235,14 +237,6 @@ export function Work({
       connected = true;
     });
   }, [realtime, loadRooms]);
-
-  useEffect(() => {
-    void loadRooms();
-    // Unmounted: an answer still on its way is not shown.
-    return () => {
-      asked.current += 1;
-    };
-  }, [loadRooms]);
 
   // #496: the person's other tabs tell the reads the API took; the list they changed is read again here.
   useEffect(() => {
@@ -273,26 +267,28 @@ export function Work({
     };
   }, [listWithoutStream, loadRooms]);
 
-  useEffect(() => {
-    if (roomId === null || roomSuspended) {
-      setRoom(null);
-      return;
-    }
-    let current = true;
-    setRoom({ kind: "loading", roomId });
-    void fetchRoom(client, roomId).then((result) => {
-      if (!current) return;
+  const roomReading = useReadRetry(
+    useCallback(async () => {
+      // A new address clears the old Room while this reading is on its way.
+      void roomReads;
+      if (roomId === null) return null;
+      setRoom({ kind: "loading", roomId });
+      return fetchRoom(client, roomId);
+    }, [client, roomId, roomReads]),
+    (result) => {
+      if (result === null || roomId === null) return;
       if (result.ok) {
         rememberLastRoom(user.id, workspace.id, result.value.id);
         setRoom({ kind: "loaded", room: result.value });
       } else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
       else if (result.failure === "unauthenticated") onSignedOut();
       else setRoom({ kind: "failed", roomId, message: failureText(result.failure) });
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, roomId, roomSuspended, user.id, workspace.id, failureText, onSignedOut, roomReads]);
+    },
+    roomId !== null && !roomSuspended,
+  );
+  useEffect(() => {
+    if (roomId === null || roomSuspended) setRoom(null);
+  }, [roomId, roomSuspended]);
 
   // The notice of a stream that ended is about that opening only: another Room, or this one opened again, goes without it.
   useEffect(() => {
@@ -306,7 +302,7 @@ export function Work({
   }
 
   const openRoom = (id: string) => {
-    if (id === roomId && room?.kind === "failed") setRoomReads((reads) => reads + 1);
+    if (id === roomId && room?.kind === "failed") void roomReading.retry();
     go(roomPath(id));
   };
 
@@ -422,7 +418,8 @@ export function Work({
         workspace={workspace}
         rooms={rooms}
         roomsError={roomsError}
-        onRetryRooms={loadRooms}
+        onRetryRooms={roomsReading.retry}
+        roomsPending={roomsReading.pending}
         selectedRoomId={roomId}
         onOpenRoom={openRoom}
         onOpenLibrary={() => go(AGENTS_PATH)}
@@ -496,7 +493,7 @@ export function Work({
                 />
               )}
               {room?.kind === "failed" && (
-                <LoadError message={room.message} onRetry={() => setRoomReads((reads) => reads + 1)} />
+                <LoadError message={room.message} pending={roomReading.pending} onRetry={roomReading.retry} />
               )}
               {route.kind === "home" && rooms?.length === 0 && (
                 <WorkEmptyState

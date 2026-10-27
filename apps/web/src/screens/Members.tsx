@@ -104,7 +104,11 @@ export function Members({
           {/* #121: under the header of every area, in the page flow. */}
           {connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
           {error !== null &&
-            (members === null ? <LoadError message={error} onRetry={list.reload} /> : <Notice>{error}</Notice>)}
+            (members === null ? (
+              <LoadError message={error} pending={list.pending} onRetry={list.reload} />
+            ) : (
+              <Notice>{error}</Notice>
+            ))}
           {members === null && error === null && <Skeleton className="h-40" />}
           {members !== null && (
             <>

@@ -1,5 +1,5 @@
 import type { CollectionResponse } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -190,4 +190,42 @@ it("a Collection the person has no access to reads Page not found", async () => 
   expect(screen.queryByText("Product docs")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Go to Collections" }));
   expect(went).toEqual(["back"]);
+});
+
+// fails if: a Collection page has no retry or retry cannot clear the failed initial reading
+it("a Collection page retries its failed reading", async () => {
+  const collection = { ...DOCS, canManage: false };
+  const { api } = renderPage(
+    {
+      [`/api/collections/${DOCS.id}`]: [
+        { status: 503, body: {} },
+        { status: 200, body: collection },
+      ],
+    },
+    collection,
+  );
+  await screen.findByRole("alert");
+  const before = api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Product docs" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.requests.slice(before)).toEqual([`GET /api/collections/${DOCS.id}`]);
+});
+
+// fails if: the Access tab permits two retries while its grants reading is still pending
+it("a grants retry waits for its answer before allowing another attempt", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderPage({ [GRANTS_URL]: [{ status: 503, body: {} }, held.promise] });
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(api.requests.filter((call) => call === `GET ${GRANTS_URL}`)).toHaveLength(2));
+  expect(retry).toBeDisabled();
+  fireEvent.click(retry);
+  await act(async () => {
+    held.resolve({ status: 200, body: { grants: [grantOf(BRUNO)] } });
+    await held.promise;
+  });
+  await screen.findByRole("listitem", { name: "Bruno Costa" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.requests.filter((call) => call === `GET ${GRANTS_URL}`)).toHaveLength(2);
 });

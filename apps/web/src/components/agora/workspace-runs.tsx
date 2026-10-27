@@ -1,8 +1,9 @@
 import type { WorkspaceRunsResponse } from "@agora/contracts";
 import { Activity, ShieldCheck } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -80,7 +81,6 @@ const formatTotal = (costMicroUsd: number) =>
  * by decision, and each run's detail in a Sheet. Only Owners reach it; the API refuses anyone else.
  */
 export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Props) {
-  const [reads, setReads] = useState(0);
   const [period, setPeriod] = useState("7d");
   const [roomId, setRoomId] = useState(ALL);
   const [agentId, setAgentId] = useState(ALL);
@@ -124,21 +124,19 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
   // The filters a page of Load more was asked with must still be the chosen ones when it answers.
   const currentQuery = useRef(query);
 
-  useEffect(() => {
-    let current = true;
-    currentQuery.current = query;
-    setList({ kind: "loading" });
-    setLoadingMore(false);
-    void fetchWorkspaceRuns(client, query).then((result) => {
-      if (!current) return;
+  const reading = useReadRetry(
+    useCallback(() => {
+      currentQuery.current = query;
+      setList({ kind: "loading" });
+      setLoadingMore(false);
+      return fetchWorkspaceRuns(client, query);
+    }, [client, query]),
+    (result) => {
       if (result.ok) setList({ kind: "loaded", ...result.value });
       else if (result.failure === "unauthenticated") onSignedOut();
       else setList({ kind: "failed", message: failureMessage(result.failure) });
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, query, onSignedOut, reads]);
+    },
+  );
 
   const openRunId = openRun?.id ?? null;
   useEffect(() => {
@@ -215,7 +213,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
         )}
       </div>
       {list.kind === "loading" && <Skeleton className="h-44" />}
-      {list.kind === "failed" && <LoadError message={list.message} onRetry={() => setReads((count) => count + 1)} />}
+      {list.kind === "failed" && <LoadError message={list.message} pending={reading.pending} onRetry={reading.retry} />}
       {list.kind === "loaded" && (
         <div className="flex flex-col rounded-xl border border-border p-1">
           <div aria-hidden className={`${RUN_COLUMNS} h-8.5 text-xs font-medium text-muted-foreground`}>

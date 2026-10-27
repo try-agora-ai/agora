@@ -4,6 +4,7 @@ import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { AuthPage } from "@/components/agora/auth-page.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -111,21 +112,21 @@ function Screens({
     startTransition(() => setPath(next));
   }, []);
 
-  const load = useCallback(async () => {
-    const result = await fetchMe(client);
-    if (result.ok) {
-      forgetSignInEmail();
-      // The loading skeleton stays until the chunk of the area the page opens at is in, rather than a blank page. Only a
-      // session with a workspace downloads it: the page to sign in and the first access never need it.
-      if (opening && result.value.workspace && !opening.loaded()) await opening.preload();
-      setState({ kind: "signed-in", me: result.value });
-    } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
-    else setState({ kind: "failed", failure: result.failure });
-  }, [client, opening]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const reading = useReadRetry(
+    useCallback(async () => {
+      const result = await fetchMe(client);
+      if (result.ok && opening && result.value.workspace && !opening.loaded()) await opening.preload();
+      return result;
+    }, [client, opening]),
+    (result) => {
+      if (result.ok) {
+        forgetSignInEmail();
+        setState({ kind: "signed-in", me: result.value });
+      } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
+      else setState({ kind: "failed", failure: result.failure });
+    },
+  );
+  const load = reading.load;
 
   const [people, setPeople] = useState<SignInPeopleResponse["people"]>([]);
   const signedOutNow = state.kind === "signed-out";
@@ -162,7 +163,7 @@ function Screens({
   if (state.kind === "failed") {
     return (
       <AuthPage>
-        <LoadError message={readFailureText(state.failure)} onRetry={load} />
+        <LoadError message={readFailureText(state.failure)} pending={reading.pending} onRetry={reading.retry} />
       </AuthPage>
     );
   }

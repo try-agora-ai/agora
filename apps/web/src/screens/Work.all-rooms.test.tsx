@@ -445,3 +445,22 @@ it("Join Room retries a 503 with the same eventId", async () => {
     .map((body) => JoinRoomBody.parse(body));
   expect(again?.eventId).toBe(first?.eventId);
 });
+
+// fails if: Access log has no recovery action or retry rereads the Rooms list
+it("Access log retries only its failed reading", async () => {
+  const api = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms/all": ALL_ROOMS,
+      "/api/rooms/access-log": [{ status: 503, body: {} }, LOG],
+    },
+    "/manage/rooms",
+  );
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Access log" }));
+  await screen.findByRole("alert");
+  const before = api.api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("list", { name: "Access log" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms/access-log"]);
+});

@@ -1,8 +1,9 @@
 import type { CollectionListResponse } from "@agora/contracts";
 import { ChevronLeft, CircleAlert, KeyRound, LockKeyhole, RefreshCw, Trash2, Unplug } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -19,6 +20,7 @@ import { Badge } from "./badge.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { ConnectionNotFound } from "./connection-page.tsx";
 import { FilterSelect } from "./filter-select.tsx";
+import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { OperationRow } from "./operation-row.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
@@ -78,20 +80,25 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
     error: null,
   });
 
-  useEffect(() => {
-    let current = true;
-    void Promise.all([fetchTool(client, toolId), fetchCollections(client)]).then(([read, listed]) => {
-      if (!current) return;
-      if (listed.ok) setCollections(listed.value.collections);
-      if (read.ok) setTool(read.value);
-      else if (read.failure === "unauthenticated") onSignedOut();
+  const reading = useReadRetry(
+    useCallback(() => fetchTool(client, toolId), [client, toolId]),
+    (read) => {
+      if (read.ok) {
+        setTool(read.value);
+      } else if (read.failure === "unauthenticated") onSignedOut();
       else if (read.failure === "refused") setTool("not-found");
       else setLoadError(failureText(read.failure));
+    },
+  );
+  useEffect(() => {
+    let current = true;
+    void fetchCollections(client).then((listed) => {
+      if (current && listed.ok) setCollections(listed.value.collections);
     });
     return () => {
       current = false;
     };
-  }, [client, toolId, failureText, onSignedOut]);
+  }, [client]);
 
   if (tool === "not-found") {
     return (
@@ -151,7 +158,11 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
     return (
       <div className="flex min-h-svh flex-col gap-5 px-7 pt-4 pb-5">
         {back}
-        {loadError === null ? <Skeleton className="h-14" /> : <p role="alert">{loadError}</p>}
+        {loadError === null ? (
+          <Skeleton className="h-14" />
+        ) : (
+          <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />
+        )}
       </div>
     );
   }

@@ -6,11 +6,12 @@ import type {
   ModelListResponse,
 } from "@agora/contracts";
 import { Plus, Search } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type AgentRefusal,
   type ApiClient,
@@ -84,7 +85,6 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
  * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
 export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, banner }: Props) {
-  const [reads, setReads] = useState(0);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>("workspace");
@@ -101,25 +101,20 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
   /** #390: the workspace's Tools to pick, read each time the form opens; `undefined` while being read. */
   const [toolChoices, setToolChoices] = useState<AgentToolChoiceListResponse["tools"] | "failed" | undefined>();
   const formOpen = form !== null;
-  const [modelReads, setModelReads] = useState(0);
   const [models, setModels] = useState<ModelListResponse["models"]>([]);
   const [modelsError, setModelsError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!formOpen) return;
-    let current = true;
-    setModels([]);
-    setModelsError(null);
-    void fetchModels(client).then((result) => {
-      if (!current) return;
-      if (result.ok) setModels(result.value.models);
-      else if (result.failure === "unauthenticated") onSignedOut();
+  const modelReading = useReadRetry(
+    useCallback(() => fetchModels(client), [client]),
+    (result) => {
+      if (result.ok) {
+        setModels(result.value.models);
+        setModelsError(null);
+      } else if (result.failure === "unauthenticated") onSignedOut();
       else setModelsError(failureText(result.failure));
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, formOpen, modelReads, failureText, onSignedOut]);
+    },
+    formOpen,
+  );
 
   useEffect(() => {
     if (!formOpen) return;
@@ -136,20 +131,16 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
     };
   }, [client, formOpen, onSignedOut]);
 
-  useEffect(() => {
-    let current = true;
-    void fetchAgents(client).then((agents) => {
-      if (!current) return;
+  const reading = useReadRetry(
+    useCallback(() => fetchAgents(client), [client]),
+    (agents) => {
       if (agents.ok) {
         setCatalog(agents.value);
         setLoadError(null);
       } else if (agents.failure === "unauthenticated") onSignedOut();
       else setLoadError(failureText(agents.failure));
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, failureText, onSignedOut, reads]);
+    },
+  );
 
   function replace(agent: AgentResponse) {
     setCatalog((current) =>
@@ -229,7 +220,7 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
         }
       />
       {banner}
-      {loadError !== null && <LoadError message={loadError} onRetry={() => setReads((count) => count + 1)} />}
+      {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
       {catalog === null && loadError === null && <Skeleton className="h-13" />}
       {catalog !== null && (
         <>
@@ -275,7 +266,7 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
               models={models}
               modelNotice={
                 modelsError !== null && (
-                  <LoadError message={modelsError} onRetry={() => setModelReads((count) => count + 1)} />
+                  <LoadError message={modelsError} pending={modelReading.pending} onRetry={modelReading.retry} />
                 )
               }
               tools={toolChoices}

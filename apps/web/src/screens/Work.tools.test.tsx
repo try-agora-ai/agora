@@ -614,3 +614,25 @@ it("Replace token from the list's row turns the Tool Active again", async () => 
   await waitFor(() => expect(within(row).getByText("Active")).toBeVisible());
   expect(api.bodies).toEqual([{ token: TOKEN }]);
 });
+
+// fails if: a Tool page has no recovery action or retry repeats the successful audience reading
+it("a Tool page retries only its failed reading", async () => {
+  const api = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [`/api/library/tools/${LINEAR.id}`]: [
+        { status: 503, body: {} },
+        { status: 200, body: LINEAR },
+      ],
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+    },
+    `/library/tools/${LINEAR.id}`,
+  );
+  await screen.findByRole("alert");
+  const before = api.api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Linear" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.api.requests.slice(before)).toEqual([`GET /api/library/tools/${LINEAR.id}`]);
+});

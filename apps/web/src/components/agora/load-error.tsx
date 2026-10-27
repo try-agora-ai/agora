@@ -7,10 +7,12 @@ export function LoadError({
   message,
   onRetry,
   className,
+  pending = false,
 }: {
   message: string;
   onRetry: () => void | Promise<void>;
   className?: string;
+  pending?: boolean;
 }) {
   const [retrying, setRetrying] = useState(false);
   return (
@@ -21,7 +23,7 @@ export function LoadError({
         variant="link"
         size="sm"
         className="h-auto p-0 text-13"
-        disabled={retrying}
+        disabled={pending || retrying}
         onClick={async () => {
           setRetrying(true);
           try {

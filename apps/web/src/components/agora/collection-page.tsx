@@ -5,10 +5,11 @@ import type {
   MemberResponse,
 } from "@agora/contracts";
 import { ChevronLeft, CircleHelp, Pencil, Trash2, UserPlus } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -25,6 +26,7 @@ import { AccessRow } from "./access-row.tsx";
 import { CollectionTile } from "./collection-row.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GiveAccessDialog } from "./give-access-dialog.tsx";
+import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
@@ -90,40 +92,39 @@ export function CollectionPage({
     [failureText, onSignedOut],
   );
 
-  const loadGrants = useCallback(async () => {
-    setGrantsError(null);
-    const result = await fetchGrants(client, collectionId);
-    if (result.ok) setGrants(result.value.grants);
-    else setGrantsError(messageOf(result.failure));
-  }, [client, collectionId, messageOf]);
+  const grantsReading = useReadRetry(
+    useCallback(() => fetchGrants(client, collectionId), [client, collectionId]),
+    (result) => {
+      if (result.ok) {
+        setGrants(result.value.grants);
+        setGrantsError(null);
+      } else setGrantsError(messageOf(result.failure));
+    },
+    false,
+  );
+  const loadGrants = grantsReading.load;
 
-  useEffect(() => {
-    let current = true;
-    void fetchCollection(client, collectionId).then((result) => {
-      if (!current) return;
-      if (!result.ok) {
-        if (result.failure === "not_found") setState({ kind: "not-found" });
-        else {
-          const message = messageOf(result.failure);
-          if (message !== null) setState({ kind: "failed", message });
-        }
-        return;
+  const reading = useReadRetry(
+    useCallback(() => fetchCollection(client, collectionId), [client, collectionId]),
+    (result, current) => {
+      if (result.ok) {
+        setState({ kind: "loaded", collection: result.value });
+        // Only an Owner manages: these auxiliary readings belong to their loaded Collection.
+        if (!result.value.canManage) return;
+        void fetchDataSources(client).then((sources) => {
+          if (current() && sources.ok) setDataSources(sources.value.dataSources);
+        });
+        void fetchMembers(client).then((people) => {
+          if (current() && people.ok) setMembers(people.value.members);
+        });
+        void loadGrants();
+      } else if (result.failure === "not_found") setState({ kind: "not-found" });
+      else {
+        const message = messageOf(result.failure);
+        if (message !== null) setState({ kind: "failed", message });
       }
-      setState({ kind: "loaded", collection: result.value });
-      // Only an Owner manages: the Connections, the people and who has access are theirs to read.
-      if (!result.value.canManage) return;
-      void fetchDataSources(client).then((sources) => {
-        if (current && sources.ok) setDataSources(sources.value.dataSources);
-      });
-      void fetchMembers(client).then((people) => {
-        if (current && people.ok) setMembers(people.value.members);
-      });
-      void loadGrants();
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, collectionId, messageOf, loadGrants]);
+    },
+  );
 
   async function give(userId: string): Promise<string | null> {
     const result = await grantAccess(client, collectionId, userId);
@@ -200,7 +201,9 @@ export function CollectionPage({
       {back}
       {banner}
       {state.kind === "loading" && <Skeleton className="h-13" />}
-      {state.kind === "failed" && <p role="alert">{state.message}</p>}
+      {state.kind === "failed" && (
+        <LoadError message={state.message} pending={reading.pending} onRetry={reading.retry} />
+      )}
       {collection !== null && (
         <>
           <header className="flex items-center gap-4">
@@ -243,7 +246,12 @@ export function CollectionPage({
                 {grantsError !== null ? (
                   <div className="flex flex-col items-start gap-2">
                     <Notice>{grantsError}</Notice>
-                    <Button variant="outline" size="sm" onClick={() => void loadGrants()}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={grantsReading.pending}
+                      onClick={() => void grantsReading.retry()}
+                    >
                       Try again
                     </Button>
                   </div>
