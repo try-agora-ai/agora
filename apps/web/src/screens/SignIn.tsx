@@ -1,6 +1,8 @@
 import { EmailSignInBody, type SignInPeopleResponse } from "@agora/contracts";
 import { Hourglass, Mail, MailCheck } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
+import googleButton from "@/assets/brand/google-signin-light-square.svg";
+import microsoftButton from "@/assets/brand/ms-symbollockup_signin_light.svg";
 import { AuthHeader, AuthPage } from "@/components/agora/auth-page.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { Button } from "@/components/ui/button";
@@ -20,6 +22,22 @@ const UNFINISHED = "Sign-in didn't finish. Try again.";
 const EXPIRED_LINK = "INVALID_TOKEN";
 // The lifetime of the emailed link, set in the identity adapter (`SIGN_IN_LINK_SECONDS`).
 const LINK_MINUTES = 10;
+
+/**
+ * Each brand's sign-in button, to the letter of its guidelines (#488, the founder's call): the button the brand itself
+ * publishes, label drawn as vectors, so it reads the same on any system without the brand's font (Segoe UI ships only
+ * with Windows and cannot be bundled). The files are the brands' own, byte for byte, at the size they drew them; their
+ * SHA-256 is checked in e2e/sign-in-page.spec.ts.
+ * - Google: "Theme=Light, Show text=Yes, Shape=Square, Platform=Android+Web.svg" of
+ *   https://developers.google.com/static/identity/images/signin-assets.zip (https://developers.google.com/identity/branding-guidelines).
+ * - Microsoft: https://learn.microsoft.com/en-us/entra/identity-platform/media/howto-add-branding-in-apps/ms-symbollockup_signin_light.svg
+ *   (https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps).
+ */
+const PROVIDERS = [
+  // `corner`: the asset's own, so the focus ring follows the outline the brand drew.
+  { id: "google", label: "Sign in with Google", asset: googleButton, corner: "rounded-[4px]" },
+  { id: "microsoft", label: "Sign in with Microsoft", asset: microsoftButton, corner: "rounded-none" },
+] as const satisfies readonly { id: SignInProvider; label: string; asset: string; corner: string }[];
 
 /** How asking for an emailed link went. */
 export type EmailLinkOutcome = "sent" | "rate_limited" | "failed";
@@ -129,7 +147,8 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
           </p>
         )}
       </div>
-      <Button type="submit" className="h-10" disabled={sending}>
+      {/* The fill reaches the transparent border, so its edges meet the field's and the outlined buttons' borders. */}
+      <Button type="submit" className="h-10 bg-clip-border" disabled={sending}>
         {sending ? <Spinner aria-hidden="true" /> : <Mail aria-hidden />}
         {sending ? "Sending link…" : label}
       </Button>
@@ -157,12 +176,19 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
       {notice !== undefined && <Notice variant="info">{notice}</Notice>}
       {failure !== null && <Notice>{failure}</Notice>}
       <div className="flex flex-col gap-3">
-        <Button className="h-10" variant="outline" onClick={() => onSignIn("google")}>
-          Continue with Google
-        </Button>
-        <Button className="h-10" variant="outline" onClick={() => onSignIn("microsoft")}>
-          Continue with Microsoft
-        </Button>
+        {PROVIDERS.map((provider) => (
+          // The asset draws neither hover nor focus: the hover dims it as a whole, without touching its colours, and
+          // the focus is the app's ring.
+          <button
+            key={provider.id}
+            type="button"
+            className={`self-start transition-[filter] outline-none select-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 ${provider.corner}`}
+            onClick={() => onSignIn(provider.id)}
+          >
+            <img src={provider.asset} alt="" aria-hidden="true" className="block max-w-none" />
+            <span className="sr-only">{provider.label}</span>
+          </button>
+        ))}
       </div>
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
         <span className="h-px flex-1 bg-border" />
@@ -179,7 +205,8 @@ export function SignIn({ error, onSignIn, onEmailLink, notice, lastEmail, people
             <Button
               key={person.id}
               variant="ghost"
-              className="h-auto flex-col items-start gap-0 py-2"
+              // The hover fill reaches the transparent border, so it spans the column like the controls above.
+              className="h-auto flex-col items-start gap-0 bg-clip-border py-2"
               onClick={() => onSignInAs(person.id)}
             >
               <span>{person.name}</span>

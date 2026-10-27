@@ -125,7 +125,7 @@ test("a person without a session who opens / downloads no area and no Markdown p
   });
 
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await page.waitForLoadState("networkidle");
 
   expect(scripts.filter((path) => AREA_CHUNK.test(path))).toEqual([]);
