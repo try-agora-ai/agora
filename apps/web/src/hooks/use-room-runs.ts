@@ -18,9 +18,9 @@ export function useRoomRuns({ client, roomId, events, onSignedOut, failureText }
   const latest = useRef(runs);
   latest.current = runs;
   const [selected, setSelected] = useState<Run | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const sending = useRef(false);
+  const [busy, setBusy] = useState(new Set<string>());
+  const [errors, setErrors] = useState(new Map<string, string>());
+  const sending = useRef(new Set<string>());
   const eventIds = useRef(new Map<string, string>());
   const terminal = (runId: string) => {
     const run = latest.current.get(runId);
@@ -28,34 +28,41 @@ export function useRoomRuns({ client, roomId, events, onSignedOut, failureText }
   };
   const confirming = selected && !terminal(selected.runId) ? selected : null;
 
-  async function stop(run: Run) {
-    if (sending.current) return;
-    sending.current = true;
-    setBusy(run.runId);
-    setError(null);
-    const eventId = eventIds.current.get(run.runId) ?? crypto.randomUUID();
-    eventIds.current.set(run.runId, eventId);
-    const result = await stopRoomRun(client, roomId, run.runId, eventId);
-    sending.current = false;
-    if (result.ok || terminal(run.runId)) return;
-    setBusy(null);
+  async function stop(targetRun: Run) {
+    if (sending.current.has(targetRun.runId)) return;
+    sending.current.add(targetRun.runId);
+    setBusy((current) => new Set(current).add(targetRun.runId));
+    setErrors((current) => {
+      const next = new Map(current);
+      next.delete(targetRun.runId);
+      return next;
+    });
+    const eventId = eventIds.current.get(targetRun.runId) ?? crypto.randomUUID();
+    eventIds.current.set(targetRun.runId, eventId);
+    const result = await stopRoomRun(client, roomId, targetRun.runId, eventId);
+    sending.current.delete(targetRun.runId);
+    if (result.ok || terminal(targetRun.runId)) return;
+    setBusy((current) => {
+      const next = new Set(current);
+      next.delete(targetRun.runId);
+      return next;
+    });
     if (result.failure === "unauthenticated") return onSignedOut();
-    setError(result.failure === "refused" ? result.message : failureText(result.failure));
+    const message = result.failure === "refused" ? result.message : failureText(result.failure);
+    setErrors((current) => new Map(current).set(targetRun.runId, message));
   }
 
   return {
     runs,
     confirming,
-    busy: busy !== null && !terminal(busy),
-    error,
+    busy: confirming !== null && busy.has(confirming.runId),
+    error: confirming ? (errors.get(confirming.runId) ?? null) : null,
     act(run: Run) {
-      setError(null);
       if (run.status === "queued") void stop(run);
       else setSelected(run);
     },
     cancel() {
       setSelected(null);
-      setError(null);
     },
     confirm() {
       if (confirming) void stop(confirming);

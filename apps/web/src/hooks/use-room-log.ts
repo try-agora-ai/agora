@@ -26,7 +26,13 @@ type Options = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** The API refused a message the person wrote: the message, what to fix and, for a mention, which one (#17). */
-  onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention, code?: ProblemCode) => void;
+  onRefused: (
+    outgoing: Outgoing,
+    message: string,
+    mention?: RefusedMention,
+    code?: ProblemCode,
+    queueLimit?: number,
+  ) => void;
   /** The person stopped being a member while the Room is open (#14), or was suspended in it (#310). */
   onEnded: (reason: "not_a_member" | "suspended") => void;
 };
@@ -197,7 +203,13 @@ export function useRoomLog({
           switch (result.failure) {
             case "refused":
               return result.mention
-                ? { kind: "refused", message: result.message, mention: result.mention, code: result.code }
+                ? {
+                    kind: "refused",
+                    message: result.message,
+                    mention: result.mention,
+                    code: result.code,
+                    queueLimit: result.queueLimit,
+                  }
                 : { kind: "refused", message: result.message, code: result.code };
             case "unreachable":
             case "unexpected":
@@ -221,8 +233,8 @@ export function useRoomLog({
         },
         onChange: (outgoing) => current && setPending(outgoing),
         onSent: (event) => void sync.receive([event]),
-        onRefused: (outgoing, message, mention, code) =>
-          current && callbacks.current.onRefused(outgoing, message, mention, code),
+        onRefused: (outgoing, message, mention, code, queueLimit) =>
+          current && callbacks.current.onRefused(outgoing, message, mention, code, queueLimit),
       },
       openedAt.current,
     );

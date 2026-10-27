@@ -266,7 +266,14 @@ export async function postMessage(
   body: { eventId: string; text: string; openedAtSeq?: number } & Partial<MessageMentions>,
 ): Promise<
   | ApiResult<RoomEvent>
-  | { ok: false; failure: "refused"; message: string; mention?: RefusedMention; code?: ProblemCode }
+  | {
+      ok: false;
+      failure: "refused";
+      message: string;
+      mention?: RefusedMention;
+      code?: ProblemCode;
+      queueLimit?: number;
+    }
   | { ok: false; failure: "not_found" | "suspended_since_opened" }
 > {
   let res: Response;
@@ -290,6 +297,7 @@ export async function postMessage(
       message: problem.data.detail ?? problem.data.title,
       ...(problem.data.mention && { mention: problem.data.mention }),
       code: problem.data.code,
+      ...(problem.data.queueLimit !== undefined && { queueLimit: problem.data.queueLimit }),
     };
   }
   return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);

@@ -119,22 +119,23 @@ export function RoomView({
   );
   // Names come through a ref: the refusal of a mention says who, by the name the Room knows now (#17).
   const mentionName = useRef<(mention: { type: "agent" | "user"; id: string }) => string | undefined>(() => undefined);
-  const queuedCounts = useRef(new Map<string, number>());
-  const onRefused = useCallback((outgoing: Outgoing, message: string, mention?: RefusedMention, code?: ProblemCode) => {
-    const name = mention && mentionName.current(mention);
-    const count = mention && queuedCounts.current.get(mention.id);
-    const why =
-      code === "agent_queue_full"
-        ? name && count
-          ? `${name} already has ${count} requests waiting here. Try again when one finishes.`
-          : message
-        : name
-          ? `${name} is no longer available in this Room. Remove the mention to send.`
-          : mention
-            ? "Someone mentioned is no longer available in this Room. Remove the mention to send."
-            : message;
-    composer.current?.giveBack(outgoing.text, why, outgoing.mentions?.mentionSpans);
-  }, []);
+  const onRefused = useCallback(
+    (outgoing: Outgoing, message: string, mention?: RefusedMention, code?: ProblemCode, queueLimit?: number) => {
+      const name = mention && mentionName.current(mention);
+      const why =
+        code === "agent_queue_full"
+          ? name && queueLimit
+            ? `${name} already has ${queueLimit} requests waiting here. Try again when one finishes.`
+            : message
+          : name
+            ? `${name} is no longer available in this Room. Remove the mention to send.`
+            : mention
+              ? "Someone mentioned is no longer available in this Room. Remove the mention to send."
+              : message;
+      composer.current?.giveBack(outgoing.text, why, outgoing.mentions?.mentionSpans);
+    },
+    [],
+  );
   const log = useRoomLog({
     client,
     realtime,
@@ -146,10 +147,6 @@ export function RoomView({
     onEnded,
   });
   const runControls = useRoomRuns({ client, roomId: room.id, events: log.events, onSignedOut, failureText });
-  queuedCounts.current = new Map();
-  for (const run of runControls.runs.values())
-    if (run.status === "queued")
-      queuedCounts.current.set(run.agentId, (queuedCounts.current.get(run.agentId) ?? 0) + 1);
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
   const collections = useRoomCollections({
@@ -419,7 +416,7 @@ export function RoomView({
         title={`Stop ${agentName(runControls.confirming?.agentId ?? "")}?`}
         description={`${agentName(runControls.confirming?.agentId ?? "")} stops now and nothing of its answer is posted. What it already did in other Tools stays done.`}
         confirmLabel="Stop"
-        submittingLabel="Stopping…"
+        submittingLabel="Stop"
         submittingText="An action already running in another Tool finishes first."
         onConfirm={runControls.confirm}
         submitting={runControls.busy}

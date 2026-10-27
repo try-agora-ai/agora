@@ -7,7 +7,13 @@ type OutboxView = {
   send: (eventId: string, text: string, mentions?: MessageMentions, openedAtSeq?: number) => Promise<SendAttempt>;
   onChange: (outgoing: Outgoing[]) => void;
   onSent: (event: RoomEvent) => void;
-  onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention, code?: ProblemCode) => void;
+  onRefused: (
+    outgoing: Outgoing,
+    message: string,
+    mention?: RefusedMention,
+    code?: ProblemCode,
+    queueLimit?: number,
+  ) => void;
 };
 
 type Outbox = ReturnType<typeof createOutbox>;
@@ -63,8 +69,8 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
     onSent: (event) => {
       if (shown) view.onSent(event);
     },
-    onRefused: (message, reason, mention, code) => {
-      if (shown) view.onRefused(message, reason, mention, code);
+    onRefused: (message, reason, mention, code, queueLimit) => {
+      if (shown) view.onRefused(message, reason, mention, code, queueLimit);
     },
   });
   return {

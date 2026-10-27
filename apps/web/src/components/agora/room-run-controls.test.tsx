@@ -32,7 +32,11 @@ const state = (seq: number, status: string) => ({
   createdAt,
 });
 
-async function open(events: unknown[], reader = false, routes: Parameters<typeof fakeApiFetch>[0] = {}) {
+async function open(
+  events: unknown[],
+  reader: boolean | "suspended" = false,
+  routes: Parameters<typeof fakeApiFetch>[0] = {},
+) {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events, lastSeq: events.length } },
     ...routes,
@@ -46,7 +50,17 @@ async function open(events: unknown[], reader = false, routes: Parameters<typeof
         id: ROOM,
         name: "launch-plan",
         createdAt,
-        members: reader ? [] : [{ userId: USER.id, name: USER.name, role: "member", status: "active" }],
+        members:
+          reader === true
+            ? []
+            : [
+                {
+                  userId: USER.id,
+                  name: USER.name,
+                  role: "member",
+                  status: reader === "suspended" ? "suspended" : "active",
+                },
+              ],
         agents: [{ agentId: AGENT, name: "Atlas", archived: false }],
       }}
       user={USER}
@@ -140,7 +154,7 @@ it("an active member confirms Stop once and waits for the live stopped event", a
   expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
   expect(api.bodies).toEqual([]);
   fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Stopping…" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
   await waitFor(() => expect(api.bodies).toEqual([{ eventId: expect.stringMatching(/^[0-9a-f-]{36}$/) }]));
   expect(dialog).toHaveTextContent("An action already running in another Tool finishes first.");
   expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
@@ -347,4 +361,133 @@ it("the stopped event wins over a late failed Stop response", async () => {
   await screen.findByRole("note");
   await act(async () => held.resolve(new TypeError("Lost response")));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: removing A makes B inherit A's pending state or prevents B's independent stop request.
+it("a pending queue removal does not submit or block another run's Stop dialog", async () => {
+  const secondRun = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = await open(
+    [
+      request,
+      state(2, "queued"),
+      { ...request, seq: 3, eventId: eventId(3), payload: { ...request.payload, text: "@Atlas another request" } },
+      { ...state(4, "working"), payload: { runId: secondRun, agentId: AGENT, triggerSeq: 3, status: "working" } },
+    ],
+    false,
+    {
+      [`POST /api/rooms/${ROOM}/runs/${RUN}/stop`]: held.promise,
+      [`POST /api/rooms/${ROOM}/runs/${secondRun}/stop`]: { status: 202, body: { outcome: "stopped" } },
+    },
+  );
+  try {
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from queue" }));
+    await waitFor(() => expect(api.bodies).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    expect(within(dialog).queryByRole("status")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
+    await waitFor(() =>
+      expect(api.requests.filter((call) => call.includes("/stop"))).toEqual([
+        `POST /api/rooms/${ROOM}/runs/${RUN}/stop`,
+        `POST /api/rooms/${ROOM}/runs/${secondRun}/stop`,
+      ]),
+    );
+  } finally {
+    await act(async () => held.resolve({ status: 200, body: { outcome: "removed_from_queue" } }));
+  }
+});
+
+// fails if: a partial log supplies the queue size instead of the server's refusal limit.
+it("a full queue reports the server limit with only one waiting request loaded", async () => {
+  await open([request, state(2, "queued")], false, {
+    [`POST /api/rooms/${ROOM}/messages`]: {
+      status: 409,
+      body: {
+        type: "about:blank",
+        title: "Agent queue full",
+        status: 409,
+        code: "agent_queue_full",
+        detail: "This agent already has the most requests waiting here. Try again when one finishes.",
+        mention: { type: "agent", id: AGENT },
+        queueLimit: 5,
+      },
+    },
+  });
+  await screen.findByText("Queued", { exact: true });
+  const box = screen.getByRole("textbox", { name: "Message" });
+  fireEvent.change(box, { target: { value: "@Atlas keep this request" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  await waitFor(() =>
+    expect(screen.queryByRole("alert")).toHaveTextContent(
+      "Atlas already has 5 requests waiting here. Try again when one finishes.",
+    ),
+  );
+  expect(box).toHaveValue("@Atlas keep this request");
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+});
+
+// fails if: requests to the same agent share the first matching run rather than their own trigger seq.
+it("each request to the same agent sends its gesture to its own run", async () => {
+  const secondRun = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+  const { api } = await open(
+    [
+      request,
+      state(2, "working"),
+      { ...request, seq: 3, eventId: eventId(3), payload: { ...request.payload, text: "@Atlas second request" } },
+      { ...state(4, "queued"), payload: { runId: secondRun, agentId: AGENT, triggerSeq: 3, status: "queued" } },
+    ],
+    false,
+    {
+      [`POST /api/rooms/${ROOM}/runs/${RUN}/stop`]: { status: 202, body: { outcome: "stopped" } },
+      [`POST /api/rooms/${ROOM}/runs/${secondRun}/stop`]: { status: 200, body: { outcome: "removed_from_queue" } },
+    },
+  );
+  const [first, second] = await screen.findAllByRole("article");
+  if (!first || !second) throw new Error("Missing request bubbles");
+  expect(within(first).queryByRole("button", { name: "Remove from queue" })).toBeNull();
+  expect(within(second).queryByRole("button", { name: "Stop" })).toBeNull();
+  fireEvent.click(within(second).getByRole("button", { name: "Remove from queue" }));
+  await waitFor(() =>
+    expect(api.requests.filter((call) => call.includes("/stop"))).toEqual([
+      `POST /api/rooms/${ROOM}/runs/${secondRun}/stop`,
+    ]),
+  );
+  fireEvent.click(within(first).getByRole("button", { name: "Stop" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop" }));
+  await waitFor(() =>
+    expect(api.requests.filter((call) => call.includes("/stop"))).toEqual([
+      `POST /api/rooms/${ROOM}/runs/${secondRun}/stop`,
+      `POST /api/rooms/${ROOM}/runs/${RUN}/stop`,
+    ]),
+  );
+});
+
+// fails if: membership alone grants destructive gestures to a suspended member.
+it.each(["queued", "working", "awaiting_approval"])(
+  "a suspended member sees %s without Stop or Remove from queue",
+  async (status) => {
+    await open([request, state(2, status)], "suspended");
+    expect(
+      await screen.findByText(
+        { queued: "Queued", working: "Working", awaiting_approval: "Awaiting approval" }[status] ?? "",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove from queue" })).toBeNull();
+  },
+);
+
+// fails if: the submitting Stop button changes its approved label or loses its spinner.
+it("Stop keeps its label and spinner while the stop is pending", async () => {
+  await open([request, state(2, "working")], false, {
+    [`POST /api/rooms/${ROOM}/runs/${RUN}/stop`]: { status: 202, body: { outcome: "stopped" } },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
+  const dialog = screen.getByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
+  const button = within(dialog).queryByRole("button", { name: "Stop" });
+  expect(button).toBeDisabled();
+  expect(button?.querySelector('[data-slot="spinner"]')).toBeInTheDocument();
 });

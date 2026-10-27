@@ -25,3 +25,13 @@ Os componentes seguem `labels.pen`, `lines.pen` e `composer.pen` da #381: `RunLa
 As pessoas, Rooms e mensagens são dados fictícios. A navegação Work/Library, o menu do workspace, o perfil e o botão Collections já presentes em `development` aparecem nas capturas; o shell antigo dos PNGs da #381 não foi reintroduzido. Os cartões de aprovação pertencem à #391 e a seção Tools no painel da Room à #422, conforme a decisão 7.
 
 As três jornadas dos achados 1 a 3 do QA estão em `e2e/qa-agents.spec.ts`, com mais duas verificações de layout e teclado. Execute `bun run test:e2e e2e/qa-agents.spec.ts --workers=1`. Os componentes, estados, recusas, reenvio idempotente e a corrida SSE/HTTP são conferidos por `apps/web/src/components/agora/room-run-controls.test.tsx`.
+
+## Correção da rodada 1 do PR #551
+
+As capturas `stopped-after-an-action.png` e `stop-stopping.png` foram refeitas em 2026-10-27 no app real, Vite 5330, em 1440 × 900. A pilha descartável usou Postgres e Valkey próprios da worktree. O run pediu `create_issue`, Helena aprovou pela API, e a parada foi enviada enquanto a aprovação estava em `executing`. A ação MCP terminou antes da parada; o evento confirmado trouxe a ação executada. Só identidade, modelo e servidor MCP de demonstração eram falsos.
+
+A captura final agora mostra, visíveis na mesma imagem, **“Helena Prado stopped Atlas.”** e **“Created an issue in Linear”**, sem resposta de agent, sem rótulo de run encerrado e sem Try again. A captura durante o envio mantém **Stop com spinner**, Cancel desabilitado e a explicação da ação em curso. O roteiro automatizado exigiu esses estados antes de capturar e encerrou toda a pilha no `finally`.
+
+Comparação visual com `381-several-agents/png/room-several-agents-stopped-after-an-action-pending-founder-approval.png` e `room-several-agents-stop-stopping-pending-founder-approval.png`: linha de parada e ação abaixo dela, junto ao fim da conversa; diálogo em y=300, com Stop e spinner. Os nomes e o texto do pedido são fictícios; Helena vê o próprio pedido, portanto o balão usa o lado de autoria própria já existente no app. O shell Work/Library e a maiúscula de Tool seguem as decisões já registradas acima.
+
+Os achados, os testes vermelhos e as mutações repetidas estão em [review-r1.md](review-r1.md). Não houve segunda revisão nesta execução.
