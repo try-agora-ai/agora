@@ -58,7 +58,7 @@ it("Use a different email goes back to the sign-in page", async () => {
 
   fireEvent.click(await screen.findByRole("button", { name: "Use a different email" }));
 
-  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("");
 });
 
@@ -113,6 +113,6 @@ it("Back to sign in leaves the expired page for the sign-in page", async () => {
 
   fireEvent.click(await screen.findByRole("button", { name: "Back to sign in" }));
 
-  expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(screen.queryByRole("heading", { name: "This sign-in link has expired" })).toBeNull();
 });

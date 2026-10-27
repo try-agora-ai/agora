@@ -575,6 +575,6 @@ it("an Owner who is not the only one leaves the workspace after confirming, and 
   const dialog = await screen.findByRole("alertdialog", { name: "Leave Acme?" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Leave workspace" }));
 
-  expect(await screen.findByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(api.requests).toContain(`DELETE ${MEMBERS}/${USER.id}`);
 });
