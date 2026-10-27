@@ -310,7 +310,7 @@ const REQUEST_SPAN = "POST /rooms/:roomId/messages";
 
 // fails if: a startup or post segment disappears, loses its run/trace, or exports any conversation content
 it("a run exports the commit, schedule, working, model and post segments with provider token timing", async () => {
-  const { receiver, api, startWorker, mention, runsDone, runIds } = await startStack({
+  const { receiver, api, startWorker, mention, runsDone, runIds, spansArrived } = await startStack({
     kind: "reply",
     text: reply,
     usage: { input: 1, output: 1 },
@@ -318,6 +318,17 @@ it("a run exports the commit, schedule, working, model and post segments with pr
   const worker = await startWorker();
   expect(await mention(`@Atlas ${message}`)).toBe(201);
   await runsDone(1);
+  // The post commits `done` before the workflow resumes to record its last phase; stopping there races that task.
+  await spansArrived({
+    [REQUEST_SPAN]: 1,
+    "RunWorkflow:agentRunWorkflow": 1,
+    "run.commit_to_signal": 1,
+    "run.schedule_to_child": 1,
+    "run.task_to_working": 1,
+    "run.task_to_model": 1,
+    "run.last_token_to_post": 1,
+    "chat gpt-4.1": 1,
+  });
   expect(await worker.stop()).toBe(0);
   expect(await api.stop()).toBe(0);
   const [runId] = await runIds();
