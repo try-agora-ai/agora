@@ -4,6 +4,7 @@ import { ok, type Result } from "../../platform/result.ts";
 import { openRoomForReading } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
 import type { RoomEvent } from "./room-event.ts";
+import { roomEventViews, type ToolAccountLabels } from "./room-event-view.ts";
 import { findLastSeq, listEvents } from "./rooms.repo.ts";
 
 /**
@@ -11,7 +12,7 @@ import { findLastSeq, listEvents } from "./rooms.repo.ts";
  * whose opening is recorded (#21).
  */
 export async function listRoomEvents(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs"> & { toolAccountLabels?: ToolAccountLabels },
   auth: AuthContext,
   input: { roomId: string; after?: number | undefined; before?: number | undefined; limit: number },
 ): Promise<Result<{ events: RoomEvent[]; lastSeq: number }, RoomNotFound>> {
@@ -20,7 +21,7 @@ export async function listRoomEvents(
   // One snapshot for both reads: the last seq is never behind the events of the page.
   const page = await deps.db.transaction(
     async (tx) => ({
-      events: await listEvents(tx, auth, input),
+      events: await roomEventViews(tx, auth, input.roomId, await listEvents(tx, auth, input), deps.toolAccountLabels),
       lastSeq: await findLastSeq(tx, auth, input.roomId),
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" },

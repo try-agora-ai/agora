@@ -462,3 +462,22 @@ it("an event of another approval leaves this request pending", async () => {
   expect(screen.getByText("Awaiting approval")).toBeVisible();
   expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
 });
+
+// fails if: the account label received through the real contract is omitted from the card
+it("the approval card shows the public Tool account exactly as received", async () => {
+  setup({
+    routes: {
+      [`/api/rooms/${ROOM}/events`]: {
+        status: 200,
+        body: {
+          events: [{ ...requested, payload: { ...requested.payload, toolAccountName: "agora-bot@acme.com" } }],
+          lastSeq: 1,
+        },
+      },
+    },
+  });
+  const account = await screen.findByText("as agora-bot@acme.com");
+  expect(
+    within(screen.getByRole("article", { name: "Atlas approval request" })).getByText("as agora-bot@acme.com"),
+  ).toBe(account);
+});

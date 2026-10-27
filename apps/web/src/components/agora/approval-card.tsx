@@ -179,6 +179,11 @@ export function ApprovalCard({
         <strong className="font-medium">{request.payload.toolName}</strong>
         <span className="text-muted-foreground">·</span>
         <strong className="font-medium wrap-anywhere">{request.payload.operation}</strong>
+        {request.payload.toolAccountName !== undefined && (
+          <span className="text-xs leading-normal text-muted-foreground wrap-anywhere">
+            as {request.payload.toolAccountName}
+          </span>
+        )}
       </div>
       <dl className="flex min-w-0 flex-col gap-2 rounded-md bg-muted p-3">
         {Object.entries(request.payload.args).map(([name, value]) => (
