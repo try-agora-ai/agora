@@ -27,6 +27,8 @@ type AgentStep = { kind: "searching_library"; startedAt: number };
 type Props = {
   /** The agents whose run is working, each once (#19). */
   names: string[];
+  waiting?: { agent: string; target: string }[];
+  queued?: number;
   /** The step of the agent working when it is the only one; several agents are said only to write. */
   step?: AgentStep | undefined;
   /** The runs that stopped or failed and that nobody dismissed (#20), each on a line of its own. */
@@ -149,7 +151,7 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
  * Nothing of it enters the Room's log. Nothing is shown while no agent works. View, which opens the Activity panel,
  * comes with the panel. Above it, a line for each run that stopped or failed (#20).
  */
-export function WorkingLine({ names, step, notices = [], placement }: Props) {
+export function WorkingLine({ names, step, waiting = [], queued = 0, notices = [], placement }: Props) {
   const shown = names.length === 1 ? step : undefined;
   const elapsed = useElapsed(shown);
   return (
@@ -163,7 +165,20 @@ export function WorkingLine({ names, step, notices = [], placement }: Props) {
           <p className="flex min-w-0 items-center gap-1">
             <span className="truncate font-medium text-foreground">{agentsOf(names)}</span>{" "}
             <span className="shrink-0 text-muted-foreground">
-              {shown ? STEP_TEXT[shown.kind] : names.length === 1 ? "is writing…" : "are writing…"}
+              {names.length > 1
+                ? "are working"
+                : waiting.length > 0 || queued > 0
+                  ? "is working"
+                  : shown
+                    ? STEP_TEXT[shown.kind]
+                    : "is writing…"}
+              {waiting.map(({ agent, target }) => (
+                <span key={agent}>
+                  {" "}
+                  · {agent} is waiting for @{target}
+                </span>
+              ))}
+              {queued > 0 && <span> · {queued} waiting</span>}
             </span>
             {elapsed !== undefined && (
               <>

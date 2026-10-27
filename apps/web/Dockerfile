@@ -22,6 +22,10 @@ COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps apps
 RUN bun run --cwd apps/web build
+# #454: a .gz beside each text file, which nginx's gzip_static sends as is, so no request costs nginx a compression.
+# The images and fonts are compressed already.
+RUN find apps/web/dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.html' \) \
+  -exec gzip -9 -k {} +
 
 # Static files served by nginx, which also forwards /api to the API.
 FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6

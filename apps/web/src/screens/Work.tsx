@@ -1,19 +1,14 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
-import { AgentCatalog } from "@/components/agora/agent-catalog.tsx";
+import { type CSSProperties, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
-import { CollectionEditor } from "@/components/agora/collection-editor.tsx";
-import { CollectionList } from "@/components/agora/collection-list.tsx";
-import { CollectionPage } from "@/components/agora/collection-page.tsx";
+import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
-import { connectionsPageOf } from "@/components/agora/connections-area.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
-import { toolsPageOf } from "@/components/agora/tools-area.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { Button } from "@/components/ui/button";
@@ -24,6 +19,8 @@ import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import type { ListedRoom } from "@/lib/api.ts";
 import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
+import { lazyArea } from "@/lib/lazy-area.tsx";
+import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -31,11 +28,22 @@ import {
   AGENTS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
-  collectionPath,
+  libraryPageOf,
   roomPath,
   routeOf,
   TOOLS_PATH,
 } from "@/lib/route.ts";
+
+// #457: Library is a chunk of its own, downloaded when the person enters it.
+const library = lazyArea("library", () =>
+  import("@/components/agora/library-area.tsx").then((module) => module.LibraryArea),
+);
+const { Area: LibraryArea } = library;
+/** Library in, as the screen tests render it. */
+export const preloadLibrary = library.preload;
+
+// #457: the Markdown parser downloads as Work does, beside the reading of the Room, which waits for it.
+void loadMarkdown();
 
 type Props = {
   client: ApiClient;
@@ -377,69 +385,9 @@ export function Work({
   // #121: under the header of every area, in the page flow.
   const banner = connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />;
 
-  // `null` outside Collections, which is how `library` below knows the area is open. The `key`s remount the page and the
-  // editor when the address names another Collection, so nothing read for the one before stays on screen.
-  const collectionsPage = (() => {
-    const common = { client, failureText, onSignedOut, banner };
-    switch (route.kind) {
-      case "collections":
-        return (
-          <CollectionList
-            {...common}
-            onOpen={(id) => go(collectionPath(id))}
-            onNew={() => go(`${COLLECTIONS_PATH}/new`)}
-            onEdit={(id) => go(`${collectionPath(id)}/edit`)}
-          />
-        );
-      case "new-collection":
-        return (
-          <CollectionEditor
-            {...common}
-            collectionId={null}
-            onCancel={() => go(COLLECTIONS_PATH)}
-            onSaved={(id) => go(collectionPath(id))}
-          />
-        );
-      case "edit-collection":
-        return (
-          <CollectionEditor
-            key={route.collectionId}
-            {...common}
-            collectionId={route.collectionId}
-            onCancel={() => go(collectionPath(route.collectionId))}
-            onSaved={(id) => go(collectionPath(id))}
-          />
-        );
-      case "collection":
-        return (
-          <CollectionPage
-            key={route.collectionId}
-            {...common}
-            collectionId={route.collectionId}
-            onBack={() => go(COLLECTIONS_PATH)}
-            onEdit={() => go(`${collectionPath(route.collectionId)}/edit`)}
-            onRemoved={() => go(COLLECTIONS_PATH)}
-          />
-        );
-      default:
-        return null;
-    }
-  })();
-  const connectionsPage = connectionsPageOf({
-    route,
-    role: workspace.role,
-    user,
-    client,
-    failureText,
-    onSignedOut,
-    navigate,
-    providerReturn,
-    go,
-    banner,
-  });
-  const toolsPage = toolsPageOf({ route, role: workspace.role, client, failureText, onSignedOut, go, banner });
   const notFound = route.kind === "room-not-found" || (room?.kind === "not-found" && !roomSuspended);
-  const library = route.kind === "agents" || collectionsPage !== null || connectionsPage !== null || toolsPage !== null;
+  const libraryPage = libraryPageOf(route);
+  const library = libraryPage !== null;
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
       New room
@@ -457,14 +405,7 @@ export function Work({
         library={
           library
             ? {
-                page:
-                  route.kind === "agents"
-                    ? "agents"
-                    : connectionsPage !== null
-                      ? "connections"
-                      : toolsPage !== null
-                        ? "tools"
-                        : "collections",
+                page: libraryPage,
                 onOpenAgents: () => go(AGENTS_PATH),
                 onOpenConnections: () => go(CONNECTIONS_PATH),
                 onOpenCollections: () => go(COLLECTIONS_PATH),
@@ -521,18 +462,22 @@ export function Work({
             banner={banner}
           />
         )}
-        {route.kind === "agents" && (
-          <AgentCatalog
-            client={client}
-            workspaceName={workspace.name}
-            failureText={failureText}
-            onSignedOut={onSignedOut}
-            banner={banner}
-          />
+        {library && (
+          <Suspense fallback={<AreaLoading className="m-7 h-13" />}>
+            <LibraryArea
+              route={route}
+              user={user}
+              workspace={workspace}
+              client={client}
+              failureText={failureText}
+              onSignedOut={onSignedOut}
+              navigate={navigate}
+              providerReturn={providerReturn}
+              go={go}
+              banner={banner}
+            />
+          </Suspense>
         )}
-        {collectionsPage}
-        {connectionsPage}
-        {toolsPage}
         {!library && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />

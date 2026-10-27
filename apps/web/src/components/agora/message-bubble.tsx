@@ -28,6 +28,7 @@ type Props = Variant & {
   text: string;
   /** The mentions in the text (#17); each shows highlighted, with the name `nameOf` gives, or as it was written. */
   mentionSpans?: MentionSpan[];
+  runLabel?: ((agentId: string) => ReactNode) | undefined;
   nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** Above the message: the quote of the request an agent's reply answers (#19). */
   quote?: ReactNode;
@@ -43,7 +44,7 @@ type Props = Variant & {
  * The text with each mention as a highlighted piece. The name is the current one when known, so a renamed agent shows
  * its new name in old messages (#16); otherwise the text as written.
  */
-function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"]) {
+function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"], runLabel: Props["runLabel"]) {
   const parts = [];
   let from = 0;
   for (const span of spans) {
@@ -51,9 +52,12 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
     if (span.start > from) parts.push(text.slice(from, span.start));
     const name = nameOf?.(span);
     parts.push(
-      <Mention key={span.start} kind={span.type === "agent" ? "agent" : "person"} place="message">
-        {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
-      </Mention>,
+      <span key={span.start}>
+        <Mention kind={span.type === "agent" ? "agent" : "person"} place="message">
+          {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
+        </Mention>
+        {span.type === "agent" && runLabel?.(span.id)}
+      </span>,
     );
     from = span.end;
   }
@@ -78,6 +82,7 @@ export function MessageBubble(props: Props) {
     text,
     mentionSpans = [],
     nameOf,
+    runLabel,
     quote,
     seq,
     highlighted = false,
@@ -101,7 +106,7 @@ export function MessageBubble(props: Props) {
       className={cn(
         "flex flex-col gap-1 rounded-lg transition-colors",
         // Reached from a reply's quote (#19): the request shows marked for a moment.
-        highlighted && "bg-accent",
+        highlighted && "bg-accent px-2",
       )}
     >
       {/* The quote sits over the bubble, past the avatar (pen.dev, Answer arrived). */}
@@ -138,7 +143,7 @@ export function MessageBubble(props: Props) {
               </div>
             ) : (
               <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
-                {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf) : text}
+                {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf, runLabel) : text}
               </p>
             )}
             {/* pen.dev, design/242-room-collections: "Sources", each source cited once, in the order of the numbers. */}

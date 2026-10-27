@@ -124,7 +124,7 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [caret, setCaret] = useState(0);
   const [refusal, setRefusal] = useState<string | null>(null);
-  // The `@` whose list the person closed with Esc; it opens again for another `@`.
+  // The `@` whose list the person closed with Esc; it opens again once the draft changes.
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
@@ -160,6 +160,9 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
   });
 
   function change(next: Draft, at: number) {
+    // #495: Esc closes the list only while the draft stays as it was. Moving the caret or the selection keeps it
+    // closed; any change to the text opens it again, since no comparison of names tells a pasted one from one typed on.
+    if (next.text !== draft.text) setDismissedAt(null);
     setDraft(next);
     setCaret(at);
     onDraftChange(next.text);

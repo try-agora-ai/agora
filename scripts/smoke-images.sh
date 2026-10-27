@@ -272,6 +272,42 @@ for name in X-Content-Type-Options X-Frame-Options Referrer-Policy; do
     { echo "/api/health through the web must carry $name exactly once" >&2; exit 1; }
 done
 
+# fails if: nginx serves the JavaScript, the CSS, the SVG or the home page without gzip (#454), compresses them on every
+# request instead of sending the files compressed in the image's build, leaves out Vary, so a cache hands the gzip body
+# to a client that cannot read it, or loses the immutable cache of /assets/ or the no-cache of the home page
+echo "== web: JavaScript, CSS, SVG and the home page compressed in the build, with their cache headers"
+expect_gzip() { # expect_gzip <path> <file in the image> <Cache-Control>
+  local headers plain
+  headers=$(curl -fsS -o /dev/null -D - -H 'Accept-Encoding: gzip' "$web$1" | tr -d '\r')
+  expect_header "$headers" "Content-Encoding: gzip"
+  expect_header "$headers" "Vary: Accept-Encoding"
+  expect_header "$headers" "Cache-Control: $3"
+  # Only gzip_static answers with the length of the file compressed in the build; nginx's own gzip streams it chunked.
+  expect_header "$headers" "Content-Length: $(docker exec "$id-web" stat -c %s "$2.gz")" ||
+    { echo "$1 is not the file compressed in the image's build ($2.gz)" >&2; return 1; }
+  cmp -s <(curl -fsS -H 'Accept-Encoding: gzip' "$web$1" | gunzip) <(docker exec "$id-web" cat "$2") ||
+    { echo "$1 compressed does not decompress to $2" >&2; return 1; }
+  # A client without gzip still gets the file as it is.
+  plain=$(curl -fsS -o /dev/null -D - "$web$1" | tr -d '\r')
+  if echo "$plain" | grep -qi '^Content-Encoding:'; then
+    echo "$1 is compressed for a client that does not accept gzip" >&2; return 1
+  fi
+  expect_header "$plain" "Cache-Control: $3"
+}
+html=/usr/share/nginx/html
+for type in js css; do
+  file=$(docker exec "$id-web" find "$html/assets" -type f -name "*.$type" -print -quit)
+  [ -n "$file" ] || { echo "the web build contains no .$type asset" >&2; exit 1; }
+  expect_gzip "${file#"$html"}" "$file" "public, max-age=31536000, immutable"
+done
+expect_gzip /favicon.svg "$html/favicon.svg" "no-cache"
+expect_gzip / "$html/index.html" "no-cache"
+expect_gzip /rooms/room_smoke "$html/index.html" "no-cache"
+# fails if: the API's JSON, which has no file to send compressed, goes through the web uncompressed
+headers=$(curl -fsS -o /dev/null -D - -H 'Accept-Encoding: gzip' "$web/api/health" | tr -d '\r')
+expect_header "$headers" "Content-Encoding: gzip"
+expect_header "$headers" "Vary: Accept-Encoding"
+
 # fails if: the proxy logs a callback's code or state, the Referer or the Authorization header, in its access log or in
 # the error line nginx writes when the API is down; or its access line loses the status, the path without the query,
 # the upstream's answer or the request ids (#321)
@@ -310,8 +346,14 @@ for path in $secret_routes; do
 done
 # fails if: the proxy logs a callback's query only when the API accepts it
 # A stand-in for the API that accepts every request as a callback would: 302 to the web, with its own request id.
+# On /realtime it sends one event and keeps the stream open without a second one, for the check below.
 docker run -d --name "$id-fake-api" --network "$id" --network-alias fake-api --entrypoint node "agora-api:$id" -e '
   require("node:http").createServer((req, res) => {
+    if (req.url.startsWith("/realtime")) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("event: room.event\ndata: smoke-event-454\n\n");
+      return;
+    }
     res.writeHead(302, { location: "http://web.test/connections", "x-request-id": "req_smoke_accepted" }).end();
   }).listen(3000);' >/dev/null
 docker run -d --name "$id-web-ok" --network "$id" -p 127.0.0.1::8080 \
@@ -319,6 +361,17 @@ docker run -d --name "$id-web-ok" --network "$id" -p 127.0.0.1::8080 \
 web_ok="http://$(docker port "$id-web-ok" 8080/tcp | head -n1)"
 wait_for "a callback accepted through the web" \
   sh -c "curl -s -o /dev/null -w '%{http_code}' '$web_ok/api/library/connections/callback' | grep -qx 302"
+
+# fails if: the proxy compresses or buffers the realtime stream, so an event waits for the next one, which may take
+# minutes, before it reaches the browser (#454)
+echo "== web: the realtime stream passes each event at once, uncompressed"
+# The stream never ends: curl gives up after 5 s (status 28) and prints what arrived by then.
+stream=$(curl -sN -m 5 -D - -H 'Accept-Encoding: gzip' "$web_ok/api/realtime?room=room_smoke" | tr -d '\r' || true)
+echo "$stream" | grep -qx 'data: smoke-event-454' ||
+  { echo "the realtime stream through the web held its only event back for 5 s; got: $stream" >&2; exit 1; }
+if echo "$stream" | grep -qi '^Content-Encoding:'; then
+  echo "the realtime stream through the web is compressed: $stream" >&2; exit 1
+fi
 # Every file written in the container from here on is checked below: none may hold a request's secrets (#321).
 # BusyBox's find compares whole seconds: after a second's wait, any later write is in a second past the marker's.
 marker=$(docker exec "$id-web-ok" mktemp)

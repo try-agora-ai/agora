@@ -8,9 +8,9 @@ const line = () => screen.queryByRole("status", { name: "Agents working" });
 it.each([
   [[], null],
   [["Atlas"], "Atlas is writing…"],
-  [["Atlas", "Iris"], "Atlas and Iris are writing…"],
-  [["Atlas", "Iris", "Nova"], "Atlas, Iris and 1 more are writing…"],
-  [["Atlas", "Iris", "Nova", "Orion"], "Atlas, Iris and 2 more are writing…"],
+  [["Atlas", "Iris"], "Atlas and Iris are working"],
+  [["Atlas", "Iris", "Nova"], "Atlas, Iris and 1 more are working"],
+  [["Atlas", "Iris", "Nova", "Orion"], "Atlas, Iris and 2 more are working"],
 ])("with %j working the line reads %j", (names, text) => {
   render(<WorkingLine names={names} placement="inline" />);
 

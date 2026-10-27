@@ -1,11 +1,17 @@
-import type { RoomEvent } from "@agora/contracts";
+import type { ProblemCode, RoomEvent } from "@agora/contracts";
 import type { MessageMentions, RefusedMention } from "./api.ts";
 
 /** What one attempt to send gave. `retry`: the network or the API failed; `stop`: trying again cannot help now. */
 export type SendAttempt =
   | { kind: "sent"; event: RoomEvent }
   | { kind: "retry" }
-  | { kind: "refused"; message: string; mention?: RefusedMention }
+  | {
+      kind: "refused";
+      message: string;
+      mention?: RefusedMention;
+      code?: ProblemCode | undefined;
+      queueLimit?: number | undefined;
+    }
   | { kind: "stop" };
 
 /**
@@ -28,7 +34,13 @@ type Options = {
   send: (eventId: string, text: string, mentions?: MessageMentions) => Promise<SendAttempt>;
   onChange: (outgoing: Outgoing[]) => void;
   onSent: (event: RoomEvent) => void;
-  onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention) => void;
+  onRefused: (
+    outgoing: Outgoing,
+    message: string,
+    mention?: RefusedMention,
+    code?: ProblemCode,
+    queueLimit?: number,
+  ) => void;
 };
 
 // #13: a starting point to calibrate. After this long trying the same message, it shows "Not sent · Try again".
@@ -122,7 +134,7 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
         return attempt();
       case "refused":
         if (stillHere) publish(outgoing.filter((message) => message.eventId !== head.eventId));
-        onRefused(head, result.message, result.mention);
+        onRefused(head, result.message, result.mention, result.code, result.queueLimit);
         restartHead();
         return attempt();
       case "retry": {

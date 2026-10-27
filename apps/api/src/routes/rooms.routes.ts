@@ -200,6 +200,7 @@ export const roomRoutes = (deps: Deps) =>
               status: 409,
               code: "agent_queue_full",
               title: "Agent queue full",
+              queueLimit: deps.agentRequestCaps.agentMaxQueuedRuns,
               detail: "This agent already has the most requests waiting here. Try again when one finishes.",
               mention: toMentionDto({ type: "agent", id: result.error.agentId }),
             });
