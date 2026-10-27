@@ -231,6 +231,17 @@ export const METRIC_ROOM_MEMBER_REINSTATED = "agora.room.member.reinstated";
 export const METRIC_SCHEDULE_WAIT = "agora.schedule.wait";
 export const METRIC_SCHEDULE_ACTIVE = "agora.schedule.active";
 
+/** #386: approvals of the runs' writes decided, by decision, the time to it, and the actions by how they ended. */
+export const METRIC_APPROVAL_COUNT = "agora.approval.count";
+export const METRIC_APPROVAL_WAIT = "agora.approval.wait";
+export const ATTR_AGORA_APPROVAL_DECISION = "agora.approval.decision";
+export const METRIC_ACTION_COUNT = "agora.action.count";
+export const ATTR_AGORA_ACTION_STATUS = "agora.action.status";
+
+/** #388: the notices sent to people inside the product, by kind only; never the workspace (E10 of epic #4). */
+export const METRIC_ATTENTION_SENT = "agora.attention.sent";
+export const ATTR_AGORA_ATTENTION_KIND = "agora.attention.kind";
+
 /**
  * #322: the changes carrying a cookie the API refused because they did not come from the app's origin (ADR-0055), by
  * reason only: `missing`, `null` or `untrusted`. Never the origin sent, the cookie, the route nor the person.
@@ -380,3 +391,7 @@ export const UNKNOWN_SPAN_NAME = "span";
 /** #303: the requests of access to the Owners, by result: `ok`, `resent` or the code of the refusal. */
 export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
 export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";
+
+/** #387: runs a person stopped or removed from the queue, by the state each was in when it was stopped. */
+export const METRIC_RUN_STOP_COUNT = "agora.run.stop.count";
+export const ATTR_AGORA_RUN_STOPPED_FROM = "agora.run.stopped_from";

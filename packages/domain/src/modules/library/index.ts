@@ -20,6 +20,8 @@ export { entryAccess } from "./entry-requirement.ts";
 export { getCollection } from "./get-collection.ts";
 export { getTool } from "./get-tool.ts";
 export { grantAccess } from "./grant-access.ts";
+// #386: an approval points at the Tool whose write it asks for.
+export { tool } from "./library.schema.ts";
 export { linkCollection } from "./link-collection.ts";
 export { listCitationStates } from "./list-citation-states.ts";
 export { listCollections } from "./list-collections.ts";
@@ -40,7 +42,7 @@ export { requestAccess } from "./request-access.ts";
 export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
-export { markToolNeedsReconnecting, type RoomTool } from "./room-tools.ts";
+export { listRoomTools, markToolNeedsReconnecting, type RoomTool } from "./room-tools.ts";
 export {
   countOutsideRoomSlices,
   type RoomLibraryHit,

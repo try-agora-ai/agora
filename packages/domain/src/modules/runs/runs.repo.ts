@@ -7,10 +7,12 @@ import {
   isRunCancellation,
   isRunFailure,
   isRunLimit,
+  isRunStop,
   type RunCancellation,
   type RunFailure,
   type RunLimit,
   type RunStatus,
+  type RunStop,
 } from "../rooms/index.ts";
 import type { RunSpent } from "./run-budget.ts";
 import { run } from "./runs.schema.ts";
@@ -19,10 +21,10 @@ import { run } from "./runs.schema.ts";
 export type DoneOutcome = "posted" | "requester_lost_access" | "agent_not_in_room" | "held";
 
 /**
- * How a finished run ended: done (#19), stopped at a limit or failed (#20), cancelled (#37). Each value belongs to one
- * status.
+ * How a finished run ended: done (#19), stopped at a limit or failed (#20), cancelled (#37), stopped by a person or
+ * removed from the queue (#387). Each value belongs to one status.
  */
-export type RunOutcome = DoneOutcome | RunLimit | RunFailure | RunCancellation;
+export type RunOutcome = DoneOutcome | RunLimit | RunFailure | RunCancellation | RunStop;
 
 /** A run as the code reads it. */
 export type RunRecord = {
@@ -43,6 +45,8 @@ export type RunRecord = {
   permissionsVersion: number | null;
   /** #307: the Collections the chunks its posted reply cites came from; empty when not known (see the column). */
   originCollectionIds: string[] | null;
+  /** #387: the person who stopped the run or removed it from the queue; empty for any other run. */
+  stoppedBy: string | null;
 };
 
 const runColumns = {
@@ -59,6 +63,7 @@ const runColumns = {
   retryOf: run.retryOf,
   permissionsVersion: run.permissionsVersion,
   originCollectionIds: run.originCollectionIds,
+  stoppedBy: run.stoppedBy,
 };
 
 /** The status of a run row; shared with `workspace-runs.repo.ts`, which reads the same table. */
@@ -67,6 +72,7 @@ export const asStatus = (status: string): RunStatus => {
   if (
     status === "queued" ||
     status === "working" ||
+    status === "awaiting_approval" ||
     status === "done" ||
     status === "limit_reached" ||
     status === "failed" ||
@@ -88,7 +94,8 @@ export const asOutcome = (outcome: string | null): RunOutcome | null => {
     outcome === "held" ||
     isRunLimit(outcome) ||
     isRunFailure(outcome) ||
-    isRunCancellation(outcome)
+    isRunCancellation(outcome) ||
+    isRunStop(outcome)
   ) {
     return outcome;
   }
@@ -160,9 +167,15 @@ export async function transitionRun(
   auth: AuthContext,
   change:
     | { runId: string; from: RunStatus; to: "queued" | "working"; at: Date }
+    /** #386: the run pauses on a write, and goes on once it is decided; it keeps when it first started. */
+    | { runId: string; from: "working"; to: "awaiting_approval" }
+    | { runId: string; from: "awaiting_approval"; to: "working" }
+    /** #387: the run a person removed from the queue, which never starts, and who removed it. */
+    | { runId: string; from: "queued"; to: "cancelled"; at: Date; outcome: "removed_from_queue"; stoppedBy: string }
     | {
         runId: string;
-        from: RunStatus;
+        /** #387: a stopped run ends from either state it may be stopped in. */
+        from: RunStatus | readonly RunStatus[];
         to: "done" | "limit_reached" | "failed" | "cancelled";
         at: Date;
         outcome: RunOutcome;
@@ -175,15 +188,62 @@ export async function transitionRun(
       ? {
           finishedAt: change.at,
           outcome: change.outcome,
-          ...(change.originCollectionIds !== undefined && { originCollectionIds: change.originCollectionIds }),
+          ...("originCollectionIds" in change &&
+            change.originCollectionIds !== undefined && { originCollectionIds: change.originCollectionIds }),
+          ...("stoppedBy" in change && { stoppedBy: change.stoppedBy }),
         }
-      : change.to === "working"
+      : "at" in change && change.to === "working"
         ? { startedAt: change.at }
         : {};
   const rows = await tx
     .update(run)
     .set({ status: change.to, ...stamp })
-    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, change.runId), eq(run.status, change.from)))
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.id, change.runId),
+        typeof change.from === "string" ? eq(run.status, change.from) : inArray(run.status, [...change.from]),
+        // #387: accepting a stop wins over every final effect that has not begun, including a post or a failure.
+        "outcome" in change && change.outcome !== "stopped" && change.outcome !== "removed_from_queue"
+          ? isNull(run.stoppedBy)
+          : undefined,
+      ),
+    )
+    .returning({ id: run.id });
+  return rows.length > 0;
+}
+
+/** #387: whether a person stopped the run; read under the Room's lock by the post and the request for an approval. */
+export async function isRunStopped(tx: Tx, auth: AuthContext, runId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ stoppedBy: run.stoppedBy })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
+    .limit(1);
+  return row !== undefined && row.stoppedBy !== null;
+}
+
+/**
+ * #387: records who stopped a run that works or waits for an approval, the first one only: false when it is in neither
+ * state, or someone stopped it already. Under the Room's lock, which the post and the request for an approval take to
+ * read it. A transition, so `UPDATE … WHERE … RETURNING` (skill `arquitetura`).
+ */
+export async function markRunStopped(
+  tx: Tx,
+  auth: AuthContext,
+  change: { runId: string; stoppedBy: string },
+): Promise<boolean> {
+  const rows = await tx
+    .update(run)
+    .set({ stoppedBy: change.stoppedBy })
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.id, change.runId),
+        inArray(run.status, ["working", "awaiting_approval"]),
+        isNull(run.stoppedBy),
+      ),
+    )
     .returning({ id: run.id });
   return rows.length > 0;
 }

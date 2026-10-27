@@ -168,6 +168,8 @@ model {
           por POST /realtime/heartbeat e /realtime/typing. A menção a uma pessoa chega a
           ela por room.mentioned, sem id, em qualquer Room dela, pelo canal da pessoa no
           Valkey; a marca "@" da lista de Rooms vem do Postgres (last_read_seq, #17).
+          Pelo mesmo canal, room.attention, sem id nem conteúdo, avisa que as
+          aprovações pendentes de uma Room mudaram (#388).
           Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
           ser membro, que não entra na presença nem no "digitando", não pode ser
@@ -263,7 +265,12 @@ model {
           Menção escrita por agent não aciona agent no v1.
           Recebe decisões de aprovação (qualquer membro ativo, com registro; vale 24 h
           e expira como recusa) e relança o run a partir do step salvo. Recebe pedidos
-          de parar um run ou retirar da fila (qualquer membro ativo, com registro).
+          de parar um run ou retirar da fila (qualquer membro ativo, com registro;
+          #387, ADR-0071): sob a trava da Room, o run na fila vai a cancelled com
+          removed_from_queue e nunca trabalha (a agenda ainda o inicia na vez dele, e
+          ele termina na hora, liberando o lugar); o run trabalhando ou aguardando
+          ganha quem o parou e recebe o sinal stopRun; a entrada run.stopped vai ao log
+          de auditoria.
           Try again na linha de um run que falhou ou parou num limite lança um run novo
           para a mesma mensagem, pela mesma agenda, que guarda o run que repete; um run é
           repetido no máximo uma vez, e o motivo da falha não vai à Room (ADR-0040).
@@ -306,7 +313,7 @@ model {
           própria, alterado só pelo admin da Room), elegibilidade e suspensão de cada
           membro, capability de cada run (sujeito = Room, ator = agent@versão),
           checagens canJoin, canChangeRoomPermissions, canPost, canInvokeAgent,
-          canApprove e canStopRun (qualquer membro ativo da Room) e canCreateAgent, e eventos de auditoria.
+          canDecideApproval (#386) e canStopRun (qualquer membro ativo da Room; um agent nunca aprova) e canCreateAgent, e eventos de auditoria.
           canPost (resposta de agent ou rascunho do Metis) compara as origens com o
           conjunto declarado e sua versão, nunca com a lista de membros; checa a
           versão das permissões e a suspensão (exige membro ativo) e devolve ok ou as
@@ -378,8 +385,17 @@ model {
       }
 
       attention = modulo 'Attention Broker' {
-        #typescript #v1 #proprio #e4
-        description 'Notificações com prioridade, deduplicação, expiração e orçamento por pessoa. Avisa a Room quando um run precisa de aprovação e quem pediu quando ele termina ou a aprovação expira. Não envia conteúdo da Room a membros suspensos.'
+        #typescript #v1 #proprio #e4 #construindo
+        description '''
+          Simplificado (ADR-0070): sem serviço nem módulo próprio, duas leituras e um
+          aviso. GET /rooms conta, para membro ativo, as aprovações pendentes de cada
+          Room (pendingApprovals, do Postgres); depois do commit do pedido, da decisão
+          e da expiração, cada membro ativo recebe room.attention pelo canal da pessoa
+          no Valkey, sem seq nem conteúdo. A resposta ou a linha de falha de um run
+          conta como menção a quem pediu: marca "@" e room.mentioned. Não envia nada a
+          membros suspensos. Prioridade, deduplicação e orçamento por pessoa ficam
+          para quando um aviso sair do produto.
+        '''
       }
     }
 
@@ -402,11 +418,20 @@ model {
         #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
-          postada e a Room recebe um registro do que já foi executado), espera por
+          postada e a Room recebe um registro do que já foi executado; #387, ADR-0071:
+          o sinal cancela a geração, a espera por outro run, pela decisão ou pelo
+          lugar na agenda, deixa terminar a ação em curso, cancela o pedido de
+          aprovação pendente e termina cancelled com stopped, quem parou e as ações
+          executadas; sob a trava da Room, o CAS que inicia a ação aprovada escolhe
+          interrupted se a parada venceu; o CAS do encerramento, com ou sem post,
+          exige que o run não esteja parado, senão termina stopped com quem parou;
+          o pedido de aprovação também não escreve depois da parada), espera por
           outro run (só por runs iniciados antes, com tempo máximo), limites fixos de
-          tempo, passos e custo, aprovação humana (grava
-          o step e a ação pendente e encerra; a decisão relança o run a partir do step
-          salvo, com workflowId determinístico), filas interativa e de background,
+          tempo, passos e custo, aprovação humana (#386, ADR-0069: a escrita pausa a
+          geração, o pedido entra pelo gate, e o workflow espera o sinal da decisão com
+          prazo de 24 h, sem terminar, liberando o agent e o lugar na agenda e parando o
+          relógio do run; a ação aprovada roda uma vez numa activity própria, e a geração
+          continua pela transcrição), filas interativa e de background,
           revalidação da versão das permissões da Room a cada step e em toda retomada
           (aprovação, wakeup), contra a versão sob a qual o contexto acumulado do run
           foi validado. Entradas, saídas e suspensões não entram nessa checagem (DEC-050).
@@ -448,8 +473,9 @@ model {
           Room que o cobrem e retém o que nenhuma cobre (G2).
           #384 (ADR-0064): oferece ao run as operações das Tools da agent version que valem
           na Room, lidas com a versão das permissões e relidas a cada chamada; a leitura roda
-          no laço com o token lido do cofre e volta rotulada com a origem tool; a escrita
-          ainda não roda (aprovação na #386).
+          no laço com o token lido do cofre e volta rotulada com a origem tool.
+          #386 (ADR-0069): a escrita não roda no laço: vira pedido de aprovação, e a ação
+          aprovada roda uma vez, pela activity executeAction, revalidada sob a trava da Room.
           Host MCP: filtra as tools pela capability do run, rotula cada resultado com
           sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação
           conforme o risco da tool. Em Room só valem tools de conta compartilhada cujo
@@ -873,7 +899,7 @@ model {
   agora.runWorker.agentRuntime -> llm 'streaming e tool calls'
   agora.runWorker.agentRuntime -> agora.runWorker.toolGateway 'chama tools; recebe resultado rotulado ou aviso de indisponível'
   agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'rotula ou retém cada tool result (durante o G3)'
-  agora.runWorker.toolGateway -> mcpExterno 'operações das Tools por Streamable HTTP, com o token da conta da Tool; só a leitura, até a aprovação (#384)'
+  agora.runWorker.toolGateway -> mcpExterno 'operações das Tools por Streamable HTTP, com o token da conta da Tool: a leitura no laço (#384), a escrita aprovada uma vez (#386)'
   agora.runWorker.toolGateway -> agora.oauth 'lê o token de uma Tool (provedor mcp) com o token run-worker, a cada chamada (#384, ADR-0063)'
   agora.runWorker.toolGateway -[dados]-> agora.postgres 'Tools da agent version que valem na Room, com a versão das permissões; marca a Connection a reconectar no 401'
   agora.runWorker.retrievalTools -[dados]-> agora.postgres 'recortes das Collections permitidas'

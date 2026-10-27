@@ -22,3 +22,20 @@ export const stateEventId = (
 
 /** The reply of a run (#19, item 4): one per run, so a repeated post finds the message it already wrote. */
 export const replyEventId = (runId: string): string => nameBasedUuid(`run.reply:${runId}`);
+
+/** #386: the run's request for an approval, one per wait of the run, which it numbers from 1. */
+export const approvalRequestEventId = (runId: string, park: number): string =>
+  nameBasedUuid(`approval.requested:${runId}:${park}`);
+
+/** #386: the run's `awaiting_approval`, and its `working` again once it goes on, one of each per wait. */
+export const parkedEventId = (runId: string, park: number): string =>
+  nameBasedUuid(`run.awaiting_approval:${runId}:${park}`);
+export const resumedEventId = (runId: string, park: number): string => nameBasedUuid(`run.resumed:${runId}:${park}`);
+
+/** #386: the expiry of an approval, and how its action ended, one each. */
+export const approvalExpiredEventId = (approvalId: string): string => nameBasedUuid(`approval.expired:${approvalId}`);
+export const actionFinishedEventId = (approvalId: string): string => nameBasedUuid(`action.finished:${approvalId}`);
+
+/** #387: the approval of a run a person stopped, cancelled once. */
+export const approvalCancelledEventId = (approvalId: string): string =>
+  nameBasedUuid(`approval.cancelled:${approvalId}`);

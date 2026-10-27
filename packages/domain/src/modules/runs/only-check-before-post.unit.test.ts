@@ -27,12 +27,19 @@ function filesMatching(pattern: RegExp): string[] {
     .sort();
 }
 
-// fails if: some code writes a message as an agent without the gate in between (#19, item 3)
-it("only postRunReply writes an event as an agent, and it asks checkBeforePost before it writes", () => {
-  expect(filesMatching(/author:\s*\{\s*type:\s*"agent"/)).toEqual([`${RUNS}post-run-reply.ts`]);
-  const source = readFileSync(join(ROOT, RUNS, "post-run-reply.ts"), "utf8");
-  const gate = source.indexOf("checkBeforePost(run");
-  const write = source.indexOf('author: { type: "agent"');
-  expect(gate).toBeGreaterThan(-1);
-  expect(gate).toBeLessThan(write);
-});
+// fails if: some code writes an event as an agent without the gate in between (#19, item 3); #386 (E11 of epic #4):
+// the request for an approval is the second writer, and asks the gate as the post does
+it.each(["post-run-reply.ts", "request-approval.ts"])(
+  "only postRunReply and requestApproval write an event as an agent, and %s asks checkBeforePost before it writes",
+  (file) => {
+    expect(filesMatching(/author:\s*\{\s*type:\s*"agent"/)).toEqual([
+      `${RUNS}post-run-reply.ts`,
+      `${RUNS}request-approval.ts`,
+    ]);
+    const source = readFileSync(join(ROOT, RUNS, file), "utf8");
+    const gate = source.indexOf("checkBeforePost(run");
+    const write = source.indexOf('author: { type: "agent"');
+    expect(gate).toBeGreaterThan(-1);
+    expect(gate).toBeLessThan(write);
+  },
+);

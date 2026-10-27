@@ -4,6 +4,7 @@ import { makeTestDeps } from "@agora/domain/testing";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import type { Worker } from "@temporalio/worker";
 import { expect } from "vitest";
+import type { RunActivities } from "../activities/index.ts";
 import { loadConfig, type RunSettings } from "../config.ts";
 import { createRunWorker, workflowsPath } from "../worker.ts";
 
@@ -85,3 +86,26 @@ export async function untilStarted(env: TestWorkflowEnvironment, runId: string):
     )
     .toBe(true);
 }
+
+const unscripted = (name: string) => async (): Promise<never> => {
+  throw new Error(`${name}: unscripted call of a fake activity`);
+};
+
+/**
+ * #386: the activities of a run's approval, for the fake activities of a test about something else: none of its runs
+ * asks for one, and a call fails loudly; #387, nor is stopped. A run started now generates by `generateReplyV2`, which
+ * the fake answers with its own `generateReply`.
+ */
+export const noApprovals = (
+  activities: () => Pick<RunActivities, "generateReply">,
+): Pick<
+  RunActivities,
+  "generateReplyV2" | "requestApproval" | "resumeAfterDecision" | "executeAction" | "interruptAction" | "endStoppedRun"
+> => ({
+  generateReplyV2: (request, options) => activities().generateReply(request, options),
+  requestApproval: unscripted("requestApproval"),
+  resumeAfterDecision: unscripted("resumeAfterDecision"),
+  executeAction: unscripted("executeAction"),
+  interruptAction: unscripted("interruptAction"),
+  endStoppedRun: unscripted("endStoppedRun"),
+});
