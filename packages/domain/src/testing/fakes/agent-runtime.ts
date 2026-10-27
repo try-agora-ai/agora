@@ -29,7 +29,22 @@ type Step =
       calls: ToolCall[];
       usage: AgentUsage;
       write: (outputs: string[]) => string;
-    };
+    }
+  /**
+   * #386: as a model that calls a write: one call asks `tool` with `args`; when its execute answers that it needs an
+   * approval, the reply pauses there, else the next call writes what `write` makes of what it gave back.
+   */
+  | {
+      kind: "approval";
+      tool: string;
+      args: Record<string, unknown>;
+      usage: AgentUsage;
+      write: (output: string) => string;
+      before?: (() => Promise<void>) | undefined;
+      after?: (() => Promise<void>) | undefined;
+    }
+  /** #386: a paused reply that goes on: one call writes what `write` makes of the paused call's result. */
+  | { kind: "resume"; usage: AgentUsage; write: (result: string) => string };
 
 /**
  * A call to a tool; `before` runs first, as whatever happens in the world while the model thinks, and `after` once the
@@ -69,6 +84,8 @@ export class FakeAgentRuntime implements AgentRuntime {
   > = [];
   /** #250: the names of the tools each reply was offered. */
   readonly toolsOffered: string[][] = [];
+  /** #386: what each resumed reply was given as the result of the call it paused on, in order. */
+  readonly resumedWith: string[] = [];
   /** How many calls to the model every reply made in all, as `afterModelCall` was told (#20). */
   modelCalls = 0;
   /** When each endless generation saw its signal aborted, in `performance.now()` milliseconds. */
@@ -101,6 +118,34 @@ export class FakeAgentRuntime implements AgentRuntime {
   /** #250: a reply that calls each tool in `calls` in turn, one call to the model each, then writes. */
   willCallTools(calls: ToolCall[], write: (outputs: string[]) => string, usage: Partial<AgentUsage> = {}): this {
     this.steps.push({ kind: "tools", calls, usage: usageOf(usage), write });
+    return this;
+  }
+
+  /**
+   * #386: a reply whose one call asks for the write `tool` with `args`, and pauses there once its execute answers
+   * `needs_approval`; `otherwise` writes the reply from what the call gave back when it did not. `before` runs first,
+   * as whatever happens while the model thinks, and `after` once the call answered, before the reply pauses.
+   */
+  willAskApproval(
+    tool: string,
+    args: Record<string, unknown>,
+    options: { otherwise?: (output: string) => string; before?: () => Promise<void>; after?: () => Promise<void> } = {},
+  ): this {
+    this.steps.push({
+      kind: "approval",
+      tool,
+      args,
+      usage: usageOf({}),
+      write: options.otherwise ?? ((output) => `No approval asked: ${output}`),
+      before: options.before,
+      after: options.after,
+    });
+    return this;
+  }
+
+  /** #386: the paused reply goes on, and `write` makes its text of what the paused call gave back. */
+  willResume(write: (result: string) => string, usage: Partial<AgentUsage> = {}): this {
+    this.steps.push({ kind: "resume", usage: usageOf(usage), write });
     return this;
   }
 
@@ -158,13 +203,16 @@ export class FakeAgentRuntime implements AgentRuntime {
   }
 
   async reply(input: AgentRuntimeInput): Promise<AgentReply> {
-    const { signal, afterModelCall, mayCallModelAgain, onProgress, tools = [], ...received } = input;
+    const { signal, afterModelCall, mayCallModelAgain, onProgress, tools = [], resume, ...received } = input;
     this.calls.push(received);
     this.toolsOffered.push(tools.map((tool) => tool.name));
     for (const notify of this.started) notify();
     const step = this.steps.shift();
     if (!step) throw new Error("FakeAgentRuntime: unscripted call");
     if (step.kind === "fail") throw step.error;
+    if ((step.kind === "resume") !== (resume !== undefined)) {
+      throw new Error(`FakeAgentRuntime: a ${step.kind} step got ${resume ? "a resume" : "no resume"}`);
+    }
     // As pi does: the callback hears each call as it ends, and a no stops the loop before the next one.
     const callModel = (count: number, usage: AgentUsage): number => {
       for (let made = 1; made <= count; made++) {
@@ -196,6 +244,34 @@ export class FakeAgentRuntime implements AgentRuntime {
       }
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(outputs), usage: times(step.usage, step.calls.length + 1) };
+    }
+    if (step.kind === "approval") {
+      const tool = tools.find((offered) => offered.name === step.tool);
+      if (!tool) throw new Error(`FakeAgentRuntime: the tool ${step.tool} was not offered`);
+      await step.before?.();
+      this.modelCalls++;
+      for (const notify of this.modelCalled) notify();
+      if (!afterModelCall(step.usage)) return { kind: "stopped", usage: step.usage };
+      const output =
+        "inputSchema" in tool
+          ? await tool.execute(step.args, signal)
+          : await tool.execute(Object.fromEntries(Object.entries(step.args).map(([k, v]) => [k, String(v)])), signal);
+      await step.after?.();
+      if (output.outcome === "needs_approval") {
+        const transcript = {
+          messages: [{ asked: step.tool, args: step.args }],
+          pausedCallId: `call_${this.calls.length}`,
+        };
+        return { kind: "paused", usage: step.usage, transcript };
+      }
+      if (!mayCallModelAgain()) return { kind: "stopped", usage: step.usage };
+      callModel(1, step.usage);
+      return { kind: "finished", text: step.write(output.content), usage: times(step.usage, 2) };
+    }
+    if (step.kind === "resume" && resume !== undefined) {
+      this.resumedWith.push(resume.result);
+      callModel(1, step.usage);
+      return { kind: "finished", text: step.write(resume.result), usage: step.usage };
     }
     if (step.kind === "endless") callModel(step.calls, step.usage);
     const aborted = new Promise<"aborted">((resolve) => {

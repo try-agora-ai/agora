@@ -124,11 +124,12 @@ export async function wasSuspendedAfter(
 
 /**
  * The Rooms the caller is a member of, the most recent activity first (for now, the creation). `mentioned`: a message
- * after the last seq they saw mentions them, written by someone else (#17). #304: a Room they are suspended in comes
- * too, marked, and never mentioned: nothing of it reaches them.
+ * after the last seq they saw mentions them, written by someone else (#17); or, #388, the reply of a run they asked
+ * for, or the line of its failure or of its limit, is there. #304: a Room they are suspended in comes too, marked, and
+ * never mentioned: nothing of it reaches them.
  */
 export async function listRoomsOfCaller(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
 ): Promise<Array<RoomView & { mentioned: boolean; suspended: boolean }>> {
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
@@ -143,9 +144,17 @@ export async function listRoomsOfCaller(
         where ${roomEvent.workspaceId} = ${roomMember.workspaceId}
           and ${roomEvent.roomId} = ${roomMember.roomId}
           and ${roomEvent.seq} > ${roomMember.lastReadSeq}
-          and ${roomEvent.type} = 'message.posted'
-          and ${roomEvent.authorId} is distinct from ${auth.userId}
-          and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb
+          and (
+            (${roomEvent.type} = 'message.posted'
+              and ${roomEvent.authorId} is distinct from ${auth.userId}
+              and ${roomEvent.payload} -> 'mentions' @> ${mention}::jsonb)
+            or (${roomEvent.type} = 'message.posted'
+              and ${roomEvent.authorType} = 'agent'
+              and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})
+            or (${roomEvent.type} = 'run.state_changed'
+              and ${roomEvent.payload} ->> 'status' in ('failed', 'limit_reached')
+              and ${roomEvent.payload} ->> 'requestedBy' = ${auth.userId})
+          )
       )`,
       suspended: sql<boolean>`${roomMember.status} = 'suspended'`,
     })
@@ -694,6 +703,7 @@ function citationsOf(value: unknown): MessageCitation[] {
 const isRunStatus = (status: unknown): status is RunStatus =>
   status === "queued" ||
   status === "working" ||
+  status === "awaiting_approval" ||
   status === "done" ||
   status === "limit_reached" ||
   status === "failed" ||
@@ -804,6 +814,59 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const agentId = field("agentId");
     if (typeof runId !== "string" || typeof agentId !== "string") throw new Error("A run.dismissed event has no run");
     return { ...base, type: "run.dismissed", payload: { runId, agentId } };
+  }
+  if (row.type === "approval.requested") {
+    const ids = ["approvalId", "runId", "requestedBy", "toolId", "toolName", "operation", "expiresAt"] as const;
+    const [approvalId, runId, requestedBy, toolId, toolName, operation, expiresAt] = ids.map(field);
+    const args = field("args");
+    if (
+      typeof approvalId !== "string" ||
+      typeof runId !== "string" ||
+      typeof requestedBy !== "string" ||
+      typeof toolId !== "string" ||
+      typeof toolName !== "string" ||
+      typeof operation !== "string" ||
+      typeof expiresAt !== "string" ||
+      typeof args !== "object" ||
+      args === null ||
+      Array.isArray(args)
+    ) {
+      throw new Error("An approval.requested event is incomplete");
+    }
+    return {
+      ...base,
+      type: "approval.requested",
+      payload: {
+        approvalId,
+        runId,
+        requestedBy,
+        toolId,
+        toolName,
+        operation,
+        args: { ...args },
+        expiresAt,
+      },
+    };
+  }
+  if (row.type === "approval.approved" || row.type === "approval.declined" || row.type === "approval.expired") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    if (typeof approvalId !== "string" || typeof runId !== "string")
+      throw new Error(`A ${row.type} event has no approval`);
+    return { ...base, type: row.type, payload: { approvalId, runId } };
+  }
+  if (row.type === "action.finished") {
+    const approvalId = field("approvalId");
+    const runId = field("runId");
+    const status = field("status");
+    if (
+      typeof approvalId !== "string" ||
+      typeof runId !== "string" ||
+      (status !== "executed" && status !== "failed" && status !== "interrupted" && status !== "not_allowed")
+    ) {
+      throw new Error("An action.finished event is incomplete");
+    }
+    return { ...base, type: "action.finished", payload: { approvalId, runId, status } };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);

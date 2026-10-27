@@ -1,6 +1,6 @@
 # ADR-0068: Toda geração recebe o quadro de atividade da Room, e o agent espera por um run pedido antes do seu pela tool `wait_for_run`, dentro do turno do modelo, lendo o Postgres até 10 minutos
 
-Status: proposta
+Status: proposta; emendada (ADR-0069: o run `awaiting_approval` não terminou, e quem o espera continua esperando)
 Data: 2026-10-25
 Origem: #385. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P2, E7 e E13). Emenda o ADR-0035 (um passo novo na indicação de escrita) e o ADR-0059 (uma seção nova no contexto, rotulada `room`); usa o ADR-0066 (agenda da Room).
 

@@ -39,8 +39,17 @@ export const RUN_FINISHED_SIGNAL = "runFinished";
 /** #383: the ids of the runs the schedule holds, waiting, working or parked: what the sweep asks (ADR-0034). */
 export const SCHEDULED_RUNS_QUERY = "scheduledRuns";
 
-/** #383: the schedule's answer to `runResume`, sent to the run: it may work again. */
+/**
+ * #383: the schedule's answer to `runResume`, sent to the run: it may work again. #386: with the number of the wait it
+ * ends, as `runResume` gave it.
+ */
 export const SLOT_GRANTED_SIGNAL = "slotGranted";
+
+/**
+ * #386: a person of the Room decided an approval the run waits for, with the approval's id; the run reads the decision
+ * from the Postgres. Sent after the decision's commit, and again by the sweep when it may have been lost.
+ */
+export const APPROVAL_DECIDED_SIGNAL = "approvalDecided";
 
 export const runWorkflowId = (runId: string): string => toPublicId("run", runId);
 

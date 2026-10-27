@@ -1,4 +1,6 @@
 import {
+  ApprovalParam,
+  DecideApprovalBody,
   DismissRunBody,
   fromPublicId,
   type RetryRunResponse,
@@ -7,12 +9,20 @@ import {
   type RunsNeedingAttentionResponse,
   toPublicId,
 } from "@agora/contracts";
-import { type Deps, dismissRun, listRunsNeedingAttention, type RunNeedingAttention, retryRun } from "@agora/domain";
+import {
+  type Deps,
+  decideApproval,
+  dismissRun,
+  listRunsNeedingAttention,
+  type RunNeedingAttention,
+  retryRun,
+} from "@agora/domain";
+import { recordApprovalDecision, recordAttentionSent } from "@agora/telemetry";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
-import { dismissRunProblem, NOT_FOUND, retryRunProblem } from "./rooms.problems.ts";
+import { decideApprovalProblem, dismissRunProblem, NOT_FOUND, retryRunProblem } from "./rooms.problems.ts";
 
 const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentionResponse["runs"][number] => {
   const ids = {
@@ -35,7 +45,8 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
 
 /**
  * The runs of a Room that stopped at a limit or failed (#20), or were cancelled with nothing written (#37): the ones
- * whose line the Room still shows, the dismissal of that line, and "Try again" (#233). Mounted only by `roomRoutes`,
+ * whose line the Room still shows, the dismissal of that line, and "Try again" (#233); #386, the decision on a run's
+ * request for an approval. Mounted only by `roomRoutes`,
  * behind its session and workspace check.
  */
 export const roomRunRoutes = (deps: Deps) =>
@@ -75,4 +86,25 @@ export const roomRunRoutes = (deps: Deps) =>
       if (!result.ok) return problem(c, retryRunProblem(result.error));
       const body: RetryRunResponse = { runId: toPublicId("run", result.value.runId) };
       return c.json(body, result.value.retried ? 201 : 200);
-    });
+    })
+    // #386: "Approve" or "Decline" on an agent's request for a write of a Tool.
+    .post(
+      "/:roomId/approvals/:approvalId/decision",
+      validate("param", ApprovalParam),
+      validate("json", DecideApprovalBody),
+      async (c) => {
+        const param = c.req.valid("param");
+        const body = c.req.valid("json");
+        const result = await decideApproval({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          roomId: fromPublicId("room", param.roomId) ?? "",
+          approvalId: fromPublicId("approval", param.approvalId) ?? "",
+          eventId: body.eventId,
+          decision: body.decision,
+        });
+        if (!result.ok) return problem(c, decideApprovalProblem(result.error));
+        if (result.value.decided) recordApprovalDecision(result.value);
+        recordAttentionSent("approval", result.value.noticed);
+        // Decided, by this call or by a resend of the same eventId.
+        return c.body(null, 204);
+      },
+    );
