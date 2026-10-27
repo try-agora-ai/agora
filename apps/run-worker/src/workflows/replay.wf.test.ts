@@ -12,6 +12,7 @@ import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 
 const HISTORIES = fileURLToPath(new URL("./histories/", import.meta.url));
 const TIMER_PROBE = fileURLToPath(new URL("../testing/timer-probe.ts", import.meta.url));
+const LEGACY_WORKFLOWS = fileURLToPath(new URL("../testing/legacy-workflows.ts", import.meta.url));
 
 /** Every recorded history, as `<mode>/<file>`. */
 const recorded = readdirSync(HISTORIES, { recursive: true, encoding: "utf8" })
@@ -27,8 +28,14 @@ async function* histories(paths: string[]) {
 /** The histories of `paths` that fail to replay with `options`, with why. */
 async function failures(options: ReplayWorkerOptions, paths = recorded): Promise<string[]> {
   const failed: string[] = [];
-  for await (const result of Worker.runReplayHistories(options, histories(paths))) {
-    if (result.error) failed.push(`${result.workflowId}: ${result.error.message}`);
+  // #393: legacy queue histories keep their replay coverage without registering that workflow in production.
+  for (const legacy of [false, true]) {
+    const selected = paths.filter((path) => path.includes("agent-queue") === legacy);
+    if (selected.length === 0) continue;
+    const bundle = legacy ? { ...options, workflowsPath: LEGACY_WORKFLOWS } : options;
+    for await (const result of Worker.runReplayHistories(bundle, histories(selected))) {
+      if (result.error) failed.push(`${result.workflowId}: ${result.error.message}`);
+    }
   }
   return failed;
 }
@@ -115,7 +122,7 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
     ),
     ...modes.flatMap((mode) => before37.map((name) => `before-37/${mode}/${name}.json`)),
     // #383: the agent's queue and the runs it started, as development had them before the Room's schedule: the queue
-    // stays registered for the executions still open, and a run it started tells no schedule when it ends.
+    // replays through the legacy test bundle, and a run it started tells no schedule when it ends.
     ...modes.flatMap((mode) => before383.map((name) => `before-383/${mode}/${name}.json`)),
     // #386, the review's first round of #447: the runs and the schedule before `patched("approval-wait-386")` and
     // `patched("room-schedule-slot-wait-386")`, which counted the grants and sent them bare; the run after a refused

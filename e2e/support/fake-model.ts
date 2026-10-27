@@ -70,6 +70,8 @@ type FakeModelOptions = {
   fallback?: () => FakeModelAnswer;
 };
 
+type ScriptedTurn = FakeModelAnswer | ((body: unknown) => FakeModelAnswer);
+
 /** The Output Checker's verdict (#302): "unsupported" is what the audit panel shows as "Flagged". */
 type OutputCheckVerdict = "supported" | "unsupported";
 
@@ -91,7 +93,7 @@ export class FakeModel {
   received = 0;
   /** Requests whose connection the client closed before the answer ended: a worker that stopped mid-reply. */
   abandoned = 0;
-  private readonly script: FakeModelAnswer[];
+  private readonly script: ScriptedTurn[];
   private readonly fallback: (() => FakeModelAnswer) | undefined;
   private verdict: ((reply: string) => OutputCheckVerdict) | undefined;
   private readonly waiters: Array<{ count: number; resolve: () => void }> = [];
@@ -107,7 +109,7 @@ export class FakeModel {
   }
 
   /** Adds answers to the end of the script. */
-  willAnswer(...answers: FakeModelAnswer[]): this {
+  willAnswer(...answers: ScriptedTurn[]): this {
     this.script.push(...answers);
     return this;
   }
@@ -168,7 +170,8 @@ export class FakeModel {
       );
       return;
     }
-    const answer = this.script.shift() ?? this.fallback?.();
+    const turn = this.script.shift() ?? this.fallback?.();
+    const answer = typeof turn === "function" ? turn(body) : turn;
     if (!answer) {
       response.writeHead(500, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: "FakeModel: unscripted request", type: "test" } }));

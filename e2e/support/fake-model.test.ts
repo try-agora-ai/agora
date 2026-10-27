@@ -47,6 +47,25 @@ async function eventsOf(response: Response): Promise<Array<Record<string, unknow
     .map((block) => JSON.parse(block.slice("data: ".length)));
 }
 
+// fails if: concurrent agents cannot choose their own scripted turn from the real provider request.
+test("a scripted turn reads the offered tools and replies from the returned run", async () => {
+  const model = new FakeModel();
+  const url = await model.start();
+  try {
+    model.willAnswer((body: unknown) => ({
+      kind: "reply",
+      text: JSON.stringify(body).includes("The number is 731") ? "The report uses 731." : "Missing run reply.",
+    }));
+    const response = await fetch(`${url}/responses`, {
+      method: "POST",
+      body: JSON.stringify({ input: [{ type: "function_call_output", output: "The number is 731." }] }),
+    }).then(eventsOf, () => []);
+    assert.equal(response.find((event) => event.type === "response.output_text.delta")?.delta, "The report uses 731.");
+  } finally {
+    await model.stop();
+  }
+});
+
 // fails if: the fake cannot ask for the agent's search, or writes its reply without the chunks the search returned
 test("the fake model asks for a tool, then replies from the chunks the tool returned", async () => {
   const model = new FakeModel();

@@ -15,7 +15,9 @@ import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { RunActivities } from "../activities/index.ts";
 import { defaultSettings, noApprovals } from "../testing/temporal.ts";
-import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
+import { workflowInterceptorModules } from "../worker.ts";
+
+const workflowsPath = fileURLToPath(new URL("../testing/legacy-workflows.ts", import.meta.url));
 
 // #196: the agent's queue continues as new when Temporal suggests it, and a run still waiting then starts in the trace
 // of the request that asked for it, as one that did not wait (ADR-0033). The server suggests continuing as new after
@@ -231,3 +233,5 @@ it.each([
 
   expect(started).toEqual([traces[0], traces[1], traces[1]]);
 });
+
+import { fileURLToPath } from "node:url";
