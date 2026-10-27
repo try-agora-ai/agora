@@ -15,7 +15,7 @@ export type RoomFollowEnd = "not_a_member" | "suspended";
  * What one read of the log gives one follow: the events it may receive and, when it must stop, why. `reading` is an
  * Owner who reads the Room without being a member of it (#21).
  */
-export type RoomPage = { events: RoomEvent[]; ended?: RoomFollowEnd; reading: boolean };
+type RoomPage = { events: RoomEvent[]; ended?: RoomFollowEnd; reading: boolean };
 
 /**
  * The readers of the Rooms followed on this instance (#517): the follows of a Room that ask for the page after the
