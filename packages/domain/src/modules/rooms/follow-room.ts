@@ -4,11 +4,11 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { openRoomForReading } from "./owner-opening.ts";
-import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
+import type { RoomNotFound } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
 import type { ToolAccountLabels } from "./room-event-view.ts";
-import { enterPresence, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
+import { enterPresence, leavePresence, type RoomLiveState, roomLiveChannel } from "./room-live.ts";
 import { ROOM_PAGE, type RoomFollowEnd } from "./room-readers.ts";
 import { findLastSeq } from "./rooms.repo.ts";
 
@@ -156,18 +156,29 @@ export async function followRoom(
   async function sendLiveChanges(target: RoomFollowSink): Promise<void> {
     do {
       checkAgain = false;
-      const state = await readRoomLiveState(deps, input.roomId);
+      const {
+        state,
+        ended,
+        reading: nowReading,
+      } = await deps.roomReaders.readLive(
+        deps,
+        auth,
+        input.roomId,
+        (state) =>
+          reading ||
+          JSON.stringify(state.present) !== JSON.stringify(sentPresent) ||
+          JSON.stringify(state.typing.filter((author) => author.id !== auth.userId)) !== JSON.stringify(sentTyping),
+      );
+      if (stopped) return;
+      reading = nowReading;
+      if (ended) {
+        catchUp();
+        return;
+      }
       const typing = state.typing.filter((author) => author.id !== auth.userId);
       const presenceChanged = JSON.stringify(state.present) !== JSON.stringify(sentPresent);
       const typingChanged = JSON.stringify(typing) !== JSON.stringify(sentTyping);
       if (!presenceChanged && !typingChanged) continue;
-      // Only an active member receives who is in the Room. One who left is ended by the read of the log.
-      const allowed = await requireRoomAccess(deps, auth, input.roomId);
-      if (stopped) return;
-      if (!allowed.ok) {
-        catchUp();
-        return;
-      }
       if (presenceChanged) {
         sentPresent = state.present;
         await target.presence?.(input.roomId, state.present);

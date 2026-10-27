@@ -12,7 +12,7 @@ export type Redis = {
   countInWindow(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }>;
   /**
    * Puts `member` in the set at `key`, valid until `expiresAtMs`, and keeps the key `keyTtlMs` more. Returns whether
-   * the member was not there yet. The expiry of each member is a time of `deps.clock`, read by `readExpiringSet`; the
+   * the member was not there yet. The expiry of each member is a time of `deps.clock`, read by `readExpiringSets`; the
    * key's own expiry only cleans up a set nobody writes to anymore.
    */
   addToExpiringSet(key: string, member: string, expiresAtMs: number, keyTtlMs: number): Promise<boolean>;
@@ -27,8 +27,8 @@ export type Redis = {
   ): Promise<boolean>;
   /** Takes `member` out of the set at `key`. */
   removeFromExpiringSet(key: string, member: string): Promise<void>;
-  /** The members of the set at `key` still valid at `nowMs`, in no set order; the expired ones are dropped. */
-  readExpiringSet(key: string, nowMs: number): Promise<string[]>;
+  /** Reads the sets in key order in one command; only members valid at `nowMs`, dropping expired ones. */
+  readExpiringSets(keys: string[], nowMs: number): Promise<string[][]>;
   /** Publishes on a Pub/Sub channel (under the prefix). Delivered at most once: a subscriber may miss it. */
   publish(channel: string, message: string): Promise<void>;
   /**
@@ -66,7 +66,7 @@ export function createRedisClient(url: string, options: { reconnect?: boolean } 
 
 // One script, so a removal cannot fall between the check that the member is there and still valid and the renewal:
 // a renewal never brings back a member that was removed or expired (ADR-0025). The score is the member's expiry,
-// valid while greater than now, as `readExpiringSet` reads it.
+// valid while greater than now, as `readExpiringSets` reads it.
 const RENEW_IF_VALID = `
 local score = redis.call("ZSCORE", KEYS[1], ARGV[1])
 if not score or tonumber(score) <= tonumber(ARGV[2]) then
@@ -76,6 +76,15 @@ end
 redis.call("ZADD", KEYS[1], "XX", ARGV[3], ARGV[1])
 redis.call("PEXPIRE", KEYS[1], ARGV[4])
 return 1`;
+
+// ADR-0025: one round trip reads the whole ephemeral state at the same instant of the caller's clock.
+const READ_EXPIRING_SETS = `
+local sets = {}
+for i, key in ipairs(KEYS) do
+  redis.call("ZREMRANGEBYSCORE", key, "-inf", ARGV[1])
+  sets[i] = redis.call("ZRANGEBYSCORE", key, "(" .. ARGV[1], "+inf")
+end
+return sets`;
 
 /**
  * Connects in the background and reconnects on its own. With Redis down, commands fail right away
@@ -183,14 +192,9 @@ export function createRedis(options: CreateRedisOptions): Redis {
     async removeFromExpiringSet(key, member) {
       await client.zRem(prefixed(key), member);
     },
-    async readExpiringSet(key, nowMs) {
-      const name = prefixed(key);
-      const [, members] = await client
-        .multi()
-        .zRemRangeByScore(name, "-inf", nowMs)
-        .zRangeByScore(name, `(${nowMs}`, "+inf")
-        .exec();
-      return Array.isArray(members) ? members.map(String) : [];
+    async readExpiringSets(keys, nowMs) {
+      const sets = await client.eval(READ_EXPIRING_SETS, { keys: keys.map(prefixed), arguments: [String(nowMs)] });
+      return Array.isArray(sets) ? sets.map((members) => (Array.isArray(members) ? members.map(String) : [])) : [];
     },
     async publish(channel, message) {
       await client.publish(prefixed(channel), message);
