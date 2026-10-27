@@ -3,8 +3,10 @@ import { Hash } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
+import type { ApiClient } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
+import { ApprovalCard } from "./approval-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { MessageBubble } from "./message-bubble.tsx";
@@ -14,6 +16,9 @@ import { WorkEmptyState } from "./work-empty-state.tsx";
 import { type RunNotice, WorkingLine } from "./working-line.tsx";
 
 type Props = {
+  client: ApiClient;
+  viewer: "member" | "reader";
+  onSignedOut: () => void;
   log: ReturnType<typeof useRoomLog>;
   /** #285: what the citations of the replies are now, by seq and number. */
   citationStates: ReadonlyMap<number, ReadonlyMap<number, CitationState>>;
@@ -48,6 +53,9 @@ export const CONVERSATION_ID = "conversation";
  */
 export function RoomConversation({
   log,
+  client,
+  viewer,
+  onSignedOut,
   citationStates,
   roomId,
   user,
@@ -104,12 +112,11 @@ export function RoomConversation({
   }
 
   // #92: a run's state has no line of its own, so it starts no day; what this person is still sending is from now.
-  // #386: nor do an approval and its action, until their cards (#391).
+  // Decisions update the request card instead of adding conversation lines.
   const shown = log.events.filter(
     (event) =>
       event.type !== "run.state_changed" &&
       event.type !== "run.dismissed" &&
-      event.type !== "approval.requested" &&
       event.type !== "approval.approved" &&
       event.type !== "approval.declined" &&
       event.type !== "approval.expired" &&
@@ -122,7 +129,7 @@ export function RoomConversation({
     log.history.kind === "loaded" &&
     !log.hasOlder &&
     log.pending.length === 0 &&
-    !log.events.some((event) => event.type === "message.posted");
+    !log.events.some((event) => event.type === "message.posted" || event.type === "approval.requested");
   const days = dayBreaks(
     [
       ...shown.map((event) => ({ key: `event-${event.seq}`, at: new Date(event.createdAt) })),
@@ -136,6 +143,21 @@ export function RoomConversation({
   };
 
   function itemOf(event: (typeof shown)[number]) {
+    if (event.type === "approval.requested")
+      return (
+        <ApprovalCard
+          request={event}
+          refresh={log.refresh}
+          onSignedOut={onSignedOut}
+          events={log.events}
+          names={names}
+          roomId={roomId}
+          client={client}
+          agentName={agentName(event.author.id)}
+          requesterName={names.get(event.payload.requestedBy) ?? "Unknown person"}
+          viewer={viewer}
+        />
+      );
     if (event.type === "message.posted" && event.author.type === "agent") {
       const { replyToSeq } = event.payload;
       const request = replyToSeq === undefined ? undefined : quotes.requestAt(replyToSeq);
@@ -198,7 +220,7 @@ export function RoomConversation({
         role="log"
         aria-label="Conversation"
         onScroll={onScroll}
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto outline-none"
+        className="flex min-h-0 flex-1 flex-col justify-end-safe gap-5 overflow-y-auto outline-none"
       >
         {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
         {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}

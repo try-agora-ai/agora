@@ -1,0 +1,237 @@
+import type { RoomEvent } from "@agora/contracts";
+import {
+  Ban,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  LoaderCircle,
+  OctagonPause,
+  TimerOff,
+  TriangleAlert,
+  Wrench,
+  X,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { type ApiClient, decideApproval } from "@/lib/api.ts";
+import { type ApprovalState, approvalAfter } from "@/lib/approvals.ts";
+import { cn } from "@/lib/utils.ts";
+import { ApprovalArgument } from "./approval-argument.tsx";
+import { Avatar } from "./avatar.tsx";
+import { Badge } from "./badge.tsx";
+
+type Request = Extract<RoomEvent, { type: "approval.requested" }>;
+type Props = {
+  request: Request;
+  roomId: string;
+  client: ApiClient;
+  agentName: string;
+  requesterName: string;
+  refresh: () => Promise<boolean>;
+  onSignedOut: () => void;
+  events: RoomEvent[];
+  names: ReadonlyMap<string, string>;
+  viewer: "member" | "reader";
+};
+const time = (at: string) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+const LOOK: Record<
+  ApprovalState,
+  { label: string; variant: "accent" | "secondary" | "outline" | "destructive"; icon: typeof Clock }
+> = {
+  pending: { label: "Awaiting approval", variant: "accent", icon: Clock },
+  approved: { label: "Approved", variant: "secondary", icon: Check },
+  running: { label: "Running", variant: "outline", icon: LoaderCircle },
+  done: { label: "Done", variant: "secondary", icon: CircleCheck },
+  failed: { label: "Failed", variant: "destructive", icon: CircleAlert },
+  interrupted: { label: "Interrupted", variant: "destructive", icon: TriangleAlert },
+  notAllowed: { label: "Not allowed", variant: "outline", icon: Ban },
+  declined: { label: "Declined", variant: "outline", icon: X },
+  expired: { label: "Expired", variant: "outline", icon: TimerOff },
+  notNeeded: { label: "Not needed", variant: "outline", icon: OctagonPause },
+};
+
+/** Conversation / Approval card (design/380-approvals), at the request's immutable position in the Room log. */
+export function ApprovalCard({
+  request,
+  roomId,
+  client,
+  agentName,
+  requesterName,
+  viewer,
+  events,
+  names,
+  refresh,
+  onSignedOut,
+}: Props) {
+  const projected = approvalAfter(request, events);
+  const [expired, setExpired] = useState(false);
+  const { decidedBy, decidedAt, finishedAt } = projected;
+  const state = expired ? "expired" : projected.state;
+  const pending = state === "pending";
+  const by = `Approved by ${names.get(decidedBy ?? "") ?? "Unknown person"} at ${time(decidedAt ?? request.createdAt)}`;
+  const expiry = new Date(request.payload.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const status =
+    state === "pending"
+      ? `Expires on ${expiry} at ${time(request.payload.expiresAt)}`
+      : state === "approved"
+        ? `${by} · waiting to run`
+        : state === "running"
+          ? `${by} · running in ${request.payload.toolName}…`
+          : state === "done"
+            ? `${by} · done in ${request.payload.toolName} at ${time(finishedAt ?? request.createdAt)}`
+            : state === "failed"
+              ? `${by} · ${request.payload.toolName} returned an error, so nothing was done`
+              : state === "interrupted"
+                ? `${by} · interrupted, so it may or may not have happened in ${request.payload.toolName}`
+                : state === "notAllowed"
+                  ? `${by} · No longer allowed in this Room, so it didn't run`
+                  : state === "declined"
+                    ? `Declined by ${names.get(decidedBy ?? "") ?? "Unknown person"} at ${time(decidedAt ?? request.createdAt)}`
+                    : state === "expired"
+                      ? `Expired on ${expiry} at ${time(request.payload.expiresAt)} · no one decided in time`
+                      : `Not needed: ${agentName} stopped.`;
+  const look = LOOK[state];
+  const StatusIcon = look.icon;
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const attempt = useRef<{ eventId: string; decision: "approve" | "decline" } | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function decide(decision: "approve" | "decline") {
+    if (sending.current || !pending || viewer !== "member") return;
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    attempt.current ??= { eventId: crypto.randomUUID(), decision };
+    const result = await decideApproval(client, roomId, request.payload.approvalId, attempt.current);
+    if (result.ok) {
+      if (!(await refresh())) {
+        setNeedsRefresh(true);
+        setError("Decision sent. Couldn't refresh the request.");
+      }
+      return;
+    }
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return;
+    }
+    if (result.failure === "refused" && result.code === "approval_expired") {
+      setExpired(true);
+      setError("Your approval arrived after the request expired, so it wasn't used. Nothing was done.");
+      await refresh();
+      return;
+    }
+    if (result.failure === "refused" && result.code === "approval_not_pending") {
+      if (!(await refresh())) {
+        setNeedsRefresh(true);
+        setError("Couldn't refresh the request.");
+      }
+      return;
+    }
+    setUncertain(result.failure === "unreachable" || result.failure === "unexpected");
+    if (result.failure !== "unreachable" && result.failure !== "unexpected") attempt.current = null;
+    setError(
+      result.failure === "refused" && result.code === "not_found"
+        ? "Room not found."
+        : "Couldn't send the decision. Try again.",
+    );
+    sending.current = false;
+    setBusy(false);
+  }
+  return (
+    <article
+      aria-label={`${agentName} approval request`}
+      data-state={state}
+      className={cn(
+        "ml-10 flex w-135 max-w-[calc(100%-2.5rem)] shrink-0 flex-col gap-3 rounded-lg border bg-background p-4",
+        pending ? "border-primary" : "border-border",
+      )}
+    >
+      <header className="flex flex-wrap items-center gap-2">
+        <Avatar kind="agent" name={agentName} />
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="flex flex-wrap items-center gap-2 text-13 leading-5">
+            <strong className="font-medium">{agentName}</strong>
+            <Badge variant="agent">Agent</Badge>
+            <span className="text-muted-foreground">asks to use a Tool</span>
+          </div>
+          <p className="text-xs leading-normal text-muted-foreground">
+            Asked by {requesterName} at {time(request.createdAt)}
+          </p>
+        </div>
+        <Badge variant={look.variant}>{look.label}</Badge>
+      </header>
+      <div className="flex flex-wrap items-center gap-1.5 text-13 leading-5">
+        <Wrench aria-hidden className="size-3.5 text-muted-foreground" />
+        <strong className="font-medium">{request.payload.toolName}</strong>
+        <span className="text-muted-foreground">·</span>
+        <strong className="font-medium wrap-anywhere">{request.payload.operation}</strong>
+      </div>
+      <dl className="flex min-w-0 flex-col gap-2 rounded-md bg-muted p-3">
+        {Object.entries(request.payload.args).map(([name, value]) => (
+          <ApprovalArgument key={name} name={name} value={value} />
+        ))}
+      </dl>
+      {pending && (
+        <p className="text-xs leading-normal text-muted-foreground">Approving runs this once, exactly as shown.</p>
+      )}
+      <p
+        role="status"
+        className={cn(
+          "flex items-start gap-1.5 text-xs leading-normal text-muted-foreground",
+          look.variant === "destructive" && "text-destructive",
+        )}
+      >
+        <StatusIcon aria-hidden className="size-3.5 shrink-0" />
+        {status}
+      </p>
+      {error && (pending || expired) && (
+        <div className="flex flex-col items-start gap-1">
+          <p role="alert" className="text-xs leading-normal text-destructive">
+            {error}
+          </p>
+          {uncertain && (
+            <Button
+              variant="link"
+              disabled={busy}
+              onClick={() => attempt.current && void decide(attempt.current.decision)}
+            >
+              Try again
+            </Button>
+          )}
+          {needsRefresh && (
+            <Button
+              variant="link"
+              onClick={async () => {
+                if (await refresh()) {
+                  setNeedsRefresh(false);
+                  setError(null);
+                }
+              }}
+            >
+              Refresh request
+            </Button>
+          )}
+        </div>
+      )}
+      {pending &&
+        (viewer === "member" ? (
+          <footer className="flex justify-end gap-2">
+            <Button variant="outline" disabled={busy || uncertain} onClick={() => void decide("decline")}>
+              Decline
+            </Button>
+            <Button disabled={busy || uncertain} aria-busy={busy} onClick={() => void decide("approve")}>
+              Approve
+            </Button>
+          </footer>
+        ) : (
+          <p className="text-xs leading-normal text-muted-foreground">
+            Members of the Room approve or decline. Join to decide.
+          </p>
+        ))}
+    </article>
+  );
+}

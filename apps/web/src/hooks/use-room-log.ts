@@ -338,6 +338,27 @@ export function useRoomLog({
     void syncOfRoom.current?.receive([event]);
   }, []);
 
+  /** A decision answers with no event; catch up from the contiguous position, including every page. */
+  const refresh = useCallback(async () => {
+    const sync = syncOfRoom.current;
+    let after = sync?.position();
+    if (!sync || after === undefined) return false;
+    while (syncOfRoom.current === sync) {
+      const result = await fetchRoomEvents(client, roomId, { after });
+      if (!result.ok) {
+        failureMessage(result.failure);
+        return false;
+      }
+      if (result.value.events.length === 0) return true;
+      await sync.receive(result.value.events);
+      const next = sync.position();
+      if (next === undefined || next <= after) return false;
+      after = next;
+      if (after >= result.value.lastSeq) return true;
+    }
+    return false;
+  }, [client, roomId, failureMessage]);
+
   /** "Try again": the messages not sent go again, in order, with the same `eventId`s. */
   const retry = useCallback((eventId: string) => {
     queueOfRoom.current?.retry(eventId);
@@ -359,5 +380,6 @@ export function useRoomLog({
     send,
     retry,
     record,
+    refresh,
   };
 }

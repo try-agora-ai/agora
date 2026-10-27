@@ -311,6 +311,9 @@ export function RoomView({
         />
         {banner}
         <RoomConversation
+          client={client}
+          onSignedOut={onSignedOut}
+          viewer={active.some((member) => member.userId === user.id) ? "member" : "reader"}
           citationStates={citationStates}
           log={log}
           roomId={room.id}

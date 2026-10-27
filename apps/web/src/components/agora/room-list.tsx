@@ -61,6 +61,7 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }
               href={roomPath(room.id)}
               onOpen={() => onOpenRoom(room.id)}
               mentioned={room.mentioned}
+              approval={room.access === "member" && (room.pendingApprovals ?? 0) > 0}
               noAccess={room.access === "suspended"}
             />
           ))}

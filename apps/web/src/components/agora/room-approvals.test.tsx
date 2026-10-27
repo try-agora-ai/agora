@@ -1,0 +1,323 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { RoomView } from "./room-view.tsx";
+
+const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
+const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
+const APPROVAL = "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
+const RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+const AT = "2026-10-26T14:02:00.000Z";
+const decisionPath = `POST /api/rooms/${ROOM}/approvals/${APPROVAL}/decision`;
+const envelope = (seq: number) => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
+  createdAt: AT,
+});
+const requested = {
+  ...envelope(1),
+  type: "approval.requested",
+  author: { type: "agent", id: AGENT },
+  payload: {
+    approvalId: APPROVAL,
+    runId: RUN,
+    requestedBy: ANA.id,
+    toolId: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2",
+    toolName: "Linear",
+    operation: "create_issue",
+    args: {
+      team: "Product",
+      title: "Checkout fails on Safari",
+      priority: 2,
+      labels: ["launch", "onboarding"],
+      description: "Exact arguments\n".repeat(12),
+    },
+    expiresAt: "2026-10-27T14:02:00.000Z",
+  },
+};
+function setup({
+  reader = false,
+  reply = Promise.resolve({ status: 204, body: null }),
+  routes = {},
+}: {
+  reader?: boolean;
+  reply?: Promise<{ status: number; body: unknown }>;
+  routes?: Parameters<typeof fakeApiFetch>[0];
+} = {}) {
+  const api = fakeApiFetch({
+    [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events: [requested], lastSeq: 1 } },
+    [decisionPath]: reply,
+    [`/api/rooms/${ROOM}/events?after=1`]: { status: 200, body: { events: [], lastSeq: 1 } },
+    ...routes,
+  });
+  const live = fakeRealtime();
+  const view = render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={live.realtime}
+      room={{
+        id: ROOM,
+        name: "launch-plan",
+        createdAt: AT,
+        members: reader ? [] : [{ userId: ANA.id, name: ANA.name, role: "member" }],
+        agents: [{ agentId: AGENT, name: "Atlas", archived: false }],
+      }}
+      workspaceName="Acme"
+      user={ANA}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onRemoved={() => undefined}
+    />,
+  );
+  return { api, live, ...view };
+}
+
+// fails if: the request is hidden, any argument is omitted or reformatted, or two clicks send two decisions
+it("an active member sees the exact arguments and two clicks approve only once", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = setup({ reply: held.promise });
+  expect(await screen.findByText("create_issue")).toBeVisible();
+  expect(screen.getByText("Atlas")).toBeVisible();
+  expect(screen.getByText(/Asked by Ana Souza/)).toBeVisible();
+  expect(screen.getByText('["launch","onboarding"]')).toBeVisible();
+  expect(screen.getByText("2")).toBeVisible();
+  const toggle = screen.getByRole("button", { name: "Show all" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(screen.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+  const approve = screen.getByRole("button", { name: "Approve" });
+  fireEvent.click(approve);
+  fireEvent.click(approve);
+  await waitFor(() => expect(api.requests.filter((call) => call === decisionPath)).toHaveLength(1));
+  expect(api.bodies).toEqual([{ decision: "approve", eventId: expect.stringMatching(/^[0-9a-f-]{36}$/) }]);
+  expect(screen.getByRole("button", { name: "Decline" })).toBeDisabled();
+  await act(async () => held.resolve({ status: 204, body: null }));
+});
+
+// fails if: approval and action events do not update the original card live, or expose another run's state
+it("the request changes in place from approved to running and done without exposing a Tool result", async () => {
+  const { live } = setup();
+  await screen.findByRole("button", { name: "Approve" });
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  const card = screen.getByRole("article", { name: "Atlas approval request" });
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(2),
+        type: "approval.approved",
+        author: { type: "user", id: ANA.id },
+        payload: { approvalId: APPROVAL, runId: RUN },
+      },
+    }),
+  );
+  expect(card).toHaveAttribute("data-state", "approved");
+  expect(within(card).getByText(/Approved by Ana Souza/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(3),
+        type: "run.state_changed",
+        author: { type: "system" },
+        payload: { runId: RUN, agentId: AGENT, triggerSeq: 1, status: "working" },
+      },
+    }),
+  );
+  expect(card).toHaveAttribute("data-state", "running");
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(4),
+        type: "action.finished",
+        author: { type: "system" },
+        payload: { approvalId: APPROVAL, runId: RUN, status: "executed" },
+      },
+    }),
+  );
+  expect(card).toHaveAttribute("data-state", "done");
+  expect(screen.getAllByRole("article", { name: "Atlas approval request" })).toHaveLength(1);
+  expect(within(card).getByText(/done in Linear/)).toBeVisible();
+});
+
+const problem = (code: string) => ({
+  status: 409,
+  body: { type: "about:blank", title: "Decision refused", status: 409, code, detail: "Server detail" },
+});
+// fails if: an expired decision remains pending or shows a success, instead of the personal late-approval note
+it("a late approval shows Expired and the personal note, and synchronizes the log", async () => {
+  const expired = {
+    ...envelope(2),
+    type: "approval.expired",
+    author: { type: "system" },
+    payload: { approvalId: APPROVAL, runId: RUN },
+  };
+  const { api } = setup({
+    reply: Promise.resolve(problem("approval_expired")),
+    routes: { [`/api/rooms/${ROOM}/events?after=1`]: { status: 200, body: { events: [expired], lastSeq: 2 } } },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  expect(
+    await screen.findByText("Your approval arrived after the request expired, so it wasn't used. Nothing was done."),
+  ).toBeVisible();
+  expect(screen.getByText("Expired")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM}/events?after=1`));
+});
+
+// fails if: an Owner reading without membership can approve, or loses any of the request's arguments
+it("an Owner reading sees the whole request with no decision buttons", async () => {
+  const { api } = setup({ reader: true });
+  expect(await screen.findByText("create_issue")).toBeVisible();
+  expect(screen.getByText("Checkout fails on Safari")).toBeVisible();
+  expect(screen.getByText("Members of the Room approve or decline. Join to decide.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
+  expect(api.requests).not.toContain(decisionPath);
+});
+
+// fails if: retries change the eventId or silently change a decision whose answer was lost
+it("a failed send keeps the same decision and eventId when retried", async () => {
+  const { api } = setup({
+    routes: {
+      [decisionPath]: [new TypeError("Network lost"), { status: 204, body: null }],
+      [`/api/rooms/${ROOM}/events?after=1`]: { status: 200, body: { events: [], lastSeq: 1 } },
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Decline" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't send the decision.");
+  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(api.bodies).toHaveLength(2));
+  expect(api.bodies[0]).toEqual({ decision: "decline", eventId: expect.any(String) });
+  expect(api.bodies[1]).toEqual(api.bodies[0]);
+});
+
+// fails if: another person's decision leaves stale Approve buttons or shows a personal late-approval note
+it("approval_not_pending reads the already decided card without a personal error", async () => {
+  const declined = {
+    ...envelope(2),
+    type: "approval.declined",
+    author: { type: "user", id: ANA.id },
+    payload: { approvalId: APPROVAL, runId: RUN },
+  };
+  setup({
+    reply: Promise.resolve(problem("approval_not_pending")),
+    routes: { [`/api/rooms/${ROOM}/events?after=1`]: { status: 200, body: { events: [declined], lastSeq: 2 } } },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  expect(await screen.findByText("Declined")).toBeVisible();
+  expect(screen.getByText(/Declined by Ana Souza/)).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+// fails if: one of the terminal outcomes stays hidden or the Tool result is rendered instead of its state
+it.each([
+  ["executed", "Done", "done in Linear"],
+  ["failed", "Failed", "Linear returned an error, so nothing was done"],
+  ["interrupted", "Interrupted", "may or may not have happened in Linear"],
+  ["not_allowed", "Not allowed", "No longer allowed in this Room"],
+])("action.finished %s updates the original card to %s", async (status, label, text) => {
+  const { live } = setup();
+  await screen.findByText("create_issue");
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(2),
+        type: "approval.approved",
+        author: { type: "user", id: ANA.id },
+        payload: { approvalId: APPROVAL, runId: RUN },
+      },
+    }),
+  );
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(3),
+        type: "action.finished",
+        author: { type: "system" },
+        payload: { approvalId: APPROVAL, runId: RUN, status },
+      },
+    }),
+  );
+  expect(screen.getByText(label)).toBeVisible();
+  expect(screen.getByText(new RegExp(text))).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+// fails if: an expiry from the stream needs a click or reload, or wrongly shows the personal late-approval note
+it("an expiry received live is shared without the personal late-approval note", async () => {
+  const { live } = setup();
+  await screen.findByText("create_issue");
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(2),
+        type: "approval.expired",
+        author: { type: "system" },
+        payload: { approvalId: APPROVAL, runId: RUN },
+      },
+    }),
+  );
+  expect(screen.getByText("Expired")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+// fails if: cancelling the run leaves its pending approval actionable
+it("a cancelled run makes its pending approval Not needed", async () => {
+  const { live } = setup({ routes: { [`/api/rooms/${ROOM}/runs/attention`]: { status: 200, body: { runs: [] } } } });
+  await screen.findByText("create_issue");
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(2),
+        type: "run.state_changed",
+        author: { type: "system" },
+        payload: {
+          runId: RUN,
+          agentId: AGENT,
+          triggerSeq: 1,
+          status: "cancelled",
+          requestedBy: ANA.id,
+          reason: "nothing_posted",
+        },
+      },
+    }),
+  );
+  expect(screen.getByText("Not needed")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+// fails if: a decision on a different approval in the same run updates this request
+it("an event of another approval leaves this request pending", async () => {
+  const { live } = setup();
+  await screen.findByText("create_issue");
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(2),
+        type: "approval.declined",
+        author: { type: "user", id: ANA.id },
+        payload: { approvalId: "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f3", runId: RUN },
+      },
+    }),
+  );
+  expect(screen.getByText("Awaiting approval")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled();
+});
