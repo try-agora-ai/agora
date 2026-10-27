@@ -38,10 +38,23 @@ export async function requireRoomAccess(
   if (!found) return err({ code: "room_not_found" });
   // Only someone outside the Room needs the role; a member's follow keeps reading only the Room's tables.
   const workspaceRole = found.membership === null ? await findActiveRole(deps.db, auth, auth.userId) : null;
-  const facts = { ...found, workspaceRole };
+  return decideRoomAccess(deps.logger, auth, roomId, { ...found, workspaceRole }, can);
+}
+
+/**
+ * The decision of `requireRoomAccess` on facts already read, for a reader that reads them for several people at once
+ * (#517): each person is decided by `can` on their own facts.
+ */
+export function decideRoomAccess(
+  logger: Deps["logger"],
+  auth: AuthContext,
+  roomId: string,
+  facts: RoomAccess,
+  can: (actor: AuthContext, facts: RoomReadFacts) => boolean = canReadRoom,
+): Result<RoomAccess, RoomNotFound> {
   if (!can(auth, facts)) {
     // The source of the "access denied for not being a member" counter (ADR-0014: ids only, no Room content).
-    deps.logger.info("room access denied", {
+    logger.info("room access denied", {
       reason: "not_a_member",
       roomId: toPublicId("room", roomId),
       workspaceId: toPublicId("workspace", auth.workspaceId),

@@ -151,9 +151,11 @@ it("a removal committed between the membership check and the read of the log del
     async deliver(_roomId, events) {
       delivered.push(...events.map((event) => (event.type === "message.posted" ? event.payload.text : event.type)));
       if (delivered.length > 1) return;
-      // The next read of the log passes its membership check (Bea is still in) and then waits for this lock.
+      // The next read of the log passes its membership check (Bea is still in) and then waits for this lock. A page
+      // shorter than the limit ends the read (#517), so the notice of what is about to be written wakes it.
       await holder.query("begin");
       await holder.query("lock table room_event in access exclusive mode");
+      await announceRoomEvent(deps, { roomId, seq: 2 });
       locked.resolve();
     },
     async end(_roomId, reason) {

@@ -10,7 +10,7 @@ import {
   toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { changeToolAudience, createCollection, expireApproval } from "@agora/domain";
+import { changeToolAudience, createCollection, expireApproval, followRoom, toolAccountLabels } from "@agora/domain";
 import {
   askApproval,
   type FakeLinearMcpServer,
@@ -254,4 +254,56 @@ it("SSE approval replay includes only the account label the reader can see now",
   if (!created.ok) throw new Error(created.error.code);
   expect((await changeToolAudience(deps, owner, { toolId, audienceCollectionId: created.value.id })).ok).toBe(true);
   expect(await replay()).not.toHaveProperty("toolAccountName");
+});
+
+// fails if: the shared reader omits approval projection, shares the first person's Tool permissions, or projects
+// outside the snapshot that authorized the page
+it("a shared approval replay projects each reader's account label in the same permission snapshot", async () => {
+  const { deps, owner, beaSession, roomId, toolId } = await scenario();
+  const collection = await createCollection(deps, owner, { name: "Private", items: [] });
+  if (!collection.ok) throw new Error(collection.error.code);
+  expect((await changeToolAudience(deps, owner, { toolId, audienceCollectionId: collection.value.id })).ok).toBe(true);
+  const beaIdentity = await deps.identity.readSession(beaSession);
+  if (!beaIdentity) throw new Error("Bea must have a session");
+  const beaAuth = { ...owner, userId: beaIdentity.user.id, role: "member" as const };
+  const snapshots = new Set<Parameters<typeof toolAccountLabels>[0]>();
+  const readers: string[] = [];
+  const enriched = {
+    ...deps,
+    toolAccountLabels: async (...args: Parameters<typeof toolAccountLabels>) => {
+      snapshots.add(args[0]);
+      readers.push(args[1].userId);
+      return toolAccountLabels(...args);
+    },
+  };
+  const bareRoomId = fromPublicId("room", roomId) ?? "";
+  const follows = await Promise.all(
+    [owner, beaAuth].map((auth) => followRoom(enriched, auth, { roomId: bareRoomId, lastSeenSeq: 0 })),
+  );
+  const received = follows.map((follow) => {
+    if (!follow.ok) throw new Error(follow.error.code);
+    const request = Promise.withResolvers<unknown>();
+    follow.value.start({
+      async deliver(_roomId, events) {
+        request.resolve(events.find((event) => event.type === "approval.requested")?.payload);
+      },
+      async end(_roomId, reason) {
+        request.reject(new Error(reason));
+      },
+      fail(_roomId, error) {
+        request.reject(error);
+      },
+    });
+    return request.promise;
+  });
+  try {
+    const [owned, member] = await Promise.all(received);
+    expect(owned).toMatchObject({ toolAccountName: "agora-bot@acme.test" });
+    expect(member).not.toHaveProperty("toolAccountName");
+    expect(readers).toEqual([owner.userId, beaAuth.userId]);
+    expect(snapshots.size).toBe(1);
+    expect(deps.logger.lines.filter((line) => line.msg === "room page read").map((line) => line.streams)).toContain(2);
+  } finally {
+    await Promise.all(follows.map((follow) => (follow.ok ? follow.value.stop() : Promise.resolve())));
+  }
 });

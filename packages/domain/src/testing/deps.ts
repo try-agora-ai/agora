@@ -3,6 +3,7 @@ import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
 import type { AgentTools } from "../modules/agents/index.ts";
 import { agentTools } from "../modules/library/index.ts";
+import { createRoomReaders } from "../modules/rooms/index.ts";
 import type { Clock } from "../platform/clock.ts";
 import { closeDb, createDb } from "../platform/db/create-db.ts";
 import type { Logger } from "../platform/logger.ts";
@@ -114,6 +115,8 @@ export function makeTestDeps(
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
     ownerOpeningWindowMs: 30 * 60_000,
+    // One per makeTestDeps, as one per API process: two of them are two instances.
+    roomReaders: createRoomReaders(),
     // #383: the defaults of the configuration.
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     libraryUpload: {

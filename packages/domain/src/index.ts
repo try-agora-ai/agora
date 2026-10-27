@@ -101,6 +101,7 @@ export {
   addRoomMember,
   changeMemberRole,
   createRoom,
+  createRoomReaders,
   createWorkspaceWithDefaultRoom,
   endAgentStep,
   followAttention,
