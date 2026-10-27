@@ -12,8 +12,14 @@ type WorkRoom = RoomView & { mentioned: boolean; suspended: boolean; pendingAppr
  * nothing of it reaches them (#304).
  */
 export async function listRoomsWithApprovals(deps: Pick<Deps, "db">, auth: AuthContext): Promise<WorkRoom[]> {
-  const rooms = await listRooms(deps, auth);
-  const active = rooms.filter((room) => !room.suspended).map((room) => room.id);
-  const pending = await countPendingApprovals(deps.db, auth, active);
-  return rooms.map((room) => ({ ...room, pendingApprovals: room.suspended ? 0 : (pending.get(room.id) ?? 0) }));
+  // ADR-0070: participation and activity must describe the same snapshot, including a concurrent suspension.
+  return deps.db.transaction(
+    async (tx) => {
+      const rooms = await listRooms({ db: tx }, auth);
+      const active = rooms.filter((room) => !room.suspended).map((room) => room.id);
+      const pending = await countPendingApprovals(tx, auth, active);
+      return rooms.map((room) => ({ ...room, pendingApprovals: room.suspended ? 0 : (pending.get(room.id) ?? 0) }));
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
 }

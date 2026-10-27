@@ -1,5 +1,6 @@
-import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { listRoomsOfCaller, type RoomView } from "./rooms.repo.ts";
 
 /**
@@ -7,7 +8,7 @@ import { listRoomsOfCaller, type RoomView } from "./rooms.repo.ts";
  * mentions them (#17), and whether they are suspended in it (#304), which shows only its name.
  */
 export async function listRooms(
-  deps: Pick<Deps, "db">,
+  deps: { db: Db | Tx },
   auth: AuthContext,
 ): Promise<Array<RoomView & { mentioned: boolean; suspended: boolean }>> {
   return listRoomsOfCaller(deps.db, auth);

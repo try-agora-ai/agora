@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type pg from "pg";
 import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -205,4 +206,88 @@ it("every active member reads one pending approval in the list of Rooms while it
   expect(decided.ok).toBe(true);
   expect(await pendingIn(deps, owner)).toEqual({ General: 0 });
   expect(await pendingIn(deps, member)).toEqual({ General: 0 });
+});
+
+// fails if: participation is read before suspension but approvals are counted from a later snapshot
+it("a suspension between participation and approval reads cannot reveal a later approval", async () => {
+  const { deps, linear } = await withLinear();
+  const { owner, member, roomId, ask } = await scenario(deps, linear);
+  const created = await createCollection(deps, owner, { name: "Engineering", items: [] });
+  if (!created.ok) throw new Error(created.error.code);
+  const collectionId = created.value.id;
+  const granted = await grantAccess(deps, owner, { collectionId, userId: member.userId });
+  if (!granted.ok) throw new Error(granted.error.code);
+  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
+  if (!linked.ok) throw new Error(linked.error.code);
+
+  const reader = makeTestDeps();
+  const reached = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let paused = false;
+  // Intercept only pg's delivery of a real query result, after its snapshot was read. Both pool queries and
+  // transaction queries still go to Postgres; writes use a separate pool and can commit while this read waits.
+  const barrier = <T extends pg.Pool["query"] | pg.PoolClient["query"]>(query: T): T =>
+    new Proxy(query, {
+      apply(target, client, args) {
+        const result = Reflect.apply(target, client, args);
+        const sql = typeof args[0] === "string" ? args[0] : args[0]?.text;
+        if (result instanceof Promise && sql?.includes('from "room_member"') && !paused) {
+          paused = true;
+          return result.then(async (rows) => {
+            reached.resolve();
+            await resume.promise;
+            return rows;
+          });
+        }
+        return result;
+      },
+    });
+  reader.db.$client.query = barrier(reader.db.$client.query);
+  reader.db.$client.on("connect", (client) => {
+    client.query = barrier(client.query);
+  });
+  const reading = listRoomsWithApprovals(reader, member);
+  try {
+    await reached.promise;
+    const revoked = await revokeAccess(deps, owner, { collectionId, userId: member.userId });
+    if (!revoked.ok) throw new Error(revoked.error.code);
+    await ask();
+    resume.resolve();
+    expect((await reading).find((room) => room.id === roomId)).toMatchObject({
+      suspended: false,
+      pendingApprovals: 0,
+    });
+    expect((await listRoomsWithApprovals(deps, member)).find((room) => room.id === roomId)).toMatchObject({
+      suspended: true,
+      pendingApprovals: 0,
+    });
+    expect((await listRoomsWithApprovals(deps, owner)).find((room) => room.id === roomId)).toMatchObject({
+      suspended: false,
+      pendingApprovals: 1,
+    });
+  } finally {
+    resume.resolve();
+    await reading;
+  }
+});
+
+// fails if: resending an approval decision publishes a second notice on any active member's channel
+it.each(["approve", "decline"] as const)("resending an %s decision tells no member again", async (decision) => {
+  const { deps, linear } = await withLinear();
+  const { owner, member, roomId, ask } = await scenario(deps, linear);
+  const { approvalId } = await ask();
+  const channels = await Promise.all([owner, member].map((auth) => channelOf(deps, auth)));
+  const input = { roomId, approvalId, eventId: randomUUID(), decision };
+  try {
+    expect(await decideApproval(deps, member, input)).toMatchObject({ ok: true, value: { decided: true } });
+    expect(await decideApproval(deps, member, input)).toMatchObject({ ok: true, value: { decided: false } });
+    // The sentinel follows every notice on the same subscription; observing it proves earlier delivery completed.
+    for (const auth of [owner, member]) await deps.redis.publish(`person:${auth.userId}`, "barrier");
+    for (const channel of channels) {
+      await expect.poll(() => channel.messages.at(-1)).toBe("barrier");
+      expect(channel.messages).toEqual([JSON.stringify({ roomId, attention: "approvals" }), "barrier"]);
+    }
+  } finally {
+    await Promise.all(channels.map((channel) => channel.stop()));
+  }
 });

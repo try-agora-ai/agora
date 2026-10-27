@@ -123,7 +123,7 @@ export async function findApprovalOfPark(
  * not the time: one past its time is pending until the run's timer expires it, and the Room is told then.
  */
 export async function countPendingApprovals(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
   roomIds: string[],
 ): Promise<Map<string, number>> {

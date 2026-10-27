@@ -76,7 +76,7 @@ it("who asked hears room.mentioned and has the @ once the run's reply is posted,
   }
 });
 
-// fails if: who asked for a run is not told that it failed or stopped at a limit, as it is told of its reply
+// fails if: who asked for a run is not told that it failed or stopped at a limit, or is told again on a resend
 it.each([
   ["failed", "model_unavailable"],
   ["stopped at a limit", "step_limit"],
@@ -91,6 +91,8 @@ it.each([
   const runId = await workingRun(deps, member, { roomId, agentId, seq: asked.value.event.seq });
   const ada = await hearing(deps, owner);
   const bea = await hearing(deps, member);
+  const messages: string[] = [];
+  const stopChannel = await deps.redis.subscribe(`person:${member.userId}`, (message) => messages.push(message));
   try {
     const ended = await endRunWithoutReply(deps, member, { runId, outcome });
     expect(ended).toMatchObject({ ok: true, value: { outcome, resent: false } });
@@ -104,8 +106,13 @@ it.each([
       ok: true,
       value: { resent: true },
     });
+    // The sentinel follows every notice on the same subscription, so absence is checked after delivery completed.
+    await deps.redis.publish(`person:${member.userId}`, "barrier");
+    await expect.poll(() => messages.at(-1)).toBe("barrier");
+    expect(messages.filter((message) => message !== "barrier")).toHaveLength(1);
+    expect(bea.heard).toEqual([roomId]);
   } finally {
-    await Promise.all([ada.stop(), bea.stop()]);
+    await Promise.all([ada.stop(), bea.stop(), stopChannel()]);
   }
 });
 

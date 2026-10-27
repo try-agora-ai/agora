@@ -129,7 +129,7 @@ export async function wasSuspendedAfter(
  * never mentioned: nothing of it reaches them.
  */
 export async function listRoomsOfCaller(
-  db: Db,
+  db: Db | Tx,
   auth: AuthContext,
 ): Promise<Array<RoomView & { mentioned: boolean; suspended: boolean }>> {
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
