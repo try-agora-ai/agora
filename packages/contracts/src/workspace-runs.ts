@@ -3,7 +3,8 @@ import { AgentId, RoomId, RunId, UserId } from "./ids.ts";
 
 // #22: the Owner's Runs, in Manage. Apart from `runs.ts`, which the workflows import and must stay free of Zod.
 
-const RunStatus = z.enum(["queued", "working", "done", "limit_reached", "failed", "cancelled"]);
+// #386: `awaiting_approval`, a run paused on a write until a person of the Room decides it.
+const RunStatus = z.enum(["queued", "working", "awaiting_approval", "done", "limit_reached", "failed", "cancelled"]);
 
 /** How a finished run ended, as `run.outcome` keeps it: a closed list of codes, never the provider's words. */
 const RunOutcome = z.enum([
@@ -22,6 +23,9 @@ const RunOutcome = z.enum([
   "held_by_gate",
   "partial_posted",
   "nothing_posted",
+  // #387: a person stopped the run, or removed it from the queue before it started.
+  "stopped",
+  "removed_from_queue",
 ]);
 
 /**

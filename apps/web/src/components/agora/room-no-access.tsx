@@ -1,5 +1,5 @@
 import { Lock } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Notice } from "./notice.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
@@ -17,6 +17,14 @@ type Props = {
  * the screen, as the empty state of the Collections panel (#242).
  */
 export function RoomNoAccess({ roomName, changedWhileOpen, banner }: Props) {
+  const title = useRef<HTMLHeadingElement>(null);
+  // #497: the composer the person was in went with the conversation, and the focus with it, to the body. It goes to
+  // what replaced them; focus they had moved elsewhere, as to the sidebar, stays where it is.
+  useEffect(() => {
+    if (changedWhileOpen && (document.activeElement === null || document.activeElement === document.body)) {
+      title.current?.focus();
+    }
+  }, [changedWhileOpen]);
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
       <WorkHeader context="Work" title={roomName} />
@@ -28,7 +36,9 @@ export function RoomNoAccess({ roomName, changedWhileOpen, banner }: Props) {
         <span className="flex size-10 items-center justify-center rounded-xl bg-muted">
           <Lock aria-hidden className="size-5 text-muted-foreground" />
         </span>
-        <h2 className="text-sm leading-normal font-semibold">No access</h2>
+        <h2 ref={title} tabIndex={-1} className="text-sm leading-normal font-semibold outline-none">
+          No access
+        </h2>
         <p className="max-w-100 text-center text-13 leading-normal text-muted-foreground">
           You no longer have access to a Collection this Room uses. An Owner can give it back.
         </p>

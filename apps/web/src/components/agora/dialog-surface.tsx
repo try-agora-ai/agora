@@ -1,9 +1,10 @@
 import { XIcon } from "lucide-react";
-import { Dialog as DialogPrimitive } from "radix-ui";
+import type { Dialog as DialogPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils.ts";
+import { ReturningContent } from "./returning-content.tsx";
 
 /**
  * Figma: Overlay / Dialog, the backdrop and the box every Kind shares. Built from the parts of shadcn's DialogContent
@@ -18,7 +19,7 @@ export function DialogSurface({
   return (
     <DialogPortal>
       <DialogOverlay className="bg-foreground/50 supports-backdrop-filter:backdrop-blur-none" />
-      <DialogPrimitive.Content
+      <ReturningContent
         data-slot="dialog-content"
         // Figma: Agora / Feedback / Notice is the dialog's shadow; it has no CSS token yet.
         className={cn(

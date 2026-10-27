@@ -2,14 +2,21 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { AgentRuntime, AgentUsage } from "../../ports/agent-runtime.ts";
+import type { AgentRuntime, AgentTranscript, AgentUsage } from "../../ports/agent-runtime.ts";
 import type { RunLimit } from "../rooms/index.ts";
 import { markedSources, type RetrievedSource } from "./citations.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
-import { type RunWait, runTools, type SearchTopK, type ToolGatewayDeps, topKFor } from "./tool-gateway.ts";
+import {
+  type PendingAction,
+  type RunWait,
+  runTools,
+  type SearchTopK,
+  type ToolGatewayDeps,
+  topKFor,
+} from "./tool-gateway.ts";
 
 /**
  * The model's turn: the agent's final text, or the limit it stopped at, with nothing to post (#20); or that `signal`
@@ -21,7 +28,30 @@ type GeneratedRunReply =
   | { kind: "limit_reached"; limit: RunLimit; spent: RunSpent }
   | { kind: "aborted"; text: string; spent: RunSpent }
   /** #305: the Room's permissions changed before a call to a tool; the reply is generated again, nothing posted. */
-  | { kind: "permissions_changed"; spent: RunSpent };
+  | { kind: "permissions_changed"; spent: RunSpent }
+  /**
+   * #386: the model asked for a write: the reply paused on it, and goes on from `transcript` once the Room decides it.
+   * `sources`, what the searches gave it so far, which the reply that goes on may still cite.
+   */
+  | {
+      kind: "approval_needed";
+      transcript: AgentTranscript;
+      action: PendingAction;
+      sources: RetrievedSource[];
+      usage: AgentUsage;
+      spent: RunSpent;
+    };
+
+/**
+ * #386: a reply that paused on a write goes on: from its `transcript`, with `result` as what the write gave back, and
+ * `sources` what its searches had given it. `permissionsVersion`, the one the paused generation began with.
+ */
+export type ResumedReply = {
+  transcript: AgentTranscript;
+  result: string;
+  sources: RetrievedSource[];
+  permissionsVersion: number;
+};
 
 /**
  * The agent's reply for a run (#18): its context sent to the model through the agent runtime. It posts nothing:
@@ -81,6 +111,13 @@ type GenerateInput = {
   unknownUsageCalls: number;
   onSpent: (spent: RunSpent) => void;
   onProgress: () => void;
+  /**
+   * #386: the reply pauses on a write (`approval_needed`) instead of telling the model it needs an approval. A workflow
+   * from before #386 cannot wait for one, and asks without it.
+   */
+  pauseOnWrites?: boolean | undefined;
+  /** #386: the paused reply this generation goes on from. */
+  resume?: ResumedReply | undefined;
 };
 
 async function generate(
@@ -107,8 +144,23 @@ async function generate(
     spent = afterWork({ ...next, activeMs: input.spent.activeMs }, deps.clock.now().getTime() - startedAt);
     input.onSpent(spent);
   };
+  // #386: a transcript of another version of the Room's permissions is not gone on from: it may hold what the Room no
+  // longer allows. The generation starts over from the Room, as a redo does (ADR-0056).
+  const resume =
+    input.resume !== undefined && input.resume.permissionsVersion !== run.permissionsVersion ? undefined : input.resume;
+  if (input.resume !== undefined && resume === undefined) {
+    deps.logger.info("run resumed from the start after permissions changed", {
+      runId: toPublicId("run", input.runId),
+      roomId: toPublicId("room", run.roomId),
+      pausedPermissionsVersion: input.resume.permissionsVersion,
+      runPermissionsVersion: run.permissionsVersion,
+    });
+  }
   // #250: what the searches of this attempt gave the model, by ref; a retry searches again, with refs of its own.
-  const received: RetrievedSource[] = [];
+  // #386: a reply that goes on keeps what the searches before its pause gave it, under the same refs.
+  const received: RetrievedSource[] = [...(resume?.sources ?? [])];
+  // #386: the write the reply paused on.
+  let pending: PendingAction | undefined;
   // #305: set by the Tool Gateway when the Room's permissions are no longer the version this generation began with.
   let permissionsChangedTo: number | null = null;
   const { tools, instructions } = await runTools(deps, auth, {
@@ -124,6 +176,11 @@ async function generate(
     onPermissionsChanged: (current) => {
       permissionsChangedTo = current;
     },
+    ...(input.pauseOnWrites === true && {
+      onApprovalNeeded: (action: PendingAction) => {
+        pending = action;
+      },
+    }),
     // ADR-0036: a call to a tool is a step, counted before it runs; at a limit it does not run.
     step: () => {
       if (reachedLimit(spent, input.limits) !== null) return false;
@@ -141,6 +198,7 @@ async function generate(
       signal: input.signal,
       onProgress: input.onProgress,
       tools,
+      ...(resume !== undefined && { resume: { transcript: resume.transcript, result: resume.result } }),
       afterModelCall: (usage) => {
         input.onUsage(usage);
         record(afterModelCall(spent, usage));
@@ -168,6 +226,24 @@ async function generate(
       at: "tool",
     });
     return ok({ kind: "permissions_changed", spent });
+  }
+  if (reply.kind === "paused") {
+    if (pending === undefined) throw new Error("The agent runtime paused a reply on no write");
+    // ADR-0014: ids and the operation's name, configuration of the workspace; never an argument.
+    deps.logger.info("run paused for an approval", {
+      runId: toPublicId("run", input.runId),
+      toolId: toPublicId("tool", pending.toolId),
+      operation: pending.operation,
+      steps: spent.steps,
+    });
+    return ok({
+      kind: "approval_needed",
+      transcript: reply.transcript,
+      action: pending,
+      sources: received,
+      usage: reply.usage,
+      spent,
+    });
   }
   if (reply.kind === "stopped") {
     const limit = reachedLimit(spent, input.limits);

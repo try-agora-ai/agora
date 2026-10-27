@@ -1,0 +1,69 @@
+import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { stackInfo } from "./support/stack.ts";
+
+// #496: the QA of the collaboration (2026-10-26, finding 2), on the real stack. A read is the person's, not the
+// tab's: two tabs of Julia, one following another Room, and the mention read in the other. The people come from the
+// demo data (`bun run demo:seed`).
+
+const conversation = (page: Page) => page.getByRole("log", { name: "Conversation" });
+const composer = (page: Page) => page.getByLabel("Message", { exact: true });
+
+async function signIn(browser: Browser, name: string, contexts: BrowserContext[]): Promise<Page> {
+  const context = await browser.newContext({ baseURL: stackInfo().webUrl });
+  contexts.push(context);
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
+  return page;
+}
+
+// fails if: a mention already read in one tab stays falsely unread in another tab even after that tab regains focus.
+test("reading a mention in one tab clears the other tab's marker when it regains focus", async ({ browser }) => {
+  const contexts: BrowserContext[] = [];
+  try {
+    const [igor, julia] = await Promise.all([
+      signIn(browser, "Igor Santos", contexts),
+      signIn(browser, "Julia Reis", contexts),
+    ]);
+    await igor.getByRole("main").getByRole("button", { name: "New room" }).click();
+    const dialog = igor.getByRole("dialog", { name: "New room" });
+    await dialog.getByRole("textbox", { name: "Name" }).fill(`QA read marker ${crypto.randomUUID().slice(0, 8)}`);
+    await dialog.getByRole("button", { name: "Create room" }).click();
+    await expect(conversation(igor)).toBeVisible();
+    const path = new URL(igor.url()).pathname;
+    await conversation(igor).getByRole("button", { name: "Add people" }).click();
+    const people = igor.getByRole("dialog", { name: "Add people" });
+    await people.getByText("julia@northwind.test").click();
+    await people.getByRole("button", { name: "Add 1 member" }).click();
+    await expect(people).not.toBeVisible();
+    await julia.goto(path);
+    await expect(composer(julia)).toBeVisible();
+
+    await julia.getByRole("list", { name: "Rooms" }).getByRole("link", { name: "Sales desk", exact: true }).click();
+    await expect(julia.getByRole("heading", { level: 1, name: "Sales desk", exact: true })).toBeVisible();
+    const secondTab = await julia.context().newPage();
+    await secondTab.goto(new URL(julia.url()).pathname);
+    await expect(composer(secondTab)).toBeVisible();
+    await composer(igor).pressSequentially("@Julia Reis QA shared read marker");
+    await composer(igor).press("Enter");
+    const target = (page: Page) => page.getByRole("list", { name: "Rooms" }).locator(`a[href="${path}"]`);
+    await expect(target(julia)).toContainText(", mentioned");
+    await expect(target(secondTab)).toContainText(", mentioned");
+    await secondTab.bringToFront();
+    await target(secondTab).click();
+    await expect(conversation(secondTab).locator('article[data-mentions-you="true"]')).toHaveCount(1);
+    await expect(target(secondTab)).not.toContainText(", mentioned");
+    await expect
+      .poll(async () => {
+        const response = await julia.context().request.get("/api/rooms");
+        const body = await response.json();
+        return body.rooms.find((entry: { id: string }) => path.endsWith(entry.id))?.mentioned;
+      })
+      .toBe(false);
+    await julia.bringToFront();
+    await expect(target(julia)).not.toContainText(", mentioned");
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+});
