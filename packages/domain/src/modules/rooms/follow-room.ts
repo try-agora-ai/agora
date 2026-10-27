@@ -57,7 +57,7 @@ export type RoomFollow = {
  * With `streamId`, the stream counts as the person's presence in the Room while it is open and its heartbeat goes on
  * (#15), but only while they are a member: an Owner who reads the Room without being one is not present in it, and
  * their opening is recorded (#21). Their reading is checked again on every live check too, so losing the role cuts
- * them off without waiting for a new event. Presence and typing are sent only when they differ from ready's snapshot, or from nobody when no snapshot was requested.
+ * them off without waiting for a new event. The initial nonempty live state is also sent as change frames for older clients; later changes are compared to ready's snapshot or the last frame.
  */
 export async function followRoom(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs" | "roomReaders"> & {
@@ -152,6 +152,7 @@ export async function followRoom(
   // What ready or a live notification last sent; a follow without a snapshot starts from nobody.
   let sentPresent: string[] = [];
   let sentTyping: RoomLiveState["typing"] = [];
+  let firstLiveCheck = true;
   let checking = false;
   let checkAgain = false;
 
@@ -160,8 +161,12 @@ export async function followRoom(
       checkAgain = false;
       const state = await readRoomLiveState(deps, input.roomId);
       const typing = state.typing.filter((author) => author.id !== auth.userId);
-      const presenceChanged = JSON.stringify(state.present) !== JSON.stringify(sentPresent);
-      const typingChanged = JSON.stringify(typing) !== JSON.stringify(sentTyping);
+      // ADR-0005: retain initial change frames for clients that do not read ready's live snapshot.
+      const presenceChanged =
+        JSON.stringify(state.present) !== JSON.stringify(sentPresent) || (firstLiveCheck && state.present.length > 0);
+      const typingChanged =
+        JSON.stringify(typing) !== JSON.stringify(sentTyping) || (firstLiveCheck && typing.length > 0);
+      firstLiveCheck = false;
       if (!presenceChanged && !typingChanged) continue;
       // Only an active member receives who is in the Room. One who left is ended by the read of the log.
       const allowed = await requireRoomAccess(deps, auth, input.roomId);

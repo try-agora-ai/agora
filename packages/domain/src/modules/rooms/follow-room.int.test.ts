@@ -81,6 +81,42 @@ it("a live snapshot becomes the baseline for subsequent expiry notifications", a
   }
 });
 
+// fails if: the ready snapshot suppresses the initial notifications used by clients that only consume changes
+it("a snapshot preserves the initial live notifications and subsequent expirations", async () => {
+  let now = Date.parse("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock: { now: () => new Date(now) } });
+  const { ada, bea, roomId } = await roomWithBea(deps);
+  await signalTyping(deps, bea, { roomId, typing: true });
+  const follow = await followRoom(deps, ada, { roomId, streamId: "0199e5c2-7f3a-7b4c-8d5e-00000000000a" });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const typing: unknown[] = [];
+  const presence: unknown[] = [];
+  try {
+    await follow.value.snapshotLive();
+    follow.value.start({
+      deliver: async () => undefined,
+      end: async () => undefined,
+      fail: (_roomId, error) => {
+        throw error;
+      },
+      typing: async (_roomId, authors) => {
+        typing.push(authors);
+      },
+      presence: async (_roomId, people) => {
+        presence.push(people);
+      },
+    });
+    await expect.poll(() => typing).toEqual([[{ type: "user", id: bea.userId }]]);
+    expect(presence).toEqual([[ada.userId]]);
+    now += 46_000;
+    follow.value.checkLive();
+    await expect.poll(() => typing).toEqual([[{ type: "user", id: bea.userId }], []]);
+    expect(presence).toEqual([[ada.userId], []]);
+  } finally {
+    await follow.value.stop();
+  }
+});
+
 // fails if: a member removed after opening can still obtain the live state from ready
 it("a live snapshot reveals nobody after the recipient leaves the Room", async () => {
   const deps = makeTestDeps();

@@ -78,8 +78,8 @@ it("opening the Room makes the person online for the others within 2 seconds, an
   const beaSession = await beaIn(deps, workspace.id, room.id, true);
   const [ada, bea] = [await userIdOf(app, adaSession), await userIdOf(app, beaSession)];
   const beaSse = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
-  const [own] = await beaSse.events(1);
-  expect(JSON.parse(own?.data ?? "").live).toEqual([{ roomId: room.id, present: [bea], typing: [] }]);
+  const [, own] = await beaSse.events(2);
+  expect(presentIn(own, room.id)).toEqual([bea]);
 
   const adaSse = openSse(await stream(app, adaSession, `room=${room.id}&stream=${ADA_TAB}`));
   const [joined] = await beaSse.events(1, 2_000);
@@ -99,7 +99,7 @@ it("without a heartbeat the person goes offline for the others once the presence
   const beaSession = await beaIn(deps, workspace.id, room.id, true);
   const bea = await userIdOf(app, beaSession);
   const beaSse = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
-  await beaSse.events(1);
+  await beaSse.events(2);
   const adaSse = openSse(await stream(app, adaSession, `room=${room.id}&stream=${ADA_TAB}`));
   await beaSse.events(1);
 
@@ -128,7 +128,7 @@ it("the heartbeat of a stream that is closed gets 404 and the person stays offli
   const beaSession = await beaIn(deps, workspace.id, room.id, true);
   const bea = await userIdOf(app, beaSession);
   const beaSse = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
-  await beaSse.events(1);
+  await beaSse.events(2);
   const adaSse = openSse(await stream(app, adaSession, `room=${room.id}&stream=${ADA_TAB}`));
   await beaSse.events(1);
   await adaSse.close();
@@ -217,9 +217,9 @@ it("planned rotation delivers through the overlap and never removes the person f
   const beaSession = await beaIn(deps, workspace.id, room.id, true);
   const [ada, bea] = [await userIdOf(app, session), await userIdOf(app, beaSession)];
   const observer = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
-  await observer.events(1);
+  await observer.events(2);
   const old = openSse(await stream(rotatingApp, session, `room=${room.id}:0&stream=${ADA_TAB}`));
-  await old.events(1);
+  await old.events(2);
   expect(presentIn((await observer.events(1))[0], room.id)).toEqual([ada, bea].sort());
   expect(await old.events(1)).toEqual([{ event: "reconnect", data: '{"reason":"lifetime"}' }]);
   await post(app, session, room.id, 1);
@@ -227,7 +227,7 @@ it("planned rotation delivers through the overlap and never removes the person f
     expect.objectContaining({ event: "room.event", id: "1", data: expect.stringContaining('"text":"message 1"') }),
   ]);
   const next = openSse(await stream(app, session, `room=${room.id}:0&stream=0199e5c2-7f3a-7b4c-8d5e-00000000000c`));
-  const replay = await next.events(2);
+  const replay = await next.events(3);
   expect(replay[0]?.event).toBe("ready");
   expect(seqsAndTexts(replay.filter((f) => f.event === "room.event"))).toEqual([[1, "message 1"]]);
   await old.close();
