@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyMigrations } from "@agora/domain";
@@ -41,6 +43,7 @@ const TOKENS = {
   coreRunWorker: "e2e-core-token-of-the-run-worker-000000",
   vaultApi: "e2e-vault-token-of-the-api-00000000000",
   vaultConnectors: "e2e-vault-token-of-the-connectors-00000",
+  vaultRunWorker: "e2e-vault-token-of-the-worker-00000000",
   connectors: "e2e-connectors-token-of-the-api-0000000",
   linear: "lin_api_e2e-token-of-the-fake-linear-0000",
 };
@@ -121,6 +124,20 @@ export async function startStack(): Promise<() => Promise<void>> {
     cleanups.push(() => sources.close());
     const linear = await startFakeLinearMcpServer(TOKENS.linear);
     cleanups.push(() => linear.close());
+    // The spec is in another process: this local observer reads the fake's actual calls, never a browser intercept.
+    const linearObserver = createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(linear.calls));
+    });
+    cleanups.push(async () => {
+      linearObserver.closeAllConnections();
+      await new Promise<void>((resolve) => linearObserver.close(() => resolve()));
+    });
+    linearObserver.listen(0, "127.0.0.1");
+    await once(linearObserver, "listening");
+    const observerAddress = linearObserver.address();
+    if (observerAddress === null || typeof observerAddress === "string")
+      throw new Error("The Linear observer has no port");
 
     const binaries = await rustBinaries(`${repoRoot}node_modules/.cache/e2e-rust/${runId}`, (cleanup) =>
       cleanups.push(cleanup),
@@ -156,7 +173,7 @@ export async function startStack(): Promise<() => Promise<void>> {
       CREDENTIALS_PORT: String(vaultPort),
       CREDENTIALS_DATABASE_URL: databaseUrls.credentials,
       CREDENTIALS_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
-      CREDENTIALS_CALLER_TOKENS: `api=${TOKENS.vaultApi},connectors=${TOKENS.vaultConnectors}`,
+      CREDENTIALS_CALLER_TOKENS: `api=${TOKENS.vaultApi},connectors=${TOKENS.vaultConnectors},run-worker=${TOKENS.vaultRunWorker}`,
       ...sources.oauth.vaultEnv(),
     });
     services.push(vault);
@@ -200,7 +217,8 @@ export async function startStack(): Promise<() => Promise<void>> {
     const apiEnv = {
       NODE_ENV: "development",
       DEV_SIGN_IN: "true",
-      LOG_LEVEL: "warn",
+      // Privacy checks must see info logs too, including the line for messages mentioning agents (#393).
+      LOG_LEVEL: "info",
       HOST: "127.0.0.1",
       PORT: String(apiPort),
       API_DATABASE_URL: databaseUrl,
@@ -225,7 +243,12 @@ export async function startStack(): Promise<() => Promise<void>> {
       const code = await new Promise<number | null>((resolve) => step.process.once("exit", resolve));
       if (code !== 0) throw new Error(`${name} failed:\n${step.output()}`);
     };
-    for (const command of ["src/seed.ts", "src/seed-library-demo.ts", "src/seed-permissions-demo.ts"])
+    for (const command of [
+      "src/seed.ts",
+      "src/seed-library-demo.ts",
+      "src/seed-permissions-demo.ts",
+      "src/seed-actions-demo.ts",
+    ])
       await finished(command, "apps/api/", [command], apiEnv);
 
     const api = startService("api", "apps/api/", ["src/main.ts"], apiEnv);
@@ -256,10 +279,14 @@ export async function startStack(): Promise<() => Promise<void>> {
     const info: StackInfo = {
       webUrl,
       sourcesControlUrl: sources.controlUrl,
-      toolServer: { url: linear.url, token: TOKENS.linear },
+      toolServer: { url: linear.url, token: TOKENS.linear, callsUrl: `http://127.0.0.1:${observerAddress.port}` },
       coreTelemetryPort,
       apiLogFile,
       workerEnv: {
+        NODE_ENV: "development",
+        TOOL_SERVER_ALLOWED_HOSTS: linear.host,
+        CREDENTIALS_URL: vaultUrl,
+        CREDENTIALS_RUN_WORKER_TOKEN: TOKENS.vaultRunWorker,
         // The test waits for the line "run worker started", at level info.
         LOG_LEVEL: "info",
         API_DATABASE_URL: databaseUrl,

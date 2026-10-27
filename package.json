@@ -18,6 +18,7 @@
     "demo:seed": "bun run --cwd apps/api demo:seed",
     "demo:seed:library": "bun run --cwd apps/api demo:seed:library",
     "demo:seed:permissions": "bun run --cwd apps/api demo:seed:permissions",
+    "demo:seed:actions": "bun run --cwd apps/api demo:seed:actions",
     "demo:model": "node e2e/demo-model.ts",
     "proof:sources": "bun run --cwd apps/connectors proof:sources",
     "proof:login": "bun run --cwd apps/connectors proof:login",

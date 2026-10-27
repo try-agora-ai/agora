@@ -11,7 +11,7 @@ export type StackInfo = {
   /** Where the spec changes the fake Notion while the Connectors keep it in sync (#261). */
   sourcesControlUrl: string;
   /** The fake of Linear's MCP server, for an Owner adding it as another MCP server (#390), and the token it takes. */
-  toolServer: { url: string; token: string };
+  toolServer: { url: string; token: string; callsUrl: string };
   /**
    * Where the Core sends its spans, on 127.0.0.1 (#332): nothing listens there until a spec starts its receiver on
    * this port, so the Core's spans before that are dropped.

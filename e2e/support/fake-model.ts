@@ -22,7 +22,13 @@ export type FakeModelAnswer =
    * The reply, streamed as OpenAI streams it, once `after` settles: the delay is the test's to control. A function
    * writes it from the chunks the agent's search returned in this request, as a model that cites them does (#261).
    */
-  | { kind: "reply"; text: string | ((chunks: ReadChunk[]) => string); after?: Promise<void> }
+  | {
+      kind: "reply";
+      text: string | ((chunks: ReadChunk[]) => string);
+      after?: Promise<void>;
+      /** #393: stream the draft before holding completion, so Stop must discard actual generated text. */
+      streamBeforeHold?: boolean;
+    }
   /** Asks to call the tool `name` with `args`, as the model does to search the Library (#261). */
   | { kind: "tool_call"; name: string; args: Record<string, string> }
   /** An error status, as a provider that is down answers (503) or one that refuses the request (401). */
@@ -70,6 +76,8 @@ type FakeModelOptions = {
   fallback?: () => FakeModelAnswer;
 };
 
+type ScriptedTurn = FakeModelAnswer | ((body: unknown) => FakeModelAnswer);
+
 /** The Output Checker's verdict (#302): "unsupported" is what the audit panel shows as "Flagged". */
 type OutputCheckVerdict = "supported" | "unsupported";
 
@@ -91,7 +99,9 @@ export class FakeModel {
   received = 0;
   /** Requests whose connection the client closed before the answer ended: a worker that stopped mid-reply. */
   abandoned = 0;
-  private readonly script: FakeModelAnswer[];
+  /** Replies whose text delta has reached the stream, including held drafts. */
+  streamed = 0;
+  private readonly script: ScriptedTurn[];
   private readonly fallback: (() => FakeModelAnswer) | undefined;
   private verdict: ((reply: string) => OutputCheckVerdict) | undefined;
   private readonly waiters: Array<{ count: number; resolve: () => void }> = [];
@@ -107,7 +117,7 @@ export class FakeModel {
   }
 
   /** Adds answers to the end of the script. */
-  willAnswer(...answers: FakeModelAnswer[]): this {
+  willAnswer(...answers: ScriptedTurn[]): this {
     this.script.push(...answers);
     return this;
   }
@@ -168,7 +178,8 @@ export class FakeModel {
       );
       return;
     }
-    const answer = this.script.shift() ?? this.fallback?.();
+    const turn = this.script.shift() ?? this.fallback?.();
+    const answer = typeof turn === "function" ? turn(body) : turn;
     if (!answer) {
       response.writeHead(500, { "content-type": "application/json" });
       response.end(JSON.stringify({ error: { message: "FakeModel: unscripted request", type: "test" } }));
@@ -212,10 +223,15 @@ export class FakeModel {
     const item = { id: "msg_fake", type: "message", role: "assistant", status: "in_progress", content: [] };
     send({ type: "response.created", response: { id: "resp_fake", status: "in_progress" } });
     send({ type: "response.output_item.added", output_index: 0, item });
-    // A held reply is a silent stream: it has to settle within the worker's RUN_STREAM_IDLE_TIMEOUT_MS (#37).
+    const delta = () => {
+      send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text });
+      this.streamed++;
+    };
+    if (answer.streamBeforeHold) delta();
+    // A silent held reply has to settle within the worker's RUN_STREAM_IDLE_TIMEOUT_MS (#37).
     await answer.after;
     if (closed) return;
-    send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text });
+    if (!answer.streamBeforeHold) delta();
     send({
       type: "response.output_item.done",
       output_index: 0,
