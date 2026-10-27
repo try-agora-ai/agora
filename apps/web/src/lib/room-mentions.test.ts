@@ -2,12 +2,12 @@ import { expect, it } from "vitest";
 import type { ListedRoom } from "./api.ts";
 import { withRoomMention } from "./room-mentions.ts";
 
-const room: ListedRoom = { id: "room_a", name: "Design team", createdAt: "2026-10-02T10:00:00.000Z" };
+const room: ListedRoom = { id: "room_a", name: "Design team", access: "member", mentioned: false };
 
 // fails if: confirming a read with no @ creates a new list and renders Work again.
-it.each([undefined, false])("a read preserves the list when mentioned is %s", (mentioned) => {
+it.each([false, true])("an unchanged mention preserves the list when mentioned is %s", (mentioned) => {
   const rooms = [{ ...room, mentioned }];
-  expect(withRoomMention(rooms, "room_a", false)).toBe(rooms);
+  expect(withRoomMention(rooms, "room_a", mentioned)).toBe(rooms);
 });
 
 // fails if: the guard drops a real change or replaces another Room's object.
