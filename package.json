@@ -37,14 +37,15 @@
     "arch:validate": "npx -y likec4@1.59.4 validate architecture",
     "typecheck": "tsc --noEmit -p tests && tsc --noEmit -p e2e && bun run --workspaces --sequential --if-present typecheck",
     "test": "bun run test:scripts && bun run --workspaces --sequential --if-present test",
-    "test:scripts": "node --test \"scripts/*.test.mjs\" \"e2e/support/*.test.ts\"",
+    "test:scripts": "node --test \"scripts/*.test.mjs\" \"e2e/support/*.test.ts\" \"experiments/latency-lab/*.test.mjs\"",
     "test:e2e": "bun run check:node && playwright test -c e2e/playwright.config.ts",
     "build": "bun run --workspaces --sequential --if-present build",
     "verify": "bun run check:node && bun run lint && bun run check:deps && bun run check:boundaries && bun run check:unused && bun run check:patterns && bun run check:glossary && bun run check:skills && bun run check:agents && bun run check:tokens && bun run check:docs && bun run check:core-schemas && bun run check:dust && bun run typecheck && bun run test && bun run build",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:unused": "knip",
     "check:patterns": "node scripts/check-code-patterns.mjs",
-    "branches:prune": "node scripts/prune-branches.mjs"
+    "branches:prune": "node scripts/prune-branches.mjs",
+    "lab:latency": "bun run check:node && node experiments/latency-lab/lab.mjs"
   },
   "devDependencies": {
     "@agora/domain": "workspace:*",
