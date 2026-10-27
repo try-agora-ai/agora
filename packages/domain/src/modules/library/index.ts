@@ -52,6 +52,7 @@ export {
 export { setCollectionItems } from "./set-collection-items.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
+export { toolAccountLabels } from "./tool-account-labels.ts";
 export type { ToolView } from "./tool-view.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

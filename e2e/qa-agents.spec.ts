@@ -1,0 +1,303 @@
+import { randomUUID } from "node:crypto";
+import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
+import {
+  AgentResponse,
+  RoomCandidatesResponse,
+  RoomCreatedResponse,
+  RoomEvent,
+  RoomEventsResponse,
+} from "../packages/contracts/src/index.ts";
+import { FakeModel } from "./support/fake-model.ts";
+import type { Service } from "./support/processes.ts";
+import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { stackInfo } from "./support/stack.ts";
+
+let model: FakeModel;
+let worker: Service | undefined;
+const contexts: BrowserContext[] = [];
+const releases: Array<() => void> = [];
+
+function gate() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  releases.push(resolve);
+  return { opened: promise, open: resolve };
+}
+
+test.beforeEach(async () => {
+  model = new FakeModel();
+  worker = await startRunWorker(await model.start());
+});
+
+test.afterEach(async () => {
+  for (const release of releases.splice(0)) release();
+  const closed = await Promise.allSettled(contexts.splice(0).map((context) => context.close()));
+  try {
+    if (worker) await stopRunWorker(worker);
+  } finally {
+    worker = undefined;
+    await model.stop();
+  }
+  expect(closed.filter((result) => result.status === "rejected")).toHaveLength(0);
+});
+
+async function signedIn(browser: Browser, name: string) {
+  const context = await browser.newContext({ baseURL: stackInfo().webUrl });
+  contexts.push(context);
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
+  return page;
+}
+
+// Fixtures use the public API; the collaboration itself goes through both browsers and the real SSE connection.
+async function sharedRoom(browser: Browser, agentCount = 1) {
+  const owner = await signedIn(browser, "Helena Prado");
+  const member = await signedIn(browser, "Julia Reis");
+  const suffix = randomUUID().slice(0, 8);
+  const name = `QA collaboration ${suffix}`;
+  const headers = { origin: new URL(stackInfo().webUrl).origin };
+  const created = await owner.request.post("/api/rooms", { headers, data: { name } });
+  expect(created.status()).toBe(201);
+  const room = RoomCreatedResponse.parse(await created.json());
+  const candidates = await owner.request.get(`/api/rooms/${room.id}/candidates`);
+  expect(candidates.status()).toBe(200);
+  const julia = RoomCandidatesResponse.parse(await candidates.json()).people.find(
+    (person) => person.name === "Julia Reis",
+  );
+  if (!julia) throw new Error("The seeded member is missing");
+  const added = await owner.request.post(`/api/rooms/${room.id}/members`, {
+    headers,
+    data: { eventId: randomUUID(), userId: julia.userId },
+  });
+  expect(added.status()).toBe(201);
+  RoomEvent.parse(await added.json());
+  const agents: string[] = [];
+  for (let index = 0; index < agentCount; index++) {
+    const agentName = `QA${index + 1} ${suffix}`;
+    const response = await owner.request.post("/api/agents", {
+      headers,
+      data: {
+        name: agentName,
+        description: "QA collaborator",
+        instructions: "Answer the request.",
+        model: "gpt-5-mini",
+      },
+    });
+    expect(response.status()).toBe(201);
+    const agent = AgentResponse.parse(await response.json());
+    const linked = await owner.request.post(`/api/rooms/${room.id}/agents`, {
+      headers,
+      data: { eventId: randomUUID(), agentId: agent.id },
+    });
+    expect(linked.status()).toBe(201);
+    RoomEvent.parse(await linked.json());
+    agents.push(agentName);
+  }
+  // Use the application's own address rather than assuming a route shape.
+  await owner.reload();
+  const link = owner.getByRole("list", { name: "Rooms" }).getByRole("link", { name, exact: true });
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute("href");
+  if (!href) throw new Error("The Room link has no address");
+  await Promise.all([owner.goto(href), member.goto(href)]);
+  for (const page of [owner, member]) {
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  }
+  return { owner, member, agents, room, name };
+}
+
+const conversation = (page: Page) => page.getByRole("log", { name: "Conversation" });
+const replies = (page: Page) => conversation(page).locator('[data-actor="agent"]');
+const working = (page: Page) => page.getByRole("status", { name: "Agents working" });
+
+async function compose(page: Page, agents: string[], request: string) {
+  const box = page.getByRole("textbox", { name: "Message" });
+  for (const name of agents) {
+    await box.pressSequentially(`@${name}`);
+    await page
+      .getByRole("listbox", { name: "Mention" })
+      .getByRole("option", { name: new RegExp(`^${name}`) })
+      .click();
+    await box.pressSequentially(" ");
+  }
+  await box.pressSequentially(request);
+}
+
+async function send(page: Page, agents: string[], request: string) {
+  await compose(page, agents, request);
+  await page.getByRole("textbox", { name: "Message" }).press("Enter");
+  await expect(conversation(page).getByTestId("message-text").filter({ hasText: request })).toHaveCount(1);
+}
+
+async function currentStates(page: Page, roomId: string) {
+  const response = await page.request.get(`/api/rooms/${roomId}/events`);
+  expect(response.status()).toBe(200);
+  const latest = new Map<string, string>();
+  for (const event of RoomEventsResponse.parse(await response.json()).events) {
+    if (event.type === "run.state_changed") latest.set(event.payload.runId, event.payload.status);
+  }
+  return [...latest.values()].sort();
+}
+
+// fails if: three agents cannot start together, a fourth exceeds the Room cap, or either person cannot see its queue.
+test("three agents work together and a fourth waits visibly until a slot opens", async ({ browser }) => {
+  const { owner, member, agents, room } = await sharedRoom(browser, 4);
+  const held = gate();
+  const fourth = gate();
+  model.willAnswer(
+    { kind: "reply", text: "First of three.", after: held.opened },
+    { kind: "reply", text: "Second of three.", after: held.opened },
+    { kind: "reply", text: "Third of three.", after: held.opened },
+    { kind: "reply", text: "Fourth after a slot opens.", after: fourth.opened },
+  );
+  await send(owner, agents.slice(0, 3), "Prepare three independent proposals.");
+  await expect.poll(() => model.received).toBe(3);
+  await send(member, agents.slice(3), "Prepare the fourth proposal.");
+  await expect.poll(() => currentStates(owner, room.id)).toEqual(["queued", "working", "working", "working"]);
+  expect(model.received).toBe(3);
+  for (const page of [owner, member]) {
+    await expect(working(page)).toContainText("and 1 more");
+    const request = conversation(page)
+      .locator('[data-actor="self"], [data-actor="person"]')
+      .filter({ hasText: "Prepare the fourth proposal." });
+    await expect(request).toBeVisible();
+    await expect.soft(request.getByText("Queued", { exact: true })).toBeVisible({ timeout: 2_000 });
+  }
+  held.open();
+  await expect.poll(() => model.received).toBe(4);
+  for (const page of [owner, member]) {
+    await expect(replies(page)).toHaveCount(3);
+    await expect(working(page)).toContainText(agents[3] ?? "Missing fourth agent");
+  }
+  fourth.open();
+  for (const page of [owner, member]) {
+    await expect(replies(page)).toHaveCount(4);
+    await expect(working(page)).toHaveCount(0);
+  }
+});
+
+// fails if: the sixth waiting request bypasses the cap, the accepted requests overlap, or rejection loses the draft.
+test("one agent serves five waiting requests in order and preserves a refused sixth draft", async ({ browser }) => {
+  const { owner, member, agents, room } = await sharedRoom(browser);
+  const held = gate();
+  model.willAnswer({ kind: "reply", text: "Active response.", after: held.opened });
+  for (let index = 1; index <= 5; index++) {
+    model.willAnswer({ kind: "reply", text: `Queued response ${index}.` });
+  }
+  await send(owner, agents, "Start the active request.");
+  await expect.poll(() => model.received).toBe(1);
+  for (let index = 1; index <= 5; index++) await send(member, agents, `Waiting request ${index}.`);
+  await expect
+    .poll(() => currentStates(owner, room.id))
+    .toEqual(["queued", "queued", "queued", "queued", "queued", "working"]);
+  expect(model.received).toBe(1);
+  await compose(member, agents, "Sixth waiting request must stay here.");
+  const rejected = member.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url().endsWith(`/rooms/${room.id}/messages`),
+  );
+  await member.getByRole("textbox", { name: "Message" }).press("Enter");
+  const response = await rejected;
+  expect(response.status()).toBe(409);
+  expect((await response.json()).code).toBe("agent_queue_full");
+  await expect
+    .soft(member.getByRole("textbox", { name: "Message" }))
+    .toHaveValue(/Sixth waiting request must stay here\./, { timeout: 2_000 });
+  await expect
+    .soft(member.getByText(`${agents[0]} already has 5 requests waiting here. Try again when one finishes.`))
+    .toBeVisible({ timeout: 2_000 });
+  await expect(
+    conversation(owner).getByTestId("message-text").filter({ hasText: "Sixth waiting request" }),
+  ).toHaveCount(0);
+  held.open();
+  for (const page of [owner, member]) {
+    await expect(replies(page)).toHaveCount(6);
+    await expect(working(page)).toHaveCount(0);
+    await expect(replies(page).getByTestId("message-text")).toHaveText([
+      "Active response.",
+      "Queued response 1.",
+      "Queued response 2.",
+      "Queued response 3.",
+      "Queued response 4.",
+      "Queued response 5.",
+    ]);
+    const requests = await replies(page)
+      .getByRole("button", { name: /^Go to the request of / })
+      .allTextContents();
+    expect(requests.map((text) => text.match(/Start the active request\.|Waiting request \d\./)?.[0])).toEqual([
+      "Start the active request.",
+      "Waiting request 1.",
+      "Waiting request 2.",
+      "Waiting request 3.",
+      "Waiting request 4.",
+      "Waiting request 5.",
+    ]);
+  }
+  expect(model.received).toBe(6);
+});
+
+// fails if: a fourth mention is partly accepted or its refusal loses the request instead of keeping it editable.
+test("a message mentioning four agents is refused atomically and stays editable", async ({ browser }) => {
+  const { owner, member, agents, room } = await sharedRoom(browser, 4);
+  await compose(member, agents, "This request exceeds the mention limit.");
+  const rejected = member.waitForResponse(
+    (response) => response.request().method() === "POST" && response.url().endsWith(`/rooms/${room.id}/messages`),
+  );
+  await member.getByRole("textbox", { name: "Message" }).press("Enter");
+  const response = await rejected;
+  expect(response.status()).toBe(409);
+  expect((await response.json()).code).toBe("too_many_agents");
+  expect(model.received).toBe(0);
+  expect(await currentStates(owner, room.id)).toEqual([]);
+  await expect(conversation(owner).getByTestId("message-text")).toHaveCount(0);
+  await expect
+    .soft(member.getByRole("textbox", { name: "Message" }))
+    .toHaveValue(/This request exceeds the mention limit\./, { timeout: 2_000 });
+  await expect
+    .soft(member.getByText("Mention up to 3 agents in one message.", { exact: true }))
+    .toBeVisible({ timeout: 2_000 });
+});
+
+// fails if: a short conversation leaves its live working line far above the composer instead of following the approved Room layout.
+test("a short conversation rests above the composer while its agent works", async ({ browser }) => {
+  const { owner, agents } = await sharedRoom(browser);
+  const held = gate();
+  model.willAnswer({ kind: "reply", text: "The answer.", after: held.opened });
+  await send(owner, agents, "Summarize the launch risks.");
+  await expect(working(owner)).toBeVisible();
+  const line = await working(owner).boundingBox();
+  const composer = await owner.getByRole("textbox", { name: "Message" }).boundingBox();
+  if (!line || !composer) throw new Error("Missing conversation layout");
+  expect(composer.y - line.y - line.height).toBeLessThan(60);
+  held.open();
+  await expect(replies(owner)).toHaveCount(1);
+  const request = conversation(owner).locator('[data-actor="self"]').getByTestId("message-text");
+  const before = await request.boundingBox();
+  await replies(owner)
+    .getByRole("button", { name: /^Go to the request of / })
+    .click();
+  await expect(conversation(owner).locator('[data-highlighted="true"]')).toBeVisible();
+  const highlighted = await request.boundingBox();
+  if (!before || !highlighted) throw new Error("Missing highlighted request layout");
+  expect(highlighted.x - before.x).toBe(-8);
+});
+
+// fails if: the Stop alert drifts from the approved 1440 × 900 screen, or Cancel sends a stop request.
+test("the Stop confirmation matches its approved placement and Cancel keeps the run working", async ({ browser }) => {
+  const { owner, agents, room } = await sharedRoom(browser);
+  await owner.setViewportSize({ width: 1440, height: 900 });
+  const held = gate();
+  model.willAnswer({ kind: "reply", text: "The answer after Cancel.", after: held.opened });
+  await send(owner, agents, "Keep working if I cancel Stop.");
+  await expect(working(owner)).toBeVisible();
+  await owner.getByRole("button", { name: "Stop", exact: true }).click();
+  const dialog = owner.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect.poll(async () => Math.round((await dialog.boundingBox())?.y ?? 0)).toBe(300);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(working(owner)).toBeVisible();
+  expect(await currentStates(owner, room.id)).toEqual(["working"]);
+  held.open();
+  await expect(replies(owner)).toHaveCount(1);
+});

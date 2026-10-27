@@ -10,7 +10,7 @@ id="agora-smoke-$(date +%s)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 env_probe_dir=""
 cleanup() {
   docker rm -f -v "$id-web" "$id-web-down" "$id-web-ok" "$id-web-dies" "$id-web-stops" "$id-web-filter-dies" "$id-web-slow" "$id-web-refused" "$id-fake-api" "$id-api" "$id-holder" "$id-otel-api" "$id-otlp" "$id-postgres" "$id-redis" "$id-worker" \
-    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-otlp-core" "$id-credentials" \
+    "$id-temporal" "$id-openai" "$id-otlp-worker" "$id-qdrant" "$id-core" "$id-core-refused" "$id-otlp-core" "$id-credentials" \
     "$id-otlp-credentials" "$id-oauth" "$id-s3" "$id-connectors" "$id-otlp-connectors" >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "agora-api:$id" "agora-web:$id" "agora-api-env:$id" "agora-run-worker:$id" "agora-core:$id" \
@@ -272,6 +272,42 @@ for name in X-Content-Type-Options X-Frame-Options Referrer-Policy; do
     { echo "/api/health through the web must carry $name exactly once" >&2; exit 1; }
 done
 
+# fails if: nginx serves the JavaScript, the CSS, the SVG or the home page without gzip (#454), compresses them on every
+# request instead of sending the files compressed in the image's build, leaves out Vary, so a cache hands the gzip body
+# to a client that cannot read it, or loses the immutable cache of /assets/ or the no-cache of the home page
+echo "== web: JavaScript, CSS, SVG and the home page compressed in the build, with their cache headers"
+expect_gzip() { # expect_gzip <path> <file in the image> <Cache-Control>
+  local headers plain
+  headers=$(curl -fsS -o /dev/null -D - -H 'Accept-Encoding: gzip' "$web$1" | tr -d '\r')
+  expect_header "$headers" "Content-Encoding: gzip"
+  expect_header "$headers" "Vary: Accept-Encoding"
+  expect_header "$headers" "Cache-Control: $3"
+  # Only gzip_static answers with the length of the file compressed in the build; nginx's own gzip streams it chunked.
+  expect_header "$headers" "Content-Length: $(docker exec "$id-web" stat -c %s "$2.gz")" ||
+    { echo "$1 is not the file compressed in the image's build ($2.gz)" >&2; return 1; }
+  cmp -s <(curl -fsS -H 'Accept-Encoding: gzip' "$web$1" | gunzip) <(docker exec "$id-web" cat "$2") ||
+    { echo "$1 compressed does not decompress to $2" >&2; return 1; }
+  # A client without gzip still gets the file as it is.
+  plain=$(curl -fsS -o /dev/null -D - "$web$1" | tr -d '\r')
+  if echo "$plain" | grep -qi '^Content-Encoding:'; then
+    echo "$1 is compressed for a client that does not accept gzip" >&2; return 1
+  fi
+  expect_header "$plain" "Cache-Control: $3"
+}
+html=/usr/share/nginx/html
+for type in js css; do
+  file=$(docker exec "$id-web" find "$html/assets" -type f -name "*.$type" -print -quit)
+  [ -n "$file" ] || { echo "the web build contains no .$type asset" >&2; exit 1; }
+  expect_gzip "${file#"$html"}" "$file" "public, max-age=31536000, immutable"
+done
+expect_gzip /favicon.svg "$html/favicon.svg" "no-cache"
+expect_gzip / "$html/index.html" "no-cache"
+expect_gzip /rooms/room_smoke "$html/index.html" "no-cache"
+# fails if: the API's JSON, which has no file to send compressed, goes through the web uncompressed
+headers=$(curl -fsS -o /dev/null -D - -H 'Accept-Encoding: gzip' "$web/api/health" | tr -d '\r')
+expect_header "$headers" "Content-Encoding: gzip"
+expect_header "$headers" "Vary: Accept-Encoding"
+
 # fails if: the proxy logs a callback's code or state, the Referer or the Authorization header, in its access log or in
 # the error line nginx writes when the API is down; or its access line loses the status, the path without the query,
 # the upstream's answer or the request ids (#321)
@@ -310,8 +346,14 @@ for path in $secret_routes; do
 done
 # fails if: the proxy logs a callback's query only when the API accepts it
 # A stand-in for the API that accepts every request as a callback would: 302 to the web, with its own request id.
+# On /realtime it sends one event and keeps the stream open without a second one, for the check below.
 docker run -d --name "$id-fake-api" --network "$id" --network-alias fake-api --entrypoint node "agora-api:$id" -e '
   require("node:http").createServer((req, res) => {
+    if (req.url.startsWith("/realtime")) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("event: room.event\ndata: smoke-event-454\n\n");
+      return;
+    }
     res.writeHead(302, { location: "http://web.test/connections", "x-request-id": "req_smoke_accepted" }).end();
   }).listen(3000);' >/dev/null
 docker run -d --name "$id-web-ok" --network "$id" -p 127.0.0.1::8080 \
@@ -319,6 +361,17 @@ docker run -d --name "$id-web-ok" --network "$id" -p 127.0.0.1::8080 \
 web_ok="http://$(docker port "$id-web-ok" 8080/tcp | head -n1)"
 wait_for "a callback accepted through the web" \
   sh -c "curl -s -o /dev/null -w '%{http_code}' '$web_ok/api/library/connections/callback' | grep -qx 302"
+
+# fails if: the proxy compresses or buffers the realtime stream, so an event waits for the next one, which may take
+# minutes, before it reaches the browser (#454)
+echo "== web: the realtime stream passes each event at once, uncompressed"
+# The stream never ends: curl gives up after 5 s (status 28) and prints what arrived by then.
+stream=$(curl -sN -m 5 -D - -H 'Accept-Encoding: gzip' "$web_ok/api/realtime?room=room_smoke" | tr -d '\r' || true)
+echo "$stream" | grep -qx 'data: smoke-event-454' ||
+  { echo "the realtime stream through the web held its only event back for 5 s; got: $stream" >&2; exit 1; }
+if echo "$stream" | grep -qi '^Content-Encoding:'; then
+  echo "the realtime stream through the web is compressed: $stream" >&2; exit 1
+fi
 # Every file written in the container from here on is checked below: none may hold a request's secrets (#321).
 # BusyBox's find compares whole seconds: after a second's wait, any later write is in a second past the marker's.
 marker=$(docker exec "$id-web-ok" mktemp)
@@ -637,14 +690,45 @@ docker run -d --name "$id-qdrant" --network "$id" --network-alias qdrant "$qdran
 docker exec "$id-postgres" psql -U agora -d agora_api -qc "create database agora_core"
 core_token=smoke-token-of-the-api-service-0000000000
 connectors_core_token=smoke-token-of-the-connectors-at-core-00
+# The collections of the smoke's Qdrant, through its REST port, from the API's image: Qdrant's own has no curl.
+collections() {
+  docker run --rm --network "$id" --entrypoint node "agora-api:$id" -e '
+    fetch("http://qdrant:6333/collections").then((res) => res.json())
+      .then((body) => console.log(body.result.collections.map((c) => c.name).sort().join(",")))
+      .catch((error) => { console.error(String(error)); process.exit(1); });'
+}
+wait_for "Qdrant's REST port" collections
+# fails if: without the OpenAI key and without the fake chosen, the Core starts with the fake embedder and creates its
+# collection, where every document written afterwards would move (#504)
+echo "== core: refuses to start without the OpenAI key unless the fake embedder is chosen, before any collection"
+# Detached, so a Core that starts instead of refusing fails this step rather than holding the smoke forever.
+docker run -d --name "$id-core-refused" --network "$id" \
+  -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core -e QDRANT_URL=http://qdrant:6334 \
+  -e CORE_CALLER_TOKENS="api=$core_token" "agora-core:$id" >/dev/null
+wait_for "the Core without CORE_OPENAI_API_KEY and without CORE_EMBEDDER=fake to exit, not to start" \
+  sh -c "[ \"\$(docker inspect -f '{{.State.Running}}' '$id-core-refused')\" = false ]"
+output=$(docker logs "$id-core-refused" 2>&1)
+[ "$(docker inspect -f '{{.State.ExitCode}}' "$id-core-refused")" != 0 ] ||
+  { echo "the Core without CORE_OPENAI_API_KEY exited with 0; got: $output" >&2; exit 1; }
+docker rm -f -v "$id-core-refused" >/dev/null
+echo "$output" | grep -q "CORE_OPENAI_API_KEY is missing" ||
+  { echo "the startup error must name CORE_OPENAI_API_KEY; got: $output" >&2; exit 1; }
+created=$(collections)
+[ -z "$created" ] || { echo "the refused Core created the collections $created" >&2; exit 1; }
 start_core() { # start_core [extra docker run options...]
   docker run -d --name "$id-core" --network "$id" --network-alias core -p 127.0.0.1::3100 \
     -e CORE_DATABASE_URL=postgres://agora:agora@postgres:5432/agora_core -e QDRANT_URL=http://qdrant:6334 \
-    -e CORE_CALLER_TOKENS="api=$core_token,connectors=$connectors_core_token" "$@" "agora-core:$id" >/dev/null
+    -e CORE_CALLER_TOKENS="api=$core_token,connectors=$connectors_core_token" -e CORE_EMBEDDER=fake "$@" \
+    "agora-core:$id" >/dev/null
 }
 start_core
 core="http://$(docker port "$id-core" 3100/tcp | head -n1)"
 wait_for "GET /health on the core" curl -fsS "$core/health"
+# #504: the startup log names the embedder and the collection.
+listening=$(docker logs "$id-core" 2>&1 | grep '"core listening"' || true)
+echo "$listening" | grep -q '"embedder":"fake-v1"' && echo "$listening" | grep -q '"collection":"agora_fake-v1"' ||
+  { echo "the Core's startup log must name the fake embedder and its collection; got: $listening" >&2; exit 1; }
+[ "$(collections)" = "agora_fake-v1" ] || { echo "the Core with the fake did not create agora_fake-v1" >&2; exit 1; }
 docker rm -f -v "$id-core" >/dev/null
 # The same database again: the migrations are already there, and the Core starts all the same.
 docker run -d --name "$id-otlp-core" --network "$id" --network-alias otlp-core --entrypoint node "agora-api:$id" -e '

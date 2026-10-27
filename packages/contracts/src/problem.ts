@@ -103,6 +103,8 @@ export const Problem = z.strictObject({
   // An extension member (RFC 9457) of `mention_not_available` and `agent_queue_full`: the mention refused, so the web
   // names it.
   mention: z.strictObject({ type: z.enum(["agent", "user"]), id: z.string() }).optional(),
+  // The configured cap in an `agent_queue_full` refusal, independent of loaded history (#392).
+  queueLimit: z.number().int().positive().optional(),
   // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to; and of
   // `source_in_use` (#316): how many Rooms use a Collection the Connection or the file feeds.
   roomCount: z.number().int().positive().optional(),

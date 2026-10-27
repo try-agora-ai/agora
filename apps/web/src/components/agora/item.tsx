@@ -13,6 +13,8 @@ type Props = {
   onOpen: () => void;
   /** A Room's mention not seen yet (#17): the "@" after the label. */
   mentioned?: boolean;
+  /** design/380-approvals: a request waits for a member decision, without any content or count. */
+  approval?: boolean;
   /** An agent has a run working in the Room (#176): the working dots after the label. */
   working?: boolean;
   /**
@@ -42,6 +44,7 @@ export function Item({
   onOpen,
   mentioned = false,
   working = false,
+  approval = false,
   noAccess = false,
 }: Props) {
   const active = state === "active";
@@ -74,6 +77,18 @@ export function Item({
               <WorkingDots dotClassName={active ? "bg-sidebar-primary-foreground" : "bg-sidebar-foreground"} />
               <span className="sr-only">, agent working</span>
             </>
+          )}
+          {approval && !noAccess && (
+            <span
+              className={cn(
+                "shrink-0 rounded-full px-2 py-0.5 text-xs leading-normal font-medium",
+                active
+                  ? "bg-sidebar-primary-foreground text-sidebar-primary"
+                  : "bg-sidebar-primary text-sidebar-primary-foreground",
+              )}
+            >
+              Approval needed
+            </span>
           )}
           {mentioned && (
             <>

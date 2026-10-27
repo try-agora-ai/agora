@@ -1,20 +1,28 @@
-import type { MeResponse } from "@agora/contracts";
+import type { MeResponse, RoomEvent } from "@agora/contracts";
 import { Hash } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
+import type { ApiClient } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
+import { ApprovalCard } from "./approval-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { MessageBubble } from "./message-bubble.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
+import { RunLabel } from "./run-label.tsx";
 import { SystemLine } from "./system-line.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { type RunNotice, WorkingLine } from "./working-line.tsx";
 
 type Props = {
+  client: ApiClient;
+  viewer: "member" | "reader";
+  onSignedOut: () => void;
   log: ReturnType<typeof useRoomLog>;
+  runs: ReadonlyMap<string, Extract<RoomEvent, { type: "run.state_changed" }>["payload"]>;
+  onRunAction?: ((run: Extract<RoomEvent, { type: "run.state_changed" }>["payload"]) => void) | undefined;
   /** #285: what the citations of the replies are now, by seq and number. */
   citationStates: ReadonlyMap<number, ReadonlyMap<number, CitationState>>;
   roomId: string;
@@ -48,6 +56,11 @@ export const CONVERSATION_ID = "conversation";
  */
 export function RoomConversation({
   log,
+  client,
+  viewer,
+  onSignedOut,
+  runs,
+  onRunAction,
   citationStates,
   roomId,
   user,
@@ -84,13 +97,17 @@ export function RoomConversation({
   const writingAgents = [
     ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => author.id)),
   ].map(agentName);
-  // #320: the step of the agent working, when it is the only one; the server already shows one step per agent. #385:
-  // a run waiting for another reads as writing here until the screens of #392 show "Waiting for @Analista".
   const [step] = log.typing.flatMap((author) =>
     author.type === "agent" && author.step?.kind === "searching_library"
       ? [{ kind: author.step.kind, startedAt: author.step.startedAt }]
       : [],
   );
+  const waiting = log.typing.flatMap((author) =>
+    author.type === "agent" && author.step?.kind === "waiting_for_run" && author.step.agentId
+      ? [{ agent: agentName(author.id), target: agentName(author.step.agentId) }]
+      : [],
+  );
+  const queued = [...runs.values()].filter((run) => run.status === "queued").length;
   const [atBottom, setAtBottom] = useState(true);
 
   function onScroll() {
@@ -103,13 +120,14 @@ export function RoomConversation({
     }
   }
 
-  // #92: a run's state has no line of its own, so it starts no day; what this person is still sending is from now.
-  // #386: nor do an approval and its action, until their cards (#391); #387, nor a request a stop cancelled (#392).
+  // P10: a member stopping a run writes a system line. Other run states stay beside their mentions.
+  // Approval decisions and results update the request card instead of adding conversation lines.
   const shown = log.events.filter(
     (event) =>
-      event.type !== "run.state_changed" &&
+      (event.type !== "run.state_changed" ||
+        (event.payload.status === "cancelled" &&
+          (event.payload.reason === "stopped" || event.payload.reason === "removed_from_queue"))) &&
       event.type !== "run.dismissed" &&
-      event.type !== "approval.requested" &&
       event.type !== "approval.approved" &&
       event.type !== "approval.declined" &&
       event.type !== "approval.expired" &&
@@ -123,7 +141,7 @@ export function RoomConversation({
     log.history.kind === "loaded" &&
     !log.hasOlder &&
     log.pending.length === 0 &&
-    !log.events.some((event) => event.type === "message.posted");
+    !log.events.some((event) => event.type === "message.posted" || event.type === "approval.requested");
   const days = dayBreaks(
     [
       ...shown.map((event) => ({ key: `event-${event.seq}`, at: new Date(event.createdAt) })),
@@ -137,6 +155,21 @@ export function RoomConversation({
   };
 
   function itemOf(event: (typeof shown)[number]) {
+    if (event.type === "approval.requested")
+      return (
+        <ApprovalCard
+          request={event}
+          refresh={log.refresh}
+          onSignedOut={onSignedOut}
+          events={log.events}
+          names={names}
+          roomId={roomId}
+          client={client}
+          agentName={agentName(event.author.id)}
+          requesterName={names.get(event.payload.requestedBy) ?? "Unknown person"}
+          viewer={viewer}
+        />
+      );
     if (event.type === "message.posted" && event.author.type === "agent") {
       const { replyToSeq } = event.payload;
       const request = replyToSeq === undefined ? undefined : quotes.requestAt(replyToSeq);
@@ -159,6 +192,7 @@ export function RoomConversation({
                     : (names.get(request.author.id) ?? "Unknown person")
                 }
                 text={request.payload.text}
+                newerMessages={log.newerCounts.get(event.seq)}
                 onClick={() => void quotes.goToRequest(replyToSeq)}
               />
             )
@@ -181,9 +215,48 @@ export function RoomConversation({
           text={event.payload.text}
           mentionSpans={event.payload.mentionSpans}
           nameOf={nameOf}
+          runLabel={(agentId) => {
+            const run = [...runs.values()].find(
+              (run) =>
+                run.agentId === agentId &&
+                run.triggerSeq === event.seq &&
+                ["queued", "working", "awaiting_approval"].includes(run.status),
+            );
+            if (!run || (run.status !== "queued" && run.status !== "working" && run.status !== "awaiting_approval"))
+              return null;
+            const author = log.typing.find((author) => author.type === "agent" && author.id === agentId);
+            const target =
+              run.status === "working" && author?.type === "agent" && author.step?.kind === "waiting_for_run"
+                ? author.step.agentId
+                : undefined;
+            return (
+              <RunLabel
+                onAction={onRunAction ? () => onRunAction(run) : undefined}
+                state={target ? "waiting" : run.status}
+                waitingFor={target ? agentName(target) : undefined}
+              />
+            );
+          }}
         />
       );
     }
+    if (event.type === "run.state_changed") {
+      return (
+        <SystemLine
+          event={event}
+          authorName={"stoppedBy" in event.payload ? (names.get(event.payload.stoppedBy) ?? "Someone") : "Someone"}
+          agentName={agentName(event.payload.agentId)}
+        />
+      );
+    }
+    if (event.type === "run.dismissed" || event.type === "action.finished") return null;
+    if (
+      event.type === "approval.approved" ||
+      event.type === "approval.declined" ||
+      event.type === "approval.expired" ||
+      event.type === "approval.cancelled"
+    )
+      return null;
     // #304: the system writes a suspension the reconciliation found; no line names it.
     const authorName = event.author.type === "system" ? "Someone" : (names.get(event.author.id) ?? "Someone");
     return <SystemLine event={event} authorName={authorName} />;
@@ -199,7 +272,7 @@ export function RoomConversation({
         role="log"
         aria-label="Conversation"
         onScroll={onScroll}
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto outline-none"
+        className="flex min-h-0 flex-1 flex-col justify-end-safe gap-5 overflow-y-auto outline-none"
       >
         {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
         {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
@@ -215,6 +288,7 @@ export function RoomConversation({
             </WorkEmptyState>
           </div>
         )}
+        {!atStart && <div aria-hidden="true" className="min-h-0 flex-1" />}
         {log.loadingOlder && <HistoryLoader kind="earlier" />}
         {log.olderFailed && !log.loadingOlder && (
           <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
@@ -245,9 +319,27 @@ export function RoomConversation({
             />
           </Fragment>
         ))}
-        {atBottom && <WorkingLine names={writingAgents} step={step} notices={notices} placement="inline" />}
+        {atBottom && (
+          <WorkingLine
+            names={writingAgents}
+            step={step}
+            waiting={waiting}
+            queued={queued}
+            notices={notices}
+            placement="inline"
+          />
+        )}
       </section>
-      {!atBottom && <WorkingLine names={writingAgents} step={step} notices={notices} placement="pinned" />}
+      {!atBottom && (
+        <WorkingLine
+          names={writingAgents}
+          step={step}
+          waiting={waiting}
+          queued={queued}
+          notices={notices}
+          placement="pinned"
+        />
+      )}
     </>
   );
 }
