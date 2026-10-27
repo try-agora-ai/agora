@@ -251,7 +251,6 @@ export function RoomConversation({
     }
     if (event.type === "run.dismissed" || event.type === "action.finished") return null;
     if (
-      event.type === "approval.requested" ||
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
