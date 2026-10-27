@@ -89,16 +89,24 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
           ...system,
           payload: { ...run, status: payload.status, requestedBy: toPublicId("user", payload.requestedBy) },
         };
-      case "cancelled":
-        return {
-          ...system,
-          payload: {
-            ...run,
-            status: payload.status,
-            reason: payload.reason,
-            requestedBy: toPublicId("user", payload.requestedBy),
-          },
-        };
+      case "cancelled": {
+        const cancelled = { ...run, status: payload.status, requestedBy: toPublicId("user", payload.requestedBy) };
+        // #387: who stopped it, and what it had done in other tools by then.
+        if (payload.reason === "stopped") {
+          const actions = payload.actions.map((action) => ({
+            approvalId: toPublicId("approval", action.approvalId),
+            toolName: action.toolName,
+            operation: action.operation,
+          }));
+          const stoppedBy = toPublicId("user", payload.stoppedBy);
+          return { ...system, payload: { ...cancelled, reason: payload.reason, stoppedBy, actions } };
+        }
+        if (payload.reason === "removed_from_queue") {
+          const stoppedBy = toPublicId("user", payload.stoppedBy);
+          return { ...system, payload: { ...cancelled, reason: payload.reason, stoppedBy } };
+        }
+        return { ...system, payload: { ...cancelled, reason: payload.reason } };
+      }
       case "queued":
         // #233: a run launched again by "Try again" says which run it repeats.
         return payload.retryOf === undefined
@@ -150,6 +158,51 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       },
     };
   }
+  // #386: the request of an agent's run for a write of a Tool, whole (P3), and what the system writes of it.
+  if (event.type === "approval.requested") {
+    if (event.author.type !== "agent") throw new Error("An approval.requested event has no agent as its author");
+    const { payload } = event;
+    return {
+      ...header,
+      type: event.type,
+      author: { type: event.author.type, id: toPublicId("agent", event.author.id) },
+      payload: {
+        approvalId: toPublicId("approval", payload.approvalId),
+        runId: toPublicId("run", payload.runId),
+        requestedBy: toPublicId("user", payload.requestedBy),
+        toolId: toPublicId("tool", payload.toolId),
+        toolName: payload.toolName,
+        operation: payload.operation,
+        args: payload.args,
+        expiresAt: payload.expiresAt,
+      },
+    };
+  }
+  // #387: the request of a run a person stopped, no longer needed, and who stopped the run.
+  if (event.type === "approval.cancelled") {
+    if (event.author.type !== "system") throw new Error("An approval.cancelled event has no system as its author");
+    const { payload } = event;
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: {
+        approvalId: toPublicId("approval", payload.approvalId),
+        runId: toPublicId("run", payload.runId),
+        stoppedBy: toPublicId("user", payload.stoppedBy),
+      },
+    };
+  }
+  if (event.type === "approval.expired" || event.type === "action.finished") {
+    if (event.author.type !== "system") throw new Error(`A ${event.type} event has no system as its author`);
+    const ids = {
+      approvalId: toPublicId("approval", event.payload.approvalId),
+      runId: toPublicId("run", event.payload.runId),
+    };
+    return event.type === "approval.expired"
+      ? { ...header, type: event.type, author: { type: "system" }, payload: ids }
+      : { ...header, type: event.type, author: { type: "system" }, payload: { ...ids, status: event.payload.status } };
+  }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
@@ -161,6 +214,16 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         ...base,
         type: event.type,
         payload: { runId: toPublicId("run", event.payload.runId), agentId: toPublicId("agent", event.payload.agentId) },
+      };
+    case "approval.approved":
+    case "approval.declined":
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          approvalId: toPublicId("approval", event.payload.approvalId),
+          runId: toPublicId("run", event.payload.runId),
+        },
       };
     case "agent.added":
     case "agent.removed":

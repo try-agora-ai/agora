@@ -8,14 +8,18 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  APPROVAL_DECIDED_SIGNAL,
   ENQUEUE_RUN_SIGNAL,
   ROOM_SCHEDULE_WORKFLOW,
+  RUN_PARKED_SIGNAL,
   RUN_TASK_QUEUE,
   RUN_WORKFLOW,
   type RunRequest,
   roomScheduleWorkflowId,
   runWorkflowId,
   SCHEDULED_RUNS_QUERY,
+  SLOT_GRANTED_SIGNAL,
+  STOP_RUN_SIGNAL,
 } from "@agora/contracts";
 import { shutdownTelemetry, startTelemetry, workflowSpans } from "@agora/telemetry";
 import { Context } from "@temporalio/activity";
@@ -33,6 +37,7 @@ import type { RunActivities } from "../activities/index.ts";
 import { loadConfig, type RunSettings } from "../config.ts";
 import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 import { MODEL_REFUSED } from "../workflows/model-failure.ts";
+import { RUN_REMOVED_FROM_QUEUE } from "../workflows/run-stop.ts";
 import type { ScheduleState } from "../workflows/scheduled-runs.ts";
 
 const HISTORIES_DIR = fileURLToPath(new URL("../workflows/histories/", import.meta.url));
@@ -55,6 +60,17 @@ const SCENARIOS = {
   // #308: the reply cited a document outside the Room's slices at every post, past the redos: the run ends failed
   // with `held_by_gate`, nothing posted.
   "citation-held": { kind: "cited-outside" },
+  // #386: the reply pauses on a write, the Room approves it, the action runs and the reply goes on.
+  approved: { kind: "approval", refusals: 0 },
+  // #386, the review's first round: the gate refuses the first request; the redone generation asks again, and that
+  // one is approved.
+  "approved-after-refusal": { kind: "approval", refusals: 1 },
+  // #387: a person stops the run during the model's turn; it ends with nothing posted.
+  stopped: { kind: "stopped" },
+  // #387: a person removed the run from the queue before its schedule started it; it never works.
+  removed: { kind: "removed" },
+  // #387: the reply pauses on a write, and a person stops the run while it waits for the decision.
+  "stopped-awaiting": { kind: "approval", refusals: 0 },
 } as const;
 type Scenario = keyof typeof SCENARIOS;
 
@@ -79,6 +95,10 @@ const SOURCE = {
   documentId: "page-launch-plan",
   dataSourceId: "0199e5c2-0000-7000-8000-000000000999",
 } as const;
+
+/** #386: the Tool of the approval scenarios, and each run's approval: fixed, as the other ids. */
+const TOOL_ID = "0199e5c2-0000-7000-8000-000000000998";
+const approvalOf = (request: RunRequest) => request.runId.replace("-7000-8000-", "-7000-8006-");
 
 /**
  * The ids of one recording: fixed, so the files keep their names; a mode apart from the other. #383: one Room for each
@@ -105,18 +125,46 @@ function fakeActivities(scenarioOf: Map<string, Scenario>, overrides: Partial<Ru
     counts.set(runId, made);
     return made;
   };
-  return {
+  const requests = new Map<string, number>();
+  const activities: RunActivities = {
+    // #386: a run started now generates by `generateReplyV2`; only the approval scenarios pause on a write.
+    generateReplyV2: async (request, options) => {
+      const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
+      if (scenario.kind !== "approval" || options.resume !== undefined) {
+        return activities.generateReply(request, options);
+      }
+      return {
+        kind: "approval_needed",
+        transcript: { messages: [], pausedCallId: "call_1" },
+        action: { toolId: TOOL_ID, toolName: "Linear", operation: "create_issue", args: { title: "Safari" } },
+        sources: [],
+        cost: { microUsd: 0, complete: true },
+      };
+    },
+    requestApproval: async (request) => {
+      const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
+      if (scenario.kind !== "approval") throw new Error("A run that asks no approval asked one");
+      if (count(requests, request.runId) <= scenario.refusals) return { redo: "permissions_changed" };
+      return { approvalId: approvalOf(request) };
+    },
+    resumeAfterDecision: async () => ({ decision: "approved" }),
+    executeAction: async () => ({ status: "executed", result: "Created ENG-2." }),
+    interruptAction: async () => ({ status: "interrupted", result: "Interrupted." }),
+    endStoppedRun: async () => ({ outcome: "stopped" }),
     runSettings: async () => ({ ...settings, ...overrides }),
-    markRunWorking: async () => undefined,
+    markRunWorking: async (request) => {
+      if (scenarioOf.get(request.runId) !== "removed") return;
+      throw ApplicationFailure.nonRetryable("The run was removed from the queue", RUN_REMOVED_FROM_QUEUE);
+    },
     generateReply: async (request) => {
       const scenario = SCENARIOS[scenarioOf.get(request.runId) ?? "posted"];
       if (scenario.kind === "refused") throw ApplicationFailure.nonRetryable("refused", MODEL_REFUSED);
-      if (scenario.kind === "cancelled") return untilCancelled();
+      if (scenario.kind === "cancelled" || scenario.kind === "stopped") return untilCancelled();
       // #305: the first generation of a run whose permissions change is stopped before a tool.
       if (scenario.kind === "redone" && count(generations, request.runId) === 1) {
         return { kind: "permissions_changed" };
       }
-      if (scenario.kind !== "reply" && scenario.kind !== "redone" && scenario.kind !== "cited-outside") return scenario;
+      if (scenario.kind === "limit_reached" || scenario.kind === "ended") return scenario;
       const usage = {
         inputTokens: 1000,
         outputTokens: 500,
@@ -153,6 +201,7 @@ function fakeActivities(scenarioOf: Map<string, Scenario>, overrides: Partial<Ru
     endRun: async (_request, outcome) => ({ outcome }),
     checkReply: async () => undefined,
   };
+  return activities;
 }
 
 /** The model's turn writing until its workflow cancels it: the heartbeat is how the cancellation reaches it. */
@@ -257,6 +306,8 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
     "permissions-changed",
     "posted-cited",
     "citation-held",
+    "stopped",
+    "removed",
   ];
   const requests = names.map((name, index) => ({
     name,
@@ -282,6 +333,10 @@ async function record(env: TestWorkflowEnvironment, mode: Mode) {
     }
     for (const { name, request } of requests) {
       if (name === "cancelled") await cancelWhenWriting(client, runWorkflowId(request.runId));
+      if (name === "stopped") {
+        await untilWriting(client, runWorkflowId(request.runId));
+        await client.workflow.getHandle(runWorkflowId(request.runId)).signal(STOP_RUN_SIGNAL);
+      }
     }
     await client.workflow.getHandle(scheduleId).result();
     for (const { name, request } of requests) {
@@ -452,6 +507,77 @@ async function recordWoken(env: TestWorkflowEnvironment, mode: Mode, index: numb
   await write(client, `${HISTORIES_DIR}${mode}/`, "room-schedule-woken", scheduleId);
 }
 
+/**
+ * #386: two runs of two agents in one Room, each pausing on a write the Room approves; the second's first request is
+ * refused by the gate. Each run is told its decision once it asked, and the schedule gives its place back. A run that
+ * does not go on once it has it (the review's first round of #447) is cancelled.
+ */
+async function recordApprovals(env: TestWorkflowEnvironment, mode: Mode, index: number) {
+  const names = ["approved", "approved-after-refusal", "stopped-awaiting"] as const;
+  const runs = names.map((name, scenario) => ({ name, request: requestOf(index, scenario) }));
+  const { worker, client } = await connect(env, mode, new Map(runs.map(({ name, request }) => [request.runId, name])), {
+    roomScheduleCheckMs: 1_000,
+  });
+  const [first] = runs;
+  if (!first) throw new Error("no run");
+  const scheduleId = roomScheduleWorkflowId(first.request.roomId);
+  await worker.runUntil(async () => {
+    for (const { request } of runs) {
+      await client.workflow.signalWithStart(ROOM_SCHEDULE_WORKFLOW, {
+        workflowId: scheduleId,
+        taskQueue: RUN_TASK_QUEUE,
+        args: [],
+        signal: ENQUEUE_RUN_SIGNAL,
+        signalArgs: [request],
+      });
+    }
+    for (const { name, request } of runs) {
+      const run = client.workflow.getHandle(runWorkflowId(request.runId));
+      await untilStarted(client, runWorkflowId(request.runId));
+      if (name === "stopped-awaiting") {
+        // #387: stopped once it waits for the decision, which it told its schedule.
+        while (!(await signalledOut(client, runWorkflowId(request.runId), RUN_PARKED_SIGNAL))) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        await run.signal(STOP_RUN_SIGNAL);
+        await run.result();
+        continue;
+      }
+      await run.signal(APPROVAL_DECIDED_SIGNAL, approvalOf(request));
+      // Once its schedule gave its place back, the run ends, or stays waiting for good.
+      while (!(await signalled(client, runWorkflowId(request.runId), SLOT_GRANTED_SIGNAL))) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      const ended = await Promise.race([
+        run.result().then(() => true),
+        new Promise<false>((resolve) => setTimeout(() => resolve(false), 3_000)),
+      ]);
+      // Stuck: cancelled, so its history goes on past the grant it did not act on.
+      if (!ended) {
+        await run.cancel();
+        await run.result().catch(() => undefined);
+      }
+    }
+    await client.workflow.getHandle(scheduleId).result();
+  });
+  for (const { name, request } of runs) {
+    await write(client, `${HISTORIES_DIR}${mode}/`, `agent-run-${name}`, runWorkflowId(request.runId));
+  }
+  await write(client, `${HISTORIES_DIR}${mode}/`, "room-schedule-approvals", scheduleId);
+}
+
+/** #387: whether the workflow `workflowId` sent the signal `name` to another one. */
+async function signalledOut(client: Client, workflowId: string, name: string): Promise<boolean> {
+  const events = (await client.workflow.getHandle(workflowId).fetchHistory()).events ?? [];
+  return events.some((event) => event.signalExternalWorkflowExecutionInitiatedEventAttributes?.signalName === name);
+}
+
+/** Whether the workflow `workflowId` received the signal `name`. */
+async function signalled(client: Client, workflowId: string, name: string): Promise<boolean> {
+  const events = (await client.workflow.getHandle(workflowId).fetchHistory()).events ?? [];
+  return events.some((event) => event.workflowExecutionSignaledEventAttributes?.signalName === name);
+}
+
 // With a tracer provider, the client's interceptor has a span to put in the headers, as the API's request does.
 startTelemetry({ serviceName: "agora-histories" });
 const env = await TestWorkflowEnvironment.createLocal();
@@ -478,6 +604,8 @@ try {
     await recordHeld(continuing, mode, { file: "room-schedule-alone", index: 7 + offset, end: "cancel", later: true });
     // #383, the review's third round: a run of another agent wakes the schedule while it waits for its check.
     await recordWoken(env, mode, 9 + offset);
+    // #386: runs that wait for an approval, one after a request the gate refused.
+    await recordApprovals(env, mode, 11 + offset);
   }
 } finally {
   await continuing.teardown();

@@ -188,8 +188,9 @@ export const roomEvent = pgTable(
  * `access.granted` and `access.revoked` (#245), an Owner granted or revoked a person's access to a Collection
  * (ADR-0045); `access.requested` (#303), an admin of a Room asked the Owners for a person's access to a Collection the
  * Room requires, one entry per Collection of the request; `output_check.passed`, `output_check.flagged` and
- * `output_check.failed` (#302, ADR-0057), the Output Checker's verdict on a run's posted reply, in shadow. Ids, codes
- * and numbers only, never the content of a message.
+ * `output_check.failed` (#302, ADR-0057), the Output Checker's verdict on a run's posted reply, in shadow; `run.stopped`
+ * (#387), an active member of a Room stopped a run or removed it from the queue. Ids, codes and numbers only, never the
+ * content of a message.
  */
 export const auditEntry = pgTable(
   "audit_entry",
@@ -204,7 +205,10 @@ export const auditEntry = pgTable(
     collectionId: uuid("collection_id"),
     /** The person the action was about: who received, lost or was asked access for. */
     subjectId: uuid("subject_id"),
-    /** #303: the `eventId` the admin sent with the request; a resend of it finds the entries and emails nobody again. */
+    /**
+     * #303: the `eventId` the admin sent with the request; a resend of it finds the entries and emails nobody again.
+     * #387: the one sent with a stop, whose resend answers as it did.
+     */
     eventId: uuid("event_id"),
     // #302: the run whose reply the Output Checker scored. No foreign key to run, for the reason of collection_id: the
     // runs module imports this one. The entry is written after the run's post, which found the run in the workspace.
@@ -264,7 +268,7 @@ export const auditEntry = pgTable(
     ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'approval.approved', 'approval.declined', 'run.stopped')`,
     ),
     // Each type carries what it is about, and only that.
     check(
@@ -277,9 +281,19 @@ export const auditEntry = pgTable(
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is null
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
-    check("audit_entry_event_id_check", sql`(${table.type} = 'access.requested') = (${table.eventId} is not null)`),
+    // #387: a stop keeps the `eventId` of its request too, so its resend answers as the request did.
+    check(
+      "audit_entry_event_id_check",
+      sql`(${table.type} in ('access.requested', 'run.stopped')) = (${table.eventId} is not null)`,
+    ),
+    // #387: one stop per eventId; the index above lets two through, its Collection being empty.
+    uniqueIndex("audit_entry_workspace_id_event_id_run_stopped_key")
+      .on(table.workspaceId, table.eventId)
+      .where(sql`${table.type} = 'run.stopped'`),
     // #382: an entry about a Tool names it, and only those do.
     check("audit_entry_tool_id_check", sql`(${table.type} like 'tool.%') = (${table.toolId} is not null)`),
+    // #386: a decision of an approval has its run, and nothing of the request's arguments (E12 of epic #4); #387, a stop
+    // too.
     // #302: a verdict has its run, its latency and a score from 0 to 1; a failure, its reason and no score. Only the
     // Output Checker's entries carry these columns. Each required column is tested `is not null` on its own: a CHECK
     // passes when its expression is null, and `null >= 0` is null.
@@ -292,6 +306,8 @@ export const auditEntry = pgTable(
         then ${table.runId} is not null and ${table.latencyMs} is not null and ${table.latencyMs} >= 0
           and ${table.score} is null and ${table.reason} is not null and ${table.reason} in ('timeout', 'error')
         when ${table.type} like 'gate.%' then ${table.latencyMs} is null and ${table.score} is null
+        when ${table.type} like 'approval.%' or ${table.type} = 'run.stopped'
+        then ${table.runId} is not null and ${table.latencyMs} is null and ${table.score} is null and ${table.reason} is null
         else ${table.runId} is null and ${table.latencyMs} is null and ${table.score} is null and ${table.reason} is null end`,
     ),
     // #308: a decision of the gate has its run; a redo, its number and why; a hold, why; a release, neither. Only the

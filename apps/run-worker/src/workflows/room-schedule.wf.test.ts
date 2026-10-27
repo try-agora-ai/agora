@@ -14,7 +14,7 @@ import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { RunActivities } from "../activities/index.ts";
 import type { RunSettings } from "../config.ts";
-import { defaultSettings, startTemporal } from "../testing/temporal.ts";
+import { defaultSettings, noApprovals, startTemporal } from "../testing/temporal.ts";
 import { workflowsPath } from "../worker.ts";
 
 // #383: every run enters through its Room's schedule, which starts a run when its agent is free and the Room has
@@ -82,6 +82,7 @@ function heldRuns(settings: Partial<RunSettings> = {}) {
     return created;
   };
   const activities: RunActivities = {
+    ...noApprovals(() => activities),
     runSettings: async () => ({ ...defaultSettings(), ...settings }),
     markRunWorking: async (request) => {
       working.push(request.runId);

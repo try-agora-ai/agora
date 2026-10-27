@@ -1,21 +1,26 @@
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
+import { parseEnv } from "node:util";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
-export default defineConfig(({ mode }) => {
-  // In development the configuration comes from the root .env, the same one the API and compose read.
-  const env = { ...loadEnv(mode, repoRoot, ""), ...process.env };
-  const apiOrigin = env.API_ORIGIN ?? "http://localhost:3000";
+export default defineConfig(() => {
+  // In development the configuration comes from the root .env, the same one the API and compose read. Only the two
+  // keys the web needs are taken: Vite's loadEnv, on finding NODE_ENV=development there, also switched `vite build`
+  // to React's development build (#455).
+  const envFile = `${repoRoot}.env`;
+  const rootEnv = existsSync(envFile) ? parseEnv(readFileSync(envFile, "utf8")) : {};
+  const apiOrigin = process.env.API_ORIGIN ?? rootEnv.API_ORIGIN ?? "http://localhost:3000";
+  const webPort = Number(process.env.WEB_PORT ?? rootEnv.WEB_PORT ?? 5173);
 
   return {
     plugins: [react(), tailwindcss()],
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
-      port: Number(env.WEB_PORT ?? 5173),
+      port: webPort,
       strictPort: true,
       watch: { usePolling: true, interval: 750 },
       // The web always calls the API under /api, on the same origin; in the image nginx does the forwarding.

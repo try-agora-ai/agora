@@ -148,6 +148,48 @@ it("the stream ending with suspended swaps the open conversation for No access a
   expect(api.requests).toEqual(before);
 });
 
+// fails if: losing the composer to a suspension is not announced in a live region that was already on the page, the
+// announcement says anything of the conversation, or focus is left on the body instead of the No access title (#497)
+it("the stream ending with suspended announces the lost access and moves focus to the No access title", async () => {
+  const { live } = renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: {
+        status: 200,
+        body: {
+          events: [
+            {
+              seq: 1,
+              eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+              type: "message.posted",
+              author: { type: "user", id: USER.id },
+              payload: { text: "The pricing draft is in the doc" },
+              createdAt: "2026-10-02T10:00:00.000Z",
+            },
+          ],
+          lastSeq: 1,
+        },
+      },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByText("The pricing draft is in the doc");
+  await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  act(() => screen.getByRole("textbox", { name: "Message" }).focus());
+  // A live region inserted with its text is not announced by every screen reader: it has to be there before.
+  const regionsBefore = screen.queryAllByRole("status");
+
+  act(() => source.emit("room.ended", { roomId: ROOM_A.id, reason: "suspended" }));
+
+  await expectNoAccess("Product launch");
+  expect(regionsBefore.map((region) => region.textContent)).toContain("You no longer have access to Product launch.");
+  expect(screen.getByRole("heading", { level: 2, name: "No access" })).toHaveFocus();
+});
+
 // fails if: a list asked for before the suspension, answered after it, shows the Room as one the person can open
 it("a list asked for before the stream ended with suspended does not bring the Room back as open to them", async () => {
   const list = Promise.withResolvers<{ status: number; body: unknown }>();

@@ -1,0 +1,462 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { type RunRequest, roomScheduleWorkflowId, runWorkflowId } from "@agora/contracts";
+import {
+  type AuthContext,
+  createCollection,
+  createTemporalRunLauncher,
+  decideApproval,
+  getWorkspaceRun,
+  grantAccess,
+  linkCollection,
+  listRoomEvents,
+  postMessage,
+  queueRuns,
+  type RoomEvent,
+  unlinkCollection,
+} from "@agora/domain";
+import {
+  collectionInRoom,
+  FakeAgentRuntime,
+  type FakeLinearMcpServer,
+  giveAtlasTools,
+  linearTool,
+  makeTestDeps,
+  memberOfRoom,
+  mentionOf,
+  roomWithAgent,
+  startFakeLinearMcpServer,
+  testWorkerConnections,
+  toolServerFor,
+} from "@agora/domain/testing";
+import type { TestWorkflowEnvironment } from "@temporalio/testing";
+import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import type { RunSettings } from "../config.ts";
+import { defaultSettings, runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
+
+// #386: a write of a Tool asks the Room for an approval, the run waits for it without holding the agent, and the
+// operation runs once, as approved, against Temporal's development server, a faked model and the fake Linear.
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const TOKEN = "lin_api_dedicated-account";
+const ISSUE = { title: "Checkout fails on Safari", team: "ENG" };
+
+let env: TestWorkflowEnvironment;
+let launcher: ReturnType<typeof createTemporalRunLauncher>;
+let linear: FakeLinearMcpServer | undefined;
+const children: ChildProcess[] = [];
+beforeAll(async () => {
+  env = await startTemporal();
+  launcher = createTemporalRunLauncher({ address: env.address, namespace: env.namespace ?? "default" });
+});
+afterEach(async () => {
+  for (const child of children.splice(0)) child.kill("SIGKILL");
+  await linear?.close();
+  linear = undefined;
+});
+afterAll(async () => {
+  await launcher?.close();
+  await env?.teardown();
+});
+
+async function withLinear(): Promise<{ deps: TestDeps; linear: FakeLinearMcpServer }> {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  return { deps: makeTestDeps({ toolServer: toolServerFor(linear) }), linear };
+}
+
+/**
+ * Ada's Room with Atlas given the Linear Tool, `create_issue` left "Needs approval", its audience the Collection
+ * "Engineering" of the Room, Bea an active member of the Room, and a run for Ada's request.
+ */
+async function queuedRun(deps: TestDeps, server: FakeLinearMcpServer) {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas file the Safari bug");
+  // Linked before Bea is in the Room, so her lack of access to it is not the question here.
+  const { collectionId } = await collectionInRoom(deps, owner, roomId, {
+    name: "Engineering",
+    source: { name: "Engineering wiki", kind: "notion" },
+    documents: [],
+  });
+  const toolId = await linearTool(deps, owner, server, {
+    token: TOKEN,
+    read: ["list_issues", "get_issue"],
+    audienceCollectionId: collectionId,
+  });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const member = await memberOfRoom(deps, owner, roomId, bea);
+  const request = await queued(deps, owner, { roomId, agentId, triggerSeq: requestSeq });
+  const unlink = async () => {
+    const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId });
+    if (!unlinked.ok) throw new Error(unlinked.error.code);
+  };
+  return { request, owner, member, unlink };
+}
+
+async function queued(
+  deps: TestDeps,
+  owner: AuthContext,
+  input: { roomId: string; agentId: string; triggerSeq: number },
+): Promise<RunRequest> {
+  const [run] = await queueRuns(deps, owner, { ...input, agentIds: [input.agentId] });
+  if (!run) throw new Error("no run was queued");
+  return {
+    runId: run.runId,
+    roomId: input.roomId,
+    agentId: input.agentId,
+    workspaceId: owner.workspaceId,
+    requestedBy: owner.userId,
+    role: owner.role,
+  };
+}
+
+const eventsOf = async (deps: TestDeps, auth: AuthContext, roomId: string): Promise<RoomEvent[]> => {
+  const log = await listRoomEvents(deps, auth, { roomId, limit: 100 });
+  if (!log.ok) throw new Error(log.error.code);
+  return log.value.events;
+};
+
+/** The Room's `approval.requested`, once the run wrote it. */
+async function requested(deps: TestDeps, auth: AuthContext, roomId: string) {
+  let found: Extract<RoomEvent, { type: "approval.requested" }> | undefined;
+  await expect
+    .poll(
+      async () => {
+        found = (await eventsOf(deps, auth, roomId)).find((event) => event.type === "approval.requested");
+        return found !== undefined;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  if (!found) throw new Error("no approval.requested");
+  return found;
+}
+
+const decide = (
+  deps: TestDeps,
+  auth: AuthContext,
+  asked: { payload: { approvalId: string } },
+  roomId: string,
+  decision: "approve" | "decline",
+) =>
+  // The real Temporal, for the decision to reach the run.
+  decideApproval({ ...deps, runLauncher: launcher }, auth, {
+    roomId,
+    approvalId: asked.payload.approvalId,
+    eventId: randomUUID(),
+    decision,
+  });
+
+const ended = async (request: RunRequest) => {
+  await env.client.workflow.getHandle(roomScheduleWorkflowId(request.roomId)).result();
+  return env.client.workflow.getHandle(runWorkflowId(request.runId)).result();
+};
+
+const agentReplies = (events: RoomEvent[]) =>
+  events.flatMap((event) =>
+    event.type === "message.posted" && event.author.type === "agent" ? [event.payload.text] : [],
+  );
+
+const approvalTrail = (events: RoomEvent[]) =>
+  events.flatMap((event) =>
+    event.type === "action.finished"
+      ? [`action.finished ${event.payload.status}`]
+      : event.type.startsWith("approval.")
+        ? [event.type]
+        : [],
+  );
+
+// fails if: the write reaches the server before an approval, the Room's request misses an argument, the run does not
+// wait awaiting_approval, or the approved operation is not called exactly once with the request's arguments before the
+// reply is posted
+it("approving runs the operation once, with the request's arguments, and the agent's reply is posted after it", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE)
+    .willResume((result) => (result.includes('"ENG-2"') ? "Filed ENG-2." : "It was not filed."));
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    expect(asked.author).toEqual({ type: "agent", id: request.agentId });
+    expect(asked.payload).toMatchObject({ operation: "create_issue", toolName: "Linear", args: ISSUE });
+    expect(linear.calls).toEqual([]);
+    const waiting = await getWorkspaceRun(deps, owner, { runId: request.runId });
+    expect(waiting.ok && waiting.value.run.status).toBe("awaiting_approval");
+
+    expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: ISSUE }]);
+  const events = await eventsOf(deps, owner, request.roomId);
+  expect(agentReplies(events)).toEqual(["Filed ENG-2."]);
+  expect(approvalTrail(events)).toEqual(["approval.requested", "approval.approved", "action.finished executed"]);
+});
+
+// fails if: a declined write reaches the server, or the agent does not hear who declined it and answers without it (P9)
+it("declining tells the agent who declined, nothing reaches the server, and the agent answers without the action", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE)
+    .willResume((result) => `Not filed: ${result}`);
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    expect((await decide(deps, member, asked, request.roomId, "decline")).ok).toBe(true);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(linear.calls).toEqual([]);
+  expect(runtime.resumedWith).toEqual(["Bea declined this action: it was not done."]);
+  const events = await eventsOf(deps, owner, request.roomId);
+  expect(agentReplies(events)).toEqual(["Not filed: Bea declined this action: it was not done."]);
+  expect(approvalTrail(events)).toEqual(["approval.requested", "approval.declined"]);
+});
+
+// fails if: an approval nobody decides keeps the run waiting past its time, does not reach the Room as expired, the
+// agent does not go on as if declined, or a decision after it is taken (P9)
+it("with a short time, the request expires, the agent goes on without the action, and approving later is refused", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE)
+    .willResume((result) => `Not filed: ${result}`);
+  const worker = await runWorkerFor(env, runtime, { deps, settings: { approvalTtlMs: 1_500 } });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    await requested(deps, owner, request.roomId);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(linear.calls).toEqual([]);
+  expect(runtime.resumedWith).toEqual([
+    "Nobody decided on this action in time, which counts as declined: it was not done.",
+  ]);
+  const events = await eventsOf(deps, owner, request.roomId);
+  expect(approvalTrail(events)).toEqual(["approval.requested", "approval.expired"]);
+  const asked = await requested(deps, owner, request.roomId);
+  const late = await decide(deps, member, asked, request.roomId, "approve");
+  expect(late.ok ? "ok" : late.error.code).toBe("approval_expired");
+});
+
+// fails if: a request generated with a version of the Room's permissions that moved before it was written enters the
+// Room, or the run does not generate again (E11, ADR-0056)
+it("a change of the Room's permissions before the request redoes the generation and writes no request", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, unlink } = await queuedRun(deps, linear);
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE, { after: unlink })
+    .willReply("I can no longer file issues here.");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  const events = await eventsOf(deps, owner, request.roomId);
+  expect(approvalTrail(events)).toEqual([]);
+  expect(agentReplies(events)).toEqual(["I can no longer file issues here."]);
+  expect(linear.calls).toEqual([]);
+});
+
+// fails if: the action runs after the Tool's audience was unlinked from the Room between the request and its
+// execution, or the agent does not answer without it (E5)
+it("unlinking the Tool's audience before the execution leaves the action not allowed, and the agent answers without it", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member, unlink } = await queuedRun(deps, linear);
+  // The Room's permissions moved: the generation starts over from the Room, not from the paused transcript.
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE)
+    .willReply("The Linear Tool is no longer available here.");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    await unlink();
+    expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(linear.calls).toEqual([]);
+  const events = await eventsOf(deps, owner, request.roomId);
+  expect(approvalTrail(events)).toEqual(["approval.requested", "approval.approved", "action.finished not_allowed"]);
+  expect(agentReplies(events)).toEqual(["The Linear Tool is no longer available here."]);
+});
+
+// fails if: a request the gate refused counts as a wait of the run, so the wait the redone generation opens waits for a
+// place its schedule never gives back, and the run stays awaiting forever (the review's first round of #447)
+it("a request the gate refused opens no wait: the next one gets its place back and the run ends", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  // A second Collection, which Bea may read: the Room's permissions move, the Tool still applies.
+  const linkAnother = async () => {
+    const dataSourceId = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Design wiki", kind: "notion" });
+    const design = await createCollection(deps, owner, { name: "Design", items: [{ dataSourceId }] });
+    if (!design.ok) throw new Error(design.error.code);
+    const granted = await grantAccess(deps, owner, { collectionId: design.value.id, userId: member.userId });
+    if (!granted.ok) throw new Error(granted.error.code);
+    const linked = await linkCollection(deps, owner, {
+      roomId: request.roomId,
+      eventId: randomUUID(),
+      collectionId: design.value.id,
+    });
+    if (!linked.ok) throw new Error(linked.error.code);
+  };
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE, { after: linkAnother })
+    .willAskApproval("linear__create_issue", ISSUE)
+    .willResume(() => "Filed it.");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+    await expect
+      .poll(
+        async () => {
+          const run = await getWorkspaceRun(deps, owner, { runId: request.runId });
+          return run.ok && run.value.run.status;
+        },
+        { timeout: 20_000, interval: 200 },
+      )
+      .toBe("done");
+  });
+
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: ISSUE }]);
+  expect(agentReplies(await eventsOf(deps, owner, request.roomId))).toEqual(["Filed it."]);
+});
+
+// fails if: a run waiting for an approval holds its agent in the Room, so another request to it waits for the decision
+// (E6 of epic #4)
+it("while the run waits, another request to the same agent in the Room starts and ends", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE)
+    .willReply("Friday.")
+    .willResume(() => "Filed it.");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    const text = "@Atlas when do we ship?";
+    const second = await postMessage(deps, owner, {
+      roomId: request.roomId,
+      eventId: randomUUID(),
+      text,
+      ...mentionOf(text, request.agentId),
+    });
+    if (!second.ok) throw new Error(second.error.code);
+    const next = await queued(deps, owner, {
+      roomId: request.roomId,
+      agentId: request.agentId,
+      triggerSeq: second.value.event.seq,
+    });
+    await launcher.launch(next);
+    await untilStarted(env, next.runId);
+    expect(await env.client.workflow.getHandle(runWorkflowId(next.runId)).result()).toEqual({ outcome: "posted" });
+    expect(agentReplies(await eventsOf(deps, owner, request.roomId))).toEqual(["Friday."]);
+
+    expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+    return ended(request);
+  });
+
+  expect(agentReplies(await eventsOf(deps, owner, request.roomId))).toEqual(["Friday.", "Filed it."]);
+});
+
+// fails if: the wait for the decision counts in the run's total time, so a run that waited longer than it ends timeout
+// (E9)
+it("waiting for the decision longer than the run's total time does not end it in timeout", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const runtime = new FakeAgentRuntime().willAskApproval("linear__create_issue", ISSUE).willResume(() => "Filed it.");
+  const worker = await runWorkerFor(env, runtime, { deps, settings: { maxDurationMs: 3_000 } });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    // Longer than the run's whole time, on the wall clock.
+    await new Promise((resolve) => setTimeout(resolve, 4_000));
+    expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+});
+
+/** The worker of `doomed-action-worker.ts` in its own process; resolves with it and a wait for one of its lines. */
+async function startDoomedActionWorker(settings: RunSettings, linearHost: string) {
+  const script = fileURLToPath(new URL("../testing/doomed-action-worker.ts", import.meta.url));
+  const input = {
+    address: env.address,
+    namespace: env.namespace ?? "default",
+    ...testWorkerConnections(),
+    settings,
+    linearHost,
+    token: TOKEN,
+  };
+  const child = spawn(process.execPath, [script, JSON.stringify(input)], { stdio: ["ignore", "pipe", "inherit"] });
+  children.push(child);
+  const seen = new Set<string>();
+  const waiters = new Map<string, () => void>();
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    seen.add(line);
+    waiters.get(line)?.();
+  });
+  const said = (line: string) =>
+    seen.has(line) ? Promise.resolve() : new Promise<void>((resolve) => waiters.set(line, resolve));
+  await said("ready");
+  return { child, said };
+}
+
+// fails if: a worker killed while it executes the approved write leaves the action unfinished, or another worker calls
+// the operation again (P4, E5)
+it("killing the worker during the execution leaves the action interrupted, and the operation is not called again", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const settings = { ...defaultSettings(), heartbeatIntervalMs: 300, heartbeatTimeoutMs: 2_000 };
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE)
+    .willResume((result) => `Interrupted: ${result}`);
+  const first = await runWorkerFor(env, runtime, { deps, settings });
+  const asked = await first.runUntil(async () => {
+    await launcher.launch(request);
+    return requested(deps, owner, request.roomId);
+  });
+
+  const doomed = await startDoomedActionWorker(settings, linear.host);
+  expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+  await doomed.said("called");
+  doomed.child.kill("SIGKILL");
+  await once(doomed.child, "exit");
+  const second = await runWorkerFor(env, runtime, { deps, settings });
+  const end = await second.runUntil(() => ended(request));
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(linear.calls).toEqual([{ operation: "create_issue", args: ISSUE }]);
+  const events = await eventsOf(deps, owner, request.roomId);
+  expect(approvalTrail(events)).toEqual(["approval.requested", "approval.approved", "action.finished interrupted"]);
+  expect(runtime.resumedWith).toEqual([
+    "This action was interrupted while it ran: it may or may not have been done, and it will not be tried again.",
+  ]);
+});
