@@ -162,11 +162,11 @@ export function Work({
   }, []);
   const readChannel = useRef<ReturnType<typeof openReadChannel> | null>(null);
   const seen = useCallback(
-    async (id: string, seq: number) => {
+    async (id: string, seq: number, keepalive = false) => {
       const reading = { mentioned: false, at: null };
       known.current.set(id, reading);
       markMentioned(id, false);
-      const told = await markRoomRead(client, id, seq);
+      const told = await markRoomRead(client, id, seq, keepalive);
       if (told) readChannel.current?.tell(id);
       // A mention heard meanwhile replaced this read: it stays the newest.
       if (known.current.get(id) === reading) {
@@ -458,7 +458,7 @@ export function Work({
             onJoined={() => joinedRoom(room.room)}
             onRenamed={(name) => renamedRoom(room.room.id, name)}
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
-            onSeen={(seq) => seen(room.room.id, seq)}
+            onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
             banner={banner}
           />
         )}

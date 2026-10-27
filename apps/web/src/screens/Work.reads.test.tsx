@@ -90,13 +90,13 @@ it.each(["leave", "hide"])("%s sends the pending read before the pause expires",
   expect(app.api.bodies).toEqual([{ seq: 1 }]);
 });
 
-// fails if: exit happens during a read and the newer visible seq is lost when that response arrives.
+// fails if: leaving loses a queued flush, or hiding waits for the in-flight response before sending the newer seq.
 it.each([
   ["leave", 204],
   ["hide", 204],
   ["leave", 503],
   ["hide", 503],
-])("%s during an in-flight read flushes the newer seq after its %i response", async (action, status) => {
+])("%s during an in-flight read preserves the newer seq across its %i response", async (action, status) => {
   const reply = Promise.withResolvers<typeof NO_CONTENT>();
   const app = await openRoom([reply.promise, NO_CONTENT]);
   await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(1) }));
@@ -109,12 +109,67 @@ it.each([
       document.dispatchEvent(new Event("visibilitychange"));
     } else fireEvent.click(screen.getByLabelText("Library"));
   });
-  expect(app.reads()).toHaveLength(1);
+  expect(app.reads()).toHaveLength(action === "hide" ? 2 : 1);
+  if (action === "hide") expect(app.api.keepaliveRequests).toEqual([READ]);
   await act(async () => reply.resolve({ status, body: null }));
   expect(app.reads()).toHaveLength(2);
   expect(app.api.bodies).toEqual([{ seq: 1 }, { seq: 2 }]);
   await act(() => vi.advanceTimersByTimeAsync(20_000));
   expect(app.reads()).toHaveLength(2);
+});
+
+// fails if: pagehide waits for the active request, sends the wrong seq, lacks keepalive, or repeats the same flush.
+it("pagehide immediately sends the highest pending seq with keepalive once while a read is in flight", async () => {
+  const reply = Promise.withResolvers<typeof NO_CONTENT>();
+  const exitReply = Promise.withResolvers<typeof NO_CONTENT>();
+  const app = await openRoom([reply.promise, exitReply.promise]);
+  await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(1) }));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(2) }));
+  await act(async () => window.dispatchEvent(new Event("pagehide")));
+  expect(app.api.bodies).toEqual([{ seq: 1 }, { seq: 2 }]);
+  expect(app.api.keepaliveRequests).toEqual([READ]);
+  await act(async () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  await act(async () => exitReply.resolve(NO_CONTENT));
+  await act(async () => reply.resolve(NO_CONTENT));
+  expect(app.reads()).toHaveLength(2);
+  expect(app.api.keepaliveRequests).toEqual([READ]);
+});
+
+// fails if: a fast exit response unlocks regular reads while an earlier read is still outstanding.
+it("a keepalive response does not unlock normal reads before the earlier request finishes", async () => {
+  const reply = Promise.withResolvers<typeof NO_CONTENT>();
+  const app = await openRoom([reply.promise, NO_CONTENT, NO_CONTENT]);
+  await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(1) }));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(2) }));
+  await act(async () => window.dispatchEvent(new Event("pagehide")));
+  expect(app.api.bodies).toEqual([{ seq: 1 }, { seq: 2 }]);
+  await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(3) }));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(app.api.bodies).toEqual([{ seq: 1 }, { seq: 2 }]);
+  await act(async () => reply.resolve(NO_CONTENT));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(app.api.bodies).toEqual([{ seq: 1 }, { seq: 2 }, { seq: 3 }]);
+});
+
+// fails if: pagehide still reaches a Room already unmounted and starts another request from its abandoned state.
+it("leaving a Room removes its pagehide listener while the outstanding read finishes", async () => {
+  const reply = Promise.withResolvers<typeof NO_CONTENT>();
+  const app = await openRoom([reply.promise, NO_CONTENT]);
+  await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(1) }));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await act(async () => app.live.latest().emit("room.event", { roomId: ROOM_B.id, event: message(2) }));
+  await act(async () => cleanup());
+  await act(async () => window.dispatchEvent(new Event("pagehide")));
+  expect(app.api.bodies).toEqual([{ seq: 1 }]);
+  await act(async () => reply.resolve(NO_CONTENT));
+  expect(app.api.bodies).toEqual([{ seq: 1 }, { seq: 2 }]);
+  expect(app.api.keepaliveRequests).toEqual([]);
 });
 
 // fails if: an event received in the background is flushed as read before the tab shows it.

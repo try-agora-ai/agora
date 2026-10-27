@@ -48,7 +48,7 @@ type Props = {
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
   /** The person saw the Room up to this seq, with it open and visible (#17); resolves with whether the API took it. */
-  onSeen?: (seq: number) => Promise<boolean>;
+  onSeen?: (seq: number, keepalive?: boolean) => Promise<boolean>;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -251,7 +251,8 @@ export function RoomView({
 
   // #17: only seqs shown while visible count as seen. #459: coalesce them until a pause, or flush on exit.
   // It counts as told only once the API took it: a failure is sent again when the tab shows again, with the next
-  // message or after SEEN_RETRY_MS, and one telling at a time.
+  // message or after SEEN_RETRY_MS. Page exit may send a newer seq alongside an outstanding read: its response
+  // cannot be awaited when the page's JavaScript is about to stop (#459).
   const lastShown = log.events.at(-1)?.seq ?? 0;
   const latest = useRef(lastShown);
   latest.current = lastShown;
@@ -259,25 +260,25 @@ export function RoomView({
   const toldSeen = useRef(0);
   // Exit flushes unsent seqs without bringing forward the retry of a read already refused.
   const attemptedSeen = useRef(0);
-  const telling = useRef(false);
+  const telling = useRef(0);
   const flushAfterSeen = useRef(false);
   const mounted = useRef(false);
   const retrySeen = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const batchSeen = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const tellSeen = useCallback(async (flush = false) => {
+  const tellSeen = useCallback(async (flush = false, keepalive = false) => {
     // #304: losing access cancels the pending read instead of flushing another request on exit.
     if (readingEnded.current) return;
     const seq = shown.current;
-    if (telling.current) {
+    if (telling.current > 0 && !keepalive) {
       if (flush) flushAfterSeen.current = true;
       return;
     }
     if ((!flush && document.visibilityState !== "visible") || seq <= toldSeen.current) return;
     clearTimeout(retrySeen.current);
     attemptedSeen.current = seq;
-    telling.current = true;
-    const told = (await seenRef.current?.(seq)) ?? true;
-    telling.current = false;
+    telling.current++;
+    const told = (await seenRef.current?.(seq, keepalive)) ?? true;
+    telling.current--;
     if (told) toldSeen.current = Math.max(toldSeen.current, seq);
     const flushNext = flushAfterSeen.current;
     flushAfterSeen.current = false;
@@ -304,17 +305,27 @@ export function RoomView({
   }, [lastShown, tellSeen]);
   useEffect(() => {
     mounted.current = true;
+    const onPageHide = () => {
+      clearTimeout(retrySeen.current);
+      clearTimeout(batchSeen.current);
+      batchSeen.current = undefined;
+      if (shown.current > attemptedSeen.current) void tellSeen(true, true);
+    };
     const onVisible = () => {
       clearTimeout(retrySeen.current);
       clearTimeout(batchSeen.current);
       batchSeen.current = undefined;
-      if (document.visibilityState === "visible") shown.current = Math.max(shown.current, latest.current);
-      if (document.visibilityState === "visible" || shown.current > attemptedSeen.current) void tellSeen(true);
+      if (document.visibilityState === "visible") {
+        shown.current = Math.max(shown.current, latest.current);
+        void tellSeen(true);
+      } else onPageHide();
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       mounted.current = false;
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pagehide", onPageHide);
       clearTimeout(retrySeen.current);
       clearTimeout(batchSeen.current);
       if (shown.current > attemptedSeen.current) void tellSeen(true);
