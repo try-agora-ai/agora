@@ -8,7 +8,7 @@ import { testWorker } from "../../testing/worker.ts";
 import { appendEvent } from "./append-event.ts";
 import { createRoom } from "./create-room.ts";
 import { followRoom, type RoomFollow } from "./follow-room.ts";
-import { announceRoomEvent } from "./room-channel.ts";
+import { announceRoomEvent, parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
 import { readRoomLiveState } from "./room-live.ts";
 
@@ -173,35 +173,74 @@ function countQueries(pool: pg.Pool) {
   return state;
 }
 
-// fails if: each stream reads the log on its own, so one message costs at least two reads per person watching it
-it("50 streams of a Room cost at most 52 queries to Postgres per message delivered", async () => {
+// fails if: each stream reads the log on its own, including when all deliveries precede the return of the write
+it.each(["before", "after"] as const)(
+  "50 streams cost at most 52 queries when delivery completes %s the write returns",
+  async (deliveryOrder) => {
+    const deps = makeTestDeps();
+    const { ada, roomId } = await adaRoom(deps);
+    const people = await membersOf(roomId, 50);
+    const queries = countQueries(deps.db.$client);
+    const follows: RoomFollow[] = [];
+    for (const person of people) follows.push(await open(deps, person, roomId));
+    const writeReturned = Promise.withResolvers<void>();
+    let measuring = false;
+    const streams = follows.map((follow) =>
+      record(follow, async () => {
+        if (measuring && deliveryOrder === "after") await writeReturned.promise;
+      }),
+    );
+    // A first message, not counted: every follow has finished the read it starts with.
+    const first = await write(deps, ada, roomId, 1);
+    await Promise.all(streams.map((stream) => stream.reached(first)));
+    const publish = deps.redis.publish;
+    deps.redis.publish = async (channel, message) => {
+      await publish(channel, message);
+      const notice = parseRoomNotice(message);
+      // The real Valkey delivers before appendEvent returns: counting only after write would miss every read.
+      if (deliveryOrder === "before" && channel === roomChannel(roomId) && notice) {
+        await Promise.all(streams.map((stream) => stream.reached(notice.seq)));
+      }
+    };
+    try {
+      measuring = true;
+      queries.counting = true;
+      const seq = await write(deps, ada, roomId, 2);
+      writeReturned.resolve();
+      await Promise.all(streams.map((stream) => stream.reached(seq)));
+      await Promise.all(follows.map((follow) => follow.stop()));
+      // Ending the pool waits for the reads still in flight, including an unwanted empty confirmation page.
+      await deps.db.$client.end();
+      queries.counting = false;
+
+      expect(streams.map((stream) => stream.delivered)).toEqual(Array.from({ length: 50 }, () => [first, seq]));
+      expect(queries.queries).toBeGreaterThan(0);
+      expect(queries.queries).toBeLessThanOrEqual(52);
+    } finally {
+      deps.redis.publish = publish;
+      writeReturned.resolve();
+    }
+  },
+);
+
+// fails if: a short nonempty page triggers another transaction just to confirm that the log is exhausted
+it("a replay ending in a short page reads it once without an empty confirmation query", async () => {
   const deps = makeTestDeps();
   const { ada, roomId } = await adaRoom(deps);
-  const people = await membersOf(roomId, 50);
+  const seq = await write(deps, ada, roomId, 1);
   const queries = countQueries(deps.db.$client);
-  const follows: RoomFollow[] = [];
-  for (const person of people) {
-    const follow = await followRoom(deps, person, { roomId });
-    if (!follow.ok) throw new Error(follow.error.code);
-    follows.push(follow.value);
-  }
-  const streams = follows.map((follow) => record(follow));
-  // A first message, not counted: every follow has finished the read it starts with.
-  const first = await write(deps, ada, roomId, 1);
-  await announceRoomEvent(deps, { roomId, seq: first });
-  await Promise.all(streams.map((stream) => stream.reached(first)));
-  const seq = await write(deps, ada, roomId, 2);
+  const follow = await open(deps, ada, roomId, seq - 1);
 
   queries.counting = true;
-  await announceRoomEvent(deps, { roomId, seq });
-  await Promise.all(streams.map((stream) => stream.reached(seq)));
-  await Promise.all(follows.map((follow) => follow.stop()));
-  // Ending the pool waits for the reads still in flight, the confirmation of the end of the page included.
+  const stream = record(follow);
+  await stream.reached(seq);
+  await follow.stop();
   await deps.db.$client.end();
   queries.counting = false;
 
-  expect(streams.map((stream) => stream.delivered)).toEqual(Array.from({ length: 50 }, () => [first, seq]));
-  expect(queries.queries).toBeLessThanOrEqual(52);
+  expect(stream.delivered).toEqual([seq]);
+  // BEGIN, membership snapshot, event page, COMMIT. The pool drains any extra read before this assertion.
+  expect(queries.queries).toBe(4);
 });
 
 // fails if: a read shared by several follows decides access once for all of them, or misses the person's own
