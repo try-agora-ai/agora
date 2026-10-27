@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { agent, agentVersion } from "../agents/index.ts";
 import { workspaceMember } from "../identity/index.ts";
+import { tool } from "../library/index.ts";
 import { room } from "../rooms/index.ts";
 
 /**
@@ -67,6 +68,9 @@ export const run = pgTable(
     // #307: the Room's Collections the chunks its posted reply cites came from (G2's labels), written with the post.
     // Empty for a run that posted nothing, posted before #307, or whose sources were generated before it.
     originCollectionIds: uuid("origin_collection_ids").array(),
+    // #387: the active member of the Room who stopped the run, or removed it from the queue, written under the Room's
+    // lock when they asked, before the run ends: the post and the request for an approval read it under the same lock.
+    stoppedBy: uuid("stopped_by"),
   },
   (table) => [
     foreignKey({
@@ -95,6 +99,11 @@ export const run = pgTable(
       columns: [table.workspaceId, table.dismissedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
+    foreignKey({
+      name: "run_stopped_by_fk",
+      columns: [table.workspaceId, table.stoppedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
     // #233: a run repeats one of its own workspace's runs; the pair is what the foreign key below points to.
     uniqueIndex("run_workspace_id_id_key").on(table.workspaceId, table.id),
     foreignKey({
@@ -120,24 +129,34 @@ export const run = pgTable(
     // #22: the Owner's Runs, newest first, in pages.
     index("run_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt.desc(), table.id.desc()),
     index("run_unfinished_created_at_idx").on(table.createdAt).where(sql`${table.status} in ('queued', 'working')`),
+    // #386: `awaiting_approval`, between two stretches of `working`, while a write waits for a person's decision.
     check(
       "run_status_check",
-      sql`${table.status} in ('queued', 'working', 'done', 'limit_reached', 'failed', 'cancelled')`,
+      sql`${table.status} in ('queued', 'working', 'awaiting_approval', 'done', 'limit_reached', 'failed', 'cancelled')`,
     ),
-    check("run_started_at_check", sql`(${table.status} = 'queued') = (${table.startedAt} is null)`),
+    // #387: a run removed from the queue ended without ever starting.
+    check(
+      "run_started_at_check",
+      sql`case when ${table.status} = 'queued' or ${table.outcome} = 'removed_from_queue' then ${table.startedAt} is null else ${table.startedAt} is not null end`,
+    ),
     check(
       "run_finished_at_check",
       sql`(${table.status} in ('done', 'limit_reached', 'failed', 'cancelled')) = (${table.finishedAt} is not null)`,
     ),
     check(
       "run_outcome_check",
-      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted'))`,
+      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted', 'stopped', 'removed_from_queue'))`,
     ),
     // #20: a run that stopped or failed always says why; only a done run from before #19 has no outcome. #37: and a
     // cancelled one says what it left in the Room.
     check(
       "run_reason_check",
       sql`${table.status} not in ('limit_reached', 'failed', 'cancelled') or ${table.outcome} is not null`,
+    ),
+    // #387: a run a person stopped, or removed from the queue, says who.
+    check(
+      "run_stopped_by_check",
+      sql`${table.outcome} is null or ${table.outcome} not in ('stopped', 'removed_from_queue') or ${table.stoppedBy} is not null`,
     ),
     check("run_dismissed_check", sql`(${table.dismissedAt} is null) = (${table.dismissedBy} is null)`),
     check(
@@ -150,6 +169,72 @@ export const run = pgTable(
     check(
       "run_spent_check",
       sql`${table.steps} >= 0 and ${table.activeMs} >= 0 and ${table.inputTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.costMicroUsd} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * #386 (E5 of epic #4): a write of a Tool an agent's run asked the Room to approve, its decision and how the action
+ * ended. Never deleted (ADR-0024). The arguments are only in the `approval.requested` event; the row keeps their hash,
+ * which the execution checks them against. ADR-0069: `status` is one state machine, `pending → approved | declined |
+ * expired`, then `approved → executing → executed | failed`, `approved → not_allowed` when the Room no longer allowed
+ * it, and `approved | executing → interrupted`; every move is a compare-and-set by `transitionApproval`.
+ */
+export const approval = pgTable(
+  "approval",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    // The run's wait for an approval this is, from 1: the run's id and it give the approval's id.
+    park: integer("park").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    operation: text("operation").notNull(),
+    // SHA-256 of the arguments as the event holds them, in hex.
+    argsHash: text("args_hash").notNull(),
+    status: text("status").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedBy: uuid("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("approval_run_id_park_key").on(table.runId, table.park),
+    foreignKey({
+      name: "approval_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [run.workspaceId, run.id],
+    }),
+    foreignKey({
+      name: "approval_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "approval_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    foreignKey({
+      name: "approval_decided_by_fk",
+      columns: [table.workspaceId, table.decidedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // The sweep that sends a decision again to a run that may not have heard it, among the few decided ones whose
+    // action has not begun.
+    index("approval_decided_at_idx").on(table.decidedAt).where(sql`${table.status} in ('approved', 'declined')`),
+    // #388: the pending approvals of each of a person's Rooms, counted at every reading of their list of Rooms.
+    index("approval_pending_room_idx").on(table.workspaceId, table.roomId).where(sql`${table.status} = 'pending'`),
+    check(
+      "approval_status_check",
+      sql`${table.status} in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')`,
+    ),
+    check("approval_park_check", sql`${table.park} > 0`),
+    // A person decided it, or nobody did: every state after `approved` was approved by someone.
+    check(
+      "approval_decided_check",
+      sql`(${table.status} in ('approved', 'declined', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')) = (${table.decidedBy} is not null) and (${table.decidedBy} is null) = (${table.decidedAt} is null)`,
     ),
   ],
 );

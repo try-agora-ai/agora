@@ -1,0 +1,1 @@
+CREATE INDEX "approval_pending_room_idx" ON "approval" USING btree ("workspace_id","room_id") WHERE "approval"."status" = 'pending';

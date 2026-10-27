@@ -98,6 +98,8 @@ export function useRoomLog({
   eventsRef.current = events;
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   const syncOfRoom = useRef<ReturnType<typeof createRoomSync> | null>(null);
+  // #450: the one way events join the log on screen, so every path also confirms what the queue holds.
+  const addEventsOfRoom = useRef<((incoming: RoomEvent[]) => void) | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
   const callbacks = useRef({ failureText, onSignedOut, onRefused, onEnded });
   callbacks.current = { failureText, onSignedOut, onRefused, onEnded };
@@ -127,8 +129,12 @@ export function useRoomLog({
     const addEvents = (incoming: RoomEvent[]) => {
       if (!current) return;
       setEvents((shown) => mergeBySeq(shown, incoming));
-      // A send whose reply was lost may still have been stored: once its eventId is in the log, it is not pending.
-      queue.confirm(incoming.map((event) => event.eventId));
+      // A send whose reply was lost may still have been stored: once its eventId is in the log, it is not pending; one
+      // the API stored stays on screen until the log reaches its seq (#450).
+      queue.confirm(
+        incoming.map((event) => event.eventId),
+        incoming.map((event) => event.seq),
+      );
     };
     const sync = createRoomSync({
       fetchAfter: async (after) => {
@@ -140,6 +146,7 @@ export function useRoomLog({
       apply: addEvents,
     });
     syncOfRoom.current = sync;
+    addEventsOfRoom.current = addEvents;
     /**
      * #365: reads the Room again now, for what is written after the API refused a message written before a suspension.
      * A failure of the network or the API is read again by the next attempt to send; a 404 is the person without
@@ -262,6 +269,7 @@ export function useRoomLog({
       closeOutbox();
       queueOfRoom.current = null;
       syncOfRoom.current = null;
+      addEventsOfRoom.current = null;
       for (const timer of retries) clearTimeout(timer);
       retries.clear();
       // A quoted request still on its way answers into a set nobody reads, so it neither shows nor tries again.
@@ -278,7 +286,7 @@ export function useRoomLog({
     setLoadingOlder(true);
     setOlderFailed(false);
     const result = await fetchRoomEvents(client, roomId, { before: firstSeq });
-    if (result.ok) setEvents((shown) => mergeBySeq(shown, result.value.events));
+    if (result.ok) addEventsOfRoom.current?.(result.value.events);
     else if (failureMessage(result.failure) !== null) setOlderFailed(true);
     setLoadingOlder(false);
   }, [client, roomId, firstSeq, hasOlder, loadingOlder, failureMessage]);
@@ -328,7 +336,7 @@ export function useRoomLog({
         }
         const page = result.value.events;
         if (page.length === 0) return false;
-        setEvents((shown) => mergeBySeq(shown, page));
+        addEventsOfRoom.current?.(page);
         first = page[0]?.seq;
       }
       return first !== undefined;

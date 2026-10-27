@@ -1,0 +1,172 @@
+import {
+  AgentResponse,
+  fromPublicId,
+  MeResponse,
+  Problem,
+  RoomCreatedResponse,
+  RoomEvent,
+  RoomEventsResponse,
+  toPublicId,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { expireApproval } from "@agora/domain";
+import {
+  askApproval,
+  type FakeLinearMcpServer,
+  giveAtlasTools,
+  joinRoom,
+  joinWorkspace,
+  linearTool,
+  makeTestDeps,
+  signIn,
+  startFakeLinearMcpServer,
+  toolServerFor,
+} from "@agora/domain/testing";
+import { afterEach, expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+// #386: an active member of the Room approves or declines an agent's request for a write of a Tool, through the route
+// the web uses; every member reads the request whole in the Room's log.
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
+const olga = { subject: "google-olga", email: "olga@acme.test", name: "Olga" };
+const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
+const TOKEN = "lin_api_dedicated-account";
+const ISSUE = { title: "Checkout fails on Safari", team: "ENG" };
+
+type App = ReturnType<typeof createApp>;
+
+let linear: FakeLinearMcpServer | undefined;
+afterEach(async () => {
+  await linear?.close();
+  linear = undefined;
+});
+
+const json = (session: Headers) => ({ ...Object.fromEntries(session), "content-type": "application/json" });
+let counter = 0;
+const nextEventId = () => {
+  counter += 1;
+  return `0199e5c2-7f3a-7b4c-8d5e-${counter.toString().padStart(12, "0")}`;
+};
+const post = (app: App, session: Headers, path: string, body: object) =>
+  app.request(path, { method: "POST", headers: json(session), body: JSON.stringify(body) });
+
+/**
+ * Ada's Room "Launch" with Atlas given the Linear Tool, Bea a member of it, Cal of the workspace only, Olga an Owner
+ * who is not in it, and Atlas's run waiting for the approval of `create_issue`.
+ */
+async function scenario() {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const deps = makeTestDeps({ toolServer: toolServerFor(linear) });
+  const app = createApp(deps);
+  const session = await signIn(deps, "google", ada);
+  const workspace = await expectJson(await post(app, session, "/workspaces", { name: "Acme" }), 201, WorkspaceResponse);
+  const me = await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  const workspaceId = fromPublicId("workspace", workspace.id) ?? "";
+  const owner = { userId: fromPublicId("user", me.user.id) ?? "", workspaceId, role: "owner" as const };
+  const roomId = (await expectJson(await post(app, session, "/rooms", { name: "Launch" }), 201, RoomCreatedResponse))
+    .id;
+  const atlas = await expectJson(
+    await post(app, session, "/agents", {
+      name: "Atlas",
+      description: "",
+      instructions: "Be brief.",
+      model: "test-small",
+    }),
+    201,
+    AgentResponse,
+  );
+  expect(
+    (await post(app, session, `/rooms/${roomId}/agents`, { eventId: nextEventId(), agentId: atlas.id })).status,
+  ).toBe(201);
+  const agentId = fromPublicId("agent", atlas.id) ?? "";
+  const toolId = await linearTool(deps, owner, linear, { token: TOKEN });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const message = await post(app, session, `/rooms/${roomId}/messages`, {
+    eventId: nextEventId(),
+    text: "file the Safari bug",
+  });
+  const { seq: triggerSeq } = await expectJson(message, 201, RoomEvent);
+  const people = async (account: typeof bea, role: "member" | "owner") => {
+    const headers = await signIn(deps, "google", account);
+    await joinWorkspace(deps, headers, workspaceId, role);
+    return headers;
+  };
+  const beaSession = await people(bea, "member");
+  await joinRoom(deps, beaSession, fromPublicId("room", roomId) ?? "");
+  const calSession = await people(cal, "member");
+  const olgaSession = await people(olga, "owner");
+  const asked = await askApproval(deps, owner, {
+    roomId: fromPublicId("room", roomId) ?? "",
+    agentId,
+    triggerSeq,
+    toolId,
+    args: ISSUE,
+  });
+  const path = `/rooms/${roomId}/approvals/${toPublicId("approval", asked.approvalId)}/decision`;
+  return { deps, app, owner, session, beaSession, calSession, olgaSession, roomId, path, ...asked };
+}
+
+const decide = (app: App, session: Headers, path: string, decision: "approve" | "decline" = "approve") =>
+  post(app, session, path, { eventId: nextEventId(), decision });
+
+// fails if: an active member's decision is not taken, does not reach the log by its author, a second one decides again,
+// or the request does not reach every member whole (P3)
+it("a member approves with 204, the log says who, a second decision is 409 and the request is read whole", async () => {
+  const { app, session, beaSession, roomId, path, deps, runId, approvalId } = await scenario();
+
+  expect((await decide(app, beaSession, path)).status).toBe(204);
+  const again = await expectJson(await decide(app, session, path, "decline"), 409, Problem);
+
+  expect(again.code).toBe("approval_not_pending");
+  const log = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: beaSession }),
+    200,
+    RoomEventsResponse,
+  );
+  const requested = log.events.find((event) => event.type === "approval.requested");
+  expect(requested?.type === "approval.requested" && requested.payload).toMatchObject({
+    args: ISSUE,
+    operation: "create_issue",
+    toolName: "Linear",
+    runId: toPublicId("run", runId),
+  });
+  const decided = log.events.filter(
+    (event) => event.type === "approval.approved" || event.type === "approval.declined",
+  );
+  expect(decided.map((event) => event.type)).toEqual(["approval.approved"]);
+  expect(decided[0]?.author.type === "user" && decided[0].author.id).toBe(
+    toPublicId("user", (await deps.identity.readSession(beaSession))?.user.id ?? ""),
+  );
+  expect(deps.runLauncher.decisions).toEqual([{ runId, approvalId }]);
+});
+
+// fails if: an Owner who only reads the Room decides, or who does not read it, or has no session, learns it exists
+it("an Owner who only reads gets 403, who does not read the Room 404, and no session 401", async () => {
+  const { deps, app, olgaSession, calSession, path } = await scenario();
+  const strangerSession = await signIn(deps, "google", bob);
+  await post(app, strangerSession, "/workspaces", { name: "Globex" });
+
+  expect((await expectJson(await decide(app, olgaSession, path), 403, Problem)).code).toBe("forbidden");
+  expect((await expectJson(await decide(app, calSession, path), 404, Problem)).code).toBe("not_found");
+  expect((await expectJson(await decide(app, strangerSession, path), 404, Problem)).code).toBe("not_found");
+  const anonymous = await app.request(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ eventId: nextEventId(), decision: "approve" }),
+  });
+  expect(anonymous.status).toBe(401);
+});
+
+// fails if: a decision after the approval expired is taken, or not told so (P9)
+it("deciding after the approval expired answers 409 approval_expired", async () => {
+  const { deps, app, owner, beaSession, path, approvalId } = await scenario();
+  await expireApproval(deps, owner, { approvalId });
+
+  expect((await expectJson(await decide(app, beaSession, path, "decline"), 409, Problem)).code).toBe(
+    "approval_expired",
+  );
+});

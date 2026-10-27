@@ -14,7 +14,7 @@ import { TestWorkflowEnvironment } from "@temporalio/testing";
 import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { RunActivities } from "../activities/index.ts";
-import { defaultSettings } from "../testing/temporal.ts";
+import { defaultSettings, noApprovals } from "../testing/temporal.ts";
 import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 
 // #196: the agent's queue continues as new when Temporal suggests it, and a run still waiting then starts in the trace
@@ -85,6 +85,7 @@ async function inputsOfQueue(
 
 /** The activities of a run that posts its reply: a run's start is all this test looks at. */
 const postingActivities: RunActivities = {
+  ...noApprovals(() => postingActivities),
   runSettings: async () => defaultSettings(),
   markRunWorking: async () => undefined,
   generateReply: async () => ({
