@@ -1,18 +1,26 @@
 import type { RunRequest } from "@agora/contracts";
 import {
+  type ActionResult,
   type AgentRuntime,
   AgentRuntimeError,
+  type AgentTranscript,
   type AuthContext,
   afterWork,
   beginGeneration,
   changeRunState,
   checkRunReply,
+  type Decision,
   type Deps,
   endCancelledRun,
   endRunWithoutReply,
+  executeAction,
+  expireApproval,
   generateRunReply,
+  interruptAction,
   type OutputChecker,
+  type PendingAction,
   postRunReply,
+  type ResumedReply,
   type RetrievedSource,
   type RunFailure,
   type RunLimit,
@@ -21,12 +29,17 @@ import {
   readRunStart,
   renewAgentWriting,
   reportFinishedRun,
+  requestApproval,
+  resumeAfterDecision,
   runSpentSoFar,
   type ToolTokens,
 } from "@agora/domain";
 import {
   markGateDecision,
   markRunEnd,
+  recordActionEnd,
+  recordApprovalDecision,
+  recordAttentionSent,
   recordFinishedRun,
   recordReplyCitations,
   recordRunStarted,
@@ -78,6 +91,24 @@ type GeneratedReply =
   | { kind: "permissions_changed" };
 
 /**
+ * #386: what the model's turn of a run that pauses on writes delivers (`generateReplyV2`): as `GeneratedReply`, or that
+ * the reply paused on the write `action`, with what it goes on from once the Room decides it. The workflow holds the
+ * transcript in its history until then, as it holds a reply until the post (ADR-0035, ADR-0069).
+ */
+type GeneratedReplyV2 =
+  | GeneratedReply
+  | {
+      kind: "approval_needed";
+      transcript: AgentTranscript;
+      action: PendingAction;
+      sources: RetrievedSource[];
+      cost: RunCost;
+    };
+
+/** #386: the run's request is in the Room, the run waits for it; or the gate refused it and the run generates again. */
+type Requested = { approvalId: string } | Redo | RunEnd;
+
+/**
  * What the model's turn keeps in its heartbeat for the next attempt: what the run spent (ADR-0036), how many calls to
  * the model told no usage, and whether a call was open, so the next attempt counts the one a dead worker left (#37).
  */
@@ -116,6 +147,22 @@ const authOf = (request: RunRequest): AuthContext => ({
 /** The run's writing signal (#19, item 2), by the ids the request carries. */
 const writingOf = (request: RunRequest) => ({ roomId: request.roomId, agentId: request.agentId, runId: request.runId });
 
+/** #388: how a run ends with nothing in the Room for who asked: no line, so no notice. */
+const ENDS_WITHOUT_NOTICE: ReadonlySet<RunOutcome> = new Set<RunOutcome>([
+  "requester_lost_access",
+  "agent_not_in_room",
+  "held",
+  "nothing_posted",
+]);
+
+/**
+ * #388 (P12): the reply of a run, or the line of its failure or limit, told who asked for it, by the use case that
+ * wrote it; counted once, by the call that ended the run. One to a person suspended meanwhile is counted, not sent.
+ */
+function countRunEndNotice(ended: { outcome: RunOutcome; resent: boolean }): void {
+  if (!ended.resent && !ENDS_WITHOUT_NOTICE.has(ended.outcome)) recordAttentionSent("run_end", 1);
+}
+
 /**
  * #305, G5: every version of the post through the gate; `reportEnd` reports the run that ended. #308: a refusal says
  * why, G5's change of permissions or G4's citation outside the Room.
@@ -138,6 +185,7 @@ async function postThroughGate(
   }
   if (posted.value.outcome === "posted" && !posted.value.resent) markGateDecision({ decision: "released", redoCount });
   if (posted.value.citations) recordReplyCitations(posted.value.citations);
+  countRunEndNotice(posted.value);
   await reportEnd(request);
   return { outcome: posted.value.outcome };
 }
@@ -156,12 +204,13 @@ function heldByOf(outcome: RunOutcome): RedoReason | undefined {
   return undefined;
 }
 
-export function createActivities(deps: ActivityDeps, settings: RunSettings) {
-  /**
-   * #22: the run just ended: its metrics, and the alert of its workspace's daily cost. #233: and how it ended, on the
-   * span of this step.
-   */
-  const reportEnd = async (request: RunRequest): Promise<void> => {
+/**
+ * #22: the run just ended: its metrics, and the alert of its workspace's daily cost. #233: and how it ended, on the
+ * span of this step.
+ */
+const reportEndOf =
+  (deps: ActivityDeps, settings: RunSettings) =>
+  async (request: RunRequest): Promise<void> => {
     const report = await reportFinishedRun(deps, authOf(request), {
       runId: request.runId,
       dailyCostAlertMicroUsd: settings.dailyCostAlertMicroUsd,
@@ -170,6 +219,14 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
     recordFinishedRun(report);
     markRunEnd(report);
   };
+
+export function createActivities(deps: ActivityDeps, settings: RunSettings) {
+  /**
+   * #22: the run just ended: its metrics, and the alert of its workspace's daily cost. #233: and how it ended, on the
+   * span of this step.
+   */
+  const reportEnd = reportEndOf(deps, settings);
+
   return {
     /** The worker's settings for a run, recorded in the history by a local activity: the workflow reads no config. */
     async runSettings(): Promise<RunSettings> {
@@ -268,6 +325,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       });
       if (!posted.ok) throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
       if (posted.value.citations) recordReplyCitations(posted.value.citations);
+      countRunEndNotice(posted.value);
       await reportEnd(request);
       return { outcome: posted.value.outcome };
     },
@@ -316,6 +374,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
         ...(permissionsVersion !== undefined && { permissionsVersion }),
       });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);
+      countRunEndNotice(ended.value);
       await reportEnd(request);
       return { outcome: ended.value.outcome };
     },
@@ -339,6 +398,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       if (heldBy !== undefined && !ended.value.resent) {
         markGateDecision({ decision: "held", redoCount: settings.permissionsMaxRedos, reason: heldBy });
       }
+      countRunEndNotice(ended.value);
       await reportEnd(request);
       return { outcome: ended.value.outcome };
     },
@@ -357,98 +417,22 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
      * shutting down (`workerShutdown`) still throws, so another worker generates the reply again.
      */
     async generateReply(request: RunRequest, options = { keepPartial: false }): Promise<GeneratedReply> {
-      const context = Context.current();
-      const before = heartbeatOf(context.info.heartbeatDetails);
-      const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
-      // The source of the counter of attempts after the first of the model's turn (#37, observability).
-      if (context.info.attempt > 1) deps.logger.info("run model call retried", fields);
-      // #305: a redone generation is a new turn, with no heartbeat: it starts from what the run recorded, so the redos
-      // share the run's limits. The greater of the two, as the record of an attempt may lag behind its heartbeat.
-      let { spent, unknownUsageCalls } = atLeast(leftBy(before), await runSpentSoFar(deps, authOf(request), request));
-      let spentAt = deps.clock.now().getTime();
-      let callOpen = false;
-      const details = (now: RunSpent): Heartbeat => ({ ...now, unknownUsageCalls, callOpen });
-      // A call to the model can outlast many beats without telling `onSpent`: each beat adds the time worked since
-      // the last `spent`, so a worker that dies in the middle of the call does not give it back (ADR-0036).
-      const spentNow = () => afterWork(spent, deps.clock.now().getTime() - spentAt);
-      // The same clock keeps the Room's line of the agent writing alive (#19, item 2): a worker that dies stops both.
-      const beat = setInterval(() => {
-        context.heartbeat(details(spentNow()));
-        void renewAgentWriting(deps, writingOf(request));
-      }, settings.heartbeatIntervalMs);
-      // #37, item 4: the call stops when the workflow cancels the turn, or when the stream hangs.
-      const silence = new AbortController();
-      const signal = AbortSignal.any([context.cancellationSignal, silence.signal]);
-      let stalled = false;
-      let idle: ReturnType<typeof setTimeout> | undefined;
-      const quiet = () => {
-        clearTimeout(idle);
-        idle = setTimeout(() => {
-          stalled = true;
-          silence.abort();
-        }, settings.streamIdleTimeoutMs);
-      };
-      /** The attempt ends here: the heartbeat the next attempt reads first, then the reason it stopped, if it did. */
-      const stopped = (): ApplicationFailure | CancelledFailure | undefined => {
-        callOpen = false;
-        context.heartbeat(details(spent));
-        if (context.cancellationSignal.aborted) return cancelled(context);
-        if (!stalled) return undefined;
-        // The source of the counter of calls aborted by a silent stream (#37, observability).
-        deps.logger.warn("run model stream stalled", { ...fields, idleMs: settings.streamIdleTimeoutMs });
-        return ApplicationFailure.retryable("The model's stream stopped sending", MODEL_STALLED);
-      };
-      try {
-        callOpen = true;
-        quiet();
-        const generated = await generateRunReply(deps, authOf(request), {
-          runId: request.runId,
-          contextTokens: settings.contextTokens,
-          searchTopK: settings.searchTopK,
-          runWait: settings.runWait,
-          signal,
-          limits: settings.limits,
-          spent,
-          unknownUsageCalls,
-          onProgress: quiet,
-          onSpent: (next) => {
-            spent = next;
-            spentAt = deps.clock.now().getTime();
-            context.heartbeat(details(spent));
-          },
-        });
-        if (generated.ok && generated.value.kind === "aborted") {
-          unknownUsageCalls++;
-          // The source of the counter of calls whose usage is unknown (#37, observability).
-          deps.logger.info("run model usage unknown", fields);
-        }
-        const why = stopped();
-        const cost = { microUsd: spent.costMicroUsd, complete: unknownUsageCalls === 0 };
-        if (why instanceof CancelledFailure) {
-          const asked = !context.cancellationDetails?.workerShutdown;
-          if (!asked || !options.keepPartial) throw why;
-          // A turn that finished as the cancellation arrived is a whole reply: the workflow decides what it gets.
-          if (!generated.ok || generated.value.kind !== "aborted") return replyOf(generated, cost);
-          return { kind: "cancelled", text: generated.value.text, usage: { known: false }, cost };
-        }
-        if (why) throw why;
-        return replyOf(generated, cost);
-      } catch (error) {
-        // The outcome of a cancellation is told by Temporal's reason, not by what the model said (spike #7).
-        if (error instanceof ApplicationFailure || error instanceof CancelledFailure) throw error;
-        const why = stopped();
-        if (why) throw why;
-        if (!(error instanceof AgentRuntimeError)) throw error;
-        deps.logger.warn("run model call failed", { ...fields, status: error.status, retryable: error.retryable });
-        // A refusal of the provider (400, 401, 404…) is not retried; a failure for now (429, 5xx, network) is, up to
-        // the maximum of attempts.
-        throw error.retryable
-          ? ApplicationFailure.retryable(error.message, MODEL_UNAVAILABLE)
-          : ApplicationFailure.nonRetryable(error.message, MODEL_REFUSED);
-      } finally {
-        clearInterval(beat);
-        clearTimeout(idle);
-      }
+      const generated = await modelTurn(deps, settings, request, options, false);
+      // Without `pauseOnWrites` a write only answers that it needs an approval (#384).
+      if (generated.kind === "approval_needed") throw new Error("A turn that does not pause on writes paused");
+      return generated;
+    },
+
+    /**
+     * #386: the model's turn of a workflow from `APPROVAL_PATCH` on, as `generateReply`: a write the model asks for
+     * pauses the reply (`approval_needed`), and `options.resume` goes on from a paused one. A new name, not a new
+     * answer of `generateReply`: a workflow from before cannot wait for an approval.
+     */
+    async generateReplyV2(
+      request: RunRequest,
+      options: { keepPartial: boolean; resume?: ResumedReply | undefined },
+    ): Promise<GeneratedReplyV2> {
+      return await modelTurn(deps, settings, request, options, true);
     },
   };
 }
@@ -492,7 +476,7 @@ const replyFields = (reply: unknown): [unknown, unknown] =>
     : [undefined, undefined];
 
 /** What the model's turn returns for what the domain generated, built small and plain (#18, item 12). */
-function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: RunCost): GeneratedReply {
+function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: RunCost): GeneratedReplyV2 {
   if (!generated.ok) {
     if (generated.error.code === "run_not_found") {
       throw ApplicationFailure.nonRetryable("The run was not found", generated.error.code);
@@ -502,6 +486,10 @@ function replyOf(generated: Awaited<ReturnType<typeof generateRunReply>>, cost: 
   const reply = generated.value;
   if (reply.kind === "limit_reached") return { kind: "limit_reached", limit: reply.limit };
   if (reply.kind === "permissions_changed") return { kind: "permissions_changed" };
+  if (reply.kind === "approval_needed") {
+    const { transcript, action, sources } = reply;
+    return { kind: "approval_needed", transcript, action, sources, cost };
+  }
   // Only the signal aborts a reply, and an attempt stopped by it returned before.
   if (reply.kind === "aborted") throw new Error("A reply was aborted with no cancellation and no silent stream");
   const { usage } = reply;
@@ -579,4 +567,200 @@ function cancelled(context: Context): CancelledFailure {
   return new CancelledFailure(`The model's turn stopped: ${reason}`);
 }
 
-export type RunActivities = ReturnType<typeof createActivities>;
+/**
+ * The model's turn (#18, items 9 to 12), as `generateReply` and `generateReplyV2` take it: #386, `pauseOnWrites` pauses
+ * the reply on a write the model asks for.
+ */
+async function modelTurn(
+  deps: ActivityDeps,
+  settings: RunSettings,
+  request: RunRequest,
+  options: { keepPartial: boolean; resume?: ResumedReply | undefined },
+  pauseOnWrites: boolean,
+): Promise<GeneratedReplyV2> {
+  const context = Context.current();
+  const before = heartbeatOf(context.info.heartbeatDetails);
+  const fields = { runId: `run_${request.runId}`, attempt: context.info.attempt };
+  // The source of the counter of attempts after the first of the model's turn (#37, observability).
+  if (context.info.attempt > 1) deps.logger.info("run model call retried", fields);
+  // #305: a redone generation is a new turn, with no heartbeat: it starts from what the run recorded, so the redos
+  // share the run's limits. The greater of the two, as the record of an attempt may lag behind its heartbeat.
+  let { spent, unknownUsageCalls } = atLeast(leftBy(before), await runSpentSoFar(deps, authOf(request), request));
+  let spentAt = deps.clock.now().getTime();
+  let callOpen = false;
+  const details = (now: RunSpent): Heartbeat => ({ ...now, unknownUsageCalls, callOpen });
+  // A call to the model can outlast many beats without telling `onSpent`: each beat adds the time worked since
+  // the last `spent`, so a worker that dies in the middle of the call does not give it back (ADR-0036).
+  const spentNow = () => afterWork(spent, deps.clock.now().getTime() - spentAt);
+  // The same clock keeps the Room's line of the agent writing alive (#19, item 2): a worker that dies stops both.
+  const beat = setInterval(() => {
+    context.heartbeat(details(spentNow()));
+    void renewAgentWriting(deps, writingOf(request));
+  }, settings.heartbeatIntervalMs);
+  // #37, item 4: the call stops when the workflow cancels the turn, or when the stream hangs.
+  const silence = new AbortController();
+  const signal = AbortSignal.any([context.cancellationSignal, silence.signal]);
+  let stalled = false;
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  const quiet = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
+      stalled = true;
+      silence.abort();
+    }, settings.streamIdleTimeoutMs);
+  };
+  /** The attempt ends here: the heartbeat the next attempt reads first, then the reason it stopped, if it did. */
+  const stopped = (): ApplicationFailure | CancelledFailure | undefined => {
+    callOpen = false;
+    context.heartbeat(details(spent));
+    if (context.cancellationSignal.aborted) return cancelled(context);
+    if (!stalled) return undefined;
+    // The source of the counter of calls aborted by a silent stream (#37, observability).
+    deps.logger.warn("run model stream stalled", { ...fields, idleMs: settings.streamIdleTimeoutMs });
+    return ApplicationFailure.retryable("The model's stream stopped sending", MODEL_STALLED);
+  };
+  try {
+    callOpen = true;
+    quiet();
+    const generated = await generateRunReply(deps, authOf(request), {
+      runId: request.runId,
+      contextTokens: settings.contextTokens,
+      searchTopK: settings.searchTopK,
+      runWait: settings.runWait,
+      signal,
+      limits: settings.limits,
+      spent,
+      unknownUsageCalls,
+      onProgress: quiet,
+      pauseOnWrites,
+      resume: options.resume,
+      onSpent: (next) => {
+        spent = next;
+        spentAt = deps.clock.now().getTime();
+        context.heartbeat(details(spent));
+      },
+    });
+    if (generated.ok && generated.value.kind === "aborted") {
+      unknownUsageCalls++;
+      // The source of the counter of calls whose usage is unknown (#37, observability).
+      deps.logger.info("run model usage unknown", fields);
+    }
+    const why = stopped();
+    const cost = { microUsd: spent.costMicroUsd, complete: unknownUsageCalls === 0 };
+    if (why instanceof CancelledFailure) {
+      const asked = !context.cancellationDetails?.workerShutdown;
+      if (!asked || !options.keepPartial) throw why;
+      // A turn that finished as the cancellation arrived is a whole reply: the workflow decides what it gets.
+      if (!generated.ok || generated.value.kind !== "aborted") return replyOf(generated, cost);
+      return { kind: "cancelled", text: generated.value.text, usage: { known: false }, cost };
+    }
+    if (why) throw why;
+    return replyOf(generated, cost);
+  } catch (error) {
+    // The outcome of a cancellation is told by Temporal's reason, not by what the model said (spike #7).
+    if (error instanceof ApplicationFailure || error instanceof CancelledFailure) throw error;
+    const why = stopped();
+    if (why) throw why;
+    if (!(error instanceof AgentRuntimeError)) throw error;
+    deps.logger.warn("run model call failed", { ...fields, status: error.status, retryable: error.retryable });
+    // A refusal of the provider (400, 401, 404…) is not retried; a failure for now (429, 5xx, network) is, up to
+    // the maximum of attempts.
+    throw error.retryable
+      ? ApplicationFailure.retryable(error.message, MODEL_UNAVAILABLE)
+      : ApplicationFailure.nonRetryable(error.message, MODEL_REFUSED);
+  } finally {
+    clearInterval(beat);
+    clearTimeout(idle);
+  }
+}
+
+/**
+ * #386: the activities of a run's wait for an approval and of its action (ADR-0069), registered with the others by the
+ * worker. Apart from `createActivities`, whose tests about other steps register only those.
+ */
+export function createApprovalActivities(deps: ActivityDeps, settings: RunSettings) {
+  const reportEnd = reportEndOf(deps, settings);
+  return {
+    /**
+     * #386 (E5, E11): the run asks the Room to approve `action`, through the gate: `permissionsVersion` is the one the
+     * generation that asked began with. `park` is the run's wait, from 1, so a retry finds the request it wrote.
+     */
+    async requestApproval(
+      request: RunRequest,
+      input: { park: number; permissionsVersion: number; action: PendingAction },
+    ): Promise<Requested> {
+      const requested = await requestApproval(deps, authOf(request), {
+        runId: request.runId,
+        ...input,
+        ttlMs: settings.approvalTtlMs,
+      });
+      if (!requested.ok) {
+        if (requested.error.code === "permissions_changed") {
+          markGateDecision({ decision: "redone", redoCount: 0, reason: "permissions_changed" });
+          return { redo: "permissions_changed" };
+        }
+        throw ApplicationFailure.nonRetryable("The run's approval could not be asked", requested.error.code);
+      }
+      if (requested.value.kind === "requested") {
+        recordAttentionSent("approval", requested.value.noticed);
+        return { approvalId: requested.value.approvalId };
+      }
+      await reportEnd(request);
+      return { outcome: requested.value.ended.outcome };
+    },
+
+    /**
+     * #386: the run's wait ended: decided, or past its time (`expired`), which expires an approval nobody decided (a
+     * decision that came first stands). The run works again, and learns how it was decided.
+     */
+    async resumeAfterDecision(request: RunRequest, wait: { approvalId: string; expired: boolean }): Promise<Decision> {
+      const { approvalId } = wait;
+      if (wait.expired) {
+        const expired = await expireApproval(deps, authOf(request), { approvalId });
+        if (expired.expired) recordApprovalDecision({ decision: "expired", waitedMs: expired.waitedMs });
+        recordAttentionSent("approval", expired.noticed);
+      }
+      const resumed = await resumeAfterDecision(deps, authOf(request), { runId: request.runId, approvalId });
+      if (!resumed.ok) throw ApplicationFailure.nonRetryable("The run could not go on", resumed.error.code);
+      return resumed.value;
+    },
+
+    /**
+     * #386 (E5): the approved write, called once: the workflow schedules it with no retry, and a repeated one never
+     * calls the server again. `permissionsVersion`, the one the generation that asked began with.
+     */
+    async executeAction(
+      request: RunRequest,
+      input: { approvalId: string; permissionsVersion: number },
+    ): Promise<ActionResult> {
+      // A worker that dies in the middle stops beating, and the workflow marks the action `interrupted`.
+      const context = Context.current();
+      const beat = setInterval(() => context.heartbeat(), settings.heartbeatIntervalMs);
+      let executed: Awaited<ReturnType<typeof executeAction>>;
+      try {
+        executed = await executeAction(deps, authOf(request), {
+          runId: request.runId,
+          approvalId: input.approvalId,
+          permissionsVersion: input.permissionsVersion,
+        });
+      } finally {
+        clearInterval(beat);
+      }
+      if (!executed.ok) throw ApplicationFailure.nonRetryable("The run's action could not run", executed.error.code);
+      recordActionEnd(executed.value.status);
+      return executed.value;
+    },
+
+    /** #386: the execution stopped with its worker, or Temporal gave it up: never tried again (`interrupted`). */
+    async interruptAction(request: RunRequest, approvalId: string): Promise<ActionResult> {
+      const interrupted = await interruptAction(deps, authOf(request), { runId: request.runId, approvalId });
+      if (!interrupted.ok) {
+        throw ApplicationFailure.nonRetryable("The run's action could not end", interrupted.error.code);
+      }
+      if (interrupted.value.status === "interrupted") recordActionEnd("interrupted");
+      return interrupted.value;
+    },
+  };
+}
+
+export type RunActivities = ReturnType<typeof createActivities> & ReturnType<typeof createApprovalActivities>;

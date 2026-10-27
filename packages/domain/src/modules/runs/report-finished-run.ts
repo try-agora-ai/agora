@@ -34,7 +34,7 @@ export async function reportFinishedRun(
 ): Promise<FinishedRunReport | undefined> {
   const run = await findWorkspaceRun(deps.db, auth, input.runId);
   if (!run || run.finishedAt === null) return undefined;
-  if (run.status === "queued" || run.status === "working") return undefined;
+  if (run.status === "queued" || run.status === "working" || run.status === "awaiting_approval") return undefined;
   const workspaceId = toPublicId("workspace", auth.workspaceId);
   await alertOnDailyCost(deps, auth, workspaceId, input.dailyCostAlertMicroUsd);
   return {

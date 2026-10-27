@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { agent, agentVersion } from "../agents/index.ts";
 import { workspaceMember } from "../identity/index.ts";
+import { tool } from "../library/index.ts";
 import { room } from "../rooms/index.ts";
 
 /**
@@ -120,9 +121,10 @@ export const run = pgTable(
     // #22: the Owner's Runs, newest first, in pages.
     index("run_workspace_id_created_at_idx").on(table.workspaceId, table.createdAt.desc(), table.id.desc()),
     index("run_unfinished_created_at_idx").on(table.createdAt).where(sql`${table.status} in ('queued', 'working')`),
+    // #386: `awaiting_approval`, between two stretches of `working`, while a write waits for a person's decision.
     check(
       "run_status_check",
-      sql`${table.status} in ('queued', 'working', 'done', 'limit_reached', 'failed', 'cancelled')`,
+      sql`${table.status} in ('queued', 'working', 'awaiting_approval', 'done', 'limit_reached', 'failed', 'cancelled')`,
     ),
     check("run_started_at_check", sql`(${table.status} = 'queued') = (${table.startedAt} is null)`),
     check(
@@ -150,6 +152,72 @@ export const run = pgTable(
     check(
       "run_spent_check",
       sql`${table.steps} >= 0 and ${table.activeMs} >= 0 and ${table.inputTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.costMicroUsd} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * #386 (E5 of epic #4): a write of a Tool an agent's run asked the Room to approve, its decision and how the action
+ * ended. Never deleted (ADR-0024). The arguments are only in the `approval.requested` event; the row keeps their hash,
+ * which the execution checks them against. ADR-0069: `status` is one state machine, `pending → approved | declined |
+ * expired`, then `approved → executing → executed | failed`, `approved → not_allowed` when the Room no longer allowed
+ * it, and `approved | executing → interrupted`; every move is a compare-and-set by `transitionApproval`.
+ */
+export const approval = pgTable(
+  "approval",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    // The run's wait for an approval this is, from 1: the run's id and it give the approval's id.
+    park: integer("park").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    operation: text("operation").notNull(),
+    // SHA-256 of the arguments as the event holds them, in hex.
+    argsHash: text("args_hash").notNull(),
+    status: text("status").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedBy: uuid("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("approval_run_id_park_key").on(table.runId, table.park),
+    foreignKey({
+      name: "approval_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [run.workspaceId, run.id],
+    }),
+    foreignKey({
+      name: "approval_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "approval_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    foreignKey({
+      name: "approval_decided_by_fk",
+      columns: [table.workspaceId, table.decidedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // The sweep that sends a decision again to a run that may not have heard it, among the few decided ones whose
+    // action has not begun.
+    index("approval_decided_at_idx").on(table.decidedAt).where(sql`${table.status} in ('approved', 'declined')`),
+    // #388: the pending approvals of each of a person's Rooms, counted at every reading of their list of Rooms.
+    index("approval_pending_room_idx").on(table.workspaceId, table.roomId).where(sql`${table.status} = 'pending'`),
+    check(
+      "approval_status_check",
+      sql`${table.status} in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')`,
+    ),
+    check("approval_park_check", sql`${table.park} > 0`),
+    // A person decided it, or nobody did: every state after `approved` was approved by someone.
+    check(
+      "approval_decided_check",
+      sql`(${table.status} in ('approved', 'declined', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')) = (${table.decidedBy} is not null) and (${table.decidedBy} is null) = (${table.decidedAt} is null)`,
     ),
   ],
 );

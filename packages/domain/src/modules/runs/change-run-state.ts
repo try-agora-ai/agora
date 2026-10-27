@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import {
+  announceRunEndTo,
   appendEvent,
   type RoomEvent,
   type RunCancellation,
@@ -102,6 +103,14 @@ export async function changeRunState(
       throw new Error(`A run's state could not be written: ${outcome.error.code}`);
     }
     return err(outcome.error);
+  }
+  // #388 (P12): the line of a run that failed or stopped at a limit counts as a mention of who asked for it, once.
+  if (!outcome.value.resent && (input.status === "failed" || input.status === "limit_reached")) {
+    await announceRunEndTo(deps, auth, {
+      roomId: found.roomId,
+      seq: outcome.value.event.seq,
+      userId: found.requestedBy,
+    });
   }
   // ADR-0014: ids and state only. A finished status is the source of the counter of runs by final state and reason.
   if (!outcome.value.resent) {

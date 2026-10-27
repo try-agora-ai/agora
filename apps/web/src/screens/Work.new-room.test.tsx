@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   NO_EVENTS,
   NO_ROOMS,
@@ -144,7 +144,7 @@ it("a Room created while the list is still loading stays in the sidebar when the
   expect(within(sidebar()).queryByText("No Rooms yet")).toBeNull();
 });
 
-// fails if: the dialog, as it closes, takes the focus back from the Room it opened, or the Room does not open
+// fails if: the Room New room creates does not open, or its composer does not take the focus
 it("the Room New room creates opens empty, with the composer ready to write in", async () => {
   renderApp({
     "/api/me": SIGNED_IN,
@@ -161,4 +161,61 @@ it("the Room New room creates opens empty, with the composer ready to write in",
   expect(await screen.findByRole("heading", { level: 1, name: "Launch plan" })).toBeVisible();
   expect(await screen.findByText("This is the start of Launch plan")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+});
+
+// fails if: the dialog, closing after its exit animation, takes the focus from the composer back to New room (#451)
+it("the composer keeps the focus when the dialog of New room finishes closing after the Room opened", async () => {
+  // The browser's order: the Tailwind exit animation keeps the dialog in the page while the Room opens and its composer
+  // takes the focus, and the dialog gives the focus back only when the animation ends. jsdom runs no animation, so the
+  // names stand in for it and the test ends it.
+  const animations = document.head.appendChild(document.createElement("style"));
+  animations.textContent = `[role="dialog"][data-state="open"] { animation-name: enter; }
+[role="dialog"][data-state="closed"] { animation-name: exit; }`;
+  // Radix keeps the dialog's computed style and reads it again as the dialog closes. A browser's is live; jsdom's is a
+  // copy taken once, which still says "enter", so Radix would remove the dialog at once. Read live, as the browser does.
+  const computed = window.getComputedStyle.bind(window);
+  const liveStyle = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+    element.getAttribute("role") === "dialog"
+      ? new Proxy(computed(element, pseudo), {
+          get: (_, key) => {
+            const style = computed(element, pseudo);
+            const value = Reflect.get(style, key);
+            return typeof value === "function" ? value.bind(style) : value;
+          },
+        })
+      : computed(element, pseudo),
+  );
+  try {
+    renderApp({
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "POST /api/rooms": { status: 201, body: ROOM_NEW },
+      [`/api/rooms/${ROOM_NEW.id}`]: roomDetail(ROOM_NEW),
+      [`/api/rooms/${ROOM_NEW.id}/events`]: NO_EVENTS,
+    });
+    // The sidebar's button stays in the page after the Room opens, so a late give-back would land on it. A click in the
+    // browser focuses the button; fireEvent does not.
+    await screen.findByRole("heading", { level: 2, name: "No Rooms yet" });
+    const opener = within(sidebar()).getByRole("button", { name: "New room" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "New room" });
+    fireEvent.change(nameField(), { target: { value: "Launch plan" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create room" }));
+    // The dialog is still in the page, closing, so the rest of the page is still hidden from the queries.
+    const composer = await screen.findByRole("textbox", { name: "Message", hidden: true });
+    await waitFor(() => expect(composer).toHaveFocus());
+    expect(dialog).toHaveAttribute("data-state", "closed");
+
+    // jsdom has no AnimationEvent, so fireEvent.animationEnd would drop the name Radix checks.
+    fireEvent(dialog, Object.assign(new Event("animationend"), { animationName: "exit" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    // Radix gives the focus back one task after the dialog leaves the page.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    expect(composer).toHaveFocus();
+  } finally {
+    liveStyle.mockRestore();
+    animations.remove();
+  }
 });

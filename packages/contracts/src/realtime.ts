@@ -107,3 +107,11 @@ export const RealtimeTypingBody = z.strictObject({ roomId: RoomId, typing: z.boo
  */
 export const RealtimeMentioned = z.strictObject({ roomId: RoomId });
 export type RealtimeMentioned = z.infer<typeof RealtimeMentioned>;
+
+/**
+ * `event: room.attention`, without `id`: something in one of the person's Rooms asks for their attention, whichever
+ * Rooms the stream follows (#388). Only `approvals` for now: its pending approvals changed, and the list of Rooms reads
+ * `pendingApprovals` again. No content and no `seq`; a suspended member never gets it.
+ */
+export const RealtimeAttention = z.strictObject({ roomId: RoomId, kind: z.literal("approvals") });
+export type RealtimeAttention = z.infer<typeof RealtimeAttention>;
