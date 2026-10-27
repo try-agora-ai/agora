@@ -145,7 +145,13 @@ export const fetchMe = (client: ApiClient) => read(() => client.me.$get(), 200, 
  * A Room of the person's list in Work. #310: `access: "suspended"` is one they lost access to (#3, P5), listed as
  * "No access" with its name alone; it is never mentioned.
  */
-export type ListedRoom = { id: string; name: string; mentioned: boolean; access: "member" | "suspended" };
+export type ListedRoom = {
+  id: string;
+  name: string;
+  mentioned: boolean;
+  pendingApprovals?: number;
+  access: "member" | "suspended";
+};
 
 /** The Rooms the person is a member of, active or suspended (#304), the most recent activity first. */
 export async function fetchRooms(client: ApiClient): Promise<ApiResult<{ rooms: ListedRoom[] }>> {
@@ -155,6 +161,7 @@ export async function fetchRooms(client: ApiClient): Promise<ApiResult<{ rooms: 
     id: room.id,
     name: room.name,
     mentioned: room.access === "member" && room.mentioned,
+    pendingApprovals: room.access === "member" ? room.pendingApprovals : 0,
     access: room.access,
   }));
   return { ok: true, value: { rooms } };
@@ -1093,3 +1100,15 @@ export const retireTool = (client: ApiClient, toolId: string) =>
 /** #390: the Tools to pick in the agent's editor, for whoever creates agents. */
 export const fetchAgentToolChoices = (client: ApiClient) =>
   read(() => client.agents.tools.$get(), 200, AgentToolChoiceListResponse);
+
+/** #391: one decision per client eventId, including a resend whose earlier answer was lost. */
+export const decideApproval = (
+  client: ApiClient,
+  roomId: string,
+  approvalId: string,
+  json: { eventId: string; decision: "approve" | "decline" },
+) =>
+  act(
+    () => client.rooms[":roomId"].approvals[":approvalId"].decision.$post({ param: { roomId, approvalId }, json }),
+    noContent,
+  );

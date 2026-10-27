@@ -1,4 +1,5 @@
 import {
+  RealtimeAttention,
   RealtimeMentioned,
   RealtimePresence,
   RealtimeRoomEnded,
@@ -75,6 +76,7 @@ export function createRealtime({
 } = {}) {
   const followers = new Map<string, RoomFollower>();
   const listeners = new Set<(status: RealtimeStatus) => void>();
+  const attentionListeners = new Set<(roomId: string) => void>();
   const mentionListeners = new Set<(roomId: string) => void>();
   let source: EventSourceLike | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -156,6 +158,10 @@ export function createRealtime({
       const data = parse(RealtimeMentioned, message.data);
       if (data) for (const listener of mentionListeners) listener(data.roomId);
     });
+    current.addEventListener("room.attention", (message) => {
+      const data = parse(RealtimeAttention, message.data);
+      if (data) for (const listener of attentionListeners) listener(data.roomId);
+    });
     current.addEventListener("room.ended", (message) => {
       const data = parse(RealtimeRoomEnded, message.data);
       const follower = data && followers.get(data.roomId);
@@ -217,6 +223,11 @@ export function createRealtime({
       wait = FIRST_WAIT_MS;
       connect();
       return true;
+    },
+    /** Pending approvals changed in one of the active member's Rooms; no request content travels here. */
+    onAttention(listener: (roomId: string) => void): () => void {
+      attentionListeners.add(listener);
+      return () => attentionListeners.delete(listener);
     },
     /**
      * Hears each mention of the person (#17), in any of their Rooms, while a connection is open. With no Room followed

@@ -172,6 +172,7 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         requestedBy: toPublicId("user", payload.requestedBy),
         toolId: toPublicId("tool", payload.toolId),
         toolName: payload.toolName,
+        ...(payload.toolAccountName === undefined ? {} : { toolAccountName: payload.toolAccountName }),
         operation: payload.operation,
         args: payload.args,
         expiresAt: payload.expiresAt,

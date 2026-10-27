@@ -148,6 +148,7 @@ type ApprovalRequested = {
     requestedBy: string;
     toolId: string;
     toolName: string;
+    toolAccountName?: string;
     operation: string;
     args: Record<string, unknown>;
     expiresAt: string;

@@ -471,6 +471,7 @@ const ApprovalRequested = z.strictObject({
     requestedBy: UserId,
     toolId: ToolId,
     toolName: z.string(),
+    toolAccountName: z.string().optional(),
     operation: z.string(),
     args: z.record(z.string(), z.unknown()),
     expiresAt: z.iso.datetime(),
