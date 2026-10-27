@@ -80,16 +80,15 @@ export function plannedCloseToReady(probes, row) {
   );
   const ready = row.marks.find((m) => m.kind === "ready");
   if (!ready) throw new Error(`Missing ready after the planned close: ${row.i}`);
-  const close = probes
-    .filter(
-      (p) =>
-        (p.message === "realtime stream rotating" || p.message === "realtime stream closed") &&
-        p.reason === "lifetime" &&
-        own.has(p.requestId) &&
-        p.at >= row.start &&
-        p.at <= ready.at,
-    )
-    .at(-1);
+  const candidates = probes.filter(
+    (p) =>
+      (p.message === "realtime stream rotating" || p.message === "realtime stream closed") &&
+      p.reason === "lifetime" &&
+      own.has(p.requestId) &&
+      p.at >= row.start &&
+      p.at <= ready.at,
+  );
+  const close = candidates.filter((p) => p.message === "realtime stream rotating").at(-1) ?? candidates.at(-1);
   if (!close) throw new Error(`Missing planned close: ${row.i}`);
   return ready.at - close.at;
 }
