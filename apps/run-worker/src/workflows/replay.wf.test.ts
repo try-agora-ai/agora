@@ -74,7 +74,9 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
   // #383, the review's third round: and, holding a run it does not hear ending, is woken by another agent's request
   // while it waits for its check.
   const schedule = [...beforeDeadline.slice(0, 4), "room-schedule-woken", "room-schedule"];
-  const now = [...before383.slice(2), ...schedule];
+  // #386: two runs that wait for an approval, the second after a request the gate refused, and their schedule.
+  const approvals = ["agent-run-approved-after-refusal", "agent-run-approved", "room-schedule-approvals"];
+  const now = [...approvals.slice(0, 2), ...before383.slice(2), schedule[0], approvals[2], ...schedule.slice(1)];
   expect(recorded).toEqual([
     // #196: the queue continued as new with two runs waiting, as development had it at 1fa8fcb, before the state
     // carried each run's trace: the queue now takes that state as it was.
@@ -100,6 +102,10 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
     // #383: the agent's queue and the runs it started, as development had them before the Room's schedule: the queue
     // stays registered for the executions still open, and a run it started tells no schedule when it ends.
     ...modes.flatMap((mode) => before383.map((name) => `before-383/${mode}/${name}.json`)),
+    // #386, the review's first round of #447: the runs and the schedule before `patched("approval-wait-386")` and
+    // `patched("room-schedule-slot-wait-386")`, which counted the grants and sent them bare; the run after a refused
+    // request stays waiting for a grant that never comes, as it did, and replays so.
+    ...modes.flatMap((mode) => approvals.map((name) => `before-approval-wait/${mode}/${name}.json`)),
     // #305, the review's first round: the posts through the gate before `patched("post-generation-version-305")`,
     // which posted with the run's version, kept replaying.
     ...modes.flatMap((mode) =>

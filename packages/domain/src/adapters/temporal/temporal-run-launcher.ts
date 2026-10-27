@@ -1,4 +1,5 @@
 import {
+  APPROVAL_DECIDED_SIGNAL,
   ENQUEUE_RUN_SIGNAL,
   ROOM_SCHEDULE_WORKFLOW,
   RUN_TASK_QUEUE,
@@ -66,6 +67,14 @@ export function createTemporalRunLauncher(options: TemporalOptions): RunLauncher
       } catch (error) {
         if (error instanceof WorkflowNotFoundError) return false;
         throw error;
+      }
+    },
+    async tellDecision({ runId, approvalId }) {
+      try {
+        await client.workflow.getHandle(runWorkflowId(runId)).signal(APPROVAL_DECIDED_SIGNAL, approvalId);
+      } catch (error) {
+        // The run's workflow ended (stopped, failed): nothing waits for the decision any longer.
+        if (!(error instanceof WorkflowNotFoundError)) throw error;
       }
     },
     close: () => connection.close(),

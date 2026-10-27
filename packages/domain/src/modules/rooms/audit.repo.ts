@@ -384,3 +384,42 @@ export async function listToolEntries(
     return { type: row.type, actorId: row.actorId };
   });
 }
+
+/**
+ * #386 (E12 of epic #4): a person approved or declined a run's write, in the transaction of the decision's event: the
+ * Room, the run and who decided, never the arguments.
+ */
+export async function insertApprovalEntry(
+  tx: Tx,
+  auth: AuthContext,
+  values: {
+    id: string;
+    type: "approval.approved" | "approval.declined";
+    roomId: string;
+    runId: string;
+    createdAt: Date;
+  },
+): Promise<void> {
+  await tx.insert(auditEntry).values({ ...values, workspaceId: auth.workspaceId, actorId: auth.userId });
+}
+
+/** #386: the decisions of the approvals of the run, by who decided, in the order they were taken. */
+export async function listApprovalEntries(
+  db: Db,
+  auth: AuthContext,
+  runId: string,
+): Promise<Array<{ type: "approval.approved" | "approval.declined"; actorId: string; roomId: string | null }>> {
+  const rows = await db
+    .select({ type: auditEntry.type, actorId: auditEntry.actorId, roomId: auditEntry.roomId })
+    .from(auditEntry)
+    .where(
+      and(inWorkspace(auditEntry.workspaceId, auth), like(auditEntry.type, "approval.%"), eq(auditEntry.runId, runId)),
+    )
+    .orderBy(asc(auditEntry.createdAt), asc(auditEntry.id));
+  return rows.map((row) => {
+    if (row.type !== "approval.approved" && row.type !== "approval.declined") {
+      throw new Error("audit_entry has a decision of an approval of an unknown type");
+    }
+    return { type: row.type, actorId: row.actorId, roomId: row.roomId };
+  });
+}

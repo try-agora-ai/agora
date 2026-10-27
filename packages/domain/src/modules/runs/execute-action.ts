@@ -1,0 +1,170 @@
+import { toPublicId } from "@agora/contracts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
+import { agentTools, listRoomTools, markToolNeedsReconnecting, type RoomTool } from "../library/index.ts";
+import { findEventByEventId, findPermissionsVersion, lockRoom } from "../rooms/index.ts";
+import { type ActDeps, type ActionResult, finished, recorded, requireApproval } from "./action-end.ts";
+import { hashOfArgs } from "./approval-args.ts";
+import { type ApprovalRecord, type ApprovalStatus, transitionApproval } from "./approvals.repo.ts";
+import { labelled } from "./operation-tools.ts";
+import { runMayAnswer } from "./run-access.ts";
+import { approvalRequestEventId } from "./run-event-id.ts";
+import { findRun, type RunRecord } from "./runs.repo.ts";
+import type { ToolGatewayDeps } from "./tool-gateway.ts";
+
+/** E2: how long a write may take. */
+const WRITE_TIMEOUT_MS = 60_000;
+
+// #386 (E5 of epic #4): what the model reads of an approved write that did not run as asked.
+const NOT_ALLOWED = "This action is no longer allowed in this Room: it was not done.";
+const UNKNOWN =
+  "The Tool did not answer in time: whether the action was done is not known, and it will not be tried again.";
+const VAULT_UNAVAILABLE = "The Tool's account could not be read: the action was not done.";
+const TOKEN_REFUSED = "The Tool's account needs reconnecting by an Owner of the workspace: the action was not done.";
+// An interruption that came while the execution was under way stands (ADR-0069): what the Tool answered is not used.
+const CALLED_THEN_INTERRUPTED =
+  "This action was interrupted while the Tool was called: the Tool may have done it, its answer is not used, and it will not be tried again.";
+const INTERRUPTED_BEFORE_CALL =
+  "This action was interrupted before the Tool was called: it was not done, and it will not be tried again.";
+
+type Prepared =
+  | { kind: "call"; tool: RoomTool; operation: string; args: Record<string, unknown> }
+  | { kind: "refused" }
+  | { kind: "begun"; status: ApprovalStatus };
+
+/**
+ * #386 (E5, ADR-0069): the approved write runs, once, as approved. Under the Room's lock it checks again that the
+ * Room's permissions are the version of the generation that asked (`permissionsVersion`), that whoever asked still
+ * reads the Room and the agent is in it, that the Tool still applies in the Room and the agent's version has it, with
+ * the operation, and that the `approval.requested` event's arguments have the approval's hash; then the approval goes
+ * `approved → executing`. The Tool is called only when that compare-and-set returned the row: a repeated call, one of
+ * many at once, or one an interruption came before, calls nothing. A check that fails moves it `approved →
+ * not_allowed`, with nothing called. The call ends `executing → executed`, or `failed` when the Tool refused it or did
+ * not answer in time, by a compare-and-set too; an interruption that came first stands, and the record stays
+ * `interrupted` though the Tool was called: the run reads that its answer is not used. Every move that loses answers
+ * the state the database returned (`transitionApproval`), never one presumed; `action.finished` tells the Room that
+ * state, never the Tool's result.
+ */
+export async function executeAction(
+  deps: ActDeps & ToolGatewayDeps,
+  auth: AuthContext,
+  input: { runId: string; approvalId: string; permissionsVersion: number },
+): Promise<Result<ActionResult, { code: "run_not_found" }>> {
+  const run = await findRun(deps.db, auth, input.runId);
+  if (!run) return err({ code: "run_not_found" });
+  const startedAt = performance.now();
+  const prepared = await deps.db.transaction((tx) => prepare(tx, deps, auth, run, input));
+  const ids = {
+    approvalId: toPublicId("approval", input.approvalId),
+    runId: toPublicId("run", run.id),
+    roomId: toPublicId("room", run.roomId),
+  };
+  if (prepared.kind === "refused") {
+    deps.logger.info("action executed", { ...ids, status: "not_allowed" });
+    return ok(await finished(deps, auth, run, input.approvalId, "not_allowed", NOT_ALLOWED));
+  }
+  if (prepared.kind === "begun") {
+    const { status } = prepared;
+    // A repeated execution, or one an interruption came before: it never calls the server.
+    deps.logger.info("action execution repeated", { ...ids, status });
+    return ok(await recorded(deps, auth, run, input.approvalId, status));
+  }
+  const { tool, operation, args } = prepared;
+  const called = await call(deps, auth, tool, operation, args);
+  const { moved, approval } = await deps.db.transaction((tx) =>
+    transitionApproval(tx, auth, { approvalId: input.approvalId, from: "executing", to: called.status }),
+  );
+  // ADR-0014: ids, the operation's name, how it ended as recorded, how the call ended and how long it took; never an
+  // argument nor the result. The source of `agora.action.count`.
+  deps.logger.info("action executed", {
+    ...ids,
+    toolId: toPublicId("tool", tool.id),
+    operation,
+    status: approval.status,
+    callStatus: called.status,
+    durationMs: Math.round(performance.now() - startedAt),
+  });
+  if (moved) return ok(await finished(deps, auth, run, input.approvalId, called.status, called.result));
+  if (approval.status === "interrupted") {
+    // Interrupted while the Tool was called: the record stands, and the run reads that, not what the Tool answered.
+    const result = called.reached ? CALLED_THEN_INTERRUPTED : INTERRUPTED_BEFORE_CALL;
+    return ok(await finished(deps, auth, run, input.approvalId, "interrupted", result));
+  }
+  return ok(await recorded(deps, auth, run, input.approvalId, approval.status));
+}
+
+async function prepare(
+  tx: Tx,
+  deps: ActDeps,
+  auth: AuthContext,
+  run: RunRecord,
+  input: { approvalId: string; permissionsVersion: number },
+): Promise<Prepared> {
+  await lockRoom(tx, auth, run.roomId);
+  const approval = await requireApproval(tx, auth, input.approvalId);
+  if (approval.runId !== run.id) throw new Error("An action ran without its run's approval");
+  if (approval.status !== "approved") return { kind: "begun", status: approval.status };
+  const tool = await toolAllowed(tx, deps, auth, run, approval, input.permissionsVersion);
+  if (tool === undefined) {
+    const refused = await transitionApproval(tx, auth, {
+      approvalId: approval.id,
+      from: "approved",
+      to: "not_allowed",
+    });
+    // Lost to an interruption that waited on the row: that state is the answer.
+    return refused.moved ? { kind: "refused" } : { kind: "begun", status: refused.approval.status };
+  }
+  const requested = await findEventByEventId(tx, auth, run.roomId, approvalRequestEventId(run.id, approval.park));
+  if (requested?.type !== "approval.requested") throw new Error("An approval has no request in its Room");
+  const { args } = requested.payload;
+  // The log of the Room is never changed (ADR-0010): a different hash is a broken invariant, and nothing is called.
+  if (hashOfArgs(args) !== approval.argsHash) throw new Error("An approval's arguments do not match its request");
+  const begun = await transitionApproval(tx, auth, { approvalId: approval.id, from: "approved", to: "executing" });
+  // An interruption does not take the Room's lock, so only the row returned lets the Tool be called.
+  if (!begun.moved) return { kind: "begun", status: begun.approval.status };
+  return { kind: "call", tool, operation: approval.operation, args };
+}
+
+/** The Tool, when the Room still allows the approved write now; under the Room's lock, in `tx`. */
+async function toolAllowed(
+  tx: Tx,
+  deps: ActDeps,
+  auth: AuthContext,
+  run: RunRecord,
+  approval: ApprovalRecord,
+  permissionsVersion: number,
+): Promise<RoomTool | undefined> {
+  if ((await findPermissionsVersion(tx, auth, run.roomId)) !== permissionsVersion) return undefined;
+  if (!(await runMayAnswer({ db: tx, logger: deps.logger }, auth, run)).ok) return undefined;
+  const agentToolIds = (await agentTools.versionToolIds(tx, auth, [run.agentVersionId])).get(run.agentVersionId) ?? [];
+  const tool = (await listRoomTools(tx, auth, run.roomId, agentToolIds)).find((each) => each.id === approval.toolId);
+  const operation = tool?.operations.find((each) => each.name === approval.operation);
+  return operation !== undefined && operation.access !== "read" ? tool : undefined;
+}
+
+/** The one call of the write, with the token the vault holds now. */
+async function call(
+  deps: ActDeps & ToolGatewayDeps,
+  auth: AuthContext,
+  tool: RoomTool,
+  operation: string,
+  args: Record<string, unknown>,
+): Promise<{ status: "executed" | "failed"; result: string; reached: boolean }> {
+  const token = await deps.toolTokens.readToolToken({ workspaceId: auth.workspaceId, credentialId: tool.credentialId });
+  if (!token.ok) return { status: "failed", result: VAULT_UNAVAILABLE, reached: false };
+  const called = await deps.toolServer.callOperation(
+    { url: tool.serverUrl, token: token.value.token },
+    { operation, args, timeoutMs: WRITE_TIMEOUT_MS },
+  );
+  if (!called.ok) {
+    if (called.error.code !== "token_refused") return { status: "failed", result: UNKNOWN, reached: true };
+    await markToolNeedsReconnecting(deps, auth, tool, token.value.grant);
+    return { status: "failed", result: TOKEN_REFUSED, reached: true };
+  }
+  return {
+    status: called.value.isError ? "failed" : "executed",
+    result: labelled(tool, operation, called.value),
+    reached: true,
+  };
+}
