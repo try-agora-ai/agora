@@ -32,6 +32,26 @@ impl fmt::Debug for Caller {
     }
 }
 
+/// The embedder the Core starts with. Chosen by `CORE_EMBEDDER`, never by the absence of the key (#504): the model
+/// names the collection, and a forgotten secret would move every document written afterwards to the fake's one.
+#[derive(Clone, PartialEq, Eq)]
+pub enum EmbedderChoice {
+    OpenAi {
+        api_key: String,
+    },
+    /// The deterministic embedder of the tests, for development, the journeys and the smoke test of the image.
+    Fake,
+}
+
+impl fmt::Debug for EmbedderChoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OpenAi { .. } => f.write_str("OpenAi"),
+            Self::Fake => f.write_str("Fake"),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Config {
     pub port: u16,
@@ -45,7 +65,7 @@ pub struct Config {
     pub max_table_rows: usize,
     /// Not read from the environment; the tests shorten it.
     pub qdrant_creation_wait: Duration,
-    pub openai_api_key: Option<String>,
+    pub embedder: EmbedderChoice,
 }
 
 /// Without the addresses and keys, which carry secrets.
@@ -57,7 +77,7 @@ impl fmt::Debug for Config {
             .field("callers", &self.callers)
             .field("max_document_text_bytes", &self.max_document_text_bytes)
             .field("max_table_rows", &self.max_table_rows)
-            .field("openai", &self.openai_api_key.is_some())
+            .field("embedder", &self.embedder)
             .finish_non_exhaustive()
     }
 }
@@ -121,6 +141,24 @@ impl Config {
             }
             Some(value) => parse_callers(&value, &mut problems),
         };
+        let embedder = match read("CORE_EMBEDDER").as_deref().map(str::trim) {
+            None | Some("openai") => match read("CORE_OPENAI_API_KEY") {
+                Some(api_key) => EmbedderChoice::OpenAi { api_key },
+                None => {
+                    problems.push(
+                        "CORE_OPENAI_API_KEY is missing; CORE_EMBEDDER=fake chooses the fake embedder, never in \
+                         production"
+                            .to_string(),
+                    );
+                    EmbedderChoice::Fake
+                }
+            },
+            Some("fake") => EmbedderChoice::Fake,
+            Some(_) => {
+                problems.push("CORE_EMBEDDER is not openai or fake".to_string());
+                EmbedderChoice::Fake
+            }
+        };
 
         if !problems.is_empty() {
             return Err(ConfigError(problems));
@@ -135,7 +173,7 @@ impl Config {
             max_document_text_bytes,
             max_table_rows,
             qdrant_creation_wait: DEFAULT_QDRANT_CREATION_WAIT,
-            openai_api_key: read("CORE_OPENAI_API_KEY"),
+            embedder,
         })
     }
 }
@@ -189,7 +227,8 @@ mod tests {
 
     const TOKEN: &str = "a-token-of-at-least-thirty-two-characters";
 
-    // fails if: the Core starts without its database, its index or a way to authenticate callers
+    // fails if: the Core starts without its database, its index, a way to authenticate callers or the key of its
+    // embedder
     #[test]
     fn every_missing_variable_is_named_at_once() {
         let error = config(&[]).unwrap_err();
@@ -198,8 +237,96 @@ mod tests {
             vec![
                 "CORE_DATABASE_URL is missing",
                 "QDRANT_URL is missing",
-                "CORE_CALLER_TOKENS is missing"
+                "CORE_CALLER_TOKENS is missing",
+                "CORE_OPENAI_API_KEY is missing; CORE_EMBEDDER=fake chooses the fake embedder, never in production"
             ]
+        );
+    }
+
+    // fails if: a missing key switches the Core to the fake embedder, which moves the documents to its collection
+    // (#504)
+    #[test]
+    fn without_the_key_the_openai_embedder_is_refused() {
+        let tokens = format!("api={TOKEN}");
+        let base = [
+            ("CORE_DATABASE_URL", "postgres://x/agora_core"),
+            ("QDRANT_URL", "http://localhost:6334"),
+            ("CORE_CALLER_TOKENS", tokens.as_str()),
+        ];
+        for chosen in [None, Some("openai"), Some(" ")] {
+            let mut vars = base.to_vec();
+            vars.extend(chosen.map(|value| ("CORE_EMBEDDER", value)));
+            assert_eq!(
+                config(&vars).err().map(|error| error.0),
+                Some(vec![
+                    "CORE_OPENAI_API_KEY is missing; CORE_EMBEDDER=fake chooses the fake embedder, never in production"
+                        .to_string()
+                ]),
+                "CORE_EMBEDDER={chosen:?}"
+            );
+        }
+    }
+
+    // fails if: the fake embedder chosen on purpose still asks for the key, or the key turns it back into OpenAI
+    #[test]
+    fn the_fake_embedder_is_taken_only_when_chosen() {
+        let tokens = format!("api={TOKEN}");
+        let base = [
+            ("CORE_DATABASE_URL", "postgres://x/agora_core"),
+            ("QDRANT_URL", "http://localhost:6334"),
+            ("CORE_CALLER_TOKENS", tokens.as_str()),
+        ];
+        let chosen = config(&[base[0], base[1], base[2], ("CORE_EMBEDDER", "fake")]).unwrap();
+        assert_eq!(chosen.embedder, EmbedderChoice::Fake);
+        let with_a_key = config(&[
+            base[0],
+            base[1],
+            base[2],
+            ("CORE_EMBEDDER", "fake"),
+            ("CORE_OPENAI_API_KEY", "sk-zqsecretxv"),
+        ])
+        .unwrap();
+        assert_eq!(with_a_key.embedder, EmbedderChoice::Fake);
+    }
+
+    // fails if: the key, with OpenAI chosen or by default, does not reach the OpenAI embedder, or shows in the Debug
+    #[test]
+    fn with_the_key_openai_is_the_default_embedder() {
+        let tokens = format!("api={TOKEN}");
+        let base = [
+            ("CORE_DATABASE_URL", "postgres://x/agora_core"),
+            ("QDRANT_URL", "http://localhost:6334"),
+            ("CORE_CALLER_TOKENS", tokens.as_str()),
+            ("CORE_OPENAI_API_KEY", "sk-zqsecretxv"),
+        ];
+        for chosen in [None, Some("openai")] {
+            let mut vars = base.to_vec();
+            vars.extend(chosen.map(|value| ("CORE_EMBEDDER", value)));
+            let set = config(&vars).unwrap();
+            assert_eq!(
+                set.embedder,
+                EmbedderChoice::OpenAi {
+                    api_key: "sk-zqsecretxv".to_string()
+                },
+                "CORE_EMBEDDER={chosen:?}"
+            );
+            assert!(!format!("{set:?}").contains("zqsecretxv"));
+        }
+    }
+
+    // fails if: a mistyped choice of embedder is taken as one of them, or reported apart from the other problems
+    #[test]
+    fn an_unknown_embedder_is_refused_with_the_other_problems() {
+        assert_eq!(
+            config(&[("CORE_EMBEDDER", "voyage"), ("CORE_OPENAI_API_KEY", "sk-zqsecretxv")])
+                .err()
+                .map(|error| error.0),
+            Some(vec![
+                "CORE_DATABASE_URL is missing".to_string(),
+                "QDRANT_URL is missing".to_string(),
+                "CORE_CALLER_TOKENS is missing".to_string(),
+                "CORE_EMBEDDER is not openai or fake".to_string(),
+            ])
         );
     }
 
@@ -211,12 +338,13 @@ mod tests {
             ("CORE_DATABASE_URL", "postgres://x/agora_core"),
             ("QDRANT_URL", "http://localhost:6334"),
             ("CORE_CALLER_TOKENS", tokens.as_str()),
+            ("CORE_EMBEDDER", "fake"),
         ];
         for value in ["0", "-1", "many"] {
-            let error = config(&[base[0], base[1], base[2], ("CORE_MAX_TABLE_ROWS", value)]).unwrap_err();
+            let error = config(&[base[0], base[1], base[2], base[3], ("CORE_MAX_TABLE_ROWS", value)]).unwrap_err();
             assert_eq!(error.0, vec!["CORE_MAX_TABLE_ROWS is not a positive number of rows"]);
         }
-        let set = config(&[base[0], base[1], base[2], ("CORE_MAX_TABLE_ROWS", "10")]).unwrap();
+        let set = config(&[base[0], base[1], base[2], base[3], ("CORE_MAX_TABLE_ROWS", "10")]).unwrap();
         assert_eq!(set.max_table_rows, 10);
     }
 
@@ -226,19 +354,20 @@ mod tests {
         let base = [
             ("CORE_DATABASE_URL", "postgres://x/agora_core"),
             ("QDRANT_URL", "http://localhost:6334"),
+            ("CORE_EMBEDDER", "fake"),
         ];
-        let short = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", "api=short")]).unwrap_err();
+        let short = config(&[base[0], base[1], base[2], ("CORE_CALLER_TOKENS", "api=short")]).unwrap_err();
         assert_eq!(short.0, vec!["CORE_CALLER_TOKENS: the token of api is shorter than 32"]);
 
         let tokens = format!("api={TOKEN},connectors={TOKEN}");
-        let shared = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", &tokens)]).unwrap_err();
+        let shared = config(&[base[0], base[1], base[2], ("CORE_CALLER_TOKENS", &tokens)]).unwrap_err();
         assert_eq!(
             shared.0,
             vec!["CORE_CALLER_TOKENS: connectors repeats a service name or a token"]
         );
 
         let tokens = format!("api={TOKEN}");
-        let ok = config(&[base[0], base[1], ("CORE_CALLER_TOKENS", &tokens)]).unwrap();
+        let ok = config(&[base[0], base[1], base[2], ("CORE_CALLER_TOKENS", &tokens)]).unwrap();
         assert_eq!(ok.callers.len(), 1);
         assert_eq!(ok.max_document_text_bytes, 2_000_000);
         assert_eq!(ok.max_table_rows, 50_000);

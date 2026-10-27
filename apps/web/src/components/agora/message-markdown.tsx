@@ -1,10 +1,8 @@
 import type { Image, ImageReference, Link, Nodes, RootContent, Table } from "mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { gfmFromMarkdown } from "mdast-util-gfm";
-import { gfm } from "micromark-extension-gfm";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Separator } from "@/components/ui/separator";
 import { type CitedSource, piecesOf, type TextPiece } from "@/lib/citations.ts";
+import { loadedMarkdown, loadMarkdown } from "@/lib/load-markdown.ts";
 import { cn } from "@/lib/utils.ts";
 import { Citation, openInNewTab } from "./citation.tsx";
 
@@ -250,25 +248,32 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
 }
 
 /**
- * ADR-0067: reference definitions (`[1]: https://…`) are not read, so they show as the text the model wrote, and
- * `[text][label]` stays text; the models write links inline.
- */
-const NO_DEFINITIONS = { disable: { null: ["definition"] } };
-
-/**
  * #314: the text of an agent's reply read as Markdown (GitHub's flavor, as the models write it) into a tree that is
  * rendered element by element, so no text of the reply ever reaches the page as HTML. The citations (#259) are read on
- * the same tree, from the tokens their marks became.
+ * the same tree, from the tokens their marks became. Until the parser arrives (#457), which only a download that failed
+ * leaves for a Room on screen, the text shows as written.
  */
 export function MessageMarkdown({ text, citations }: { text: string; citations: CitedSource[] }) {
-  const { root, marks } = useMemo(() => {
+  const [parser, setParser] = useState(loadedMarkdown);
+  useEffect(() => {
+    if (parser) return;
+    let current = true;
+    void loadMarkdown().then((loaded) => {
+      if (current && loaded) setParser(() => loaded);
+    });
+    return () => {
+      current = false;
+    };
+  }, [parser]);
+  const parsed = useMemo(() => {
+    if (!parser) return null;
     const { markdown, marks } = tokenized(text);
-    const root = fromMarkdown(markdown, { extensions: [gfm(), NO_DEFINITIONS], mdastExtensions: [gfmFromMarkdown()] });
-    return { root, marks };
-  }, [text]);
+    return { root: parser(markdown), marks };
+  }, [text, parser]);
+  const marks = parsed?.marks;
   const context = useMemo(
-    () => ({ citations: new Map(citations.map((source) => [source.number, source])), marks }),
+    () => ({ citations: new Map(citations.map((source) => [source.number, source])), marks: marks ?? [] }),
     [citations, marks],
   );
-  return renderNode(root, context, "0");
+  return parsed ? renderNode(parsed.root, context, "0") : text;
 }

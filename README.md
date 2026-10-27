@@ -301,7 +301,8 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `CORE_PORT` | Core | não (3100) | Porta HTTP do Core. |
 | `CORE_MAX_DOCUMENT_TEXT_BYTES` | Core | não (2000000) | Texto guardado por documento; o que passa é cortado e a resposta diz `truncated`. |
 | `CORE_MAX_TABLE_ROWS` | Core | não (50000) | Linhas lidas de uma tabela (CSV) na extração; as que passam ficam fora e a resposta diz `truncated`. |
-| `CORE_OPENAI_API_KEY` | Core | em produção, sim | Chave dos embeddings (`text-embedding-3-small`). Vazia, o Core usa o embedder falso dos testes e diz isso no log da partida. |
+| `CORE_EMBEDDER` | Core | não (`openai`) | O embedder: `openai` ou `fake`, o falso determinístico dos testes, para desenvolvimento, as jornadas e o smoke, nunca em produção. Outro valor recusa a partida. O log da partida diz o modelo e a collection ([ADR-0042](docs/adr/0042-core-em-rust-com-qdrant-filtro-obrigatorio-e-tipos-gerados.md), #504). |
+| `CORE_OPENAI_API_KEY` | Core | com `CORE_EMBEDDER=openai`, sim | Chave dos embeddings (`text-embedding-3-small`). Sem ela, o Core recusa a partida, em vez de trocar para o falso e mover os documentos para outra collection. |
 | `CONNECTORS_DATABASE_URL` | Connectors | sim | Endereço do banco próprio dos Connectors, `agora_connectors` ([ADR-0044](docs/adr/0044-connectors-com-banco-proprio-e-fila-de-upsert-no-temporal.md)); o serviço não conhece outro. Aplica as próprias migrations ao subir; com `NODE_ENV=development`, cria o banco se faltar. |
 | `CONNECTORS_API_TOKEN` | Connectors e API | sim nos Connectors; na API, junto com `CONNECTORS_URL` | Token que a API apresenta nas rotas internas (`/v1/*`), com ao menos 32 caracteres. Nunca vai para o log. |
 | `CONNECTORS_CORE_URL`, `CONNECTORS_CORE_TOKEN` | Connectors | sim | Endereço do Core e o token dos Connectors no `CORE_CALLER_TOKENS` dele. |

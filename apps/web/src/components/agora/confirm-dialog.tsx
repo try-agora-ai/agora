@@ -7,6 +7,7 @@ import { DialogCloseButton, DialogSurface } from "./dialog-surface.tsx";
 
 type Props = {
   open: boolean;
+  className?: string;
   onClose: () => void;
   /** A question that names the object: "Remove Bea from this Room?". */
   title: string;
@@ -31,6 +32,7 @@ type Props = {
  */
 export function ConfirmDialog({
   open,
+  className,
   onClose,
   title,
   description,
@@ -45,6 +47,7 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !submitting && onClose()}>
       <DialogSurface
+        className={className}
         role="alertdialog"
         onOpenAutoFocus={(event) => {
           event.preventDefault();

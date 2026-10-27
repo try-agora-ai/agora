@@ -5,14 +5,15 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
 import { countOutsideRoomSlices } from "../library/index.ts";
-import { appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
+import { announceRunEndTo, appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
 import { checkBeforePost, type RedoReason } from "./check-before-post.ts";
 import { citeSources, markedSources, originsOf, type RetrievedSource } from "./citations.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
+import { endStoppedRun } from "./end-stopped-run.ts";
 import { recordGateDecision } from "./gate-audit.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { replyEventId, stateEventId } from "./run-event-id.ts";
-import { findRun, type RunRecord, transitionRun } from "./runs.repo.ts";
+import { findRun, isRunStopped, type RunRecord, transitionRun } from "./runs.repo.ts";
 
 type PostDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 /**
@@ -92,7 +93,7 @@ export async function postRunReply(
       return ok(undefined);
     };
     const posted = await appendEvent<
-      PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" | "held" }
+      PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" | "held" | "run_stopped" }
     >(
       deps,
       auth,
@@ -107,12 +108,15 @@ export async function postRunReply(
           replyToSeq: run.triggerSeq,
           // The payload only grows (#250): a reply that cites nothing is written as before.
           ...(cited.citations.length > 0 && { citations: cited.citations }),
+          // #388: the reply counts as a mention of who asked for the run, for the "@" of their list of Rooms.
+          requestedBy: run.requestedBy,
         },
       },
       {
         // Under the Room's lock: a person removed or an agent taken out at the same time is either still there for
-        // the whole post or already gone.
+        // the whole post or already gone. #387: so is a stop, which posts nothing of the reply.
         authorize: async (tx) => {
+          if (await isRunStopped(tx, auth, run.id)) return err({ code: "run_stopped" });
           const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
           return allowed.ok ? gate(tx) : allowed;
         },
@@ -132,12 +136,24 @@ export async function postRunReply(
         },
       },
     );
-    if (posted.ok) resent = posted.value.resent;
-    else {
+    if (posted.ok) {
+      resent = posted.value.resent;
+      // #388 (P12): who asked is told, as of a mention, once; the run's lock checked they still read the Room.
+      if (!resent) {
+        await announceRunEndTo(deps, auth, {
+          roomId: run.roomId,
+          seq: posted.value.event.seq,
+          userId: run.requestedBy,
+        });
+      }
+    } else {
       switch (posted.error.code) {
         case "requester_lost_access":
         case "agent_not_in_room":
           return endRun(deps, auth, run, posted.error.code);
+        // #387: a person stopped the run, and its workflow did not hear it before the post.
+        case "run_stopped":
+          return endStoppedRun(deps, auth, { runId: run.id });
         // #308: only a citation outside the Room holds a reply, in a run its workflow cannot redo.
         case "held":
           return endRun(deps, auth, run, "held", "citation_outside_room");

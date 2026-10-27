@@ -20,7 +20,7 @@ import {
   listAccessLog,
   listAllRooms,
   listRoomEvents,
-  listRooms,
+  listRoomsWithApprovals,
   markRoomRead,
   postMessageAndRequestRuns,
   renameRoom,
@@ -77,13 +77,18 @@ export const roomRoutes = (deps: Deps) =>
       return c.json(toRoomSummaryDto(result.value), 201);
     })
     .get("/", async (c) => {
-      const rooms = await listRooms(deps, c.get("auth"));
+      const rooms = await listRoomsWithApprovals(deps, c.get("auth"));
       const body: RoomListResponse = {
         // #304: a Room the person is suspended in shows only its name (P5).
         rooms: rooms.map((room) =>
           room.suspended
             ? { id: toPublicId("room", room.id), name: room.name, access: "suspended" as const }
-            : { ...toRoomSummaryDto(room), mentioned: room.mentioned, access: "member" as const },
+            : {
+                ...toRoomSummaryDto(room),
+                mentioned: room.mentioned,
+                pendingApprovals: room.pendingApprovals,
+                access: "member" as const,
+              },
         ),
       };
       return c.json(body, 200);
@@ -194,6 +199,7 @@ export const roomRoutes = (deps: Deps) =>
               status: 409,
               code: "agent_queue_full",
               title: "Agent queue full",
+              queueLimit: deps.agentRequestCaps.agentMaxQueuedRuns,
               detail: "This agent already has the most requests waiting here. Try again when one finishes.",
               mention: toMentionDto({ type: "agent", id: result.error.agentId }),
             });

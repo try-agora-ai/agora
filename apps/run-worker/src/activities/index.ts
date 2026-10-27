@@ -7,12 +7,12 @@ import {
   type AuthContext,
   afterWork,
   beginGeneration,
-  changeRunState,
   checkRunReply,
   type Decision,
   type Deps,
   endCancelledRun,
   endRunWithoutReply,
+  endStoppedRun,
   executeAction,
   expireApproval,
   generateRunReply,
@@ -32,6 +32,7 @@ import {
   requestApproval,
   resumeAfterDecision,
   runSpentSoFar,
+  startRunWorking,
   type ToolTokens,
 } from "@agora/domain";
 import {
@@ -39,6 +40,7 @@ import {
   markRunEnd,
   recordActionEnd,
   recordApprovalDecision,
+  recordAttentionSent,
   recordFinishedRun,
   recordReplyCitations,
   recordRunStarted,
@@ -49,6 +51,7 @@ import { defaultPayloadConverter } from "@temporalio/common";
 import type { RunSettings } from "../config.ts";
 import { MODEL_REFUSED, MODEL_STALLED, MODEL_UNAVAILABLE } from "../workflows/model-failure.ts";
 import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_FAILED } from "../workflows/output-check.ts";
+import { RUN_REMOVED_FROM_QUEUE } from "../workflows/run-stop.ts";
 import { isRetrievedSources } from "./retrieved-sources.ts";
 
 // Thin activities (skill `arquitetura`): each one calls a use case of @agora/domain and translates its outcome
@@ -146,6 +149,22 @@ const authOf = (request: RunRequest): AuthContext => ({
 /** The run's writing signal (#19, item 2), by the ids the request carries. */
 const writingOf = (request: RunRequest) => ({ roomId: request.roomId, agentId: request.agentId, runId: request.runId });
 
+/** #388: how a run ends with nothing in the Room for who asked: no line, so no notice. */
+const ENDS_WITHOUT_NOTICE: ReadonlySet<RunOutcome> = new Set<RunOutcome>([
+  "requester_lost_access",
+  "agent_not_in_room",
+  "held",
+  "nothing_posted",
+]);
+
+/**
+ * #388 (P12): the reply of a run, or the line of its failure or limit, told who asked for it, by the use case that
+ * wrote it; counted once, by the call that ended the run. One to a person suspended meanwhile is counted, not sent.
+ */
+function countRunEndNotice(ended: { outcome: RunOutcome; resent: boolean }): void {
+  if (!ended.resent && !ENDS_WITHOUT_NOTICE.has(ended.outcome)) recordAttentionSent("run_end", 1);
+}
+
 /**
  * #305, G5: every version of the post through the gate; `reportEnd` reports the run that ended. #308: a refusal says
  * why, G5's change of permissions or G4's citation outside the Room.
@@ -168,6 +187,7 @@ async function postThroughGate(
   }
   if (posted.value.outcome === "posted" && !posted.value.resent) markGateDecision({ decision: "released", redoCount });
   if (posted.value.citations) recordReplyCitations(posted.value.citations);
+  countRunEndNotice(posted.value);
   await reportEnd(request);
   return { outcome: posted.value.outcome };
 }
@@ -284,11 +304,17 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       return asBefore308(await postThroughGate(deps, reportEnd, request, { text, sources }, redoCount));
     },
 
-    /** The run works, and the Room sees its agent writing. */
+    /**
+     * The run works, and the Room sees its agent writing. #387: a run a person removed from the queue never works, and
+     * fails this step with `RUN_REMOVED_FROM_QUEUE`, which a workflow from `STOP_PATCH` on reads as its end.
+     */
     async markRunWorking(request: RunRequest): Promise<void> {
-      const moved = await changeRunState(deps, authOf(request), { runId: request.runId, status: "working" });
+      const moved = await startRunWorking(deps, authOf(request), { runId: request.runId });
       // Neither comes right on another try: the run is gone from the workspace, or a step ran out of order.
       if (!moved.ok) throw ApplicationFailure.nonRetryable("The run could not become working", moved.error.code);
+      if (moved.value.removed) {
+        throw ApplicationFailure.nonRetryable("The run was removed from the queue", RUN_REMOVED_FROM_QUEUE);
+      }
       // #383: its wait in the Room's schedule, counted once, when it first became working.
       if (moved.value.resent) return;
       const start = await readRunStart(deps, authOf(request), request.runId);
@@ -307,6 +333,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       });
       if (!posted.ok) throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
       if (posted.value.citations) recordReplyCitations(posted.value.citations);
+      countRunEndNotice(posted.value);
       await reportEnd(request);
       return { outcome: posted.value.outcome };
     },
@@ -355,6 +382,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
         ...(permissionsVersion !== undefined && { permissionsVersion }),
       });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);
+      countRunEndNotice(ended.value);
       await reportEnd(request);
       return { outcome: ended.value.outcome };
     },
@@ -378,6 +406,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       if (heldBy !== undefined && !ended.value.resent) {
         markGateDecision({ decision: "held", redoCount: settings.permissionsMaxRedos, reason: heldBy });
       }
+      countRunEndNotice(ended.value);
       await reportEnd(request);
       return { outcome: ended.value.outcome };
     },
@@ -655,7 +684,8 @@ async function modelTurn(
 
 /**
  * #386: the activities of a run's wait for an approval and of its action (ADR-0069), registered with the others by the
- * worker. Apart from `createActivities`, whose tests about other steps register only those.
+ * worker; #387, and the end of a run a person stopped. Apart from `createActivities`, whose tests about other steps
+ * register only those.
  */
 export function createApprovalActivities(deps: ActivityDeps, settings: RunSettings) {
   const reportEnd = reportEndOf(deps, settings);
@@ -680,7 +710,10 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
         }
         throw ApplicationFailure.nonRetryable("The run's approval could not be asked", requested.error.code);
       }
-      if (requested.value.kind === "requested") return { approvalId: requested.value.approvalId };
+      if (requested.value.kind === "requested") {
+        recordAttentionSent("approval", requested.value.noticed);
+        return { approvalId: requested.value.approvalId };
+      }
       await reportEnd(request);
       return { outcome: requested.value.ended.outcome };
     },
@@ -694,6 +727,7 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       if (wait.expired) {
         const expired = await expireApproval(deps, authOf(request), { approvalId });
         if (expired.expired) recordApprovalDecision({ decision: "expired", waitedMs: expired.waitedMs });
+        recordAttentionSent("approval", expired.noticed);
       }
       const resumed = await resumeAfterDecision(deps, authOf(request), { runId: request.runId, approvalId });
       if (!resumed.ok) throw ApplicationFailure.nonRetryable("The run could not go on", resumed.error.code);
@@ -724,6 +758,17 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       if (!executed.ok) throw ApplicationFailure.nonRetryable("The run's action could not run", executed.error.code);
       recordActionEnd(executed.value.status);
       return executed.value;
+    },
+
+    /**
+     * #387: the run a person stopped ends, with nothing posted: its pending request cancelled, and the actions it
+     * executed in its Room's event. The workflow calls it once an action under way ended.
+     */
+    async endStoppedRun(request: RunRequest): Promise<RunEnd> {
+      const ended = await endStoppedRun(deps, authOf(request), { runId: request.runId });
+      if (!ended.ok) throw ApplicationFailure.nonRetryable("The stopped run could not end", ended.error.code);
+      await reportEnd(request);
+      return { outcome: ended.value.outcome };
     },
 
     /** #386: the execution stopped with its worker, or Temporal gave it up: never tried again (`interrupted`). */

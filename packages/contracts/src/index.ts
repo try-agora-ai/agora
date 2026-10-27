@@ -81,6 +81,7 @@ export {
 } from "./members.ts";
 export { Problem, ProblemCode } from "./problem.ts";
 export {
+  RealtimeAttention,
   RealtimeHeaders,
   RealtimeHeartbeatBody,
   RealtimeMentioned,
@@ -128,6 +129,8 @@ export {
   RoomResponse,
   RoomRunParam,
   RunsNeedingAttentionResponse,
+  StopRunBody,
+  StopRunResponse,
 } from "./rooms.ts";
 export {
   AGENT_QUEUE_WORKFLOW,
@@ -145,6 +148,7 @@ export {
   runWorkflowId,
   SCHEDULED_RUNS_QUERY,
   SLOT_GRANTED_SIGNAL,
+  STOP_RUN_SIGNAL,
 } from "./runs.ts";
 export {
   ChangeToolAudienceBody,

@@ -1,4 +1,4 @@
-import type { RealtimePresence, RealtimeTyping, RoomEvent } from "@agora/contracts";
+import type { ProblemCode, RealtimePresence, RealtimeTyping, RoomEvent } from "@agora/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type ApiClient,
@@ -9,10 +9,12 @@ import {
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
+import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { forgetOpenedUpTo, forgetWrittenUpTo, isCurrentReading, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
+import { useReplyCounts } from "./use-reply-counts.ts";
 
 type History = { kind: "loading" } | { kind: "loaded" } | { kind: "failed"; message: string };
 
@@ -25,7 +27,13 @@ type Options = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** The API refused a message the person wrote: the message, what to fix and, for a mention, which one (#17). */
-  onRefused: (outgoing: Outgoing, message: string, mention?: RefusedMention) => void;
+  onRefused: (
+    outgoing: Outgoing,
+    message: string,
+    mention?: RefusedMention,
+    code?: ProblemCode,
+    queueLimit?: number,
+  ) => void;
   /** The person stopped being a member while the Room is open (#14), or was suspended in it (#310). */
   onEnded: (reason: "not_a_member" | "suspended") => void;
 };
@@ -40,7 +48,7 @@ type AgentStepKind = NonNullable<Extract<TypingAuthor, { type: "agent" }>["step"
 /** Who is writing, with the step of an agent as the moment it started by this browser's clock (#320). */
 type LiveAuthor =
   | Extract<TypingAuthor, { type: "user" }>
-  | { type: "agent"; id: string; step?: { kind: AgentStepKind; startedAt: number } };
+  | { type: "agent"; id: string; step?: { kind: AgentStepKind; startedAt: number; agentId?: string } };
 
 /**
  * #320: the start of each agent's step, kept here so the working line can mount again (scrolled up, it moves above
@@ -55,7 +63,15 @@ function withStepStarts(shown: LiveAuthor[], incoming: TypingAuthor[], arrivedAt
     const said = arrivedAt - author.step.elapsedMs;
     const before = shown.find((known) => known.type === "agent" && known.id === author.id);
     const kept = before?.type === "agent" && before.step?.kind === author.step.kind ? before.step.startedAt : said;
-    return { type: "agent", id: author.id, step: { kind: author.step.kind, startedAt: Math.min(kept, said) } };
+    return {
+      type: "agent",
+      id: author.id,
+      step: {
+        kind: author.step.kind,
+        startedAt: Math.min(kept, said),
+        ...(author.step.kind === "waiting_for_run" && { agentId: author.step.agentId }),
+      },
+    };
   });
 }
 
@@ -97,6 +113,8 @@ export function useRoomLog({
   eventsRef.current = events;
   const queueOfRoom = useRef<ReturnType<typeof openOutbox>["queue"] | null>(null);
   const syncOfRoom = useRef<ReturnType<typeof createRoomSync> | null>(null);
+  // #450: the one way events join the log on screen, so every path also confirms what the queue holds.
+  const addEventsOfRoom = useRef<((incoming: RoomEvent[]) => void) | null>(null);
   // Read through refs, so a new callback from the parent does not reload the Room.
   const callbacks = useRef({ failureText, onSignedOut, onRefused, onEnded });
   callbacks.current = { failureText, onSignedOut, onRefused, onEnded };
@@ -126,8 +144,12 @@ export function useRoomLog({
     const addEvents = (incoming: RoomEvent[]) => {
       if (!current) return;
       setEvents((shown) => mergeBySeq(shown, incoming));
-      // A send whose reply was lost may still have been stored: once its eventId is in the log, it is not pending.
-      queue.confirm(incoming.map((event) => event.eventId));
+      // A send whose reply was lost may still have been stored: once its eventId is in the log, it is not pending; one
+      // the API stored stays on screen until the log reaches its seq (#450).
+      queue.confirm(
+        incoming.map((event) => event.eventId),
+        incoming.map((event) => event.seq),
+      );
     };
     const sync = createRoomSync({
       fetchAfter: async (after) => {
@@ -139,6 +161,7 @@ export function useRoomLog({
       apply: addEvents,
     });
     syncOfRoom.current = sync;
+    addEventsOfRoom.current = addEvents;
     /**
      * #365: reads the Room again now, for what is written after the API refused a message written before a suspension.
      * A failure of the network or the API is read again by the next attempt to send; a 404 is the person without
@@ -181,8 +204,14 @@ export function useRoomLog({
           switch (result.failure) {
             case "refused":
               return result.mention
-                ? { kind: "refused", message: result.message, mention: result.mention }
-                : { kind: "refused", message: result.message };
+                ? {
+                    kind: "refused",
+                    message: result.message,
+                    mention: result.mention,
+                    code: result.code,
+                    queueLimit: result.queueLimit,
+                  }
+                : { kind: "refused", message: result.message, code: result.code };
             case "unreachable":
             case "unexpected":
               return { kind: "retry" };
@@ -205,7 +234,8 @@ export function useRoomLog({
         },
         onChange: (outgoing) => current && setPending(outgoing),
         onSent: (event) => void sync.receive([event]),
-        onRefused: (outgoing, message, mention) => current && callbacks.current.onRefused(outgoing, message, mention),
+        onRefused: (outgoing, message, mention, code, queueLimit) =>
+          current && callbacks.current.onRefused(outgoing, message, mention, code, queueLimit),
       },
       openedAt.current,
     );
@@ -217,7 +247,9 @@ export function useRoomLog({
       if (status === "open") queue.wake();
       if (status === "offline") queue.connectionLost();
     });
-    void fetchRoomEvents(client, roomId).then((result) => {
+    // Downloaded alongside the history, never rejects: a download that fails resolves `null`.
+    const markdown = loadMarkdown();
+    void fetchRoomEvents(client, roomId).then(async (result) => {
       if (!current) return;
       if (!result.ok) {
         // The Room was read a moment ago: a 404 now means the person was removed in between, the same end as a
@@ -230,6 +262,11 @@ export function useRoomLog({
         if (message !== null) setHistory({ kind: "failed", message });
         return;
       }
+      // #457: the history shows once the Markdown parser is in too, so no agent's reply changes height when it gets
+      // formatted; a parser that failed to download leaves the replies as written. Only the messages wait for it: a
+      // refusal above is shown at once (the 2nd round of the review of #492).
+      await markdown;
+      if (!current) return;
       addEvents(result.value.events);
       sync.start(result.value.lastSeq);
       setHistory({ kind: "loaded" });
@@ -254,6 +291,7 @@ export function useRoomLog({
       closeOutbox();
       queueOfRoom.current = null;
       syncOfRoom.current = null;
+      addEventsOfRoom.current = null;
       for (const timer of retries) clearTimeout(timer);
       retries.clear();
       // A quoted request still on its way answers into a set nobody reads, so it neither shows nor tries again.
@@ -270,7 +308,7 @@ export function useRoomLog({
     setLoadingOlder(true);
     setOlderFailed(false);
     const result = await fetchRoomEvents(client, roomId, { before: firstSeq });
-    if (result.ok) setEvents((shown) => mergeBySeq(shown, result.value.events));
+    if (result.ok) addEventsOfRoom.current?.(result.value.events);
     else if (failureMessage(result.failure) !== null) setOlderFailed(true);
     setLoadingOlder(false);
   }, [client, roomId, firstSeq, hasOlder, loadingOlder, failureMessage]);
@@ -320,7 +358,7 @@ export function useRoomLog({
         }
         const page = result.value.events;
         if (page.length === 0) return false;
-        setEvents((shown) => mergeBySeq(shown, page));
+        addEventsOfRoom.current?.(page);
         first = page[0]?.seq;
       }
       return first !== undefined;
@@ -343,7 +381,9 @@ export function useRoomLog({
     queueOfRoom.current?.retry(eventId);
   }, []);
 
+  const newerCounts = useReplyCounts(client, roomId, events);
   return {
+    newerCounts,
     events,
     pending,
     typing,

@@ -92,6 +92,18 @@ export const isRunFailure = (reason: unknown): reason is RunFailure =>
 export const isRunCancellation = (reason: unknown): reason is RunCancellation =>
   RUN_CANCELLATIONS.some((cancellation) => cancellation === reason);
 
+/**
+ * #387: a run a person stopped (`stopped`), which posted nothing, or removed from the queue before it started
+ * (`removed_from_queue`). Cancelled too, apart from #37's, which say what the run left in the Room.
+ */
+export type RunStop = "stopped" | "removed_from_queue";
+
+export const isRunStop = (reason: unknown): reason is RunStop =>
+  reason === "stopped" || reason === "removed_from_queue";
+
+/** #387: an approved action a stopped run had executed, as its request named it. */
+export type StoppedAction = { approvalId: string; toolName: string; operation: string };
+
 type RunPayload = { runId: string; agentId: string; triggerSeq: number };
 
 /**
@@ -109,7 +121,16 @@ type RunStateChanged = {
     | (RunPayload & { status: "working" | "done" | "awaiting_approval" })
     | (RunPayload & { status: "limit_reached"; reason: RunLimit; requestedBy: string })
     | (RunPayload & { status: "failed"; requestedBy: string })
-    | (RunPayload & { status: "cancelled"; reason: RunCancellation; requestedBy: string });
+    | (RunPayload & { status: "cancelled"; reason: RunCancellation; requestedBy: string })
+    // #387: who stopped it, and what it had done in other tools by then.
+    | (RunPayload & {
+        status: "cancelled";
+        reason: "stopped";
+        requestedBy: string;
+        stoppedBy: string;
+        actions: StoppedAction[];
+      })
+    | (RunPayload & { status: "cancelled"; reason: "removed_from_queue"; requestedBy: string; stoppedBy: string });
 };
 
 /** A person dismissed, for everyone in the Room, the line of a run that stopped or failed (#20). */
@@ -141,6 +162,12 @@ type ApprovalDecided<T extends ApprovalDecisionType> = { type: T; payload: { app
 export type ActionStatus = "executed" | "failed" | "interrupted" | "not_allowed";
 type ActionFinished = { type: "action.finished"; payload: { approvalId: string; runId: string; status: ActionStatus } };
 
+/** #387: the request of a run a person stopped, no longer needed; `stoppedBy`, who stopped the run. */
+type ApprovalCancelled = {
+  type: "approval.cancelled";
+  payload: { approvalId: string; runId: string; stoppedBy: string };
+};
+
 /**
  * The events this code writes. A new type is added here in the pull request that first writes it. A message without
  * mentions has only its text, as every message before #17: the log's format only grows.
@@ -149,13 +176,15 @@ type RoomEventBody =
   | {
       type: "message.posted";
       // `replyToSeq`: only the reply of an agent's run has it, the seq of the message that asked for it (#19).
-      // `citations`: only a reply that cites a source has them (#250).
+      // `citations`: only a reply that cites a source has them (#250). `requestedBy`: who asked for the run, which
+      // the reply counts as a mention of (#388); written from #388 on, and read only by the "@" of the list of Rooms.
       payload: {
         text: string;
         mentions?: Mention[];
         mentionSpans?: MentionSpan[];
         replyToSeq?: number;
         citations?: MessageCitation[];
+        requestedBy?: string;
       };
     }
   | MemberChange
@@ -169,7 +198,8 @@ type RoomEventBody =
   | ApprovalDecided<"approval.approved">
   | ApprovalDecided<"approval.declined">
   | ApprovalDecided<"approval.expired">
-  | ActionFinished;
+  | ActionFinished
+  | ApprovalCancelled;
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

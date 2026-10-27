@@ -81,14 +81,21 @@ export type RoomCreatedResponse = z.infer<typeof RoomCreatedResponse>;
 
 /**
  * Response of `GET /rooms`: the Rooms the person is a member of, the most recent activity first. `mentioned`: a
- * message after the last one they saw mentions them (#17), and the list shows "@" beside the Room. #304: a Room the
- * person is suspended in comes with `access: "suspended"` and only its id and name, for the "No access" mark (P5).
+ * message after the last one they saw mentions them (#17), and the list shows "@" beside the Room; #388, so does the
+ * reply, or the line of the failure, of a run they asked for. #304: a Room the person is suspended in comes with
+ * `access: "suspended"` and only its id and name, for the "No access" mark (P5). #388: `pendingApprovals`, how many
+ * requests of its agents wait for a member's decision there, for "Approval needed".
  */
 export const RoomListResponse = z.strictObject({
   rooms: z.array(
     z.union([
-      // The defaults read an answer of an API from before #17 and #304, while the web and the API are deployed apart.
-      RoomSummary.extend({ mentioned: z.boolean().default(false), access: z.literal("member").default("member") }),
+      // The defaults read an answer of an API from before #17, #304 and #388, while the web and the API are deployed
+      // apart.
+      RoomSummary.extend({
+        mentioned: z.boolean().default(false),
+        pendingApprovals: z.number().int().nonnegative().default(0),
+        access: z.literal("member").default("member"),
+      }),
       z.strictObject({ id: RoomId, name: z.string(), access: z.literal("suspended") }),
     ]),
   ),
@@ -149,6 +156,8 @@ export const RoomEventType = z.enum([
   "approval.declined",
   "approval.expired",
   "action.finished",
+  // #387: a person stopped the run that asked for the approval, which is no longer needed.
+  "approval.cancelled",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -385,6 +394,30 @@ const CancelledRun = z.strictObject({
 });
 
 /**
+ * #387 (P10 of epic #4): a run an active member of the Room stopped while it worked, waited for another run or for an
+ * approval. Nothing of its reply was posted, nor its partial text (unlike #37). `stoppedBy` is who stopped it;
+ * `actions`, the approved actions it had executed by then, as their requests named them, each one done before the stop
+ * took effect: an empty list when it had done nothing in other tools.
+ */
+const StoppedRun = z.strictObject({
+  ...runOf,
+  status: z.literal("cancelled"),
+  reason: z.literal("stopped"),
+  requestedBy: UserId,
+  stoppedBy: UserId,
+  actions: z.array(z.strictObject({ approvalId: ApprovalId, toolName: z.string(), operation: z.string() })),
+});
+
+/** #387: a run an active member of the Room removed from its queue before it started: it never worked. */
+const RemovedRun = z.strictObject({
+  ...runOf,
+  status: z.literal("cancelled"),
+  reason: z.literal("removed_from_queue"),
+  requestedBy: UserId,
+  stoppedBy: UserId,
+});
+
+/**
  * A run of an agent changed state (#18): `queued` when a person's mention asked for it, `working` while the model
  * generates, `done` when the reply is ready. `triggerSeq` is the seq of the message that asked for it. Nobody typed
  * it, so its author is the system. #20: a run that posted nothing because it reached one of its limits
@@ -403,7 +436,8 @@ const RunStateChanged = z.strictObject({
     z.strictObject({ ...runOf, status: z.enum(["working", "done", "awaiting_approval"]) }),
     LimitReachedRun,
     FailedRun,
-    CancelledRun,
+    // #387: a cancelled run says what it left (#37), or that a person stopped it or removed it from the queue.
+    z.discriminatedUnion("reason", [CancelledRun, StoppedRun, RemovedRun]),
   ]),
   createdAt: z.iso.datetime(),
 });
@@ -466,6 +500,19 @@ const ApprovalExpired = z.strictObject({
 });
 
 /**
+ * #387 (P10): a person stopped the run while its request waited for a decision: the request is no longer needed, and
+ * nobody may decide it. `stoppedBy` is who stopped the run; nobody typed this event.
+ */
+const ApprovalCancelled = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("approval.cancelled"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({ approvalId: ApprovalId, runId: RunId, stoppedBy: UserId }),
+  createdAt: z.iso.datetime(),
+});
+
+/**
  * #386: how the approved action ended, its state only, never what the Tool answered: done (`executed`), refused by the
  * Tool (`failed`), stopped with its worker, never tried again (`interrupted`), or not called, as the Room no longer
  * allowed it (`not_allowed`).
@@ -504,6 +551,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   approvalDecision("approval.declined"),
   ApprovalExpired,
   ActionFinished,
+  ApprovalCancelled,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
@@ -625,6 +673,20 @@ export const DismissRunBody = z.strictObject({ eventId: EventId });
  */
 export const RetryRunResponse = z.strictObject({ runId: RunId });
 export type RetryRunResponse = z.infer<typeof RetryRunResponse>;
+
+/**
+ * Body of `POST /rooms/:roomId/runs/:runId/stop` (#387): an active member of the Room stops a run, or removes it from
+ * the queue when it has not started. `eventId` as in a message: a resend of it stops nothing again.
+ */
+export const StopRunBody = z.strictObject({ eventId: EventId });
+
+/**
+ * Response of `POST /rooms/:roomId/runs/:runId/stop` (#387): `removed_from_queue`, the run never started and never
+ * will (200); `stopped`, the run was told to stop, and ends without posting anything as soon as an action it is
+ * executing ends (202).
+ */
+export const StopRunResponse = z.strictObject({ outcome: z.enum(["stopped", "removed_from_queue"]) });
+export type StopRunResponse = z.infer<typeof StopRunResponse>;
 
 /** #386: the ids of an approval of a Room in a route. */
 export const ApprovalParam = z.strictObject({ roomId: RoomId, approvalId: ApprovalId });

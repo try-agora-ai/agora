@@ -22,6 +22,7 @@ import {
   waitFor,
   waitUntil,
 } from "./processes.ts";
+import { buildWeb } from "./web.ts";
 
 // The whole Ágora for the end-to-end run (#23, #261), each piece real: databases of its own with the real migrations,
 // the test Valkey, Temporal's development server through the SDK's test environment, the API from source, the web
@@ -29,7 +30,7 @@ import {
 // server of the run's own, and the sample and demo data written by their own commands. Only third parties are faked,
 // none of them in a way production can turn on: the identity (the direct sign-in of DEV_SIGN_IN, ADR-0027), the model
 // provider (a fake on the network, started by the spec), Notion's and Google's OAuth and APIs (fakes on the network),
-// Linear's MCP server (a fake on the network, its host allowed over plain HTTP as in development), and the embedder (the Core's own fake, which it uses without CORE_OPENAI_API_KEY and says so).
+// Linear's MCP server (a fake on the network, its host allowed over plain HTTP as in development), and the embedder (the Core's own fake, chosen by CORE_EMBEDDER, #504).
 
 const HOW_TO = "Copy .env.example to .env and run: bun run infra:up";
 
@@ -144,6 +145,7 @@ export async function startStack(): Promise<() => Promise<void>> {
       CORE_DATABASE_URL: databaseUrls.core,
       QDRANT_URL: `http://127.0.0.1:${qdrant[6334]}`,
       CORE_CALLER_TOKENS: `api=${TOKENS.coreApi},connectors=${TOKENS.coreConnectors},run-worker=${TOKENS.coreRunWorker}`,
+      CORE_EMBEDDER: "fake",
       // #332: the Core's spans, to the receiver a spec starts on this port, sent every 200 ms instead of every 5 s.
       OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${coreTelemetryPort}`,
       OTEL_SERVICE_NAME: "agora-core",
@@ -236,11 +238,12 @@ export async function startStack(): Promise<() => Promise<void>> {
     api.process.stdout?.pipe(createWriteStream(apiLogFile));
     await waitUntil(api, answers(`http://127.0.0.1:${apiPort}/health`), 30_000);
 
-    // The web as it ships, built and served by Vite's preview with the dev server's /api forwarding. The dev server
-    // itself transforms each module on the first load, and under load it dropped some of those requests.
+    // The web built, in development mode for the direct sign-in, and served by Vite's preview with the dev server's
+    // /api forwarding. The dev server itself transforms each module on the first load, and under load it dropped some
+    // of those requests.
     const vite = `${repoRoot}apps/web/node_modules/vite/bin/vite.js`;
     const outDir = `${repoRoot}node_modules/.cache/e2e-web`;
-    await finished("web build", "apps/web/", [vite, "build", "--outDir", outDir, "--emptyOutDir"], {});
+    await buildWeb(outDir);
     const web = startService(
       "web",
       "apps/web/",

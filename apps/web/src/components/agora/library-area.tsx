@@ -1,0 +1,84 @@
+import type { MeResponse } from "@agora/contracts";
+import type { ReactNode } from "react";
+import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import type { ProviderReturn } from "@/lib/connections.ts";
+import { COLLECTIONS_PATH, collectionPath, type Route } from "@/lib/route.ts";
+import { AgentCatalog } from "./agent-catalog.tsx";
+import { CollectionEditor } from "./collection-editor.tsx";
+import { CollectionList } from "./collection-list.tsx";
+import { CollectionPage } from "./collection-page.tsx";
+import { connectionsPageOf } from "./connections-area.tsx";
+import { toolsPageOf } from "./tools-area.tsx";
+
+type Props = {
+  route: Route;
+  user: MeResponse["user"];
+  workspace: NonNullable<MeResponse["workspace"]>;
+  client: ApiClient;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  /** Leaves the web for a provider's authorization (#257). */
+  navigate: (url: string) => void;
+  providerReturn: ProviderReturn | null;
+  /** Opens another address of Work. */
+  go: (path: string) => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
+};
+
+/**
+ * The page of Library the address names: Agents, Collections, Connections or Tools. #457: a chunk of its own, which
+ * Work loads when the person enters Library.
+ */
+export function LibraryArea({ route, user, workspace, navigate, providerReturn, go, ...common }: Props) {
+  // The `key`s remount the page and the editor when the address names another Collection, so nothing read for the one
+  // before stays on screen.
+  switch (route.kind) {
+    case "agents":
+      return <AgentCatalog {...common} workspaceName={workspace.name} />;
+    case "collections":
+      return (
+        <CollectionList
+          {...common}
+          onOpen={(id) => go(collectionPath(id))}
+          onNew={() => go(`${COLLECTIONS_PATH}/new`)}
+          onEdit={(id) => go(`${collectionPath(id)}/edit`)}
+        />
+      );
+    case "new-collection":
+      return (
+        <CollectionEditor
+          {...common}
+          collectionId={null}
+          onCancel={() => go(COLLECTIONS_PATH)}
+          onSaved={(id) => go(collectionPath(id))}
+        />
+      );
+    case "edit-collection":
+      return (
+        <CollectionEditor
+          key={route.collectionId}
+          {...common}
+          collectionId={route.collectionId}
+          onCancel={() => go(collectionPath(route.collectionId))}
+          onSaved={(id) => go(collectionPath(id))}
+        />
+      );
+    case "collection":
+      return (
+        <CollectionPage
+          key={route.collectionId}
+          {...common}
+          collectionId={route.collectionId}
+          onBack={() => go(COLLECTIONS_PATH)}
+          onEdit={() => go(`${collectionPath(route.collectionId)}/edit`)}
+          onRemoved={() => go(COLLECTIONS_PATH)}
+        />
+      );
+    default:
+      return (
+        connectionsPageOf({ ...common, route, role: workspace.role, user, navigate, providerReturn, go }) ??
+        toolsPageOf({ ...common, route, role: workspace.role, go })
+      );
+  }
+}

@@ -168,6 +168,8 @@ model {
           por POST /realtime/heartbeat e /realtime/typing. A menção a uma pessoa chega a
           ela por room.mentioned, sem id, em qualquer Room dela, pelo canal da pessoa no
           Valkey; a marca "@" da lista de Rooms vem do Postgres (last_read_seq, #17).
+          Pelo mesmo canal, room.attention, sem id nem conteúdo, avisa que as
+          aprovações pendentes de uma Room mudaram (#388).
           Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
           ser membro, que não entra na presença nem no "digitando", não pode ser
@@ -266,7 +268,12 @@ model {
           Menção escrita por agent não aciona agent no v1.
           Recebe decisões de aprovação (qualquer membro ativo, com registro; vale 24 h
           e expira como recusa) e relança o run a partir do step salvo. Recebe pedidos
-          de parar um run ou retirar da fila (qualquer membro ativo, com registro).
+          de parar um run ou retirar da fila (qualquer membro ativo, com registro;
+          #387, ADR-0071): sob a trava da Room, o run na fila vai a cancelled com
+          removed_from_queue e nunca trabalha (a agenda ainda o inicia na vez dele, e
+          ele termina na hora, liberando o lugar); o run trabalhando ou aguardando
+          ganha quem o parou e recebe o sinal stopRun; a entrada run.stopped vai ao log
+          de auditoria.
           Try again na linha de um run que falhou ou parou num limite lança um run novo
           para a mesma mensagem, pela mesma agenda, que guarda o run que repete; um run é
           repetido no máximo uma vez, e o motivo da falha não vai à Room (ADR-0040).
@@ -381,8 +388,17 @@ model {
       }
 
       attention = modulo 'Attention Broker' {
-        #typescript #v1 #proprio #e4
-        description 'Notificações com prioridade, deduplicação, expiração e orçamento por pessoa. Avisa a Room quando um run precisa de aprovação e quem pediu quando ele termina ou a aprovação expira. Não envia conteúdo da Room a membros suspensos.'
+        #typescript #v1 #proprio #e4 #construindo
+        description '''
+          Simplificado (ADR-0070): sem serviço nem módulo próprio, duas leituras e um
+          aviso. GET /rooms conta, para membro ativo, as aprovações pendentes de cada
+          Room (pendingApprovals, do Postgres); depois do commit do pedido, da decisão
+          e da expiração, cada membro ativo recebe room.attention pelo canal da pessoa
+          no Valkey, sem seq nem conteúdo. A resposta ou a linha de falha de um run
+          conta como menção a quem pediu: marca "@" e room.mentioned. Não envia nada a
+          membros suspensos. Prioridade, deduplicação e orçamento por pessoa ficam
+          para quando um aviso sair do produto.
+        '''
       }
     }
 
@@ -405,7 +421,14 @@ model {
         #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
-          postada e a Room recebe um registro do que já foi executado), espera por
+          postada e a Room recebe um registro do que já foi executado; #387, ADR-0071:
+          o sinal cancela a geração, a espera por outro run, pela decisão ou pelo
+          lugar na agenda, deixa terminar a ação em curso, cancela o pedido de
+          aprovação pendente e termina cancelled com stopped, quem parou e as ações
+          executadas; sob a trava da Room, o CAS que inicia a ação aprovada escolhe
+          interrupted se a parada venceu; o CAS do encerramento, com ou sem post,
+          exige que o run não esteja parado, senão termina stopped com quem parou;
+          o pedido de aprovação também não escreve depois da parada), espera por
           outro run (só por runs iniciados antes, com tempo máximo), limites fixos de
           tempo, passos e custo, aprovação humana (#386, ADR-0069: a escrita pausa a
           geração, o pedido entra pelo gate, e o workflow espera o sinal da decisão com

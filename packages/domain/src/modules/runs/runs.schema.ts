@@ -68,6 +68,9 @@ export const run = pgTable(
     // #307: the Room's Collections the chunks its posted reply cites came from (G2's labels), written with the post.
     // Empty for a run that posted nothing, posted before #307, or whose sources were generated before it.
     originCollectionIds: uuid("origin_collection_ids").array(),
+    // #387: the active member of the Room who stopped the run, or removed it from the queue, written under the Room's
+    // lock when they asked, before the run ends: the post and the request for an approval read it under the same lock.
+    stoppedBy: uuid("stopped_by"),
   },
   (table) => [
     foreignKey({
@@ -94,6 +97,11 @@ export const run = pgTable(
     foreignKey({
       name: "run_dismissed_by_fk",
       columns: [table.workspaceId, table.dismissedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "run_stopped_by_fk",
+      columns: [table.workspaceId, table.stoppedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
     // #233: a run repeats one of its own workspace's runs; the pair is what the foreign key below points to.
@@ -126,20 +134,29 @@ export const run = pgTable(
       "run_status_check",
       sql`${table.status} in ('queued', 'working', 'awaiting_approval', 'done', 'limit_reached', 'failed', 'cancelled')`,
     ),
-    check("run_started_at_check", sql`(${table.status} = 'queued') = (${table.startedAt} is null)`),
+    // #387: a run removed from the queue ended without ever starting.
+    check(
+      "run_started_at_check",
+      sql`case when ${table.status} = 'queued' or ${table.outcome} = 'removed_from_queue' then ${table.startedAt} is null else ${table.startedAt} is not null end`,
+    ),
     check(
       "run_finished_at_check",
       sql`(${table.status} in ('done', 'limit_reached', 'failed', 'cancelled')) = (${table.finishedAt} is not null)`,
     ),
     check(
       "run_outcome_check",
-      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted'))`,
+      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted', 'stopped', 'removed_from_queue'))`,
     ),
     // #20: a run that stopped or failed always says why; only a done run from before #19 has no outcome. #37: and a
     // cancelled one says what it left in the Room.
     check(
       "run_reason_check",
       sql`${table.status} not in ('limit_reached', 'failed', 'cancelled') or ${table.outcome} is not null`,
+    ),
+    // #387: a run a person stopped, or removed from the queue, says who.
+    check(
+      "run_stopped_by_check",
+      sql`${table.outcome} is null or ${table.outcome} not in ('stopped', 'removed_from_queue') or ${table.stoppedBy} is not null`,
     ),
     check("run_dismissed_check", sql`(${table.dismissedAt} is null) = (${table.dismissedBy} is null)`),
     check(
@@ -207,6 +224,8 @@ export const approval = pgTable(
     // The sweep that sends a decision again to a run that may not have heard it, among the few decided ones whose
     // action has not begun.
     index("approval_decided_at_idx").on(table.decidedAt).where(sql`${table.status} in ('approved', 'declined')`),
+    // #388: the pending approvals of each of a person's Rooms, counted at every reading of their list of Rooms.
+    index("approval_pending_room_idx").on(table.workspaceId, table.roomId).where(sql`${table.status} = 'pending'`),
     check(
       "approval_status_check",
       sql`${table.status} in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')`,

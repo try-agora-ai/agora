@@ -355,6 +355,7 @@ it("a message mentioning four agents answers 409 too_many_agents, and nothing is
 });
 
 // fails if: a sixth request waiting for an agent is stored, or the refusal does not name the agent
+// fails if: the queue refusal omits the authoritative limit needed by a partially loaded Room.
 it("with five requests waiting for an agent, a sixth answers 409 agent_queue_full naming it", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
@@ -368,6 +369,7 @@ it("with five requests waiting for an agent, a sixth answers 409 agent_queue_ful
 
   expect(await expectJson(res, 409, Problem)).toMatchObject({
     code: "agent_queue_full",
+    queueLimit: 5,
     mention: { type: "agent", id: agents[0] },
   });
   expect(await eventsOf(app, session, roomId)).toEqual(before);

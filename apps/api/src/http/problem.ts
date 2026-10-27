@@ -15,6 +15,8 @@ export type ProblemInput<S extends ContentfulStatusCode> = {
    * how many Rooms use a Collection the Connection or the file feeds.
    */
   roomCount?: number;
+  /** Only with `agent_queue_full` (#392): the configured waiting-request cap. */
+  queueLimit?: number;
   /** Only with `source_in_use` (#316): how many of those Collections are linked to a Room. */
   collectionCount?: number;
   /** Only with `members_without_access` (#301): who lacks access, with their public ids. */
@@ -32,6 +34,7 @@ export function problem<S extends ContentfulStatusCode, E extends AppEnv>(c: Con
     code: input.code,
     ...(input.detail === undefined ? {} : { detail: input.detail }),
     ...(input.mention === undefined ? {} : { mention: input.mention }),
+    ...(input.queueLimit === undefined ? {} : { queueLimit: input.queueLimit }),
     ...(input.roomCount === undefined ? {} : { roomCount: input.roomCount }),
     ...(input.collectionCount === undefined ? {} : { collectionCount: input.collectionCount }),
     ...(input.userIds === undefined ? {} : { userIds: input.userIds }),

@@ -35,3 +35,7 @@ export const resumedEventId = (runId: string, park: number): string => nameBased
 /** #386: the expiry of an approval, and how its action ended, one each. */
 export const approvalExpiredEventId = (approvalId: string): string => nameBasedUuid(`approval.expired:${approvalId}`);
 export const actionFinishedEventId = (approvalId: string): string => nameBasedUuid(`action.finished:${approvalId}`);
+
+/** #387: the approval of a run a person stopped, cancelled once. */
+export const approvalCancelledEventId = (approvalId: string): string =>
+  nameBasedUuid(`approval.cancelled:${approvalId}`);

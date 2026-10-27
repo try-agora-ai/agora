@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lt, or } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -118,6 +118,36 @@ export async function findApprovalOfPark(
   return row && toRecord(row);
 }
 
+/** #387: every approval the run asked for, in the order of its waits. */
+export async function findRunApprovals(db: Db | Tx, auth: AuthContext, runId: string): Promise<ApprovalRecord[]> {
+  const rows = await db
+    .select(columns)
+    .from(approval)
+    .where(and(inWorkspace(approval.workspaceId, auth), eq(approval.runId, runId)))
+    .orderBy(asc(approval.park));
+  return rows.map(toRecord);
+}
+
+/**
+ * #388: how many approvals wait for a decision in each of `roomIds`; a Room with none is left out. Counts the state,
+ * not the time: one past its time is pending until the run's timer expires it, and the Room is told then.
+ */
+export async function countPendingApprovals(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomIds: string[],
+): Promise<Map<string, number>> {
+  if (roomIds.length === 0) return new Map();
+  const rows = await db
+    .select({ roomId: approval.roomId, pending: count() })
+    .from(approval)
+    .where(
+      and(inWorkspace(approval.workspaceId, auth), inArray(approval.roomId, roomIds), eq(approval.status, "pending")),
+    )
+    .groupBy(approval.roomId);
+  return new Map(rows.map((row) => [row.roomId, row.pending]));
+}
+
 type Transition =
   | { approvalId: string; from: "pending"; to: "approved" | "declined"; at: Date }
   | {
@@ -143,9 +173,19 @@ export async function transitionApproval(tx: Tx, auth: AuthContext, change: Tran
     throw new Error(`An approval cannot go from ${refused ?? "nothing"} to ${change.to}`);
   }
   const decided = "at" in change;
+  // #387: the Room lock serializes this CAS with stopRun. The same UPDATE chooses interruption when the stop won;
+  // an earlier read would let an approved action start after the database accepted the stop.
+  const status =
+    change.to === "executing" || change.to === "not_allowed"
+      ? sql`case when exists (
+          select 1 from ${run}
+          where ${inWorkspace(run.workspaceId, auth)} and ${run.id} = ${approval.runId}
+            and ${run.stoppedBy} is not null
+        ) then 'interrupted' else ${change.to} end`
+      : change.to;
   const [row] = await tx
     .update(approval)
-    .set(decided ? { status: change.to, decidedBy: auth.userId, decidedAt: change.at } : { status: change.to })
+    .set(decided ? { status: change.to, decidedBy: auth.userId, decidedAt: change.at } : { status })
     .where(
       and(
         inWorkspace(approval.workspaceId, auth),

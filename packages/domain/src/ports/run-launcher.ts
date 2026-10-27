@@ -20,6 +20,11 @@ export type RunLauncher = {
    * the Postgres. A run that ended, or no longer waits for it, ignores it. Rejects when it could not be told.
    */
   tellDecision(decision: { runId: string; approvalId: string }): Promise<void>;
+  /**
+   * #387: tells the run's workflow that a person stopped it; the run reads who from the Postgres. A run that ended
+   * ignores it. Rejects when it could not be told.
+   */
+  tellStop(run: { runId: string }): Promise<void>;
   /** Ends the connection; for the shutdown of whoever holds the launcher. */
   close(): Promise<void>;
 };

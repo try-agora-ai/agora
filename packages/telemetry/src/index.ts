@@ -1,5 +1,6 @@
 export { recordAccessRequest } from "./access-request-metrics.ts";
 export { recordActionEnd, recordApprovalDecision } from "./approval-metrics.ts";
+export { recordAttentionSent } from "./attention-metrics.ts";
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { markGateDecision } from "./gate-metrics.ts";
 export {
@@ -14,6 +15,7 @@ export { recordOriginRefusal } from "./origin-metrics.ts";
 export { recordRoomCollectionChange } from "./room-collection-metrics.ts";
 export { recordFinishedRun } from "./run-metrics.ts";
 export { recordRunStarted } from "./schedule-metrics.ts";
+export { recordRunStop } from "./stop-metrics.ts";
 export { recordSyncDelayed } from "./sync-metrics.ts";
 export {
   exportLog,
