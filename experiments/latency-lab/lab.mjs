@@ -96,7 +96,7 @@ for (const signal of ["SIGINT", "SIGTERM"])
 let failed = false;
 for (const pass of passes) {
   print(`Pass ${pass.name}: ${pass.steps.join(", ")}`);
-  child = spawn("taskset", ["-c", cpus.join(","), process.execPath, "experiments/latency-lab/run.mjs"], {
+  child = spawn("/usr/bin/taskset", ["-c", cpus.join(","), process.execPath, "experiments/latency-lab/run.mjs"], {
     stdio: "inherit",
     env: {
       ...process.env,

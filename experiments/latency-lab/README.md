@@ -6,7 +6,7 @@ Valem as regras de [`experiments/AGENTS.md`](../AGENTS.md). Nenhum arquivo de `a
 
 ## Rodar
 
-Precisa do Node.js 24, do `bun install` feito, do Chromium do Playwright e do Postgres e do Valkey deste checkout de pé (`TEST_DATABASE_ADMIN_URL` e `TEST_REDIS_URL` do `.env`, só em `localhost`). O laboratório não sobe nem derruba essa infraestrutura: não rode `infra:down` por causa dele.
+Precisa de Linux com `/proc` e `/usr/bin/taskset` (util-linux), do Node.js 24, do `bun install` feito, do Chromium do Playwright e do Postgres e do Valkey deste checkout de pé (`TEST_DATABASE_ADMIN_URL` e `TEST_REDIS_URL` do `.env`, só em `localhost`). O laboratório não sobe nem derruba essa infraestrutura: não rode `infra:down` por causa dele.
 
 ```bash
 bun run lab:latency                                   # a matriz inteira, n = 20 por célula
