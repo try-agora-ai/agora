@@ -24,6 +24,7 @@ import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { withRoomMention } from "@/lib/room-mentions.ts";
 import {
   AGENTS_PATH,
   COLLECTIONS_PATH,
@@ -122,8 +123,7 @@ export function Work({
 
   /** Sets the "@" of a Room in the list (#17). Only the state setter inside: stable for the effects that call it. */
   const markMentioned = useCallback(
-    (id: string, mentioned: boolean) =>
-      setRooms((listed) => listed?.map((other) => (other.id === id ? { ...other, mentioned } : other)) ?? null),
+    (id: string, mentioned: boolean) => setRooms((listed) => withRoomMention(listed, id, mentioned)),
     [],
   );
 
