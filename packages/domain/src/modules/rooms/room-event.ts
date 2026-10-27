@@ -149,13 +149,15 @@ type RoomEventBody =
   | {
       type: "message.posted";
       // `replyToSeq`: only the reply of an agent's run has it, the seq of the message that asked for it (#19).
-      // `citations`: only a reply that cites a source has them (#250).
+      // `citations`: only a reply that cites a source has them (#250). `requestedBy`: who asked for the run, which
+      // the reply counts as a mention of (#388); written from #388 on, and read only by the "@" of the list of Rooms.
       payload: {
         text: string;
         mentions?: Mention[];
         mentionSpans?: MentionSpan[];
         replyToSeq?: number;
         citations?: MessageCitation[];
+        requestedBy?: string;
       };
     }
   | MemberChange

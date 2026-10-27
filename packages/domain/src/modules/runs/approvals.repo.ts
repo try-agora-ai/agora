@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lt, or } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, lt, or } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -116,6 +116,26 @@ export async function findApprovalOfPark(
     .where(and(inWorkspace(approval.workspaceId, auth), eq(approval.runId, runId), eq(approval.park, park)))
     .limit(1);
   return row && toRecord(row);
+}
+
+/**
+ * #388: how many approvals wait for a decision in each of `roomIds`; a Room with none is left out. Counts the state,
+ * not the time: one past its time is pending until the run's timer expires it, and the Room is told then.
+ */
+export async function countPendingApprovals(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomIds: string[],
+): Promise<Map<string, number>> {
+  if (roomIds.length === 0) return new Map();
+  const rows = await db
+    .select({ roomId: approval.roomId, pending: count() })
+    .from(approval)
+    .where(
+      and(inWorkspace(approval.workspaceId, auth), inArray(approval.roomId, roomIds), eq(approval.status, "pending")),
+    )
+    .groupBy(approval.roomId);
+  return new Map(rows.map((row) => [row.roomId, row.pending]));
 }
 
 type Transition =

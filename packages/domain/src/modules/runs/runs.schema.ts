@@ -207,6 +207,8 @@ export const approval = pgTable(
     // The sweep that sends a decision again to a run that may not have heard it, among the few decided ones whose
     // action has not begun.
     index("approval_decided_at_idx").on(table.decidedAt).where(sql`${table.status} in ('approved', 'declined')`),
+    // #388: the pending approvals of each of a person's Rooms, counted at every reading of their list of Rooms.
+    index("approval_pending_room_idx").on(table.workspaceId, table.roomId).where(sql`${table.status} = 'pending'`),
     check(
       "approval_status_check",
       sql`${table.status} in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')`,

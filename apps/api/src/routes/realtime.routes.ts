@@ -1,5 +1,6 @@
 import {
   fromPublicId,
+  type RealtimeAttention,
   RealtimeHeaders,
   RealtimeHeartbeatBody,
   type RealtimeMentioned,
@@ -15,6 +16,7 @@ import {
 import {
   type Deps,
   errorFields,
+  followAttention,
   followMentions,
   followRoom,
   type RoomFollow,
@@ -107,6 +109,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         }, options.liveCheckMs);
         let open = follows.length;
         let stopMentions: (() => Promise<void>) | undefined;
+        let stopAttention: (() => Promise<void>) | undefined;
         // The source of the open connections metric, with "realtime stream closed".
         logger.info("realtime stream opened", { rooms: follows.length });
         // Errors inside the stream do not reach the app's onError (skill arquitetura), hence the try here.
@@ -120,6 +123,11 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           stopMentions = await followMentions(deps, c.get("auth"), (roomId) => {
             const data: RealtimeMentioned = { roomId: toPublicId("room", roomId) };
             void stream.writeSSE({ event: "room.mentioned", data: JSON.stringify(data) });
+          });
+          // #388: the pending approvals of one of their Rooms changed; only to an active member, never the request.
+          stopAttention = await followAttention(deps, c.get("auth"), (roomId) => {
+            const data: RealtimeAttention = { roomId: toPublicId("room", roomId), kind: "approvals" };
+            void stream.writeSSE({ event: "room.attention", data: JSON.stringify(data) });
           });
           for (const follow of follows) {
             follow.start({
@@ -164,9 +172,11 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           clearInterval(heartbeat);
           clearTimeout(lifetime);
           clearInterval(liveCheck);
-          await Promise.all([...follows.map((follow) => follow.stop()), stopMentions?.()]).catch((error: unknown) => {
-            logger.warn("realtime unsubscribe failed", errorFields(error));
-          });
+          await Promise.all([...follows.map((follow) => follow.stop()), stopMentions?.(), stopAttention?.()]).catch(
+            (error: unknown) => {
+              logger.warn("realtime unsubscribe failed", errorFields(error));
+            },
+          );
         }
       });
       // streamSSE sets "no-cache" itself; no-transform keeps a proxy in front (Cloudflare) from compressing the
