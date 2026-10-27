@@ -41,6 +41,9 @@ docker build -f rust/crates/core/Dockerfile -t "agora-core:$id" rust
 # The credentials vault too (#243).
 docker build -f rust/crates/credentials/Dockerfile -t "agora-credentials:$id" rust
 
+# A cold worker can recover before a warm worker's DNS cache expires (#552).
+node scripts/smoke-web-dns.mjs "agora-web:$id" "agora-api:$id"
+
 # Resolve from the tracked Compose file so dependency updates also reach this smoke test.
 infra_images=$(docker compose --file compose.yaml config --images)
 postgres_image=$(echo "$infra_images" | grep '^postgres:')
@@ -231,8 +234,9 @@ new_ip=$(api_ip)
 [ "$new_ip" != "$old_ip" ] || { echo "the API came back on the same address; the check proves nothing" >&2; exit 1; }
 api="http://$(docker port "$id-api" 3000/tcp | head -n1)"
 wait_for "GET /health on the new api" curl -fsS "$api/health"
-wait_for "GET /api/health through the web after the API moved from $old_ip to $new_ip" \
-  sh -c "curl -fsS '$web/api/health' | grep -q '\"status\":\"ok\"'"
+node scripts/wait-web-api.mjs "$web" "$id-web"
+curl -fsS "$web/api/health" | grep -q '"status":"ok"' ||
+  { echo "the recovered proxy did not return the API's healthy JSON" >&2; exit 1; }
 docker rm -f -v "$id-holder" >/dev/null
 
 # fails if: a location loses security headers through nginx inheritance, or the API enables CORS/HSTS

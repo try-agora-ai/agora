@@ -32,7 +32,8 @@ server {
 
   # A name in proxy_pass is resolved once, at startup: after a redeploy moves the API to another address, nginx
   # would keep calling the old one. With the address in a variable, nginx asks this resolver again when the
-  # answer expires. NGINX_RESOLVER is the DNS server of the network the API is on (127.0.0.11 under Docker).
+  # answer expires in that worker: one worker finding the new IP does not expire the other workers' caches (#552).
+  # NGINX_RESOLVER is the DNS server of the network the API is on (127.0.0.11 under Docker).
   resolver ${NGINX_RESOLVER} valid=10s;
   set $api_origin "${API_ORIGIN}";
 
