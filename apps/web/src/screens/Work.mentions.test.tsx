@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ROOM_A, ROOM_B, renderApp, roomDetail, SIGNED_IN } from "../testing/render-app.tsx";
+import { ROOM_A, ROOM_B, renderApp, roomDetail, SIGNED_IN, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 const listed = (mentionedB: boolean) => ({
   status: 200,
@@ -237,7 +237,7 @@ it("the list is read again when the tab is focused", async () => {
 });
 
 // fails if: the list keeps being read while a Room is open, when its connection already brings the @
-it("with a Room open, the list is not read every 30 seconds nor on focus", async () => {
+it("with a Room open, the list is not read every 30 seconds", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   const { api } = renderApp(
     {
@@ -251,9 +251,106 @@ it("with a Room open, the list is not read every 30 seconds nor on focus", async
   await screen.findByRole("heading", { level: 1, name: "Product launch" });
 
   await act(() => vi.advanceTimersByTimeAsync(90_000));
+
+  expect(listReads(api.requests)).toHaveLength(1);
+});
+
+// #496: fails if: with a Room open, coming back to the tab keeps a list that another tab or device has changed since
+it("with a Room open, the list is read again when the tab is focused", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": [listed(true), listed(false)],
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+
   act(() => {
     window.dispatchEvent(new Event("focus"));
   });
 
-  expect(listReads(api.requests)).toHaveLength(1);
+  await waitFor(() => expect(marked()).toEqual([]));
+  expect(listReads(api.requests)).toHaveLength(2);
+});
+
+/** The Rooms that show the "@" in one tab of the two a test renders. */
+const markedIn = (tab: HTMLElement) =>
+  within(within(tab).getByRole("list", { name: "Rooms" }))
+    .getAllByRole("link")
+    .filter((link) => within(link).queryByText("@") !== null)
+    .map((link) => link.getAttribute("href"));
+
+// #496: fails if: a mention read in one tab of the person stays marked in their other tab, which follows another Room
+it("a mention read in another tab of the same person leaves this tab's list without its @", async () => {
+  const first = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": [listed(true), listed(false)],
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await within(first.container).findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+
+  const second = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": listed(true),
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: { status: 200, body: { events: [message(1), message(2)], lastSeq: 2 } },
+      [`POST /api/rooms/${ROOM_B.id}/read`]: NO_CONTENT,
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  await waitFor(() => expect(reads(second.api.requests)).toHaveLength(1));
+
+  await waitFor(() => expect(markedIn(first.container)).toEqual([]));
+  expect(listReads(first.api.requests)).toHaveLength(2);
+});
+
+const GRACE = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Grace Hopper", email: "grace@example.com" };
+const GLOBEX = { id: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b7", name: "Globex", slug: "globex-4d5e6f" };
+
+// #496: fails if: a read by another person signed in on the browser, or by the same person in another workspace, clears
+// this tab's mention
+it.each([
+  ["another person of the same workspace", GRACE, WORKSPACE],
+  ["the same person in another workspace", USER, GLOBEX],
+])("a mention read in a tab of %s leaves this tab's @", async (_, user, workspace) => {
+  const first = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": [listed(true), listed(false)],
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await within(first.container).findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+
+  // Hears what the other tab tells, on that tab's own channel: once it has, this tab would have heard it too.
+  const witness = new BroadcastChannel(`agora:room-read:${workspace.id}:${user.id}`);
+  const told = new Promise((resolve) => {
+    witness.onmessage = (event) => resolve(event.data);
+  });
+  const second = renderApp(
+    {
+      "/api/me": { status: 200, body: { user, workspace: { ...workspace, role: "member" } } },
+      "/api/rooms": listed(true),
+      [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
+      [`/api/rooms/${ROOM_B.id}/events`]: { status: 200, body: { events: [message(1), message(2)], lastSeq: 2 } },
+      [`POST /api/rooms/${ROOM_B.id}/read`]: NO_CONTENT,
+    },
+    `/rooms/${ROOM_B.id}`,
+  );
+  await waitFor(() => expect(reads(second.api.requests)).toHaveLength(1));
+  expect(await told).toEqual({ userId: user.id, workspaceId: workspace.id, roomId: ROOM_B.id });
+  witness.close();
+
+  expect(markedIn(first.container)).toEqual([`/rooms/${ROOM_B.id}`]);
+  expect(listReads(first.api.requests)).toHaveLength(1);
 });

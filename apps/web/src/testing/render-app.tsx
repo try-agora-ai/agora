@@ -39,14 +39,14 @@ export const sidebar = () => screen.getByRole("navigation", { name: "Sidebar" })
 
 /**
  * The whole app at `path`, with the API faked at the network edge; `visited` collects full-page navigations and
- * `live` is the tab's realtime connection.
+ * `live` is the tab's realtime connection. `container` holds this tab alone, when a test renders two of them.
  */
 export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/") {
   const api = fakeApiFetch(routes);
   const visited: string[] = [];
   const live = fakeRealtime();
   const url = new URL(path, "http://web.test");
-  render(
+  const { container } = render(
     <App
       client={createApiClient({ fetch: api.fetch, progressFetch: api.progressFetch })}
       realtime={live.realtime}
@@ -54,5 +54,5 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
       navigate={(to) => visited.push(to)}
     />,
   );
-  return { api, visited, live };
+  return { api, visited, live, container };
 }
