@@ -18,6 +18,7 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
   let state: ApprovalState = "pending";
   let decidedBy: string | undefined;
   let decidedAt: string | undefined;
+  let stoppedBy: string | undefined;
   let finishedAt: string | undefined;
   for (const event of events) {
     if (event.seq <= request.seq) continue;
@@ -28,6 +29,10 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
           state = event.type === "approval.approved" ? "approved" : "declined";
           decidedBy = event.author.id;
           decidedAt = event.createdAt;
+          break;
+        case "approval.cancelled":
+          state = "notNeeded";
+          stoppedBy = event.payload.stoppedBy;
           break;
         case "approval.expired":
           state = "expired";
@@ -42,8 +47,15 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
     }
     if (event.type === "run.state_changed" && event.payload.runId === request.payload.runId) {
       if (state === "approved" && event.payload.status === "working") state = "running";
-      if (state === "pending" && event.payload.status === "cancelled") state = "notNeeded";
+      if (
+        (state === "pending" || state === "expired") &&
+        event.payload.status === "cancelled" &&
+        event.payload.reason === "stopped"
+      ) {
+        state = "notNeeded";
+        stoppedBy = event.payload.stoppedBy;
+      }
     }
   }
-  return { state, decidedBy, decidedAt, finishedAt };
+  return { state, decidedBy, decidedAt, finishedAt, stoppedBy };
 }

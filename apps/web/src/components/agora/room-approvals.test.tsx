@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { RoomView } from "./room-view.tsx";
+
+afterEach(() => vi.useRealTimers());
 
 const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
@@ -74,6 +76,39 @@ function setup({
   );
   return { api, live, ...view };
 }
+
+// fails if: any argument is omitted, associated with the wrong name, truncated, or reformatted
+it("every argument is shown with its exact name and complete value", async () => {
+  setup();
+  await screen.findByText("create_issue");
+  const card = screen.getByRole("article", { name: "Atlas approval request" });
+  const terms = within(card).getAllByRole("term");
+  expect(terms.map((term) => term.textContent)).toEqual(["team", "title", "priority", "labels", "description"]);
+  const values = terms.map((term) => term.nextElementSibling?.firstElementChild?.textContent);
+  expect(values).toEqual([
+    "Product",
+    "Checkout fails on Safari",
+    "2",
+    '["launch","onboarding"]',
+    "Exact arguments\nExact arguments\nExact arguments\nExact arguments\nExact arguments\nExact arguments\nExact arguments\nExact arguments\nExact arguments\nExact arguments\nExact arguments\nExact arguments\n",
+  ]);
+  fireEvent.click(within(card).getByRole("button", { name: "Show all" }));
+  expect(terms.map((term) => term.nextElementSibling?.firstElementChild?.textContent)).toEqual(values);
+});
+
+// fails if: the pending card omits the relative deadline or assumes every request has 24 hours left
+it.each([
+  ["2026-10-26T14:02:00.000Z", "Expires in 24 h · Oct 27 at 14:02"],
+  ["2026-10-27T13:42:00.000Z", "Expires in 20 min · Oct 27 at 14:02"],
+])("the pending request shows its remaining time at %s", async (now, expected) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(now));
+  vi.stubEnv("TZ", "UTC");
+  setup();
+  await screen.findByText("create_issue");
+  const card = screen.getByRole("article", { name: "Atlas approval request" });
+  expect(within(card).getByRole("status")).toHaveTextContent(expected);
+});
 
 // fails if: the request is hidden, any argument is omitted or reformatted, or two clicks send two decisions
 it("an active member sees the exact arguments and two clicks approve only once", async () => {
@@ -166,8 +201,51 @@ it("a late approval shows Expired and the personal note, and synchronizes the lo
     await screen.findByText("Your approval arrived after the request expired, so it wasn't used. Nothing was done."),
   ).toBeVisible();
   expect(screen.getByText("Expired")).toBeVisible();
+  expect(within(screen.getByRole("alert")).getByRole("img", { name: "Warning" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM}/events?after=1`));
+});
+
+// fails if: the local late-decision state hides the stopped outcome subsequently received from the Room
+it("a stop received after a late approval still shows who stopped the agent", async () => {
+  const expired = {
+    ...envelope(2),
+    type: "approval.expired",
+    author: { type: "system" },
+    payload: { approvalId: APPROVAL, runId: RUN },
+  };
+  const { live } = setup({
+    reply: Promise.resolve(problem("approval_expired")),
+    routes: {
+      [`/api/rooms/${ROOM}/events?after=1`]: { status: 200, body: { events: [expired], lastSeq: 2 } },
+      [`/api/rooms/${ROOM}/runs/attention`]: { status: 200, body: { runs: [] } },
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  await screen.findByText("Expired");
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(3),
+        type: "run.state_changed",
+        author: { type: "system" },
+        payload: {
+          runId: RUN,
+          agentId: AGENT,
+          triggerSeq: 1,
+          status: "cancelled",
+          requestedBy: ANA.id,
+          reason: "stopped",
+          stoppedBy: ANA.id,
+          actions: [],
+        },
+      },
+    }),
+  );
+  expect(screen.getByRole("article", { name: "Atlas approval request" })).toHaveAttribute("data-state", "notNeeded");
+  expect(screen.getByText("Not needed: Ana Souza stopped Atlas.")).toBeVisible();
 });
 
 // fails if: an Owner reading without membership can approve, or loses any of the request's arguments
@@ -256,6 +334,7 @@ it.each([
 
 // fails if: an expiry from the stream needs a click or reload, or wrongly shows the personal late-approval note
 it("an expiry received live is shared without the personal late-approval note", async () => {
+  vi.stubEnv("TZ", "UTC");
   const { live } = setup();
   await screen.findByText("create_issue");
   await waitFor(() => expect(live.opened).toHaveLength(1));
@@ -271,12 +350,15 @@ it("an expiry received live is shared without the personal late-approval note", 
     }),
   );
   expect(screen.getByText("Expired")).toBeVisible();
+  expect(within(screen.getByRole("article", { name: "Atlas approval request" })).getByRole("status")).toHaveTextContent(
+    "Expired on Oct 27 at 14:02 · no one decided in 24 h",
+  );
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
-// fails if: cancelling the run leaves its pending approval actionable
-it("a cancelled run makes its pending approval Not needed", async () => {
+// fails if: the real stop sequence (#514: cancel the approval, then end the run) leaves Expired or omits who stopped
+it("a stopped run cancels its approval before ending and shows who stopped the agent", async () => {
   const { live } = setup({ routes: { [`/api/rooms/${ROOM}/runs/attention`]: { status: 200, body: { runs: [] } } } });
   await screen.findByText("create_issue");
   await waitFor(() => expect(live.opened).toHaveLength(1));
@@ -285,6 +367,21 @@ it("a cancelled run makes its pending approval Not needed", async () => {
       roomId: ROOM,
       event: {
         ...envelope(2),
+        type: "approval.cancelled",
+        author: { type: "system" },
+        payload: { approvalId: APPROVAL, runId: RUN, stoppedBy: ANA.id },
+      },
+    }),
+  );
+  const card = screen.getByRole("article", { name: "Atlas approval request" });
+  expect(within(card).getByText("Not needed")).toBeVisible();
+  expect(within(card).getByRole("status")).toHaveTextContent("Not needed: Ana Souza stopped Atlas.");
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(3),
         type: "run.state_changed",
         author: { type: "system" },
         payload: {
@@ -293,13 +390,57 @@ it("a cancelled run makes its pending approval Not needed", async () => {
           triggerSeq: 1,
           status: "cancelled",
           requestedBy: ANA.id,
-          reason: "nothing_posted",
+          reason: "stopped",
+          stoppedBy: ANA.id,
+          actions: [],
         },
       },
     }),
   );
-  expect(screen.getByText("Not needed")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  expect(card).toHaveAttribute("data-state", "notNeeded");
+  expect(within(card).getByRole("status")).toHaveTextContent("Not needed: Ana Souza stopped Atlas.");
+});
+
+// fails if: an expiry emitted before the run stops masks the real stop outcome
+it("an expired approval followed by the stopped run shows Not needed with the person who stopped it", async () => {
+  const { live } = setup({ routes: { [`/api/rooms/${ROOM}/runs/attention`]: { status: 200, body: { runs: [] } } } });
+  await screen.findByText("create_issue");
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(2),
+        type: "approval.expired",
+        author: { type: "system" },
+        payload: { approvalId: APPROVAL, runId: RUN },
+      },
+    }),
+  );
+  expect(screen.getByText("Expired")).toBeVisible();
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: {
+        ...envelope(3),
+        type: "run.state_changed",
+        author: { type: "system" },
+        payload: {
+          runId: RUN,
+          agentId: AGENT,
+          triggerSeq: 1,
+          status: "cancelled",
+          requestedBy: ANA.id,
+          reason: "stopped",
+          stoppedBy: ANA.id,
+          actions: [],
+        },
+      },
+    }),
+  );
+  const card = screen.getByRole("article", { name: "Atlas approval request" });
+  expect(card).toHaveAttribute("data-state", "notNeeded");
+  expect(within(card).getByRole("status")).toHaveTextContent("Not needed: Ana Souza stopped Atlas.");
 });
 
 // fails if: a decision on a different approval in the same run updates this request

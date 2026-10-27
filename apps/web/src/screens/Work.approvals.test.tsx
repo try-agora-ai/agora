@@ -74,3 +74,26 @@ it("reconnecting reads the pending approvals again even with a Room open", async
   act(() => live.latest().emit("ready", { rooms: [{ roomId: ROOM_A.id, lastSeq: 0 }] }));
   await waitFor(() => expect(screen.queryByText("Approval needed")).toBeNull());
 });
+
+// fails if: reconnecting after browser offline/online without an EventSource error keeps a stale approval mark
+it("browser offline and online reconcile approvals at the next ready without an EventSource error", async () => {
+  const { live, api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": [listed(1), listed(0)],
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await screen.findByText("Approval needed")).toBeVisible();
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  act(() => live.latest().emit("ready", { rooms: [{ roomId: ROOM_A.id, lastSeq: 0 }] }));
+  expect(api.requests.filter((call) => call === "GET /api/rooms")).toHaveLength(1);
+  act(() => window.dispatchEvent(new Event("offline")));
+  act(() => window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(live.opened).toHaveLength(2));
+  act(() => live.latest().emit("ready", { rooms: [{ roomId: ROOM_A.id, lastSeq: 0 }] }));
+  await waitFor(() => expect(screen.queryByText("Approval needed")).toBeNull());
+  expect(api.requests.filter((call) => call === "GET /api/rooms")).toHaveLength(2);
+});

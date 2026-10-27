@@ -219,13 +219,11 @@ export function Work({
   useEffect(() => realtime.onAttention(() => void loadRooms()), [realtime, loadRooms]);
   // Attention is ephemeral: a fresh connection reconciles notices missed while offline.
   useEffect(() => {
-    let missed = false;
+    let connected = false;
     return realtime.onStatus((status) => {
-      if (status === "offline") missed = true;
-      if (status === "open" && missed) {
-        missed = false;
-        void loadRooms();
-      }
+      if (status !== "open") return;
+      if (connected) void loadRooms();
+      connected = true;
     });
   }, [realtime, loadRooms]);
 

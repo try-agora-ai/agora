@@ -12,7 +12,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type ApiClient, decideApproval } from "@/lib/api.ts";
 import { type ApprovalState, approvalAfter } from "@/lib/approvals.ts";
@@ -67,14 +67,24 @@ export function ApprovalCard({
 }: Props) {
   const projected = approvalAfter(request, events);
   const [expired, setExpired] = useState(false);
-  const { decidedBy, decidedAt, finishedAt } = projected;
-  const state = expired ? "expired" : projected.state;
+  const { decidedBy, decidedAt, finishedAt, stoppedBy } = projected;
+  const state = expired && projected.state === "pending" ? "expired" : projected.state;
   const pending = state === "pending";
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [pending]);
+  const minutesLeft = Math.max(0, Math.ceil((Date.parse(request.payload.expiresAt) - now) / 60_000));
+  const remaining = minutesLeft > 60 ? `${Math.ceil(minutesLeft / 60)} h` : `${minutesLeft} min`;
+  const ttlMinutes = Math.ceil((Date.parse(request.payload.expiresAt) - Date.parse(request.createdAt)) / 60_000);
+  const duration = ttlMinutes >= 60 && ttlMinutes % 60 === 0 ? `${ttlMinutes / 60} h` : `${ttlMinutes} min`;
   const by = `Approved by ${names.get(decidedBy ?? "") ?? "Unknown person"} at ${time(decidedAt ?? request.createdAt)}`;
   const expiry = new Date(request.payload.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const status =
     state === "pending"
-      ? `Expires on ${expiry} at ${time(request.payload.expiresAt)}`
+      ? `Expires in ${remaining} · ${expiry} at ${time(request.payload.expiresAt)}`
       : state === "approved"
         ? `${by} · waiting to run`
         : state === "running"
@@ -90,8 +100,8 @@ export function ApprovalCard({
                   : state === "declined"
                     ? `Declined by ${names.get(decidedBy ?? "") ?? "Unknown person"} at ${time(decidedAt ?? request.createdAt)}`
                     : state === "expired"
-                      ? `Expired on ${expiry} at ${time(request.payload.expiresAt)} · no one decided in time`
-                      : `Not needed: ${agentName} stopped.`;
+                      ? `Expired on ${expiry} at ${time(request.payload.expiresAt)} · no one decided in ${duration}`
+                      : `Not needed: ${names.get(stoppedBy ?? "") ?? "Unknown person"} stopped ${agentName}.`;
   const look = LOOK[state];
   const StatusIcon = look.icon;
   const [busy, setBusy] = useState(false);
@@ -190,7 +200,8 @@ export function ApprovalCard({
       </p>
       {error && (pending || expired) && (
         <div className="flex flex-col items-start gap-1">
-          <p role="alert" className="text-xs leading-normal text-destructive">
+          <p role="alert" className="flex items-center gap-1.5 text-xs leading-normal text-destructive">
+            <CircleAlert role="img" aria-label="Warning" className="size-3.5 shrink-0" />
             {error}
           </p>
           {uncertain && (
