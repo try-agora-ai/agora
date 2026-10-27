@@ -10,8 +10,10 @@ import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../te
 import { createCollection, grantAccess, linkCollection, revokeAccess } from "../library/index.ts";
 import { createRoom, followAttention, followMentions } from "../rooms/index.ts";
 import { decideApproval } from "./decide-approval.ts";
+import { endStoppedRun } from "./end-stopped-run.ts";
 import { expireApproval } from "./expire-approval.ts";
 import { listRoomsWithApprovals } from "./list-rooms-with-approvals.ts";
+import { stopRun } from "./stop-run.ts";
 
 // #388 (P12, E10 of epic #4): the notices of a pending approval, inside the product: every active member of the Room
 // hears, on their own channel, that its pending approvals changed, and reads how many there are in their list of
@@ -289,5 +291,33 @@ it.each(["approve", "decline"] as const)("resending an %s decision tells no memb
     }
   } finally {
     await Promise.all(channels.map((channel) => channel.stop()));
+  }
+});
+
+// fails if: cancelling a pending approval by stopping its run leaves active members' Room lists stale
+it("stopping a run tells active members once that its pending approval was cancelled", async () => {
+  const { deps, linear } = await withLinear();
+  const { owner, member, roomId, suspended, elsewhere, outsider, ask } = await bystanders(deps, linear);
+  const { runId } = await ask();
+  expect(await pendingIn(deps, member)).toEqual({ General: 1 });
+  const { heard, stop } = await listen(deps, {
+    ada: owner,
+    bea: member,
+    cal: suspended,
+    dan: elsewhere,
+    bob: outsider,
+  });
+  const channel = await channelOf(deps, owner);
+  try {
+    expect(await stopRun(deps, member, { roomId, runId, eventId: randomUUID() })).toMatchObject({ ok: true });
+    expect(await endStoppedRun(deps, owner, { runId })).toMatchObject({ ok: true, value: { outcome: "stopped" } });
+    expect(await pendingIn(deps, member)).toEqual({ General: 0 });
+    await expect.poll(() => heard).toEqual({ ada: [roomId], bea: [roomId], cal: [], dan: [], bob: [] });
+    expect(await endStoppedRun(deps, owner, { runId })).toMatchObject({ ok: true, value: { resent: true } });
+    await deps.redis.publish(`person:${owner.userId}`, "barrier");
+    await expect.poll(() => channel.messages.at(-1)).toBe("barrier");
+    expect(channel.messages.filter((message) => message !== "barrier")).toHaveLength(1);
+  } finally {
+    await Promise.all([stop(), channel.stop()]);
   }
 });

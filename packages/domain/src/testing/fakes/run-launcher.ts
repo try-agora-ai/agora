@@ -6,6 +6,8 @@ export class FakeRunLauncher implements RunLauncher {
   readonly launched: RunRequest[] = [];
   /** #386: every decision the runs were told of, in order. */
   readonly decisions: Array<{ runId: string; approvalId: string }> = [];
+  /** #387: every run told it was stopped, in order. */
+  readonly stops: string[] = [];
   closed = false;
   private failure: Error | undefined;
 
@@ -31,6 +33,13 @@ export class FakeRunLauncher implements RunLauncher {
     this.failure = undefined;
     if (failure) throw failure;
     this.decisions.push({ ...decision });
+  }
+
+  async tellStop({ runId }: { runId: string }): Promise<void> {
+    const failure = this.failure;
+    this.failure = undefined;
+    if (failure) throw failure;
+    this.stops.push(runId);
   }
 
   async close(): Promise<void> {

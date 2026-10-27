@@ -113,7 +113,9 @@ async function prepare(
       to: "not_allowed",
     });
     // Lost to an interruption that waited on the row: that state is the answer.
-    return refused.moved ? { kind: "refused" } : { kind: "begun", status: refused.approval.status };
+    return refused.moved && refused.approval.status === "not_allowed"
+      ? { kind: "refused" }
+      : { kind: "begun", status: refused.approval.status };
   }
   const requested = await findEventByEventId(tx, auth, run.roomId, approvalRequestEventId(run.id, approval.park));
   if (requested?.type !== "approval.requested") throw new Error("An approval has no request in its Room");
@@ -122,7 +124,7 @@ async function prepare(
   if (hashOfArgs(args) !== approval.argsHash) throw new Error("An approval's arguments do not match its request");
   const begun = await transitionApproval(tx, auth, { approvalId: approval.id, from: "approved", to: "executing" });
   // An interruption does not take the Room's lock, so only the row returned lets the Tool be called.
-  if (!begun.moved) return { kind: "begun", status: begun.approval.status };
+  if (!begun.moved || begun.approval.status !== "executing") return { kind: "begun", status: begun.approval.status };
   return { kind: "call", tool, operation: approval.operation, args };
 }
 

@@ -13,6 +13,7 @@ const runWith = (permissionsVersion: number | null): RunRecord => ({
   status: "working",
   createdAt: new Date("2026-10-23T12:00:00.000Z"),
   outcome: null,
+  stoppedBy: null,
   retryOf: null,
   permissionsVersion,
   originCollectionIds: null,

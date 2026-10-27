@@ -13,6 +13,7 @@ import type {
   renameRoom,
   requestAccess,
   retryRun,
+  stopRun,
   unlinkCollection,
 } from "@agora/domain";
 import type { ProblemInput } from "../http/problem.ts";
@@ -330,6 +331,35 @@ export function decideApprovalProblem(error: DecideApprovalError): ProblemInput<
         code: "approval_expired",
         title: "Expired",
         detail: "Nobody decided this action in time, so it was declined.",
+      };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+type StopRunError = Exclude<Awaited<ReturnType<typeof stopRun>>, { ok: true }>["error"];
+
+/** #387: "Stop" or "Remove from queue" on a run of the Room. */
+export function stopRunProblem(error: StopRunError): ProblemInput<404 | 403 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+    case "run_not_found":
+      return NOT_FOUND;
+    case "cannot_stop_run":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only active members of the Room can stop a run or remove it from the queue.",
+      };
+    case "run_not_stoppable":
+      return {
+        status: 409,
+        code: "run_not_stoppable",
+        title: "Already finished",
+        detail: "This run already finished, so there is nothing to stop.",
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
