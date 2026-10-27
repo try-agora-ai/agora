@@ -109,14 +109,14 @@ it("one line after the conversation names the agents writing, apart from the peo
     ["agent", ATLAS],
     ["agent", IRIS],
   ]);
-  expect(workingLine()).toHaveTextContent("Atlas and Iris are writing…");
+  expect(workingLine()).toHaveTextContent("Atlas and Iris are working");
   expect(typingLine()).toHaveTextContent("Bea Souza is typing…");
   working(source, [
     ["agent", ATLAS],
     ["agent", IRIS],
     ["agent", NOVA],
   ]);
-  expect(workingLine()).toHaveTextContent("Atlas, Iris and 1 more are writing…");
+  expect(workingLine()).toHaveTextContent("Atlas, Iris and 1 more are working");
   expect(typingLine()).toBeNull();
   working(source, [["agent", IRIS]]);
   expect(workingLine()).toHaveTextContent("Iris is writing…");
@@ -150,7 +150,7 @@ it("while an agent searches the Library the line says so with the time, and goes
   searching(65_000);
   expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 1:05");
   searching(3_000, [IRIS]);
-  expect(workingLine()).toHaveTextContent("Atlas and Iris are writing…");
+  expect(workingLine()).toHaveTextContent("Atlas and Iris are working");
   working(source, [["agent", ATLAS]]);
   expect(workingLine()).toHaveTextContent(/^Atlas is writing…$/);
 });
@@ -229,7 +229,7 @@ it("two agents with the same name working are two in the line", async () => {
     ["agent", ATLAS],
   ]);
 
-  expect(workingLine()).toHaveTextContent("Atlas and Atlas are writing…");
+  expect(workingLine()).toHaveTextContent("Atlas and Atlas are working");
 });
 
 // fails if: the line does not move above the composer when the conversation is scrolled up, or does not come back
