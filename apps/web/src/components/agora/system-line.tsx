@@ -4,8 +4,10 @@ import {
   BotOff,
   LayersMinus,
   LayersPlus,
+  ListX,
   LogOut,
   type LucideIcon,
+  OctagonPause,
   Pencil,
   ShieldMinus,
   ShieldPlus,
@@ -15,10 +17,7 @@ import {
   UserX,
 } from "lucide-react";
 
-type SystemEvent = Exclude<
-  RoomEvent,
-  { type: "message.posted" | "run.state_changed" | "run.dismissed" | ApprovalLine }
->;
+type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.dismissed" | ApprovalLine }>;
 
 /**
  * #386: the request for an approval, its decision and its action; their cards are #391's, and no line shows them yet.
@@ -38,7 +37,28 @@ type ApprovalLine =
  * The Collections' lines are design/242-room-collections: `layers-minus` where the pen.dev's Lucide only had
  * `circle-minus`.
  */
-function lineOf(event: SystemEvent, authorName: string): { icon: LucideIcon; text: string } {
+function lineOf(
+  event: SystemEvent,
+  authorName: string,
+  agentName: string,
+): { icon: LucideIcon; text: string; done?: string[] } | null {
+  if (event.type === "run.state_changed") {
+    const run = event.payload;
+    if (run.status === "cancelled" && run.reason === "removed_from_queue")
+      return { icon: ListX, text: `${authorName} removed the request to ${agentName} from the queue.` };
+    if (run.status === "cancelled" && run.reason === "stopped")
+      return {
+        icon: OctagonPause,
+        text: `${authorName} stopped ${agentName}.`,
+        done: run.actions.length
+          ? run.actions.map(
+              (action) =>
+                `${action.operation === "create_issue" ? "Created an issue" : action.operation} in ${action.toolName}`,
+            )
+          : ["Nothing had been done in other Tools."],
+      };
+    return null;
+  }
   if (event.type === "room.renamed") {
     return { icon: Pencil, text: `${authorName} renamed the Room to ${event.payload.name}` };
   }
@@ -83,15 +103,27 @@ function lineOf(event: SystemEvent, authorName: string): { icon: LucideIcon; tex
  * pen.dev: Conversation / System line (Event=Added|Removed|Left|Promoted|Demoted, #138). A discreet centered line in
  * the conversation for an event of the Room that is not a message.
  */
-export function SystemLine({ event, authorName }: { event: SystemEvent; authorName: string }) {
-  const { icon: Icon, text } = lineOf(event, authorName);
+export function SystemLine({
+  event,
+  authorName,
+  agentName = "Agent",
+}: {
+  event: SystemEvent;
+  authorName: string;
+  agentName?: string;
+}) {
+  const line = lineOf(event, authorName, agentName);
+  if (!line) return null;
+  const { icon: Icon, text, done } = line;
   return (
-    <p
-      role="note"
-      className="flex items-center justify-center gap-1.5 py-1 text-xs leading-normal text-muted-foreground"
-    >
-      <Icon aria-hidden className="size-3.5 shrink-0" />
-      {text}
-    </p>
+    <div role="note" className="flex flex-col items-center gap-0.5 py-1 text-xs leading-normal text-muted-foreground">
+      <p className="flex items-center justify-center gap-1.5 text-xs leading-normal text-muted-foreground">
+        <Icon aria-hidden className="size-3.5 shrink-0" />
+        {text}
+      </p>
+      {done?.map((action, index) => (
+        <p key={`${index}-${action}`}>{action}</p>
+      ))}
+    </div>
   );
 }

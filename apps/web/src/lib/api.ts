@@ -40,6 +40,7 @@ import {
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
   StartConnectionResponse,
+  StopRunResponse,
   ToolListResponse,
   ToolResponse,
   WorkspaceResponse,
@@ -208,6 +209,18 @@ export async function dismissRun(client: ApiClient, roomId: string, runId: strin
   return res?.status === 204 || res?.status === 404 || res?.status === 409;
 }
 
+/** Stop an active run or remove its queued request; the log confirms when a working run finishes stopping. */
+export async function stopRoomRun(client: ApiClient, roomId: string, runId: string, eventId: string) {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"].runs[":runId"].stop.$post({ param: { roomId, runId }, json: { eventId } });
+  } catch {
+    return { ok: false as const, failure: "unreachable" as const };
+  }
+  if ([403, 404, 409].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, res.status === 202 ? 202 : 200, StopRunResponse);
+}
+
 /**
  * "Try again" (#233): who asked for a run that failed or stopped, or an admin of the Room, launches it again for the
  * same message. True when the line is gone: the run is launched again, now or by an earlier click (201, 200), or
@@ -253,7 +266,7 @@ export async function postMessage(
   body: { eventId: string; text: string; openedAtSeq?: number } & Partial<MessageMentions>,
 ): Promise<
   | ApiResult<RoomEvent>
-  | { ok: false; failure: "refused"; message: string; mention?: RefusedMention }
+  | { ok: false; failure: "refused"; message: string; mention?: RefusedMention; code?: ProblemCode }
   | { ok: false; failure: "not_found" | "suspended_since_opened" }
 > {
   let res: Response;
@@ -269,12 +282,14 @@ export async function postMessage(
     if (problem.success && problem.data.code === "suspended_since_opened") {
       return { ok: false, failure: "suspended_since_opened" };
     }
-    if (!problem.success || !problem.data.mention) return { ok: false, failure: "unexpected" };
+    if (!problem.success || (!problem.data.mention && problem.data.code !== "too_many_agents"))
+      return { ok: false, failure: "unexpected" };
     return {
       ok: false,
       failure: "refused",
       message: problem.data.detail ?? problem.data.title,
-      mention: problem.data.mention,
+      ...(problem.data.mention && { mention: problem.data.mention }),
+      code: problem.data.code,
     };
   }
   return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
