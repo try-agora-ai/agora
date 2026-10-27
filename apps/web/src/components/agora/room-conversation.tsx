@@ -233,9 +233,11 @@ export function RoomConversation({
             <MessageBubble
               side="end"
               actor="self"
-              {...(message.status === "sending"
-                ? { state: "sending", writtenAt: message.writtenAt }
-                : { state: "notSent", onRetry: () => log.retry(message.eventId) })}
+              {...(message.status === "sent"
+                ? { state: "default" }
+                : message.status === "sending"
+                  ? { state: "sending", writtenAt: message.writtenAt }
+                  : { state: "notSent", onRetry: () => log.retry(message.eventId) })}
               authorName={user.name}
               text={message.text}
               mentionSpans={message.mentions?.mentionSpans}

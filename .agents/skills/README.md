@@ -10,7 +10,7 @@ Catálogo das skills deste repositório. Esta pasta é a fonte única; `.claude/
 
 ## Skills instaladas
 
-Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) (licença em [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)) e dos fornecedores das bibliotecas (cada uma traz a própria licença na pasta), com a versão travada em `skills-lock.json`. Não são editadas à mão e seguem sempre o fornecedor: o workflow "Skills update" roda `npx skills update` toda semana e abre um pull request com o que mudou. Ficam em inglês, como vêm, com os comandos que executam ao carregar (o fundador aceitou o da `shadcn`, `npx shadcn@latest info --json`, em 2026-10-14). O que elas precisam saber do Ágora está em `docs/agents/`, e vale por cima do que sugerem. `bun run check:skills` confere todas contra caracteres invisíveis e byte NUL.
+Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) e dos fornecedores das bibliotecas; a licença vem na pasta da skill ou, quando não vem, está em [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (as de Matt Pocock e a `qdrant-advisor`), com a versão travada em `skills-lock.json`. Não são editadas à mão e seguem sempre o fornecedor: o workflow "Skills update" roda `npx skills update` toda semana e abre um pull request com o que mudou. Ficam em inglês, como vêm, com os comandos que executam ao carregar (o fundador aceitou o da `shadcn`, `npx shadcn@latest info --json`, em 2026-10-14). O que elas precisam saber do Ágora está em `docs/agents/`, e vale por cima do que sugerem. `bun run check:skills` confere todas contra caracteres invisíveis e byte NUL.
 
 | Skill | Quando usar |
 | --- | --- |
@@ -29,6 +29,7 @@ Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) (licença em [
 | `temporal-developer` | Ao escrever ou testar workflow e activity do Temporal (`apps/run-worker`). Onde diverge, vale a `arquitetura`. |
 | `shadcn` | Ao criar ou mudar componente de tela com shadcn/ui (`apps/web`). |
 | `likec4-dsl` | Ao mudar o modelo de arquitetura em `architecture/`. |
+| `qdrant-advisor` | Ao revisar ou mudar o uso do Qdrant no Core (`rust/crates/core`: collections, filtro, indexação, busca) e ao investigar busca lenta, memória ou resultado ruim do Qdrant. Busca ao vivo as skills oficiais em `skills.qdrant.tech`, sem instalar nada. Onde diverge, valem o ADR-0042 (filtro obrigatório dentro do Qdrant) e a `arquitetura`. |
 | `better-auth-best-practices` | Ao mexer no adaptador do login (`packages/domain/src/adapters/better-auth/`). Onde mandar `npx auth@latest` ou `drizzle-kit push`, vale o ADR-0003: schema em Drizzle e migration gerada por `bun run db:generate`. |
 | `better-auth-security-best-practices` | Ao mudar cookie, sessão, origens confiáveis ou rate limit do login. |
 | `organization-best-practices` | Ao mexer em workspace, `workspace_member`, papéis ou convites (plugin organization, ADR-0020). |
