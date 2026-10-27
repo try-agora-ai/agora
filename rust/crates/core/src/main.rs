@@ -34,13 +34,10 @@ async fn main() -> ExitCode {
 }
 
 async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
-    let embedder: Arc<dyn Embedder> = match &config.embedder {
-        EmbedderChoice::OpenAi { api_key } => Arc::new(OpenAiEmbedder::new(api_key.clone())),
-        EmbedderChoice::Fake => {
-            tracing::warn!("CORE_EMBEDDER is fake: embedding with the fake embedder of the tests");
-            Arc::new(FakeEmbedder::default())
-        }
-    };
+    if matches!(config.embedder, EmbedderChoice::Fake) {
+        tracing::warn!("CORE_EMBEDDER is fake: embedding with the fake embedder of the tests");
+    }
+    let embedder = create_embedder(&config);
     let model = embedder.model().to_string();
     let core = Arc::new(Core::start(&config, embedder).await?);
     let app = agora_core::http::router(core.clone(), config.callers.clone());
@@ -55,6 +52,13 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+fn create_embedder(config: &Config) -> Arc<dyn Embedder> {
+    match &config.embedder {
+        EmbedderChoice::OpenAi { api_key } => Arc::new(OpenAiEmbedder::new(api_key.clone())),
+        EmbedderChoice::Fake => Arc::new(FakeEmbedder::default()),
+    }
 }
 
 async fn shutdown_signal() {
@@ -76,5 +80,30 @@ async fn shutdown_signal() {
     #[cfg(not(unix))]
     {
         let _ = interrupt.await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // fails if: the startup factory returns the fake for OpenAI, even though configuration parsed correctly (#504)
+    #[test]
+    fn openai_configuration_builds_the_openai_embedder() {
+        let config = Config::from_env(|name| {
+            match name {
+                "CORE_DATABASE_URL" => Some("postgres://localhost/agora_core"),
+                "QDRANT_URL" => Some("http://localhost:6334"),
+                "CORE_CALLER_TOKENS" => Some("api=a-token-of-at-least-thirty-two-characters"),
+                "CORE_EMBEDDER" => Some("openai"),
+                "CORE_OPENAI_API_KEY" => Some("synthetic-key-for-the-factory-test"),
+                _ => None,
+            }
+            .map(str::to_string)
+        })
+        .unwrap();
+        let embedder = create_embedder(&config);
+        assert_eq!(embedder.model(), "text-embedding-3-small");
+        assert_eq!(embedder.dimensions(), 1536);
     }
 }
