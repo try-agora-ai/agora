@@ -30,7 +30,7 @@ import { buildWeb } from "./web.ts";
 // server of the run's own, and the sample and demo data written by their own commands. Only third parties are faked,
 // none of them in a way production can turn on: the identity (the direct sign-in of DEV_SIGN_IN, ADR-0027), the model
 // provider (a fake on the network, started by the spec), Notion's and Google's OAuth and APIs (fakes on the network),
-// Linear's MCP server (a fake on the network, its host allowed over plain HTTP as in development), and the embedder (the Core's own fake, which it uses without CORE_OPENAI_API_KEY and says so).
+// Linear's MCP server (a fake on the network, its host allowed over plain HTTP as in development), and the embedder (the Core's own fake, chosen by CORE_EMBEDDER, #504).
 
 const HOW_TO = "Copy .env.example to .env and run: bun run infra:up";
 
@@ -145,6 +145,7 @@ export async function startStack(): Promise<() => Promise<void>> {
       CORE_DATABASE_URL: databaseUrls.core,
       QDRANT_URL: `http://127.0.0.1:${qdrant[6334]}`,
       CORE_CALLER_TOKENS: `api=${TOKENS.coreApi},connectors=${TOKENS.coreConnectors},run-worker=${TOKENS.coreRunWorker}`,
+      CORE_EMBEDDER: "fake",
       // #332: the Core's spans, to the receiver a spec starts on this port, sent every 200 ms instead of every 5 s.
       OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${coreTelemetryPort}`,
       OTEL_SERVICE_NAME: "agora-core",
