@@ -81,6 +81,7 @@ export {
 } from "./members.ts";
 export { Problem, ProblemCode } from "./problem.ts";
 export {
+  RealtimeAttention,
   RealtimeHeaders,
   RealtimeHeartbeatBody,
   RealtimeMentioned,

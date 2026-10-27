@@ -20,7 +20,7 @@ import {
   retryRun,
   stopRun,
 } from "@agora/domain";
-import { recordApprovalDecision, recordRunStop } from "@agora/telemetry";
+import { recordApprovalDecision, recordAttentionSent, recordRunStop } from "@agora/telemetry";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -127,6 +127,7 @@ export const roomRunRoutes = (deps: Deps) =>
         });
         if (!result.ok) return problem(c, decideApprovalProblem(result.error));
         if (result.value.decided) recordApprovalDecision(result.value);
+        recordAttentionSent("approval", result.value.noticed);
         // Decided, by this call or by a resend of the same eventId.
         return c.body(null, 204);
       },

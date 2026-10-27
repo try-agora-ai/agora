@@ -40,6 +40,7 @@ import {
   markRunEnd,
   recordActionEnd,
   recordApprovalDecision,
+  recordAttentionSent,
   recordFinishedRun,
   recordReplyCitations,
   recordRunStarted,
@@ -148,6 +149,22 @@ const authOf = (request: RunRequest): AuthContext => ({
 /** The run's writing signal (#19, item 2), by the ids the request carries. */
 const writingOf = (request: RunRequest) => ({ roomId: request.roomId, agentId: request.agentId, runId: request.runId });
 
+/** #388: how a run ends with nothing in the Room for who asked: no line, so no notice. */
+const ENDS_WITHOUT_NOTICE: ReadonlySet<RunOutcome> = new Set<RunOutcome>([
+  "requester_lost_access",
+  "agent_not_in_room",
+  "held",
+  "nothing_posted",
+]);
+
+/**
+ * #388 (P12): the reply of a run, or the line of its failure or limit, told who asked for it, by the use case that
+ * wrote it; counted once, by the call that ended the run. One to a person suspended meanwhile is counted, not sent.
+ */
+function countRunEndNotice(ended: { outcome: RunOutcome; resent: boolean }): void {
+  if (!ended.resent && !ENDS_WITHOUT_NOTICE.has(ended.outcome)) recordAttentionSent("run_end", 1);
+}
+
 /**
  * #305, G5: every version of the post through the gate; `reportEnd` reports the run that ended. #308: a refusal says
  * why, G5's change of permissions or G4's citation outside the Room.
@@ -170,6 +187,7 @@ async function postThroughGate(
   }
   if (posted.value.outcome === "posted" && !posted.value.resent) markGateDecision({ decision: "released", redoCount });
   if (posted.value.citations) recordReplyCitations(posted.value.citations);
+  countRunEndNotice(posted.value);
   await reportEnd(request);
   return { outcome: posted.value.outcome };
 }
@@ -315,6 +333,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       });
       if (!posted.ok) throw ApplicationFailure.nonRetryable("The run's reply could not be posted", posted.error.code);
       if (posted.value.citations) recordReplyCitations(posted.value.citations);
+      countRunEndNotice(posted.value);
       await reportEnd(request);
       return { outcome: posted.value.outcome };
     },
@@ -363,6 +382,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
         ...(permissionsVersion !== undefined && { permissionsVersion }),
       });
       if (!ended.ok) throw ApplicationFailure.nonRetryable("The cancelled run could not end", ended.error.code);
+      countRunEndNotice(ended.value);
       await reportEnd(request);
       return { outcome: ended.value.outcome };
     },
@@ -386,6 +406,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       if (heldBy !== undefined && !ended.value.resent) {
         markGateDecision({ decision: "held", redoCount: settings.permissionsMaxRedos, reason: heldBy });
       }
+      countRunEndNotice(ended.value);
       await reportEnd(request);
       return { outcome: ended.value.outcome };
     },
@@ -689,7 +710,10 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
         }
         throw ApplicationFailure.nonRetryable("The run's approval could not be asked", requested.error.code);
       }
-      if (requested.value.kind === "requested") return { approvalId: requested.value.approvalId };
+      if (requested.value.kind === "requested") {
+        recordAttentionSent("approval", requested.value.noticed);
+        return { approvalId: requested.value.approvalId };
+      }
       await reportEnd(request);
       return { outcome: requested.value.ended.outcome };
     },
@@ -703,6 +727,7 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       if (wait.expired) {
         const expired = await expireApproval(deps, authOf(request), { approvalId });
         if (expired.expired) recordApprovalDecision({ decision: "expired", waitedMs: expired.waitedMs });
+        recordAttentionSent("approval", expired.noticed);
       }
       const resumed = await resumeAfterDecision(deps, authOf(request), { runId: request.runId, approvalId });
       if (!resumed.ok) throw ApplicationFailure.nonRetryable("The run could not go on", resumed.error.code);

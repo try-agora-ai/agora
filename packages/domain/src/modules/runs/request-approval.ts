@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
+import { announceAttention, appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
 import { hashOfArgs } from "./approval-args.ts";
 import { findApprovalOfPark, insertApproval } from "./approvals.repo.ts";
 import { checkBeforePost } from "./check-before-post.ts";
@@ -19,8 +19,13 @@ type RequestDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 
 type RequestApprovalError = { code: "run_not_found" } | { code: "run_not_in_state" } | { code: "permissions_changed" };
 
-/** The request is in the Room and the run waits for it; or the run ended, as whoever asked lost the Room. */
-type Requested = { kind: "requested"; approvalId: string; expiresAt: Date } | { kind: "ended"; ended: Ended };
+/**
+ * The request is in the Room and the run waits for it, with how many of its members were told (#388); or the run
+ * ended, as whoever asked lost the Room.
+ */
+type Requested =
+  | { kind: "requested"; approvalId: string; expiresAt: Date; noticed: number }
+  | { kind: "ended"; ended: Ended };
 
 /**
  * #386 (E5, E11 of epic #4): the run asks the Room to approve the write its model asked for. `approval.requested`, by
@@ -50,7 +55,7 @@ export async function requestApproval(
   const earlier = await findApprovalOfPark(deps.db, auth, run.id, input.park);
   if (earlier) {
     await parkRun(deps, auth, run, input.park);
-    return ok({ kind: "requested", approvalId: earlier.id, expiresAt: earlier.expiresAt });
+    return ok({ kind: "requested", approvalId: earlier.id, expiresAt: earlier.expiresAt, noticed: 0 });
   }
   const approvalId = uuidv7(now);
   const expiresAt = new Date(now.getTime() + input.ttlMs);
@@ -147,6 +152,8 @@ export async function requestApproval(
   const stored = written.value.event;
   if (stored.type !== "approval.requested") throw new Error("A run's request for an approval is another event");
   await parkRun(deps, auth, run, input.park);
+  // #388: every active member's list of Rooms marks it, after the commit; a resend was told by the call that wrote it.
+  const noticed = written.value.resent ? 0 : await announceAttention(deps, auth, run.roomId);
   if (!written.value.resent) {
     // ADR-0014: ids and the operation's name, configuration of the workspace; never an argument.
     deps.logger.info("approval requested", {
@@ -160,6 +167,7 @@ export async function requestApproval(
     kind: "requested",
     approvalId: stored.payload.approvalId,
     expiresAt: new Date(stored.payload.expiresAt),
+    noticed,
   });
 }
 

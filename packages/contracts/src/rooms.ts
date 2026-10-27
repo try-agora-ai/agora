@@ -81,14 +81,21 @@ export type RoomCreatedResponse = z.infer<typeof RoomCreatedResponse>;
 
 /**
  * Response of `GET /rooms`: the Rooms the person is a member of, the most recent activity first. `mentioned`: a
- * message after the last one they saw mentions them (#17), and the list shows "@" beside the Room. #304: a Room the
- * person is suspended in comes with `access: "suspended"` and only its id and name, for the "No access" mark (P5).
+ * message after the last one they saw mentions them (#17), and the list shows "@" beside the Room; #388, so does the
+ * reply, or the line of the failure, of a run they asked for. #304: a Room the person is suspended in comes with
+ * `access: "suspended"` and only its id and name, for the "No access" mark (P5). #388: `pendingApprovals`, how many
+ * requests of its agents wait for a member's decision there, for "Approval needed".
  */
 export const RoomListResponse = z.strictObject({
   rooms: z.array(
     z.union([
-      // The defaults read an answer of an API from before #17 and #304, while the web and the API are deployed apart.
-      RoomSummary.extend({ mentioned: z.boolean().default(false), access: z.literal("member").default("member") }),
+      // The defaults read an answer of an API from before #17, #304 and #388, while the web and the API are deployed
+      // apart.
+      RoomSummary.extend({
+        mentioned: z.boolean().default(false),
+        pendingApprovals: z.number().int().nonnegative().default(0),
+        access: z.literal("member").default("member"),
+      }),
       z.strictObject({ id: RoomId, name: z.string(), access: z.literal("suspended") }),
     ]),
   ),

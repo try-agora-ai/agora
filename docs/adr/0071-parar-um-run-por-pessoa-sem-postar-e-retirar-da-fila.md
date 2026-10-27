@@ -1,4 +1,4 @@
-# ADR-0070: Um membro ativo para um run por rota própria: quem parou fica no run sob a trava da Room, o workflow ouve o sinal e termina sem postar nada, depois da ação em curso; o run da fila é retirado sob a mesma trava e nunca trabalha
+# ADR-0071: Um membro ativo para um run por rota própria: quem parou fica no run sob a trava da Room, o workflow ouve o sinal e termina sem postar nada, depois da ação em curso; o run da fila é retirado sob a mesma trava e nunca trabalha
 
 Status: proposta
 Data: 2026-10-26

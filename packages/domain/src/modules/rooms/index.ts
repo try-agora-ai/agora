@@ -29,7 +29,7 @@ export { changeMemberRole } from "./change-member-role.ts";
 export { createRoom } from "./create-room.ts";
 export { createWorkspaceWithDefaultRoom } from "./create-workspace-with-default-room.ts";
 export type { EntryAccess, EntryFacts, NamedCollection } from "./entry-access.ts";
-export { followMentions } from "./follow-mentions.ts";
+export { followAttention, followMentions } from "./follow-mentions.ts";
 export { followRoom, type RoomFollow } from "./follow-room.ts";
 export { getRoom, type RoomDetail } from "./get-room.ts";
 export { joinRoom } from "./join-room.ts";
@@ -48,7 +48,7 @@ export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
-export { announceRoomEvent } from "./room-channel.ts";
+export { announceAttention, announceRoomEvent, announceRunEndTo } from "./room-channel.ts";
 export {
   type ActionStatus,
   isRunCancellation,

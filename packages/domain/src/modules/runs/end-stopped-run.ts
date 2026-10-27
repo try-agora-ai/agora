@@ -2,7 +2,13 @@ import { toPublicId } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { appendEvent, findEventByEventId, type StoppedAction, stopAgentWriting } from "../rooms/index.ts";
+import {
+  announceAttention,
+  appendEvent,
+  findEventByEventId,
+  type StoppedAction,
+  stopAgentWriting,
+} from "../rooms/index.ts";
 import type { ActDeps } from "./action-end.ts";
 import { type ApprovalRecord, findRunApprovals, transitionApproval } from "./approvals.repo.ts";
 import type { Ended } from "./end-run-without-reply.ts";
@@ -135,6 +141,8 @@ async function cancelApproval(
   );
   if (written.ok) {
     if (!written.value.resent) {
+      // ADR-0070: cancellation changes the pending count for every active member, after the commit.
+      await announceAttention(deps, auth, run.roomId);
       // ADR-0014: ids only.
       deps.logger.info("approval cancelled", {
         approvalId: toPublicId("approval", approval.id),

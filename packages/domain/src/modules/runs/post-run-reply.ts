@@ -5,7 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
 import { countOutsideRoomSlices } from "../library/index.ts";
-import { appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
+import { announceRunEndTo, appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
 import { checkBeforePost, type RedoReason } from "./check-before-post.ts";
 import { citeSources, markedSources, originsOf, type RetrievedSource } from "./citations.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
@@ -108,6 +108,8 @@ export async function postRunReply(
           replyToSeq: run.triggerSeq,
           // The payload only grows (#250): a reply that cites nothing is written as before.
           ...(cited.citations.length > 0 && { citations: cited.citations }),
+          // #388: the reply counts as a mention of who asked for the run, for the "@" of their list of Rooms.
+          requestedBy: run.requestedBy,
         },
       },
       {
@@ -134,8 +136,17 @@ export async function postRunReply(
         },
       },
     );
-    if (posted.ok) resent = posted.value.resent;
-    else {
+    if (posted.ok) {
+      resent = posted.value.resent;
+      // #388 (P12): who asked is told, as of a mention, once; the run's lock checked they still read the Room.
+      if (!resent) {
+        await announceRunEndTo(deps, auth, {
+          roomId: run.roomId,
+          seq: posted.value.event.seq,
+          userId: run.requestedBy,
+        });
+      }
+    } else {
       switch (posted.error.code) {
         case "requester_lost_access":
         case "agent_not_in_room":
