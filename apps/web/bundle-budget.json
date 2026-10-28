@@ -1,0 +1,5 @@
+{
+  "initialGzipBytes": 180000,
+  "chunkGzipBytes": 180000,
+  "chunkBytes": 500000
+}

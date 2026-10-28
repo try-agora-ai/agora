@@ -42,6 +42,8 @@ Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGR
 
 Num git worktree, rode `bun run worktree:env` antes do `bun run dev`: ele escolhe portas livres para a API e a web e aponta o worktree para o Postgres e o Valkey do checkout principal. Para um Postgres e um Valkey só do worktree, use `bun run worktree:env --own-infra`. As regras estão em [`docs/ORCHESTRATION.md`](docs/ORCHESTRATION.md).
 
+Para medir a web com as metas do épico #449: `bun run measure:web` (Node 24, Linux com `taskset` e Chromium do Playwright instalado por `bunx playwright install chromium`). Faz um build de produção temporário, simula só a API na borda de rede, mede cinco execuções por perfil e limpa navegador, porta e build, inclusive com Ctrl+C. Não precisa de Postgres, Valkey nem API real e não roda no `verify`. Veja o [método e os limites](docs/MEASURE-WEB.md); `--profile mobile` ou `--profile desktop` isola uma passada, e `--plain` reproduz a auditoria sem compressão.
+
 ## Demonstração do épico Room viva
 
 Este roteiro mostra a primeira etapa do produto funcionando de ponta a ponta: duas pessoas conversam numa Room, chamam o agent Atlas, o serviço que executa o agent é reiniciado no meio de uma resposta e o Owner do workspace lê a Room sem ser membro. Leva uns 15 minutos. Tudo roda na sua máquina, com dados fictícios, e nenhum modelo de verdade é chamado. O mesmo roteiro roda sozinho no teste `bun run test:e2e` (`e2e/room-viva.spec.ts`).
@@ -121,6 +123,7 @@ bun run verify                                    # o que o CI roda: lint, front
 | Comando | O que faz |
 | --- | --- |
 | `bun run lint` | Biome: lint e formatação, sem alterar arquivos; aviso também falha. `bun run format` corrige. |
+| `bun run check:bundle` | Faz um build novo de produção da web e recusa carga inicial acima de 180 KB gzip, chunk acima de 500 KB minificados ou 180 KB gzip e React de desenvolvimento. Mostra o relatório de chunks; se exceder o teto, divida por rota e mova imports pesados para lazy. Os tetos estão em `apps/web/bundle-budget.json` (ADR-0074); `bun run check:bundle <diretório>` confere um build existente com `.vite/manifest.json`. Roda no `verify` e no CI. |
 | `bun run check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura e se toda versão está no catálogo (`workspaces.catalog` do `package.json`), sempre como intervalo de versão (também em `overrides` e `resolutions`), e se nenhuma dependência pode rodar script de instalação (`trustedDependencies` vazio). |
 | `bun run check:boundaries` | Confere que nenhum arquivo importa outro pacote por caminho relativo, a fronteira entre módulos de `packages/domain` e que um módulo importa, fora de `modules/`, só `platform/`, `ports/` e `deps.ts`. |
 | `bun run check:unused` | knip: arquivos, exports e dependências sem uso. |
