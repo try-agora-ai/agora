@@ -77,3 +77,7 @@ O relatório conserva `run.commit_to_signal` (commit antes da publicação até 
 ## Limpeza
 
 Os handlers de sinal são instalados antes do primeiro recurso. Cada aquisição registra imediatamente sua limpeza e seu identificador em `resources.jsonl`; uma aquisição assíncrona em andamento termina antes da limpeza, mesmo que o sinal chegue no meio dela. Cada passada fecha navegador, proxies, modelo e receptor, encerra pelos PIDs os processos que criou, desliga o Temporal, apaga só o banco que criou e o build e o cache que gravou. `SIGINT`, `SIGTERM` ou um arquivo `STOP` na pasta da passada disparam a mesma limpeza. No fim, `check-cleanup.mjs` consulta o Postgres, testa as portas e verifica os PIDs e grupos de processos registrados na aquisição, sem confiar em flags de sucesso da limpeza; assim confere que nenhum PID da rodada vive, que os bancos dela não existem e que o Temporal dela não responde, e que o Postgres e o Valkey do checkout continuam de pé; ele não encerra nem apaga nada. Não use `pkill`, `killall` nem remoção global no Docker.
+
+## Investigações específicas
+
+- [Replay de 100 eventos da #465](replay-burst-465.md): passadas alternadas, tentativas rejeitadas e separação do pipeline do log e do custo da conversa.
