@@ -13,7 +13,7 @@ afterEach(() => {
 const ROOM_A = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const ROOM_B = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2";
 
-const event = (seq: number): RoomEvent => ({
+const event = (seq: number): Extract<RoomEvent, { type: "message.posted" }> => ({
   seq,
   eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
   type: "message.posted",
@@ -416,4 +416,173 @@ it("a typing signal of a Room goes to the API", () => {
     { roomId: ROOM_A, typing: true },
     { roomId: ROOM_A, typing: false },
   ]);
+});
+
+// fails if: expired typing survives promotion, replacement state is merged, or delayed old frames overwrite ready
+it("promotion replaces live state with the ready snapshot despite delayed old frames", async () => {
+  const realtime = createRealtime({ open });
+  const author = event(1).author;
+  const other = { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5" };
+  const typing: unknown[] = [];
+  const presence: unknown[] = [];
+  const stop = realtime.follow(ROOM_A, {
+    ...follower(0).handlers,
+    typing: (authors) => typing.push(authors),
+    presence: (people) => presence.push(people),
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  const old = last();
+  old.emit("ready", { rooms: [], live: [{ roomId: ROOM_A, present: [author.id], typing: [author] }] });
+  expect(typing).toEqual([[author]]);
+  expect(presence).toEqual([[author.id]]);
+  old.emit("room.typing", { roomId: ROOM_A, typing: [author] });
+  old.emit("room.presence", { roomId: ROOM_A, present: [author.id] });
+  old.emit("reconnect", { reason: "lifetime" });
+  const replacement = last();
+  // Typing expired on the server while both streams were open; the old frames arrive late.
+  old.emit("room.typing", { roomId: ROOM_A, typing: [other] });
+  old.emit("room.presence", { roomId: ROOM_A, present: [other.id] });
+  replacement.emit("ready", { rooms: [], live: [{ roomId: ROOM_A, present: [], typing: [] }] });
+  old.emit("room.typing", { roomId: ROOM_A, typing: [author] });
+  old.emit("room.presence", { roomId: ROOM_A, present: [author.id] });
+  expect(typing.at(-1)).toEqual([]);
+  expect(presence.at(-1)).toEqual([]);
+  // The replacement alone owns subsequent ephemeral changes.
+  replacement.emit("room.typing", { roomId: ROOM_A, typing: [other] });
+  replacement.emit("room.presence", { roomId: ROOM_A, present: [other.id] });
+  expect(typing.at(-1)).toEqual([other]);
+  expect(presence.at(-1)).toEqual([other.id]);
+  stop();
+  await vi.advanceTimersByTimeAsync(0);
+});
+
+// fails if: lifetime rotation waits, clears live state, closes the old stream before ready, or repeats overlap events
+it("a planned close opens immediately and keeps live state until the replacement is ready", async () => {
+  const statuses: RealtimeStatus[] = [];
+  const typing: unknown[] = [];
+  const presence: unknown[] = [];
+  const a = follower(4);
+  const realtime = createRealtime({ open, signals: recordedSignals().signals });
+  realtime.onStatus((status) => statuses.push(status));
+  const stop = realtime.follow(ROOM_A, {
+    ...a.handlers,
+    typing: (v) => typing.push(v),
+    presence: (v) => presence.push(v),
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  const old = last();
+  old.emit("ready", { rooms: [] });
+  old.emit("room.presence", { roomId: ROOM_A, present: [event(1).author.id] });
+  old.emit("room.typing", { roomId: ROOM_A, typing: [event(1).author] });
+  old.emit("reconnect", { reason: "lifetime" });
+  expect(opened).toHaveLength(2);
+  const replacement = last();
+  expect(query(replacement)).toEqual([`${ROOM_A}:4`]);
+  old.emit("ready", { rooms: [] });
+  expect(old.closed).toBe(false);
+  replacement.emit("reconnect", { reason: "lifetime" });
+  expect(opened).toHaveLength(2);
+  old.emit("room.event", { roomId: ROOM_A, event: event(5) });
+  replacement.emit("ready", { rooms: [] });
+  replacement.emit("room.event", { roomId: ROOM_A, event: event(5) });
+  replacement.emit("room.event", { roomId: ROOM_A, event: event(6) });
+  old.drop();
+  old.emit("ready", { rooms: [] });
+  old.emit("room.presence", { roomId: ROOM_A, present: [] });
+  expect(old.closed).toBe(true);
+  expect(replacement.closed).toBe(false);
+  expect(a.received).toEqual([5, 6]);
+  expect(statuses).toEqual(["connecting", "open"]);
+  expect(presence).toEqual([[event(1).author.id]]);
+  expect(typing).toEqual([[event(1).author]]);
+  stop();
+  await vi.advanceTimersByTimeAsync(0);
+});
+
+// fails if: a failed replacement loops immediately, keeps either connection, or leaves stale live state
+it("a failed replacement falls back to the existing one-second retry", async () => {
+  const statuses: RealtimeStatus[] = [];
+  const presence: unknown[] = [];
+  const realtime = createRealtime({ open });
+  realtime.onStatus((status) => statuses.push(status));
+  const stop = realtime.follow(ROOM_A, { ...follower(0).handlers, presence: (v) => presence.push(v) });
+  await vi.advanceTimersByTimeAsync(0);
+  const old = last();
+  old.emit("ready", { rooms: [] });
+  old.emit("reconnect", { reason: "lifetime" });
+  last().drop();
+  expect(old.closed).toBe(true);
+  expect(last().closed).toBe(true);
+  expect(statuses).toEqual(["connecting", "open", "offline"]);
+  expect(presence).toEqual([[]]);
+  await vi.advanceTimersByTimeAsync(999);
+  expect(opened).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(opened).toHaveLength(3);
+  stop();
+  await vi.advanceTimersByTimeAsync(0);
+});
+
+// fails if: a repeated/invalid warning opens extra streams, the old EOF marks offline, or unsubscribe leaks a stream
+it("rotation ignores duplicate warnings and the old EOF, and unsubscribing cancels both streams", async () => {
+  const realtime = createRealtime({ open });
+  const statuses: RealtimeStatus[] = [];
+  realtime.onStatus((status) => statuses.push(status));
+  const stop = realtime.follow(ROOM_A, follower(0).handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  const old = last();
+  old.emit("ready", { rooms: [] });
+  old.emit("reconnect", { reason: "unexpected" });
+  expect(opened).toHaveLength(1);
+  old.emit("reconnect", { reason: "lifetime" });
+  old.emit("reconnect", { reason: "lifetime" });
+  expect(opened).toHaveLength(2);
+  old.drop();
+  expect(old.closed).toBe(true);
+  last().emit("ready", { rooms: [] });
+  expect(statuses).toEqual(["connecting", "open"]);
+  last().emit("reconnect", { reason: "lifetime" });
+  expect(opened).toHaveLength(3);
+  stop();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(opened.every((s) => s.closed)).toBe(true);
+  expect(statuses.at(-1)).toBe("idle");
+  expect(opened).toHaveLength(3);
+});
+
+// fails if: rotation leaves the old heartbeat running alongside the new one
+it("the replacement takes over the heartbeat with a distinct stream id", async () => {
+  const sent = recordedSignals();
+  const realtime = createRealtime({ open, signals: sent.signals });
+  const stop = realtime.follow(ROOM_A, follower(0).handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  const old = last();
+  const first = streamOf(old);
+  old.emit("ready", { rooms: [] });
+  await vi.advanceTimersByTimeAsync(19_999);
+  old.emit("reconnect", { reason: "lifetime" });
+  const second = streamOf(last());
+  expect(second).not.toBe(first);
+  last().emit("ready", { rooms: [] });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sent.beats).toEqual([{ streamId: second, rooms: [ROOM_A] }]);
+  stop();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sent.beats).toHaveLength(1);
+});
+
+// fails if: a follower without a history cursor skips writes made between the two subscriptions
+it("rotation carries the initial ready position even when the follower had no history cursor", async () => {
+  const realtime = createRealtime({ open });
+  const a = follower(undefined);
+  const stop = realtime.follow(ROOM_A, a.handlers);
+  await vi.advanceTimersByTimeAsync(0);
+  last().emit("ready", { rooms: [{ roomId: ROOM_A, lastSeq: 7 }] });
+  last().emit("reconnect", { reason: "lifetime" });
+  expect(query(last())).toEqual([`${ROOM_A}:7`]);
+  last().emit("ready", { rooms: [{ roomId: ROOM_A, lastSeq: 8 }] });
+  last().emit("room.event", { roomId: ROOM_A, event: event(8) });
+  expect(a.received).toEqual([8]);
+  stop();
+  await vi.advanceTimersByTimeAsync(0);
 });

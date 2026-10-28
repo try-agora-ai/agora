@@ -29,7 +29,13 @@ it("reconnecting with Last-Event-ID receives exactly the events written while di
   expect(first.headers.get("content-type")).toContain("text/event-stream");
   const sse = openSse(first);
   const [ready] = await sse.events(1);
-  expect(ready).toEqual({ event: "ready", data: JSON.stringify({ rooms: [{ roomId: room.id, lastSeq: 3 }] }) });
+  expect(ready).toEqual({
+    event: "ready",
+    data: JSON.stringify({
+      rooms: [{ roomId: room.id, lastSeq: 3 }],
+      live: [{ roomId: room.id, present: [], typing: [] }],
+    }),
+  });
   await post(app, session, room.id, 4);
   expect(seqsAndTexts(await sse.events(1))).toEqual([[4, "message 4"]]);
   await sse.close();
@@ -38,7 +44,13 @@ it("reconnecting with Last-Event-ID receives exactly the events written while di
   const again = openSse(await stream(app, session, `room=${room.id}`, { "Last-Event-ID": "4" }));
 
   const [readyAgain, ...missed] = await again.events(4);
-  expect(readyAgain).toEqual({ event: "ready", data: JSON.stringify({ rooms: [{ roomId: room.id, lastSeq: 7 }] }) });
+  expect(readyAgain).toEqual({
+    event: "ready",
+    data: JSON.stringify({
+      rooms: [{ roomId: room.id, lastSeq: 7 }],
+      live: [{ roomId: room.id, present: [], typing: [] }],
+    }),
+  });
   expect(seqsAndTexts(missed)).toEqual([
     [5, "message 5"],
     [6, "message 6"],
@@ -88,7 +100,10 @@ it("without Last-Event-ID or a last seen seq, the stream gives the current seq a
   const [ready] = await sse.events(1);
   await post(app, session, room.id, 3);
 
-  expect(JSON.parse(ready?.data ?? "")).toEqual({ rooms: [{ roomId: room.id, lastSeq: 2 }] });
+  expect(JSON.parse(ready?.data ?? "")).toEqual({
+    rooms: [{ roomId: room.id, lastSeq: 2 }],
+    live: [{ roomId: room.id, present: [], typing: [] }],
+  });
   expect(seqsAndTexts(await sse.events(1))).toEqual([[3, "message 3"]]);
   await sse.close();
 });
@@ -152,6 +167,10 @@ it("one connection follows several Rooms and says which Room each event is from"
     rooms: [
       { roomId: room.id, lastSeq: 0 },
       { roomId: other.id, lastSeq: 1 },
+    ],
+    live: [
+      { roomId: room.id, present: [], typing: [] },
+      { roomId: other.id, present: [], typing: [] },
     ],
   });
   expect(RealtimeRoomEvent.parse(JSON.parse(replayed?.data ?? "")).roomId).toBe(other.id);
@@ -272,7 +291,10 @@ it("the server closes the stream after its lifetime, and the subscription is rel
   const sse = openSse(await stream(app, session, `room=${room.id}`));
   await sse.events(1);
 
-  expect(await sse.ended()).toBe(true);
+  expect(await sse.events(1)).toEqual([{ event: "reconnect", data: '{"reason":"lifetime"}' }]);
+  const ended = await sse.ended();
+  await sse.close();
+  expect(ended).toBe(true);
   await expect
     .poll(() => deps.logger.lines.filter((line) => line.msg === "room subscription ended"))
     .toEqual([expect.objectContaining({ roomId: room.id, reason: "closed" })]);
@@ -331,4 +353,18 @@ it("opening the stream while Redis is down answers 500 instead of waiting", asyn
   expect(res).toBeInstanceOf(Response);
   if (res === "still waiting") return;
   expect((await expectJson(res, 500, Problem)).code).toBe("internal_error");
+});
+
+// fails if: the lifetime cut has no ephemeral warning or reason in the log
+it("lifetime rotation warns without an id and logs its reason", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps, { realtime: { maxStreamMs: 50 } });
+  const { session, room } = await acmeRoom(app, deps);
+  const res = await stream(app, session, `room=${room.id}`);
+  const body = await res.text();
+  expect(body).toContain('event: reconnect\ndata: {"reason":"lifetime"}\n\n');
+  expect(body).not.toContain("id:");
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({ msg: "realtime stream rotating", reason: "lifetime" }),
+  );
 });

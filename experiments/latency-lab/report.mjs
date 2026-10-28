@@ -228,7 +228,7 @@ export function buildReport(runs) {
   );
   out();
   out(
-    "**Fechamento planejado → ready:** o servidor fecha o stream ao fim do tempo de vida (encurtado só no laboratório) e a aba abre o próximo; mede-se do fechamento no servidor ao `ready` da conexão nova, na aba da última pessoa.",
+    "**Fechamento planejado → ready:** o servidor avisa a troca ao fim do tempo de vida (encurtado só no laboratório) e a aba abre o próximo; mede-se do aviso no servidor (ou do fechamento nas versões anteriores) ao `ready` da conexão nova, na aba da última pessoa.",
   );
   out();
   out(
