@@ -1,0 +1,1961 @@
+{
+  "before": {
+    "metadata": {
+      "commit": "cfe3e84baab278abfd6282dd8bfa1a517307f648",
+      "branch": "feat/460-entry-image-lcp",
+      "dirty": false,
+      "node": "v24.18.0",
+      "chromium": "156.0.8078.4",
+      "cpus": [0, 1, 2, 3, 4, 5, 6, 7],
+      "encoding": "gzip",
+      "samples": 5,
+      "buildDirectory": "/tmp/tmp.KCSKYS1cI7",
+      "pid": 82448
+    },
+    "lcpEntrySamplesMs": [1608, 1588, 3000, 1576, 1600],
+    "lcpEntryMedianMs": 1600,
+    "observations": [
+      {
+        "LCP entry": {
+          "value": 1608,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143190,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491230,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143190,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 2792,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 294.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 278.0999999977648,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 275.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 273.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 280.9000000022352,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 293,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 306.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 306.4000000022352,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 320.3999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 41.02000000000021,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 38.680000000000064,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 288,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5150.60000000149,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 432.5,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2510.5,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1588,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143190,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491230,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143190,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 2820,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 302.29999999701977,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 275,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 271.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 281.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 295.9000000022352,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 300.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 324.29999999701977,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 309.79999999701977,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 303.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 34.47399999999993,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 34.26599999999985,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 288,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5723.199999999255,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 397.5,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2501.900000002235,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 3000,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143190,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491230,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143190,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 2792,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 304.1000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 275.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 284.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 280.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 296.5999999977648,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 300.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 308.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 307.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 323.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 38.41300000000001,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 38.83400000000006,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 288,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5585.300000000745,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 391.4000000022352,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2517.5,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1576,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143190,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491230,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143190,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 2792,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 306.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 287.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 275,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 277.20000000298023,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 286.5999999977648,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 289.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 310.69999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 307.69999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 343.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 37.909999999999854,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 38.88099999999986,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 296,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5465.300000000745,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 426.6000000014901,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2510.39999999851,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1600,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143190,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491230,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143190,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 2812,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 300.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 275.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 283.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 285.1000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 296.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 293.1000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 292.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 292,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 329.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 36.08199999999988,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 38.628999999999905,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 312,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5499.800000000745,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 409.5,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2520.10000000149,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      }
+    ]
+  },
+  "after_first": {
+    "metadata": {
+      "commit": "cfe3e84baab278abfd6282dd8bfa1a517307f648",
+      "branch": "feat/460-entry-image-lcp",
+      "dirty": true,
+      "node": "v24.18.0",
+      "chromium": "156.0.8078.4",
+      "cpus": [0, 1, 2, 3, 4, 5, 6, 7],
+      "encoding": "gzip",
+      "samples": 5,
+      "buildDirectory": "/tmp/tmp.e5XiTx3284",
+      "pid": 127836
+    },
+    "lcpEntrySamplesMs": [2116, 1976, 1784, 2084, 2280],
+    "lcpEntryMedianMs": 2084,
+    "observations": [
+      {
+        "LCP entry": {
+          "value": 2116,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 3328,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 381.79999999701977,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 327.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 312.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 323.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 334.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 328.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 328.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 473.70000000298023,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 481.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 93.83699999999999,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 57.565000000000055,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 408,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 7916.300000000745,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 417.69999999925494,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2711.7000000029802,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1976,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 2996,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 300.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 289.69999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 273.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 276.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 262.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 292.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 308.3999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 304.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 343.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 40.69000000000028,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 42.95899999999983,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 304,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 6866.699999999255,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 397.3999999985099,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2710.7999999970198,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1784,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 3000,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 304.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 311,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 274.69999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 282.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 280,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 292.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 327.1000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 336.1000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 351,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 40.66100000000006,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 44.55899999999997,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 344,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 7332.300000000745,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 438.1000000014901,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2707.2000000029802,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 2084,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 3840,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 506.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 473.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 545.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 449,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 511.69999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 541.8000000007451,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 701.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 475.0999999977648,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 477.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 67.70899999999983,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 137.46799999999985,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 632,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 11334.60000000149,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 435.20000000298023,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2985.800000000745,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 2280,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 3760,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 540,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 445.69999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 476.3999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 447.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 419.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 621.3999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 517.8000000007451,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 507.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 485.1000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 45.97200000000021,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 44.322999999999865,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 312,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5500.39999999851,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 447.5999999977648,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2681.400000002235,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      }
+    ]
+  },
+  "after_repeat": {
+    "metadata": {
+      "commit": "cfe3e84baab278abfd6282dd8bfa1a517307f648",
+      "branch": "feat/460-entry-image-lcp",
+      "dirty": true,
+      "node": "v24.18.0",
+      "chromium": "156.0.8078.4",
+      "cpus": [0, 1, 2, 3, 4, 5, 6, 7],
+      "encoding": "gzip",
+      "samples": 5,
+      "buildDirectory": "/tmp/tmp.W1XKa4kZuc",
+      "pid": 169313
+    },
+    "lcpEntrySamplesMs": [1796, 1768, 1780, 1784, 1784],
+    "lcpEntryMedianMs": 1784,
+    "observations": [
+      {
+        "LCP entry": {
+          "value": 1796,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 3004,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 302,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 281.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 278.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 279.3999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 284.3999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 308.4000000022352,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 290.20000000298023,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 307.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 287.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 37.090999999999894,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 44.33999999999992,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 296,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5532.5,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 436.19999999925494,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2698.39999999851,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1768,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 2980,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 302.1000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 291.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 274.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 278.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 263.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 292.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 297,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 325.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 332.69999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 37.159999999999854,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 38.24200000000019,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 296,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5715.900000002235,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 385.1000000014901,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2692,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1780,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 2992,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 295.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 277.3999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 275,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 277.29999999701977,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 292.1000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 310.20000000298023,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 327.70000000298023,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 318.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 323.9000000022352,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 36.292000000000144,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 39.399000000000115,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 296,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5332.89999999851,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 442.20000000298023,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2683.400000002235,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1784,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 3248,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 304.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 383.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 334.80000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 398.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 319.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 328.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 347.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 331.5999999977648,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 333.8999999985099,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 37.23199999999997,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 39.15100000000007,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 296,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5351.39999999851,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 398.80000000074506,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2713.300000000745,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      },
+      {
+        "LCP entry": {
+          "value": 1784,
+          "goal": "<= 2500",
+          "unit": "ms"
+        },
+        "CLS entry": {
+          "value": 0.02200892095126961,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Entry JS gzip": {
+          "value": 143333,
+          "goal": "<= 180000",
+          "unit": "bytes"
+        },
+        "Entry JS decoded": {
+          "value": 491505,
+          "goal": "reference",
+          "unit": "bytes"
+        },
+        "Entry JS transferred body": {
+          "value": 143333,
+          "goal": "gzip required",
+          "unit": "bytes"
+        },
+        "LCP Room (last 50)": {
+          "value": 3304,
+          "goal": "<= 3000",
+          "unit": "ms"
+        },
+        "CLS Room opening": {
+          "value": 0.0001492237313535128,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Older messages page 1": {
+          "value": 312.5999999977648,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 2": {
+          "value": 290,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 3": {
+          "value": 307.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 4": {
+          "value": 274.5,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 5": {
+          "value": 280.6000000014901,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 6": {
+          "value": 374,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 7": {
+          "value": 399.0999999977648,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 8": {
+          "value": 383.30000000074506,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "Older messages page 9": {
+          "value": 367.19999999925494,
+          "goal": "<= 400",
+          "unit": "ms"
+        },
+        "CLS Room pagination": {
+          "value": 0.10451247725792323,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "Script per presence event (500)": {
+          "value": 39.25200000000018,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "Script per typing event (500)": {
+          "value": 54.4549999999997,
+          "goal": "<= 16",
+          "unit": "ms"
+        },
+        "CLS Room typing": {
+          "value": 0.0021625058528991505,
+          "goal": "<= 0.05",
+          "unit": "score"
+        },
+        "INP Members (500, single interaction)": {
+          "value": 304,
+          "goal": "<= 200",
+          "unit": "ms"
+        },
+        "Reconnect burst (100, after ready)": {
+          "value": 5477.10000000149,
+          "goal": "<= 1000",
+          "unit": "ms"
+        },
+        "POST /read in burst": {
+          "value": 1,
+          "goal": "<= 2",
+          "unit": "requests"
+        },
+        "Open Room via sidebar (150 ms, CPU 1x)": {
+          "value": 406.9000000022352,
+          "goal": "<= 220",
+          "unit": "ms"
+        },
+        "Open Room via link (150 ms, CPU 1x)": {
+          "value": 2706.900000002235,
+          "goal": "<= 1100",
+          "unit": "ms"
+        }
+      }
+    ]
+  }
+}

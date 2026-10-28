@@ -1,0 +1,75 @@
+{
+  "results": [
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "dpr": 1,
+      "src": "/assets/agora-landscape-640-CHel103a.webp",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 184,
+        "top": 0,
+        "right": 390,
+        "bottom": 184,
+        "left": 0
+      },
+      "image": {
+        "start": 177.80000000074506,
+        "end": 776.1999999992549,
+        "bytes": 33814,
+        "initiator": "link"
+      },
+      "entryJs": {
+        "start": 178.89999999850988,
+        "end": 1331.300000000745
+      },
+      "requests": [
+        {
+          "url": "/assets/agora-landscape-640-CHel103a.webp",
+          "initiator": "parser",
+          "priority": "High"
+        }
+      ]
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "src": "/assets/agora-landscape-hoyHvKK3.webp",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "width": 720,
+        "height": 900,
+        "top": 0,
+        "right": 720,
+        "bottom": 900,
+        "left": 0
+      },
+      "image": {
+        "start": 167.69999999925494,
+        "end": 2054.10000000149,
+        "bytes": 181966,
+        "initiator": "link"
+      },
+      "entryJs": {
+        "start": 168.39999999850988,
+        "end": 1860.5
+      },
+      "requests": [
+        {
+          "url": "/assets/agora-landscape-hoyHvKK3.webp",
+          "initiator": "parser",
+          "priority": "High"
+        }
+      ]
+    }
+  ],
+  "withoutJavaScript": "640 px painting downloaded while all JS requests were held; root still empty"
+}

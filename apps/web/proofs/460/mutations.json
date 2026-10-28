@@ -1,0 +1,74 @@
+[
+  {
+    "mutation": "remove srcset",
+    "caughtBy": [
+      "the scene offers responsive WebP widths sized for the painting's cover area 30ms",
+      "the HTML preloads the scene's exact candidates and cover sizes at high priority 11ms"
+    ],
+    "exit": 1
+  },
+  {
+    "mutation": "undersize the desktop cover area",
+    "caughtBy": [
+      "the scene offers responsive WebP widths sized for the painting's cover area 30ms",
+      "the HTML preloads the scene's exact candidates and cover sizes at high priority 12ms"
+    ],
+    "exit": 1
+  },
+  {
+    "mutation": "remove high image priority",
+    "caughtBy": [
+      "the scene requests its above-the-fold painting eagerly at high priority with asynchronous decoding 6ms"
+    ],
+    "exit": 1
+  },
+  {
+    "mutation": "remove async decoding",
+    "caughtBy": [
+      "the scene requests its above-the-fold painting eagerly at high priority with asynchronous decoding 8ms"
+    ],
+    "exit": 1
+  },
+  {
+    "mutation": "lazy-load the painting",
+    "caughtBy": [
+      "the scene requests its above-the-fold painting eagerly at high priority with asynchronous decoding 7ms"
+    ],
+    "exit": 1
+  },
+  {
+    "mutation": "remove HTML preload",
+    "caughtBy": ["the HTML preloads the scene's exact candidates and cover sizes at high priority 14ms"],
+    "exit": 1
+  },
+  {
+    "mutation": "preload the wrong image",
+    "caughtBy": ["the HTML preloads the scene's exact candidates and cover sizes at high priority 16ms"],
+    "exit": 1
+  },
+  {
+    "mutation": "remove preload candidates",
+    "caughtBy": ["the HTML preloads the scene's exact candidates and cover sizes at high priority 22ms"],
+    "exit": 1
+  },
+  {
+    "mutation": "remove preload sizes",
+    "caughtBy": ["the HTML preloads the scene's exact candidates and cover sizes at high priority 13ms"],
+    "exit": 1
+  },
+  {
+    "mutation": "remove preload priority",
+    "caughtBy": ["the HTML preloads the scene's exact candidates and cover sizes at high priority 17ms"],
+    "exit": 1
+  },
+  {
+    "mutation": "change preload media type",
+    "caughtBy": ["the HTML preloads the scene's exact candidates and cover sizes at high priority 14ms"],
+    "exit": 1
+  },
+  {
+    "mutation": "exceed mobile image budget",
+    "caughtBy": ["the mobile painting stays within 40 KB 2ms"],
+    "exit": 1
+  }
+]
