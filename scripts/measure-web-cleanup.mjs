@@ -1,21 +1,25 @@
 // Explicit browser-dependent lifecycle check; the performance run itself stays out of verify (#456).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+// Linux attaches each child to the thread that spawned it, not necessarily to the main thread.
 const descendants = (pid) => {
-  let children;
+  let tasks;
   try {
-    children = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8")
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .map(Number);
+    tasks = readdirSync(`/proc/${pid}/task`);
   } catch {
     return [];
   }
-  return children.flatMap((child) => [child, ...descendants(child)]);
+  const children = tasks.flatMap((tid) => {
+    try {
+      return readFileSync(`/proc/${pid}/task/${tid}/children`, "utf8").trim().split(/\s+/).filter(Boolean).map(Number);
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(children)].flatMap((child) => [child, ...descendants(child)]);
 };
 const alive = (pid) => {
   try {
@@ -58,10 +62,10 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     owned = descendants(child.pid);
     profiles = owned.flatMap((pid) => {
       try {
-        const argument = readFileSync(`/proc/${pid}/cmdline`, "utf8")
-          .split("\0")
-          .find((value) => value.startsWith("--user-data-dir="));
-        return argument ? [argument.slice("--user-data-dir=".length)] : [];
+        const command = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+        // Chromium can rewrite argv into one space-separated string ending in a single NUL.
+        const profile = command.match(/--user-data-dir=([^\0]*?)(?=\0| --|$)/)?.[1];
+        return profile ? [profile] : [];
       } catch {
         return [];
       }
@@ -78,7 +82,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     assert.equal(timedOut, false, output);
     assert.equal(interrupted, true, output);
     assert.equal(exit.code, 1, output);
-    assert.equal(profiles.length, 1);
+    assert.equal(profiles.length, 1, JSON.stringify({ owned, profiles, metadata }));
     assert.equal(
       profiles.every((path) => path.startsWith(`${metadata.buildDirectory}/`)),
       true,
