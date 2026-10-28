@@ -33,7 +33,7 @@ export async function fakeApi(page, rtt, signedIn = true) {
       status = signedIn ? 200 : 401;
       body = signedIn
         ? SIGNED_IN.body
-        : { type: "about:blank", title: "Unauthenticated", status: 401, code: "unauthenticated" };
+        : { type: "about:blank", title: "Unauthenticated", status: 401, code: "unauthorized" };
     } else if (path === "/rooms") body = { rooms: [ROOM_A, ROOM_B] };
     else if (path === `/rooms/${ROOM_A.id}` || path === `/rooms/${ROOM_B.id}`) {
       body = roomDetail(path.endsWith(ROOM_A.id) ? ROOM_A : ROOM_B).body;

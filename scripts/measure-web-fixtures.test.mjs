@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RoomEventsResponse, RoomResponse } from "../packages/contracts/src/index.ts";
+import { Problem, RoomEventsResponse, RoomResponse } from "../packages/contracts/src/index.ts";
 import { fakeApi, message, PEER, ROOM_A } from "./measure-web-fixtures.mjs";
 
-async function api() {
+async function api(signedIn = true) {
   let handler;
   const state = await fakeApi(
     {
@@ -12,6 +12,7 @@ async function api() {
       },
     },
     0,
+    signedIn,
   );
   return {
     state,
@@ -62,4 +63,13 @@ test("the network edge counts reads, acknowledges with 204 and aborts unknown re
   assert.equal(fake.state.reads, 1);
   assert.deepEqual(await fake.request("/unexpected"), { aborted: true });
   assert.deepEqual(fake.state.errors, ["GET /unexpected"]);
+});
+
+// fails if: the entry fixture returns an invented error code outside the real API contract
+test("the signed-out entry receives a contract-valid unauthorized problem", async () => {
+  const fake = await api(false);
+  const response = await fake.request("/me");
+  assert.equal(response.status, 401);
+  assert.equal(Problem.safeParse(JSON.parse(response.body)).success, true);
+  assert.equal(JSON.parse(response.body).code, "unauthorized");
 });
