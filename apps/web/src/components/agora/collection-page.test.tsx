@@ -75,6 +75,20 @@ const accessNames = () =>
     .getAllByRole("listitem")
     .map((item) => item.getAttribute("aria-label"));
 
+// fails if: the Access tab drops the year of a grant made outside the current year
+it("the Access tab includes the year of access granted in another year", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+  renderPage({
+    [GRANTS_URL]: {
+      status: 200,
+      body: { grants: [{ ...grantOf(BRUNO), grantedAt: new Date(2025, 9, 5, 10).toISOString() }] },
+    },
+  });
+
+  const bruno = await screen.findByRole("listitem", { name: "Bruno Costa" });
+  expect(within(bruno).getByText("Given by Ana Lima on Oct 5, 2025")).toBeVisible();
+});
+
 // fails if: an Owner is missing from the access list, or a grant does not say who gave it and when
 it("the Access tab lists the Owners first and then each person given access, by whom and when", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });

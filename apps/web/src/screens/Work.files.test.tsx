@@ -23,6 +23,39 @@ const file = (name: string, overrides: Record<string, unknown>) => ({
 });
 type Reply = { status: number; body: unknown };
 
+// fails if: Files drops another year from its connection metadata or an uploaded file's date
+it.each(["/library/connections", "/library/connections/files"])(
+  "Files includes another year in its dates at %s",
+  async (path) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+    renderApp(
+      {
+        "/api/me": SIGNED_IN,
+        "/api/rooms": NO_ROOMS,
+        "/api/library/connections": { status: 200, body: { connections: [] } },
+        "/api/library/files": {
+          status: 200,
+          body: {
+            connectedBy: ANA,
+            connectedAt: new Date(2025, 9, 3, 10).toISOString(),
+            files: [file("sales-playbook.docx", { createdAt: new Date(2025, 9, 5, 10).toISOString() })],
+          },
+        },
+      },
+      path,
+    );
+
+    if (path === "/library/connections") {
+      const row = await screen.findByRole("listitem", { name: "Files" });
+      expect(within(row).getByText("Connected by Ana Lima on Oct 3, 2025")).toBeVisible();
+    } else {
+      expect(await screen.findByText("Connected by Ana Lima on Oct 3, 2025 · 1 file")).toBeVisible();
+      const row = screen.getByRole("listitem", { name: "sales-playbook.docx" });
+      expect(within(row).getByText("1.8 MB · Uploaded by Ana Lima on Oct 5, 2025")).toBeVisible();
+    }
+  },
+);
+
 /** A file of `size` bytes, without holding them: only its size and name are read before it is sent. */
 function fileOf(name: string, size: number): File {
   const file = new File(["x"], name);

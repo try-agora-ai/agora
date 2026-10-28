@@ -110,6 +110,31 @@ it.each([
   expect(within(card).getByRole("status")).toHaveTextContent(expected);
 });
 
+// fails if: a pending approval's deadline loses the year when it crosses New Year
+it("a pending request expiring next year includes the year in its deadline", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 31, 23, 30) });
+  setup({
+    routes: {
+      [`/api/rooms/${ROOM}/events`]: {
+        status: 200,
+        body: {
+          events: [
+            {
+              ...requested,
+              createdAt: new Date(2026, 11, 31, 23, 30).toISOString(),
+              payload: { ...requested.payload, expiresAt: new Date(2027, 0, 1, 0, 30).toISOString() },
+            },
+          ],
+          lastSeq: 1,
+        },
+      },
+    },
+  });
+
+  const card = await screen.findByRole("article", { name: "Atlas approval request" });
+  expect(within(card).getByRole("status")).toHaveTextContent("Expires in 60 min · Jan 1, 2027 at 12:30 AM");
+});
+
 // fails if: the request is hidden, any argument is omitted or reformatted, or two clicks send two decisions
 it("an active member sees the exact arguments and two clicks approve only once", async () => {
   const held = Promise.withResolvers<{ status: number; body: unknown }>();
