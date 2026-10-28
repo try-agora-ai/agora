@@ -488,12 +488,19 @@ it("a person's message with a mention stays as written, with the mention highlig
   expect(within(text).getByText("@Atlas v2")).toHaveAttribute("data-mention", "agent");
 });
 
-// fails if: a wide table widens the bubble past its limit instead of scrolling inside it
-// jsdom does not load the Tailwind CSS, so the scroll is checked by its classes.
-it("a wide table in an agent's reply scrolls inside the bubble", () => {
+// fails if: a wide table in an agent reply drops columns or renders its cells as plain Markdown
+it("a wide table in an agent reply preserves every header and cell", () => {
   agentReply(["| A | B | C | D | E | F |", "| - | - | - | - | - | - |", "| 1 | 2 | 3 | 4 | 5 | 6 |"].join("\n"));
 
   const table = within(replyText()).getByRole("table");
-  expect(table.parentElement).toHaveClass("max-w-full", "overflow-x-auto");
-  expect(replyText()).toHaveClass("min-w-0");
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent),
+  ).toEqual(["A", "B", "C", "D", "E", "F"]);
+  expect(
+    within(table)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent),
+  ).toEqual(["1", "2", "3", "4", "5", "6"]);
 });

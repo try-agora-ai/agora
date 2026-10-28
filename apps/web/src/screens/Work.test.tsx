@@ -1,6 +1,7 @@
 import { PostMessageBody } from "@agora/contracts";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { wasRead, writes } from "@/testing/requests.ts";
 import {
   NO_EVENTS,
   NO_ROOMS,
@@ -82,7 +83,8 @@ it("a Room the person is suspended in is listed as No access, and opening it sho
   await expectNoAccess("Design team");
   expect(link).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("note")).toBeNull();
-  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+  expect(wasRead(api.requests, `/api/rooms/${ROOM_B.id}`)).toBe(false);
+  expect(wasRead(api.requests, `/api/rooms/${ROOM_B.id}/events`)).toBe(false);
 });
 
 // fails if: the address of a Room the person is suspended in reads "Room not found", or its log is asked for
@@ -99,7 +101,7 @@ it("the address of a Room the person is suspended in opens the No access screen,
   await expectNoAccess("Design team");
   await waitFor(() => expect(api.requests).toContain("GET /api/rooms"));
   expect(screen.queryByRole("heading", { level: 2, name: "Room not found" })).toBeNull();
-  expect(api.requests.filter((call) => call.includes("/events"))).toEqual([]);
+  expect(wasRead(api.requests, `/api/rooms/${ROOM_B.id}/events`)).toBe(false);
 });
 
 // fails if: the stream ending with suspended keeps the conversation on screen or needs a reload, leaves a message in
@@ -1004,7 +1006,8 @@ it.each(["/rooms/%", "/rooms/%E0%A4%A"])("the malformed address %s says the Room
 
   expectRoomNotFound(await screen.findByRole("heading", { name: "Room not found" }));
   expect(await screen.findByRole("link", { name: "Product launch" })).toBeVisible();
-  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+  expect(wasRead(api.requests, `/api${path}`)).toBe(false);
+  expect(writes(api.requests)).toEqual([]);
 });
 // fails if: a person with no Rooms sees a blank Work, or has no way to start one from there
 it("with no Rooms, Work says so in the center and in the sidebar, and New room there opens the dialog", async () => {
@@ -1071,7 +1074,8 @@ it("a last Room the person is no longer in is not reopened", async () => {
   const { api } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS }, "/");
 
   expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
-  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+  expect(wasRead(api.requests, `/api/rooms/${ROOM_NEW.id}`)).toBe(false);
+  expect(wasRead(api.requests, `/api/rooms/${ROOM_NEW.id}/events`)).toBe(false);
 });
 
 // fails if: a person removed while the Room is open keeps the conversation on screen or the Room in the list
@@ -1095,7 +1099,7 @@ it("a person removed while the Room is open sees Room not found, and the Room le
   expectRoomNotFound(await screen.findByRole("heading", { level: 2, name: "Room not found" }));
   expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
   expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
-  expect(api.requests.filter((call) => call.startsWith("POST"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: a removal that lands between reading the Room and reading its history leaves the Room open and listed

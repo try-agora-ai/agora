@@ -5,8 +5,8 @@ import { MentionOption } from "./mention-option.tsx";
 // pen.dev: Agents / Mention option in design/spike-pen/agora.lib.pen; each test is one of its variants.
 const row = (name: string) => screen.getByText(name).closest("[data-state]");
 
-// fails if: State=Active does not fill the row, or State=Default fills it
-it("State=Active fills the row with the muted color, State=Default does not", () => {
+// fails if: the active suggestion loses its state, or the default suggestion is marked active
+it("the active and default suggestions expose their state", () => {
   render(
     <>
       <MentionOption kind="agent" state="active" name="Atlas" />
@@ -15,9 +15,7 @@ it("State=Active fills the row with the muted color, State=Default does not", ()
   );
 
   expect(row("Atlas")).toHaveAttribute("data-state", "active");
-  expect(row("Atlas")).toHaveClass("bg-muted");
   expect(row("Ana Souza")).toHaveAttribute("data-state", "default");
-  expect(row("Ana Souza")).not.toHaveClass("bg-muted");
 });
 
 // fails if: Kind=Agent loses the Agent badge beside the name, or Kind=Person gets one

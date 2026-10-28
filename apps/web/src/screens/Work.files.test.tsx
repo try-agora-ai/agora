@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { writes } from "@/testing/requests.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN } from "../testing/render-app.tsx";
 
 const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a5d1", name: "Ana Lima" };
@@ -49,7 +50,7 @@ it("a file over 50 MB and an image are refused on the screen, naming each, and n
     "market-study-2026.pdf is 64 MB, so it wasn't uploaded. Files can be up to 50 MB.",
     "team-photo.png wasn't uploaded: images aren't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
   ]);
-  expect(api.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
   expect(
     within(screen.getByRole("main")).getByText(
       "No files yet. What you upload is indexed for the Collections that include Files.",
@@ -193,7 +194,7 @@ it("files held over the page turn the zone into Drop, and dropped files are chec
     "archive.zip wasn't uploaded: its type isn't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
   );
   expect(screen.getByText("Drag files here, or upload them")).toBeVisible();
-  expect(api.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: a list asked before an upload, answered after it, takes away the uploaded file or stops reading the list
@@ -341,7 +342,7 @@ it("Remove asks first; a file Rooms use is not removed and the dialog says how m
   expect(asked).toHaveTextContent(
     "Agents stop finding it, and their citations of it show it as deleted. This can't be undone.",
   );
-  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
   fireEvent.click(within(asked).getByRole("button", { name: "Remove file" }));
   expect(await within(asked).findByRole("alert")).toHaveTextContent(
     "plan-2026.md feeds 2 Collections used in 3 Rooms, so it wasn't removed. Take those Collections out of the Rooms first, then try again.",
@@ -359,7 +360,7 @@ it("Remove asks first; a file Rooms use is not removed and the dialog says how m
 
   await waitFor(() => expect(screen.queryByRole("listitem", { name: "notes.md" })).toBeNull());
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([
+  expect(writes(api.requests)).toEqual([
     `DELETE /api/library/files/${plan.id}`,
     `DELETE /api/library/files/${notes.id}`,
   ]);

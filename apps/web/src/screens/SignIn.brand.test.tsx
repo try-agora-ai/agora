@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { renderApp, USER } from "@/testing/render-app.tsx";
 
@@ -38,7 +38,7 @@ it.each([
   expect(images).toHaveLength(1);
   expect(images[0]).toHaveAttribute("src", expect.stringMatching(asset));
   expect(images[0]).toHaveAttribute("aria-hidden", "true");
-  expect(within(button).getByText(label)).toHaveClass("sr-only");
+  expect(button).toHaveAccessibleName(label);
   // That the asset is the brand's file, unedited and at its own size, is checked where it loads: e2e/sign-in-page.spec.ts.
 });
 

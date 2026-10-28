@@ -494,6 +494,7 @@ it.each([
   const before = api.requests.length;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByText("No Owner has opened a Room they're not in yet.");
+  // fails if: retry loses the current filter or repeats an unrelated reading
   expect(api.requests.slice(before)).toEqual([`GET ${filtered}`]);
 });
 

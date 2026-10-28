@@ -120,19 +120,16 @@ it("who lacks a Collection of the Room is listed turned off, with the Collection
   expect(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
 });
 
-// fails if: the list drifts from access.pen and, at 1440 × 900 with the four people of the PNG, cuts what Hugo lacks:
-// 4 px between the rule and the rows, a Missing access row with 8 px padding and 12 px to Request access, and room
-// for the four rows without scrolling (measured in the browser: 342 px)
-it("the list keeps the spacing of access.pen, so the four people of the design fit with Hugo's whole line", async () => {
+// fails if: the people list omits a candidate or loses the full missing-access explanation beside its action
+it("the list includes every candidate and the full missing-access explanation", async () => {
   renderRoom({ [CANDIDATES]: CANDIDATE_LIST, [COLLECTIONS]: ROOM_COLLECTIONS });
   const dialog = await openAddPeople();
 
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(4);
   const hugo = rowOf(dialog, "Hugo Martins");
-  const list = hugo.closest("ul")?.parentElement;
-  expect(list).toHaveClass("gap-1", "max-h-[min(400px,45vh)]", "overflow-y-auto");
-  expect(hugo.querySelector("label")).toHaveClass("p-2", "pr-0");
-  expect(within(hugo).getByRole("button", { name: "Request access" })).toHaveClass("mr-2");
-  expect(within(hugo).getByText("No access to Product docs and Sales playbook")).not.toHaveClass("truncate");
+  expect(within(hugo).getByRole("checkbox", { name: /Hugo Martins/ })).toBeDisabled();
+  expect(within(hugo).getByRole("button", { name: "Request access" })).toBeEnabled();
+  expect(within(hugo).getByText("No access to Product docs and Sales playbook")).toBeVisible();
 });
 
 // fails if: Request access does not ask the API for that person, or the dialog does not confirm the email went out

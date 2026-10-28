@@ -2,6 +2,7 @@ import { ChangeRoleBody, InviteBody } from "@agora/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "@/testing/render-app.tsx";
+import { writes } from "@/testing/requests.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -434,7 +435,7 @@ it("Invite people turns what is typed into emails, refuses people already in Acm
   );
   expect(within(dialog).getByRole("alert")).toHaveTextContent("Remove 2 emails to send the invites.");
   expect(within(dialog).getByRole("button", { name: "Send 2 invites" })).toBeDisabled();
-  expect(api.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: the chosen emails are not each invited, the list does not show them, or the dialog stays open

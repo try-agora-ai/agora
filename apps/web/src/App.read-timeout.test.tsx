@@ -30,6 +30,7 @@ it("opening without an answer shows Try again after the deadline and can recover
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     });
     expect(screen.getByRole("textbox", { name: "Workspace name" })).toBeVisible();
+    // fails if: recovery issues more than one new session read or starts unrelated requests
     expect(api.requests).toEqual(["GET /api/me", "GET /api/me"]);
   } finally {
     vi.useRealTimers();
