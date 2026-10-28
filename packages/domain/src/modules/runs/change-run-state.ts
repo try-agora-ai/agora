@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import {
+  announceAttention,
   announceRunEndTo,
   appendEvent,
   type RoomEvent,
@@ -104,6 +105,7 @@ export async function changeRunState(
     }
     return err(outcome.error);
   }
+  if (!outcome.value.resent) await announceAttention(deps, auth, found.roomId, "working");
   // #388 (P12): the line of a run that failed or stopped at a limit counts as a mention of who asked for it, once.
   if (!outcome.value.resent && (input.status === "failed" || input.status === "limit_reached")) {
     await announceRunEndTo(deps, auth, {

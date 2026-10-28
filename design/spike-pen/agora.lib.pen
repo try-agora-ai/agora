@@ -105,6 +105,22 @@
       "type": "color",
       "value": "#8ca9ff"
     },
+    "color/sidebar-muted-foreground": {
+      "type": "color",
+      "value": "#a3aaa5"
+    },
+    "color/sidebar-approval": {
+      "type": "color",
+      "value": "#f0b429"
+    },
+    "color/sidebar-mention": {
+      "type": "color",
+      "value": "#8ca9ff"
+    },
+    "color/sidebar-working": {
+      "type": "color",
+      "value": "#7fcf9f"
+    },
     "color/message-own": {
       "type": "color",
       "value": "#dcdad2"

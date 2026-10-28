@@ -1,0 +1,52 @@
+$ bun run check:node && playwright test -c e2e/playwright.config.ts qa-agents.spec.ts --grep "presence tracks" "--workers=1"
+$ node scripts/check-node.mjs
+time=2026-10-27T19:19:56.433 level=WARN msg="Cluster Id in Cluster Metadata config is not a valid uuid. Generating a new Cluster Id" component=metadata-initializer
+Temporal CLI 1.9.1 (Server 1.32.0, UI 2.54.1)
+
+Temporal Server:      localhost:41403
+Temporal Persistence: in-memory
+Temporal Metrics:     http://localhost:33803/metrics
+
+Running 1 test using 1 worker
+
+(node:1346348) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/qa-agents.spec.ts:306:1 › presence tracks each browser and the sidebar marks an agent working in another Room (40.9s)
+
+
+  1) e2e/qa-agents.spec.ts:306:1 › presence tracks each browser and the sidebar marks an agent working in another Room
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('list', { name: 'Rooms' }).getByRole('link', { name: /^QA collaboration 0ec37465/ }).getByRole('img', { name: 'Agent working', exact: true })
+    Expected: visible
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('list', { name: 'Rooms' }).getByRole('link', { name: /^QA collaboration 0ec37465/ }).getByRole('img', { name: 'Agent working', exact: true }) with timeout 20000ms
+      - waiting for getByRole('list', { name: 'Rooms' }).getByRole('link', { name: /^QA collaboration 0ec37465/ }).getByRole('img', { name: 'Agent working', exact: true })
+
+
+      335 |     contentType: "application/json",
+      336 |   });
+    > 337 |   await expect(roomLink.getByRole("img", { name: "Agent working", exact: true })).toBeVisible();
+          |                                                                                   ^
+      338 |   const mark = roomLink.getByRole("img", { name: "Agent working", exact: true });
+      339 |   expect(
+      340 |     await mark.evaluate((element) => {
+        at /home/acer-nitro/work/agora-wt-417/e2e/qa-agents.spec.ts:337:83
+
+    Error Context: node_modules/.cache/e2e-results/qa-agents-presence-tracks--00c82-ent-working-in-another-Room/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    node_modules/.cache/e2e-results/qa-agents-presence-tracks--00c82-ent-working-in-another-Room/trace.zip
+    Usage:
+
+        npx playwright show-trace node_modules/.cache/e2e-results/qa-agents-presence-tracks--00c82-ent-working-in-another-Room/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    e2e/qa-agents.spec.ts:306:1 › presence tracks each browser and the sidebar marks an agent working in another Room
+error: script "test:e2e" exited with code 1

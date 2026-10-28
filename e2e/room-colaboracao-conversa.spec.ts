@@ -221,7 +221,7 @@ test("keyboard person mentions notify only their target and reading clears the m
   const { igor, julia, helena, path } = room;
   await Promise.all([away(julia), away(helena)]);
   await send(igor.page, "An ordinary unread message");
-  await expect(roomLink(julia.page, path)).not.toContainText(", mentioned");
+  await expect(roomLink(julia.page, path).getByRole("img", { name: "Mentioned", exact: true })).toHaveCount(0);
   await composer(igor.page).pressSequentially("@Jul");
   await expect(
     igor.page.getByRole("listbox", { name: "Mention" }).getByRole("option", { name: "Julia Reis", exact: true }),
@@ -233,8 +233,8 @@ test("keyboard person mentions notify only their target and reading clears the m
   await expect(messages(igor.page)).toHaveCount(1);
   await composer(igor.page).pressSequentially(" a person mention");
   await composer(igor.page).press("Enter");
-  await expect(roomLink(julia.page, path)).toContainText(", mentioned");
-  await expect(roomLink(helena.page, path)).not.toContainText(", mentioned");
+  await expect(roomLink(julia.page, path).getByRole("img", { name: "Mentioned", exact: true })).toBeVisible();
+  await expect(roomLink(helena.page, path).getByRole("img", { name: "Mentioned", exact: true })).toHaveCount(0);
   const read = julia.page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === `/api${path}/read` &&
@@ -246,10 +246,10 @@ test("keyboard person mentions notify only their target and reading clears the m
   await expect(
     conversation(julia.page).locator('article[data-mentions-you="true"]').getByTestId("message-text"),
   ).toHaveText([/^@Julia Reis\s+a person mention$/]);
-  await expect(roomLink(julia.page, path)).not.toContainText(", mentioned");
+  await expect(roomLink(julia.page, path).getByRole("img", { name: "Mentioned", exact: true })).toHaveCount(0);
   await julia.page.reload();
   await expect(messages(julia.page)).toHaveCount(2);
-  await expect(roomLink(julia.page, path)).not.toContainText(", mentioned");
+  await expect(roomLink(julia.page, path).getByRole("img", { name: "Mentioned", exact: true })).toHaveCount(0);
   const list = await bodyOf<{ rooms: Array<{ id: string; mentioned: boolean }> }>(
     await api(julia, "GET", "/rooms"),
     200,

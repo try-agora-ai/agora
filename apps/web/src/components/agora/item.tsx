@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import type { MouseEvent } from "react";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils.ts";
-import { WorkingDots } from "./working-dots.tsx";
+import { RoomMarkIcon } from "./room-mark-icon.tsx";
 
 type Props = {
   /** Active is the page or the Room open. */
@@ -11,15 +11,14 @@ type Props = {
   label: string;
   href: string;
   onOpen: () => void;
-  /** A Room's mention not seen yet (#17): the "@" after the label. */
+  /** A Room's mention not seen yet (#17), shown by RoomMarkIcon. */
   mentioned?: boolean;
   /** design/380-approvals: a request waits for a member decision, without any content or count. */
   approval?: boolean;
-  /** An agent has a run working in the Room (#176): the working dots after the label. */
+  /** An agent has a run working in the Room (#417). */
   working?: boolean;
   /**
-   * #310: a Room the person is suspended in (design/299-room-access, Work / No access / Room list): the label dimmed
-   * and "No access" at the right edge, for the eye and for a screen reader.
+   * #310: a Room the person is suspended in: the label stays dimmed; the lock names No access in its tooltip and aria-label.
    */
   noAccess?: boolean;
 };
@@ -32,9 +31,9 @@ const inPage = (go: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
 };
 
 /**
- * pen.dev: Navigation / Item (State=Default|Active, Mentioned=No|Yes, Working=No|Yes), one link of the AppSidebar: a
+ * Navigation / Item, one link of the AppSidebar: a
  * page of Manage or a Room of Work. It sits in a SidebarMenu. The signals are symbols for the eye and words for a
- * screen reader; with both, the dots come first and the "@" keeps the right edge (#176). No access is #299's mark.
+ * screen reader. Only the highest priority mark appears, as approved in prototype PR #3 (#417).
  */
 export function Item({
   state,
@@ -64,45 +63,10 @@ export function Item({
         <a href={href} aria-current={active ? "page" : undefined} onClick={inPage(onOpen)}>
           <Icon aria-hidden className={cn(noAccess && dimmed)} />
           <span className={cn("min-w-0 flex-1 truncate", noAccess && dimmed)}>{label}</span>
-          {noAccess && (
+          {(noAccess || approval || mentioned || working) && (
             <>
-              <span aria-hidden className={cn("shrink-0 text-xs leading-normal font-normal", dimmed)}>
-                No access
-              </span>
-              <span className="sr-only">, no access</span>
-            </>
-          )}
-          {working && (
-            <>
-              <WorkingDots dotClassName={active ? "bg-sidebar-primary-foreground" : "bg-sidebar-foreground"} />
-              <span className="sr-only">, agent working</span>
-            </>
-          )}
-          {approval && !noAccess && (
-            <span
-              className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-xs leading-normal font-medium",
-                active
-                  ? "bg-sidebar-primary-foreground text-sidebar-primary"
-                  : "bg-sidebar-primary text-sidebar-primary-foreground",
-              )}
-            >
-              Approval needed
-            </span>
-          )}
-          {mentioned && (
-            <>
-              {/* On the Room open, the sidebar primary would vanish on the fill of the same colour (#91). */}
-              <span
-                aria-hidden
-                className={cn(
-                  "shrink-0 text-13 leading-5 font-semibold",
-                  active ? "text-sidebar-primary-foreground" : "text-sidebar-primary",
-                )}
-              >
-                @
-              </span>
-              <span className="sr-only">, mentioned</span>
+              {" "}
+              <RoomMarkIcon mark={noAccess ? "no-access" : approval ? "approval" : mentioned ? "mention" : "working"} />
             </>
           )}
         </a>

@@ -25,6 +25,7 @@
     "lint": "biome ci --error-on-warnings .",
     "format": "biome check --write .",
     "check:node": "node scripts/check-node.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "check:deps": "node scripts/check-deps.mjs",
     "check:glossary": "node scripts/check-glossary.mjs --strict",
     "check:skills": "node scripts/check-skills.mjs",
@@ -41,11 +42,12 @@
     "test:scripts": "node --test \"scripts/*.test.mjs\" \"e2e/support/*.test.ts\" \"experiments/latency-lab/*.test.mjs\"",
     "test:e2e": "bun run check:node && playwright test -c e2e/playwright.config.ts",
     "build": "bun run --workspaces --sequential --if-present build",
-    "verify": "bun run check:node && bun run lint && bun run check:deps && bun run check:boundaries && bun run check:unused && bun run check:patterns && bun run check:glossary && bun run check:skills && bun run check:agents && bun run check:tokens && bun run check:docs && bun run check:core-schemas && bun run check:dust && bun run typecheck && bun run test && bun run build",
+    "verify": "bun run check:node && bun run lint && bun run check:deps && bun run check:boundaries && bun run check:unused && bun run check:patterns && bun run check:glossary && bun run check:skills && bun run check:agents && bun run check:tokens && bun run check:docs && bun run check:core-schemas && bun run check:dust && bun run typecheck && bun run test && bun run build && bun run check:bundle",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:unused": "knip",
     "check:patterns": "node scripts/check-code-patterns.mjs",
     "branches:prune": "node scripts/prune-branches.mjs",
+    "measure:web": "bun run check:node && node scripts/measure-web.mjs",
     "lab:latency": "bun run check:node && node experiments/latency-lab/lab.mjs"
   },
   "devDependencies": {

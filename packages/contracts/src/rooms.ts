@@ -84,7 +84,8 @@ export type RoomCreatedResponse = z.infer<typeof RoomCreatedResponse>;
  * message after the last one they saw mentions them (#17), and the list shows "@" beside the Room; #388, so does the
  * reply, or the line of the failure, of a run they asked for. #304: a Room the person is suspended in comes with
  * `access: "suspended"` and only its id and name, for the "No access" mark (P5). #388: `pendingApprovals`, how many
- * requests of its agents wait for a member's decision there, for "Approval needed".
+ * requests of its agents wait for a member's decision there, for "Approval needed". #417: `agentWorking` says whether
+ * at least one run is working; queued or awaiting approval does not count.
  */
 export const RoomListResponse = z.strictObject({
   rooms: z.array(
@@ -93,6 +94,7 @@ export const RoomListResponse = z.strictObject({
       // apart.
       RoomSummary.extend({
         mentioned: z.boolean().default(false),
+        agentWorking: z.boolean().default(false),
         pendingApprovals: z.number().int().nonnegative().default(0),
         access: z.literal("member").default("member"),
       }),

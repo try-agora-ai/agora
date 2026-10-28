@@ -334,9 +334,12 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await expect(bruno.page.getByRole("heading", { level: 2, name: "No access" })).toBeVisible();
     await expect(bruno.page.getByText(`Your access to ${ROOM} changed while you had it open.`)).toBeVisible();
     await expect(conversation(bruno.page)).toHaveCount(0);
-    await expect(bruno.page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: ROOM })).toContainText(
-      "No access",
-    );
+    await expect(
+      bruno.page
+        .getByRole("list", { name: "Rooms" })
+        .getByRole("link", { name: ROOM })
+        .getByRole("img", { name: "No access", exact: true }),
+    ).toBeVisible();
     await expect(
       conversation(julia.page).getByText(`Bruno Martins lost access to ${SALES} and is suspended`),
     ).toBeVisible();

@@ -66,9 +66,9 @@ const renderRoom = (
 
 // fails if: the "@" or the working dots are only a symbol or a colour, with nothing for a screen reader
 it.each([
-  [{ mentioned: true }, "Launch plan, mentioned"],
-  [{ working: true }, "Launch plan, agent working"],
-  [{ mentioned: true, working: true }, "Launch plan, agent working, mentioned"],
+  [{ mentioned: true }, "Launch plan Mentioned"],
+  [{ working: true }, "Launch plan Agent working"],
+  [{ mentioned: true, working: true }, "Launch plan Mentioned"],
   [{}, "Launch plan"],
 ] as const)("a Room with %o is read as %s", (signals, name) => {
   renderRoom("default", signals);
@@ -76,31 +76,22 @@ it.each([
   expect(screen.getByRole("link")).toHaveAccessibleName(name);
 });
 
-// fails if: the dots come after the "@", which keeps the right edge it has alone (#176), or the symbols are read out
-it('Mentioned=Yes, Working=Yes puts the working dots before the "@", both hidden from screen readers', () => {
+// fails if: a mention and working draw two marks, or the icon repeats its name to a screen reader.
+it("Mentioned=Yes takes priority over Working=Yes and labels only one mark", () => {
   renderRoom("default", { mentioned: true, working: true });
-
   const link = screen.getByRole("link");
-  const dots = link.querySelector('[data-slot="working-dots"]');
-  const at = within(link).getByText("@");
-  expect(dots).toHaveAttribute("aria-hidden", "true");
-  expect(at).toHaveAttribute("aria-hidden", "true");
-  expect(dots?.compareDocumentPosition(at)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(within(link).getAllByRole("img")).toHaveLength(1);
+  const mark = within(link).getByRole("img", { name: "Mentioned" });
+  expect(mark.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  expect(within(link).queryByRole("img", { name: "Agent working" })).toBeNull();
 });
 
-// fails if: on the Room open the "@" or the dots keep the sidebar primary, the colour of the fill they sit on, or the
-// dots are not drawn at all
-it.each([
-  ["default", "text-sidebar-primary", "bg-sidebar-foreground"],
-  ["active", "text-sidebar-primary-foreground", "bg-sidebar-primary-foreground"],
-] as const)("State=%s draws the @ in %s and three dots in %s", (state, at, dot) => {
+// fails if: a selected Room changes the approved mark color or hides the mark on its fill.
+it.each(["default", "active"] as const)("State=%s keeps the mention in its approved sidebar token", (state) => {
   renderRoom(state, { mentioned: true, working: true });
-
   const link = screen.getByRole("link");
-  expect(within(link).getByText("@")).toHaveClass(at);
-  const dots = [...link.querySelectorAll('[data-slot="working-dots"] > .working-dot')];
-  expect(dots).toHaveLength(3);
-  for (const each of dots) expect(each).toHaveClass("size-[5px]", "rounded-full", dot);
+  expect(within(link).getByRole("img", { name: "Mentioned" })).toHaveClass("text-(--sidebar-mention)");
+  expect(within(link).queryByRole("img", { name: "Agent working" })).toBeNull();
 });
 
 // fails if: the open Room the person is suspended in keeps the primary fill of an open Room, or its lock, name and
@@ -108,11 +99,11 @@ it.each([
 it("State=Active with no access draws the sidebar accent fill and the dimmed sidebar foreground", () => {
   renderRoom("active", { noAccess: true });
 
-  const link = screen.getByRole("link", { name: "Launch plan, no access" });
+  const link = screen.getByRole("link", { name: "Launch plan No access" });
   expect(link).toHaveAttribute("data-active", "true");
   expect(link).toHaveClass("data-active:bg-sidebar-accent", "data-active:text-sidebar-foreground/64");
   expect(link).not.toHaveClass("data-active:bg-sidebar-primary");
   expect(link.querySelector("svg")).toHaveClass("text-sidebar-foreground/64");
   expect(within(link).getByText("Launch plan")).toHaveClass("text-sidebar-foreground/64");
-  expect(within(link).getByText("No access")).toHaveClass("text-sidebar-foreground/64");
+  expect(within(link).getByRole("img", { name: "No access" })).toHaveClass("text-(--sidebar-muted-foreground)");
 });

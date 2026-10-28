@@ -109,6 +109,8 @@ jobs:
         run: bun run test
       - name: Build
         run: bun run build
+      - name: Production web bundle budgets
+        run: bun run check:bundle
 
   # #23: the walkthrough of the epic "Room viva" in a browser, on the whole stack (API, web, the real run worker and
   # Temporal's development server through the SDK's test environment). Out of `bun run verify`: it needs a browser and

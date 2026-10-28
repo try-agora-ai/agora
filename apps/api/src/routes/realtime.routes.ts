@@ -147,8 +147,8 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
             void stream.writeSSE({ event: "room.mentioned", data: JSON.stringify(data) });
           });
           // #388: the pending approvals of one of their Rooms changed; only to an active member, never the request.
-          stopAttention = await followAttention(deps, c.get("auth"), (roomId) => {
-            const data: RealtimeAttention = { roomId: toPublicId("room", roomId), kind: "approvals" };
+          stopAttention = await followAttention(deps, c.get("auth"), (roomId, kind) => {
+            const data: RealtimeAttention = { roomId: toPublicId("room", roomId), kind };
             void stream.writeSSE({ event: "room.attention", data: JSON.stringify(data) });
           });
           // ADR-0070: ready lets the client reconcile its list; later changes must already reach this stream.

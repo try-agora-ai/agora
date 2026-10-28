@@ -40,10 +40,9 @@ export async function announceRoomEvent(deps: Pick<Deps, "redis" | "logger">, no
 }
 
 /**
- * #388: what changed in a Room that asks for its members' attention, on their channel. Only `approvals` for now: its
- * pending approvals, which the list of Rooms counts. No `seq` and no content: whoever hears it reads the list again.
+ * What changed in a Room on its members' channel: pending approvals (#388) or working runs (#417). No `seq` and no content: whoever hears it reads the list again.
  */
-type AttentionNotice = { roomId: string; attention: "approvals" };
+type AttentionNotice = { roomId: string; attention: "approvals" | "working" };
 
 export function parseAttentionNotice(message: string): AttentionNotice | undefined {
   let notice: unknown;
@@ -56,7 +55,9 @@ export function parseAttentionNotice(message: string): AttentionNotice | undefin
     return undefined;
   }
   const { roomId, attention } = notice;
-  return typeof roomId === "string" && attention === "approvals" ? { roomId, attention } : undefined;
+  return typeof roomId === "string" && (attention === "approvals" || attention === "working")
+    ? { roomId, attention }
+    : undefined;
 }
 
 /**
@@ -75,7 +76,7 @@ export async function announceRunEndTo(
 }
 
 /**
- * #388: tells every active member of the Room, on their channel, that its pending approvals changed. After the commit,
+ * Tells every active member of the Room, on their channel, that its pending approvals or working runs changed. After the commit,
  * like the Room's notice; a lost one is recovered when their list of Rooms is read again, which counts them from
  * Postgres. A suspended member is not active, and hears nothing (#304). Answers how many people it told.
  */
@@ -83,9 +84,10 @@ export async function announceAttention(
   deps: Pick<Deps, "db" | "redis" | "logger">,
   auth: AuthContext,
   roomId: string,
+  kind: AttentionNotice["attention"] = "approvals",
 ): Promise<number> {
   const members = await listMembers(deps.db, auth, roomId);
-  const notice: AttentionNotice = { roomId, attention: "approvals" };
+  const notice: AttentionNotice = { roomId, attention: kind };
   const told = await Promise.all(
     members.map(async ({ userId }) => {
       try {
