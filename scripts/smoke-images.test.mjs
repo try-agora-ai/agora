@@ -33,7 +33,7 @@ test("the image smoke names its run by a random id, not by its PID", () => {
   assert.match(idLine, /\/dev\/urandom/);
 });
 
-function checkSse(api, library = "", extra = "", snippet = "proxy_buffering off;") {
+function checkSseDump(dump, diagnostic = "") {
   // Execute the smoke's actual assertion, replacing only Docker's nginx dump with a fixture.
   const assertion = smoke.slice(
     smoke.indexOf('docker exec "$id-web-ok" nginx -T'),
@@ -42,12 +42,23 @@ function checkSse(api, library = "", extra = "", snippet = "proxy_buffering off;
   assert.ok(assertion.includes("nginx -T"), "The smoke must check the effective nginx configuration");
   return spawnSync(
     "bash",
-    ["-c", `set -euo pipefail\nid=fixture\ndocker() { printf '%s' "$NGINX_DUMP"; }\n${assertion}`],
+    [
+      "-c",
+      `set -euo pipefail\nid=fixture\ndocker() { printf '%s' "$NGINX_DUMP"; printf '%s' "$NGINX_DIAGNOSTIC" >&2; }\n${assertion}`,
+    ],
     {
       encoding: "utf8",
       env: {
         ...process.env,
-        NGINX_DUMP: `# configuration file /etc/nginx/nginx.conf:
+        NGINX_DUMP: dump,
+        NGINX_DIAGNOSTIC: diagnostic,
+      },
+    },
+  );
+}
+
+function checkSse(api, library = "", extra = "", snippet = "proxy_buffering off;") {
+  return checkSseDump(`# configuration file /etc/nginx/nginx.conf:
 http { include /etc/nginx/conf.d/*.conf; }
 # configuration file /etc/nginx/conf.d/default.conf:
 server {
@@ -58,11 +69,35 @@ server {
 }
 # configuration file /etc/nginx/snippets/api-proxy.conf:
 ${snippet}
-`,
-      },
-    },
-  );
+`);
 }
+
+// fails if: nginx's stderr diagnostic is parsed as a directive after the real web configuration (#567, review 2)
+test("the SSE smoke accepts the real web configuration with nginx diagnostics on stderr", () => {
+  const variables = {
+    PORT: "8080",
+    API_ORIGIN: "http://fake-api:3000",
+    NGINX_RESOLVER: "127.0.0.11",
+    LIBRARY_UPLOAD_BODY_MAX_BYTES: "52494336",
+  };
+  const config = readFileSync(new URL("../apps/web/nginx.conf.template", import.meta.url), "utf8").replace(
+    /\$\{([A-Z_]+)\}/g,
+    (_, name) => variables[name],
+  );
+  const dump = `# configuration file /etc/nginx/nginx.conf:
+events { worker_connections 1024; }
+http { include /etc/nginx/conf.d/*.conf; }
+# configuration file /etc/nginx/conf.d/default.conf:
+${config}
+# configuration file /etc/nginx/snippets/api-proxy.conf:
+${readFileSync(new URL("../apps/web/api-proxy.conf", import.meta.url), "utf8")}
+# configuration file /etc/nginx/snippets/security-headers.conf:
+${readFileSync(new URL("../apps/web/security-headers.conf", import.meta.url), "utf8")}
+`;
+  const run = checkSseDump(dump, "nginx: configuration file /etc/nginx/nginx.conf test is successful\n");
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /SSE \/api\/realtime: location \/api\/ sets proxy_buffering off/);
+});
 
 // fails if: buffering off in the Library satisfies the smoke while the SSE location buffers (#567, review 1)
 test("the SSE smoke rejects buffering on in API even with buffering off in Library", () => {
