@@ -102,12 +102,10 @@ export async function leavePresence(
  */
 export async function readRoomLiveState(deps: LiveDeps, roomId: string): Promise<RoomLiveState> {
   const now = deps.clock.now().getTime();
-  const [entries, typing, writing, steps] = await Promise.all([
-    deps.redis.readExpiringSet(presenceKey(roomId), now),
-    deps.redis.readExpiringSet(typingKey(roomId), now),
-    deps.redis.readExpiringSet(agentWritingKey(roomId), now),
-    deps.redis.readExpiringSet(agentStepKey(roomId), now),
-  ]);
+  const [entries = [], typing = [], writing = [], steps = []] = await deps.redis.readExpiringSets(
+    [presenceKey(roomId), typingKey(roomId), agentWritingKey(roomId), agentStepKey(roomId)],
+    now,
+  );
   const before = (entry: string) => entry.slice(0, entry.indexOf(":"));
   const present = [...new Set(entries.map(before))].sort();
   const agents = [...new Set(writing.map(before))].sort();

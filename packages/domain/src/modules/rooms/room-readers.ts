@@ -5,6 +5,7 @@ import { findActiveRole } from "../identity/index.ts";
 import { decideRoomAccess } from "./require-room-access.ts";
 import type { RoomEvent } from "./room-event.ts";
 import { roomEventViews, type ToolAccountLabels } from "./room-event-view.ts";
+import { type RoomLiveState, readRoomLiveState } from "./room-live.ts";
 import { findRoomWithMemberships, listEvents, type Membership, type RoomView } from "./rooms.repo.ts";
 
 /** How many events one read of the log brings; a longer replay takes several reads, and a shorter page is the end. */
@@ -18,6 +19,9 @@ export type RoomFollowEnd = "not_a_member" | "suspended";
  */
 type RoomPage = { events: RoomEvent[]; ended?: RoomFollowEnd; reading: boolean };
 
+type LivePage = { state: RoomLiveState; ended?: RoomFollowEnd; reading: boolean };
+type LiveDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
+
 type ReadDeps = Pick<Deps, "db" | "logger"> & { toolAccountLabels?: ToolAccountLabels };
 
 /**
@@ -27,6 +31,13 @@ type ReadDeps = Pick<Deps, "db" | "logger"> & { toolAccountLabels?: ToolAccountL
  */
 export type RoomReaders = {
   read(deps: ReadDeps, auth: AuthContext, input: { roomId: string; after: number }): Promise<RoomPage>;
+  /** Unchanged lists need no access read; an Owner reader asks for it even when nothing changed. */
+  readLive(
+    deps: LiveDeps,
+    auth: AuthContext,
+    roomId: string,
+    needsAccess?: (state: RoomLiveState) => boolean,
+  ): Promise<LivePage>;
 };
 
 type Asking = {
@@ -39,15 +50,57 @@ type Asking = {
 /** The follows that asked for the page after the same seq of a Room, before its read started. */
 type Together = { roomId: string; after: number; asking: Asking[] };
 
+type LiveAsking = {
+  needsAccess: ((state: RoomLiveState) => boolean) | undefined;
+  deps: LiveDeps;
+  auth: AuthContext;
+  resolve: (page: LivePage) => void;
+  reject: (error: unknown) => void;
+};
+
 type RoomFacts = { room: RoomView; memberships: Map<string, Membership>; lastSeq: number } | undefined;
 
 export function createRoomReaders(): RoomReaders {
   const waiting = new Map<string, Together>();
+  const liveWaiting = new Map<string, LiveAsking[]>();
+
+  async function readLiveTogether(roomId: string, asking: LiveAsking[]): Promise<void> {
+    const [first] = asking;
+    if (!first) return;
+    try {
+      // No Valkey I/O inside the Postgres transaction; access is read afresh after the ephemeral state.
+      const state = await readRoomLiveState(first.deps, roomId);
+      // Unchanged lists are not delivered, so members need no new permission read for them (ADR-0025).
+      const changed = asking.filter((one) => one.needsAccess?.(state) ?? true);
+      for (const one of asking) if (!changed.includes(one)) one.resolve({ state, reading: false });
+      if (changed.length === 0) return;
+      const pages = await first.deps.db.transaction(
+        async (tx) => {
+          const found = await findRoomWithMemberships(tx, first.auth, roomId, [
+            ...new Set(changed.map((one) => one.auth.userId)),
+          ]);
+          const pages: LivePage[] = [];
+          for (const one of changed) {
+            const { ended, reading } = await pageFor(tx, one, roomId, found, []);
+            pages.push({ state: ended ? { present: [], typing: [] } : state, reading, ...(ended ? { ended } : {}) });
+          }
+          return pages;
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+      changed.forEach((one, i) => {
+        const page = pages[i];
+        if (page) one.resolve(page);
+      });
+    } catch (error) {
+      for (const one of asking) one.reject(error);
+    }
+  }
 
   /** One person's page, decided by the policy on their own facts, read in the same snapshot as the events. */
   async function pageFor(
     tx: Tx,
-    one: Asking,
+    one: Pick<Asking, "deps" | "auth">,
     roomId: string,
     found: RoomFacts,
     events: RoomEvent[],
@@ -109,6 +162,23 @@ export function createRoomReaders(): RoomReaders {
   }
 
   return {
+    readLive(deps, auth, roomId, needsAccess) {
+      // Never share a snapshot across workspaces, nor keep access or state after this group of checks.
+      const key = `${auth.workspaceId}:${roomId}`;
+      let asking = liveWaiting.get(key);
+      if (!asking) {
+        const created: LiveAsking[] = [];
+        asking = created;
+        liveWaiting.set(key, created);
+        queueMicrotask(() => {
+          liveWaiting.delete(key);
+          void readLiveTogether(roomId, created);
+        });
+      }
+      const page = Promise.withResolvers<LivePage>();
+      asking.push({ deps, auth, needsAccess, resolve: page.resolve, reject: page.reject });
+      return page.promise;
+    },
     read(deps, auth, input) {
       // The workspace is part of the key: a follow of one workspace never joins the read of another's.
       const key = `${auth.workspaceId}:${input.roomId}:${input.after}`;
