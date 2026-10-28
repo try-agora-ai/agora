@@ -8,6 +8,8 @@ const STACK_VARIABLE = "AGORA_E2E_STACK";
 /** What the tests need to reach the stack. */
 export type StackInfo = {
   webUrl: string;
+  /** The Connectors process of this test run, for controlled network stalls only. */
+  connectorsPid: number;
   /** Where the spec changes the fake Notion while the Connectors keep it in sync (#261). */
   sourcesControlUrl: string;
   /** The fake of Linear's MCP server, for an Owner adding it as another MCP server (#390), and the token it takes. */

@@ -276,8 +276,11 @@ export async function startStack(): Promise<() => Promise<void>> {
     services.push(web);
     await waitUntil(web, answers(webUrl), 60_000);
 
+    const connectorsPid = connectors.process.pid;
+    if (connectorsPid === undefined) throw new Error("The Connectors process has no PID");
     const info: StackInfo = {
       webUrl,
+      connectorsPid,
       sourcesControlUrl: sources.controlUrl,
       toolServer: { url: linear.url, token: TOKENS.linear, callsUrl: `http://127.0.0.1:${observerAddress.port}` },
       coreTelemetryPort,

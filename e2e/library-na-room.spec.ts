@@ -1,5 +1,6 @@
 import { type ReceivedSpan, startOtlpReceiver } from "@agora/telemetry/testing";
 import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { withPausedConnectors } from "./support/connectors.ts";
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import { changeSource } from "./support/fake-sources.ts";
 import type { Service } from "./support/processes.ts";
@@ -71,10 +72,41 @@ async function connect(page: Page, source: "Notion" | "Google Drive", root: stri
   await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   await page.getByRole("listitem", { name: source }).getByRole("button", { name: "Connect" }).click();
   const provider = source === "Notion" ? "Notion" : "Google";
-  await page
-    .getByRole("dialog", { name: `Connect ${source}` })
-    .getByRole("button", { name: `Continue to ${provider}` })
-    .click();
+  const continueToProvider = () =>
+    page
+      .getByRole("dialog", { name: `Connect ${source}` })
+      .getByRole("button", { name: `Continue to ${provider}` })
+      .click();
+  if (source === "Notion") {
+    // With no Files Connection the API answers its list locally; a real upload makes this return read the Connectors.
+    const uploaded = await page.request.post("/api/library/files", {
+      headers: { origin: stackInfo().webUrl },
+      multipart: { file: { name: "connection-probe.md", mimeType: "text/markdown", buffer: Buffer.from("# Probe") } },
+    });
+    expect(uploaded.status()).toBe(202);
+    const file = await uploaded.json();
+    try {
+      await withPausedConnectors(async () => {
+        await continueToProvider();
+        // fails if: a stalled file listing prevents the OAuth return from ever showing the roots or offering recovery
+        await expect(page.getByRole("alert")).toContainText(
+          "Agora couldn't connect. Check your connection and try again.",
+        );
+        await expect(page.getByRole("dialog", { name: "Choose what to sync from Notion" })).toHaveCount(0);
+        const connections = page
+          .getByRole("heading", { level: 1, name: "Connections", exact: true })
+          .locator("..")
+          .locator("..");
+        await expect(connections.getByRole("button", { name: "Try again" })).toBeVisible();
+      });
+    } finally {
+      const removed = await page.request.delete(`/api/library/files/${file.id}`, {
+        headers: { origin: stackInfo().webUrl },
+      });
+      expect(removed.status()).toBe(204);
+    }
+    await page.getByRole("button", { name: "Try again" }).click();
+  } else await continueToProvider();
   const choose = page.getByRole("dialog", { name: `Choose what to sync from ${source}` });
   await tick(choose.getByRole("checkbox", { name: root }));
   await choose.getByRole("button", { name: "Start syncing" }).click();
