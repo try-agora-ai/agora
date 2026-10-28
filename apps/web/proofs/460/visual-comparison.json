@@ -1,0 +1,14 @@
+{
+  "390": {
+    "before": [390, 844],
+    "after": [390, 844],
+    "differenceBounds": [0, 0, 390, 184],
+    "meanAbsoluteChannelDifference": [0.48579110462996716, 0.447448049580751, 0.5810912626078503]
+  },
+  "1440": {
+    "before": [1440, 900],
+    "after": [1440, 900],
+    "differenceBounds": null,
+    "meanAbsoluteChannelDifference": [0.0, 0.0, 0.0]
+  }
+}

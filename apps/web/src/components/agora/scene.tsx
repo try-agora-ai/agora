@@ -1,4 +1,6 @@
 import painting from "@/assets/brand/agora-landscape.webp";
+import paintingSmall from "@/assets/brand/agora-landscape-640.webp";
+import paintingMedium from "@/assets/brand/agora-landscape-1200.webp";
 import { Wordmark } from "./wordmark.tsx";
 
 /**
@@ -9,7 +11,17 @@ import { Wordmark } from "./wordmark.tsx";
 export function Scene() {
   return (
     <div className="relative isolate flex h-46 shrink-0 flex-col items-center justify-center overflow-hidden p-6 md:sticky md:top-0 md:h-screen md:w-1/2 md:items-start md:justify-between md:p-12">
-      <img src={painting} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
+      {/* The 2:1 painting covers a 184 px band or a full-height panel; keep sizes in sync with the HTML preload. */}
+      <img
+        src={painting}
+        srcSet={`${paintingSmall} 640w, ${paintingMedium} 1200w, ${painting} 1774w`}
+        sizes="(min-width: 768px) max(50vw, 200vh), max(100vw, 368px)"
+        fetchPriority="high"
+        decoding="async"
+        loading="eager"
+        alt=""
+        className="absolute inset-0 -z-10 size-full object-cover"
+      />
       {/* The shade keeps the ivory text readable on the bright painting. */}
       <div aria-hidden className="absolute inset-0 -z-10 bg-sidebar/35" />
       <Wordmark as="h1" color="ivory" className="text-56 md:text-5xl" />
