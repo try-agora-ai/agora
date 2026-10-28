@@ -177,6 +177,8 @@ it("a read the API did not take, with the Room left before the next try, lets th
     window.dispatchEvent(new Event("focus"));
   });
 
+  await waitFor(() => expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "Work" }));
   expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
   expect(reads(api.requests)).toHaveLength(1);
 });

@@ -2,6 +2,7 @@ import { type Browser, type BrowserContext, expect, type Page, test } from "@pla
 import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #23: the walkthrough of the epic "Room viva", the seven steps of the README, on the real stack: two people in two
@@ -112,7 +113,7 @@ test("the seven steps of the demo", async ({ browser }) => {
     await julia.page.bringToFront();
     await julia.page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(julia.page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: ROOM })).toBeVisible();
-    await julia.page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: ROOM }).click();
+    await openSidebarPage(julia.page, "Work", ROOM);
     await expect(conversation(julia.page).getByText("Igor Santos added Julia Reis")).toBeVisible();
     await expect(conversation(julia.page).getByText("Igor Santos added Atlas")).toBeVisible();
   });
@@ -204,14 +205,7 @@ test("the seven steps of the demo", async ({ browser }) => {
   // fails if: an Owner reads a Room they are not in and the access log does not say who, which Room and when
   await test.step("7. the Owner opens the Room without being a member, and the access shows in the log", async () => {
     const helena = await signedIn(browser, "Helena Prado");
-    const sidebar = helena.page.getByRole("navigation", { name: "Sidebar" });
-    const openManage = async (page: "All rooms" | "Runs") => {
-      if (await sidebar.getByRole("button", { name: "Manage" }).isVisible()) {
-        await sidebar.getByRole("button", { name: "Manage" }).click();
-      }
-      await sidebar.getByRole("link", { name: page }).click();
-    };
-    await openManage("All rooms");
+    await openSidebarPage(helena.page, "Manage", "All Rooms");
     const opening = Date.now();
     await helena.page.getByRole("list", { name: "Rooms of the workspace" }).getByRole("link", { name: ROOM }).click();
     await expect(conversation(helena.page).getByText(SUMMARY)).toBeVisible();
@@ -219,7 +213,7 @@ test("the seven steps of the demo", async ({ browser }) => {
       "You're reading as a workspace Owner",
     );
 
-    await openManage("All rooms");
+    await openSidebarPage(helena.page, "Manage", "All Rooms");
     await helena.page.getByRole("tab", { name: "Access log" }).click();
     const entry = helena.page.getByRole("list", { name: "Access log" }).getByRole("listitem").filter({ hasText: ROOM });
     await expect(entry).toHaveCount(1);
@@ -229,7 +223,7 @@ test("the seven steps of the demo", async ({ browser }) => {
     expect(openedAt).toBeLessThanOrEqual(Date.now());
 
     // Observability of #23: the runs of steps 4 and 5, done, each with its duration and estimated cost.
-    await openManage("Runs");
+    await openSidebarPage(helena.page, "Manage", "Runs");
     const runs = helena.page.getByRole("listitem").filter({ hasText: ROOM });
     await expect(runs).toHaveCount(2);
     for (const run of await runs.all()) {
