@@ -54,5 +54,6 @@ bun run test:e2e qa-agents.spec.ts tools-and-agents.spec.ts suspension-announce.
 - `room-marks.test.tsx`: cinco estados falharam antes da apresentação nova, sem uma marca acessível; o estado sem sinais já passava.
 - A jornada original do QA falhou por `expect(locator).toBeVisible()`, sem a imagem Agent working, antes da implementação da barra. Depois passou, inclusive com um run iniciado após a saída da outra pessoa.
 - [Registro das 28 mutações](mutations.json): cada uma isolada, detectada por asserção e restaurada. Inclui prioridade, dados, contrato, entrega, isolamento, reenvio, snapshot, cores, tamanho, tooltip, pulso e movimento reduzido.
+- [Rodada 1 da revisão independente](review-r1.md): as jornadas passaram a conferir o próprio ponto de trabalho e aprovação, com 8 × 8 px, visível e com fundo preenchido. Remover somente `bg-current` derrubou ambas por asserção de cor de fundo transparente.
 
 Nenhuma migration, dependência nova ou mudança em workflow foi necessária. A tela inicial sem Room aberta conserva a releitura periódica existente de 30 s; uma Room aberta mantém a atualização por SSE de todas as Rooms da pessoa.

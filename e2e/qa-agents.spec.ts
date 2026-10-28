@@ -9,6 +9,7 @@ import {
 } from "../packages/contracts/src/index.ts";
 import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
+import { expectRoomDot } from "./support/room-marks.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
 import { stackInfo } from "./support/stack.ts";
 
@@ -342,6 +343,7 @@ test("presence tracks each browser and the sidebar marks an agent working in ano
       return { width: rect.width, height: rect.height, color: getComputedStyle(element).color };
     }),
   ).toEqual({ width: 16, height: 16, color: "rgb(127, 207, 159)" });
+  await expectRoomDot(mark, "rgb(127, 207, 159)");
   const screenshot = testInfo.outputPath("working-sidebar.png");
   await member.screenshot({ path: screenshot });
   await testInfo.attach("working-sidebar", { path: screenshot, contentType: "image/png" });

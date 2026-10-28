@@ -20,7 +20,7 @@ import {
   tick,
 } from "./support/collaboration.ts";
 import type { FakeModelAnswer } from "./support/fake-model.ts";
-import { expectRoomMark } from "./support/room-marks.ts";
+import { expectRoomDot, expectRoomMark } from "./support/room-marks.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #393: the six steps of #394, with the real stack and third parties faked only at the network edge. Its name sorts
@@ -223,6 +223,10 @@ async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
   await expect(cards(ana.page)).toHaveAttribute("data-state", "pending");
   await expect(roomLink(bruno.page, path).getByRole("img", { name: "Approval needed", exact: true })).toBeVisible();
   await expectRoomMark(roomLink(bruno.page, path), "Approval needed", "rgb(240, 180, 41)", "approval-sidebar.png");
+  await expectRoomDot(
+    roomLink(bruno.page, path).getByRole("img", { name: "Approval needed", exact: true }),
+    "rgb(240, 180, 41)",
+  );
   expect(await bruno.page.evaluate(() => window.actionsNotices.attention)).toEqual([
     { roomId: roomId, kind: "working", keys: ["kind", "roomId"] },
     { roomId: roomId, kind: "approvals", keys: ["kind", "roomId"] },
