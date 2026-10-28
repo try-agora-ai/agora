@@ -13,6 +13,7 @@ import { followRoom } from "./follow-room.ts";
 import { postMessage } from "./post-message.ts";
 import { removeRoomMember } from "./remove-room-member.ts";
 import { announceRoomEvent } from "./room-channel.ts";
+import { signalTyping } from "./room-live.ts";
 
 /** These tests write to the log directly: the permission of each operation is decided by its use case. */
 const anyone = { authorize: async () => ok(undefined) };
@@ -42,6 +43,109 @@ async function roomWithBea(deps: TestDeps) {
 }
 
 const eventIdOf = (n: number) => `0199e5c2-7f3a-7b4c-8d5e-${n.toString().padStart(12, "0")}`;
+
+// fails if: expiry between ready's snapshot and start is compared to empty lists instead of the snapshot
+it("a live snapshot becomes the baseline for subsequent expiry notifications", async () => {
+  let now = Date.parse("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock: { now: () => new Date(now) } });
+  const { ada, bea, roomId } = await roomWithBea(deps);
+  await signalTyping(deps, ada, { roomId, typing: true });
+  await signalTyping(deps, bea, { roomId, typing: true });
+  const follow = await followRoom(deps, ada, { roomId, streamId: "0199e5c2-7f3a-7b4c-8d5e-00000000000a" });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const typing: unknown[] = [];
+  const presence: unknown[] = [];
+  try {
+    expect(await follow.value.snapshotLive()).toEqual({
+      present: [ada.userId],
+      typing: [{ type: "user", id: bea.userId }],
+    });
+    now += 46_000;
+    follow.value.start({
+      deliver: async () => undefined,
+      end: async () => undefined,
+      fail: (_roomId, error) => {
+        throw error;
+      },
+      typing: async (_roomId, authors) => {
+        typing.push(authors);
+      },
+      presence: async (_roomId, people) => {
+        presence.push(people);
+      },
+    });
+    await expect.poll(() => typing).toEqual([[]]);
+    expect(presence).toEqual([[]]);
+  } finally {
+    await follow.value.stop();
+  }
+});
+
+// fails if: the ready snapshot suppresses the initial notifications used by clients that only consume changes
+it("a snapshot preserves the initial live notifications and subsequent expirations", async () => {
+  let now = Date.parse("2026-01-01T00:00:00.000Z");
+  const deps = makeTestDeps({ clock: { now: () => new Date(now) } });
+  const { ada, bea, roomId } = await roomWithBea(deps);
+  await signalTyping(deps, bea, { roomId, typing: true });
+  const follow = await followRoom(deps, ada, { roomId, streamId: "0199e5c2-7f3a-7b4c-8d5e-00000000000a" });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const typing: unknown[] = [];
+  const presence: unknown[] = [];
+  try {
+    await follow.value.snapshotLive();
+    follow.value.start({
+      deliver: async () => undefined,
+      end: async () => undefined,
+      fail: (_roomId, error) => {
+        throw error;
+      },
+      typing: async (_roomId, authors) => {
+        typing.push(authors);
+      },
+      presence: async (_roomId, people) => {
+        presence.push(people);
+      },
+    });
+    await expect.poll(() => typing).toEqual([[{ type: "user", id: bea.userId }]]);
+    expect(presence).toEqual([[ada.userId]]);
+    now += 46_000;
+    follow.value.checkLive();
+    await expect.poll(() => typing).toEqual([[{ type: "user", id: bea.userId }], []]);
+    expect(presence).toEqual([[ada.userId], []]);
+  } finally {
+    await follow.value.stop();
+  }
+});
+
+// fails if: a member removed after opening can still obtain the live state from ready
+it("a live snapshot reveals nobody after the recipient leaves the Room", async () => {
+  const deps = makeTestDeps();
+  const { ada, bea, beaSession, roomId } = await roomWithBea(deps);
+  await signalTyping(deps, ada, { roomId, typing: true });
+  const follow = await followRoom(deps, bea, { roomId });
+  if (!follow.ok) throw new Error(follow.error.code);
+  try {
+    await leaveRoom(deps, beaSession, roomId);
+    expect(await follow.value.snapshotLive()).toEqual({ present: [], typing: [] });
+  } finally {
+    await follow.value.stop();
+  }
+});
+
+// fails if: unavailable ephemeral state prevents ready and the Room log from being delivered
+it("a live snapshot degrades to empty lists when Valkey is unavailable", async () => {
+  const deps = makeTestDeps();
+  const { ada, roomId } = await roomWithBea(deps);
+  const follow = await followRoom(deps, ada, { roomId });
+  if (!follow.ok) throw new Error(follow.error.code);
+  try {
+    await deps.redis.close();
+    await expect(follow.value.snapshotLive()).resolves.toEqual({ present: [], typing: [] });
+    expect(deps.logger.lines.some((line) => line.msg === "room live state failed")).toBe(true);
+  } finally {
+    await follow.value.stop();
+  }
+});
 
 // fails if: a replay longer than one page checks membership only once, so a person removed while it runs still
 // receives what was written after the removal

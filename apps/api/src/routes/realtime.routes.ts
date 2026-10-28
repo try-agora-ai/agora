@@ -7,6 +7,7 @@ import {
   type RealtimePresence,
   RealtimeQuery,
   type RealtimeReady,
+  type RealtimeReconnect,
   type RealtimeRoomEnded,
   type RealtimeRoomEvent,
   type RealtimeTyping,
@@ -36,8 +37,8 @@ export type RealtimeOptions = {
   /** A comment line this often keeps proxies from closing an idle connection (ADR-0021: the host proxy cuts after 5 idle minutes, Cloudflare after 100 s). */
   heartbeatMs: number;
   /**
-   * The server closes the stream after this long, before the proxy cuts it (ADR-0021: the host proxy cuts any request at 15 minutes);
-   * the client reconnects from its last seq.
+   * The server warns after this long and allows up to one more second for a replacement (ADR-0005),
+   * before the proxy cuts any request at 15 minutes (ADR-0021).
    */
   maxStreamMs: number;
   /** How often the stream looks for presence and typing that expired, which nobody announces (#15). */
@@ -104,7 +105,18 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         const closed = Promise.withResolvers<"client" | "lifetime" | "ended" | "failed">();
         stream.onAbort(() => closed.resolve("client"));
         const heartbeat = setInterval(() => void stream.write(": ping\n\n"), options.heartbeatMs);
-        const lifetime = setTimeout(() => closed.resolve("lifetime"), options.maxStreamMs);
+        let rotating = false;
+        let drain: ReturnType<typeof setTimeout> | undefined;
+        const lifetime = setTimeout(() => {
+          rotating = true;
+          logger.info("realtime stream rotating", { reason: "lifetime" });
+          const data: RealtimeReconnect = { reason: "lifetime" };
+          void stream
+            .writeSSE({ event: "reconnect", data: JSON.stringify(data) })
+            .catch(() => closed.resolve("failed"));
+          // ADR-0005: keep delivering while the replacement opens; bound old clients that ignore the warning.
+          drain = setTimeout(() => closed.resolve("lifetime"), 1_000);
+        }, options.maxStreamMs);
         const liveCheck = setInterval(() => {
           for (const follow of follows) follow.checkLive();
         }, options.liveCheckMs);
@@ -117,6 +129,16 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         try {
           const ready: RealtimeReady = {
             rooms: follows.map((follow) => ({ roomId: toPublicId("room", follow.roomId), lastSeq: follow.lastSeq })),
+            live: await Promise.all(
+              follows.map(async (follow) => {
+                const state = await follow.snapshotLive();
+                return {
+                  roomId: toPublicId("room", follow.roomId),
+                  present: state.present.map((userId) => toPublicId("user", userId)),
+                  typing: state.typing.map((author) => toTypingAuthorDto(author, deps.clock.now().getTime())),
+                };
+              }),
+            ),
           };
           await stream.writeSSE({ event: "ready", data: JSON.stringify(ready) });
           // #17: a mention of the person in any of their Rooms, so the list marks it without being read again.
@@ -166,12 +188,16 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
             });
           }
           const reason = await closed.promise;
-          logger.info("realtime stream closed", { reason, durationMs: Math.round(performance.now() - openedAt) });
+          logger.info("realtime stream closed", {
+            reason: rotating && reason === "client" ? "handoff" : reason,
+            durationMs: Math.round(performance.now() - openedAt),
+          });
         } catch (error) {
           logger.error("realtime stream failed", errorFields(error));
         } finally {
           clearInterval(heartbeat);
           clearTimeout(lifetime);
+          clearTimeout(drain);
           clearInterval(liveCheck);
           await Promise.all([...follows.map((follow) => follow.stop()), stopMentions?.(), stopAttention?.()]).catch(
             (error: unknown) => {
