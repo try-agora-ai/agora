@@ -39,6 +39,10 @@ A Room tem 500 mensagens determinísticas, uma em cada três de agent, com títu
 
 As metas são as do épico #449. As linhas adicionais desktop ou sem CPU limitada servem como referência quando o épico só define a meta mobile/CPU 4×. O roteiro informa valores, sem falhar por exceder uma meta: a trava permanente do bundle é outra issue (#458).
 
+## Conferir a limpeza
+
+`node scripts/measure-web-cleanup.mjs` executa o comando real, uma vez para SIGINT e outra para SIGTERM, assim que o servidor e o navegador existem e começa a primeira amostra. As asserções conferem o código de saída, os PIDs filhos, a porta e a remoção do build temporário. Depende de Chromium e fica fora do `verify`; o teste rápido do servidor, da mediana, da tabela e das fixtures entra no `test:scripts`. Se uma mutação deixar recurso para trás, o próprio check encerra apenas os PIDs que registrou e remove apenas o diretório que o `mktemp` daquela execução devolveu.
+
 ## Comparar antes e depois
 
 Execute o mesmo comando, perfil e compressão nos commits antes e depois. Cole as tabelas, os commits e as condições de CPU na descrição do pull request. A auditoria de 25/10 usou `2bab3fd7`, um bundle monolítico e servidor sem gzip. A `development` posterior já recebeu compressão (#454), build de produção (#455) e code splitting (#457), entre outras correções: a tabela histórica não é uma asserção válida de ±30% para essa base. Não altere as fixtures ou a definição do relógio para aproximar o número antigo. Conteúdo, CPU, carga e evolução do Chromium também limitam a comparação absoluta; repita duas vezes para conferir a estabilidade de ±15% pedida na #456.
