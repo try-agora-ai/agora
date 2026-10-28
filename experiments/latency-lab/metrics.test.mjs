@@ -117,3 +117,31 @@ test("all negative durations are refused while zero and the signed optimistic ad
     });
   }
 });
+
+// fails if: rotation is measured after closing the old socket instead of from the warning that starts the handoff.
+test("a planned handoff is measured from its lifetime warning, before the old socket closes", () => {
+  const probes = [
+    { message: "room subscription started", requestId: "q1", userId: "user_u" },
+    { message: "realtime stream rotating", requestId: "q1", reason: "lifetime", at: 1000 },
+    { message: "realtime stream rotating", requestId: "q2", reason: "lifetime", at: 1050 },
+    { message: "realtime stream closed", requestId: "q1", reason: "handoff", at: 1200 },
+  ];
+  let elapsed;
+  assert.doesNotThrow(() => {
+    elapsed = plannedCloseToReady(probes, { userId: "user_u", start: 900, marks: [{ kind: "ready", at: 1100 }] });
+  });
+  assert.equal(elapsed, 100);
+});
+
+// fails if: a slow replacement is measured from the grace deadline, hiding time already spent after the warning.
+test("the warning remains the start when the old stream reaches its grace deadline before ready", () => {
+  const probes = [
+    { message: "room subscription started", requestId: "q1", userId: "user_u" },
+    { message: "realtime stream rotating", requestId: "q1", reason: "lifetime", at: 1000 },
+    { message: "realtime stream closed", requestId: "q1", reason: "lifetime", at: 2000 },
+  ];
+  assert.equal(
+    plannedCloseToReady(probes, { userId: "user_u", start: 900, marks: [{ kind: "ready", at: 2100 }] }),
+    1100,
+  );
+});

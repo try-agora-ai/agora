@@ -4,6 +4,7 @@ import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import { changeSource } from "./support/fake-sources.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #261: the walkthrough of the epic "Library na Room", the six steps of #2's demo, on the real stack: the Owner and a
@@ -64,18 +65,10 @@ async function tick(checkbox: Locator) {
   await expect(checkbox).toBeChecked();
 }
 
-/** Opens a page of the Library from the sidebar, unfolding the Library first when it is folded. */
-async function openLibrary(page: Page, link: "Connections" | "Collections" | "Tools") {
-  const sidebar = page.getByRole("navigation", { name: "Sidebar" });
-  const library = sidebar.getByRole("list", { name: "Library" });
-  if (!(await library.isVisible())) await sidebar.getByRole("button", { name: "Library" }).click();
-  await library.getByRole("link", { name: link }).click();
-  await expect(page.getByRole("heading", { level: 1, name: link })).toBeVisible();
-}
-
 /** Connects the source through its OAuth, which the fake approves at once, and starts syncing `root` from it. */
 async function connect(page: Page, source: "Notion" | "Google Drive", root: string) {
-  await openLibrary(page, "Connections");
+  await openSidebarPage(page, "Library", "Connections");
+  await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   await page.getByRole("listitem", { name: source }).getByRole("button", { name: "Connect" }).click();
   const provider = source === "Notion" ? "Notion" : "Google";
   await page
@@ -160,7 +153,7 @@ async function replied(page: Page, count: number) {
 test("the six steps of the Library demo", async ({ browser }) => {
   const helena = await signedIn(browser, "Helena Prado");
   const julia = await signedIn(browser, "Julia Reis");
-  await julia.page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: ROOM }).click();
+  await openSidebarPage(julia.page, "Work", ROOM);
   await expect(julia.page.getByRole("heading", { level: 1, name: ROOM })).toBeVisible();
 
   // fails if: the Owner cannot connect Notion or Drive through OAuth, choose what syncs, and see it synced
@@ -178,7 +171,8 @@ test("the six steps of the Library demo", async ({ browser }) => {
   // fails if: a person without a grant sees the Collection to link, or the Owner cannot choose pages and folders or
   // give one person access
   await test.step("2. the Owner creates a Collection of pages and folders and gives one person access", async () => {
-    await openLibrary(helena.page, "Collections");
+    await openSidebarPage(helena.page, "Library", "Collections");
+    await expect(helena.page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
     await helena.page.getByRole("button", { name: "New collection" }).click();
     await expect(helena.page.getByRole("heading", { level: 1, name: "New collection" })).toBeVisible();
     await helena.page.getByRole("button", { name: "Expand Notion" }).click();
@@ -384,7 +378,8 @@ const settledBox = (dialog: Locator) =>
 test("Add tool sits where the approved screens put it, at 1440 × 900, in both steps", async ({ browser }) => {
   const helena = await signedIn(browser, "Helena Prado");
   await helena.page.setViewportSize({ width: 1440, height: 900 });
-  await openLibrary(helena.page, "Tools");
+  await openSidebarPage(helena.page, "Library", "Tools");
+  await expect(helena.page.getByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   await helena.page.getByRole("button", { name: "Add tool" }).first().click();
 
   // Add tool · Linear: y 88 to 745.

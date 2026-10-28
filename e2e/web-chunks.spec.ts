@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import { openSidebarArea } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #457: the web as it ships is split by area (Work with the Room, Library, each page of Manage), and the Markdown
@@ -243,7 +244,7 @@ test("an Owner going to Manage before its chunk arrives keeps the sidebar and th
   const sidebar = page.getByRole("navigation", { name: "Sidebar" });
   await expect(sidebar.getByRole("button", { name: "Manage" })).toBeVisible();
 
-  await sidebar.getByRole("button", { name: "Manage" }).click();
+  await openSidebarArea(page, "Manage");
   for (const after of [300, 900]) {
     await page.waitForTimeout(after);
     await expect(sidebar).toBeVisible();

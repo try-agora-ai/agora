@@ -1,0 +1,30 @@
+import { expect, type Page } from "@playwright/test";
+
+type Area = "Work" | "Library" | "Manage";
+
+/** Does not wait for area content: chunk-loading journeys need to inspect the shell while it loads. */
+export async function openSidebarArea(page: Page, area: Area) {
+  const button = page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: area, exact: true });
+  await expect(button).toBeVisible();
+  if ((await button.getAttribute("aria-current")) !== "page") await button.click();
+}
+
+/** Setup lives inside Library, but has its own Owner-only list (#416). */
+export async function openSidebarPage(page: Page, area: Area, destination: string | { href: string }) {
+  await openSidebarArea(page, area);
+  const group =
+    area === "Work"
+      ? "Rooms"
+      : area === "Library" && (destination === "Connections" || destination === "Tools")
+        ? "Setup"
+        : area;
+  const list = page.getByRole("navigation", { name: "Sidebar" }).getByRole("list", { name: group, exact: true });
+  // Room names can carry unread/mention/access badges in their accessible name.
+  const link =
+    typeof destination === "string"
+      ? list.getByRole("link", { name: destination, exact: area !== "Work" })
+      : list.locator(`a[href="${destination.href}"]`);
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(link).toHaveAttribute("aria-current", "page");
+}

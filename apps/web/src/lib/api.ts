@@ -314,8 +314,15 @@ export async function postMessage(
  * The person saw the Room up to `seq` (#17). `true` once the API took it, or answered that the Room is not theirs
  * (nothing left to tell); `false` when it must be sent again.
  */
-export async function markRoomRead(client: ApiClient, roomId: string, seq: number): Promise<boolean> {
-  const res = await client.rooms[":roomId"].read.$post({ param: { roomId }, json: { seq } }).catch(() => undefined);
+export async function markRoomRead(
+  client: ApiClient,
+  roomId: string,
+  seq: number,
+  keepalive = false,
+): Promise<boolean> {
+  const res = await client.rooms[":roomId"].read
+    .$post({ param: { roomId }, json: { seq } }, { init: { keepalive } })
+    .catch(() => undefined);
   return res?.status === 204 || res?.status === 404;
 }
 

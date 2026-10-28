@@ -1,0 +1,38 @@
+[
+  {
+    "viewport": 1440,
+    "width": 272,
+    "links": ["Agents", "Collections", "Connections", "Tools"],
+    "rooms": 0,
+    "setup": 1,
+    "segments": [76.328125, 76.328125, 76.34375],
+    "rows": [36, 36, 36, 36]
+  },
+  {
+    "viewport": 1181,
+    "width": 272,
+    "links": ["Agents", "Collections", "Connections", "Tools"],
+    "rooms": 0,
+    "setup": 1,
+    "segments": [76.328125, 76.328125, 76.34375],
+    "rows": [36, 36, 36, 36]
+  },
+  {
+    "viewport": 1180,
+    "width": 224,
+    "links": ["Agents", "Collections", "Connections", "Tools"],
+    "rooms": 0,
+    "setup": 1,
+    "segments": [60.328125, 60.328125, 60.328125],
+    "rows": [36, 36, 36, 36]
+  },
+  {
+    "viewport": 1100,
+    "width": 224,
+    "links": ["Agents", "Collections", "Connections", "Tools"],
+    "rooms": 0,
+    "setup": 1,
+    "segments": [60.328125, 60.328125, 60.328125],
+    "rows": [36, 36, 36, 36]
+  }
+]
