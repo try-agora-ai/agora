@@ -72,6 +72,7 @@ try {
   if (exit !== 0) throw new Error(`Production build failed (${exit})`);
   controller.signal.throwIfAborted();
   server = await serveBuild(directory, !options.plain);
+  controller.signal.throwIfAborted();
   browser = await chromium.launch({ headless: true, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
   controller.signal.throwIfAborted();
   const metadata = {

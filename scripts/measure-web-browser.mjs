@@ -20,6 +20,7 @@ async function openPage(browser, url, profile, signedIn, rtt, signal, visit) {
   };
   signal.addEventListener("abort", abort, { once: true });
   try {
+    signal.throwIfAborted();
     const page = await context.newPage();
     page.setDefaultTimeout(30_000);
     page.setDefaultNavigationTimeout(30_000);
