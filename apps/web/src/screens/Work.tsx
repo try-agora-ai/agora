@@ -208,10 +208,13 @@ export function Work({
 
   const listShown = useRef(false);
   const roomsReading = useReadRetry(
-    useCallback(async () => {
-      const askedAt = clock.current;
-      return { result: await fetchRooms(client), askedAt };
-    }, [client]),
+    useCallback(
+      async (signal: AbortSignal) => {
+        const askedAt = clock.current;
+        return { result: await fetchRooms(client, signal), askedAt };
+      },
+      [client],
+    ),
     ({ result, askedAt }) => {
       if (result.ok) {
         // #310 (#3, P5): a Room listed without access keeps nothing the person wrote in it, even when its stream never
@@ -267,13 +270,16 @@ export function Work({
   }, [listWithoutStream, loadRooms]);
 
   const roomReading = useReadRetry(
-    useCallback(async () => {
-      // A new address clears the old Room while this reading is on its way.
-      void roomReads;
-      if (roomId === null) return null;
-      setRoom({ kind: "loading", roomId });
-      return fetchRoom(client, roomId);
-    }, [client, roomId, roomReads]),
+    useCallback(
+      async (signal: AbortSignal) => {
+        // A new address clears the old Room while this reading is on its way.
+        void roomReads;
+        if (roomId === null) return null;
+        setRoom({ kind: "loading", roomId });
+        return fetchRoom(client, roomId, signal);
+      },
+      [client, roomId, roomReads],
+    ),
     (result) => {
       if (result === null || roomId === null) return;
       if (result.ok) {

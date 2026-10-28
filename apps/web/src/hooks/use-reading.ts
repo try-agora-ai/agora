@@ -29,7 +29,7 @@ export type Reading<T, F extends Refusal> = {
  * `follow` says, from what is on screen, whether to read again; `read` must keep its identity between renders.
  */
 export function useReading<T, F extends Refusal>(
-  read: () => Promise<{ ok: true; value: T } | F>,
+  read: (signal: AbortSignal) => Promise<{ ok: true; value: T } | F>,
   follow: (value: T | null, failure: Failed<F> | null) => boolean,
   onSignedOut: () => void,
 ): Reading<T, F> {
@@ -43,9 +43,10 @@ export function useReading<T, F extends Refusal>(
     // `asks` is what asks for this reading again.
     void asks;
     let current = true;
+    const controller = new AbortController();
     const asked = generation.current;
     setPending(true);
-    void read().then((result) => {
+    void read(controller.signal).then((result) => {
       if (!current) return;
       setPending(false);
       if (asked !== generation.current) return;
@@ -57,6 +58,7 @@ export function useReading<T, F extends Refusal>(
     });
     return () => {
       current = false;
+      controller.abort();
     };
   }, [read, onSignedOut, asks]);
 

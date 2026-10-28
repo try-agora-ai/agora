@@ -13,7 +13,7 @@ type Props = {
   /** What the Room already uses: listed checked and dimmed, "In this Room". */
   linked: LinkedCollection[];
   /** What the admin may link, or the message to show when it could not be read. */
-  loadLinkable: () => Promise<LinkableCollection[] | string>;
+  loadLinkable: (signal: AbortSignal) => Promise<LinkableCollection[] | string>;
   /** Links one Collection with the `eventId` of its attempt; resolves with why it was not linked, or `null`. */
   onAdd: (collectionId: string, eventId: string) => Promise<LinkFailure | null>;
   /** #301: members of the Room lack access to the Collection; the dialog closes and this one names them. */
@@ -50,14 +50,16 @@ export function AddCollectionsDialog({ open, onClose, roomName, linked, loadLink
 
   useEffect(() => {
     if (!open) return;
+    const controller = new AbortController();
     let current = true;
     setLinkable(null);
-    void loadLinkable().then((loaded) => {
+    void loadLinkable(controller.signal).then((loaded) => {
       if (!current) return;
       if (typeof loaded === "string") setSubmitError(loaded);
       else setLinkable(loaded);
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [open, loadLinkable]);

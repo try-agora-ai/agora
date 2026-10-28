@@ -63,7 +63,7 @@ function rowOf(file: LibraryFileResponse, now: Date, onRemove: () => void) {
  * stands, read again while any waits to be indexed. Only an Owner reaches it; the API refuses anyone else.
  */
 export function FilesPage({ client, failureText, onSignedOut, onBack, user, banner }: Props) {
-  const read = useCallback(() => fetchLibraryFiles(client), [client]);
+  const read = useCallback((signal: AbortSignal) => fetchLibraryFiles(client, signal), [client]);
   // While a file waits to be indexed, or after a reading that failed, the list is read again (#257).
   const { value, failure, change } = useReading(
     read,

@@ -19,6 +19,7 @@ export function useReplyCounts(client: ApiClient, roomId: string, events: RoomEv
   }
   const key = JSON.stringify(missing);
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ranges: typeof missing = JSON.parse(key);
@@ -28,7 +29,12 @@ export function useReplyCounts(client: ApiClient, roomId: string, events: RoomEv
       for (const range of ranges) {
         let after = range.after;
         while (after < range.before - 1 && current) {
-          const page = await fetchRoomEvents(client, roomId, { after, before: range.before, limit: 200 });
+          const page = await fetchRoomEvents(
+            client,
+            roomId,
+            { after, before: range.before, limit: 200 },
+            controller.signal,
+          );
           if (!current) return;
           const last = page.ok ? page.value.events.at(-1)?.seq : undefined;
           if (!page.ok || last === undefined || last <= after) {
@@ -43,6 +49,7 @@ export function useReplyCounts(client: ApiClient, roomId: string, events: RoomEv
         setEarlier((previous) => [...new Map([...previous, ...fetched].map((event) => [event.seq, event])).values()]);
     })();
     return () => {
+      controller.abort();
       current = false;
       clearTimeout(timer);
     };

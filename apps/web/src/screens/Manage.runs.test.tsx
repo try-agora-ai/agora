@@ -342,3 +342,91 @@ it.each<{ label: string; choice: string; query: Record<string, string> }>([
   await act(async () => held.resolve(page([FAILED], null)));
   await screen.findByRole("list", { name: "Runs" });
 });
+
+// fails if: changing Runs filters only ignores stale answers instead of aborting their requests
+it("three pending filter readings leave only the latest request alive and leaving aborts it", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([], null),
+      [runsUrl({ status: "failed" })]: Promise.withResolvers<never>().promise,
+      [runsUrl({ status: "cancelled" })]: Promise.withResolvers<never>().promise,
+      [runsUrl({ status: "done" })]: Promise.withResolvers<never>().promise,
+    },
+    "/manage/runs",
+  );
+  await screen.findByRole("button", { name: "State: All states" });
+  for (const [previous, next] of [
+    ["All states", "Failed"],
+    ["Failed", "Cancelled"],
+    ["Cancelled", "Done"],
+  ]) {
+    fireEvent.pointerDown(screen.getByRole("button", { name: `State: ${previous}` }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: next }));
+  }
+  const signals = api.signals.filter((_, i) => api.requests[i]?.startsWith("GET /api/runs?")).slice(-3);
+  expect(signals.map((signal) => signal?.aborted ?? false)).toEqual([true, true, false]);
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await waitFor(() => expect(signals[2]?.aborted).toBe(true));
+});
+
+// fails if: changing filters leaves an obsolete Load more reading running
+it("changing filters also aborts the page requested by Load more", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([run(1)], NEXT),
+      [runsUrl({ before: NEXT })]: Promise.withResolvers<never>().promise,
+      [runsUrl({ status: "failed" })]: page([], null),
+    },
+    "/manage/runs",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+  const index = api.requests.findIndex((request) => request.includes("before="));
+  fireEvent.pointerDown(screen.getByRole("button", { name: "State: All states" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Failed" }));
+  expect(api.signals[index]?.aborted).toBe(true);
+});
+
+// fails if: leaving Runs leaves either filter-choice reading alive
+it("leaving Runs cancels its Room and agent filter choices", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      "/api/rooms/all": Promise.withResolvers<never>().promise,
+      "/api/agents": Promise.withResolvers<never>().promise,
+      [runsUrl()]: page([], null),
+    },
+    "/manage/runs",
+  );
+  await waitFor(() => expect(api.requests).toContain("GET /api/agents"));
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await waitFor(() =>
+    expect(
+      ["GET /api/rooms/all", "GET /api/agents"].map((url) => api.signals[api.requests.indexOf(url)]?.aborted),
+    ).toEqual([true, true]),
+  );
+});
+
+// fails if: closing Run details leaves its pending decision reading alive
+it("closing Run details cancels its reading", async () => {
+  const listed = run(1);
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([listed], null),
+      [`/api/runs/${listed.id}`]: Promise.withResolvers<never>().promise,
+    },
+    "/manage/runs",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /Atlas/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Atlas" });
+  await waitFor(() => expect(api.requests).toContain(`GET /api/runs/${listed.id}`));
+  const signal = api.signals[api.requests.indexOf(`GET /api/runs/${listed.id}`)];
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(signal?.aborted).toBe(true);
+});

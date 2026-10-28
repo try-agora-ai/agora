@@ -15,6 +15,7 @@ import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
 import type { Outgoing, SendAttempt } from "@/lib/send-queue.ts";
 import { useReadRetry } from "./use-read-retry.ts";
+import { useReadSignal } from "./use-read-signal.ts";
 import { useReplyCounts } from "./use-reply-counts.ts";
 
 type History = { kind: "loading" } | { kind: "loaded" } | { kind: "failed"; message: string };
@@ -98,6 +99,7 @@ export function useRoomLog({
   onRefused,
   onEnded,
 }: Options) {
+  const readSignal = useReadSignal(client, roomId);
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
   const [typing, setTyping] = useState<LiveAuthor[]>([]);
@@ -140,6 +142,7 @@ export function useRoomLog({
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
     setEvents([]);
     setPending([]);
@@ -162,7 +165,7 @@ export function useRoomLog({
     };
     const sync = createRoomSync({
       fetchAfter: async (after) => {
-        const page = await fetchRoomEvents(client, roomId, { after });
+        const page = await fetchRoomEvents(client, roomId, { after }, controller.signal);
         if (page.ok) return page.value.events;
         if (page.failure === "unauthenticated") callbacks.current.onSignedOut();
         return null;
@@ -180,6 +183,7 @@ export function useRoomLog({
     const readAgain = () => {
       let reading: Promise<{ lastSeq: number | undefined } | null> | null = null;
       const read = () => {
+        // #365: the outbox still needs this reading after the view closes; the API client bounds its lifetime.
         reading ??= fetchRoom(client, roomId).then((result) => {
           // The queue learns every answer: what waits for this reading goes with it, whatever opened since.
           if (
@@ -273,7 +277,7 @@ export function useRoomLog({
       readingHistory = true;
       historyFailed = false;
       setHistory({ kind: "loading" });
-      const result = await fetchRoomEvents(client, roomId);
+      const result = await fetchRoomEvents(client, roomId, undefined, controller.signal);
       if (!current) return;
       if (!result.ok) {
         // The Room was read a moment ago: a 404 now means the person was removed in between, the same end as a
@@ -318,6 +322,7 @@ export function useRoomLog({
     retryHistory.current = loadHistory;
     void loadHistory();
     return () => {
+      controller.abort();
       current = false;
       retryHistory.current = null;
       window.removeEventListener("online", backOnline);
@@ -342,7 +347,7 @@ export function useRoomLog({
     if (!hasOlder || loadingOlder || firstSeq === undefined) return;
     setLoadingOlder(true);
     setOlderFailed(false);
-    const result = await fetchRoomEvents(client, roomId, { before: firstSeq });
+    const result = await fetchRoomEvents(client, roomId, { before: firstSeq }, readSignal());
     if (result.ok) addEventsOfRoom.current?.(result.value.events);
     else if (failureMessage(result.failure) !== null) setOlderFailed(true);
     setLoadingOlder(false);
@@ -354,7 +359,7 @@ export function useRoomLog({
       if (askedQuoted.current.has(seq)) return;
       askedQuoted.current.add(seq);
       const asked = askedQuoted.current;
-      const result = await fetchRoomEvents(client, roomId, { after: seq - 1, limit: 1 });
+      const result = await fetchRoomEvents(client, roomId, { after: seq - 1, limit: 1 }, readSignal());
       // The Room closed or another opened meanwhile: this answer is not its.
       if (asked !== askedQuoted.current) return;
       if (result.ok) {
@@ -387,7 +392,7 @@ export function useRoomLog({
     async (seq: number): Promise<boolean> => {
       let first = eventsRef.current[0]?.seq;
       while (first !== undefined && first > seq) {
-        const result = await fetchRoomEvents(client, roomId, { before: first });
+        const result = await fetchRoomEvents(client, roomId, { before: first }, readSignal());
         if (!result.ok) {
           failureMessage(result.failure);
           return false;
@@ -418,7 +423,7 @@ export function useRoomLog({
     let after = sync?.position();
     if (!sync || after === undefined) return false;
     while (syncOfRoom.current === sync) {
-      const result = await fetchRoomEvents(client, roomId, { after });
+      const result = await fetchRoomEvents(client, roomId, { after }, readSignal());
       if (!result.ok) {
         failureMessage(result.failure);
         return false;

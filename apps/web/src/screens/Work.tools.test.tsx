@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ToolPage } from "@/components/agora/tool-page.tsx";
 import { createApiClient } from "@/lib/api.ts";
@@ -675,4 +675,22 @@ it.each(["loaded", "failed"])("a Tool key change clears the previous %s result w
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("heading", { name: "Docs search" });
   expect(api.requests.slice(before)).toEqual([`GET /api/library/tools/${DOCS_SEARCH.id}`]);
+});
+
+// fails if: leaving the Tool's setup leaves its audience Collections reading alive
+it("leaving Tool setup cancels its audience reading", async () => {
+  const { api } = await openAdd({
+    "/api/library/tools": NO_TOOLS,
+    "POST /api/library/tools": { status: 201, body: CONNECTED },
+    "/api/collections": Promise.withResolvers<never>().promise,
+  });
+  type("API key", TOKEN);
+  type("Account", "agora-bot@acme.com");
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+  await screen.findByRole("dialog", { name: "Set up Linear" });
+  const index = api.requests.indexOf("GET /api/collections");
+  expect(index).toBeGreaterThan(-1);
+  cleanup();
+  expect(api.signals[index]?.aborted).toBe(true);
+  await act(async () => undefined);
 });

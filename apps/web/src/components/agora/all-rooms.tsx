@@ -51,7 +51,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
   const [owners, setOwners] = useState<Array<{ value: string; name: string }>>([]);
 
   const reading = useReadRetry(
-    useCallback(() => fetchAllRooms(client), [client]),
+    useCallback((signal: AbortSignal) => fetchAllRooms(client, signal), [client]),
     (result) => {
       if (result.ok) setRooms({ kind: "loaded", value: result.value.rooms });
       else if (result.failure === "unauthenticated") onSignedOut();
@@ -63,7 +63,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
     },
   );
   const logReading = useReadRetry(
-    useCallback(() => fetchAccessLog(client, filter), [client, filter]),
+    useCallback((signal: AbortSignal) => fetchAccessLog(client, filter, signal), [client, filter]),
     (result) => {
       if (result.ok) {
         setLog({ kind: "loaded", value: result.value.entries });

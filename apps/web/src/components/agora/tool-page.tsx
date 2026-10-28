@@ -81,7 +81,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
   });
 
   const reading = useReadRetry(
-    useCallback(() => fetchTool(client, toolId), [client, toolId]),
+    useCallback((signal: AbortSignal) => fetchTool(client, toolId, signal), [client, toolId]),
     (read) => {
       if (read.ok) {
         setTool(read.value);
@@ -96,11 +96,13 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
     },
   );
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
-    void fetchCollections(client).then((listed) => {
+    void fetchCollections(client, controller.signal).then((listed) => {
       if (current && listed.ok) setCollections(listed.value.collections);
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client]);

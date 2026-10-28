@@ -84,14 +84,17 @@ export function ConnectionPage({
   const [removing, setRemoving] = useState(false);
   const { sync, failure, replace } = useConnectionSync(client, connectionId, onSignedOut);
   // Who connected it and its account: read again after a reading that failed, as the sync is.
-  const readConnections = useCallback(() => fetchConnections(client), [client]);
+  const readConnections = useCallback((signal: AbortSignal) => fetchConnections(client, signal), [client]);
   const listed = useReading(readConnections, (_, failed) => failed !== null, onSignedOut);
   const connection: Connection | null | "not-found" =
     listed.value === null ? null : (listed.value.connections.find((one) => one.id === connectionId) ?? "not-found");
   const loadError = listed.failure === null ? null : failureText(listed.failure.failure);
   // The names of what it syncs: the roots its account sees, read again after the selection changes. Without them the
   // page says how many it syncs, so a refusal is not followed.
-  const readRoots = useCallback(() => fetchConnectionRoots(client, connectionId), [client, connectionId]);
+  const readRoots = useCallback(
+    (signal: AbortSignal) => fetchConnectionRoots(client, connectionId, signal),
+    [client, connectionId],
+  );
   const rootsReading = useReading(
     readRoots,
     (_, failed) => failed !== null && failed.failure !== "refused",

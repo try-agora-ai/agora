@@ -11,7 +11,7 @@ type Props = {
   onClose: () => void;
   roomName: string;
   /** The active agents of the catalog not in the Room, or the message to show when they could not be read. */
-  loadCandidates: () => Promise<AgentResponse[] | string>;
+  loadCandidates: (signal: AbortSignal) => Promise<AgentResponse[] | string>;
   /** Adds one agent; resolves with the message to show when it was not added, or `null`. */
   onAdd: (agentId: string) => Promise<string | null>;
 };
@@ -35,14 +35,16 @@ export function AddAgentDialog({ open, onClose, roomName, loadCandidates, onAdd 
 
   useEffect(() => {
     if (!open) return;
+    const controller = new AbortController();
     let current = true;
     setAgents(null);
-    void loadCandidates().then((loaded) => {
+    void loadCandidates(controller.signal).then((loaded) => {
       if (!current) return;
       if (typeof loaded === "string") setSubmitError(loaded);
       else setAgents(loaded);
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [open, loadCandidates]);

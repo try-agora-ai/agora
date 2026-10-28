@@ -33,7 +33,7 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
   const [replacing, setReplacing] = useState<Tool | null>(null);
 
   const reading = useReadRetry(
-    useCallback(() => fetchTools(client), [client]),
+    useCallback((signal: AbortSignal) => fetchTools(client, signal), [client]),
     (result) => {
       if (result.ok) {
         setTools(result.value.tools);

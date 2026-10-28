@@ -63,13 +63,15 @@ export function AcceptInvite({ client, user, token, onJoined, onLeave, onSignOut
   useEffect(() => {
     if (token === null) return;
     let current = true;
-    void previewInvite(client, token).then((result) => {
+    const controller = new AbortController();
+    void previewInvite(client, token, controller.signal).then((result) => {
       if (!current) return;
       if (result.ok) setState({ kind: "ready", invite: result.value, joining: false, failed: false });
       else setState(refusalState(result));
     });
     return () => {
       current = false;
+      controller.abort();
     };
   }, [client, token]);
 

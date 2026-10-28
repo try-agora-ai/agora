@@ -51,7 +51,7 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
   const [removing, setRemoving] = useState<Listed | null>(null);
 
   const reading = useReadRetry(
-    useCallback(() => fetchCollections(client), [client]),
+    useCallback((signal: AbortSignal) => fetchCollections(client, signal), [client]),
     (result) => {
       if (result.ok) {
         setList(result.value);
@@ -62,12 +62,14 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
   );
   const owner = list?.canCreate ?? false;
   useEffect(() => {
+    const controller = new AbortController();
     if (!owner) return;
     let current = true;
-    void fetchDataSources(client).then((sources) => {
+    void fetchDataSources(client, controller.signal).then((sources) => {
       if (current && sources.ok) setDataSources(sources.value.dataSources);
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client, owner]);

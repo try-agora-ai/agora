@@ -251,11 +251,13 @@ function SetUpStep({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
-    void fetchCollections(client).then((result) => {
+    void fetchCollections(client, controller.signal).then((result) => {
       if (current && result.ok) setCollections(result.value.collections);
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client]);

@@ -2,6 +2,7 @@ import type { CollectionResponse, DataSourceListResponse, NodeListResponse } fro
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReadSignal } from "@/hooks/use-read-signal.ts";
 import { type ApiClient, type ApiFailure, fetchNodes } from "@/lib/api.ts";
 import { kindLabel } from "@/lib/collections.ts";
 import { itemIcon } from "./selected-item.tsx";
@@ -51,6 +52,7 @@ export function togglePicked(current: Picked[], item: Picked): Picked[] {
  * children of a node only when it opens, a page at a time; the boxes show what `picked` holds.
  */
 export function CollectionTree({ client, dataSources, picked, setPicked, messageOf }: Props) {
+  const readSignal = useReadSignal(client, dataSources);
   const [levels, setLevels] = useState<Record<string, Level>>({});
   const [open, setOpen] = useState<string[]>([]);
 
@@ -58,7 +60,7 @@ export function CollectionTree({ client, dataSources, picked, setPicked, message
   async function load(dataSourceId: string, parentId: string | null, path: Ancestors, cursor?: string) {
     const key = levelKey(dataSourceId, parentId);
     if (cursor === undefined) setLevels((known) => ({ ...known, [key]: "loading" }));
-    const result = await fetchNodes(client, dataSourceId, parentId ?? undefined, cursor);
+    const result = await fetchNodes(client, dataSourceId, parentId ?? undefined, cursor, readSignal());
     if (result.ok) {
       // An item the Collection had comes without its place in the tree: now the tree shows it.
       const ids = new Set(result.value.nodes.map((node) => node.id));

@@ -231,3 +231,26 @@ it("offline, Agents shows the connection band under its header", async () => {
 
   expect(screen.getByRole("status", { name: "Connection" })).toHaveTextContent("You're offline.");
 });
+
+// fails if: closing the archive confirmation leaves its Room-impact reading alive
+it("closing the archive confirmation cancels its Room-impact reading", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([ATLAS]),
+      [`/api/agents/${ATLAS.id}/rooms`]: Promise.withResolvers<never>().promise,
+    },
+    "/library/agents",
+  );
+  fireEvent.keyDown(
+    within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", { name: "Actions for Atlas" }),
+    { key: "Enter" },
+  );
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Archive Atlas?" });
+  await waitFor(() => expect(api.requests).toContain(`GET /api/agents/${ATLAS.id}/rooms`));
+  const signal = api.signals[api.requests.indexOf(`GET /api/agents/${ATLAS.id}/rooms`)];
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(signal?.aborted).toBe(true);
+});
