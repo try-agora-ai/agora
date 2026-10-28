@@ -1,3 +1,5 @@
+import { formatDate } from "./date-format.ts";
+
 // #92: the day of a message is the reader's, in the time zone of the browser, so "Today" is the day where they are.
 const dayOf = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
 
@@ -6,13 +8,7 @@ function dayLabel(at: Date, now: Date): string {
   const day = dayOf(at);
   if (day === dayOf(now)) return "Today";
   if (day === dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "Yesterday";
-  return at.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    // The year only when it is not this one: "Wednesday, October 14" or "Tuesday, October 14, 2025".
-    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
+  return formatDate(at, now, "long");
 }
 
 /**

@@ -98,8 +98,8 @@ it("every argument is shown with its exact name and complete value", async () =>
 
 // fails if: the pending card omits the relative deadline or assumes every request has 24 hours left
 it.each([
-  ["2026-10-26T14:02:00.000Z", "Expires in 24 h · Oct 27 at 14:02"],
-  ["2026-10-27T13:42:00.000Z", "Expires in 20 min · Oct 27 at 14:02"],
+  ["2026-10-26T14:02:00.000Z", "Expires in 24 h · Oct 27 at 2:02 PM"],
+  ["2026-10-27T13:42:00.000Z", "Expires in 20 min · Oct 27 at 2:02 PM"],
 ])("the pending request shows its remaining time at %s", async (now, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(now));
@@ -108,6 +108,31 @@ it.each([
   await screen.findByText("create_issue");
   const card = screen.getByRole("article", { name: "Atlas approval request" });
   expect(within(card).getByRole("status")).toHaveTextContent(expected);
+});
+
+// fails if: a pending approval's deadline loses the year when it crosses New Year
+it("a pending request expiring next year includes the year in its deadline", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 31, 23, 30) });
+  setup({
+    routes: {
+      [`/api/rooms/${ROOM}/events`]: {
+        status: 200,
+        body: {
+          events: [
+            {
+              ...requested,
+              createdAt: new Date(2026, 11, 31, 23, 30).toISOString(),
+              payload: { ...requested.payload, expiresAt: new Date(2027, 0, 1, 0, 30).toISOString() },
+            },
+          ],
+          lastSeq: 1,
+        },
+      },
+    },
+  });
+
+  const card = await screen.findByRole("article", { name: "Atlas approval request" });
+  expect(within(card).getByRole("status")).toHaveTextContent("Expires in 60 min · Jan 1, 2027 at 12:30 AM");
 });
 
 // fails if: the request is hidden, any argument is omitted or reformatted, or two clicks send two decisions
@@ -351,7 +376,7 @@ it("an expiry received live is shared without the personal late-approval note", 
   );
   expect(screen.getByText("Expired")).toBeVisible();
   expect(within(screen.getByRole("article", { name: "Atlas approval request" })).getByRole("status")).toHaveTextContent(
-    "Expired on Oct 27 at 14:02 · no one decided in 24 h",
+    "Expired on Oct 27 at 2:02 PM · no one decided in 24 h",
   );
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
