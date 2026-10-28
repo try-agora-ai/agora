@@ -47,6 +47,7 @@
     "check:unused": "knip",
     "check:patterns": "node scripts/check-code-patterns.mjs",
     "branches:prune": "node scripts/prune-branches.mjs",
+    "measure:web": "bun run check:node && node scripts/measure-web.mjs",
     "lab:latency": "bun run check:node && node experiments/latency-lab/lab.mjs"
   },
   "devDependencies": {

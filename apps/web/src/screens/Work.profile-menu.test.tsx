@@ -48,6 +48,8 @@ it("the person's button is locked while the sign-out is on its way and unlocks w
 
   answer(new TypeError("Failed to fetch"));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the API.");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Agora couldn't connect. Check your connection and try again.",
+  );
   expect(profile).toBeEnabled();
 });

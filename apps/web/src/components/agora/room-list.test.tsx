@@ -17,6 +17,7 @@ const renderList = (props: Partial<Parameters<typeof RoomList>[0]> = {}) => {
       <RoomList
         rooms={rooms}
         error={null}
+        onRetry={vi.fn(async () => undefined)}
         selectedRoomId={rooms[1]?.id ?? null}
         onOpenRoom={onOpenRoom}
         onNewRoom={onNewRoom}
@@ -102,9 +103,12 @@ it("State=Loading shows the skeleton of a row and no list yet", () => {
 
 // fails if: State=Error is silent, or still shows the skeleton beside the message
 it("State=Error announces why the list could not load, without the skeleton", () => {
-  const { container } = renderList({ rooms: null, error: "Could not reach the API." });
+  const { container } = renderList({
+    rooms: null,
+    error: "Agora couldn't connect. Check your connection and try again.",
+  });
 
-  expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the API.");
+  expect(screen.getByRole("alert")).toHaveTextContent("Agora couldn't connect. Check your connection and try again.");
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
   expect(screen.getByRole("button", { name: "New Room" })).toBeVisible();
 });

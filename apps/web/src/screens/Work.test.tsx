@@ -1147,3 +1147,31 @@ it("renaming the open Room shows the new name in the sidebar at once", async () 
   expect(await within(sidebar()).findByRole("link", { name: "Launch v2" })).toHaveAttribute("aria-current", "page");
   expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
 });
+
+// fails if: a new Room key leaves the previous conversation or its error visible while waiting
+it.each(["loaded", "failed"])("a Room key change clears the previous %s result while waiting", async (previous) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: previous === "loaded" ? roomDetail(ROOM_A) : { status: 503, body: {} },
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      [`/api/rooms/${ROOM_A.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+      [`/api/rooms/${ROOM_B.id}`]: held.promise,
+      [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+      [`/api/rooms/${ROOM_B.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  if (previous === "loaded") await screen.findByRole("textbox", { name: "Message" });
+  else await screen.findByRole("alert");
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Design team" }));
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`));
+  expect(screen.queryByRole("heading", { name: "Product launch" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(document.querySelector('[data-slot="skeleton"]')).toBeVisible();
+  await act(async () => held.resolve(roomDetail(ROOM_B)));
+  await screen.findByRole("heading", { name: "Design team" });
+});

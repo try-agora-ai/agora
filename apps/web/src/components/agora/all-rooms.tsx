@@ -1,13 +1,15 @@
 import type { AccessLogResponse, AllRoomsResponse } from "@agora/contracts";
 import { ChevronRight, Eye, Hash } from "lucide-react";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useCallback, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchAccessLog, fetchAllRooms } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
 import { Avatar } from "./avatar.tsx";
 import { FilterSelect } from "./filter-select.tsx";
+import { LoadError } from "./load-error.tsx";
 
 type Props = {
   client: ApiClient;
@@ -48,37 +50,34 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
   // The Owners the filter offers: every one the API names, not only those of the entries shown.
   const [owners, setOwners] = useState<Array<{ value: string; name: string }>>([]);
 
-  useEffect(() => {
-    let current = true;
-    void fetchAllRooms(client).then((result) => {
-      if (!current) return;
+  const reading = useReadRetry(
+    useCallback(() => fetchAllRooms(client), [client]),
+    (result) => {
       if (result.ok) setRooms({ kind: "loaded", value: result.value.rooms });
       else if (result.failure === "unauthenticated") onSignedOut();
-      else if (result.failure === "refused") setRooms({ kind: "failed", message: result.message });
-      else setRooms({ kind: "failed", message: failureText(result.failure) });
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, failureText, onSignedOut]);
-
-  useEffect(() => {
-    if (tab !== "access-log") return;
-    let current = true;
-    setLog({ kind: "loading" });
-    void fetchAccessLog(client, filter).then((result) => {
-      if (!current) return;
+      else
+        setRooms({
+          kind: "failed",
+          message: result.failure === "refused" ? result.message : failureText(result.failure),
+        });
+    },
+  );
+  const logReading = useReadRetry(
+    useCallback(() => fetchAccessLog(client, filter), [client, filter]),
+    (result) => {
       if (result.ok) {
         setLog({ kind: "loaded", value: result.value.entries });
         setOwners(result.value.owners.map((owner) => ({ value: owner.userId, name: owner.name })));
       } else if (result.failure === "unauthenticated") onSignedOut();
-      else if (result.failure === "refused") setLog({ kind: "failed", message: result.message });
-      else setLog({ kind: "failed", message: failureText(result.failure) });
-    });
-    return () => {
-      current = false;
-    };
-  }, [client, tab, filter, failureText, onSignedOut]);
+      else
+        setLog({
+          kind: "failed",
+          message: result.failure === "refused" ? result.message : failureText(result.failure),
+        });
+    },
+    tab === "access-log",
+    () => setLog({ kind: "loading" }),
+  );
 
   const open = (roomId: string) => (event: MouseEvent<HTMLAnchorElement>) => {
     // A plain click stays in the page; a click with a modifier opens a new tab, as any link.
@@ -101,9 +100,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
       </header>
       {banner}
       {rooms.kind === "failed" ? (
-        <p role="alert" className="text-sm">
-          {rooms.message}
-        </p>
+        <LoadError message={rooms.message} pending={reading.pending} onRetry={reading.retry} />
       ) : (
         <Tabs value={tab} onValueChange={(value) => setTab(value === "access-log" ? "access-log" : "rooms")}>
           <TabsList>
@@ -165,9 +162,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
             </div>
             {(log === null || log.kind === "loading") && <Skeleton className="h-44" />}
             {log?.kind === "failed" && (
-              <p role="alert" className="text-sm">
-                {log.message}
-              </p>
+              <LoadError message={log.message} pending={logReading.pending} onRetry={logReading.retry} />
             )}
             {log?.kind === "loaded" && log.value.length === 0 && (
               <div className="flex flex-col items-center gap-2 rounded-xl border border-border py-12 text-sm text-muted-foreground">
