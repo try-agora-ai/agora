@@ -163,15 +163,16 @@ export async function followRoom(
         state,
         ended,
         reading: nowReading,
-      } = await deps.roomReaders.readLive(
-        deps,
-        auth,
-        input.roomId,
-        (state) =>
+      } = await deps.roomReaders.readLive(deps, auth, input.roomId, (state) => {
+        const typing = state.typing.filter((author) => author.id !== auth.userId);
+        // ADR-0005: compatibility frames repeat ready's lists, but still need fresh permission to deliver them.
+        return (
           reading ||
+          (firstLiveCheck && (state.present.length > 0 || typing.length > 0)) ||
           JSON.stringify(state.present) !== JSON.stringify(sentPresent) ||
-          JSON.stringify(state.typing.filter((author) => author.id !== auth.userId)) !== JSON.stringify(sentTyping),
-      );
+          JSON.stringify(typing) !== JSON.stringify(sentTyping)
+        );
+      });
       if (stopped) return;
       reading = nowReading;
       if (ended) {

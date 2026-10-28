@@ -177,6 +177,47 @@ it("50 ready snapshots share one live read and recheck each recipient before the
   }
 });
 
+// fails if: initial compatibility frames reuse ready's permission after the recipient leaves
+it("initial live notifications recheck access after ready even when the lists did not change", async () => {
+  const deps = makeTestDeps();
+  const { ada, roomId } = await adaRoom(deps);
+  const [bea] = await membersOf(roomId, 1);
+  if (!bea) throw new Error("one member");
+  await enterPresence(deps, ada, { roomId, streamId: "initial" });
+  await signalTyping(deps, ada, { roomId, typing: true });
+  const follow = await followRoom(deps, bea, { roomId });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const ended = Promise.withResolvers<void>();
+  const presence: unknown[] = [];
+  const typing: unknown[] = [];
+  try {
+    expect(await follow.value.snapshotLive()).toEqual({
+      present: [ada.userId],
+      typing: [{ type: "user", id: ada.userId }],
+    });
+    await testWorker().db.$client.query(
+      "delete from room_member where workspace_id = $1 and room_id = $2 and user_id = $3",
+      [ada.workspaceId, roomId, bea.userId],
+    );
+    follow.value.start({
+      deliver: async () => undefined,
+      end: async () => ended.resolve(),
+      fail: (_roomId, error) => ended.reject(error),
+      presence: async (_roomId, people) => {
+        presence.push(people);
+      },
+      typing: async (_roomId, authors) => {
+        typing.push(authors);
+      },
+    });
+    await ended.promise;
+    expect(presence).toEqual([]);
+    expect(typing).toEqual([]);
+  } finally {
+    await follow.value.stop();
+  }
+});
+
 // fails if: the live reader shares a snapshot across workspaces or returns state to someone denied access
 it("the shared live read gives no presence or typing to the Owner of another workspace", async () => {
   const deps = makeTestDeps();
