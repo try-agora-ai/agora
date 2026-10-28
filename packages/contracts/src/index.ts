@@ -88,6 +88,7 @@ export {
   RealtimePresence,
   RealtimeQuery,
   RealtimeReady,
+  RealtimeReconnect,
   RealtimeRoomEnded,
   RealtimeRoomEvent,
   RealtimeTyping,

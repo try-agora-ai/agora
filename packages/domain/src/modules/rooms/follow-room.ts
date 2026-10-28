@@ -36,6 +36,8 @@ export type RoomFollow = {
   roomId: string;
   /** The Room's last seq when the follow opened: where the client is, when it gave no position. */
   lastSeq: number;
+  /** Complete live state for ready, including empty lists, excluding the recipient's typing. */
+  snapshotLive(): Promise<RoomLiveState>;
   /** Starts delivering: first what is after the position, then each new event. Notices that came before wait. */
   start(sink: RoomFollowSink): void;
   /**
@@ -55,7 +57,7 @@ export type RoomFollow = {
  * With `streamId`, the stream counts as the person's presence in the Room while it is open and its heartbeat goes on
  * (#15), but only while they are a member: an Owner who reads the Room without being one is not present in it, and
  * their opening is recorded (#21). Their reading is checked again on every live check too, so losing the role cuts
- * them off without waiting for a new event. Presence and typing are sent only when they differ from what this follow last sent, starting from nobody.
+ * them off without waiting for a new event. The initial nonempty live state is also sent as change frames for older clients; later changes are compared to ready's snapshot or the last frame.
  */
 export async function followRoom(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs" | "roomReaders"> & {
@@ -147,9 +149,10 @@ export async function followRoom(
       });
   }
 
-  // What this follow last sent; the client starts from nobody present and nobody typing.
+  // What ready or a live notification last sent; a follow without a snapshot starts from nobody.
   let sentPresent: string[] = [];
   let sentTyping: RoomLiveState["typing"] = [];
+  let firstLiveCheck = true;
   let checking = false;
   let checkAgain = false;
 
@@ -158,8 +161,12 @@ export async function followRoom(
       checkAgain = false;
       const state = await readRoomLiveState(deps, input.roomId);
       const typing = state.typing.filter((author) => author.id !== auth.userId);
-      const presenceChanged = JSON.stringify(state.present) !== JSON.stringify(sentPresent);
-      const typingChanged = JSON.stringify(typing) !== JSON.stringify(sentTyping);
+      // ADR-0005: retain initial change frames for clients that do not read ready's live snapshot.
+      const presenceChanged =
+        JSON.stringify(state.present) !== JSON.stringify(sentPresent) || (firstLiveCheck && state.present.length > 0);
+      const typingChanged =
+        JSON.stringify(typing) !== JSON.stringify(sentTyping) || (firstLiveCheck && typing.length > 0);
+      firstLiveCheck = false;
       if (!presenceChanged && !typingChanged) continue;
       // Only an active member receives who is in the Room. One who left is ended by the read of the log.
       const allowed = await requireRoomAccess(deps, auth, input.roomId);
@@ -245,6 +252,21 @@ export async function followRoom(
   return ok({
     roomId: input.roomId,
     lastSeq,
+    async snapshotLive() {
+      try {
+        const allowed = await requireRoomAccess(deps, auth, input.roomId);
+        if (!allowed.ok) return { present: [], typing: [] };
+        const state = await readRoomLiveState(deps, input.roomId);
+        // ADR-0005: expiry after ready must be compared to what ready actually delivered.
+        sentPresent = state.present;
+        sentTyping = state.typing.filter((author) => author.id !== auth.userId);
+        return { present: sentPresent, typing: sentTyping };
+      } catch (error) {
+        // ADR-0025: unavailable ephemeral state must not interrupt delivery of the Room log.
+        deps.logger.warn("room live state failed", { ...ids, ...errorFields(error) });
+        return { present: [], typing: [] };
+      }
+    },
     start(target) {
       sink = target;
       // Covers the replay and anything committed between reading `lastSeq` and now.
