@@ -32,6 +32,8 @@ O ADR-0036 guarda o gasto do run (passos, tempo ativo e custo) nos detalhes do h
 
 ## Consequências
 
+- ADR-0072 (#520): spans por trecho do commit ao post e tempos do primeiro e último token no span do modelo, sem conteúdo; assinaturas novas usam activities novas, com replay dos históricos anteriores.
+
 - Os runs terminados antes da #22 ficam com zero nas colunas novas.
 - Um worker que morre no meio de uma chamada perde os tokens dela no registro; passos, tempo e custo ficam, pelo heartbeat.
 - Uma activity repetida depois de terminar o run conta o run duas vezes nas métricas; o alerta não se repete.

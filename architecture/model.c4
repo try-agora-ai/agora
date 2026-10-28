@@ -424,6 +424,8 @@ model {
       runExecutor = modulo 'Run Executor' {
         #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
+          #520 (ADR-0072): markRunWorking e beginGeneration locais, com patched e replay;
+          modelo remoto com heartbeat; spans do commit ao post e TTFT sem conteúdo.
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
           postada e a Room recebe um registro do que já foi executado; #387, ADR-0071:
           o sinal cancela a geração, a espera por outro run, pela decisão ou pelo

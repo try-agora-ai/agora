@@ -16,6 +16,12 @@ export const AGENT_SPANS = [
   "RunActivity:markRunWorking",
   "RunActivity:beginGeneration",
   "RunActivity:generateReplyV2",
+  "RunActivity:generateReplyV3",
+  "run.commit_to_signal",
+  "run.schedule_to_child",
+  "run.task_to_working",
+  "run.task_to_model",
+  "run.last_token_to_post",
   "chat gpt-5-mini",
   "RunActivity:postGatedReplyV3",
 ];
