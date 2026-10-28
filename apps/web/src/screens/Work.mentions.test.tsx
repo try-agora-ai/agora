@@ -48,7 +48,7 @@ it("opening the Room clears the @ and marks it read up to its last message", asy
   fireEvent.click(await screen.findByRole("link", { name: "Design team, mentioned" }));
 
   expect(await screen.findByText("message 2")).toBeVisible();
-  expect(marked()).toEqual([]);
+  await waitFor(() => expect(marked()).toEqual([]));
   await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM_B.id}/read`));
   expect(api.bodies).toContainEqual({ seq: 2 });
 });
