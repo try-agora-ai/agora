@@ -136,20 +136,23 @@ function saveIn(dialog: HTMLElement, name: string) {
 }
 
 // fails if: a retry of the same name after a lost answer goes with a new eventId, which could rename twice
-it("saving the same name again after a lost answer resends it with the same eventId", async () => {
-  const api = renderRoom(
-    { [EVENTS]: EMPTY, [RENAME]: [new TypeError("Failed to fetch"), { status: 201, body: renamed(1, "Acme team") }] },
-    ADA,
-  );
+it.each([new TypeError("Failed to fetch"), { status: 503, body: {} }])(
+  "saving the same name again after a lost answer resends it with the same eventId (%j)",
+  async (failure) => {
+    const api = renderRoom(
+      { [EVENTS]: EMPTY, [RENAME]: [failure, { status: 201, body: renamed(1, "Acme team") }] },
+      ADA,
+    );
 
-  const dialog = await renameTo("Acme team");
-  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
-  saveIn(dialog, "Acme team");
+    const dialog = await renameTo("Acme team");
+    expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+    saveIn(dialog, "Acme team");
 
-  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Acme team");
-  const [first, again] = RenameRoomBody.array().parse(api.bodies);
-  expect(again?.eventId).toBe(first?.eventId);
-});
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Acme team");
+    const [first, again] = RenameRoomBody.array().parse(api.bodies);
+    expect(again?.eventId).toBe(first?.eventId);
+  },
+);
 
 // fails if: a new name after a lost answer goes with the eventId of the first, and the server answers with the first
 it("saving a different name after a lost answer sends it with a new eventId", async () => {

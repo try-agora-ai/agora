@@ -195,7 +195,8 @@ export function RoomView({
       onSignedOut();
       return;
     }
-    if (result.failure !== "unreachable" && result.failure !== "unexpected") joinEventId.current = null;
+    if (result.failure !== "unreachable" && result.failure !== "unexpected" && result.failure !== "unavailable")
+      joinEventId.current = null;
     setJoining("failed");
   }
   const leaving = confirming?.action === "leave";
@@ -338,7 +339,10 @@ export function RoomView({
     if (pendingRename.current?.name !== trimmed)
       pendingRename.current = { eventId: crypto.randomUUID(), name: trimmed };
     const result = await renameRoom(client, room.id, { eventId: pendingRename.current.eventId, name });
-    if (result.ok || (result.failure !== "unreachable" && result.failure !== "unexpected")) {
+    if (
+      result.ok ||
+      (result.failure !== "unreachable" && result.failure !== "unexpected" && result.failure !== "unavailable")
+    ) {
       pendingRename.current = null;
     }
     if (result.ok) {

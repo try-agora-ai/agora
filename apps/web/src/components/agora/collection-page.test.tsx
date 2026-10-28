@@ -1,5 +1,5 @@
 import type { CollectionResponse } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -191,3 +191,87 @@ it("a Collection the person has no access to reads Page not found", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Go to Collections" }));
   expect(went).toEqual(["back"]);
 });
+
+// fails if: a Collection page has no retry or retry cannot clear the failed initial reading
+it("a Collection page retries its failed reading", async () => {
+  const collection = { ...DOCS, canManage: false };
+  const { api } = renderPage(
+    {
+      [`/api/collections/${DOCS.id}`]: [
+        { status: 503, body: {} },
+        { status: 200, body: collection },
+      ],
+    },
+    collection,
+  );
+  await screen.findByRole("alert");
+  const before = api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Product docs" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.requests.slice(before)).toEqual([`GET /api/collections/${DOCS.id}`]);
+});
+
+// fails if: the Access tab permits two retries while its grants reading is still pending
+it("a grants retry waits for its answer before allowing another attempt", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderPage({ [GRANTS_URL]: [{ status: 503, body: {} }, held.promise] });
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(api.requests.filter((call) => call === `GET ${GRANTS_URL}`)).toHaveLength(2));
+  expect(retry).toBeDisabled();
+  fireEvent.click(retry);
+  await act(async () => {
+    held.resolve({ status: 200, body: { grants: [grantOf(BRUNO)] } });
+    await held.promise;
+  });
+  await screen.findByRole("listitem", { name: "Bruno Costa" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.requests.filter((call) => call === `GET ${GRANTS_URL}`)).toHaveLength(2);
+});
+
+// fails if: changing Collection keeps the old content, grants, or retry while the new detail is pending
+it.each(["loaded", "failed", "grant-failed"])(
+  "a Collection key change clears the previous %s result while waiting",
+  async (previous) => {
+    const next = { ...DOCS, id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c2", name: "Next collection" };
+    const held = Promise.withResolvers<{ status: number; body: unknown }>();
+    const heldGrants = Promise.withResolvers<{ status: number; body: unknown }>();
+    const api = fakeApiFetch({
+      [`/api/collections/${DOCS.id}`]: previous !== "failed" ? { status: 200, body: DOCS } : { status: 503, body: {} },
+      [`/api/collections/${next.id}`]: [held.promise, { status: 200, body: next }],
+      [GRANTS_URL]:
+        previous === "grant-failed" ? { status: 503, body: {} } : { status: 200, body: { grants: [grantOf(BRUNO)] } },
+      [`/api/collections/${next.id}/grants`]: heldGrants.promise,
+      "/api/library/data-sources": DATA_SOURCES,
+      "/api/members": MEMBERS,
+    });
+    const props = {
+      client: createApiClient({ fetch: api.fetch }),
+      failureText: () => "Couldn't load this.",
+      onSignedOut: () => undefined,
+      onBack: () => undefined,
+      onEdit: () => undefined,
+      onRemoved: () => undefined,
+    };
+    const view = render(<CollectionPage {...props} collectionId={DOCS.id} />);
+    if (previous === "loaded") await screen.findByRole("listitem", { name: "Bruno Costa" });
+    else if (previous === "grant-failed") await screen.findByRole("button", { name: "Try again" });
+    else await screen.findByRole("alert");
+    view.rerender(<CollectionPage {...props} collectionId={next.id} />);
+    expect(screen.queryByRole("heading", { name: "Product docs" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(view.container.querySelector('[data-slot="skeleton"]')).toBeVisible();
+    await act(async () => held.resolve({ status: 503, body: {} }));
+    await screen.findByRole("alert");
+    const before = api.requests.length;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { name: "Next collection" });
+    expect(api.requests[before]).toBe(`GET /api/collections/${next.id}`);
+    expect(api.requests.slice(before)).not.toContain(`GET /api/collections/${DOCS.id}`);
+    expect(screen.queryByRole("listitem", { name: "Bruno Costa" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(view.container.querySelector('[data-slot="skeleton"]')).toBeVisible();
+    await act(async () => heldGrants.resolve({ status: 200, body: { grants: [] } }));
+  },
+);

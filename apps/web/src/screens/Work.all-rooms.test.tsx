@@ -1,3 +1,4 @@
+import { JoinRoomBody } from "@agora/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { NO_EVENTS, ROOM_A, ROOM_B, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
@@ -416,4 +417,105 @@ it("a member of the workspace has no Manage, and the address of All rooms gives 
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
   expect(screen.queryByRole("heading", { level: 1, name: "All rooms" })).toBeNull();
   expect(api.requests).not.toContain("GET /api/rooms/all");
+});
+
+// fails if: a 503 makes Join Room forget its eventId and turn the next attempt into another change
+it("Join Room retries a 503 with the same eventId", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": MY_ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: READ_ONLY_ROOM,
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      [`/api/rooms/${ROOM_A.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+      [`POST /api/rooms/${ROOM_A.id}/join`]: [
+        { status: 503, body: {} },
+        { status: 201, body: JOINED },
+      ],
+      [`POST /api/rooms/${ROOM_A.id}/read`]: { status: 204, body: null },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Join Room" }));
+  await screen.findByText("Couldn't join. Try again.");
+  fireEvent.click(screen.getByRole("button", { name: "Join Room" }));
+  await screen.findByRole("textbox", { name: "Message" });
+  const [first, again] = api.bodies
+    .filter((body) => JoinRoomBody.safeParse(body).success)
+    .map((body) => JoinRoomBody.parse(body));
+  expect(again?.eventId).toBe(first?.eventId);
+});
+
+// fails if: Access log has no recovery action or retry rereads the Rooms list
+it("Access log retries only its failed reading", async () => {
+  const api = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms/all": ALL_ROOMS,
+      "/api/rooms/access-log": [{ status: 503, body: {} }, LOG],
+    },
+    "/manage/rooms",
+  );
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Access log" }));
+  await screen.findByRole("alert");
+  const before = api.api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("list", { name: "Access log" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms/access-log"]);
+});
+
+// fails if: a changed filter keeps the old entries or error while the current reading is pending
+it.each([
+  { label: "Room: All rooms", choice: "Product launch", query: `roomId=${ROOM_A.id}` },
+  { label: "Owner: All Owners", choice: "Ada Lovelace", query: `userId=${USER.id}` },
+])("Access log clears the previous result while $label changes", async ({ label, choice, query }) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const filtered = `/api/rooms/access-log?${query}`;
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms/all": ALL_ROOMS,
+      "/api/rooms/access-log": LOG,
+      [filtered]: [held.promise, { status: 200, body: { entries: [], owners: OWNERS } }],
+    },
+    "/manage/rooms",
+  );
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Access log" }));
+  await screen.findByRole("list", { name: "Access log" });
+  fireEvent.keyDown(screen.getByRole("button", { name: label }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: choice }));
+  await waitFor(() => expect(api.requests).toContain(`GET ${filtered}`));
+  expect(screen.queryByRole("list", { name: "Access log" })).toBeNull();
+  expect(screen.getByRole("tabpanel").querySelector('[data-slot="skeleton"]')).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  await act(async () => held.resolve({ status: 503, body: {} }));
+  await screen.findByRole("alert");
+  const before = api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("No Owner has opened a Room they're not in yet.");
+  expect(api.requests.slice(before)).toEqual([`GET ${filtered}`]);
+});
+
+// fails if: changing a failed Access log filter leaves Try again attached to the old error
+it("Access log clears an old error before reading the new filter", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms/all": ALL_ROOMS,
+      "/api/rooms/access-log": { status: 503, body: {} },
+      [`/api/rooms/access-log?roomId=${ROOM_A.id}`]: held.promise,
+    },
+    "/manage/rooms",
+  );
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Access log" }));
+  await screen.findByRole("alert");
+  fireEvent.keyDown(screen.getByRole("button", { name: "Room: All rooms" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Product launch" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.getByRole("tabpanel").querySelector('[data-slot="skeleton"]')).toBeVisible();
+  await act(async () => held.resolve(LOG));
+  await screen.findByRole("list", { name: "Access log" });
 });

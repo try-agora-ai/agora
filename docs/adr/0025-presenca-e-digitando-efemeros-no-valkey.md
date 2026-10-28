@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-15
-Origem: #15 (pull request #137)
+Origem: #15 (pull request #137); emendado pela #518 (2026-10-27) na leitura repartida por Room e nas Consequências, e pelo PR #560 (#519) no snapshot completo do `ready` durante a troca planejada.
 
 ## Contexto
 
@@ -18,7 +18,7 @@ Cada membro da Room precisa ver quem está presente e quem está escrevendo. Ess
 - **Conexão viva cuja entrada expirou** (os heartbeats atrasaram mais que 45 s). A pessoa some da lista dos outros quando a entrada vence. O heartbeat atrasado recebe 404, e a conexão nova a traz de volta. Como a conexão nova retoma pelo `seq`, nenhum evento da Room se perde.
 - **O selo da 1ª versão deste ADR saiu.** Ele bloqueava por 45 s a volta de uma entrada apagada. Sem a criação pelo heartbeat, ficou sem função, e o cliente continua sorteando um id novo a cada conexão.
 - "Digitando" chega por `POST /realtime/typing`, expira em 5 s e aceita no máximo um sinal a cada 2 s por pessoa e Room; o excedente é descartado e contado no log.
-- O canal `room-live:<room_id>` só avisa que algo mudou. Cada stream relê o estado, confere de novo que a pessoa é membro ativo e manda a lista inteira (`room.presence`, `room.typing`), sem `id`, só quando ela difere do último envio daquele stream. A expiração não avisa ninguém; o stream confere num intervalo.
+- O canal `room-live:<room_id>` só avisa que algo mudou. Em cada instância, o leitor por Room da #517 reúne as verificações simultâneas do mesmo workspace e da mesma Room: uma chamada ao Valkey lê os quatro conjuntos do estado efêmero, com expiração pelo `deps.clock`. Antes de entregar uma lista alterada, lê a pertença das pessoas numa consulta, em uma transação `repeatable read`, e decide cada pessoa pelo `policy`, com os próprios fatos; o Owner leitor também tem o papel atual conferido. Os frames iniciais de compatibilidade também revalidam o acesso, mesmo quando repetem as listas do `ready`. Estado e permissão não ficam em cache entre verificações. Cada stream manda a lista inteira (`room.presence`, `room.typing`), sem `id`, só quando ela difere do último envio dele, sem o próprio "digitando". O snapshot completo do `ready` usa esse mesmo leitor e sempre confere o acesso por pessoa, inclusive com listas vazias. A expiração não avisa ninguém; o stream confere num intervalo, pelo mesmo leitor.
 - Na troca planejada (#519, ADR-0005), a conexão substituta registra sua presença antes de a antiga fechar. Como a pessoa conta enquanto tiver uma conexão válida, a lista dos outros não a perde. A web mantém presença e "digitando" até o `ready` da substituta e então substitui ambos pelo snapshot completo, inclusive listas vazias, para refletir expirações durante a sobreposição. Frames atrasados da antiga não alteram esse estado.
 - O cliente considera "digitando" válido só enquanto a conexão está aberta: ao perdê-la, por queda ou reabertura sem sobreposição, limpa a indicação, e a conexão nova recebe o snapshot completo no `ready`.
 
@@ -35,14 +35,14 @@ Cada membro da Room precisa ver quem está presente e quem está escrevendo. Ess
 ## Consequências
 
 - Reiniciar o Valkey apaga presença e "digitando". O heartbeat seguinte de cada aba recebe 404, e a aba reabre a conexão, que traz a pessoa de volta (em até 20 s, mais a reabertura). O "digitando" volta com o sinal seguinte.
-- Cada stream relê o estado a cada aviso e a cada intervalo; com muitas pessoas numa Room, isso cresce com o número de streams.
+- Um aviso relê o estado uma vez por Room, workspace e instância, repartindo-o entre os streams que verificam juntos; verificações por intervalo usam o mesmo caminho. A chamada ao Valkey é um script que lê e limpa os quatro conjuntos; não roda dentro da transação do Postgres. Listas inalteradas não acrescentam consultas para membros, e o Owner leitor continua sendo revalidado mesmo sem mudança. Um navegador lento segura só o próprio envio, e um aviso durante uma leitura provoca outra verificação, sem guardar estado nem permissão para o próximo grupo.
 - Um heartbeat de conexão fechada recebe 404 e não recria a presença, por mais tarde que chegue.
 - Uma aba cujos heartbeats atrasem mais que 45 s some da lista e reabre a conexão, mesmo com a anterior ainda aberta.
 - Fica proibido escrever presença ou "digitando" fora de `modules/rooms/room-live.ts`.
 
 ## Como é conferido
 
-`packages/domain/src/modules/rooms/room-presence.int.test.ts` (duas abas contam como uma, expiração com relógio controlado, heartbeat de conexão fechada, logo depois e muito depois do encerramento, heartbeat que chega depois de a entrada expirar, volta pela reabertura depois de o Valkey perder o estado, recusa de não membro, pessoa tirada da Room que deixa de receber, limite de frequência, nada escrito no Postgres), `apps/api/src/routes/presence.sse.int.test.ts` (o formato no stream e o 404 do heartbeat de conexão fechada) e `apps/web/src/lib/realtime.test.ts` (heartbeat por conexão, reabertura quando o servidor não reconhece a conexão, "digitando" limpo na queda) e `apps/web/src/lib/api.test.ts` (só o 404 vira reabertura).
+`packages/domain/src/modules/rooms/follow-room-live-fanout.int.test.ts` prova que uma mudança com 50 streams faz exatamente um `EVAL` no tráfego real do Valkey e três comandos de entrega no Postgres (BEGIN, consulta de pertenças, COMMIT), além da autorização do POST; prova também que 50 snapshots simultâneos do `ready` usam uma leitura e revalidam o acesso na chamada seguinte, que os frames iniciais não reutilizam a permissão do `ready` após a pessoa sair da Room, o isolamento entre workspaces, a decisão por pessoa, o Owner leitor sem presença e o corte após perder o papel ou ser suspenso. Os testes de presença e digitação permanecem; os casos do PR #560 cobrem o snapshot completo no `ready`, as listas vazias após expiração e a troca planejada sem oscilação de presença: `packages/domain/src/modules/rooms/room-presence.int.test.ts` (duas abas contam como uma, expiração com relógio controlado, heartbeat de conexão fechada, logo depois e muito depois do encerramento, heartbeat que chega depois de a entrada expirar, volta pela reabertura depois de o Valkey perder o estado, recusa de não membro, pessoa tirada da Room que deixa de receber, limite de frequência, nada escrito no Postgres), `apps/api/src/routes/presence.sse.int.test.ts` (o formato no stream e o 404 do heartbeat de conexão fechada) e `apps/web/src/lib/realtime.test.ts` (heartbeat por conexão, reabertura quando o servidor não reconhece a conexão, "digitando" limpo na queda) e `apps/web/src/lib/api.test.ts` (só o 404 vira reabertura).
 
 ## Quando rever
 

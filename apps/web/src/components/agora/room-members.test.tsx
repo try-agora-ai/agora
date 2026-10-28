@@ -444,31 +444,34 @@ it("a promotion then a demotion leave the person a member, whatever order the AP
 });
 
 // fails if: trying again sends another eventId, so an add whose answer was lost after the commit cannot be recovered
-it("trying again after a lost answer sends the same eventId, and the stored add closes the dialog", async () => {
-  const CY = { id: CY_ID, name: "Cy Prado" };
-  const api = renderRoom({
-    [EVENTS]: EMPTY,
-    [CANDIDATES]: {
-      status: 200,
-      body: { people: [{ userId: CY_ID, name: CY.name, email: "cy@example.com", missingCollections: [] }] },
-    },
-    // The first add was stored, but its answer never arrived; the retry finds the stored event (200).
-    [MEMBERS]: [new Error("connection lost"), { status: 200, body: change(1, "member.added", ADA.id, CY) }],
-  });
-  const panel = await openMembers();
-  fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add people" });
-  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Cy Prado/ }));
+it.each([new Error("connection lost"), { status: 503, body: {} }])(
+  "trying again after a lost answer sends the same eventId, and the stored add closes the dialog (%j)",
+  async (failure) => {
+    const CY = { id: CY_ID, name: "Cy Prado" };
+    const api = renderRoom({
+      [EVENTS]: EMPTY,
+      [CANDIDATES]: {
+        status: 200,
+        body: { people: [{ userId: CY_ID, name: CY.name, email: "cy@example.com", missingCollections: [] }] },
+      },
+      // The first add was stored, but its answer never arrived; the retry finds the stored event (200).
+      [MEMBERS]: [failure, { status: 200, body: change(1, "member.added", ADA.id, CY) }],
+    });
+    const panel = await openMembers();
+    fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add people" });
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Cy Prado/ }));
 
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
-  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
+    expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add people" })).toBeNull());
-  const [first, second] = AddRoomMemberBody.array().parse(api.bodies);
-  expect(second?.eventId).toBe(first?.eventId);
-  expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoMember"]);
-});
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add people" })).toBeNull());
+    const [first, second] = AddRoomMemberBody.array().parse(api.bodies);
+    expect(second?.eventId).toBe(first?.eventId);
+    expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoMember"]);
+  },
+);
 
 // fails if: a suspension or a return reads otherwise than the lines of #3 (P5), a suspension does not name what the
 // person lost access to, or one the reconciliation wrote, by the system, breaks the conversation

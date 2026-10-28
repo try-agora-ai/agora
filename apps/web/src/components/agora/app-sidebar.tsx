@@ -29,7 +29,7 @@ import {
   ALL_ROOMS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
-  MEMBERS_PATH,
+  PEOPLE_PATH,
   RUNS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
@@ -59,6 +59,8 @@ type RoomsArea = {
   rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
   roomsError: string | null;
+  onRetryRooms: () => Promise<void>;
+  roomsPending?: boolean;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
@@ -208,6 +210,8 @@ export function AppSidebar(props: Props) {
           <RoomList
             rooms={props.rooms}
             error={props.roomsError}
+            onRetry={props.onRetryRooms}
+            pending={props.roomsPending}
             selectedRoomId={props.selectedRoomId}
             onOpenRoom={props.onOpenRoom}
             onNewRoom={props.onNewRoom}
@@ -225,8 +229,8 @@ export function AppSidebar(props: Props) {
               <Item
                 state={props.page === "members" ? "active" : "default"}
                 icon={Users}
-                label="Members"
-                href={MEMBERS_PATH}
+                label="People"
+                href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
               <Item
