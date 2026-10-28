@@ -55,7 +55,7 @@ it("Area=Library labels every area and hides the Rooms from Work", () => {
 });
 
 // fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization.
-it("Manage keeps Members, All Rooms and Runs without Setup or Rooms", () => {
+it("Manage keeps People, All Rooms and Runs without Setup or Rooms", () => {
   render(
     <SidebarProvider>
       <AppSidebar
@@ -77,7 +77,7 @@ it("Manage keeps Members, All Rooms and Runs without Setup or Rooms", () => {
   );
   const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
   expect(sidebar.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-    ["Members", "/manage/members"],
+    ["People", "/manage/people"],
     ["All Rooms", "/manage/rooms"],
     ["Runs", "/manage/runs"],
   ]);

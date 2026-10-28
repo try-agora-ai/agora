@@ -91,7 +91,7 @@ export function Members({
         <div className="flex flex-col gap-8 px-12 pt-10 pb-12">
           <header className="flex items-start gap-4">
             <div className="flex flex-1 flex-col gap-1">
-              <h1 className="text-2xl leading-9 font-semibold">Members</h1>
+              <h1 className="text-2xl leading-9 font-semibold">People</h1>
               <p className="text-sm text-muted-foreground">
                 People in {workspace.name} and the invites waiting for an answer.
               </p>

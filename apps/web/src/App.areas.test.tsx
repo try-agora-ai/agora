@@ -6,7 +6,7 @@ import { NO_ROOMS, SIGNED_IN, sidebar } from "./testing/render-app.tsx";
 // screen the person is on, sidebar and header, until it arrives.
 
 // fails if: opening an area before its chunk is in hides the sidebar and the header, leaving a blank page or a skeleton
-it("an Owner who opens Manage before its chunk is in keeps Work's sidebar and header until Members shows", async () => {
+it("an Owner who opens Manage before its chunk is in keeps Work's sidebar and header until People shows", async () => {
   // A module graph of its own, so no area is in yet: the setup loads them all for the other tests.
   vi.resetModules();
   const [{ default: App }, { createApiClient }, { fakeApiFetch }, { fakeRealtime }] = await Promise.all([
@@ -34,6 +34,6 @@ it("an Owner who opens Manage before its chunk is in keeps Work's sidebar and he
 
   expect(screen.queryByRole("navigation", { name: "Sidebar" })).not.toBeNull();
   expect(screen.queryByRole("heading", { level: 1, name: "Work" })).not.toBeNull();
-  expect(await screen.findByRole("heading", { name: "Members" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "People" })).toBeVisible();
   expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
 });
