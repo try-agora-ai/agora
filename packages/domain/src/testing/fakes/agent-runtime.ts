@@ -80,7 +80,10 @@ const times = (usage: AgentUsage, count: number): AgentUsage => ({
 export class FakeAgentRuntime implements AgentRuntime {
   /** What each reply received, without its signal, its callbacks and its tools. */
   readonly calls: Array<
-    Omit<AgentRuntimeInput, "signal" | "afterModelCall" | "mayCallModelAgain" | "onProgress" | "tools">
+    Omit<
+      AgentRuntimeInput,
+      "signal" | "afterModelCall" | "mayCallModelAgain" | "onProgress" | "onModelTiming" | "tools"
+    >
   > = [];
   /** #250: the names of the tools each reply was offered. */
   readonly toolsOffered: string[][] = [];
@@ -203,7 +206,16 @@ export class FakeAgentRuntime implements AgentRuntime {
   }
 
   async reply(input: AgentRuntimeInput): Promise<AgentReply> {
-    const { signal, afterModelCall, mayCallModelAgain, onProgress, tools = [], resume, ...received } = input;
+    const {
+      signal,
+      afterModelCall,
+      mayCallModelAgain,
+      onProgress,
+      onModelTiming: _timing,
+      tools = [],
+      resume,
+      ...received
+    } = input;
     this.calls.push(received);
     this.toolsOffered.push(tools.map((tool) => tool.name));
     for (const notify of this.started) notify();

@@ -252,7 +252,7 @@ it("on No access after the stream ended with suspended, focusing the tab reads t
   const { api, live } = renderApp(
     {
       "/api/me": AS_MEMBER,
-      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      "/api/rooms": [ROOMS, ROOMS, DESIGN_TEAM_BACK],
       [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
       [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
     },
@@ -272,7 +272,7 @@ it("on No access after the stream ended with suspended, focusing the tab reads t
   expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
   expect(screen.queryByRole("heading", { level: 2, name: "No access" })).toBeNull();
   expect(screen.queryByRole("note")).toBeNull();
-  expect(listReads(api.requests)).toHaveLength(2);
+  expect(listReads(api.requests)).toHaveLength(3);
 });
 
 // fails if: a list that marks the Room as No access leaves what the person wrote in the tab, to show again, still
@@ -315,7 +315,7 @@ it("the stream ending with suspended drops what was written in the Room, and it 
   const { live } = renderApp(
     {
       "/api/me": AS_MEMBER,
-      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      "/api/rooms": [ROOMS, ROOMS, DESIGN_TEAM_BACK],
       [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
       [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
       [`POST /api/rooms/${ROOM_A.id}/messages`]: neverAnswered.promise,
@@ -373,7 +373,7 @@ it("a late 404 to a message sent before the suspension keeps what was written af
   const { api, live } = renderApp(
     {
       "/api/me": AS_MEMBER,
-      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      "/api/rooms": [ROOMS, ROOMS, DESIGN_TEAM_BACK],
       [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
       [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
       [`POST /api/rooms/${ROOM_A.id}/messages`]: [before.promise, after.promise],
@@ -477,7 +477,7 @@ it.each(WAYS_BACK.flatMap((way) => ORDERS.map((order) => [way, order.join(" → 
     const { api, live } = renderApp(
       {
         "/api/me": AS_MEMBER,
-        "/api/rooms": way === "another Room was open" ? [ROOMS, ROOMS, ROOMS] : [ROOMS, DESIGN_TEAM_BACK],
+        "/api/rooms": way === "another Room was open" ? [ROOMS, ROOMS, ROOMS] : [ROOMS, ROOMS, DESIGN_TEAM_BACK],
         [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
         [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, history.promise],
         [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
@@ -1146,4 +1146,32 @@ it("renaming the open Room shows the new name in the sidebar at once", async () 
 
   expect(await within(sidebar()).findByRole("link", { name: "Launch v2" })).toHaveAttribute("aria-current", "page");
   expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
+});
+
+// fails if: a new Room key leaves the previous conversation or its error visible while waiting
+it.each(["loaded", "failed"])("a Room key change clears the previous %s result while waiting", async (previous) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: previous === "loaded" ? roomDetail(ROOM_A) : { status: 503, body: {} },
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      [`/api/rooms/${ROOM_A.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+      [`/api/rooms/${ROOM_B.id}`]: held.promise,
+      [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+      [`/api/rooms/${ROOM_B.id}/runs/attention`]: { status: 200, body: { runs: [] } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  if (previous === "loaded") await screen.findByRole("textbox", { name: "Message" });
+  else await screen.findByRole("alert");
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Design team" }));
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`));
+  expect(screen.queryByRole("heading", { name: "Product launch" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(document.querySelector('[data-slot="skeleton"]')).toBeVisible();
+  await act(async () => held.resolve(roomDetail(ROOM_B)));
+  await screen.findByRole("heading", { name: "Design team" });
 });

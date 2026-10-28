@@ -5,24 +5,26 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { ListedRoom } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
 import { Item } from "./item.tsx";
+import { LoadError } from "./load-error.tsx";
 
 type Props = {
   /** `null` while the list loads; State=Empty is an empty list. */
   rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
   error: string | null;
+  onRetry: () => Promise<void>;
+  pending?: boolean;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
 };
 
 /**
- * pen.dev: Navigation / Room list (State=Some|Empty|Loading|Error), design/91-room-list/. The person's Rooms in Work
- * and Library, a Navigation / Item each, and the "+" that opens New room. Each State is what these props show, not a
+ * pen.dev: Navigation / Room list (State=Some|Empty|Loading|Error), design/91-room-list/. The person's Rooms in Work, a Navigation / Item each, and the "+" that opens New Room. Each State is what these props show, not a
  * prop. The "@" is the Room's `mentioned`; no reading of the list says yet that an agent works in a Room, so the
  * Item's Working=Yes has no data here.
  */
-export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }: Props) {
+export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, onRetry, pending }: Props) {
   return (
     <SidebarGroup className="gap-1 p-0">
       <div className="flex items-center">
@@ -36,16 +38,19 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }
           variant="ghost"
           size="icon-xs"
           className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
-          aria-label="New room"
+          aria-label="New Room"
           onClick={onNewRoom}
         >
           <Plus />
         </Button>
       </div>
       {error !== null && (
-        <p role="alert" className="text-xs">
-          {error}
-        </p>
+        <LoadError
+          message={error}
+          onRetry={onRetry}
+          pending={pending}
+          className="text-sidebar-foreground [&_button]:text-sidebar-foreground"
+        />
       )}
       {rooms === null && error === null && <Skeleton className="h-9 bg-sidebar-accent" />}
       {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}

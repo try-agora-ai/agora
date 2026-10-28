@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import { openSidebarArea } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #457: the web as it ships is split by area (Work with the Room, Library, each page of Manage), and the Markdown
@@ -195,7 +196,10 @@ const HISTORY_REFUSALS = [
     answer: "500",
     reply: { status: 500 },
     shows: (page: Page) =>
-      page.getByRole("log", { name: "Conversation" }).getByRole("alert").filter({ hasText: "unexpected format" }),
+      page
+        .getByRole("log", { name: "Conversation" })
+        .getByRole("alert")
+        .filter({ hasText: "Agora couldn't load this." }),
   },
 ] as const;
 // fails if: the wait for the Markdown parser also holds what an answer to the history means: the Room stays with its
@@ -223,6 +227,7 @@ for (const { answer, reply, shows } of HISTORY_REFUSALS) {
     await eventsRead;
 
     await expect(shows(page)).toBeVisible();
+    if (answer === "500") await expect(shows(page).getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(page.getByRole("status", { name: "Loading messages" })).toHaveCount(0);
     expect(unscripted).toEqual([]);
     await context.close();
@@ -243,7 +248,7 @@ test("an Owner going to Manage before its chunk arrives keeps the sidebar and th
   const sidebar = page.getByRole("navigation", { name: "Sidebar" });
   await expect(sidebar.getByRole("button", { name: "Manage" })).toBeVisible();
 
-  await sidebar.getByRole("button", { name: "Manage" }).click();
+  await openSidebarArea(page, "Manage");
   for (const after of [300, 900]) {
     await page.waitForTimeout(after);
     await expect(sidebar).toBeVisible();

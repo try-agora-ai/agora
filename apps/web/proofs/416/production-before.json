@@ -1,0 +1,38 @@
+[
+  {
+    "viewport": 1440,
+    "width": 272,
+    "links": ["Agents", "Connections", "Collections", "Tools", "Weekly sync", "Launch plan", "General"],
+    "rooms": 3,
+    "setup": 0,
+    "segments": [40, 124, 40],
+    "rows": [36, 36, 36, 36, 36, 36, 36]
+  },
+  {
+    "viewport": 1181,
+    "width": 272,
+    "links": ["Agents", "Connections", "Collections", "Tools", "Weekly sync", "Launch plan", "General"],
+    "rooms": 3,
+    "setup": 0,
+    "segments": [40, 124, 40],
+    "rows": [36, 36, 36, 36, 36, 36, 36]
+  },
+  {
+    "viewport": 1180,
+    "width": 272,
+    "links": ["Agents", "Connections", "Collections", "Tools", "Weekly sync", "Launch plan", "General"],
+    "rooms": 3,
+    "setup": 0,
+    "segments": [40, 124, 40],
+    "rows": [36, 36, 36, 36, 36, 36, 36]
+  },
+  {
+    "viewport": 1100,
+    "width": 272,
+    "links": ["Agents", "Connections", "Collections", "Tools", "Weekly sync", "Launch plan", "General"],
+    "rooms": 3,
+    "setup": 0,
+    "segments": [40, 124, 40],
+    "rows": [36, 36, 36, 36, 36, 36, 36]
+  }
+]

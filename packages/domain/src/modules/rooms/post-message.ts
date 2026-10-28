@@ -84,6 +84,7 @@ export async function postMessage(
   orchestrator?: {
     admit: (tx: Tx, mentions: Mention[]) => Promise<AgentRequestRefusal | undefined>;
     queue: (tx: Tx, event: RoomEvent) => Promise<number[]>;
+    onCommitted?: ((at: number) => void) | undefined;
   },
 ): Promise<Result<{ event: RoomEvent; resent: boolean }, PostMessageError>> {
   const text = input.text.trim();
@@ -128,6 +129,7 @@ export async function postMessage(
     },
     {
       authorize,
+      onCommitted: orchestrator?.onCommitted,
       change: async (tx) => {
         // #365: under the Room's lock, so a suspension being written either is in the log already or comes after this.
         const { openedAtSeq } = input;

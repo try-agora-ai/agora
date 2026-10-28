@@ -10,6 +10,7 @@ import {
   toPublicId,
 } from "@agora/contracts";
 import type { RunFailure } from "@agora/domain";
+import { recordRunPhase } from "@agora/telemetry/workflow";
 import {
   ActivityCancellationType,
   ActivityFailure,
@@ -39,6 +40,9 @@ import { OUTPUT_CHECK_ATTEMPTS, OUTPUT_CHECK_TIMEOUT } from "./output-check.ts";
 import { RUN_REMOVED_FROM_QUEUE } from "./run-stop.ts";
 
 const { runSettings } = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
+const localStart = proxyLocalActivities<RunActivities>({ startToCloseTimeout: "10 seconds" });
+// ADR-0072: histories recorded before this patch keep the matching round trips.
+const LOCAL_START_PATCH = "local-run-start-520";
 const {
   markRunWorking,
   postReply,
@@ -140,7 +144,7 @@ type RedoReason = "permissions_changed" | "citation_outside_room";
 
 /** The model's turn, as both versions of the run call it. */
 function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
-  const { generateReply, generateReplyV2 } = proxyActivities<RunActivities>({
+  const { generateReply, generateReplyV2, generateReplyV3 } = proxyActivities<RunActivities>({
     startToCloseTimeout: settings.modelTimeoutMs,
     heartbeatTimeout: settings.heartbeatTimeoutMs,
     // The workflow waits for the activity to confirm the cancellation: the call to the model has stopped by then.
@@ -153,7 +157,7 @@ function modelTurn(settings: Awaited<ReturnType<typeof runSettings>>) {
       backoffCoefficient: 2,
     },
   });
-  return { generateReply, generateReplyV2 };
+  return { generateReply, generateReplyV2, generateReplyV3 };
 }
 
 /**
@@ -260,6 +264,8 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
   if (!patched(RUN_OUTCOMES_PATCH)) return runBefore37(request);
   if (!patched(PERMISSIONS_GATE_PATCH)) return runBefore305(request);
   const stops = patched(STOP_PATCH);
+  const startsLocally = patched(LOCAL_START_PATCH);
+  const firstTaskAt = Date.now();
   /** #387: a person stopped the run, and it is one that stops. */
   const stopped = () => stops && stopRequested;
   /** #387: nothing of the reply is posted; an action under way ended before this is called. */
@@ -273,8 +279,9 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
   let parkedOn: string | undefined;
   try {
     const settings = await runSettings();
-    const { generateReply, generateReplyV2 } = modelTurn(settings);
-    if (!(await startWorking(request, stops))) return { outcome: "removed_from_queue" };
+    const { generateReply, generateReplyV2, generateReplyV3 } = modelTurn(settings);
+    if (!(await startWorking(request, stops, startsLocally))) return { outcome: "removed_from_queue" };
+    if (startsLocally) recordRunPhase("run.task_to_working", toPublicId("run", request.runId), firstTaskAt, Date.now());
     // #20, item 6: the safety net, over the whole run: the generations redone (#305) share its total time. Past it,
     // the scope is cancelled, and the call to the model with it. #386 (E9): it stops while the run waits for an
     // approval, and goes on with the time that was left. #387: a stop cancels it too, and the run ends stopped.
@@ -302,7 +309,7 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
       let resume: ResumedReply | undefined;
       let park = 0;
       for (let redoCount = 0; ; redoCount++) {
-        let generated: Awaited<ReturnType<typeof generateReplyV2>>;
+        let generated: Awaited<ReturnType<typeof generateReplyV3>>;
         // #305, G5: the version this generation began with, posted with its reply.
         let generatedWith: number | undefined;
         const redo = refusedFor === undefined ? undefined : { count: redoCount, reason: refusedFor };
@@ -312,10 +319,16 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
             const begun =
               redo !== undefined && patched(CITATION_GATE_PATCH)
                 ? await beginRedoneGeneration(request, redo)
-                : await beginGeneration(request);
+                : await (startsLocally ? localStart.beginGeneration : beginGeneration)(request);
             // Before the patch, G0 answered nothing.
             if (carriesVersion) generatedWith = begun.permissionsVersion;
             if (!patched(APPROVAL_PATCH)) return generateReply(request, { keepPartial: true });
+            if (startsLocally)
+              return generateReplyV3(request, {
+                keepPartial: true,
+                firstTaskAt,
+                ...(resume !== undefined && { resume }),
+              });
             return generateReplyV2(request, { keepPartial: true, ...(resume !== undefined && { resume }) });
           });
           resume = undefined;
@@ -404,6 +417,14 @@ async function runSteps(request: RunRequest): Promise<RunEnd> {
                 : postGatedReplyV2(request, { text, sources, permissionsVersion }, redoCount),
           );
           if (!("redo" in posted)) {
+            if (posted.outcome === "posted" && generated.lastTokenAt !== undefined) {
+              recordRunPhase(
+                "run.last_token_to_post",
+                toPublicId("run", request.runId),
+                generated.lastTokenAt,
+                Date.now(),
+              );
+            }
             await scoreInShadow(request, settings, posted, sources);
             return posted;
           }
@@ -498,13 +519,14 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
  * The run starts working; false for a run a person removed from the queue (#387), which never works, when the workflow
  * is one that `stops`. A workflow from before fails, as it did, on a run that is not queued.
  */
-async function startWorking(request: RunRequest, stops: boolean): Promise<boolean> {
+async function startWorking(request: RunRequest, stops: boolean, locally = false): Promise<boolean> {
   try {
-    await markRunWorking(request);
+    await (locally ? localStart.markRunWorking : markRunWorking)(request);
     return true;
   } catch (error) {
-    const removed = error instanceof ActivityFailure && error.cause instanceof ApplicationFailure;
-    if (stops && removed && error.cause.type === RUN_REMOVED_FROM_QUEUE) return false;
+    // Local activities return their ApplicationFailure directly; remote ones wrap it in ActivityFailure.
+    const cause = error instanceof ActivityFailure ? error.cause : error;
+    if (stops && cause instanceof ApplicationFailure && cause.type === RUN_REMOVED_FROM_QUEUE) return false;
     throw error;
   }
 }

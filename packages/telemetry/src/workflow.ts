@@ -1,5 +1,7 @@
 import { context, propagation, ROOT_CONTEXT } from "@opentelemetry/api";
 
+export { recordRunPhase } from "./run-phases.ts";
+
 // What a workflow may take from the telemetry: it runs in Temporal's sandbox, so this entry imports only the
 // OpenTelemetry API, whose context there is the one Temporal's interceptor keeps (ADR-0033). It records nothing and
 // changes no command of the workflow, only the trace a later call goes on in.

@@ -749,3 +749,80 @@ it("the empty message warning goes away as soon as the person types", async () =
   expect(screen.queryByRole("alert")).toBeNull();
   expect(composer()).toHaveAttribute("aria-invalid", "false");
 });
+
+// fails if: a failed history cannot be retried locally or recovery never follows live messages
+it("a failed Room history retries only its reading and then receives live messages", async () => {
+  const api = renderRoom({
+    [EVENTS]: [{ status: 500, body: {} }, page([message(1, BEA_ID, "Recovered history")], 1)],
+    [ATTENTION]: { status: 200, body: { runs: [] } },
+  });
+  await screen.findByRole("alert");
+  expect(api.live.opened).toHaveLength(0);
+  const retry = screen.getByRole("button", { name: "Try again" });
+  act(() => {
+    retry.click();
+    retry.click();
+  });
+  await screen.findByText("Recovered history");
+  const source = await connected(api.live);
+  act(() => source.emit("room.event", pushed(message(2, BEA_ID, "Live after recovery"))));
+  await screen.findByText("Live after recovery");
+  expect(api.requests.filter((request) => request === `GET ${EVENTS}`)).toHaveLength(2);
+  expect(api.requests.filter((request) => request === ATTENTION)).toHaveLength(1);
+  expect(api.requests.filter((request) => !request.startsWith("GET "))).toEqual([]);
+});
+
+// fails if: coming back online leaves a failed history stuck or starts duplicate reads
+it("a failed Room history recovers when the browser comes back online", async () => {
+  const next = held();
+  const api = renderRoom({
+    [EVENTS]: [{ status: 503, body: {} }, next.reply],
+    [ATTENTION]: { status: 200, body: { runs: [] } },
+  });
+  await screen.findByRole("alert");
+  act(() => window.dispatchEvent(new Event("online")));
+  act(() => window.dispatchEvent(new Event("online")));
+  await waitFor(() => expect(api.requests.filter((request) => request === `GET ${EVENTS}`)).toHaveLength(2));
+  next.release(page([message(1, BEA_ID, "Online again")], 1));
+  await screen.findByText("Online again");
+  await connected(api.live);
+  act(() => window.dispatchEvent(new Event("online")));
+  expect(api.requests.filter((request) => request === `GET ${EVENTS}`)).toHaveLength(2);
+});
+
+// fails if: a stream that reconnects for another followed Room does not recover this failed history
+it("a failed Room history recovers when the shared stream becomes ready", async () => {
+  const api = renderRoom({
+    [EVENTS]: [{ status: 503, body: {} }, page([message(1, BEA_ID, "Shared connection recovered")], 1)],
+    [ATTENTION]: { status: 200, body: { runs: [] } },
+  });
+  await screen.findByRole("alert");
+  const stop = api.live.realtime.follow("room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2", {
+    position: () => 0,
+    event: () => undefined,
+    ended: () => undefined,
+  });
+  try {
+    await connected(api.live);
+    await screen.findByText("Shared connection recovered");
+  } finally {
+    stop();
+  }
+});
+
+// fails if: the new unavailable failure stops retries of a message or changes its id on retry
+it("a message answered 503 stays pending and retries with the same id", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const next = held();
+  const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [{ status: 503, body: {} }, next.reply] });
+  await screen.findByRole("textbox", { name: "Message" });
+  type("Keep this message");
+  pressEnter();
+  await waitFor(() => expect(api.sent()).toHaveLength(1));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await waitFor(() => expect(api.sent()).toHaveLength(2));
+  expect(screen.getByText("Keep this message")).toBeVisible();
+  expect(api.sent()[1]?.eventId).toBe(api.sent()[0]?.eventId);
+  next.release({ status: 201, body: { ...message(1, ADA.id, "Keep this message"), eventId: api.sent()[0]?.eventId } });
+  await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull());
+});

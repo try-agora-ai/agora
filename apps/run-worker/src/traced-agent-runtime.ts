@@ -29,8 +29,20 @@ function tracedTool(tool: AgentTool): AgentTool {
 export function tracedAgentRuntime(runtime: AgentRuntime): AgentRuntime {
   return {
     reply: (input) =>
-      traceModelCall(input.model, () => runtime.reply({ ...input, tools: input.tools?.map(tracedTool) }), {
-        contextSectionTokens: input.contextSectionTokens,
-      }),
+      traceModelCall(
+        input.model,
+        (timing) =>
+          runtime.reply({
+            ...input,
+            tools: input.tools?.map(tracedTool),
+            onModelTiming: (event) => {
+              timing(event);
+              input.onModelTiming?.(event);
+            },
+          }),
+        {
+          contextSectionTokens: input.contextSectionTokens,
+        },
+      ),
   };
 }

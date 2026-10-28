@@ -119,7 +119,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
 export type ApiClient = ReturnType<typeof createApiClient>;
 
 /** `unauthenticated`: the API answered 401 (`unauthorized`), no valid session (never signed in, expired or signed out); the web shows the sign-in page. */
-export type ApiFailure = "unreachable" | "unexpected" | "unauthenticated";
+export type ApiFailure = "unreachable" | "unavailable" | "unexpected" | "unauthenticated";
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: ApiFailure };
 
 type Schema<T> = { safeParse(data: unknown): { success: true; data: T } | { success: false } };
@@ -134,6 +134,7 @@ async function read<T>(request: () => Promise<Response>, accepted: number, schem
     return { ok: false, failure: "unreachable" };
   }
   if (res.status === 401) return { ok: false, failure: "unauthenticated" };
+  if (res.status === 429 || res.status >= 500) return { ok: false, failure: "unavailable" };
   if (res.status !== accepted) return { ok: false, failure: "unexpected" };
   const parsed = schema.safeParse(await res.json().catch(() => undefined));
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, failure: "unexpected" };
@@ -314,8 +315,15 @@ export async function postMessage(
  * The person saw the Room up to `seq` (#17). `true` once the API took it, or answered that the Room is not theirs
  * (nothing left to tell); `false` when it must be sent again.
  */
-export async function markRoomRead(client: ApiClient, roomId: string, seq: number): Promise<boolean> {
-  const res = await client.rooms[":roomId"].read.$post({ param: { roomId }, json: { seq } }).catch(() => undefined);
+export async function markRoomRead(
+  client: ApiClient,
+  roomId: string,
+  seq: number,
+  keepalive = false,
+): Promise<boolean> {
+  const res = await client.rooms[":roomId"].read
+    .$post({ param: { roomId }, json: { seq } }, { init: { keepalive } })
+    .catch(() => undefined);
   return res?.status === 204 || res?.status === 404;
 }
 

@@ -9,7 +9,7 @@ import {
   SCHEDULED_RUNS_QUERY,
   SLOT_GRANTED_SIGNAL,
 } from "@agora/contracts";
-import { currentTraceparent, inTraceparent } from "@agora/telemetry/workflow";
+import { currentTraceparent, inTraceparent, recordRunPhase } from "@agora/telemetry/workflow";
 import { WorkflowExecutionAlreadyStartedError } from "@temporalio/common";
 import {
   allHandlersFinished,
@@ -174,6 +174,7 @@ async function checkStillOpen(runId: string, gone: () => void): Promise<void> {
  * already.
  */
 async function startRun(request: RunRequest): Promise<{ ended: Promise<unknown> } | undefined> {
+  const selectedAt = Date.now();
   try {
     const child = await startChild(RUN_WORKFLOW, {
       workflowId: runWorkflowId(request.runId),
@@ -183,6 +184,7 @@ async function startRun(request: RunRequest): Promise<{ ended: Promise<unknown> 
       // The run outlives the schedule's execution: it continues as new, and the run tells it when it ends.
       parentClosePolicy: ParentClosePolicy.ABANDON,
     });
+    recordRunPhase("run.schedule_to_child", runWorkflowId(request.runId), selectedAt, Date.now());
     return { ended: child.result() };
   } catch (error) {
     if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;

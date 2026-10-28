@@ -129,6 +129,54 @@ it("a typing change for 50 streams reads the live state once and shares the memb
   }
 });
 
+// fails if: ready bypasses the shared reader, omits live state, or reuses access after removal
+it("50 ready snapshots share one live read and recheck each recipient before the next snapshot", async () => {
+  const probe = await probeRedis(testWorker().redisUrl);
+  const redis = createRedis({ url: probe.url, keyPrefix: testWorker().redisPrefix });
+  const deps = makeTestDeps({ redis });
+  const follows: Awaited<ReturnType<typeof followRoom>>[] = [];
+  try {
+    const { ada, roomId } = await adaRoom(deps);
+    const people = await membersOf(roomId, 50);
+    await enterPresence(deps, ada, { roomId, streamId: "initial" });
+    await signalTyping(deps, ada, { roomId, typing: true });
+    follows.push(...(await Promise.all(people.map((auth) => followRoom(deps, auth, { roomId })))));
+    const queries = countQueries(deps.db.$client);
+    const before = probe.commands().filter((command) => command === "EVAL").length;
+    queries.counting = true;
+    const snapshots = await Promise.all(
+      follows.map((follow) => {
+        if (!follow.ok) throw new Error(follow.error.code);
+        return follow.value.snapshotLive();
+      }),
+    );
+    queries.counting = false;
+    for (const snapshot of snapshots) {
+      expect(snapshot).toEqual({ present: [ada.userId], typing: [{ type: "user", id: ada.userId }] });
+    }
+    expect(
+      probe
+        .commands()
+        .filter((command) => command === "EVAL")
+        .slice(before),
+    ).toEqual(["EVAL"]);
+    expect(queries.queries).toBe(3);
+
+    const [removed] = people;
+    const [follow] = follows;
+    if (!removed || !follow?.ok) throw new Error("one member follow");
+    await testWorker().db.$client.query(
+      "delete from room_member where workspace_id = $1 and room_id = $2 and user_id = $3",
+      [ada.workspaceId, roomId, removed.userId],
+    );
+    expect(await follow.value.snapshotLive()).toEqual({ present: [], typing: [] });
+  } finally {
+    await Promise.all(follows.map((follow) => (follow.ok ? follow.value.stop() : undefined)));
+    await redis.close();
+    await probe.close();
+  }
+});
+
 // fails if: the live reader shares a snapshot across workspaces or returns state to someone denied access
 it("the shared live read gives no presence or typing to the Owner of another workspace", async () => {
   const deps = makeTestDeps();

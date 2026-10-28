@@ -239,8 +239,8 @@ it("the model's turn is retried 4 times at most, waiting from 2 seconds and doub
   const history = await env.client.workflow.getHandle(runWorkflowId(request.runId)).fetchHistory();
   const policies = (history.events ?? []).flatMap((event) => {
     const scheduled = event.activityTaskScheduledEventAttributes;
-    // #386: a run started now generates by `generateReplyV2`, with the same policy.
-    return scheduled?.activityType?.name === "generateReplyV2" ? [scheduled.retryPolicy] : [];
+    // ADR-0072: V3 keeps the model's retry policy.
+    return scheduled?.activityType?.name === "generateReplyV3" ? [scheduled.retryPolicy] : [];
   });
   expect(policies).toHaveLength(1);
   expect(policies[0]).toMatchObject({

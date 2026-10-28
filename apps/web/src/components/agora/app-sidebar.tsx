@@ -20,6 +20,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarSeparator,
 } from "@/components/ui/sidebar";
 import type { ListedRoom } from "@/lib/api.ts";
 import { initialsOf } from "@/lib/initials.ts";
@@ -51,21 +52,19 @@ type Common = {
   signOutError: string | null;
 };
 
-/** Work, and Library → Agents (#16), which shows the Rooms beside it as Work does. */
+/** Rooms belong to Work; Library receives the same shell state but never draws the list (#416). */
 type RoomsArea = {
   area: "work" | "library";
   /** `null` while the list loads; Rooms=Empty is an empty list. */
   rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
   roomsError: string | null;
+  onRetryRooms: () => Promise<void>;
+  roomsPending?: boolean;
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
-  /**
-   * In Library, its pages above the Rooms (design/241-library-collections, decision 1): Agents, Connections, only for
-   * Owners (design/240-library-connections, decision 6), Collections, and Tools, only for Owners (design/379-tools,
-   * decision 1).
-   */
+  /** Daily Library pages and Owner-only Setup (#416). */
   library?: {
     page: "agents" | "connections" | "collections" | "tools";
     onOpenAgents: () => void;
@@ -86,66 +85,26 @@ type ManageArea = {
 
 type Props = Common & (RoomsArea | ManageArea);
 
-/**
- * pen.dev: Navigation / AppSidebar (Area=Work|Library|Manage, Rooms=Some|Empty), design/89-navigation/. In Work and
- * Library, the Navigation / Room list (#91); in Manage, its pages. The button of the
- * current area shows its name; the others are icons. Rooms is the `rooms` list.
- */
+/** AppSidebar follows the approved #415 Workbench (agora-design-system, cb5e3cf); #416 keeps each area's content separate. */
 export function AppSidebar(props: Props) {
   const { user, workspace, onOpenWork, onOpenLibrary, onOpenManage, onSignOut, signingOut, signOutError } = props;
   const current = props.area;
   const areaButton = (area: typeof current) =>
-    current === area
-      ? "h-10 gap-2 rounded-lg text-13 text-foreground w-31"
-      : "size-10 rounded-lg text-sidebar-foreground";
+    cn(
+      "h-11 min-w-0 flex-col gap-0.5 rounded-md px-1 py-0 leading-3.5 font-normal hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4",
+      current === area && "bg-[oklch(from_var(--sidebar)_calc(l+0.06)_c_h)]! text-sidebar-foreground font-medium",
+    );
 
   return (
     <Sidebar
       collapsible="none"
       role="navigation"
       aria-label="Sidebar"
-      className="h-svh w-68 gap-4 border-r border-sidebar-border p-4"
+      className="app-sidebar h-svh w-68 [@media(max-width:1180px)]:w-56 shrink-0 gap-0 border-r border-sidebar-border p-4"
     >
       <SidebarHeader className="gap-4 p-0">
         {/* The sidebar sets the wordmark on a 44 px line, not the brand pages' 1.02. */}
         <Wordmark color="ivory" className="leading-11" />
-        <div className="flex gap-1">
-          <Button
-            variant={current === "work" ? "secondary" : "ghost"}
-            size={current === "work" ? "default" : "icon"}
-            className={areaButton("work")}
-            aria-current={current === "work" ? "page" : undefined}
-            aria-label={current === "work" ? undefined : "Work"}
-            onClick={current === "work" ? undefined : onOpenWork}
-          >
-            <PanelsTopLeft className="size-5" />
-            {current === "work" && "Work"}
-          </Button>
-          <Button
-            variant={current === "library" ? "secondary" : "ghost"}
-            size={current === "library" ? "default" : "icon"}
-            className={areaButton("library")}
-            aria-current={current === "library" ? "page" : undefined}
-            aria-label={current === "library" ? undefined : "Library"}
-            onClick={onOpenLibrary}
-          >
-            <Library className="size-5" />
-            {current === "library" && "Library"}
-          </Button>
-          {workspace.role === "owner" && (
-            <Button
-              variant={current === "manage" ? "secondary" : "ghost"}
-              size={current === "manage" ? "default" : "icon"}
-              className={cn(areaButton("manage"), current === "manage" && "w-auto px-3")}
-              aria-current={current === "manage" ? "page" : undefined}
-              aria-label={current === "manage" ? undefined : "Manage"}
-              onClick={current === "manage" ? undefined : onOpenManage}
-            >
-              <Settings2 className="size-5" />
-              {current === "manage" && "Manage"}
-            </Button>
-          )}
-        </div>
         <div className="flex h-11 items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent p-2">
           <span
             aria-hidden
@@ -155,14 +114,51 @@ export function AppSidebar(props: Props) {
           </span>
           <span className="truncate text-13 font-medium">{workspace.name}</span>
         </div>
-      </SidebarHeader>
-      <SidebarContent className="gap-4">
-        {props.area !== "manage" && props.library && (
-          <SidebarGroup className="gap-1 p-0">
-            <SidebarGroupLabel
-              id="library-label"
-              className="h-auto px-0 text-xs leading-normal font-normal text-sidebar-foreground"
+        <fieldset
+          aria-label="Workspace areas"
+          className="grid h-12.5 auto-cols-fr grid-flow-col gap-0.5 rounded-xl bg-sidebar-accent p-0.75"
+        >
+          <Button
+            variant="ghost"
+            size="default"
+            className={areaButton("work")}
+            aria-label="Work"
+            aria-current={current === "work" ? "page" : undefined}
+            onClick={current === "work" ? undefined : onOpenWork}
+          >
+            <PanelsTopLeft className="size-5" />
+            <span className="max-w-full truncate text-11 leading-3.5">Work</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="default"
+            className={areaButton("library")}
+            aria-label="Library"
+            aria-current={current === "library" ? "page" : undefined}
+            onClick={onOpenLibrary}
+          >
+            <Library className="size-5" />
+            <span className="max-w-full truncate text-11 leading-3.5">Library</span>
+          </Button>
+          {workspace.role === "owner" && (
+            <Button
+              variant="ghost"
+              size="default"
+              className={areaButton("manage")}
+              aria-label="Manage"
+              aria-current={current === "manage" ? "page" : undefined}
+              onClick={current === "manage" ? undefined : onOpenManage}
             >
+              <Settings2 className="size-5" />
+              <span className="max-w-full truncate text-11 leading-3.5">Manage</span>
+            </Button>
+          )}
+        </fieldset>
+      </SidebarHeader>
+      <SidebarContent className="gap-0 pt-4">
+        {props.area === "library" && props.library && (
+          <SidebarGroup className="gap-1 p-0">
+            <SidebarGroupLabel id="library-label" className="sr-only">
               Library
             </SidebarGroupLabel>
             <SidebarMenu aria-labelledby="library-label" className="gap-1">
@@ -173,15 +169,6 @@ export function AppSidebar(props: Props) {
                 href={AGENTS_PATH}
                 onOpen={props.library.onOpenAgents}
               />
-              {workspace.role === "owner" && (
-                <Item
-                  state={props.library.page === "connections" ? "active" : "default"}
-                  icon={Plug}
-                  label="Connections"
-                  href={CONNECTIONS_PATH}
-                  onOpen={props.library.onOpenConnections}
-                />
-              )}
               <Item
                 state={props.library.page === "collections" ? "active" : "default"}
                 icon={Layers}
@@ -189,27 +176,48 @@ export function AppSidebar(props: Props) {
                 href={COLLECTIONS_PATH}
                 onOpen={props.library.onOpenCollections}
               />
-              {workspace.role === "owner" && (
-                <Item
-                  state={props.library.page === "tools" ? "active" : "default"}
-                  icon={Wrench}
-                  label="Tools"
-                  href={TOOLS_PATH}
-                  onOpen={props.library.onOpenTools}
-                />
-              )}
             </SidebarMenu>
+            {workspace.role === "owner" && (
+              <>
+                <SidebarSeparator className="mx-0 mt-5 mb-2 w-full" />
+                <SidebarGroupLabel
+                  id="setup-label"
+                  className="h-auto px-2.5 pt-3 text-11 font-normal tracking-wider text-sidebar-foreground/70 uppercase"
+                >
+                  Setup
+                </SidebarGroupLabel>
+                <SidebarMenu aria-labelledby="setup-label" className="gap-1">
+                  <Item
+                    state={props.library.page === "connections" ? "active" : "default"}
+                    icon={Plug}
+                    label="Connections"
+                    href={CONNECTIONS_PATH}
+                    onOpen={props.library.onOpenConnections}
+                  />
+                  <Item
+                    state={props.library.page === "tools" ? "active" : "default"}
+                    icon={Wrench}
+                    label="Tools"
+                    href={TOOLS_PATH}
+                    onOpen={props.library.onOpenTools}
+                  />
+                </SidebarMenu>
+              </>
+            )}
           </SidebarGroup>
         )}
-        {props.area !== "manage" ? (
+        {props.area === "work" && (
           <RoomList
             rooms={props.rooms}
             error={props.roomsError}
+            onRetry={props.onRetryRooms}
+            pending={props.roomsPending}
             selectedRoomId={props.selectedRoomId}
             onOpenRoom={props.onOpenRoom}
             onNewRoom={props.onNewRoom}
           />
-        ) : (
+        )}
+        {props.area === "manage" && (
           <SidebarGroup className="gap-1 p-0">
             <SidebarGroupLabel
               id="manage-label"
@@ -228,7 +236,7 @@ export function AppSidebar(props: Props) {
               <Item
                 state={props.page === "all-rooms" ? "active" : "default"}
                 icon={MessagesSquare}
-                label="All rooms"
+                label="All Rooms"
                 href={ALL_ROOMS_PATH}
                 onOpen={props.onOpenAllRooms}
               />

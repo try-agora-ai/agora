@@ -162,7 +162,11 @@ model {
           Last-Event-ID). O stream retoma a partir desse seq, lendo do Postgres, e
           não manda o estado inicial: o histórico vem pelas rotas HTTP paginadas.
           Batimento a cada 15 s e encerramento pelo servidor antes do limite do
-          proxy (ADR-0021); o cliente reconecta com o último seq.
+          proxy (ADR-0021). Aos 10 minutos, reconnect sem id avisa a troca: a web abre
+          a substituta com a posição de cada Room e só fecha a antiga ao ready, sem
+          offline; no ready, substitui presença e "digitando" pelo snapshot completo,
+          inclusive listas vazias. Deduplica seq na sobreposição e ignora frames antigos.
+          A antiga entrega por até mais 1 s. Falhas mantêm o backoff (#519, ADR-0005).
           Presença e "digitando" são efêmeros: só no Valkey, com expiração, e saem
           sem id (room.presence, room.typing); o heartbeat e o sinal de typing chegam
           por POST /realtime/heartbeat e /realtime/typing. A menção a uma pessoa chega a
@@ -424,6 +428,8 @@ model {
       runExecutor = modulo 'Run Executor' {
         #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
+          #520 (ADR-0072): markRunWorking e beginGeneration locais, com patched e replay;
+          modelo remoto com heartbeat; spans do commit ao post e TTFT sem conteúdo.
           Workflow por run: steps persistidos, parar (sinal; a resposta retida não é
           postada e a Room recebe um registro do que já foi executado; #387, ADR-0071:
           o sinal cancela a geração, a espera por outro run, pela decisão ou pelo
