@@ -66,7 +66,7 @@ function held() {
   return { reply: promise, release: resolve };
 }
 
-const composer = () => screen.getByRole("textbox", { name: "Message" });
+const composer = () => screen.getByRole("combobox", { name: "Message" });
 const send = (text: string) => {
   fireEvent.change(composer(), { target: { value: text } });
   fireEvent.keyDown(composer(), { key: "Enter" });

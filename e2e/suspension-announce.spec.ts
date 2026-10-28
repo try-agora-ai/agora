@@ -106,7 +106,7 @@ test("suspension announces the loss of access to assistive technology", async ({
   await countReady(member);
   await member.page.goto(path);
   await expect.poll(() => member.page.evaluate(() => window.suspensionAnnounceReady)).toBeGreaterThan(0);
-  await expect(member.page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
+  await expect(member.page.getByRole("combobox", { name: "Message", exact: true })).toBeFocused();
   expect((await request(owner, "DELETE", `/collections/${collection.id}/grants/${memberId}`)).status()).toBe(204);
   await expect(member.page.getByRole("heading", { name: "No access", exact: true })).toBeVisible();
   await expectRoomMark(

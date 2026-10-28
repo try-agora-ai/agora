@@ -121,7 +121,7 @@ it("a full queue returns the draft with the queue explanation", async () => {
       },
     },
   });
-  const box = screen.getByRole("textbox", { name: "Message" });
+  const box = screen.getByRole("combobox", { name: "Message" });
   fireEvent.change(box, { target: { value: "@Atlas keep this request" } });
   fireEvent.keyDown(box, { key: "Enter" });
   await waitFor(() => expect(box).toHaveValue("@Atlas keep this request"));
@@ -306,7 +306,7 @@ it("too many agents returns all mentions to the editable composer with its corre
       },
     },
   });
-  const box = screen.getByRole("textbox", { name: "Message" });
+  const box = screen.getByRole("combobox", { name: "Message" });
   fireEvent.change(box, { target: { value: "@Atlas keep these mentions" } });
   fireEvent.keyDown(box, { key: "Enter" });
   await waitFor(() => expect(box).toHaveValue("@Atlas keep these mentions"));
@@ -416,7 +416,7 @@ it("a full queue reports the server limit with only one waiting request loaded",
     },
   });
   await screen.findByText("Queued", { exact: true });
-  const box = screen.getByRole("textbox", { name: "Message" });
+  const box = screen.getByRole("combobox", { name: "Message" });
   fireEvent.change(box, { target: { value: "@Atlas keep this request" } });
   fireEvent.keyDown(box, { key: "Enter" });
   await waitFor(() =>

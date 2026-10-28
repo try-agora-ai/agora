@@ -84,7 +84,7 @@ function held() {
   return { reply: promise, release: resolve };
 }
 
-const composer = () => screen.getByRole("textbox", { name: "Message" });
+const composer = () => screen.getByRole("combobox", { name: "Message" });
 const type = (text: string) => fireEvent.change(composer(), { target: { value: text } });
 const pressEnter = (init: { shiftKey?: boolean } = {}) => fireEvent.keyDown(composer(), { key: "Enter", ...init });
 const messages = () => screen.queryAllByRole("article");
@@ -133,7 +133,7 @@ it("Enter sends the message, which shows at once, says Sending… only after one
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
   const post = held();
   const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: post.reply });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   type("Hello Bea");
   pressEnter();
@@ -157,7 +157,7 @@ it("Enter sends the message, which shows at once, says Sending… only after one
 // fails if: Shift+Enter sends instead of breaking the line
 it("Shift+Enter does not send", async () => {
   const api = renderRoom({ [EVENTS]: EMPTY });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   type("first line");
   pressEnter({ shiftKey: true });
@@ -171,7 +171,7 @@ it("a send that fails stays sending and goes through by itself, with the same ev
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
   const retry = held();
   const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [new TypeError("Failed to fetch"), retry.reply] });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   type("Hello Bea");
   pressEnter();
@@ -195,7 +195,7 @@ it("after 30 seconds of failed attempts the message shows Not sent · Try again,
   const offline = Array.from({ length: 7 }, () => new TypeError("Failed to fetch"));
   const retry = held();
   const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [...offline, retry.reply] });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   type("Hello Bea");
   pressEnter();
@@ -227,13 +227,13 @@ it("a message not sent yet keeps being sent while another Room is open, and show
     [`/api/rooms/${hiring.id}/events`]: EMPTY,
     [MESSAGES]: [new TypeError("Failed to fetch"), retry.reply],
   });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
   type("Hello Bea");
   pressEnter();
   await waitFor(() => expect(api.sent()).toHaveLength(1));
 
   api.open(hiring);
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
   expect(screen.queryByText("Sending…")).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(1_000));
   await waitFor(() => expect(api.sent()).toHaveLength(2));
@@ -258,19 +258,19 @@ it("a message the Room answers with 404 while another Room is open is dropped, a
     [`/api/rooms/${hiring.id}/events`]: EMPTY,
     [MESSAGES]: gone.reply,
   });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
   type("Hello Bea");
   pressEnter();
   await waitFor(() => expect(api.sent()).toHaveLength(1));
 
   api.open(hiring);
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
   gone.release({ status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } });
   await waitFor(() => expect(api.requests.filter((call) => call === MESSAGES)).toHaveLength(1));
   api.open(ROOM);
 
   await waitFor(() => expect(api.requests.filter((call) => call === `GET ${EVENTS}`)).toHaveLength(2));
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
   expect(screen.queryByText("Hello Bea")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
   expect(api.sent()).toHaveLength(1);
@@ -341,7 +341,7 @@ it.each([
   "a message that is $name is refused on the page with a clear message, and the text is kept",
   async ({ text, alert }) => {
     const api = renderRoom({ [EVENTS]: EMPTY });
-    await screen.findByRole("textbox", { name: "Message" });
+    await screen.findByRole("combobox", { name: "Message" });
 
     type(text);
     pressEnter();
@@ -356,7 +356,7 @@ it.each([
 // fails if: a refusal from the API loses what the person typed
 it("a message the API refuses shows the API's message and gives the text back to the composer", async () => {
   renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: invalid("text: Use at most 20,000 characters in a message.") });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   type("Hello Bea");
   pressEnter();
@@ -650,7 +650,7 @@ it("opening a Room shows the message skeleton only after one second, with the co
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
   const history = held();
   renderRoom({ [EVENTS]: history.reply });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(1_000));
@@ -711,7 +711,7 @@ it.each([
   { length: 20_000, note: "Messages can have up to 20,000 characters.", counter: "20,000 / 20,000" },
 ])("a message of $length characters shows the limit note $counter", async ({ length, note, counter }) => {
   renderRoom({ [EVENTS]: EMPTY });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   type("x".repeat(length));
 
@@ -727,7 +727,7 @@ it.each([
 // fails if: a message over the limit is only flagged after pressing Enter, or the counter is missing
 it("a message over 20,000 characters is flagged while typing, with the counter, and is described to screen readers", async () => {
   renderRoom({ [EVENTS]: EMPTY });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   type("x".repeat(21_204));
 
@@ -740,7 +740,7 @@ it("a message over 20,000 characters is flagged while typing, with the counter, 
 // fails if: the empty message warning stays on screen after the person starts writing
 it("the empty message warning goes away as soon as the person types", async () => {
   renderRoom({ [EVENTS]: EMPTY });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
 
   pressEnter();
   expect(await screen.findByRole("alert")).toHaveTextContent("Write a message before sending it.");
@@ -815,7 +815,7 @@ it("a message answered 503 stays pending and retries with the same id", async ()
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
   const next = held();
   const api = renderRoom({ [EVENTS]: EMPTY, [MESSAGES]: [{ status: 503, body: {} }, next.reply] });
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
   type("Keep this message");
   pressEnter();
   await waitFor(() => expect(api.sent()).toHaveLength(1));

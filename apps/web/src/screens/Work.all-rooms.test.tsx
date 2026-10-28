@@ -111,7 +111,7 @@ it("an Owner opens a Room they are not in from All rooms: read-only, and not add
 
   expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
   expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Message" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
   expect(within(sidebar()).getByRole("link", { name: "Design team" })).not.toHaveAttribute("aria-current");
 });
@@ -145,7 +145,7 @@ it("after Join Room the Room joins the Owner's Work sidebar, selected", async ()
     "aria-current",
     "page",
   );
-  expect(screen.getByRole("textbox")).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Message" })).toBeVisible();
 });
 
 const JOINED = {
@@ -199,7 +199,7 @@ it("an Owner who joins the Room in another tab gets it in the Work sidebar of th
 
   act(() => source.emit("room.event", { roomId: ROOM_A.id, event: JOINED }, "1"));
 
-  expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+  expect(await screen.findByRole("combobox", { name: "Message" })).toBeVisible();
   expect(await within(sidebar()).findByRole("link", { name: "Product launch" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -311,7 +311,7 @@ it("an Owner removed by an admin while the Room is open goes back to reading it,
     },
     `/rooms/${ROOM_B.id}`,
   );
-  expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+  expect(await screen.findByRole("combobox", { name: "Message" })).toBeVisible();
   await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
   const source = live.latest();
   act(() => source.emit("ready", { rooms: [] }));
@@ -439,7 +439,7 @@ it("Join Room retries a 503 with the same eventId", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Join Room" }));
   await screen.findByText("Couldn't join. Try again.");
   fireEvent.click(screen.getByRole("button", { name: "Join Room" }));
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
   const [first, again] = api.bodies
     .filter((body) => JoinRoomBody.safeParse(body).success)
     .map((body) => JoinRoomBody.parse(body));

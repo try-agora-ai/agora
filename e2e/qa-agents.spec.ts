@@ -105,7 +105,7 @@ async function sharedRoom(browser: Browser, agentCount = 1) {
   await Promise.all([owner.goto(href), member.goto(href)]);
   for (const page of [owner, member]) {
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Message" })).toBeVisible();
   }
   return { owner, member, agents, room, name };
 }
@@ -115,7 +115,7 @@ const replies = (page: Page) => conversation(page).locator('[data-actor="agent"]
 const working = (page: Page) => page.getByRole("status", { name: "Agents working" });
 
 async function compose(page: Page, agents: string[], request: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = page.getByRole("combobox", { name: "Message" });
   for (const name of agents) {
     await box.pressSequentially(`@${name}`);
     await page
@@ -129,7 +129,7 @@ async function compose(page: Page, agents: string[], request: string) {
 
 async function send(page: Page, agents: string[], request: string) {
   await compose(page, agents, request);
-  await page.getByRole("textbox", { name: "Message" }).press("Enter");
+  await page.getByRole("combobox", { name: "Message" }).press("Enter");
   await expect(conversation(page).getByTestId("message-text").filter({ hasText: request })).toHaveCount(1);
 }
 
@@ -199,12 +199,12 @@ test("one agent serves five waiting requests in order and preserves a refused si
   const rejected = member.waitForResponse(
     (response) => response.request().method() === "POST" && response.url().endsWith(`/rooms/${room.id}/messages`),
   );
-  await member.getByRole("textbox", { name: "Message" }).press("Enter");
+  await member.getByRole("combobox", { name: "Message" }).press("Enter");
   const response = await rejected;
   expect(response.status()).toBe(409);
   expect((await response.json()).code).toBe("agent_queue_full");
   await expect
-    .soft(member.getByRole("textbox", { name: "Message" }))
+    .soft(member.getByRole("combobox", { name: "Message" }))
     .toHaveValue(/Sixth waiting request must stay here\./, { timeout: 2_000 });
   await expect
     .soft(member.getByText(`${agents[0]} already has 5 requests waiting here. Try again when one finishes.`))
@@ -246,7 +246,7 @@ test("a message mentioning four agents is refused atomically and stays editable"
   const rejected = member.waitForResponse(
     (response) => response.request().method() === "POST" && response.url().endsWith(`/rooms/${room.id}/messages`),
   );
-  await member.getByRole("textbox", { name: "Message" }).press("Enter");
+  await member.getByRole("combobox", { name: "Message" }).press("Enter");
   const response = await rejected;
   expect(response.status()).toBe(409);
   expect((await response.json()).code).toBe("too_many_agents");
@@ -254,7 +254,7 @@ test("a message mentioning four agents is refused atomically and stays editable"
   expect(await currentStates(owner, room.id)).toEqual([]);
   await expect(conversation(owner).getByTestId("message-text")).toHaveCount(0);
   await expect
-    .soft(member.getByRole("textbox", { name: "Message" }))
+    .soft(member.getByRole("combobox", { name: "Message" }))
     .toHaveValue(/This request exceeds the mention limit\./, { timeout: 2_000 });
   await expect
     .soft(member.getByText("Mention up to 3 agents in one message.", { exact: true }))
@@ -269,7 +269,7 @@ test("a short conversation rests above the composer while its agent works", asyn
   await send(owner, agents, "Summarize the launch risks.");
   await expect(working(owner)).toBeVisible();
   const line = await working(owner).boundingBox();
-  const composer = await owner.getByRole("textbox", { name: "Message" }).boundingBox();
+  const composer = await owner.getByRole("combobox", { name: "Message" }).boundingBox();
   if (!line || !composer) throw new Error("Missing conversation layout");
   expect(composer.y - line.y - line.height).toBeLessThan(60);
   held.open();
@@ -322,7 +322,7 @@ test("presence tracks each browser and the sidebar marks an agent working in ano
   expect(awayResponse.status()).toBe(201);
   RoomCreatedResponse.parse(await awayResponse.json());
   await member.reload();
-  await expect(member.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await expect(member.getByRole("combobox", { name: "Message" })).toBeVisible();
   const held = gate();
   model.willAnswer({ kind: "reply", text: "Background collaborator finished.", after: held.opened });
   await send(owner, agents, "Work while the other person leaves.");

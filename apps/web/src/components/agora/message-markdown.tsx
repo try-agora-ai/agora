@@ -171,9 +171,16 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
       );
     case "code":
       return (
-        <pre key={key} className="overflow-x-auto rounded-md bg-background p-3 font-mono text-13 whitespace-pre">
-          <code>{asWritten(node.value, context)}</code>
-        </pre>
+        <section
+          key={key}
+          aria-label="Code"
+          tabIndex={0}
+          className="overflow-x-auto rounded-md bg-background p-3 font-mono text-13 whitespace-pre"
+        >
+          <pre>
+            <code>{asWritten(node.value, context)}</code>
+          </pre>
+        </section>
       );
     case "break":
       return <br key={key} />;

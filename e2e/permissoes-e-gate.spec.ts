@@ -169,7 +169,7 @@ const conversation = (page: Page) => page.getByRole("log", { name: "Conversation
 const agentMessages = (page: Page) => conversation(page).locator('[data-actor="agent"]').getByTestId("message-text");
 
 async function send(page: Page, text: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = page.getByRole("combobox", { name: "Message" });
   await box.fill(text);
   await box.press("Enter");
   await expect(conversation(page).getByTestId("message-text").filter({ hasText: text })).toHaveCount(1);
@@ -177,7 +177,7 @@ async function send(page: Page, text: string) {
 
 /** Writes "@Atlas" through the mention list, as a person does, then the rest, and sends it. */
 async function mentionAtlas(page: Page, request: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = page.getByRole("combobox", { name: "Message" });
   await box.pressSequentially("@Atl");
   await page
     .getByRole("listbox", { name: "Mention" })

@@ -22,7 +22,7 @@ const tabOrder = () => [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].fi
 it("Skip to conversation is the first Tab stop, reached back from the composer, and puts the focus on the conversation", async () => {
   renderApp(IN_ROOM_A, `/rooms/${ROOM_A.id}`);
   const conversation = await screen.findByRole("log", { name: "Conversation" });
-  const composer = screen.getByRole("textbox", { name: "Message" });
+  const composer = screen.getByRole("combobox", { name: "Message" });
   const link = screen.getByRole("link", { name: "Skip to conversation" });
 
   // #108: opening a Room puts the focus in the composer, and the link does not take it away.

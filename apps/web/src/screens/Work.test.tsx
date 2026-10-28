@@ -24,7 +24,7 @@ const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found"
 const expectEmptyRoom = (name: string) => {
   expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
   expect(screen.queryAllByRole("article")).toHaveLength(0);
-  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(screen.getByRole("combobox", { name: "Message" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
 };
 
@@ -63,7 +63,7 @@ const expectNoAccess = async (name: string) => {
   expect(screen.getByText(NO_ACCESS_TEXT)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Members" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Collections" })).toBeNull();
-  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Message" })).toBeNull();
   expect(screen.queryByRole("log", { name: "Conversation" })).toBeNull();
 };
 
@@ -179,7 +179,7 @@ it("the stream ending with suspended announces the lost access and moves focus t
   await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
   const source = live.latest();
   act(() => source.emit("ready", { rooms: [] }));
-  act(() => screen.getByRole("textbox", { name: "Message" }).focus());
+  act(() => screen.getByRole("combobox", { name: "Message" }).focus());
   // A live region inserted with its text is not announced by every screen reader: it has to be there before.
   const regionsBefore = screen.queryAllByRole("status");
 
@@ -238,7 +238,7 @@ it("on No access, the list is read again every 30 seconds, and the Room opens it
   expect(listReads(api.requests)).toHaveLength(1);
   await act(() => vi.advanceTimersByTimeAsync(1_000));
 
-  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(await screen.findByRole("combobox", { name: "Message" })).toBeEnabled();
   expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
   expect(screen.queryByRole("heading", { level: 2, name: "No access" })).toBeNull();
   expect(within(sidebar()).getByRole("link", { name: "Design team" })).toHaveAttribute("aria-current", "page");
@@ -258,7 +258,7 @@ it("on No access after the stream ended with suspended, focusing the tab reads t
     },
     `/rooms/${ROOM_A.id}`,
   );
-  await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByRole("combobox", { name: "Message" });
   await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
   const source = live.latest();
   act(() => source.emit("ready", { rooms: [] }));
@@ -269,7 +269,7 @@ it("on No access after the stream ended with suspended, focusing the tab reads t
     window.dispatchEvent(new Event("focus"));
   });
 
-  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(await screen.findByRole("combobox", { name: "Message" })).toBeEnabled();
   expect(screen.queryByRole("heading", { level: 2, name: "No access" })).toBeNull();
   expect(screen.queryByRole("note")).toBeNull();
   expect(listReads(api.requests)).toHaveLength(3);
@@ -290,7 +290,7 @@ it("a list that marks the open Room as No access drops what was written there, a
     },
     `/rooms/${ROOM_A.id}`,
   );
-  const composer = await screen.findByRole("textbox", { name: "Message" });
+  const composer = await screen.findByRole("combobox", { name: "Message" });
   fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
   fireEvent.keyDown(composer, { key: "Enter" });
   expect(await screen.findByText("Draft before the suspension")).toBeVisible();
@@ -303,7 +303,7 @@ it("a list that marks the open Room as No access drops what was written there, a
     window.dispatchEvent(new Event("focus"));
   });
 
-  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(await screen.findByRole("combobox", { name: "Message" })).toBeEnabled();
   expect(screen.queryByText("Draft before the suspension")).toBeNull();
   expect(screen.queryByText("Sending…")).toBeNull();
 });
@@ -322,7 +322,7 @@ it("the stream ending with suspended drops what was written in the Room, and it 
     },
     `/rooms/${ROOM_A.id}`,
   );
-  const composer = await screen.findByRole("textbox", { name: "Message" });
+  const composer = await screen.findByRole("combobox", { name: "Message" });
   await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
   const source = live.latest();
   act(() => source.emit("ready", { rooms: [] }));
@@ -336,7 +336,7 @@ it("the stream ending with suspended drops what was written in the Room, and it 
     window.dispatchEvent(new Event("focus"));
   });
 
-  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(await screen.findByRole("combobox", { name: "Message" })).toBeEnabled();
   expect(screen.queryByText("Draft before the suspension")).toBeNull();
   expect(screen.queryByText("Sending…")).toBeNull();
 });
@@ -380,7 +380,7 @@ it("a late 404 to a message sent before the suspension keeps what was written af
     },
     `/rooms/${ROOM_A.id}`,
   );
-  const composer = await screen.findByRole("textbox", { name: "Message" });
+  const composer = await screen.findByRole("combobox", { name: "Message" });
   await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
   const source = live.latest();
   act(() => source.emit("ready", { rooms: [] }));
@@ -392,7 +392,7 @@ it("a late 404 to a message sent before the suspension keeps what was written af
   act(() => {
     window.dispatchEvent(new Event("focus"));
   });
-  const back = await screen.findByRole("textbox", { name: "Message" });
+  const back = await screen.findByRole("combobox", { name: "Message" });
   fireEvent.change(back, { target: { value: "Written after access came back" } });
   fireEvent.keyDown(back, { key: "Enter" });
   expect(await screen.findByText("Written after access came back")).toBeVisible();
@@ -427,7 +427,7 @@ it("a late 404 to a message sent while another Room was open keeps what was writ
     },
     `/rooms/${ROOM_A.id}`,
   );
-  const composer = await screen.findByRole("textbox", { name: "Message" });
+  const composer = await screen.findByRole("combobox", { name: "Message" });
   fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
   fireEvent.keyDown(composer, { key: "Enter" });
   expect(await screen.findByText("Draft before the suspension")).toBeVisible();
@@ -436,7 +436,7 @@ it("a late 404 to a message sent while another Room was open keeps what was writ
   fireEvent.click(within(sidebar()).getByRole("link", { name: "Product launch" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
   await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
-  const back = screen.getByRole("textbox", { name: "Message" });
+  const back = screen.getByRole("combobox", { name: "Message" });
   fireEvent.change(back, { target: { value: "Written after the Room opened again" } });
   fireEvent.keyDown(back, { key: "Enter" });
   expect(await screen.findByText("Written after the Room opened again")).toBeVisible();
@@ -486,7 +486,7 @@ it.each(WAYS_BACK.flatMap((way) => ORDERS.map((order) => [way, order.join(" → 
       },
       `/rooms/${ROOM_A.id}`,
     );
-    const composer = await screen.findByRole("textbox", { name: "Message" });
+    const composer = await screen.findByRole("combobox", { name: "Message" });
     await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_A.id}/events`));
     fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
     fireEvent.keyDown(composer, { key: "Enter" });
@@ -507,7 +507,7 @@ it.each(WAYS_BACK.flatMap((way) => ORDERS.map((order) => [way, order.join(" → 
     }
     // The Room is readable again and its composer takes text while its history has not answered.
     await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
-    const back = await screen.findByRole("textbox", { name: "Message" });
+    const back = await screen.findByRole("combobox", { name: "Message" });
 
     for (const step of steps) {
       if (step === "history") await act(async () => history.resolve(NO_EVENTS));
@@ -603,14 +603,14 @@ it.each(AFTER_THE_RETURN.map((steps) => [steps.join(" → "), steps] as const))(
       },
       `/rooms/${ROOM_A.id}`,
     );
-    const composer = await screen.findByRole("textbox", { name: "Message" });
+    const composer = await screen.findByRole("combobox", { name: "Message" });
     fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
     fireEvent.keyDown(composer, { key: "Enter" });
     expect(await screen.findByText("Draft before the suspension")).toBeVisible();
     await reopenProductLaunch();
     await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
     // Opened again with access, its history still on its way: what is written now is before the suspension.
-    const back = await screen.findByRole("textbox", { name: "Message" });
+    const back = await screen.findByRole("combobox", { name: "Message" });
     fireEvent.change(back, { target: { value: "Written before the suspension" } });
     fireEvent.keyDown(back, { key: "Enter" });
     expect(await screen.findByText("Written before the suspension")).toBeVisible();
@@ -637,7 +637,7 @@ it.each(AFTER_THE_RETURN.map((steps) => [steps.join(" → "), steps] as const))(
     expect(screen.queryByText("Draft before the suspension")).toBeNull();
     expect(screen.queryByText("Sending…")).toBeNull();
     expect(screen.queryByText(/Not sent/)).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+    expect(screen.getByRole("combobox", { name: "Message" })).toBeEnabled();
   },
 );
 
@@ -680,13 +680,13 @@ async function refuseWrittenBeforeTheSuspension(
   steps: readonly ("history" | "late 404")[],
   replies: Record<"before" | "written" | "history", PromiseWithResolvers<Reply>>,
 ) {
-  const composer = await screen.findByRole("textbox", { name: "Message" });
+  const composer = await screen.findByRole("combobox", { name: "Message" });
   fireEvent.change(composer, { target: { value: "Draft before the suspension" } });
   fireEvent.keyDown(composer, { key: "Enter" });
   expect(await screen.findByText("Draft before the suspension")).toBeVisible();
   await reopenProductLaunch();
   await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(2));
-  const back = await screen.findByRole("textbox", { name: "Message" });
+  const back = await screen.findByRole("combobox", { name: "Message" });
   fireEvent.change(back, { target: { value: "Written before the suspension" } });
   fireEvent.keyDown(back, { key: "Enter" });
   expect(await screen.findByText("Written before the suspension")).toBeVisible();
@@ -752,7 +752,7 @@ it.each(
     }
 
     // Written once the API said the person was suspended since the opening: access is back by then.
-    const again = await screen.findByRole("textbox", { name: "Message" });
+    const again = await screen.findByRole("combobox", { name: "Message" });
     fireEvent.change(again, { target: { value: "Written after the return" } });
     fireEvent.keyDown(again, { key: "Enter" });
     await waitFor(() => expect(postedTexts(api.bodies).at(-1)).toBe("Written after the return"));
@@ -812,7 +812,7 @@ it("a 404 to the Room's reading after a refusal drops what was written waiting f
     `/rooms/${ROOM_A.id}`,
   );
   await refuseWrittenBeforeTheSuspension(api, ["history", "late 404"], { before, written, history });
-  const again = screen.getByRole("textbox", { name: "Message" });
+  const again = screen.getByRole("combobox", { name: "Message" });
   fireEvent.change(again, { target: { value: "Written while the Room is read again" } });
   fireEvent.keyDown(again, { key: "Enter" });
   expect(await screen.findByText("Written while the Room is read again")).toBeVisible();
@@ -826,7 +826,7 @@ it("a 404 to the Room's reading after a refusal drops what was written waiting f
   act(() => window.history.pushState(null, "", `/rooms/${ROOM_A.id}`));
   act(() => window.dispatchEvent(new PopStateEvent("popstate")));
 
-  expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(await screen.findByRole("combobox", { name: "Message" })).toBeEnabled();
   await waitFor(() => expect(api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(3));
   expect(screen.queryByText("Written while the Room is read again")).toBeNull();
   expect(postedTexts(api.bodies)).toEqual(["Draft before the suspension", "Written before the suspension"]);
@@ -862,7 +862,7 @@ async function holdAReadingThatOpensNoPeriod() {
   );
   const roomReads = () => api.requests.filter((r) => r === `GET /api/rooms/${ROOM_A.id}`).length;
   const write = async (text: string) => {
-    const composer = await screen.findByRole("textbox", { name: "Message" });
+    const composer = await screen.findByRole("combobox", { name: "Message" });
     fireEvent.change(composer, { target: { value: text } });
     fireEvent.keyDown(composer, { key: "Enter" });
     expect(await screen.findByText(text)).toBeVisible();
@@ -995,7 +995,7 @@ it("the address of a Room the person is not a member of says it was not found", 
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS, [`/api/rooms/${hidden}`]: NOT_FOUND }, `/rooms/${hidden}`);
 
   expectRoomNotFound(await screen.findByRole("heading", { name: "Room not found" }));
-  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Message" })).toBeNull();
 });
 
 // fails if: a malformed escape in the address throws while rendering and takes Work down with it
@@ -1164,12 +1164,12 @@ it.each(["loaded", "failed"])("a Room key change clears the previous %s result w
     },
     `/rooms/${ROOM_A.id}`,
   );
-  if (previous === "loaded") await screen.findByRole("textbox", { name: "Message" });
+  if (previous === "loaded") await screen.findByRole("combobox", { name: "Message" });
   else await screen.findByRole("alert");
   fireEvent.click(within(sidebar()).getByRole("link", { name: "Design team" }));
   await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`));
   expect(screen.queryByRole("heading", { name: "Product launch" })).toBeNull();
-  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Message" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(document.querySelector('[data-slot="skeleton"]')).toBeVisible();
   await act(async () => held.resolve(roomDetail(ROOM_B)));

@@ -46,7 +46,10 @@ export function useQuoteNavigation({ log, conversation, stickToBottom }: Options
     const target = conversation.current?.querySelector(`[data-seq="${goingTo}"]`);
     if (!target) return;
     stickToBottom.current = false;
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    target.scrollIntoView({
+      block: "center",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
     setHighlighted(goingTo);
     setGoingTo(null);
   }, [goingTo, conversation, stickToBottom]);

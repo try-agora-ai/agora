@@ -271,7 +271,11 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
           <MentionHighlights draft={draft} scrollTop={scrollTop} />
           <Textarea
             ref={textarea}
+            role="combobox"
             aria-label="Message"
+            aria-expanded={listOpen}
+            aria-autocomplete="list"
+            aria-haspopup="listbox"
             placeholder={`Message ${roomName}…`}
             value={draft.text}
             onChange={(event) => {

@@ -10,6 +10,19 @@ const agentReply = (text: string) =>
   render(<MessageBubble side="start" actor="agent" state="default" authorName="Atlas" text={text} />);
 const replyText = () => screen.getByTestId("message-text");
 
+// fails if: a fenced code block cannot be reached by Tab or has no accessible name
+it("a fenced code block is a focusable region named Code", () => {
+  agentReply("```ts\nconst ready = true;\n```");
+
+  const code = screen.queryByRole("region", { name: "Code" });
+  expect(code).toHaveAccessibleName("Code");
+  expect(code).toHaveRole("region");
+  expect(code).toHaveAttribute("tabindex", "0");
+  code?.focus();
+  expect(code).toHaveFocus();
+  expect(code).toHaveTextContent("const ready = true;");
+});
+
 const FORMATTED = [
   "## Launch risks",
   "",

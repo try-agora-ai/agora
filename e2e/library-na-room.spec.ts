@@ -104,7 +104,7 @@ const agentTexts = async (page: Page) =>
 
 /** Writes "@Atlas" through the mention list, as a person does, then the rest, and sends it. */
 async function mentionAtlas(page: Page, request: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = page.getByRole("combobox", { name: "Message" });
   await box.pressSequentially("@Atl");
   await page
     .getByRole("listbox", { name: "Mention" })

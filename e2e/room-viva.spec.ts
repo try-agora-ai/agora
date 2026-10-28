@@ -57,7 +57,7 @@ const agentMessagesOf = (page: Page) =>
   conversation(page).locator('[data-actor="agent"]').getByTestId("message-text").allInnerTexts();
 
 async function send(page: Page, text: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = page.getByRole("combobox", { name: "Message" });
   await box.fill(text);
   await box.press("Enter");
   await expect(conversation(page).getByTestId("message-text").filter({ hasText: text })).toHaveCount(1);
@@ -65,7 +65,7 @@ async function send(page: Page, text: string) {
 
 /** Writes "@Atlas" through the mention list, as a person does, then the rest, and sends it. */
 async function mentionAtlas(page: Page, request: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = page.getByRole("combobox", { name: "Message" });
   await box.pressSequentially("@Atl");
   await page
     .getByRole("listbox", { name: "Mention" })
@@ -120,9 +120,9 @@ test("the seven steps of the demo", async ({ browser }) => {
 
   // fails if: a message reaches the other person late, out of order, or without "is typing" while it is written
   await test.step("3. both exchange messages and see them in the same order, with who is typing", async () => {
-    await igor.page.getByRole("textbox", { name: "Message" }).pressSequentially("We ship on Friday");
+    await igor.page.getByRole("combobox", { name: "Message" }).pressSequentially("We ship on Friday");
     await expect(julia.page.getByRole("status", { name: "Typing" })).toContainText("Igor Santos");
-    await igor.page.getByRole("textbox", { name: "Message" }).press("Enter");
+    await igor.page.getByRole("combobox", { name: "Message" }).press("Enter");
     await send(julia.page, "Release notes by Thursday");
     await send(igor.page, "And support hears about it on Thursday afternoon");
 

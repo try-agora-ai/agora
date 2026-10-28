@@ -160,7 +160,7 @@ it("the Room New room creates opens empty, with the composer ready to write in",
 
   expect(await screen.findByRole("heading", { level: 1, name: "Launch plan" })).toBeVisible();
   expect(await screen.findByText("This is the start of Launch plan")).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(screen.getByRole("combobox", { name: "Message" })).toHaveFocus();
 });
 
 // fails if: the dialog, closing after its exit animation, takes the focus from the composer back to New room (#451)
@@ -203,7 +203,7 @@ it("the composer keeps the focus when the dialog of New room finishes closing af
     fireEvent.change(nameField(), { target: { value: "Launch plan" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create room" }));
     // The dialog is still in the page, closing, so the rest of the page is still hidden from the queries.
-    const composer = await screen.findByRole("textbox", { name: "Message", hidden: true });
+    const composer = await screen.findByRole("combobox", { name: "Message", hidden: true });
     await waitFor(() => expect(composer).toHaveFocus());
     expect(dialog).toHaveAttribute("data-state", "closed");
 
