@@ -195,7 +195,10 @@ const HISTORY_REFUSALS = [
     answer: "500",
     reply: { status: 500 },
     shows: (page: Page) =>
-      page.getByRole("log", { name: "Conversation" }).getByRole("alert").filter({ hasText: "unexpected format" }),
+      page
+        .getByRole("log", { name: "Conversation" })
+        .getByRole("alert")
+        .filter({ hasText: "Agora couldn't load this." }),
   },
 ] as const;
 // fails if: the wait for the Markdown parser also holds what an answer to the history means: the Room stays with its
@@ -223,6 +226,7 @@ for (const { answer, reply, shows } of HISTORY_REFUSALS) {
     await eventsRead;
 
     await expect(shows(page)).toBeVisible();
+    if (answer === "500") await expect(shows(page).getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(page.getByRole("status", { name: "Loading messages" })).toHaveCount(0);
     expect(unscripted).toEqual([]);
     await context.close();
