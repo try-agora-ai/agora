@@ -1,11 +1,13 @@
 import type { CollectionListResponse, DataSourceListResponse } from "@agora/contracts";
 import { Layers, Plus } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchCollections, fetchDataSources, removeCollection } from "@/lib/api.ts";
 import { originOf } from "@/lib/collections.ts";
 import { CollectionRow } from "./collection-row.tsx";
+import { LoadError } from "./load-error.tsx";
 import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
@@ -48,27 +50,27 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
   const [removing, setRemoving] = useState<Listed | null>(null);
 
+  const reading = useReadRetry(
+    useCallback(() => fetchCollections(client), [client]),
+    (result) => {
+      if (result.ok) {
+        setList(result.value);
+        setLoadError(null);
+      } else if (result.failure === "unauthenticated") onSignedOut();
+      else setLoadError(failureText(result.failure));
+    },
+  );
+  const owner = list?.canCreate ?? false;
   useEffect(() => {
+    if (!owner) return;
     let current = true;
-    void fetchCollections(client).then((result) => {
-      if (!current) return;
-      if (!result.ok) {
-        if (result.failure === "unauthenticated") onSignedOut();
-        else setLoadError(failureText(result.failure));
-        return;
-      }
-      setList(result.value);
-      // Only an Owner manages: the names of the Connections are theirs to read. Who has access and the Rooms come
-      // with the list (#285), not by a call per Collection.
-      if (!result.value.canCreate) return;
-      void fetchDataSources(client).then((sources) => {
-        if (current && sources.ok) setDataSources(sources.value.dataSources);
-      });
+    void fetchDataSources(client).then((sources) => {
+      if (current && sources.ok) setDataSources(sources.value.dataSources);
     });
     return () => {
       current = false;
     };
-  }, [client, failureText, onSignedOut]);
+  }, [client, owner]);
 
   async function remove(collection: Listed) {
     const outcome = outcomeOf(await removeCollection(client, collection.id), failureText);
@@ -86,7 +88,6 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
     return outcome;
   }
 
-  const owner = list?.canCreate ?? false;
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
       <header className="flex items-start gap-3">
@@ -108,7 +109,7 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
         )}
       </header>
       {banner}
-      {loadError !== null && <p role="alert">{loadError}</p>}
+      {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
       {list === null && loadError === null && <Skeleton className="h-18" />}
       {list !== null && list.collections.length === 0 && (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">

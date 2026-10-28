@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { InviteLinkDialog } from "@/components/agora/invite-link-dialog.tsx";
 import { InvitePeopleDialog } from "@/components/agora/invite-people-dialog.tsx";
+import { LoadError } from "@/components/agora/load-error.tsx";
 import { MembersConfirmation } from "@/components/agora/members-confirmation.tsx";
 import { PendingInvites, PeopleList } from "@/components/agora/members-lists.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
@@ -102,7 +103,12 @@ export function Members({
           </header>
           {/* #121: under the header of every area, in the page flow. */}
           {connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
-          {error !== null && <Notice>{error}</Notice>}
+          {error !== null &&
+            (members === null ? (
+              <LoadError message={error} pending={list.pending} onRetry={list.reload} />
+            ) : (
+              <Notice>{error}</Notice>
+            ))}
           {members === null && error === null && <Skeleton className="h-40" />}
           {members !== null && (
             <>

@@ -1,7 +1,10 @@
 import type { MeResponse, SignInPeopleResponse } from "@agora/contracts";
 import { Suspense, startTransition, useCallback, useEffect, useState } from "react";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
+import { AuthPage } from "@/components/agora/auth-page.tsx";
+import { LoadError } from "@/components/agora/load-error.tsx";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -14,6 +17,7 @@ import {
   signOut,
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
+import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import {
   AGENTS_PATH,
@@ -34,12 +38,6 @@ const { Area: Work } = work;
 const { Area: ManageAllRooms } = manageAllRooms;
 const { Area: ManageRuns } = manageRuns;
 const { Area: Members } = members;
-
-const failureText: Record<Exclude<ApiFailure, "unauthenticated">, string> = {
-  unreachable: "Could not reach the API.",
-  unexpected: "The API answered in an unexpected format.",
-};
-const textOf = (failure: Exclude<ApiFailure, "unauthenticated">) => failureText[failure];
 
 /** The page the login lands on when it does not finish (the API redirects there with `?error=`). */
 const SIGN_IN_PATH = "/sign-in";
@@ -121,21 +119,21 @@ function Screens({
     startTransition(() => setPath(next));
   }, []);
 
-  const load = useCallback(async () => {
-    const result = await fetchMe(client);
-    if (result.ok) {
-      forgetSignInEmail();
-      // The loading skeleton stays until the chunk of the area the page opens at is in, rather than a blank page. Only a
-      // session with a workspace downloads it: the page to sign in and the first access never need it.
-      if (opening && result.value.workspace && !opening.loaded()) await opening.preload();
-      setState({ kind: "signed-in", me: result.value });
-    } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
-    else setState({ kind: "failed", failure: result.failure });
-  }, [client, opening]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const reading = useReadRetry(
+    useCallback(async () => {
+      const result = await fetchMe(client);
+      if (result.ok && opening && result.value.workspace && !opening.loaded()) await opening.preload();
+      return result;
+    }, [client, opening]),
+    (result) => {
+      if (result.ok) {
+        forgetSignInEmail();
+        setState({ kind: "signed-in", me: result.value });
+      } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
+      else setState({ kind: "failed", failure: result.failure });
+    },
+  );
+  const load = reading.load;
 
   const [people, setPeople] = useState<SignInPeopleResponse["people"]>([]);
   const signedOutNow = state.kind === "signed-out";
@@ -171,9 +169,9 @@ function Screens({
   }
   if (state.kind === "failed") {
     return (
-      <p role="alert" className="m-6">
-        {failureText[state.failure]}
-      </p>
+      <AuthPage>
+        <LoadError message={readFailureText(state.failure)} pending={reading.pending} onRetry={reading.retry} />
+      </AuthPage>
     );
   }
 
@@ -209,7 +207,7 @@ function Screens({
     const result = await signOut(client);
     // Only a confirmed sign-out shows the sign-in page; otherwise the session may still be open.
     if (!result.ok)
-      return result.failure === "unreachable" ? failureText.unreachable : "Could not sign out. Try again.";
+      return result.failure === "unreachable" ? readFailureText("unreachable") : "Could not sign out. Try again.";
     setState({ kind: "signed-out" });
     return null;
   }
@@ -254,7 +252,7 @@ function Screens({
             setState({ kind: "signed-out" });
             return null;
           }
-          return result.failure === "refused" ? result.message : failureText[result.failure];
+          return result.failure === "refused" ? result.message : readFailureText(result.failure);
         }}
       />
     );
@@ -268,7 +266,7 @@ function Screens({
         realtime={realtime}
         user={me.user}
         workspace={me.workspace}
-        failureText={textOf}
+        failureText={readFailureText}
         onSignedOut={signedOut}
         onSignOut={endSession}
         onOpenWork={() => go("/")}
@@ -302,7 +300,7 @@ function Screens({
         realtime={realtime}
         user={me.user}
         workspace={me.workspace}
-        failureText={textOf}
+        failureText={readFailureText}
         onSignedOut={signedOut}
         onSignOut={endSession}
         onOpenWork={() => go("/")}
@@ -326,7 +324,7 @@ function Screens({
       initialPath={path}
       initialSearch={location.search}
       navigate={navigate}
-      failureText={textOf}
+      failureText={readFailureText}
       onSignedOut={signedOut}
       onSignOut={endSession}
       onOpenManage={() => go(PEOPLE_PATH)}
