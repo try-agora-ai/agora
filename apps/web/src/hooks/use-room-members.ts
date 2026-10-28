@@ -69,23 +69,27 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   const failureOf = (failure: Exclude<ApiFailure, "unauthenticated"> | "not_found") =>
     failure === "not_found" ? "Room not found." : failureText(failure);
 
-  const loadCandidates = useCallback(async (): Promise<Candidates | string> => {
-    // The requirement is only context for the list: without it, the dialog lists the people and states no rule.
-    const [result, collections] = await Promise.all([
-      fetchRoomCandidates(client, room.id, readSignal()),
-      fetchRoomCollections(client, room.id, readSignal()),
-    ]);
-    if (result.ok) {
-      const requirement = collections.ok ? collections.value.collections.map((collection) => collection.name) : [];
-      return { people: result.value.people, requirement };
-    }
-    if (result.failure === "refused") return result.message;
-    if (result.failure === "unauthenticated") {
-      signedOutRef.current();
-      return "Your session ended.";
-    }
-    return failureText(result.failure);
-  }, [client, room.id, failureText]);
+  const loadCandidates = useCallback(
+    async (signal?: AbortSignal): Promise<Candidates | string> => {
+      const combined = signal ? AbortSignal.any([readSignal(), signal]) : readSignal();
+      // The requirement is only context for the list: without it, the dialog lists the people and states no rule.
+      const [result, collections] = await Promise.all([
+        fetchRoomCandidates(client, room.id, combined),
+        fetchRoomCollections(client, room.id, combined),
+      ]);
+      if (result.ok) {
+        const requirement = collections.ok ? collections.value.collections.map((collection) => collection.name) : [];
+        return { people: result.value.people, requirement };
+      }
+      if (result.failure === "refused") return result.message;
+      if (result.failure === "unauthenticated") {
+        signedOutRef.current();
+        return "Your session ended.";
+      }
+      return failureText(result.failure);
+    },
+    [client, room.id, failureText],
+  );
 
   /**
    * Sends a change of members with the `eventId` of its earlier attempt, if that one ended without a definite
@@ -146,18 +150,21 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   }
 
   /** "Add agent" (#17): the catalog's active agents not in the Room, or the message to show. */
-  const loadAgentCandidates = useCallback(async (): Promise<AgentResponse[] | string> => {
-    const result = await fetchAgents(client, readSignal());
-    if (result.ok) {
-      const inRoom = new Set(agents.map((agent) => agent.agentId));
-      return result.value.agents.filter((agent) => !agent.archived && !inRoom.has(agent.id));
-    }
-    if (result.failure === "unauthenticated") {
-      signedOutRef.current();
-      return "Your session ended.";
-    }
-    return failureText(result.failure);
-  }, [client, agents, failureText]);
+  const loadAgentCandidates = useCallback(
+    async (signal?: AbortSignal): Promise<AgentResponse[] | string> => {
+      const result = await fetchAgents(client, signal ? AbortSignal.any([readSignal(), signal]) : readSignal());
+      if (result.ok) {
+        const inRoom = new Set(agents.map((agent) => agent.agentId));
+        return result.value.agents.filter((agent) => !agent.archived && !inRoom.has(agent.id));
+      }
+      if (result.failure === "unauthenticated") {
+        signedOutRef.current();
+        return "Your session ended.";
+      }
+      return failureText(result.failure);
+    },
+    [client, agents, failureText],
+  );
 
   /** Adds one agent; resolves with what to show when it was not added, or `null`. */
   async function addAgent(agentId: string): Promise<string | null> {

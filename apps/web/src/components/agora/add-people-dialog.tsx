@@ -15,7 +15,7 @@ type Props = {
   roomName: string;
   workspaceName: string;
   /** The people of the workspace outside the Room and what the Room requires, or the message to show. */
-  loadCandidates: () => Promise<Candidates | string>;
+  loadCandidates: (signal: AbortSignal) => Promise<Candidates | string>;
   /** Adds one person; resolves with why they were not added, or `null`. */
   onAdd: (userId: string) => Promise<AddFailure | null>;
   /** "Request access" (#309): resolves with the Collections asked for, or the message to show. */
@@ -62,9 +62,10 @@ export function AddPeopleDialog({
 
   useEffect(() => {
     if (!open) return;
+    const controller = new AbortController();
     let current = true;
     setPeople(null);
-    void loadCandidates().then((loaded) => {
+    void loadCandidates(controller.signal).then((loaded) => {
       if (!current) return;
       if (typeof loaded === "string") setSubmitError(loaded);
       else {
@@ -73,6 +74,7 @@ export function AddPeopleDialog({
       }
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [open, loadCandidates]);

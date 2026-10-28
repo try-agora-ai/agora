@@ -130,44 +130,50 @@ it("unmount cancels the reading of messages between a reply and its request", as
 });
 
 // fails if: any of the Room's event-driven candidate readings drops the Room's cancellation scope
-it("leaving the Room cancels people, agent and Collection choices requested by its dialogs", async () => {
-  const { api, client } = held([
-    "/api/rooms/room_a/candidates",
-    "/api/rooms/room_a/collections",
-    "/api/agents",
-    "/api/rooms/room_a/collections/linkable",
-  ]);
-  const { result, unmount } = renderHook(() => ({
-    people: useRoomMembers({
-      client,
-      room: { id: "room_a", name: "Launch", createdAt: "2026-10-02T10:00:00.000Z", members: [] },
-      user: USER,
-      log: { events: [], record: noop },
-      failureText: () => "Failed",
-      onSignedOut: noop,
-      onLeft: noop,
-    }),
-    collections: useRoomCollections({
-      client,
-      roomId: "room_a",
-      open: false,
-      log: { events: [], record: noop },
-      failureText: () => "Failed",
-      onSignedOut: noop,
-    }),
-  }));
-  const done = [
-    result.current.people.loadCandidates(),
-    result.current.people.loadAgentCandidates(),
-    result.current.collections.loadLinkable(),
-  ];
-  expect(api.signals).toHaveLength(4);
-  unmount();
-  expect(api.signals.map((signal) => signal.aborted)).toEqual([true, true, true, true]);
-  await act(async () => {
-    await Promise.all(done);
-  });
-});
+it.each([false, true])(
+  "leaving the Room cancels people, agent and Collection choices (dialog signal: %s)",
+  async (withDialogSignal) => {
+    const { api, client } = held([
+      "/api/rooms/room_a/candidates",
+      "/api/rooms/room_a/collections",
+      "/api/agents",
+      "/api/rooms/room_a/collections/linkable",
+    ]);
+    const { result, unmount } = renderHook(() => ({
+      people: useRoomMembers({
+        client,
+        room: { id: "room_a", name: "Launch", createdAt: "2026-10-02T10:00:00.000Z", members: [] },
+        user: USER,
+        log: { events: [], record: noop },
+        failureText: () => "Failed",
+        onSignedOut: noop,
+        onLeft: noop,
+      }),
+      collections: useRoomCollections({
+        client,
+        roomId: "room_a",
+        open: false,
+        log: { events: [], record: noop },
+        failureText: () => "Failed",
+        onSignedOut: noop,
+      }),
+    }));
+    const dialog = new AbortController();
+    const signal = withDialogSignal ? dialog.signal : undefined;
+    const done = [
+      result.current.people.loadCandidates(signal),
+      result.current.people.loadAgentCandidates(signal),
+      result.current.collections.loadLinkable(signal),
+    ];
+    expect(api.signals).toHaveLength(4);
+    unmount();
+    expect(api.signals.map((signal) => signal.aborted)).toEqual([true, true, true, true]);
+    expect(dialog.signal.aborted).toBe(false);
+    await act(async () => {
+      await Promise.all(done);
+    });
+  },
+);
 
 // fails if: any history action drops the Room's cancellation scope after the initial page
 it("leaving the Room cancels older history, quoted requests, navigation and refresh", async () => {

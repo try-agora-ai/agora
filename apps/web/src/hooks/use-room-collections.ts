@@ -72,16 +72,23 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
     failure === "not_found" ? "Room not found." : failureText(failure);
 
   /** What "Add collection" offers, or the message to show when it could not be read. */
-  const loadLinkable = useCallback(async (): Promise<LinkableCollection[] | string> => {
-    const result = await fetchLinkableCollections(client, roomId, readSignal());
-    if (result.ok) return result.value.collections;
-    if (result.failure === "refused") return result.message;
-    if (result.failure === "unauthenticated") {
-      signedOutRef.current();
-      return "Your session ended.";
-    }
-    return failureRef.current(result.failure);
-  }, [client, roomId]);
+  const loadLinkable = useCallback(
+    async (signal?: AbortSignal): Promise<LinkableCollection[] | string> => {
+      const result = await fetchLinkableCollections(
+        client,
+        roomId,
+        signal ? AbortSignal.any([readSignal(), signal]) : readSignal(),
+      );
+      if (result.ok) return result.value.collections;
+      if (result.failure === "refused") return result.message;
+      if (result.failure === "unauthenticated") {
+        signedOutRef.current();
+        return "Your session ended.";
+      }
+      return failureRef.current(result.failure);
+    },
+    [client, roomId],
+  );
 
   /** Links one Collection with the `eventId` of its attempt; resolves with why it was not linked, or `null`. */
   async function link(collectionId: string, eventId: string): Promise<LinkFailure | null> {
