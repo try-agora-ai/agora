@@ -1,4 +1,5 @@
 import { type APIResponse, type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test";
+import { chooseSourceRoot } from "./connections.ts";
 import { stackInfo } from "./stack.ts";
 
 // What the collaboration journeys (room-colaboracao-*.spec.ts, from the QA of 2026-10-26) share: people signed in from
@@ -126,10 +127,7 @@ export async function syncedSource(page: Page, source: "Notion" | "Google Drive"
       .getByRole("dialog", { name: `Connect ${source}` })
       .getByRole("button", { name: `Continue to ${source === "Notion" ? "Notion" : "Google"}` })
       .click();
-    const choose = page.getByRole("dialog", { name: `Choose what to sync from ${source}` });
-    await tick(choose.getByRole("checkbox", { name: root, exact: true }));
-    await choose.getByRole("button", { name: "Start syncing" }).click();
-    await expect(choose).toHaveCount(0);
+    await chooseSourceRoot(page, source, root);
   }
   // The page follows a sync only while it runs: opened again, it reads the count from the server.
   await expect
