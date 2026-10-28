@@ -75,8 +75,8 @@ export function browserProbe() {
   new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) window.measure.lcp = entry.startTime;
   }).observe({ type: "largest-contentful-paint", buffered: true });
-  new PerformanceObserver((list) => {
-    for (const entry of list.getEntries()) {
+  const recordShifts = (entries) => {
+    for (const entry of entries) {
       if (entry.hadRecentInput) continue;
       if (entry.startTime - previousShift > 1000 || entry.startTime - windowStart > 5000) {
         windowStart = entry.startTime;
@@ -86,7 +86,19 @@ export function browserProbe() {
       windowScore += entry.value;
       window.measure.cls = Math.max(window.measure.cls, windowScore);
     }
-  }).observe({ type: "layout-shift", buffered: true });
+  };
+  const shifts = new PerformanceObserver((list) => recordShifts(list.getEntries()));
+  shifts.observe({ type: "layout-shift", buffered: true });
+  window.measure.resetCls = () => {
+    // Drain the outgoing phase before resetting; observer delivery may still be queued after a frame.
+    recordShifts(shifts.takeRecords());
+    const score = window.measure.cls;
+    windowStart = 0;
+    previousShift = 0;
+    windowScore = 0;
+    window.measure.cls = 0;
+    return score;
+  };
   new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
       if (entry.interactionId) window.measure.interactions.push(entry.duration);

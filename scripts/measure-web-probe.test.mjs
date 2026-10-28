@@ -46,3 +46,37 @@ test("the browser probe records latest LCP, the largest CLS session and real int
   assert.equal(Number(window.measure.cls.toFixed(3)), 0.11);
   assert.deepEqual(Array.from(window.measure.interactions), [64]);
 });
+
+// fails if: changing phase inherits the preceding session or pending observer entries leak into the next phase
+test("CLS phase boundaries drain pending shifts and reset the session", () => {
+  let emit;
+  let pending = [];
+  const window = {};
+  runInNewContext(`(${browserProbe.toString()})()`, {
+    window,
+    setTimeout,
+    MessageEvent,
+    PerformanceObserver: class {
+      constructor(callback) {
+        this.callback = callback;
+      }
+      observe({ type }) {
+        if (type === "layout-shift") emit = (entries) => this.callback({ getEntries: () => entries });
+      }
+      takeRecords() {
+        const records = pending;
+        pending = [];
+        return records;
+      }
+    },
+  });
+  assert.equal(typeof window.measure.resetCls, "function");
+  emit([{ startTime: 100, value: 0.03, hadRecentInput: false }]);
+  pending = [{ startTime: 200, value: 0.1, hadRecentInput: false }];
+  assert.equal(window.measure.resetCls(), 0.13);
+  emit([{ startTime: 300, value: 0.2, hadRecentInput: false }]);
+  assert.equal(window.measure.resetCls(), 0.2);
+  assert.equal(window.measure.cls, 0);
+  emit([{ startTime: 400, value: 0.01, hadRecentInput: false }]);
+  assert.equal(window.measure.cls, 0.01);
+});

@@ -99,7 +99,7 @@ export async function measureSample(browser, url, profileName, signal) {
     const vitals = await page.evaluate(() => ({ lcp: window.measure.lcp, cls: window.measure.cls }));
     if (!vitals.lcp) throw new Error("Missing Room LCP observation");
     save("LCP Room (last 50)", vitals.lcp, profileName === "mobile" ? "<= 3000" : "<= 1000");
-    save("CLS Room", vitals.cls, "<= 0.05", "score");
+    save("CLS Room opening", await page.evaluate(() => window.measure.resetCls()), "<= 0.05", "score");
     for (let n = 1; n <= 9; n++) {
       const count = await conversation(page).getByRole("article").count();
       const start = await clock(page);
@@ -114,26 +114,19 @@ export async function measureSample(browser, url, profileName, signal) {
       await frame(page);
       save(`Older messages page ${n}`, (await clock(page)) - start, "<= 400");
     }
+    save("CLS Room pagination", await page.evaluate(() => window.measure.resetCls()), "<= 0.05", "score");
+    const loaded = await conversation(page).getByRole("article").count();
+    if (loaded !== 500)
+      throw new Error(`Expected 500 loaded Room messages before interaction measurements; got ${loaded}`);
     await conversation(page).evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
     await frame(page);
-    await page.evaluate(() => {
-      window.measure.interactions = [];
-    });
-    await page.getByRole("button", { name: "Members", exact: true }).click();
-    await page.getByRole("complementary", { name: "Members" }).waitFor();
-    await frame(page);
-    save(
-      "INP Members (500, single interaction)",
-      await page.evaluate(() => Math.max(16, ...window.measure.interactions)),
-      "<= 200",
-    );
-    await page.getByRole("button", { name: "Close members" }).click();
     const script = async () =>
       (await cdp.send("Performance.getMetrics")).metrics.find((metric) => metric.name === "ScriptDuration").value *
       1000;
     for (const type of ["presence", "typing"]) {
+      if (type === "typing") await page.evaluate(() => window.measure.resetCls());
       const start = await script();
       await page.evaluate(
         ({ type, roomId, peer }) => {
@@ -147,7 +140,21 @@ export async function measureSample(browser, url, profileName, signal) {
       );
       await frame(page);
       save(`Script per ${type} event (500)`, (await script()) - start, "<= 16");
+      if (type === "typing")
+        save("CLS Room typing", await page.evaluate(() => window.measure.resetCls()), "<= 0.05", "score");
     }
+    await page.evaluate(() => {
+      window.measure.interactions = [];
+    });
+    await page.getByRole("button", { name: "Members", exact: true }).click();
+    await page.getByRole("complementary", { name: "Members" }).waitFor();
+    await frame(page);
+    save(
+      "INP Members (500, single interaction)",
+      await page.evaluate(() => Math.max(16, ...window.measure.interactions)),
+      "<= 200",
+    );
+    await page.getByRole("button", { name: "Close members" }).click();
     const sourceCount = await page.evaluate(() => {
       const source = window.measure.sources.findLast((item) => !item.closed);
       source.onerror?.(new Event("error"));
