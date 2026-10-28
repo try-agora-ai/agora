@@ -33,3 +33,23 @@ As duas jornadas do preenchimento falharam na mesma execução, nas asserções 
 | --- | --- | --- |
 | CSS da Room ativa | `sidebar-by-area.spec.ts`: the approved sidebar widths and equal area segments apply in every area | Fundo esperado `oklch(0.318291 0.00910696 159.345)`, recebido `rgb(36, 92, 255)`, exit 1. Restaurada. |
 | Callback de `Try again` da lista | `read-errors.test.tsx`: the Rooms list retries only its failed reading | Não encontra o heading `No Rooms yet` após clicar em Try again; exit 1. Restaurada. |
+
+## Validação final
+
+Todos os comandos acompanhados pelo autor até o fim em 2026-10-28, depois do merge `9df4f616`:
+
+| Comando | Resultado |
+| --- | --- |
+| `bun install --frozen-lockfile` | Exit 0; 846 instalações conferidas em 1.029 pacotes, sem mudanças. |
+| `bun audit --prod --audit-level=high` | Exit 0; 497 pacotes; nenhuma vulnerabilidade no nível solicitado, quatro abaixo dele. |
+| `bun run --filter @agora/web test` | Exit 0; 957 testes, 89 arquivos. |
+| `bun run test:e2e` | Exit 0; 54 passed (8.5m), suíte inteira, um worker. |
+| `bun run verify` | Exit 0; 475 scripts + 653 API + 493 Connectors + 103 contracts + 1.125 domínio + 252 Run Worker + 87 telemetria + 957 web = 4.145 testes; lint, checks, tipos e builds. |
+| `bun run arch:validate` | Exit 0; Valid (5 files). |
+| `./scripts/smoke-images.sh` | Exit 0; api, web, run-worker, core, credentials and connectors images start with environment variables only. |
+
+`bun run check:pr` passou na descrição do merge e é repetido após este registro, antes da atualização do PR. GitHub Actions suspenso por cobrança; os checks locais são o substituto solicitado.
+
+## Limpeza
+
+Mutações restauradas entre execuções; backups removidos. Os launchers encerraram processos, bancos e containers descartáveis das jornadas. O smoke removeu imagens, containers, rede e diretório sintético próprios. A infraestrutura própria `agora-wt-417`, iniciada nesta resolução, foi removida com `bun run worktree:remove-infra`. A configuração local permanece para infraestrutura própria; para rodar novamente, subir com `bun run infra:up`. Infraestrutura compartilhada preexistente preservada. Temporários de logs/descrição são removidos pelos caminhos exatos de mktemp depois de conferir o PR remoto. Permanecem branch, worktree e provas versionadas; sem processos iniciados por esta resolução em segundo plano. Sem merge do PR, nova revisão ou implantação.
