@@ -425,6 +425,16 @@ export async function countWorkingRuns(db: Db | Tx, auth: AuthContext, roomId: s
   return row?.working ?? 0;
 }
 
+/** #417: read the working marks for the caller's active Rooms in one query. */
+export async function findWorkingRoomIds(db: Db | Tx, auth: AuthContext, roomIds: string[]): Promise<Set<string>> {
+  if (roomIds.length === 0) return new Set();
+  const rows = await db
+    .selectDistinct({ roomId: run.roomId })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), inArray(run.roomId, roomIds), eq(run.status, "working")));
+  return new Set(rows.map((row) => row.roomId));
+}
+
 /**
  * #385: the runs of the Room not finished (queued or working), for its activity board; the order they were asked for
  * is the caller's to read, from the seq of each one's queued event.

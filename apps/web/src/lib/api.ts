@@ -151,6 +151,7 @@ export type ListedRoom = {
   name: string;
   mentioned: boolean;
   pendingApprovals?: number;
+  agentWorking?: boolean;
   access: "member" | "suspended";
 };
 
@@ -163,6 +164,7 @@ export async function fetchRooms(client: ApiClient): Promise<ApiResult<{ rooms: 
     name: room.name,
     mentioned: room.access === "member" && room.mentioned,
     pendingApprovals: room.access === "member" ? room.pendingApprovals : 0,
+    agentWorking: room.access === "member" && room.agentWorking,
     access: room.access,
   }));
   return { ok: true, value: { rooms } };

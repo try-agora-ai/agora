@@ -24,14 +24,14 @@ afterEach(() => {
 const marked = () =>
   within(screen.getByRole("list", { name: "Rooms" }))
     .getAllByRole("link")
-    .filter((link) => within(link).queryByText("@") !== null)
+    .filter((link) => within(link).queryByRole("img", { name: "Mentioned" }) !== null)
     .map((link) => link.getAttribute("href"));
 
 // fails if: the list does not show "@" beside a Room with a mention the person has not seen
 it("a Room with a mention not seen yet shows @ beside its name, and the others do not", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": listed(true) });
 
-  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
   expect(marked()).toEqual([`/rooms/${ROOM_B.id}`]);
 });
 
@@ -45,7 +45,7 @@ it("opening the Room clears the @ and marks it read up to its last message", asy
     [`POST /api/rooms/${ROOM_B.id}/read`]: NO_CONTENT,
   });
 
-  fireEvent.click(await screen.findByRole("link", { name: "Design team, mentioned" }));
+  fireEvent.click(await screen.findByRole("link", { name: "Design team Mentioned" }));
 
   expect(await screen.findByText("message 2")).toBeVisible();
   await waitFor(() => expect(marked()).toEqual([]));
@@ -70,7 +70,7 @@ it("with another Room open, a mention arriving live shows the @ without reloadin
 
   act(() => live.latest().emit("room.mentioned", { roomId: ROOM_B.id }));
 
-  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
   // A mention in the Room already open and visible is seen at once: no mark.
   act(() => live.latest().emit("room.mentioned", { roomId: ROOM_A.id }));
   expect(marked()).toEqual([`/rooms/${ROOM_B.id}`]);
@@ -179,7 +179,7 @@ it("a read the API did not take, with the Room left before the next try, lets th
 
   await waitFor(() => expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(2));
   fireEvent.click(screen.getByRole("button", { name: "Work" }));
-  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
   expect(reads(api.requests)).toHaveLength(1);
 });
 
@@ -201,7 +201,7 @@ it("a list asked before a live mention, and answered after it, keeps the @", asy
   await screen.findByRole("heading", { level: 1, name: "Product launch" });
   await waitFor(() => expect(live.opened).toHaveLength(1));
   act(() => live.latest().emit("room.mentioned", { roomId: ROOM_B.id }));
-  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
 
   await act(async () => list.release(listed(false)));
 
@@ -220,7 +220,7 @@ it("with no Room open, the list is read again every 30 seconds and shows a new @
   expect(listReads(api.requests)).toHaveLength(1);
   await act(() => vi.advanceTimersByTimeAsync(1_000));
 
-  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
   // The decision of #122 holds: the home screen opens no realtime connection.
   expect(live.opened).toHaveLength(0);
 });
@@ -234,7 +234,7 @@ it("the list is read again when the tab is focused", async () => {
     window.dispatchEvent(new Event("focus"));
   });
 
-  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
   expect(live.opened).toHaveLength(0);
 });
 
@@ -268,7 +268,7 @@ it("with a Room open, the list is read again when the tab is focused", async () 
     },
     `/rooms/${ROOM_A.id}`,
   );
-  expect(await screen.findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
 
   act(() => {
     window.dispatchEvent(new Event("focus"));
@@ -282,7 +282,7 @@ it("with a Room open, the list is read again when the tab is focused", async () 
 const markedIn = (tab: HTMLElement) =>
   within(within(tab).getByRole("list", { name: "Rooms" }))
     .getAllByRole("link")
-    .filter((link) => within(link).queryByText("@") !== null)
+    .filter((link) => within(link).queryByRole("img", { name: "Mentioned" }) !== null)
     .map((link) => link.getAttribute("href"));
 
 // #496: fails if: a mention read in one tab of the person stays marked in their other tab, which follows another Room
@@ -296,7 +296,7 @@ it("a mention read in another tab of the same person leaves this tab's list with
     },
     `/rooms/${ROOM_A.id}`,
   );
-  expect(await within(first.container).findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await within(first.container).findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
 
   const second = renderApp(
     {
@@ -332,7 +332,7 @@ it.each([
     },
     `/rooms/${ROOM_A.id}`,
   );
-  expect(await within(first.container).findByRole("link", { name: "Design team, mentioned" })).toBeVisible();
+  expect(await within(first.container).findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
 
   // Hears what the other tab tells, on that tab's own channel: once it has, this tab would have heard it too.
   const witness = new BroadcastChannel(`agora:room-read:${workspace.id}:${user.id}`);

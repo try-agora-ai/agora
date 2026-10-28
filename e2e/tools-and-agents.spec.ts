@@ -20,6 +20,7 @@ import {
   tick,
 } from "./support/collaboration.ts";
 import type { FakeModelAnswer } from "./support/fake-model.ts";
+import { expectRoomDot, expectRoomMark } from "./support/room-marks.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #393: the six steps of #394, with the real stack and third parties faked only at the network edge. Its name sorts
@@ -220,8 +221,14 @@ async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
   });
   await mention(ana.page, ["Atlas"], "Create the checkout handoff issue in ENG.");
   await expect(cards(ana.page)).toHaveAttribute("data-state", "pending");
-  await expect(roomLink(bruno.page, path)).toContainText("Approval needed");
+  await expect(roomLink(bruno.page, path).getByRole("img", { name: "Approval needed", exact: true })).toBeVisible();
+  await expectRoomMark(roomLink(bruno.page, path), "Approval needed", "rgb(240, 180, 41)", "approval-sidebar.png");
+  await expectRoomDot(
+    roomLink(bruno.page, path).getByRole("img", { name: "Approval needed", exact: true }),
+    "rgb(240, 180, 41)",
+  );
   expect(await bruno.page.evaluate(() => window.actionsNotices.attention)).toEqual([
+    { roomId: roomId, kind: "working", keys: ["kind", "roomId"] },
     { roomId: roomId, kind: "approvals", keys: ["kind", "roomId"] },
   ]);
   await expect(cards(owner.page)).toHaveAttribute("data-state", "pending");
@@ -259,9 +266,10 @@ async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
   expect(retry.status()).toBe(204);
   await expect.poll(() => resumedWithResult).toBe(true);
   expect(await creations()).toEqual([{ operation: "create_issue", args: { title: TITLE, team: "ENG" } }]);
-  await expect(roomLink(ana.page, path)).not.toContainText("Approval needed");
+  await expect(roomLink(ana.page, path).getByRole("img", { name: "Approval needed", exact: true })).toHaveCount(0);
   finish.open();
-  await expect(roomLink(ana.page, path)).toContainText(", mentioned");
+  await expect(roomLink(ana.page, path).getByRole("img", { name: "Mentioned", exact: true })).toBeVisible();
+  await expectRoomMark(roomLink(ana.page, path), "Mentioned", "rgb(140, 169, 255)", "mention-sidebar.png");
   expect(await ana.page.evaluate(() => window.actionsNotices.mentioned)).toEqual([roomId]);
   expect(await owner.page.evaluate(() => window.actionsNotices.attention)).toEqual([]);
   const log = await events(ana, path);
@@ -327,7 +335,8 @@ async function expireApproval({ ana, bruno, owner, path }: Journey) {
     await expect(cards(person.page).nth(1).getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
     await expect(replies(person.page).last()).toHaveText("The request expired; no issue was created.");
   }
-  for (const person of [ana, bruno]) await expect(roomLink(person.page, path)).not.toContainText("Approval needed");
+  for (const person of [ana, bruno])
+    await expect(roomLink(person.page, path).getByRole("img", { name: "Approval needed", exact: true })).toHaveCount(0);
   await expect(roomLink(owner.page, path)).toHaveCount(0);
   expect(learnedExpiry).toBe(true);
   expect((await events(ana, path)).filter((event) => event.type === "approval.expired")).toHaveLength(1);

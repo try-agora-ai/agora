@@ -109,7 +109,8 @@ it.each([
     // The sentinel follows every notice on the same subscription, so absence is checked after delivery completed.
     await deps.redis.publish(`person:${member.userId}`, "barrier");
     await expect.poll(() => messages.at(-1)).toBe("barrier");
-    expect(messages.filter((message) => message !== "barrier")).toHaveLength(1);
+    expect(messages.filter((message) => message !== "barrier")).toHaveLength(2);
+    expect(messages[0]).toBe(JSON.stringify({ roomId, attention: "working" }));
     expect(bea.heard).toEqual([roomId]);
   } finally {
     await Promise.all([ada.stop(), bea.stop(), stopChannel()]);

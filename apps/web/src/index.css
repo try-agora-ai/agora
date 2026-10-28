@@ -103,6 +103,10 @@
   --sidebar-accent-foreground: #f3eee4;
   --sidebar-border: #424b45;
   --sidebar-ring: #8ca9ff;
+  --sidebar-muted-foreground: #a3aaa5;
+  --sidebar-approval: #f0b429;
+  --sidebar-mention: #8ca9ff;
+  --sidebar-working: #7fcf9f;
   --message-own: #dcdad2;
   --agent-tint: #edf2ff;
   --action-hover: #1d4bd1;
@@ -167,6 +171,17 @@ h1[tabindex="-1"]:focus {
     animation: none;
     opacity: 1;
   }
+}
+
+/* Prototype PR #3: the working mark pulses slowly and respects reduced motion. */
+.room-mark-working > span {
+  animation: room-working 2.4s ease-in-out infinite;
+}
+@keyframes room-working {
+  50% { opacity: 0.3; transform: scale(0.75); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-mark-working > span { animation: none; }
 }
 
 /* #415: the current destination lifts the sidebar shade; the primary color stays on the inset marker. */

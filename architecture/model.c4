@@ -173,7 +173,8 @@ model {
           ela por room.mentioned, sem id, em qualquer Room dela, pelo canal da pessoa no
           Valkey; a marca "@" da lista de Rooms vem do Postgres (last_read_seq, #17).
           Pelo mesmo canal, room.attention, sem id nem conteúdo, avisa que as
-          aprovações pendentes de uma Room mudaram (#388).
+          aprovações pendentes ou os runs trabalhando de uma Room mudaram (#388, #417).
+          Antes da entrega, revalida workspace e participação ativa pelo policy (ADR-0073).
           Fan-out e retomada por seq só para
           membros ativos da Room (suspensos não recebem) e para o Owner que a lê sem
           ser membro, que não entra na presença nem no "digitando", não pode ser
@@ -396,13 +397,16 @@ model {
       }
 
       attention = modulo 'Attention Broker' {
-        #typescript #v1 #proprio #e4 #construindo
+        #typescript #v1 #proprio #e4 #entregue
         description '''
           Simplificado (ADR-0070): sem serviço nem módulo próprio, duas leituras e um
           aviso. GET /rooms conta, para membro ativo, as aprovações pendentes de cada
-          Room (pendingApprovals, do Postgres); depois do commit do pedido, da decisão
+          Room (pendingApprovals, do Postgres) e lê em lote se há runs trabalhando
+          (agentWorking, ADR-0073), no mesmo snapshot da participação; depois do commit do pedido, da decisão
           e da expiração, cada membro ativo recebe room.attention pelo canal da pessoa
-          no Valkey, sem seq nem conteúdo. A resposta ou a linha de falha de um run
+          no Valkey, sem seq nem conteúdo. Início, retomada e término de run usam o
+          mesmo aviso, kind working (#417); cada entrega revalida a participação ativa.
+          A resposta ou a linha de falha de um run
           conta como menção a quem pediu: marca "@" e room.mentioned. Não envia nada a
           membros suspensos. Prioridade, deduplicação e orçamento por pessoa ficam
           para quando um aviso sair do produto.

@@ -88,6 +88,7 @@ export const roomRoutes = (deps: Deps) =>
                 ...toRoomSummaryDto(room),
                 mentioned: room.mentioned,
                 pendingApprovals: room.pendingApprovals,
+                agentWorking: room.agentWorking,
                 access: "member" as const,
               },
         ),

@@ -50,8 +50,8 @@ it("State=Some lists the Rooms under the name Rooms, with the Room open as the c
 it('a mentioned Room is read as "mentioned", and the "@" itself is hidden from screen readers', () => {
   renderList();
 
-  const link = screen.getByRole("link", { name: "Weekly sync, mentioned" });
-  expect(within(link).getByText("@")).toHaveAttribute("aria-hidden");
+  const link = screen.getByRole("link", { name: "Weekly sync Mentioned" });
+  expect(within(link).getByRole("img", { name: "Mentioned" }).querySelector("svg")).toHaveAttribute("aria-hidden");
   expect(screen.getByRole("link", { name: "General" })).not.toHaveTextContent("@");
 });
 
@@ -76,7 +76,7 @@ it('the keyboard reaches the "+" and then each Room, in the order of the list', 
   );
   expect(stops.map((element) => element.textContent || element.getAttribute("aria-label"))).toEqual([
     "New Room",
-    "Weekly sync@, mentioned",
+    "Weekly sync ",
     "Launch plan",
     "General",
   ]);

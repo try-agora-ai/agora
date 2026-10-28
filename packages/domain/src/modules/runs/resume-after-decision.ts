@@ -1,7 +1,7 @@
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findPeopleNames } from "../identity/index.ts";
-import { appendEvent, startAgentWriting } from "../rooms/index.ts";
+import { announceAttention, appendEvent, startAgentWriting } from "../rooms/index.ts";
 import type { ActDeps } from "./action-end.ts";
 import { findApproval } from "./approvals.repo.ts";
 import { resumedEventId } from "./run-event-id.ts";
@@ -51,6 +51,7 @@ export async function resumeAfterDecision(
     if (moved.error.code === "run_not_in_state") return err(moved.error);
     throw new Error(`A run's working state could not be written: ${moved.error.code}`);
   }
+  if (!moved.value.resent) await announceAttention(deps, auth, run.roomId, "working");
   await startAgentWriting(deps, { roomId: run.roomId, agentId: run.agentId, runId: run.id });
   switch (found.status) {
     case "approved":

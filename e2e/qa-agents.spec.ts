@@ -9,7 +9,9 @@ import {
 } from "../packages/contracts/src/index.ts";
 import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
+import { expectRoomDot } from "./support/room-marks.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 let model: FakeModel;
@@ -300,4 +302,76 @@ test("the Stop confirmation matches its approved placement and Cancel keeps the 
   expect(await currentStates(owner, room.id)).toEqual(["working"]);
   held.open();
   await expect(replies(owner)).toHaveCount(1);
+});
+
+// fails if: presence omits the other person, a departed member stays online, or work in another Room is invisible.
+test("presence tracks each browser and the sidebar marks an agent working in another Room", async ({
+  browser,
+}, testInfo) => {
+  const { owner, member, agents, name } = await sharedRoom(browser);
+  await member.setViewportSize({ width: 1440, height: 900 });
+  await expect(owner.getByRole("list", { name: "Online" }).getByRole("listitem", { name: "Julia Reis" })).toBeVisible();
+  await expect(
+    member.getByRole("list", { name: "Online" }).getByRole("listitem", { name: "Helena Prado" }),
+  ).toBeVisible();
+  const awayName = `QA away ${randomUUID().slice(0, 8)}`;
+  const awayResponse = await member.request.post("/api/rooms", {
+    headers: { origin: new URL(stackInfo().webUrl).origin },
+    data: { name: awayName },
+  });
+  expect(awayResponse.status()).toBe(201);
+  RoomCreatedResponse.parse(await awayResponse.json());
+  await member.reload();
+  await expect(member.getByRole("textbox", { name: "Message" })).toBeVisible();
+  const held = gate();
+  model.willAnswer({ kind: "reply", text: "Background collaborator finished.", after: held.opened });
+  await send(owner, agents, "Work while the other person leaves.");
+  await expect(working(member)).toBeVisible();
+  const roomLink = member.getByRole("list", { name: "Rooms" }).getByRole("link", { name: new RegExp(`^${name}`) });
+  await openSidebarPage(member, "Work", awayName);
+  await expect(member.getByRole("heading", { level: 1, name: awayName })).toBeVisible();
+  await expect(owner.getByRole("list", { name: "Online" })).toHaveCount(0);
+  await member.screenshot({ path: testInfo.outputPath("sidebar-on-arrival.png") });
+  await testInfo.attach("working-mark-count", {
+    body: JSON.stringify({ count: await roomLink.getByRole("img", { name: "Agent working", exact: true }).count() }),
+    contentType: "application/json",
+  });
+  await expect(roomLink.getByRole("img", { name: "Agent working", exact: true })).toBeVisible();
+  const mark = roomLink.getByRole("img", { name: "Agent working", exact: true });
+  expect(
+    await mark.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { width: rect.width, height: rect.height, color: getComputedStyle(element).color };
+    }),
+  ).toEqual({ width: 16, height: 16, color: "rgb(127, 207, 159)" });
+  await expectRoomDot(mark, "rgb(127, 207, 159)");
+  const screenshot = testInfo.outputPath("working-sidebar.png");
+  await member.screenshot({ path: screenshot });
+  await testInfo.attach("working-sidebar", { path: screenshot, contentType: "image/png" });
+  await mark.hover();
+  await expect(member.getByRole("tooltip")).toHaveText("Agent working");
+  await member.mouse.move(0, 0);
+  await member.emulateMedia({ reducedMotion: "reduce" });
+  expect(await mark.locator("span").evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+  await member.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await mark.locator("span").evaluate((element) => getComputedStyle(element).animationDuration)).toBe("2.4s");
+  held.open();
+  await expect(replies(owner)).toHaveCount(1);
+  await expect(working(owner)).toHaveCount(0);
+  await expect(roomLink.getByRole("img")).toHaveCount(0);
+  const again = gate();
+  model.willAnswer({ kind: "reply", text: "Started while away.", after: again.opened });
+  await send(owner, agents, "Start after the other person has already left.");
+  await expect(mark).toBeVisible();
+  again.open();
+  await expect(replies(owner)).toHaveCount(2);
+  await expect(mark).toHaveCount(0);
+  await roomLink.click();
+  await expect(replies(member).getByTestId("message-text")).toHaveText([
+    "Background collaborator finished.",
+    "Started while away.",
+  ]);
+  await expect(
+    member.getByRole("list", { name: "Online" }).getByRole("listitem", { name: "Helena Prado" }),
+  ).toBeVisible();
 });

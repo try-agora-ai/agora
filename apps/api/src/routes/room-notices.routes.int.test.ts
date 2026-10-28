@@ -203,11 +203,12 @@ it("an active member's stream gets room.attention on the request and on the deci
 
     // Bea's stream also carries the Room's events; only the notices of attention are looked at.
     const notices = [];
-    while (notices.length < 2) {
+    while (notices.length < 3) {
       const [frame] = await beaStream.events(1);
       if (frame?.event === "room.attention") notices.push(frame);
     }
     expect(notices.map((frame) => RealtimeAttention.parse(JSON.parse(frame.data ?? "")))).toEqual([
+      { roomId, kind: "working" },
       { roomId, kind: "approvals" },
       { roomId, kind: "approvals" },
     ]);
