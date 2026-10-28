@@ -102,7 +102,7 @@ it("an upload shows Uploading, then the file waits to be indexed and is read aga
   expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent(
     "220 KB · Uploaded by Ana Lima just nowQueuedWaiting to be indexed",
   );
-  expect(screen.getByText("Connected by Ana Lima on Oct 22, 2026 · 1 file")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 22 · 1 file")).toBeVisible();
   await vi.advanceTimersByTimeAsync(5_000);
   await waitFor(() =>
     expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent("IndexedSearchable"),
@@ -165,7 +165,7 @@ it("the API's refusal names the file, and each file says how its text stands", a
     "signed-contract-scan.pdf1.8 MB · Uploaded by Ana Lima yesterdayFailedNo text found. Scanned PDFs aren't supported.",
   ]);
   // #298: who connected Files, with the first file, and how many it holds.
-  expect(screen.getByText("Connected by Ana Lima on Oct 3, 2026 · 3 files")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 3 · 3 files")).toBeVisible();
 
   fireEvent.change(screen.getByLabelText("Choose files to upload"), {
     target: { files: [fileOf("notes.txt", 2_000)] },
@@ -289,6 +289,7 @@ it("an upload shows the percentage of the file sent as it goes, and who sends it
 
 // fails if: the row of Files in Connections does not say who connected it with the first file, and when (#298)
 it("the row of Files says who connected it, with the first file", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -303,7 +304,7 @@ it("the row of Files says who connected it, with the first file", async () => {
   );
 
   const row = await screen.findByRole("listitem", { name: "Files" });
-  expect(within(row).getByText("Connected by Ana Lima on Oct 3, 2026")).toBeVisible();
+  expect(within(row).getByText("Connected by Ana Lima on Oct 3")).toBeVisible();
 });
 
 // fails if: a file is removed without asking first, stays listed once removed, or a file a Room uses is refused

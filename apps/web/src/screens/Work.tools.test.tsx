@@ -67,6 +67,7 @@ const NO_TOOLS = { status: 200, body: { tools: [] } };
 // fails if: the list leaves out the audience, who connected it with which account, how many operations only read, or
 // the state
 it("an Owner sees each Tool with its audience, who connected it, its operations and state", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -78,7 +79,7 @@ it("an Owner sees each Tool with its audience, who connected it, its operations 
 
   expect(await screen.findByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   const linear = await screen.findByRole("listitem", { name: "Linear" });
-  expect(within(linear).getByText("Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com")).toBeVisible();
+  expect(within(linear).getByText("Connected by Ana Lima on Oct 25 · agora-bot@acme.com")).toBeVisible();
   expect(within(linear).getByText("Product docs")).toBeVisible();
   expect(within(linear).getByText("Active")).toBeVisible();
   expect(within(linear).getByText("3 operations · 2 Read")).toBeVisible();
@@ -442,17 +443,18 @@ const pageOf = (routes: Parameters<typeof renderApp>[0], tool: object = LINEAR) 
 // fails if: the page leaves out the address, that the token is kept and never shown, the audience, or an operation with
 // its access and the server's hint
 it("a Tool's page shows its address, the token only as saved, its audience and every operation", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   pageOf({});
 
   expect(await screen.findByRole("heading", { level: 1, name: "Linear" })).toBeVisible();
   expect(screen.getByText("Active")).toBeVisible();
-  expect(screen.getByText("Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 25 · agora-bot@acme.com")).toBeVisible();
   expect(screen.getByText("https://mcp.linear.app/mcp")).toBeVisible();
-  expect(screen.getByText("Saved on Oct 25, 2026. Agora never shows it again.")).toBeVisible();
+  expect(screen.getByText("Saved on Oct 25. Agora never shows it again.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Audience: Product docs" })).toBeVisible();
   expect(screen.getByText("Agents can use Linear only in the Rooms that have Product docs.")).toBeVisible();
   expect(screen.getByRole("heading", { name: "Operations · 3" })).toBeVisible();
-  expect(screen.getByText(/^Updated Oct 25, \d{2}:\d{2}$/)).toBeVisible();
+  expect(screen.getByText(/^Updated Oct 25, \d{1,2}:\d{2} [AP]M$/)).toBeVisible();
   const create = screen.getByRole("listitem", { name: "create_issue" });
   expect(within(create).getByRole("radio", { name: "Needs approval" })).toBeChecked();
   expect(within(create).getByText("Create a new issue in a team.")).toBeVisible();
@@ -493,7 +495,7 @@ it("a Tool that needs reconnecting says so on its page, with Replace token first
     ),
   ).toBeVisible();
   expect(screen.getByText("Refused by Linear")).toBeVisible();
-  expect(screen.queryByText("Saved on Oct 25, 2026. Agora never shows it again.")).toBeNull();
+  expect(screen.queryByText("Saved on Oct 25. Agora never shows it again.")).toBeNull();
 });
 
 // fails if: the page of a Tool whose token was refused does not say on which day, in the notice and the Token row (#405)
@@ -506,7 +508,7 @@ it("a Tool that needs reconnecting tells on its page the day its token was refus
       "Linear refused the API key of agora-bot@acme.com on Oct 24. Agents can't use Linear in any Room until an Owner replaces the token.",
     ),
   ).toBeVisible();
-  expect(screen.getByText("Refused by Linear on Oct 24, 2026")).toBeVisible();
+  expect(screen.getByText("Refused by Linear on Oct 24")).toBeVisible();
 });
 
 // fails if: Replace token does not send the new key, keeps the dialog after the API took it, gives the refused key back,

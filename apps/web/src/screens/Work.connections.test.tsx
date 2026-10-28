@@ -53,6 +53,7 @@ afterEach(() => {
 // fails if: the return from the provider does not land on the new Connection, with who connected it and when. The
 // design keeps the row Connecting while what it syncs is chosen; closed without choosing, it is the Connection.
 it("the return from OAuth shows the Connection with Connected by", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -69,7 +70,7 @@ it("the return from OAuth shows the Connection with Connected by", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
   const row = await screen.findByRole("listitem", { name: "Notion" });
-  expect(await within(row).findByText("Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com")).toBeVisible();
+  expect(await within(row).findByText("Connected by Ana Lima on Oct 3 · agora-admin@acme.com")).toBeVisible();
 });
 
 const NO_CONNECTIONS = { status: 200, body: { connections: [] } };
@@ -319,7 +320,7 @@ it("the page of a syncing Connection shows the counts and follows them until it 
   );
 
   expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
-  expect(screen.getByText("Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 3 · agora-admin@acme.com")).toBeVisible();
   const summary = await screen.findByRole("region", { name: "Sync" });
   expect(within(summary).getByText("Syncing")).toBeVisible();
   expect(within(summary).getByText("The counts grow as documents are read.", { exact: false })).toBeVisible();
