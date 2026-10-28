@@ -369,6 +369,9 @@ wait_for "a callback accepted through the web" \
 # fails if: the proxy compresses or buffers the realtime stream, so an event waits for the next one, which may take
 # minutes, before it reaches the browser (#454)
 echo "== web: the realtime stream passes each event at once, uncompressed"
+# A small event can pass even with nginx buffering on; resolve the SSE location and its includes (#491, #458).
+# nginx writes diagnostics to stderr; merging them can insert text inside the configuration dump.
+docker exec "$id-web-ok" nginx -T | node scripts/check-sse-proxy.mjs
 # The stream never ends: curl gives up after 5 s (status 28) and prints what arrived by then.
 stream=$(curl -sN -m 5 -D - -H 'Accept-Encoding: gzip' "$web_ok/api/realtime?room=room_smoke" | tr -d '\r' || true)
 echo "$stream" | grep -qx 'data: smoke-event-454' ||

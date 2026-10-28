@@ -123,6 +123,7 @@ bun run verify                                    # o que o CI roda: lint, front
 | Comando | O que faz |
 | --- | --- |
 | `bun run lint` | Biome: lint e formatação, sem alterar arquivos; aviso também falha. `bun run format` corrige. |
+| `bun run check:bundle` | Faz um build novo de produção da web e recusa carga inicial acima de 180 KB gzip, chunk acima de 500 KB minificados ou 180 KB gzip e React de desenvolvimento. Mostra o relatório de chunks; se exceder o teto, divida por rota e mova imports pesados para lazy. Os tetos estão em `apps/web/bundle-budget.json` (ADR-0074); `bun run check:bundle <diretório>` confere um build existente com `.vite/manifest.json`. Roda no `verify` e no CI. |
 | `bun run check:deps` | Confere as dependências de cada pacote contra as fronteiras da arquitetura e se toda versão está no catálogo (`workspaces.catalog` do `package.json`), sempre como intervalo de versão (também em `overrides` e `resolutions`), e se nenhuma dependência pode rodar script de instalação (`trustedDependencies` vazio). |
 | `bun run check:boundaries` | Confere que nenhum arquivo importa outro pacote por caminho relativo, a fronteira entre módulos de `packages/domain` e que um módulo importa, fora de `modules/`, só `platform/`, `ports/` e `deps.ts`. |
 | `bun run check:unused` | knip: arquivos, exports e dependências sem uso. |
