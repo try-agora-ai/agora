@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { attachRootReadFailure } from "./root-diagnostics.ts";
 
 /** Requires the source's tree before making the same explicit choice as the person. */
 export async function chooseSourceRoot(page: Page, source: "Notion" | "Google Drive", root: string) {
@@ -6,7 +7,12 @@ export async function chooseSourceRoot(page: Page, source: "Notion" | "Google Dr
   const checkbox = choose.getByRole("checkbox", { name: root, exact: true });
 
   // A visible error must fail the journey: retrying here also hides internal errors from the API.
-  await expect(checkbox).toBeVisible();
+  try {
+    await expect(checkbox).toBeVisible();
+  } catch (error) {
+    await attachRootReadFailure(page.context());
+    throw error;
+  }
   await checkbox.locator("..").click();
   await expect(checkbox).toBeChecked();
   await choose.getByRole("button", { name: "Start syncing" }).click();

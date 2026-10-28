@@ -1,3 +1,4 @@
+import { toPublicId } from "@agora/contracts";
 import { ApplicationFailure } from "@temporalio/activity";
 import type { Deps } from "../deps.ts";
 import type { RootsReadInput } from "../ports/sync-launcher.ts";
@@ -17,6 +18,8 @@ export function createNotionRootsActivities(deps: Deps) {
       const read = await readNotionRoots(deps, input);
       if (read.ok) return read.value;
       deps.logger.warn("notion roots read attempt failed", {
+        workspaceId: toPublicId("workspace", input.workspaceId),
+        connectionId: toPublicId("connection", input.connectorId),
         readId: rootsReadWorkflowId(input.readId),
         code: read.error.code,
       });

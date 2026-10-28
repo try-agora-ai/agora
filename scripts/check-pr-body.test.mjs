@@ -28,6 +28,13 @@ test("a complete description passes", () => {
   assert.deepEqual(checkPrBody(filled()), []);
 });
 
+// fails if: a diagnostic PR must falsely promise to close its unresolved issue
+test("a diagnostic description can reference an issue without closing it", () => {
+  assert.deepEqual(checkPrBody(filled({ closing: "Refs #571" })), []);
+  assert.equal(checkPrBody(filled({ closing: "Refs #0" })).length, 1);
+  assert.equal(checkPrBody(filled({ closing: "Refs #N" })).length, 1);
+});
+
 test("the unfilled template fails: empty sections, table without rows and no issue number", () => {
   const errors = checkPrBody(template);
   // Eight empty text sections (all but the table and the reviewer's), the table and the Closes.

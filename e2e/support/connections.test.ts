@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "@playwright/test";
 import { assertRootReadLogs, chooseSourceRoot } from "./connections.ts";
+import { observeRootReads } from "./root-diagnostics.ts";
 
 // This tests the journey helper, not the product: a browser fixture deliberately makes a retry hide the error.
 // fails if: a failed roots reading turns green because the helper clicks the dialog's recovery button
@@ -9,6 +10,10 @@ test("source selection refuses a failed roots reading even when retrying would r
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
+    let attached = 0;
+    observeRootReads(page.context(), async () => {
+      attached += 1;
+    });
     await page.setContent(`
       <main><div><h1>Connections</h1></div></main>
       <div role="dialog" aria-label="Choose what to sync from Notion">
@@ -28,6 +33,7 @@ test("source selection refuses a failed roots reading even when retrying would r
     await assert.rejects(chooseSourceRoot(page, "Notion", "Handbook"));
     assert.equal(await page.getByRole("button", { name: "Try again" }).count(), 1);
     assert.equal(await page.getByRole("checkbox", { name: "Handbook" }).isVisible(), false);
+    assert.equal(attached, 1, "A failed tree wait must attach the roots diagnostic");
   } finally {
     await browser.close();
   }

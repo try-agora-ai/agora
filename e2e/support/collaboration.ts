@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type APIResponse, type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test";
 import { assertRootReadLogs, chooseSourceRoot } from "./connections.ts";
+import { watchSourceRoots } from "./source-diagnostics.ts";
 import { stackInfo } from "./stack.ts";
 
 // What the collaboration journeys (room-colaboracao-*.spec.ts, from the QA of 2026-10-26) share: people signed in from
@@ -20,6 +21,7 @@ export const test = base.extend<{ signIn: SignIn }>({
     await use(async (name, prepare) => {
       const context = await browser.newContext({ baseURL: stackInfo().webUrl });
       contexts.push(context);
+      await watchSourceRoots(context);
       await prepare?.(context);
       const page = await context.newPage();
       await page.goto("/");

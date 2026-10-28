@@ -7,6 +7,7 @@ import { changeSource } from "./support/fake-sources.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
 import { openSidebarPage } from "./support/sidebar.ts";
+import { watchSourceRoots } from "./support/source-diagnostics.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #261: the walkthrough of the epic "Library na Room", the six steps of #2's demo, on the real stack: the Owner and a
@@ -55,6 +56,7 @@ test.afterAll(async () => {
 /** A browser of its own for the person, signed in through the sign-in page's "Sign in as…". */
 async function signedIn(browser: Browser, name: string): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL: stackInfo().webUrl });
+  await watchSourceRoots(context);
   const page = await context.newPage();
   await page.goto("/");
   await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();

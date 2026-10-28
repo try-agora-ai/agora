@@ -661,6 +661,14 @@ it("a read of the roots with a token Notion refuses answers the source unavailab
 
   expect(refused.status).toBe(503);
   expect(await refused.json()).toMatchObject({ code: "source_unavailable" });
+  // fails if: a background failure cannot be linked to the Connection whose tree the browser is waiting for
+  expect(
+    service.logs.map((line) => JSON.parse(line)).find((line) => line.msg === "notion roots read attempt failed"),
+  ).toMatchObject({
+    workspaceId: toPublicId("workspace", workspaceA),
+    connectionId: toPublicId("connection", connectionId),
+    code: "notion_unauthorized",
+  });
   expect(listed.roots.map((root) => root.title)).toEqual(["Board minutes", "CRM", "Handbook"]);
   expect((await readSync(service)).connection_state).toBe("authorized");
 });
