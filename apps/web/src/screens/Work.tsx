@@ -225,15 +225,14 @@ export function Work({
   }, [client, failureText, onSignedOut, fromList]);
 
   useEffect(() => realtime.onAttention(() => void loadRooms()), [realtime, loadRooms]);
-  // Attention is ephemeral: a fresh connection reconciles notices missed while offline.
-  useEffect(() => {
-    let connected = false;
-    return realtime.onStatus((status) => {
-      if (status !== "open") return;
-      if (connected) void loadRooms();
-      connected = true;
-    });
-  }, [realtime, loadRooms]);
+  // ADR-0070: notices before the subscription are lost, including between the initial list and the first ready.
+  useEffect(
+    () =>
+      realtime.onStatus((status) => {
+        if (status === "open") void loadRooms();
+      }),
+    [realtime, loadRooms],
+  );
 
   useEffect(() => {
     void loadRooms();

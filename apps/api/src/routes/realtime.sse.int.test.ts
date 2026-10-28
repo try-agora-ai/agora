@@ -6,6 +6,37 @@ import { expectJson } from "../testing/expect-json.ts";
 import { openSse } from "../testing/read-sse.ts";
 import { acmeRoom, beaIn, carl, newRoom, post, seqsAndTexts, stream } from "../testing/realtime-scenario.ts";
 
+// fails if: ready lets a client reconcile its list before the attention subscription can receive the next decision
+it("ready waits for the person's attention subscription to be established", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+  const subscribing = Promise.withResolvers<string>();
+  const release = Promise.withResolvers<void>();
+  const subscribe = deps.redis.subscribe.bind(deps.redis);
+  let personSubscriptions = 0;
+  // Hold only the second person subscription; all calls still reach the real Valkey.
+  deps.redis.subscribe = async (channel, listener) => {
+    if (channel.startsWith("person:") && ++personSubscriptions === 2) {
+      subscribing.resolve(channel);
+      await release.promise;
+    }
+    return subscribe(channel, listener);
+  };
+  const sse = openSse(await stream(app, session, `room=${room.id}`));
+  try {
+    const channel = await subscribing.promise;
+    // The already subscribed mention listener supplies a frame barrier, with no timer or sleep.
+    await deps.redis.publish(channel, JSON.stringify({ roomId: fromPublicId("room", room.id), seq: 1 }));
+    expect((await sse.events(1))[0]?.event).toBe("room.mentioned");
+    release.resolve();
+    expect((await sse.events(1))[0]?.event).toBe("ready");
+  } finally {
+    release.resolve();
+    await sse.close();
+  }
+});
+
 // fails if: a proxy in front of the API (Cloudflare) may compress or buffer the stream and hold events back
 it("the stream asks proxies not to transform or cache it", async () => {
   const deps = makeTestDeps();

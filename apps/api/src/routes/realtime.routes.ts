@@ -140,7 +140,6 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
               }),
             ),
           };
-          await stream.writeSSE({ event: "ready", data: JSON.stringify(ready) });
           // #17: a mention of the person in any of their Rooms, so the list marks it without being read again.
           // Ephemeral, without `id`: the list's mark itself is computed from Postgres when it is read.
           stopMentions = await followMentions(deps, c.get("auth"), (roomId) => {
@@ -152,6 +151,8 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
             const data: RealtimeAttention = { roomId: toPublicId("room", roomId), kind: "approvals" };
             void stream.writeSSE({ event: "room.attention", data: JSON.stringify(data) });
           });
+          // ADR-0070: ready lets the client reconcile its list; later changes must already reach this stream.
+          await stream.writeSSE({ event: "ready", data: JSON.stringify(ready) });
           for (const follow of follows) {
             follow.start({
               async deliver(roomId, events) {

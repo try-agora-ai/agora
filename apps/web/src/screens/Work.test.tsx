@@ -252,7 +252,7 @@ it("on No access after the stream ended with suspended, focusing the tab reads t
   const { api, live } = renderApp(
     {
       "/api/me": AS_MEMBER,
-      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      "/api/rooms": [ROOMS, ROOMS, DESIGN_TEAM_BACK],
       [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
       [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
     },
@@ -272,7 +272,7 @@ it("on No access after the stream ended with suspended, focusing the tab reads t
   expect(await screen.findByRole("textbox", { name: "Message" })).toBeEnabled();
   expect(screen.queryByRole("heading", { level: 2, name: "No access" })).toBeNull();
   expect(screen.queryByRole("note")).toBeNull();
-  expect(listReads(api.requests)).toHaveLength(2);
+  expect(listReads(api.requests)).toHaveLength(3);
 });
 
 // fails if: a list that marks the Room as No access leaves what the person wrote in the tab, to show again, still
@@ -315,7 +315,7 @@ it("the stream ending with suspended drops what was written in the Room, and it 
   const { live } = renderApp(
     {
       "/api/me": AS_MEMBER,
-      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      "/api/rooms": [ROOMS, ROOMS, DESIGN_TEAM_BACK],
       [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
       [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
       [`POST /api/rooms/${ROOM_A.id}/messages`]: neverAnswered.promise,
@@ -373,7 +373,7 @@ it("a late 404 to a message sent before the suspension keeps what was written af
   const { api, live } = renderApp(
     {
       "/api/me": AS_MEMBER,
-      "/api/rooms": [ROOMS, DESIGN_TEAM_BACK],
+      "/api/rooms": [ROOMS, ROOMS, DESIGN_TEAM_BACK],
       [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
       [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, NO_EVENTS],
       [`POST /api/rooms/${ROOM_A.id}/messages`]: [before.promise, after.promise],
@@ -477,7 +477,7 @@ it.each(WAYS_BACK.flatMap((way) => ORDERS.map((order) => [way, order.join(" → 
     const { api, live } = renderApp(
       {
         "/api/me": AS_MEMBER,
-        "/api/rooms": way === "another Room was open" ? [ROOMS, ROOMS, ROOMS] : [ROOMS, DESIGN_TEAM_BACK],
+        "/api/rooms": way === "another Room was open" ? [ROOMS, ROOMS, ROOMS] : [ROOMS, ROOMS, DESIGN_TEAM_BACK],
         [`/api/rooms/${ROOM_A.id}`]: [roomDetail(ROOM_A), roomDetail(ROOM_A)],
         [`/api/rooms/${ROOM_A.id}/events`]: [NO_EVENTS, history.promise],
         [`/api/rooms/${ROOM_B.id}`]: roomDetail(ROOM_B),
