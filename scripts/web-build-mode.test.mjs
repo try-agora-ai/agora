@@ -20,7 +20,14 @@ test("the web builds in production mode beside a root .env with NODE_ENV=develop
   copyFileSync(join(repoRoot, ".env.example"), join(root, ".env"));
   copyFileSync(join(repoRoot, "tsconfig.base.json"), join(root, "tsconfig.base.json"));
   symlinkSync(join(repoRoot, "node_modules"), join(root, "node_modules"));
-  for (const file of ["vite.config.ts", "index.html", "package.json", "tsconfig.json", "components.json"]) {
+  for (const file of [
+    "vite.config.ts",
+    "bundle-budget.json",
+    "index.html",
+    "package.json",
+    "tsconfig.json",
+    "components.json",
+  ]) {
     copyFileSync(join(web, file), join(copy, file));
   }
   for (const dir of ["src", "public", "node_modules"]) symlinkSync(join(web, dir), join(copy, dir));
