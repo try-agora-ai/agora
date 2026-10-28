@@ -74,6 +74,11 @@ function main(dist) {
     const result = checkBundle(out);
     for (const line of result.lines) console.log(`check:bundle: ${line}`);
     for (const problem of result.problems) console.error(`check:bundle: ${problem}`);
+    if (result.problems.length > 0) {
+      console.error(
+        "check:bundle: Split code by route, move a heavy import to lazy loading, and inspect the chunk report above to find what grew.",
+      );
+    }
     console.log(`check:bundle: ${result.problems.length} problem(s)`);
     return result.problems.length === 0 ? 0 : 1;
   } finally {

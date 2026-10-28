@@ -114,6 +114,24 @@ test("the CLI exits unsuccessfully on a rejected build", (t) => {
   assert.match(run.stderr, /entry\.js: React development build detected/);
 });
 
+// fails if: a budget violation tells the developer the size without explaining how to reduce it
+test("the CLI explains route splitting, lazy imports and the chunk report on a size violation", (t) => {
+  const out = fixture(
+    t,
+    { "entry.js": "x".repeat(500_001) },
+    {
+      "index.html": { file: "entry.js", isEntry: true },
+    },
+  );
+  const run = spawnSync(process.execPath, [new URL("./check-bundle.mjs", import.meta.url).pathname, out], {
+    encoding: "utf8",
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Split.*route/);
+  assert.match(run.stderr, /heavy import.*lazy/);
+  assert.match(run.stderr, /chunk report/);
+});
+
 // fails if: the command is missing, builds React development code or rejects the current production output
 test("check:bundle builds the current web in production and passes", () => {
   const run = spawnSync("bun", ["run", "check:bundle"], {

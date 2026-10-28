@@ -14,7 +14,7 @@ O aviso de tamanho do Vite não impedia regressões. Depois do splitting (#492),
 - Os tetos em bytes ficam em `apps/web/bundle-budget.json`: 180.000 gzip para cada entrada com seus imports estáticos transitivos, 180.000 gzip por chunk e 500.000 minificados por chunk. Imports compartilhados são contados uma vez por entrada; imports dinâmicos ficam fora da carga inicial. kB significa 1.000 bytes.
 - O gzip é calculado por arquivo com `node:zlib` no nível padrão (6), somando os arquivos da carga inicial como transferências separadas. Não se soma CSS, fonte, imagem nem source map ao orçamento de JavaScript. Não se usa a estimativa de tamanho comprimido do log do Vite.
 - Todo chunk JavaScript do manifest é conferido, inclusive lazy. A marca `Download the React DevTools` recusa React de desenvolvimento. Manifest sem entrada falha; manifest ausente, ilegível ou com import ausente também impede sucesso.
-- A falha informa o nome do chunk, o tamanho e o teto; React de desenvolvimento tem mensagem própria. O check roda no `verify` e no job de verificação do CI. O aviso minificado do Vite usa o mesmo teto versionado.
+- A falha informa o nome do chunk, o tamanho e o teto, com orientação para dividir por rota, mover import pesado para lazy e consultar o relatório de chunks; React de desenvolvimento tem mensagem própria. O check roda no `verify` e no job de verificação do CI. O aviso minificado do Vite usa o mesmo teto versionado.
 - Mudar um teto exige pull request com medida anterior e posterior pelo mesmo comando, motivo, impacto nas metas do épico e aprovação do fundador. Não se eleva o teto só para desbloquear um build.
 
 ## Alternativas rejeitadas
@@ -27,13 +27,13 @@ O aviso de tamanho do Vite não impedia regressões. Depois do splitting (#492),
 
 ## Consequências
 
-O build pode falhar por regressão antes silenciosa. O `verify` faz um build adicional curto, separado do build dos pacotes. Há margem de aproximadamente 38 KB gzip na carga inicial, mas só 13 KB no maior chunk minificado; novos imports devem respeitar ambos. A imagem continua comprimindo assets no build com gzip nível 9 (#491), independentemente da medida conservadora deste check.
+O build pode falhar por regressão antes silenciosa. O `verify` faz um build adicional curto, separado do build dos pacotes. Há margem de aproximadamente 38 KB gzip na carga inicial, mas só 13 KB no maior chunk minificado. A margem minificada de 2,7% é intencional: 500 KB é a meta explícita do épico #449, e elevá-la para cerca de 536 KB só para obter 10% adiaria o próximo splitting e relaxaria essa meta sem ganho medido. Novos imports devem respeitar ambos os tetos; o próximo crescimento pode exigir outro corte por rota ou import lazy. A imagem continua comprimindo assets no build com gzip nível 9 (#491), independentemente da medida conservadora deste check.
 
 ## Como é conferido
 
 - `scripts/check-bundle.test.mjs`: fixtures abaixo e acima dos tetos, grafo estático com ciclo e import duplicado, chunk lazy, marca de desenvolvimento, ausência de entrada, status de saída da CLI e build real.
 - `bun run check:bundle`, `bun run verify` e o passo `Production web bundle budgets` no CI.
-- `scripts/smoke-images.sh`: a configuração efetiva do nginx contém `proxy_buffering off`, e o SSE entrega seu evento sem gzip. Conferir só o evento pequeno não detecta toda remoção de buffering (#491).
+- `scripts/smoke-images.sh`: a análise de `nginx -T` expande includes e seleciona o location exato ou o prefixo mais longo de `/api/realtime`, que deve conter `proxy_buffering off`. Routing com regex ou locations aninhados exige ampliar a análise e falha de modo conservador. Um `off` somente na Library não satisfaz a checagem. O SSE também entrega seu evento sem gzip; conferir só o evento pequeno não detecta toda remoção de buffering (#491).
 
 ## Quando rever
 
