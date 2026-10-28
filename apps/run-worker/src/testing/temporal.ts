@@ -100,9 +100,16 @@ export const noApprovals = (
   activities: () => Pick<RunActivities, "generateReply">,
 ): Pick<
   RunActivities,
-  "generateReplyV2" | "requestApproval" | "resumeAfterDecision" | "executeAction" | "interruptAction" | "endStoppedRun"
+  | "generateReplyV2"
+  | "generateReplyV3"
+  | "requestApproval"
+  | "resumeAfterDecision"
+  | "executeAction"
+  | "interruptAction"
+  | "endStoppedRun"
 > => ({
   generateReplyV2: (request, options) => activities().generateReply(request, options),
+  generateReplyV3: (request, options) => activities().generateReply(request, options),
   requestApproval: unscripted("requestApproval"),
   resumeAfterDecision: unscripted("resumeAfterDecision"),
   executeAction: unscripted("executeAction"),

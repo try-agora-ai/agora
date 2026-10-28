@@ -179,6 +179,13 @@ function sanitizeSpan(span: ReadableSpan): ReadableSpan {
     !isTemporalSpanName(name) &&
     !isModelSpanName(name) &&
     !isToolSpanName(name) &&
+    ![
+      "run.commit_to_signal",
+      "run.schedule_to_child",
+      "run.task_to_working",
+      "run.task_to_model",
+      "run.last_token_to_post",
+    ].includes(name) &&
     name !== SPAN_OUTPUT_CHECK &&
     name !== SPAN_TOOL_SERVER_LIST
   ) {

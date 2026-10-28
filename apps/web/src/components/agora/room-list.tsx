@@ -20,8 +20,7 @@ type Props = {
 };
 
 /**
- * pen.dev: Navigation / Room list (State=Some|Empty|Loading|Error), design/91-room-list/. The person's Rooms in Work
- * and Library, a Navigation / Item each, and the "+" that opens New room. Each State is what these props show, not a
+ * pen.dev: Navigation / Room list (State=Some|Empty|Loading|Error), design/91-room-list/. The person's Rooms in Work, a Navigation / Item each, and the "+" that opens New Room. Each State is what these props show, not a
  * prop. The "@" is the Room's `mentioned`; no reading of the list says yet that an agent works in a Room, so the
  * Item's Working=Yes has no data here.
  */
@@ -39,7 +38,7 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, 
           variant="ghost"
           size="icon-xs"
           className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
-          aria-label="New room"
+          aria-label="New Room"
           onClick={onNewRoom}
         >
           <Plus />

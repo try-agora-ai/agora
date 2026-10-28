@@ -26,6 +26,7 @@ import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { withRoomMention } from "@/lib/room-mentions.ts";
 import {
   AGENTS_PATH,
   COLLECTIONS_PATH,
@@ -124,8 +125,7 @@ export function Work({
 
   /** Sets the "@" of a Room in the list (#17). Only the state setter inside: stable for the effects that call it. */
   const markMentioned = useCallback(
-    (id: string, mentioned: boolean) =>
-      setRooms((listed) => listed?.map((other) => (other.id === id ? { ...other, mentioned } : other)) ?? null),
+    (id: string, mentioned: boolean) => setRooms((listed) => withRoomMention(listed, id, mentioned)),
     [],
   );
 
@@ -164,11 +164,11 @@ export function Work({
   }, []);
   const readChannel = useRef<ReturnType<typeof openReadChannel> | null>(null);
   const seen = useCallback(
-    async (id: string, seq: number) => {
+    async (id: string, seq: number, keepalive = false) => {
       const reading = { mentioned: false, at: null };
       known.current.set(id, reading);
       markMentioned(id, false);
-      const told = await markRoomRead(client, id, seq);
+      const told = await markRoomRead(client, id, seq, keepalive);
       if (told) readChannel.current?.tell(id);
       // A mention heard meanwhile replaced this read: it stays the newest.
       if (known.current.get(id) === reading) {
@@ -228,15 +228,14 @@ export function Work({
   const loadRooms = roomsReading.load;
 
   useEffect(() => realtime.onAttention(() => void loadRooms()), [realtime, loadRooms]);
-  // Attention is ephemeral: a fresh connection reconciles notices missed while offline.
-  useEffect(() => {
-    let connected = false;
-    return realtime.onStatus((status) => {
-      if (status !== "open") return;
-      if (connected) void loadRooms();
-      connected = true;
-    });
-  }, [realtime, loadRooms]);
+  // ADR-0070: notices before the subscription are lost, including between the initial list and the first ready.
+  useEffect(
+    () =>
+      realtime.onStatus((status) => {
+        if (status === "open") void loadRooms();
+      }),
+    [realtime, loadRooms],
+  );
 
   // #496: the person's other tabs tell the reads the API took; the list they changed is read again here.
   useEffect(() => {
@@ -460,7 +459,7 @@ export function Work({
             onJoined={() => joinedRoom(room.room)}
             onRenamed={(name) => renamedRoom(room.room.id, name)}
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
-            onSeen={(seq) => seen(room.room.id, seq)}
+            onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
             banner={banner}
           />
         )}

@@ -82,7 +82,11 @@ export async function postMessageAndRequestRuns(
 ): ReturnType<typeof postMessage> {
   const { roomId } = input;
   let created: QueuedRun[] = [];
+  let committedAt: number | undefined;
   const posted = await postMessage(deps, auth, input, {
+    onCommitted: (at) => {
+      committedAt = at;
+    },
     admit: (tx, mentions) => admitAgentRequests(deps, auth, roomId, tx, mentions),
     queue: async (tx, event) => {
       if (event.type !== "message.posted") return [];
@@ -106,6 +110,12 @@ export async function postMessageAndRequestRuns(
         requestedBy: auth.userId,
         role: auth.role,
       });
+      if (committedAt !== undefined)
+        deps.logger.info("run launch responded", {
+          runId: toPublicId("run", run.runId),
+          committedAt,
+          respondedAt: performance.timeOrigin + performance.now(),
+        });
     } catch (error) {
       deps.logger.warn("run launch failed", {
         runId: toPublicId("run", run.runId),

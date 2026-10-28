@@ -163,7 +163,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             messages: resumedMessages(input.resume.transcript, input.resume.result),
           }),
         },
-        streamFn: models.streamSimple.bind(models),
+        streamFn: (...args) => {
+          input.onModelTiming?.("request");
+          return models.streamSimple(...args);
+        },
         getApiKey: () => options.apiKey,
         beforeToolCall: async ({ assistantMessage, toolCall }) => {
           if (!hear(assistantMessage)) return { block: true, reason: "The run reached its limit.", terminate: true };
@@ -195,8 +198,19 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       const unsubscribe = agent.subscribe((event) => {
         input.onProgress();
         if (event.type === "message_start" && event.message.role === "assistant") written = "";
-        if (event.type === "message_update" && event.message.role === "assistant") written = textOf(event.message);
-        if (event.type === "message_end" && event.message.role === "assistant") assistants.push(event.message);
+        if (event.type === "message_update" && event.message.role === "assistant") {
+          written = textOf(event.message);
+          const delta = event.assistantMessageEvent;
+          if (
+            (delta.type === "text_delta" || delta.type === "thinking_delta" || delta.type === "toolcall_delta") &&
+            delta.delta.length > 0
+          )
+            input.onModelTiming?.("token");
+        }
+        if (event.type === "message_end" && event.message.role === "assistant") {
+          input.onModelTiming?.("end");
+          assistants.push(event.message);
+        }
       });
       const abort = () => agent.abort();
       input.signal.addEventListener("abort", abort, { once: true });

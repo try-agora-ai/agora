@@ -24,6 +24,8 @@ export const ATTR_DB_QUERY_TEXT = "db.query.text";
 export const GEN_AI_OPERATION_CHAT = "chat";
 export const ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name";
 export const ATTR_GEN_AI_REQUEST_MODEL = "gen_ai.request.model";
+export const ATTR_GEN_AI_TTFT = "gen_ai.response.time_to_first_token";
+export const ATTR_AGORA_GEN_AI_LAST_TOKEN = "agora.gen_ai.time_to_last_token";
 /**
  * Every input token, the cached ones included, as the convention asks
  * (https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/registry/attributes/gen-ai.md).
@@ -319,6 +321,8 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   // The model's call: which model, how many tokens and how much it cost; never what was said.
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
+  ATTR_GEN_AI_TTFT,
+  ATTR_AGORA_GEN_AI_LAST_TOKEN,
   ATTR_GEN_AI_USAGE_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_OUTPUT_TOKENS,
   ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,

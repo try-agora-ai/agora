@@ -1,6 +1,6 @@
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { safeSpanExporter } from "./safe-span-exporter.ts";
 import { traceModelCall } from "./telemetry.ts";
 
@@ -9,9 +9,39 @@ const memory = new InMemorySpanExporter();
 trace.setGlobalTracerProvider(
   new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(safeSpanExporter(memory))] }),
 );
-afterEach(() => memory.reset());
+afterEach(() => {
+  memory.reset();
+  vi.restoreAllMocks();
+});
 
 const canary = "zzcanary-private-content";
+
+// fails if: provider deltas leave no TTFT/last-token timing on the exported span, or timing copies content
+it("a streamed model call records the first and last token times without its content", async () => {
+  let now = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  await traceModelCall("gpt-4.1-mini", async (...args: unknown[]) => {
+    const timing = args[0];
+    if (typeof timing === "function") {
+      timing("request");
+      now = 1250;
+      timing("token");
+      now = 1750;
+      timing("token");
+      now = 2000;
+      timing("end");
+    }
+    return { text: canary };
+  });
+  const [span] = memory.getFinishedSpans();
+  expect(span?.attributes).toEqual({
+    "gen_ai.operation.name": "chat",
+    "gen_ai.request.model": "gpt-4.1-mini",
+    "gen_ai.response.time_to_first_token": 0.25,
+    "agora.gen_ai.time_to_last_token": 0.75,
+  });
+  expect(JSON.stringify(span)).not.toContain(canary);
+});
 
 // fails if: the model's call leaves no span, or one without the model, the tokens, the cost or its duration
 it("a model's call becomes a client span with the model, the tokens and the cost", async () => {

@@ -28,6 +28,8 @@ export type AgentRuntimeInput = {
   mayCallModelAgain: () => boolean;
   /** #37: told of each event of the model's stream, a sign of life: a stream silent for too long has hung. */
   onProgress: () => void;
+  /** ADR-0072: provider timing only; no token text or stream payload crosses this observer. */
+  onModelTiming?: ((event: "request" | "token" | "end") => void) | undefined;
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
   tools?: AgentTool[] | undefined;
   /**

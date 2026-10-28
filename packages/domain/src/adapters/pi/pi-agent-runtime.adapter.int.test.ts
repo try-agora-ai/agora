@@ -30,6 +30,22 @@ const input = (overrides: { model?: string; signal?: AbortSignal } = {}) => ({
 const textsOf = (body: unknown): string[] => JSON.stringify(body).match(/\[(Maya|Atlas)\]: [^"]*/g) ?? [];
 
 describe("the pi agent runtime", () => {
+  // fails if: stream headers or empty blocks count as a token, or timing observers receive any provider content
+  it.each([
+    { text: "zzcanary-token", expected: [["request"], ["token"], ["end"]] },
+    { text: "", expected: [["request"], ["end"]] },
+  ])(
+    "reports request, token deltas and completion as content-free timing signals for '$text'",
+    async ({ text, expected }) => {
+      const runtime = await startRuntime();
+      fake.willAnswer({ kind: "reply", text, usage: { input: 1, output: 1 } });
+      const signals: unknown[][] = [];
+      const given = { ...input(), onModelTiming: (...args: unknown[]) => signals.push(args) };
+      await runtime.reply(given);
+      expect(signals).toEqual(expected);
+    },
+  );
+
   // fails if: the adapter does not return the final text, or reads the usage or the cost from the wrong fields
   it("returns the reply's text and its usage, with the cost from the model's prices", async () => {
     const runtime = await startRuntime();
