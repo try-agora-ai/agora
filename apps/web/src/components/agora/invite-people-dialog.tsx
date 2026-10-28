@@ -1,6 +1,7 @@
 import { InviteBody } from "@agora/contracts";
 import { CircleAlert, Info, RefreshCw } from "lucide-react";
-import { type KeyboardEvent, useId, useState } from "react";
+import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { FieldDescription } from "@/components/ui/field";
 import { cn } from "@/lib/utils.ts";
 import { EmailChip } from "./email-chip.tsx";
 import { FormDialog } from "./form-dialog.tsx";
@@ -54,6 +55,9 @@ export function InvitePeopleDialog({
   onInvited,
 }: Props) {
   const fieldId = useId();
+  const hintId = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const [emptyError, setEmptyError] = useState(false);
   const [chips, setChips] = useState<Chip[]>([]);
   const [text, setText] = useState("");
   const [refusedAsMembers, setRefusedAsMembers] = useState<string[]>([]);
@@ -70,6 +74,7 @@ export function InvitePeopleDialog({
   const sendable = chips.flatMap((chip) => (chip.email !== null && !refused.includes(chip) ? [chip.email] : []));
 
   function close() {
+    setEmptyError(false);
     setChips([]);
     setText("");
     setRefusedAsMembers([]);
@@ -89,6 +94,7 @@ export function InvitePeopleDialog({
   }
 
   function change(value: string) {
+    setEmptyError(false);
     const parts = value.split(SEPARATORS);
     // The last part is still being typed, unless a separator follows it.
     const rest = parts.pop() ?? "";
@@ -111,6 +117,11 @@ export function InvitePeopleDialog({
   }
 
   async function send() {
+    if (chips.length === 0) {
+      setEmptyError(true);
+      field.current?.focus();
+      return;
+    }
     setSubmitting(true);
     setSendError(null);
     const notEmailed: Array<{ email: string; link: string }> = [];
@@ -173,7 +184,7 @@ export function InvitePeopleDialog({
           ? `Remove ${refused.length} ${plural(refused.length, "email", "emails")} to send the invites.`
           : sendError
       }
-      submitDisabled={count === 0 || refused.length > 0}
+      submitDisabled={refused.length > 0}
       size="medium"
     >
       <div className="flex flex-col gap-1.5">
@@ -183,7 +194,8 @@ export function InvitePeopleDialog({
         <div
           className={cn(
             "flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border border-input px-2 py-1.5 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
-            refused.length > 0 && "border-destructive focus-within:border-destructive focus-within:ring-destructive",
+            (emptyError || refused.length > 0) &&
+              "border-destructive focus-within:border-destructive focus-within:ring-destructive",
           )}
         >
           {chips.length > 0 && (
@@ -203,6 +215,7 @@ export function InvitePeopleDialog({
             </ul>
           )}
           <input
+            ref={field}
             id={fieldId}
             type="text"
             value={text}
@@ -211,7 +224,8 @@ export function InvitePeopleDialog({
             onBlur={commit}
             onKeyDown={keyDown}
             placeholder={chips.length === 0 ? "name@company.com, another@company.com" : undefined}
-            aria-invalid={refused.length > 0}
+            aria-invalid={emptyError || refused.length > 0}
+            aria-describedby={emptyError ? hintId : undefined}
             // Empty, it fits beside the chips, as drawn; while an address is typed, it takes a line if it needs one.
             className={cn(
               "flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground",
@@ -219,7 +233,11 @@ export function InvitePeopleDialog({
             )}
           />
         </div>
-        {messages.length === 0 ? (
+        {emptyError ? (
+          <FieldDescription id={hintId} role="alert" className="text-xs leading-normal text-destructive">
+            Enter at least one email.
+          </FieldDescription>
+        ) : messages.length === 0 ? (
           <p className="flex items-center gap-1.5 text-xs leading-normal text-muted-foreground">
             <Info aria-hidden className="size-3.5" />
             Separate emails with commas or spaces.
