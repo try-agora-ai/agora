@@ -60,6 +60,30 @@ beforeEach(() => {
   };
 });
 
+// fails if: the Room cannot finish its replay batch when ready's existing lastSeq has arrived
+it("ready tells each Room where its replay ends without changing its cursor", async () => {
+  const realtime = createRealtime({ open });
+  const a = follower(4);
+  const b = follower(2);
+  const replay: number[] = [];
+  realtime.follow(ROOM_A, { ...a.handlers, replay: (through: number) => replay.push(through) });
+  realtime.follow(ROOM_B, b.handlers);
+  await vi.advanceTimersByTimeAsync(0);
+
+  last().emit("ready", {
+    rooms: [
+      { roomId: ROOM_A, lastSeq: 104 },
+      { roomId: ROOM_B, lastSeq: 2 },
+    ],
+  });
+
+  expect(replay).toEqual([104]);
+  expect(a.received).toEqual([]);
+  last().drop();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(query(last())).toEqual([`${ROOM_A}:4`, `${ROOM_B}:2`]);
+});
+
 // fails if: a tab opens one connection per Room, or a connection does not carry each Room's position
 it("one connection per tab follows every Room, each with its position, and reopens when the Rooms change", async () => {
   const realtime = createRealtime({ open });

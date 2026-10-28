@@ -24,6 +24,8 @@ type EventSourceLike = {
 export type RoomFollower = {
   /** The `last_seen_seq` to send when (re)connecting; `undefined` asks for only what comes next. */
   position(): number | undefined;
+  /** The end of the replay advertised by ready; it never advances the Room's applied cursor. */
+  replay?(through: number): void;
   event(event: RoomEvent): void;
   /**
    * The person is no longer an active member: the Room is not followed anymore. `suspended` when they lost access to a
@@ -154,6 +156,7 @@ export function createRealtime({
       const data = parse(RealtimeReady, message.data);
       // Without a history cursor, the initial ready is the baseline for writes during the next handoff.
       for (const room of data?.rooms ?? []) {
+        followers.get(room.roomId)?.replay?.(room.lastSeq);
         if (followers.get(room.roomId)?.position() === undefined && !delivered.has(room.roomId))
           delivered.set(room.roomId, room.lastSeq);
       }
