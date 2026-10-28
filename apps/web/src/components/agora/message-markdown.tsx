@@ -174,6 +174,7 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
         <section
           key={key}
           aria-label="Code"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: ADR-0015: WCAG 2.1.1 and axe scrollable-region-focusable require keyboard access to this scrollable Code region.
           tabIndex={0}
           className="overflow-x-auto rounded-md bg-background p-3 font-mono text-13 whitespace-pre"
         >
