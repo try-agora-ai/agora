@@ -29,7 +29,7 @@ import {
   ALL_ROOMS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
-  MEMBERS_PATH,
+  PEOPLE_PATH,
   RUNS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
@@ -229,8 +229,8 @@ export function AppSidebar(props: Props) {
               <Item
                 state={props.page === "members" ? "active" : "default"}
                 icon={Users}
-                label="Members"
-                href={MEMBERS_PATH}
+                label="People"
+                href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
               <Item

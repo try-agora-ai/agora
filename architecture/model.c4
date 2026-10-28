@@ -183,7 +183,11 @@ model {
           member.suspended, pela mesma foto que lê a página (#304, ADR-0054). Em cada
           instância, um leitor por Room lê a página uma vez para os streams que estão no
           mesmo seq e decide o acesso de cada pessoa pelo policy, na mesma foto; um stream
-          atrasado lê sozinho até alcançar (#517, ADR-0005). Todo HTTP e SSE da web passa
+          atrasado lê sozinho até alcançar (#517, ADR-0005). O mesmo leitor reúne as
+          verificações de presença e typing do mesmo workspace e Room: uma chamada ao
+          Valkey lê o estado efêmero, e a pertença é conferida por pessoa numa foto
+          nova do Postgres antes de entregar listas alteradas, sem cache entre grupos
+          (#518, ADR-0025). Todo HTTP e SSE da web passa
           por aqui.
         '''
       }

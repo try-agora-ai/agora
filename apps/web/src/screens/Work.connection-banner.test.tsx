@@ -201,10 +201,10 @@ const MANAGE = {
 const bandUnderHeader = (title: string) =>
   screen.getByRole("heading", { level: 1, name: title }).closest("header")?.nextElementSibling;
 
-// fails if: Manage → Members or All rooms says nothing when the browser goes offline, or puts the band elsewhere than
+// fails if: Manage → People or All rooms says nothing when the browser goes offline, or puts the band elsewhere than
 // under the header
 it.each([
-  ["/manage/members", "Members"],
+  ["/manage/people", "People"],
   ["/manage/rooms", "All rooms"],
 ])("offline, %s shows the band under the header, and back online it goes", async (path, title) => {
   renderApp(MANAGE, path);

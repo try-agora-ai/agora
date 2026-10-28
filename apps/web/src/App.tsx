@@ -24,7 +24,7 @@ import {
   ALL_ROOMS_PATH,
   INVITE_PATH,
   isManagePath,
-  MEMBERS_PATH,
+  PEOPLE_PATH,
   RUNS_PATH,
   roomPath,
 } from "@/lib/route.ts";
@@ -98,6 +98,13 @@ function Screens({
   });
   const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
   const [opening] = useState(() => areaAt(location.pathname));
+
+  // #418: saved Members links open People without adding another stop to browser history.
+  useEffect(() => {
+    if (path.replace(/\/$/, "") !== "/manage/members") return;
+    window.history.replaceState(null, "", `${PEOPLE_PATH}${window.location.search}${window.location.hash}`);
+    setPath(PEOPLE_PATH);
+  }, [path]);
 
   // #457: a transition, so an area whose chunk is still on its way leaves the screen the person is on, sidebar and
   // header, until it arrives, instead of the fallback of `App`.
@@ -264,7 +271,7 @@ function Screens({
         onSignOut={endSession}
         onOpenWork={() => go("/")}
         onOpenLibrary={() => go(AGENTS_PATH)}
-        onOpenMembers={() => go(MEMBERS_PATH)}
+        onOpenMembers={() => go(PEOPLE_PATH)}
         onOpenRuns={() => go(RUNS_PATH)}
         onOpenRoom={(roomId) => go(roomPath(roomId))}
       />
@@ -281,7 +288,7 @@ function Screens({
         onSignOut={endSession}
         onOpenWork={() => go("/")}
         onOpenLibrary={() => go(AGENTS_PATH)}
-        onOpenMembers={() => go(MEMBERS_PATH)}
+        onOpenMembers={() => go(PEOPLE_PATH)}
         onOpenAllRooms={() => go(ALL_ROOMS_PATH)}
       />
     );
@@ -320,7 +327,7 @@ function Screens({
       failureText={readFailureText}
       onSignedOut={signedOut}
       onSignOut={endSession}
-      onOpenManage={() => go(MEMBERS_PATH)}
+      onOpenManage={() => go(PEOPLE_PATH)}
     />
   );
 }

@@ -268,8 +268,16 @@ it("while a run works the Room's stream says the agent writes, by its agent id, 
   await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
   const working = await sse.events(3);
   await postRunReply(deps, auth, { runId: launched.runId, text: "Friday." });
+  // #388 and #417: mention and working attention add frames; all five may arrive in any order.
   const posted = await sse.events(5);
 
+  expect(posted.map((frame) => frame.event).sort()).toEqual([
+    "room.attention",
+    "room.event",
+    "room.event",
+    "room.mentioned",
+    "room.typing",
+  ]);
   const typing = (frames: typeof working) =>
     frames
       .filter((frame) => frame.event === "room.typing")

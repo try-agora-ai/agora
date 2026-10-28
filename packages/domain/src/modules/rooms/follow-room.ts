@@ -4,11 +4,11 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { openRoomForReading } from "./owner-opening.ts";
-import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
+import type { RoomNotFound } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
 import type { ToolAccountLabels } from "./room-event-view.ts";
-import { enterPresence, leavePresence, type RoomLiveState, readRoomLiveState, roomLiveChannel } from "./room-live.ts";
+import { enterPresence, leavePresence, type RoomLiveState, roomLiveChannel } from "./room-live.ts";
 import { ROOM_PAGE, type RoomFollowEnd } from "./room-readers.ts";
 import { findLastSeq } from "./rooms.repo.ts";
 
@@ -159,7 +159,26 @@ export async function followRoom(
   async function sendLiveChanges(target: RoomFollowSink): Promise<void> {
     do {
       checkAgain = false;
-      const state = await readRoomLiveState(deps, input.roomId);
+      const {
+        state,
+        ended,
+        reading: nowReading,
+      } = await deps.roomReaders.readLive(deps, auth, input.roomId, (state) => {
+        const typing = state.typing.filter((author) => author.id !== auth.userId);
+        // ADR-0005: compatibility frames repeat ready's lists, but still need fresh permission to deliver them.
+        return (
+          reading ||
+          (firstLiveCheck && (state.present.length > 0 || typing.length > 0)) ||
+          JSON.stringify(state.present) !== JSON.stringify(sentPresent) ||
+          JSON.stringify(typing) !== JSON.stringify(sentTyping)
+        );
+      });
+      if (stopped) return;
+      reading = nowReading;
+      if (ended) {
+        catchUp();
+        return;
+      }
       const typing = state.typing.filter((author) => author.id !== auth.userId);
       // ADR-0005: retain initial change frames for clients that do not read ready's live snapshot.
       const presenceChanged =
@@ -168,13 +187,6 @@ export async function followRoom(
         JSON.stringify(typing) !== JSON.stringify(sentTyping) || (firstLiveCheck && typing.length > 0);
       firstLiveCheck = false;
       if (!presenceChanged && !typingChanged) continue;
-      // Only an active member receives who is in the Room. One who left is ended by the read of the log.
-      const allowed = await requireRoomAccess(deps, auth, input.roomId);
-      if (stopped) return;
-      if (!allowed.ok) {
-        catchUp();
-        return;
-      }
       if (presenceChanged) {
         sentPresent = state.present;
         await target.presence?.(input.roomId, state.present);
@@ -254,9 +266,8 @@ export async function followRoom(
     lastSeq,
     async snapshotLive() {
       try {
-        const allowed = await requireRoomAccess(deps, auth, input.roomId);
-        if (!allowed.ok) return { present: [], typing: [] };
-        const state = await readRoomLiveState(deps, input.roomId);
+        // Ready always delivers a complete snapshot, so access must be checked even for empty lists.
+        const { state } = await deps.roomReaders.readLive(deps, auth, input.roomId);
         // ADR-0005: expiry after ready must be compared to what ready actually delivered.
         sentPresent = state.present;
         sentTyping = state.typing.filter((author) => author.id !== auth.userId);

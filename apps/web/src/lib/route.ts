@@ -100,8 +100,8 @@ function safeDecode(value: string): string | null {
   }
 }
 
-/** Manage → Members, only for Owners (#127). */
-export const MEMBERS_PATH = "/manage/members";
+/** Manage → People, only for Owners (#418). */
+export const PEOPLE_PATH = "/manage/people";
 
 /** Manage → All rooms, only for Owners (#21). */
 export const ALL_ROOMS_PATH = "/manage/rooms";
@@ -109,7 +109,7 @@ export const ALL_ROOMS_PATH = "/manage/rooms";
 /** Manage → Runs, only for Owners (#22). */
 export const RUNS_PATH = "/manage/runs";
 
-/** Manage is for Owners only; All rooms and Runs have their addresses, and any other address under Manage opens Members. */
+/** Manage is for Owners only; All rooms and Runs have their addresses, and any other address under Manage opens People. */
 export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
 
 /** Where an invite link lands, with the token in the fragment (ADR-0026). */
