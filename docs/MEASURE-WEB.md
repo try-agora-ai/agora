@@ -8,7 +8,7 @@ bun run measure:web --profile mobile          # só mobile
 bun run measure:web --profile desktop --plain # sem compressão, como a auditoria de 25/10
 ```
 
-Precisa de Linux com `/proc`, `taskset` e `nproc`, Node 24, `bun install` e `bunx playwright install chromium`. Não instala dependências nem sobe infraestrutura. O processo usa até metade dos CPUs disponíveis, como `experiments/latency-lab`, com passadas sequenciais e prazo de cinco minutos por perfil. O build e as abas são descartáveis; `SIGINT`, `SIGTERM`, erro e fim normal passam pela mesma limpeza. `SIGKILL`, que não permite executar handlers, não oferece essa garantia.
+Precisa de Linux com `/proc`, `taskset` e `nproc`, Node 24, `bun install` e `bunx playwright install chromium`. Não instala dependências nem sobe infraestrutura. O processo usa até metade dos CPUs disponíveis, como `experiments/latency-lab`, com passadas sequenciais e prazo de cinco minutos por perfil. O build, os perfis e os artifacts do Chromium ficam sob a mesma raiz criada por `mktemp`, e as abas são descartáveis; `SIGINT`, `SIGTERM`, erro e fim normal passam pela mesma limpeza. `SIGKILL`, que não permite executar handlers, não oferece essa garantia.
 
 ## Método
 

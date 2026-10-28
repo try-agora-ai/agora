@@ -33,6 +33,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   );
   let output = "";
   let owned = [];
+  let profiles = [];
   let metadata;
   let url;
   let interrupted = false;
@@ -55,6 +56,16 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     metadata = JSON.parse(output.split("\n").find((line) => line.startsWith('{"commit":')));
     url = output.match(/Measurement server: (http:\/\/127\.0\.0\.1:\d+)/)[1];
     owned = descendants(child.pid);
+    profiles = owned.flatMap((pid) => {
+      try {
+        const argument = readFileSync(`/proc/${pid}/cmdline`, "utf8")
+          .split("\0")
+          .find((value) => value.startsWith("--user-data-dir="));
+        return argument ? [argument.slice("--user-data-dir=".length)] : [];
+      } catch {
+        return [];
+      }
+    });
     interrupted = true;
     child.kill(signal);
     shutdown = setTimeout(() => {
@@ -67,6 +78,12 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     assert.equal(timedOut, false, output);
     assert.equal(interrupted, true, output);
     assert.equal(exit.code, 1, output);
+    assert.equal(profiles.length, 1);
+    assert.equal(
+      profiles.every((path) => path.startsWith(`${metadata.buildDirectory}/`)),
+      true,
+    );
+    assert.deepEqual(profiles.filter(existsSync), []);
     assert.match(output, /Cleanup: browser closed, measurement port closed, temporary production build removed/);
     assert.equal(existsSync(metadata.buildDirectory), false);
     await assert.rejects(fetch(url), /fetch failed/);
