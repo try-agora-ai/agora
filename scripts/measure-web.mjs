@@ -34,6 +34,7 @@ const cpus = allowed
   .slice(0, Math.max(1, Math.floor(Number(execFileSync("nproc", { encoding: "utf8" })) / 2)));
 execFileSync("/usr/bin/taskset", ["-pc", cpus.join(","), String(process.pid)], { stdio: "ignore" });
 const controller = new AbortController();
+const originalTmpDir = process.env.TMPDIR;
 let build;
 let browser;
 let server;
@@ -73,6 +74,8 @@ try {
   controller.signal.throwIfAborted();
   server = await serveBuild(directory, !options.plain);
   controller.signal.throwIfAborted();
+  // Keep Playwright's profiles and artifacts under the same owned mktemp root, including forced-stop mutation checks.
+  process.env.TMPDIR = directory;
   browser = await chromium.launch({ headless: true, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false });
   controller.signal.throwIfAborted();
   const metadata = {
@@ -151,6 +154,8 @@ try {
     }
   }
   if (directory) rmSync(directory, { recursive: true, force: true });
+  if (originalTmpDir === undefined) delete process.env.TMPDIR;
+  else process.env.TMPDIR = originalTmpDir;
   process.off("SIGINT", onInt);
   process.off("SIGTERM", onTerm);
   console.log(
