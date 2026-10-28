@@ -79,11 +79,11 @@ it("Manage leads to All rooms, with every Room of the workspace, its admins, how
 
   await screen.findByRole("navigation", { name: "Sidebar" });
   fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
-  fireEvent.click(await within(sidebar()).findByRole("link", { name: "All rooms" }));
+  fireEvent.click(await within(sidebar()).findByRole("link", { name: "All Rooms" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();
   expect(window.location.pathname).toBe("/manage/rooms");
-  expect(within(sidebar()).getByRole("link", { name: "All rooms" })).toHaveAttribute("aria-current", "page");
+  expect(within(sidebar()).getByRole("link", { name: "All Rooms" })).toHaveAttribute("aria-current", "page");
   expect(
     screen.getByText("Every Room in Acme. Opening a Room you're not in is recorded in the Access log."),
   ).toBeVisible();

@@ -55,10 +55,11 @@ it('a mentioned Room is read as "mentioned", and the "@" itself is hidden from s
 });
 
 // fails if: the "+" has no name, or a click on it or on a Room does not reach the screen
-it('the "+" is named New room and opens it; a Room opens in the page', () => {
+it('the "+" is named New Room and opens it; a Room opens in the page', () => {
   const { onOpenRoom, onNewRoom } = renderList();
 
-  fireEvent.click(screen.getByRole("button", { name: "New room" }));
+  expect(screen.queryByRole("button", { name: "New Room" })).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "New Room" }));
   expect(onNewRoom).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("link", { name: "General" }));
@@ -73,7 +74,7 @@ it('the keyboard reaches the "+" and then each Room, in the order of the list', 
     (element) => element.tabIndex >= 0,
   );
   expect(stops.map((element) => element.textContent || element.getAttribute("aria-label"))).toEqual([
-    "New room",
+    "New Room",
     "Weekly sync@, mentioned",
     "Launch plan",
     "General",
@@ -105,5 +106,5 @@ it("State=Error announces why the list could not load, without the skeleton", ()
 
   expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the API.");
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
-  expect(screen.getByRole("button", { name: "New room" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "New Room" })).toBeVisible();
 });
