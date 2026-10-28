@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { RoomView } from "./room-view.tsx";
 
 // #309: Add people with the entry requirement of the Room (#303; design/299-room-access, access.pen): who lacks a
@@ -120,7 +121,7 @@ it("who lacks a Collection of the Room is listed turned off, with the Collection
   expect(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
 });
 
-// fails if: the people list omits a candidate or loses the full missing-access explanation beside its action
+// fails if: the people list omits a candidate or truncates the missing-access explanation beside its action
 it("the list includes every candidate and the full missing-access explanation", async () => {
   renderRoom({ [CANDIDATES]: CANDIDATE_LIST, [COLLECTIONS]: ROOM_COLLECTIONS });
   const dialog = await openAddPeople();
@@ -129,7 +130,11 @@ it("the list includes every candidate and the full missing-access explanation", 
   const hugo = rowOf(dialog, "Hugo Martins");
   expect(within(hugo).getByRole("checkbox", { name: /Hugo Martins/ })).toBeDisabled();
   expect(within(hugo).getByRole("button", { name: "Request access" })).toBeEnabled();
-  expect(within(hugo).getByText("No access to Product docs and Sales playbook")).toBeVisible();
+  const explanation = within(hugo).getByText("No access to Product docs and Sales playbook");
+  applyAppStyles();
+  expect(explanation).toBeVisible();
+  expect(getComputedStyle(explanation).whiteSpace).not.toBe("nowrap");
+  expect(getComputedStyle(explanation).textOverflow).not.toBe("ellipsis");
 });
 
 // fails if: Request access does not ask the API for that person, or the dialog does not confirm the email went out

@@ -141,12 +141,7 @@ function MessageContent(props: Props) {
                 <Badge variant="agent">Agent</Badge>
               </p>
             ) : (
-              <p
-                data-author-visibility={side === "end" ? "screen-reader" : "visible"}
-                className={cn("text-13 leading-5 font-medium", side === "end" && "sr-only")}
-              >
-                {authorName}
-              </p>
+              <p className={cn("text-13 leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
             )}
             {agent ? (
               // #314: an agent's reply reads as Markdown; a line break the model wrote still breaks the line.

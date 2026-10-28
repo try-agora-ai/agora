@@ -15,14 +15,14 @@ it.each([
   expect(screen.getByText(initials)).toBeInTheDocument();
 });
 
-// fails if: an invite shows initials instead of a decorative glyph
-it("Kind=Invite shows a decorative glyph without initials", () => {
+// fails if: an invite replaces the envelope with an unrelated glyph or shows initials
+it("Kind=Invite shows the invitation glyph without initials", () => {
   render(<Avatar kind="invite" />);
 
   expect(avatar()).toHaveAttribute("data-kind", "invite");
   const face = avatar()?.querySelector("[data-slot=avatar-fallback]");
   expect(face).toHaveAttribute("aria-hidden", "true");
-  expect(face?.querySelector("svg")).not.toBeNull();
+  expect(face?.querySelector("svg")).toHaveAttribute("data-icon", "invite");
   expect(face?.textContent).toBe("");
 });
 

@@ -32,7 +32,7 @@ export function Avatar(props: Props) {
     >
       {props.kind === "invite" ? (
         <AvatarFallback aria-hidden className="border border-border bg-muted">
-          <Mail className="size-4 text-muted-foreground" />
+          <Mail data-icon="invite" className="size-4 text-muted-foreground" />
         </AvatarFallback>
       ) : (
         <AvatarFallback

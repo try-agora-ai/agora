@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { CitedSource } from "@/lib/citations.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { MessageBubble } from "./message-bubble.tsx";
 
 // #314: an agent's reply is read as Markdown (paragraphs, lists, emphasis, links, code and simple tables), with no
@@ -488,11 +489,16 @@ it("a person's message with a mention stays as written, with the mention highlig
   expect(within(text).getByText("@Atlas v2")).toHaveAttribute("data-mention", "agent");
 });
 
-// fails if: a wide table in an agent reply drops columns or renders its cells as plain Markdown
-it("a wide table in an agent reply preserves every header and cell", () => {
+// fails if: a wide table loses its scroll container, widens the bubble, drops columns or renders cells as Markdown
+it("a wide table in an agent reply scrolls inside the bubble and preserves every header and cell", () => {
+  applyAppStyles();
   agentReply(["| A | B | C | D | E | F |", "| - | - | - | - | - | - |", "| 1 | 2 | 3 | 4 | 5 | 6 |"].join("\n"));
 
   const table = within(replyText()).getByRole("table");
+  const scrollContainer = table.parentElement;
+  if (!scrollContainer) throw new Error("The table has no scroll container.");
+  expect(getComputedStyle(scrollContainer)).toMatchObject({ overflowX: "auto", maxWidth: "100%" });
+  expect(getComputedStyle(replyText()).minWidth).toBe("0px");
   expect(
     within(table)
       .getAllByRole("columnheader")

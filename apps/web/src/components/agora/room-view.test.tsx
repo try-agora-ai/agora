@@ -385,10 +385,12 @@ it("scrolling to the top loads the older messages before the ones on screen", as
 it("at the start of the history, scrolling up asks for nothing", async () => {
   const api = renderRoom({ [EVENTS]: page([message(1, BEA_ID, "first")], 1) });
   await screen.findByText("first");
+  const before = api.requests.length;
 
   fireEvent.scroll(screen.getByRole("log", { name: "Conversation" }), { target: { scrollTop: 0 } });
 
-  expect(wasRead(api.requests, `${EVENTS}?before=1`)).toBe(false);
+  expect(wasRead(api.requests.slice(before), EVENTS)).toBe(false);
+  expect(writes(api.requests.slice(before))).toEqual([]);
 });
 
 // fails if: messages other people sent meanwhile are skipped, so the own message shows out of the Room's order
@@ -436,8 +438,8 @@ it("when more than one page was written in between, every page up to the sent me
   expect(textsOnScreen().slice(49, 53)).toEqual(["from Bea 50", "from Bea 51", "from Bea 52", "from Bea 53"]);
   expect(textsOnScreen().at(-1)).toBe("mine");
   expect(writes(api.requests)).toEqual([MESSAGES]);
-  expect(wasRead(api.requests, `${EVENTS}?after=1`)).toBe(true);
-  expect(wasRead(api.requests, `${EVENTS}?after=51`)).toBe(true);
+  expect(api.requests).toContain(`GET ${EVENTS}?after=1`);
+  expect(api.requests).toContain(`GET ${EVENTS}?after=51`);
 });
 
 // fails if: a message whose reply was lost shows twice, or is sent again after the log confirmed it

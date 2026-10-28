@@ -75,11 +75,12 @@ it("expanding a node loads its children, and the Collection is created with the 
 
   const notion = await screen.findByRole("button", { name: "Expand Notion" });
   expect(wasRead(api.requests, NODES)).toBe(false);
-  expect(wasRead(api.requests, `${NODES}?parentId=wiki`)).toBe(false);
   fireEvent.click(notion);
-  fireEvent.click(await screen.findByRole("button", { name: "Expand Product wiki" }));
-  expect(wasRead(api.requests, NODES)).toBe(true);
-  expect(wasRead(api.requests, `${NODES}?parentId=wiki`)).toBe(true);
+  const wiki = await screen.findByRole("button", { name: "Expand Product wiki" });
+  expect(api.requests).toContain(`GET ${NODES}`);
+  expect(api.requests).not.toContain(`GET ${NODES}?parentId=wiki`);
+  fireEvent.click(wiki);
+  expect(api.requests).toContain(`GET ${NODES}?parentId=wiki`);
   fireEvent.click(await screen.findByRole("checkbox", { name: "Roadmap" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Files" }));
 

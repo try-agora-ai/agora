@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, isInaccessible, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { MessageBubble } from "./message-bubble.tsx";
 
 // pen.dev: Conversation / Message bubble in design/spike-pen/agora.lib.pen; each test is one of its variants.
@@ -8,22 +9,33 @@ const longAgo = () => Date.now() - 5_000;
 
 // fails if: Side=Start, State=Default loses the author over the bubble or shows a delivery status
 it("Side=Start, State=Default, Actor=Person shows the author without a delivery status", () => {
+  applyAppStyles();
   render(
     <MessageBubble side="start" actor="person" state="default" authorName="Bea Souza" text="The brief is ready." />,
   );
 
   expect(screen.getByRole("article")).toHaveAttribute("data-side", "start");
-  expect(screen.getByText("Bea Souza")).toHaveAttribute("data-author-visibility", "visible");
+  expect(screen.getByText("Bea Souza")).toBeVisible();
+  expect(getComputedStyle(screen.getByText("Bea Souza")).position).not.toBe("absolute");
   expect(screen.queryByText("Sending…")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
 });
 
-// fails if: Side=End, State=Default loses the author visibility state or shows a delivery status
+// fails if: Side=End exposes the own name visually, hides it from screen readers, or shows a delivery status
 it("Side=End, State=Default, Actor=Self keeps the name for screen readers only, and has no delivery status", () => {
+  applyAppStyles();
   render(<MessageBubble side="end" actor="self" state="default" authorName="Ada Lovelace" text="Reading it now." />);
 
   expect(screen.getByRole("article")).toHaveAttribute("data-side", "end");
-  expect(screen.getByText("Ada Lovelace")).toHaveAttribute("data-author-visibility", "screen-reader");
+  const author = screen.getByText("Ada Lovelace");
+  expect(screen.getAllByRole("paragraph")).toContain(author);
+  expect(getComputedStyle(author)).toMatchObject({
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+  });
   expect(screen.queryByText("Sending…")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
 });
@@ -67,15 +79,24 @@ it("Side=End, State=Not sent has Not sent · Try again, which sends it again", (
   expect(retries).toEqual(["retry"]);
 });
 
-// fails if: State=Mentions you loses its state or the words a screen reader hears
+// fails if: State=Mentions you loses its state, exposes the screen-reader hint visually or hides it from screen readers
 it("Side=Start, State=Mentions you exposes its state and says so to screen readers", () => {
+  applyAppStyles();
   render(
     <MessageBubble side="start" actor="person" state="mentionsYou" authorName="Bea Souza" text="@Ada can you check?" />,
   );
 
   expect(screen.getByRole("article")).toHaveAttribute("data-state", "mentionsYou");
   expect(screen.getByRole("article")).toHaveAttribute("data-mentions-you", "true");
-  expect(screen.getByText("Mentions you")).toBeInTheDocument();
+  const hint = screen.getByText("Mentions you");
+  expect(isInaccessible(hint)).toBe(false);
+  expect(getComputedStyle(hint)).toMatchObject({
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+  });
 });
 
 // fails if: Actor=Agent loses the Agent badge after the name

@@ -23,13 +23,13 @@ it("keeps only writes in their original order without changing the request log",
   expect(requests).toHaveLength(7);
 });
 
-// fails if: writes, another resource or another query can satisfy a required reading
-it("finds a GET of the exact resource, including its query string", () => {
+// fails if: a paginated read escapes a forbidden-resource check, or a write or another path counts as a read
+it("finds a GET of the resource regardless of its query string", () => {
   const requests = ["POST /api/rooms/one/events", "GET /api/rooms/one/events?after=1", "GET /api/rooms/one"];
   expect(wasRead(requests, "/api/rooms/one")).toBe(true);
-  expect(wasRead(requests, "/api/rooms/one/events?after=1")).toBe(true);
-  expect(wasRead(requests, "/api/rooms/one/events")).toBe(false);
-  expect(wasRead(requests, "/api/rooms/one/events?after=2")).toBe(false);
+  expect(wasRead(requests, "/api/rooms/one/events")).toBe(true);
+  expect(wasRead(["GET /api/rooms/one/events?after=0"], "/api/rooms/one/events")).toBe(true);
+  expect(wasRead(["POST /api/rooms/one/events"], "/api/rooms/one/events")).toBe(false);
   expect(wasRead(requests, "/api/rooms/on")).toBe(false);
   expect(wasRead([], "/api/rooms/one")).toBe(false);
 });

@@ -1006,7 +1006,7 @@ it.each(["/rooms/%", "/rooms/%E0%A4%A"])("the malformed address %s says the Room
 
   expectRoomNotFound(await screen.findByRole("heading", { name: "Room not found" }));
   expect(await screen.findByRole("link", { name: "Product launch" })).toBeVisible();
-  expect(wasRead(api.requests, `/api${path}`)).toBe(false);
+  expect(api.requests.some((request) => request.startsWith("GET /api/rooms/"))).toBe(false);
   expect(writes(api.requests)).toEqual([]);
 });
 // fails if: a person with no Rooms sees a blank Work, or has no way to start one from there
