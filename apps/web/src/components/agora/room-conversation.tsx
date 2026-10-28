@@ -9,6 +9,7 @@ import { dayBreaks } from "@/lib/day.ts";
 import { ApprovalCard } from "./approval-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
+import { LoadError } from "./load-error.tsx";
 import { MessageBubble } from "./message-bubble.tsx";
 import { ReplyQuote } from "./reply-quote.tsx";
 import { RunLabel } from "./run-label.tsx";
@@ -275,7 +276,7 @@ export function RoomConversation({
         className="flex min-h-0 flex-1 flex-col justify-end-safe gap-5 overflow-y-auto outline-none"
       >
         {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
-        {log.history.kind === "failed" && <p role="alert">{log.history.message}</p>}
+        {log.history.kind === "failed" && <LoadError message={log.history.message} onRetry={log.retryHistory} />}
         {atStart && (
           <div className="flex flex-1 items-center justify-center">
             <WorkEmptyState

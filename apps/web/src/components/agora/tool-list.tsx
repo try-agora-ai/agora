@@ -1,10 +1,12 @@
 import { KeyRound, Plus, Wrench } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchTools } from "@/lib/api.ts";
 import { markOf, operationsText, refusedText, type Tool, toolConnectedText } from "@/lib/tools.ts";
 import { AddToolDialog } from "./add-tool-dialog.tsx";
+import { LoadError } from "./load-error.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
 import { ToolRow } from "./tool-row.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -30,18 +32,17 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
   // The Tool whose token is being replaced, from its row (design/379-tools, Needs reconnecting).
   const [replacing, setReplacing] = useState<Tool | null>(null);
 
-  const load = useCallback(async () => {
-    const result = await fetchTools(client);
-    if (result.ok) {
-      setTools(result.value.tools);
-      setLoadError(null);
-    } else if (result.failure === "unauthenticated") onSignedOut();
-    else setLoadError(result.failure === "refused" ? result.message : failureText(result.failure));
-  }, [client, failureText, onSignedOut]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const reading = useReadRetry(
+    useCallback(() => fetchTools(client), [client]),
+    (result) => {
+      if (result.ok) {
+        setTools(result.value.tools);
+        setLoadError(null);
+      } else if (result.failure === "unauthenticated") onSignedOut();
+      else setLoadError(result.failure === "refused" ? result.message : failureText(result.failure));
+    },
+  );
+  const load = reading.load;
 
   const addTool = (
     <Button onClick={() => setAdding(true)}>
@@ -62,7 +63,7 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
         {tools !== null && tools.length > 0 && addTool}
       </header>
       {banner}
-      {loadError !== null && <p role="alert">{loadError}</p>}
+      {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
       {tools === null && loadError === null && <Skeleton className="h-18" />}
       {tools !== null && tools.length === 0 && (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">

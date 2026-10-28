@@ -25,6 +25,7 @@ it("Area=Library labels every area and hides the Rooms from Work", () => {
         workspace={workspace}
         rooms={rooms}
         roomsError={null}
+        onRetryRooms={vi.fn(async () => undefined)}
         selectedRoomId={null}
         onOpenRoom={vi.fn()}
         onNewRoom={vi.fn()}
