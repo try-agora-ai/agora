@@ -15,13 +15,15 @@ it("a render exception outside the conversation shows the brand page with Reload
     },
     search: "",
   };
+  let uncaught: unknown;
   try {
     render(<App client={createApiClient()} realtime={fakeRealtime().realtime} location={location} />, {
       onCaughtError: reportRenderError,
     });
-  } catch {
-    /* Let the fallback assertion diagnose an uncaught render failure. */
+  } catch (error) {
+    uncaught = error;
   }
+  expect(uncaught).toBeUndefined();
   expect(screen.queryByRole("button", { name: "Reload" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Agora" })).toBeVisible();
   expect(logged.mock.calls).toEqual([[new Error("Agora render failed.")]]);

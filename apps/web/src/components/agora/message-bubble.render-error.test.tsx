@@ -16,6 +16,7 @@ it("a broken agent reply leaves other messages and the composer usable and logs 
   vi.stubGlobal("reportError", logged);
   const sent: string[] = [];
   try {
+    let uncaught: unknown;
     try {
       render(
         <>
@@ -33,9 +34,10 @@ it("a broken agent reply leaves other messages and the composer usable and logs 
         </>,
         { onCaughtError: reportRenderError },
       );
-    } catch {
-      /* Let the fallback assertion diagnose an uncaught render failure. */
+    } catch (error) {
+      uncaught = error;
     }
+    expect(uncaught).toBeUndefined();
     expect(screen.queryByRole("alert")).toHaveTextContent("This message could not be displayed.");
     expect(screen.getByText("Still here")).toBeVisible();
     expect(screen.getByText("Also here")).toBeVisible();
