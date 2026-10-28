@@ -1,4 +1,4 @@
-import { Hash, Lock, Plus } from "lucide-react";
+import { Hash, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,9 +18,8 @@ type Props = {
 
 /**
  * pen.dev: Navigation / Room list (State=Some|Empty|Loading|Error), design/91-room-list/. The person's Rooms in Work
- * and Library, a Navigation / Item each, and the "+" that opens New room. Each State is what these props show, not a
- * prop. The "@" is the Room's `mentioned`; no reading of the list says yet that an agent works in a Room, so the
- * Item's Working=Yes has no data here.
+ * with a Navigation / Item each, and the "+" that opens New room. Each State is what these props show, not a
+ * prop. The marks follow the priority approved in prototype PR #3 (#417).
  */
 export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }: Props) {
   return (
@@ -56,10 +55,11 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom }
             <Item
               key={room.id}
               state={room.id === selectedRoomId ? "active" : "default"}
-              icon={room.access === "suspended" ? Lock : Hash}
+              icon={Hash}
               label={room.name}
               href={roomPath(room.id)}
               onOpen={() => onOpenRoom(room.id)}
+              working={room.access === "member" && room.agentWorking}
               mentioned={room.mentioned}
               approval={room.access === "member" && (room.pendingApprovals ?? 0) > 0}
               noAccess={room.access === "suspended"}

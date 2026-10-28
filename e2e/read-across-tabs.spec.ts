@@ -48,12 +48,12 @@ test("reading a mention in one tab clears the other tab's marker when it regains
     await composer(igor).pressSequentially("@Julia Reis QA shared read marker");
     await composer(igor).press("Enter");
     const target = (page: Page) => page.getByRole("list", { name: "Rooms" }).locator(`a[href="${path}"]`);
-    await expect(target(julia)).toContainText(", mentioned");
-    await expect(target(secondTab)).toContainText(", mentioned");
+    await expect(target(julia).getByRole("img", { name: "Mentioned", exact: true })).toBeVisible();
+    await expect(target(secondTab).getByRole("img", { name: "Mentioned", exact: true })).toBeVisible();
     await secondTab.bringToFront();
     await target(secondTab).click();
     await expect(conversation(secondTab).locator('article[data-mentions-you="true"]')).toHaveCount(1);
-    await expect(target(secondTab)).not.toContainText(", mentioned");
+    await expect(target(secondTab).getByRole("img", { name: "Mentioned", exact: true })).toHaveCount(0);
     await expect
       .poll(async () => {
         const response = await julia.context().request.get("/api/rooms");
@@ -62,7 +62,7 @@ test("reading a mention in one tab clears the other tab's marker when it regains
       })
       .toBe(false);
     await julia.bringToFront();
-    await expect(target(julia)).not.toContainText(", mentioned");
+    await expect(target(julia).getByRole("img", { name: "Mentioned", exact: true })).toHaveCount(0);
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
   }

@@ -24,15 +24,15 @@ it("Approval needed appears and disappears live for another Room without exposin
   );
   await screen.findByRole("heading", { name: ROOM_A.name });
   await waitFor(() => expect(live.opened).toHaveLength(1));
-  expect(screen.queryByText("Approval needed")).toBeNull();
+  expect(screen.queryByRole("img", { name: "Approval needed" })).toBeNull();
   act(() => live.latest().emit("room.attention", { roomId: ROOM_B.id, kind: "approvals" }));
-  expect(await screen.findByText("Approval needed")).toBeVisible();
+  expect(await screen.findByRole("img", { name: "Approval needed" })).toBeVisible();
   const link = screen.getByRole("link", { name: /Design team/ });
-  expect(within(link).getByText("@")).toBeVisible();
+  expect(within(link).queryByRole("img", { name: "Mentioned" })).toBeNull();
   expect(link).not.toHaveTextContent("Linear");
   expect(link).not.toHaveTextContent("create_issue");
   act(() => live.latest().emit("room.attention", { roomId: ROOM_B.id, kind: "approvals" }));
-  await waitFor(() => expect(screen.queryByText("Approval needed")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("img", { name: "Approval needed" })).toBeNull());
   expect(api.requests.filter((call) => call === "GET /api/rooms")).toHaveLength(3);
 });
 
@@ -46,7 +46,7 @@ it("a suspended Room has no approval mark and never loads its conversation", asy
     `/rooms/${ROOM_B.id}`,
   );
   expect(await screen.findByRole("heading", { name: "No access" })).toBeVisible();
-  expect(screen.queryByText("Approval needed")).toBeNull();
+  expect(screen.queryByRole("img", { name: "Approval needed" })).toBeNull();
   expect(screen.queryByRole("log")).toBeNull();
   expect(api.requests).not.toContain(`GET /api/rooms/${ROOM_B.id}/events`);
 });
@@ -62,7 +62,7 @@ it("reconnecting reads the pending approvals again even with a Room open", async
     },
     `/rooms/${ROOM_A.id}`,
   );
-  expect(await screen.findByText("Approval needed")).toBeVisible();
+  expect(await screen.findByRole("img", { name: "Approval needed" })).toBeVisible();
   await waitFor(() => expect(live.opened).toHaveLength(1));
   act(() => live.latest().emit("ready", { rooms: [{ roomId: ROOM_A.id, lastSeq: 0 }] }));
   expect(api.requests.filter((call) => call === "GET /api/rooms")).toHaveLength(1);
@@ -72,7 +72,7 @@ it("reconnecting reads the pending approvals again even with a Room open", async
   });
   await waitFor(() => expect(live.opened).toHaveLength(2));
   act(() => live.latest().emit("ready", { rooms: [{ roomId: ROOM_A.id, lastSeq: 0 }] }));
-  await waitFor(() => expect(screen.queryByText("Approval needed")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("img", { name: "Approval needed" })).toBeNull());
 });
 
 // fails if: reconnecting after browser offline/online without an EventSource error keeps a stale approval mark
@@ -86,7 +86,7 @@ it("browser offline and online reconcile approvals at the next ready without an 
     },
     `/rooms/${ROOM_A.id}`,
   );
-  expect(await screen.findByText("Approval needed")).toBeVisible();
+  expect(await screen.findByRole("img", { name: "Approval needed" })).toBeVisible();
   await waitFor(() => expect(live.opened).toHaveLength(1));
   act(() => live.latest().emit("ready", { rooms: [{ roomId: ROOM_A.id, lastSeq: 0 }] }));
   expect(api.requests.filter((call) => call === "GET /api/rooms")).toHaveLength(1);
@@ -94,6 +94,6 @@ it("browser offline and online reconcile approvals at the next ready without an 
   act(() => window.dispatchEvent(new Event("online")));
   await waitFor(() => expect(live.opened).toHaveLength(2));
   act(() => live.latest().emit("ready", { rooms: [{ roomId: ROOM_A.id, lastSeq: 0 }] }));
-  await waitFor(() => expect(screen.queryByText("Approval needed")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("img", { name: "Approval needed" })).toBeNull());
   expect(api.requests.filter((call) => call === "GET /api/rooms")).toHaveLength(2);
 });

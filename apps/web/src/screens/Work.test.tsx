@@ -75,7 +75,7 @@ it("a Room the person is suspended in is listed as No access, and opening it sho
     "/api/rooms": { status: 200, body: { rooms: [ROOM_A, SUSPENDED_IN_B] } },
   });
   const rooms = await screen.findByRole("list", { name: "Rooms" });
-  const link = within(rooms).getByRole("link", { name: "Design team, no access" });
+  const link = within(rooms).getByRole("link", { name: "Design team No access" });
 
   fireEvent.click(link);
 
@@ -140,7 +140,7 @@ it("the stream ending with suspended swaps the open conversation for No access a
   await expectNoAccess("Product launch");
   expect(screen.getByRole("note")).toHaveTextContent("Your access to Product launch changed while you had it open.");
   expect(document.body.textContent).not.toContain("The pricing draft is in the doc");
-  expect(within(sidebar()).getByRole("link", { name: "Product launch, no access" })).toHaveAttribute(
+  expect(within(sidebar()).getByRole("link", { name: "Product launch No access" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -211,7 +211,7 @@ it("a list asked for before the stream ended with suspended does not bring the R
 
   await act(async () => list.resolve(ROOMS));
 
-  expect(await within(sidebar()).findByRole("link", { name: "Product launch, no access" })).toBeVisible();
+  expect(await within(sidebar()).findByRole("link", { name: "Product launch No access" })).toBeVisible();
   expect(within(sidebar()).getByRole("link", { name: "Design team" })).toBeVisible();
   await expectNoAccess("Product launch");
 });

@@ -44,6 +44,8 @@ O `check:tokens` também recusa um segundo bloco de valores no CSS (o padrão do
 - O raio usa os tamanhos do shadcn (`sm`, `md`, `lg`, `xl`, `full`), que saem de `--radius` pelos multiplicadores do `@theme`.
 - Uma cor com opacidade do Tailwind (`ring-ring/50`) não tem variável CSS própria: o código continua com a classe do Tailwind. Na biblioteca de `design/`, ela é uma variável derivada do token, `color/<token>-<opacidade>` (`color/ring-50`), porque o pen.dev só aceita opacidade no hex.
 
+Os papéis das marcas da barra, aprovados no PR #3 do protótipo, são `sidebar-muted-foreground` (No access), `sidebar-approval` (Approval needed), `sidebar-mention` (Mentioned) e `sidebar-working` (Agent working). O componente `RoomMarkIcon` usa um único ícone de 16 px; o ponto interno mede 8 px.
+
 ### Escala tipográfica
 
 Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): `--text-<passo>` e `--leading-<passo>` no `@theme` de `apps/web/src/index.css`, que viram as classes `text-<passo>` e `leading-<passo>` do Tailwind. Até a #414, eles também são escritos como `text/<passo>` e `leading/<passo>` em `design/spike-pen/build-lib.mjs`, que o `check:tokens` compara (veja "Variáveis"). O passo que o Tailwind já tem fica com o nome dele e não é redeclarado no CSS; o `check:tokens` o compara com o tema do Tailwind instalado.

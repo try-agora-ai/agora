@@ -2,8 +2,9 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { listRooms, type RoomView } from "../rooms/index.ts";
 import { countPendingApprovals } from "./approvals.repo.ts";
+import { findWorkingRoomIds } from "./runs.repo.ts";
 
-type WorkRoom = RoomView & { mentioned: boolean; suspended: boolean; pendingApprovals: number };
+type WorkRoom = RoomView & { mentioned: boolean; suspended: boolean; pendingApprovals: number; agentWorking: boolean };
 
 /**
  * #388 (P12, E10 of epic #4): the Rooms the person sees in Work (`listRooms`), each with how many approvals wait for a
@@ -18,7 +19,12 @@ export async function listRoomsWithApprovals(deps: Pick<Deps, "db">, auth: AuthC
       const rooms = await listRooms({ db: tx }, auth);
       const active = rooms.filter((room) => !room.suspended).map((room) => room.id);
       const pending = await countPendingApprovals(tx, auth, active);
-      return rooms.map((room) => ({ ...room, pendingApprovals: room.suspended ? 0 : (pending.get(room.id) ?? 0) }));
+      const working = await findWorkingRoomIds(tx, auth, active);
+      return rooms.map((room) => ({
+        ...room,
+        pendingApprovals: room.suspended ? 0 : (pending.get(room.id) ?? 0),
+        agentWorking: working.has(room.id),
+      }));
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );

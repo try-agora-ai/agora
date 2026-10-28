@@ -5,7 +5,13 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById } from "../agents/index.ts";
 import { countOutsideRoomSlices } from "../library/index.ts";
-import { announceRunEndTo, appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
+import {
+  announceAttention,
+  announceRunEndTo,
+  appendEvent,
+  findPermissionsVersion,
+  stopAgentWriting,
+} from "../rooms/index.ts";
 import { checkBeforePost, type RedoReason } from "./check-before-post.ts";
 import { citeSources, markedSources, originsOf, type RetrievedSource } from "./citations.ts";
 import { type Ended, endRun } from "./end-run-without-reply.ts";
@@ -140,6 +146,7 @@ export async function postRunReply(
       resent = posted.value.resent;
       // #388 (P12): who asked is told, as of a mention, once; the run's lock checked they still read the Room.
       if (!resent) {
+        await announceAttention(deps, auth, run.roomId, "working");
         await announceRunEndTo(deps, auth, {
           roomId: run.roomId,
           seq: posted.value.event.seq,

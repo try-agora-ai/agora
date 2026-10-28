@@ -3,6 +3,8 @@ import {
   fromPublicId,
   MeResponse,
   Problem,
+  RealtimeAttention,
+  RealtimeMentioned,
   RealtimeTyping,
   RetryRunResponse,
   RoomCreatedResponse,
@@ -264,9 +266,9 @@ it("while a run works the Room's stream says the agent writes, by its agent id, 
   await sse.events(1);
 
   await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
-  const working = await sse.events(2);
+  const working = await sse.events(3);
   await postRunReply(deps, auth, { runId: launched.runId, text: "Friday." });
-  const posted = await sse.events(3);
+  const posted = await sse.events(5);
 
   const typing = (frames: typeof working) =>
     frames
@@ -274,6 +276,17 @@ it("while a run works the Room's stream says the agent writes, by its agent id, 
       .map((frame) => RealtimeTyping.parse(JSON.parse(frame.data ?? "")));
   expect(typing(working)).toEqual([{ roomId, typing: [{ type: "agent", id: atlasId }] }]);
   expect(typing(posted)).toEqual([{ roomId, typing: [] }]);
+  const attention = (frames: typeof working) =>
+    frames
+      .filter((frame) => frame.event === "room.attention")
+      .map((frame) => RealtimeAttention.parse(JSON.parse(frame.data ?? "")));
+  expect(attention(working)).toEqual([{ roomId, kind: "working" }]);
+  expect(attention(posted)).toEqual([{ roomId, kind: "working" }]);
+  expect(
+    posted
+      .filter((frame) => frame.event === "room.mentioned")
+      .map((frame) => RealtimeMentioned.parse(JSON.parse(frame.data ?? ""))),
+  ).toEqual([{ roomId }]);
   const replies = posted
     .filter((frame) => frame.event === "room.event")
     .map((frame) => JSON.parse(frame.data ?? "").event)

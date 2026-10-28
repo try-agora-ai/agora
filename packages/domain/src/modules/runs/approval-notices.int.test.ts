@@ -8,11 +8,14 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { createCollection, grantAccess, linkCollection, revokeAccess } from "../library/index.ts";
-import { createRoom, followAttention, followMentions } from "../rooms/index.ts";
+import { createRoom, followAttention, followMentions, postMessage } from "../rooms/index.ts";
+import { changeRunState } from "./change-run-state.ts";
 import { decideApproval } from "./decide-approval.ts";
 import { endStoppedRun } from "./end-stopped-run.ts";
 import { expireApproval } from "./expire-approval.ts";
 import { listRoomsWithApprovals } from "./list-rooms-with-approvals.ts";
+import { queueRuns } from "./queue-runs.ts";
+import { resumeAfterDecision } from "./resume-after-decision.ts";
 import { stopRun } from "./stop-run.ts";
 
 // #388 (P12, E10 of epic #4): the notices of a pending approval, inside the product: every active member of the Room
@@ -54,7 +57,7 @@ async function scenario(deps: TestDeps, server: FakeLinearMcpServer) {
       toolId,
       args: { title: `Checkout fails on Safari ${CANARY}`, team: "ENG" },
     });
-  return { owner, member, roomId, ask };
+  return { owner, member, roomId, agentId, ask };
 }
 
 /** What each of `people` hears of attention until `stop`. */
@@ -63,7 +66,9 @@ async function listen(deps: TestDeps, people: Record<string, AuthContext>) {
   const stops = await Promise.all(
     Object.entries(people).map(([name, auth]) => {
       heard[name] = [];
-      return followAttention(deps, auth, (roomId) => heard[name]?.push(roomId));
+      return followAttention(deps, auth, (roomId, kind) => {
+        if (kind === "approvals") heard[name]?.push(roomId);
+      });
     }),
   );
   return { heard, stop: () => Promise.all(stops.map((stop) => stop())) };
@@ -164,14 +169,20 @@ it("a suspended member, a member of another Room and another workspace hear noth
       decision: "decline",
     });
     expect(decided.ok).toBe(true);
-    // Ada hears both: had the others been told, they would have heard by now.
+    for (const channel of channels) {
+      const auth = Object.values(people)[channels.indexOf(channel)];
+      if (auth) await deps.redis.publish(`person:${auth.userId}`, "barrier");
+      await expect.poll(() => channel.messages.at(-1)).toBe("barrier");
+    }
+    // Ada hears both approvals; the start also announces working (#417).
     await expect.poll(() => heard.ada).toEqual([roomId, roomId]);
     expect(heard).toEqual({ ada: [roomId, roomId], cal: [], dan: [], bob: [] });
     expect(mentioned).toEqual([]);
-    const travelled = channels.flatMap((channel) => channel.messages);
-    expect(travelled).toHaveLength(2);
+    const travelled = channels.flatMap((channel) => channel.messages).filter((message) => message !== "barrier");
+    expect(travelled).toHaveLength(3);
     expect(travelled.filter((message) => message.includes(CANARY))).toEqual([]);
     expect(travelled.map((message) => JSON.parse(message))).toEqual([
+      { roomId, attention: "working" },
       { roomId, attention: "approvals" },
       { roomId, attention: "approvals" },
     ]);
@@ -213,7 +224,7 @@ it("every active member reads one pending approval in the list of Rooms while it
 // fails if: participation is read before suspension but approvals are counted from a later snapshot
 it("a suspension between participation and approval reads cannot reveal a later approval", async () => {
   const { deps, linear } = await withLinear();
-  const { owner, member, roomId, ask } = await scenario(deps, linear);
+  const { owner, member, roomId, agentId, ask } = await scenario(deps, linear);
   const created = await createCollection(deps, owner, { name: "Engineering", items: [] });
   if (!created.ok) throw new Error(created.error.code);
   const collectionId = created.value.id;
@@ -254,18 +265,26 @@ it("a suspension between participation and approval reads cannot reveal a later 
     const revoked = await revokeAccess(deps, owner, { collectionId, userId: member.userId });
     if (!revoked.ok) throw new Error(revoked.error.code);
     await ask();
+    const trigger = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "Another request" });
+    if (!trigger.ok) throw new Error(trigger.error.code);
+    const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: trigger.value.event.seq, agentIds: [agentId] });
+    if (!queued) throw new Error("Missing run");
+    expect(await changeRunState(deps, owner, { runId: queued.runId, status: "working" })).toMatchObject({ ok: true });
     resume.resolve();
     expect((await reading).find((room) => room.id === roomId)).toMatchObject({
       suspended: false,
       pendingApprovals: 0,
+      agentWorking: false,
     });
     expect((await listRoomsWithApprovals(deps, member)).find((room) => room.id === roomId)).toMatchObject({
       suspended: true,
       pendingApprovals: 0,
+      agentWorking: false,
     });
     expect((await listRoomsWithApprovals(deps, owner)).find((room) => room.id === roomId)).toMatchObject({
       suspended: false,
       pendingApprovals: 1,
+      agentWorking: true,
     });
   } finally {
     resume.resolve();
@@ -316,8 +335,38 @@ it("stopping a run tells active members once that its pending approval was cance
     expect(await endStoppedRun(deps, owner, { runId })).toMatchObject({ ok: true, value: { resent: true } });
     await deps.redis.publish(`person:${owner.userId}`, "barrier");
     await expect.poll(() => channel.messages.at(-1)).toBe("barrier");
-    expect(channel.messages.filter((message) => message !== "barrier")).toHaveLength(1);
+    expect(channel.messages).toEqual([
+      JSON.stringify({ roomId, attention: "approvals" }),
+      JSON.stringify({ roomId, attention: "working" }),
+      "barrier",
+    ]);
   } finally {
     await Promise.all([stop(), channel.stop()]);
+  }
+});
+
+// fails if: a resumed run remains unmarked after the approval notice has already refreshed the list.
+it("resuming after a decision announces working again and restores the Room mark", async () => {
+  const { deps, linear } = await withLinear();
+  const { owner, member, roomId, ask } = await scenario(deps, linear);
+  const { approvalId, runId } = await ask();
+  expect((await listRoomsWithApprovals(deps, member)).find((room) => room.id === roomId)).toMatchObject({
+    agentWorking: false,
+  });
+  expect(
+    await decideApproval(deps, member, { roomId, approvalId, eventId: randomUUID(), decision: "approve" }),
+  ).toMatchObject({ ok: true });
+  const channel = await channelOf(deps, member);
+  try {
+    expect(await resumeAfterDecision(deps, owner, { runId, approvalId })).toMatchObject({ ok: true });
+    expect(await resumeAfterDecision(deps, owner, { runId, approvalId })).toMatchObject({ ok: true });
+    expect((await listRoomsWithApprovals(deps, member)).find((room) => room.id === roomId)).toMatchObject({
+      agentWorking: true,
+    });
+    await deps.redis.publish(`person:${member.userId}`, "barrier");
+    await expect.poll(() => channel.messages.at(-1)).toBe("barrier");
+    expect(channel.messages).toEqual([JSON.stringify({ roomId, attention: "working" }), "barrier"]);
+  } finally {
+    await channel.stop();
   }
 });

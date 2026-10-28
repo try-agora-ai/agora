@@ -1,5 +1,6 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { CollectionResponse, MeResponse } from "../packages/contracts/src/index.ts";
+import { expectRoomMark } from "./support/room-marks.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // The journey of the access QA (2026-10-26, finding 3), with the helpers it needs (#497).
@@ -108,6 +109,12 @@ test("suspension announces the loss of access to assistive technology", async ({
   await expect(member.page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
   expect((await request(owner, "DELETE", `/collections/${collection.id}/grants/${memberId}`)).status()).toBe(204);
   await expect(member.page.getByRole("heading", { name: "No access", exact: true })).toBeVisible();
+  await expectRoomMark(
+    member.page.getByRole("list", { name: "Rooms" }).locator(`a[href="${path}"]`),
+    "No access",
+    "rgb(163, 170, 165)",
+    "suspended-sidebar.png",
+  );
   const notice = member.page.getByText("Your access to QA access announced suspension changed while you had it open.", {
     exact: true,
   });

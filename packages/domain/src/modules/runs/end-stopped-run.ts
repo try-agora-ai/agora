@@ -82,6 +82,7 @@ export async function endStoppedRun(
   await stopAgentWriting(deps, { roomId: run.roomId, agentId: run.agentId, runId: run.id });
   if (written.ok) {
     if (!written.value.resent) {
+      await announceAttention(deps, auth, run.roomId, "working");
       // ADR-0014: ids, state and counts only, never what the actions did.
       deps.logger.info("run state changed", {
         runId: toPublicId("run", run.id),

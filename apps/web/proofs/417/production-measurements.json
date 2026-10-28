@@ -1,0 +1,99 @@
+{
+  "method": "Production builds; Chromium; 1440x900; contract-validated controlled API; getBoundingClientRect and getComputedStyle",
+  "before": [
+    {
+      "name": "Open Room",
+      "text": "Open Room",
+      "height": 36,
+      "marks": []
+    },
+    {
+      "name": "Working Room",
+      "text": "Working Room",
+      "height": 36,
+      "marks": []
+    },
+    {
+      "name": "Decision Room",
+      "text": "Decision RoomApproval needed@, mentioned",
+      "height": 36,
+      "marks": []
+    },
+    {
+      "name": "Mention Room",
+      "text": "Mention Room@, mentioned",
+      "height": 36,
+      "marks": []
+    },
+    {
+      "name": "Suspended Room",
+      "text": "Suspended RoomNo access, no access",
+      "height": 36,
+      "marks": []
+    }
+  ],
+  "after": [
+    {
+      "name": "Open Room",
+      "text": "Open Room",
+      "height": 36,
+      "marks": []
+    },
+    {
+      "name": "Working Room",
+      "text": "Working Room",
+      "height": 36,
+      "marks": [
+        {
+          "label": "Agent working",
+          "width": 16,
+          "height": 16,
+          "color": "rgb(127, 207, 159)",
+          "dot": 8
+        }
+      ]
+    },
+    {
+      "name": "Decision Room",
+      "text": "Decision Room",
+      "height": 36,
+      "marks": [
+        {
+          "label": "Approval needed",
+          "width": 16,
+          "height": 16,
+          "color": "rgb(240, 180, 41)",
+          "dot": 8
+        }
+      ]
+    },
+    {
+      "name": "Mention Room",
+      "text": "Mention Room",
+      "height": 36,
+      "marks": [
+        {
+          "label": "Mentioned",
+          "width": 16,
+          "height": 16,
+          "color": "rgb(140, 169, 255)",
+          "dot": null
+        }
+      ]
+    },
+    {
+      "name": "Suspended Room",
+      "text": "Suspended Room",
+      "height": 36,
+      "marks": [
+        {
+          "label": "No access",
+          "width": 16,
+          "height": 16,
+          "color": "rgb(163, 170, 165)",
+          "dot": null
+        }
+      ]
+    }
+  ]
+}
