@@ -122,9 +122,16 @@ it("killing the worker during the generation leads another worker to finish the 
   const attempts = (history.events ?? []).flatMap((event) =>
     event.activityTaskStartedEventAttributes ? [event.activityTaskStartedEventAttributes.attempt] : [],
   );
-  // markRunWorking, G0 (#305), then the model's turn twice (the dead worker's attempt and the survivor's), then the
-  // post.
-  expect(attempts).toEqual([1, 1, 2, 1]);
+  // ADR-0072: startup is local; the model retries after the dead worker, then the post.
+  expect(attempts).toEqual([2, 1]);
+  const local = (history.events ?? []).flatMap((event) => {
+    const marker = event.markerRecordedEventAttributes;
+    const payload = marker?.details?.data?.payloads?.[0];
+    return marker?.markerName === "core_local_activity" && payload
+      ? [defaultPayloadConverter.fromPayload<{ activity_type: string }>(payload).activity_type]
+      : [];
+  });
+  expect(local).toEqual(["runSettings", "markRunWorking", "beginGeneration"]);
 });
 
 // fails if: a worker shutting down keeps the generation to itself, or the attempt it gives up is not retried elsewhere

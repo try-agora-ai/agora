@@ -279,25 +279,24 @@ async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
     event.type === "run.state_changed" && event.payload.runId === request.payload.runId ? [event.payload.status] : [],
   );
   expect(states).toEqual(["queued", "working", "awaiting_approval", "working", "done"]);
-  await expect
-    .poll(() => runtime.telemetry.spans.filter((span) => span.name === "RunActivity:generateReplyV2").length)
-    .toBe(2);
+  const ofTheRun = () =>
+    runtime.telemetry.spans.filter((span) => span.attributes["agora.run.id"] === request.payload.runId);
+  // ADR-0072: V3 still pauses for approval and resumes in a second remote generation.
+  // fails if: either generation disappears or loses the requested run's id.
+  await expect.poll(() => ofTheRun().filter((span) => span.name === "RunActivity:generateReplyV3").length).toBe(2);
   const generation = runtime.telemetry.spans.find(
     (span) => span.name === "chat gpt-5-mini" && span.attributes["agora.run.id"] === request.payload.runId,
   );
   expect(generation).toBeDefined();
   for (const [name, count] of [
-    ["RunActivity:generateReplyV2", 2],
+    ["RunActivity:generateReplyV3", 2],
     ["RunActivity:requestApproval", 1],
     ["RunActivity:resumeAfterDecision", 1],
     ["RunActivity:executeAction", 1],
     ["RunActivity:postGatedReplyV3", 1],
   ] as const) {
     await expect
-      .poll(
-        () =>
-          runtime.telemetry.spans.filter((span) => span.traceId === generation?.traceId && span.name === name).length,
-      )
+      .poll(() => ofTheRun().filter((span) => span.traceId === generation?.traceId && span.name === name).length)
       .toBe(count);
   }
   const checkpointId = await deliverNoticeCheckpoint({ ana, bruno, owner });

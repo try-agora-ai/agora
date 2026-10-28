@@ -7,12 +7,14 @@ type Reply = { status: number; body: unknown } | Error;
  */
 export function fakeApiFetch(routes: Record<string, Reply | Promise<Reply> | Array<Reply | Promise<Reply>>>) {
   const requests: string[] = [];
+  const keepaliveRequests: string[] = [];
   const bodies: unknown[] = [];
   const fetchFn: typeof fetch = async (input, init) => {
     const request = new Request(new URL(input instanceof Request ? input.url : String(input), "http://web.test"), init);
     const url = new URL(request.url);
     const call = `${request.method} ${url.pathname}${url.search}`;
     requests.push(call);
+    if (request.keepalive) keepaliveRequests.push(call);
     if (request.method !== "GET") bodies.push(await request.json().catch(() => undefined));
     const scripted = routes[call] ?? (request.method === "GET" ? routes[`${url.pathname}${url.search}`] : undefined);
     const reply = await (Array.isArray(scripted) ? scripted.shift() : scripted);
@@ -30,5 +32,5 @@ export function fakeApiFetch(routes: Record<string, Reply | Promise<Reply> | Arr
     uploads.push(onProgress);
     return fetchFn;
   };
-  return { fetch: fetchFn, progressFetch, uploads, requests, bodies };
+  return { fetch: fetchFn, progressFetch, uploads, requests, keepaliveRequests, bodies };
 }

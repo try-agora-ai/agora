@@ -11,6 +11,7 @@ import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { expectRoomDot } from "./support/room-marks.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 let model: FakeModel;
@@ -327,7 +328,7 @@ test("presence tracks each browser and the sidebar marks an agent working in ano
   await send(owner, agents, "Work while the other person leaves.");
   await expect(working(member)).toBeVisible();
   const roomLink = member.getByRole("list", { name: "Rooms" }).getByRole("link", { name: new RegExp(`^${name}`) });
-  await member.getByRole("list", { name: "Rooms" }).getByRole("link", { name: awayName, exact: true }).click();
+  await openSidebarPage(member, "Work", awayName);
   await expect(member.getByRole("heading", { level: 1, name: awayName })).toBeVisible();
   await expect(owner.getByRole("list", { name: "Online" })).toHaveCount(0);
   await member.screenshot({ path: testInfo.outputPath("sidebar-on-arrival.png") });

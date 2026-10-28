@@ -18,6 +18,8 @@ const sameAuthor = (a: RoomEventAuthor, b: RoomEventAuthor) =>
 export type EventIdConflict = { code: "event_id_conflict" };
 
 type AppendSteps<E extends { code: string }> = {
+  /** ADR-0072: monotonic epoch at the commit, before publication, for run-start timing only. */
+  onCommitted?: ((at: number) => void) | undefined;
   /**
    * May the caller do this operation in this Room? Runs under the Room's lock, before the `eventId` is looked up,
    * so a resend only returns the stored event to someone who may still do the operation (#162). Required: every
@@ -81,6 +83,7 @@ export async function appendEvent<E extends { code: string } = never>(
     throw error;
   }
   if (!outcome.ok) return outcome;
+  if (!outcome.value.resent) steps.onCommitted?.(performance.timeOrigin + performance.now());
   // The sources of the latency and lock wait metrics, of the counter of events by type and of the counter of
   // resends absorbed by the idempotency.
   deps.logger.info(outcome.value.resent ? "room event resend absorbed" : "room event appended", {

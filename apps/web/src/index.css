@@ -183,3 +183,15 @@ h1[tabindex="-1"]:focus {
 @media (prefers-reduced-motion: reduce) {
   .room-mark-working > span { animation: none; }
 }
+
+/* #415: the current destination lifts the sidebar shade; the primary color stays on the inset marker. */
+.app-sidebar [data-slot="sidebar-content"] [data-slot="sidebar-menu-button"] {
+  gap: calc(var(--spacing) * 3);
+  font-weight: 400;
+}
+.app-sidebar [data-slot="sidebar-content"] [data-active="true"] {
+  background: oklch(from var(--sidebar) calc(l + 0.06) c h);
+  color: var(--sidebar-primary-foreground);
+  font-weight: 500;
+  box-shadow: inset calc(var(--spacing) / 2) 0 0 var(--sidebar-primary);
+}

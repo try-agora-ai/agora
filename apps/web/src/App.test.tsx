@@ -143,7 +143,11 @@ it.each([
     },
     message: "Could not sign out. Try again.",
   },
-  { name: "the API down", reply: new TypeError("Failed to fetch"), message: "Could not reach the API." },
+  {
+    name: "the API down",
+    reply: new TypeError("Failed to fetch"),
+    message: "Agora couldn't connect. Check your connection and try again.",
+  },
 ])("a sign-out that fails with $name keeps the home and says so", async ({ reply, message }) => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "POST /api/auth/sign-out": reply });
   expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
@@ -169,7 +173,9 @@ it("a session that expired before creating the workspace leads back to the sign-
 it("with the API down, says it could not reach it", async () => {
   renderApp({ "/api/me": new TypeError("Failed to fetch") });
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach the API.");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Agora couldn't connect. Check your connection and try again.",
+  );
 });
 
 // fails if: a response outside the contract is shown as if it were valid
@@ -177,7 +183,7 @@ it("a response outside the contract is treated as an error, not displayed", asyn
   renderApp({ "/api/me": { status: 200, body: { user: { name: "not the contract" } } } });
 
   const alert = await screen.findByRole("alert");
-  expect(within(alert).getByText("The API answered in an unexpected format.")).toBeVisible();
+  expect(within(alert).getByText("Agora received an unexpected response.")).toBeVisible();
   expect(screen.queryByText("not the contract")).toBeNull();
 });
 

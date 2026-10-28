@@ -4,6 +4,7 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #312: the walkthrough of the epic "Permissões e gate", the six steps of #3's demo, on the real stack: the Owner, the
@@ -132,18 +133,10 @@ async function tick(checkbox: Locator) {
   await expect(checkbox).toBeChecked();
 }
 
-/** Opens Library → Collections from the sidebar, unfolding the Library first when it is folded. */
-async function openCollections(page: Page) {
-  const sidebar = page.getByRole("navigation", { name: "Sidebar" });
-  const library = sidebar.getByRole("list", { name: "Library" });
-  if (!(await library.isVisible())) await sidebar.getByRole("button", { name: "Library" }).click();
-  await library.getByRole("link", { name: "Collections" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
-}
-
 /** Creates the Collection `name` of the root `root` of `source`, and gives access to `people`. */
 async function createCollection(page: Page, name: string, source: "Notion" | "Google Drive", root: string) {
-  await openCollections(page);
+  await openSidebarPage(page, "Library", "Collections");
+  await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
   await page.getByRole("button", { name: "New collection" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New collection" })).toBeVisible();
   await page.getByRole("button", { name: `Expand ${source}` }).click();
@@ -166,7 +159,7 @@ async function giveAccess(page: Page, collection: string, person: string) {
 }
 
 async function openRoom(page: Page) {
-  await page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: ROOM }).click();
+  await openSidebarPage(page, "Work", ROOM);
   await expect(page.getByRole("heading", { level: 1, name: ROOM })).toBeVisible();
 }
 
@@ -324,7 +317,8 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     // Nothing is written in the Room between the marker and the suspension: what arrives after this is its doing.
     const streamEventsBefore = await bruno.page.evaluate(() => window.agoraStreamEvents.length);
 
-    await openCollections(helena.page);
+    await openSidebarPage(helena.page, "Library", "Collections");
+    await expect(helena.page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
     await helena.page.getByRole("listitem", { name: SALES }).getByRole("button", { name: SALES, exact: true }).click();
     await expect(helena.page.getByRole("heading", { level: 1, name: SALES })).toBeVisible();
     await helena.page
@@ -340,9 +334,12 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await expect(bruno.page.getByRole("heading", { level: 2, name: "No access" })).toBeVisible();
     await expect(bruno.page.getByText(`Your access to ${ROOM} changed while you had it open.`)).toBeVisible();
     await expect(conversation(bruno.page)).toHaveCount(0);
-    await expect(bruno.page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: ROOM })).toContainText(
-      "No access",
-    );
+    await expect(
+      bruno.page
+        .getByRole("list", { name: "Rooms" })
+        .getByRole("link", { name: ROOM })
+        .getByRole("img", { name: "No access", exact: true }),
+    ).toBeVisible();
     await expect(
       conversation(julia.page).getByText(`Bruno Martins lost access to ${SALES} and is suspended`),
     ).toBeVisible();
@@ -438,22 +435,22 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
 
     // Observability of #312: the run's two generations, in one trace with its id.
     const spans = (): ReceivedSpan[] => telemetry?.spans ?? [];
-    // #386: a run started now generates by `generateReplyV2`, the model's turn that may pause on a write.
-    const generations = () => spans().filter((span) => span.name === "RunActivity:generateReplyV2");
+    // ADR-0072: new runs use V3 for both the initial and redone generation.
+    const generations = () => spans().filter((span) => span.name === "RunActivity:generateReplyV3");
     const byRun = () => Map.groupBy(generations(), (span) => span.attributes["agora.run.id"]);
     // The worker exports its spans in batches, apart from the reply's post: the first generation's batch can arrive
     // well before the second's. So this waits for every generation of both runs, step 4's one and this run's two, not
     // for the first span of each run.
     await expect.poll(() => [...byRun().values()].map((ofRun) => ofRun.length).sort((a, b) => a - b)).toEqual([1, 2]);
+    // fails if: either run's generations lose their public run id.
+    for (const runId of byRun().keys()) expect(runId).toMatch(/^run_/);
     const ofTheRun = [...byRun().values()].find((ofRun) => ofRun.length === 2) ?? [];
     expect(new Set(ofTheRun.map((span) => span.traceId)).size).toBe(1);
   });
 
   // fails if: the Owner's audit panel does not show the reply released, the one redone and the classifier's flag
   await test.step("6. in Manage → Runs, the Owner sees Released, Redone ×1 and Flagged", async () => {
-    const sidebar = helena.page.getByRole("navigation", { name: "Sidebar" });
-    await sidebar.getByRole("button", { name: "Manage" }).click();
-    await sidebar.getByRole("link", { name: "Runs" }).click();
+    await openSidebarPage(helena.page, "Manage", "Runs");
     await expect(helena.page.getByRole("heading", { level: 1, name: "Runs" })).toBeVisible();
     const rows = helena.page.getByRole("list", { name: "Runs" }).getByRole("listitem").filter({ hasText: ROOM });
     // The classifier scores a reply after it is posted, apart from the run: the page reads what it recorded.

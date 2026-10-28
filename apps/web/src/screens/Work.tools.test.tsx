@@ -1,5 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { ToolPage } from "@/components/agora/tool-page.tsx";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 // #390: Library → Tools as design/379-tools draws it, against the API faked at the network edge.
@@ -133,7 +136,7 @@ it("a Tool whose token was refused says since when agents can't use it", async (
 });
 
 // fails if: Library hides Tools from an Owner, or the sidebar does not lead there
-it("an Owner finds Tools in Library, after Collections", async () => {
+it("an Owner finds Tools in Library Setup", async () => {
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -142,18 +145,24 @@ it("an Owner finds Tools in Library, after Collections", async () => {
       "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
       "/api/agents/models": { status: 200, body: { models: [] } },
     },
-    "/library/agents",
+    "/",
   );
 
-  const library = within(await screen.findByRole("navigation", { name: "Sidebar" })).getByRole("list", {
-    name: "Library",
-  });
+  const navigation = within(await screen.findByRole("navigation", { name: "Sidebar" }));
+  fireEvent.click(navigation.getByRole("button", { name: "Library" }));
+  const library = navigation.getByRole("list", { name: "Library" });
   expect(
     within(library)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Agents", "Connections", "Collections", "Tools"]);
-  fireEvent.click(within(library).getByRole("link", { name: "Tools" }));
+  ).toEqual(["Agents", "Collections"]);
+  const setup = within(sidebar()).getByRole("list", { name: "Setup" });
+  expect(
+    within(setup)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Connections", "Tools"]);
+  fireEvent.click(within(setup).getByRole("link", { name: "Tools" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/tools");
 });
@@ -613,4 +622,57 @@ it("Replace token from the list's row turns the Tool Active again", async () => 
 
   await waitFor(() => expect(within(row).getByText("Active")).toBeVisible());
   expect(api.bodies).toEqual([{ token: TOKEN }]);
+});
+
+// fails if: a Tool page has no recovery action or retry repeats the successful audience reading
+it("a Tool page retries only its failed reading", async () => {
+  const api = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [`/api/library/tools/${LINEAR.id}`]: [
+        { status: 503, body: {} },
+        { status: 200, body: LINEAR },
+      ],
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+    },
+    `/library/tools/${LINEAR.id}`,
+  );
+  await screen.findByRole("alert");
+  const before = api.api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Linear" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.api.requests.slice(before)).toEqual([`GET /api/library/tools/${LINEAR.id}`]);
+});
+
+// fails if: a Tool key change retains the previous Tool or its failed reading
+it.each(["loaded", "failed"])("a Tool key change clears the previous %s result while waiting", async (previous) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = fakeApiFetch({
+    [`/api/library/tools/${LINEAR.id}`]:
+      previous === "loaded" ? { status: 200, body: LINEAR } : { status: 503, body: {} },
+    [`/api/library/tools/${DOCS_SEARCH.id}`]: [held.promise, { status: 200, body: DOCS_SEARCH }],
+    "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Couldn't load this.",
+    onSignedOut: () => undefined,
+    onBack: () => undefined,
+    onRemoved: () => undefined,
+  };
+  const view = render(<ToolPage {...props} toolId={LINEAR.id} />);
+  if (previous === "loaded") await screen.findByRole("heading", { name: "Linear" });
+  else await screen.findByRole("alert");
+  view.rerender(<ToolPage {...props} toolId={DOCS_SEARCH.id} />);
+  expect(screen.queryByRole("heading", { name: "Linear" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(view.container.querySelector('[data-slot="skeleton"]')).toBeVisible();
+  await act(async () => held.resolve({ status: 503, body: {} }));
+  await screen.findByRole("alert");
+  const before = api.requests.length;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByRole("heading", { name: "Docs search" });
+  expect(api.requests.slice(before)).toEqual([`GET /api/library/tools/${DOCS_SEARCH.id}`]);
 });

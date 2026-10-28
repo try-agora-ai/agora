@@ -29,6 +29,7 @@ it.each([
           ]}
           selectedRoomId={null}
           error={null}
+          onRetry={vi.fn(async () => undefined)}
           onOpenRoom={vi.fn()}
           onNewRoom={vi.fn()}
         />

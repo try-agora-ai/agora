@@ -33,6 +33,7 @@ import {
 import { countDroppedToolResults } from "./gate-metrics.ts";
 import {
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_GEN_AI_LAST_TOKEN,
   ATTR_AGORA_OUTPUT_CHECK_LATENCY_MS,
   ATTR_AGORA_OUTPUT_CHECK_REASON,
   ATTR_AGORA_OUTPUT_CHECK_SCORE,
@@ -57,6 +58,7 @@ import {
   ATTR_GEN_AI_OPERATION_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
   ATTR_GEN_AI_TOOL_NAME,
+  ATTR_GEN_AI_TTFT,
   ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_INPUT_TOKENS,
@@ -71,11 +73,13 @@ import {
   HTTP_METHODS,
   LOG_SPAN_ID,
   LOG_TRACE_ID,
+  RUN_ID,
   SPAN_OUTPUT_CHECK,
   SPAN_TOOL_SERVER_LIST,
   TOOL_KIND_MCP,
 } from "./names.ts";
 import { recordOutputCheck } from "./output-check-metrics.ts";
+import { recordRunPhase } from "./run-phases.ts";
 import { safeSpanExporters } from "./safe-span-exporter.ts";
 import { recordToolCall } from "./tool-metrics.ts";
 import { recordToolServerRequest } from "./tool-server-metrics.ts";
@@ -228,6 +232,21 @@ export function exportLog(record: {
   msg: string;
   fields: Record<string, unknown>;
 }): void {
+  // ADR-0072: the domain emits timings through its existing logger port, without a telemetry dependency.
+  if (record.msg === "run launch responded") {
+    const { runId, committedAt, respondedAt } = record.fields;
+    if (
+      typeof runId === "string" &&
+      RUN_ID.test(runId) &&
+      typeof committedAt === "number" &&
+      typeof respondedAt === "number" &&
+      Number.isFinite(committedAt) &&
+      Number.isFinite(respondedAt) &&
+      respondedAt >= committedAt
+    ) {
+      recordRunPhase("run.commit_to_signal", runId, committedAt, respondedAt);
+    }
+  }
   logs.getLogger("agora").emit({
     timestamp: record.time,
     severityNumber: SEVERITY[record.level],
@@ -267,7 +286,11 @@ export async function traceModelCall<
     // Whatever else the reply carries, which never reaches the span.
     [field: string]: unknown;
   },
->(model: string, call: () => Promise<T>, prompt: { contextSectionTokens?: number | undefined } = {}): Promise<T> {
+>(
+  model: string,
+  call: (timing: (event: "request" | "token" | "end") => void) => Promise<T>,
+  prompt: { contextSectionTokens?: number | undefined } = {},
+): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(
     `${GEN_AI_OPERATION_CHAT} ${model}`,
@@ -282,8 +305,18 @@ export async function traceModelCall<
       },
     },
     async (span) => {
+      let requestedAt: number | undefined;
+      let firstToken = true;
+      const timing = (event: "request" | "token" | "end") => {
+        if (event === "request") requestedAt ??= performance.now();
+        if (event !== "token" || requestedAt === undefined) return;
+        const seconds = (performance.now() - requestedAt) / 1000;
+        if (firstToken) span.setAttribute(ATTR_GEN_AI_TTFT, seconds);
+        firstToken = false;
+        span.setAttribute(ATTR_AGORA_GEN_AI_LAST_TOKEN, seconds);
+      };
       try {
-        const reply = await call();
+        const reply = await call(timing);
         if (reply.usage === undefined) return reply;
         const { inputTokens, cacheReadTokens, cacheWriteTokens } = reply.usage;
         span.setAttributes({

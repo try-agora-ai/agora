@@ -19,6 +19,7 @@ import {
 import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { openSidebarPage } from "./support/sidebar.ts";
 
 // The live conversation among people, from the QA of 2026-10-26: three people in browsers of their own, in a Room
 // of their own per test. The journeys that QA found broken belong to the issues that fix them (#466, #473, #495,
@@ -240,7 +241,7 @@ test("keyboard person mentions notify only their target and reading clears the m
       response.request().method() === "POST" &&
       response.ok(),
   );
-  await roomLink(julia.page, path).click();
+  await openSidebarPage(julia.page, "Work", { href: path });
   await read;
   await expect(
     conversation(julia.page).locator('article[data-mentions-you="true"]').getByTestId("message-text"),
@@ -313,7 +314,7 @@ test("long history paginates to the start while live messages keep arriving in t
   await away(julia);
   await writeHistory(igor, path, 125);
   await expect(messages(igor.page)).toHaveCount(125);
-  await roomLink(julia.page, path).click();
+  await openSidebarPage(julia.page, "Work", { href: path });
   await expect(messages(julia.page)).toHaveCount(50);
   await conversation(julia.page).evaluate((element) => {
     element.scrollTop = 0;

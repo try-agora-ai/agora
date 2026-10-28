@@ -36,6 +36,11 @@ const cleanup = async () => {
         traceId,
         durationNanos,
         runId: attributes["agora.run.id"],
+        attributes: Object.fromEntries(
+          ["gen_ai.response.time_to_first_token", "agora.gen_ai.time_to_last_token"]
+            .filter((key) => typeof attributes[key] === "number")
+            .map((key) => [key, attributes[key]]),
+        ),
       }));
     await writeFile(`${output}/spans.json`, JSON.stringify(spans));
   }

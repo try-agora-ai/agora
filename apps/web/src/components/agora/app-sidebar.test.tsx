@@ -15,8 +15,8 @@ const rooms = [
   { id: "room_01a149ef-6823-7b03-b68c-97fd680ae6d8", name: "Launch plan", access: "member" as const },
 ].map((room) => ({ ...room, mentioned: false }));
 
-// fails if: Area=Library is drawn as another area, hides the Rooms beside Library → Agents, or marks a Room as open
-it("Area=Library names its own button, keeps the others as icons and lists the Rooms with none open", () => {
+// fails if: Library is drawn as another area or leaks the Work Room list.
+it("Area=Library labels every area and hides the Rooms from Work", () => {
   render(
     <SidebarProvider>
       <AppSidebar
@@ -25,6 +25,7 @@ it("Area=Library names its own button, keeps the others as icons and lists the R
         workspace={workspace}
         rooms={rooms}
         roomsError={null}
+        onRetryRooms={vi.fn(async () => undefined)}
         selectedRoomId={null}
         onOpenRoom={vi.fn()}
         onNewRoom={vi.fn()}
@@ -45,13 +46,41 @@ it("Area=Library names its own button, keeps the others as icons and lists the R
   for (const area of ["Work", "Manage"]) {
     const button = within(sidebar).getByRole("button", { name: area });
     expect(button).not.toHaveAttribute("aria-current");
-    expect(button.textContent).toBe("");
+    expect(button).toHaveTextContent(area);
   }
-  const list = within(sidebar).getByRole("list", { name: "Rooms" });
-  expect(
-    within(list)
-      .getAllByRole("link")
-      .map((link) => link.textContent),
-  ).toEqual(["Weekly sync", "Launch plan"]);
-  expect(within(list).queryByRole("link", { current: "page" })).toBeNull();
+  expect(sidebar.querySelector("[data-slot=sidebar-header]")).toHaveTextContent("AgoraACAcmeWorkLibraryManage");
+  expect(within(sidebar).queryByRole("list", { name: "Rooms" })).toBeNull();
+  expect(within(sidebar).queryByText("Weekly sync")).toBeNull();
+  expect(within(sidebar).queryByText("Launch plan")).toBeNull();
+});
+
+// fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization.
+it("Manage keeps Members, All Rooms and Runs without Setup or Rooms", () => {
+  render(
+    <SidebarProvider>
+      <AppSidebar
+        area="manage"
+        page="members"
+        user={user}
+        workspace={workspace}
+        onOpenMembers={vi.fn()}
+        onOpenAllRooms={vi.fn()}
+        onOpenRuns={vi.fn()}
+        onOpenWork={vi.fn()}
+        onOpenLibrary={vi.fn()}
+        onOpenManage={vi.fn()}
+        onSignOut={vi.fn()}
+        signingOut={false}
+        signOutError={null}
+      />
+    </SidebarProvider>,
+  );
+  const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
+  expect(sidebar.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+    ["Members", "/manage/members"],
+    ["All Rooms", "/manage/rooms"],
+    ["Runs", "/manage/runs"],
+  ]);
+  expect(sidebar.queryByText("Setup")).toBeNull();
+  expect(sidebar.queryByRole("list", { name: "Rooms" })).toBeNull();
 });

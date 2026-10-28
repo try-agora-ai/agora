@@ -14,6 +14,7 @@ import {
   makeTestDeps,
   roomWithAgent,
 } from "@agora/domain/testing";
+import { defaultPayloadConverter } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
@@ -114,6 +115,12 @@ async function stepsOf(request: RunRequest): Promise<string[]> {
   const history = await env.client.workflow.getHandle(runWorkflowId(request.runId)).fetchHistory();
   return (history.events ?? []).flatMap((event) => {
     const name = event.activityTaskScheduledEventAttributes?.activityType?.name;
+    const marker = event.markerRecordedEventAttributes;
+    const payload = marker?.details?.data?.payloads?.[0];
+    if (marker?.markerName === "core_local_activity" && payload) {
+      const local = defaultPayloadConverter.fromPayload<{ activity_type: string }>(payload).activity_type;
+      return local === "runSettings" ? [] : [local];
+    }
     return name ? [name] : [];
   });
 }
@@ -132,7 +139,7 @@ it("a reply posted without sources does not call the classifier", async () => {
 
   expect(end).toEqual({ outcome: "posted" });
   expect(checker.calls).toEqual([]);
-  expect(await stepsOf(request)).toEqual(["markRunWorking", "beginGeneration", "generateReplyV2", "postGatedReplyV3"]);
+  expect(await stepsOf(request)).toEqual(["markRunWorking", "beginGeneration", "generateReplyV3", "postGatedReplyV3"]);
   expect(await listOutputChecks(deps, owner, { runId: request.runId })).toEqual([]);
 });
 
@@ -226,6 +233,6 @@ it("with the Output Checker off, the run posts as before and nothing is called",
   const end = await worker.runUntil(launched(request));
 
   expect(end).toEqual({ outcome: "posted" });
-  expect(await stepsOf(request)).toEqual(["markRunWorking", "beginGeneration", "generateReplyV2", "postGatedReplyV3"]);
+  expect(await stepsOf(request)).toEqual(["markRunWorking", "beginGeneration", "generateReplyV3", "postGatedReplyV3"]);
   expect(await listOutputChecks(deps, owner, { runId: request.runId })).toEqual([]);
 });

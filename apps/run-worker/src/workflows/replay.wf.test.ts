@@ -155,6 +155,7 @@ it("the histories of the schedule, of the queue and of a run's endings are recor
     ),
     "before-stop-effects/agent-run-stopped-resuming.json",
     ...modes.flatMap((mode) => beforeStop.map((name) => `before-stop/${mode}/${name}.json`)),
+    ...modes.map((mode) => `local-start-520/${mode}/agent-run-posted.json`),
     ...modes.flatMap((mode) => now.map((name) => `${mode}/${name}.json`)),
   ]);
 });

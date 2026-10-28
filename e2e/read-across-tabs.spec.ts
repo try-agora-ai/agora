@@ -1,4 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #496: the QA of the collaboration (2026-10-26, finding 2), on the real stack. A read is the person's, not the
@@ -40,7 +41,7 @@ test("reading a mention in one tab clears the other tab's marker when it regains
     await julia.goto(path);
     await expect(composer(julia)).toBeVisible();
 
-    await julia.getByRole("list", { name: "Rooms" }).getByRole("link", { name: "Sales desk", exact: true }).click();
+    await openSidebarPage(julia, "Work", "Sales desk");
     await expect(julia.getByRole("heading", { level: 1, name: "Sales desk", exact: true })).toBeVisible();
     const secondTab = await julia.context().newPage();
     await secondTab.goto(new URL(julia.url()).pathname);
@@ -51,7 +52,7 @@ test("reading a mention in one tab clears the other tab's marker when it regains
     await expect(target(julia).getByRole("img", { name: "Mentioned", exact: true })).toBeVisible();
     await expect(target(secondTab).getByRole("img", { name: "Mentioned", exact: true })).toBeVisible();
     await secondTab.bringToFront();
-    await target(secondTab).click();
+    await openSidebarPage(secondTab, "Work", { href: path });
     await expect(conversation(secondTab).locator('article[data-mentions-you="true"]')).toHaveCount(1);
     await expect(target(secondTab).getByRole("img", { name: "Mentioned", exact: true })).toHaveCount(0);
     await expect

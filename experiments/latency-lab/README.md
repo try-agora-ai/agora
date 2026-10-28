@@ -47,12 +47,16 @@ Cada amostra roda as etapas pedidas nesta ordem, sempre com uma pessoa enviando 
 - `optimistic`: Enter no compositor até a bolha pendente e até a confirmação HTTP.
 - `agent`: a menção até o workflow, o primeiro task, a chamada ao modelo falso (sem espera), o **primeiro sinal do agent** e o texto da resposta no frame.
 - `opening`: recarrega a página com o cache HTTP desligado, até a conversa e o compositor no frame.
-- `planned-close`: passada própria, com o tempo de vida do stream encurtado na API do laboratório; mede do **fechamento planejado** no servidor ao `ready` da conexão nova.
+- `planned-close`: passada própria, com o tempo de vida do stream encurtado na API do laboratório; mede do **aviso de fechamento planejado** no servidor ao `ready` da conexão nova.
+
+### Trechos do run (#520)
+
+O relatório conserva `run.commit_to_signal` (commit antes da publicação até a resposta de `signalWithStart`) separado de `run.schedule_to_child` (seleção pela agenda até o filho iniciado). A espera por lugar segue em `agora.schedule.wait`. A medida `agent: commit → filho iniciado` usa a sonda do commit e o instante de criação do filho no histórico do Temporal, inclusive nas rodadas anteriores à #520. Os dois trechos podem se sobrepor. `run.task_to_working`, `run.task_to_model` e `run.last_token_to_post` separam a execução; os atributos numéricos do span `chat` dão o TTFT e o tempo até o último delta, em ms no relatório. O modelo continua sendo o provedor falso de rede, pelo adaptador real: não se mede a latência do serviço comercial. Rodadas anteriores sem esses spans continuam legíveis.
 
 ### As três medidas da #516
 
 - **Consultas por mensagem entregue.** A sonda de `api.mjs` guarda, de cada comando ao Postgres, só o tipo (`SELECT`, `BEGIN`…), a conexão e o trace: nem SQL, nem parâmetros. As leituras de entrega rodam no callback do assinante do Valkey e levam o trace dele, não o do POST; contam-se os comandos desse trace da publicação até 250 ms depois do último frame, o bastante para a última leitura vazia de cada stream. Um POST /read ou um heartbeat tem trace próprio e fica de fora. Na base, cada stream faz duas transações por mensagem (a página com o evento e a página vazia que confirma o fim), 8 comandos.
-- **Fechamento planejado → ready.** O log `realtime stream closed` com motivo `lifetime` dá o instante no servidor; o `requestId` do mesmo log liga o stream à pessoa, pelo `room subscription started`. Conta-se até o primeiro `ready` da conexão nova na aba da última pessoa. O tempo de vida curto só existe na entrada `api.mjs`, que monta o app real com `realtime.maxStreamMs`.
+- **Fechamento planejado → ready.** O log `realtime stream rotating` com motivo `lifetime` dá o instante do aviso no servidor (#519); em versões anteriores, usa-se `realtime stream closed` com motivo `lifetime`; o `requestId` do mesmo log liga o stream à pessoa, pelo `room subscription started`. Conta-se até o primeiro `ready` da conexão nova na aba da última pessoa. O tempo de vida curto só existe na entrada `api.mjs`, que monta o app real com `realtime.maxStreamMs`.
 - **Menção → primeiro sinal do agent.** O frame em que a linha de escrita (`role="status"`, `Agents working`) aparece na aba da última pessoa. O rótulo junto à menção ainda não existe (#392); quando existir, o seletor dele entra em `browser-probe.mjs`. Se a resposta chegar antes da linha, conta a resposta, e o relatório diz em quantas amostras.
 
 ## Como o relatório decide

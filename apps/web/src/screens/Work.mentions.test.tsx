@@ -48,7 +48,7 @@ it("opening the Room clears the @ and marks it read up to its last message", asy
   fireEvent.click(await screen.findByRole("link", { name: "Design team Mentioned" }));
 
   expect(await screen.findByText("message 2")).toBeVisible();
-  expect(marked()).toEqual([]);
+  await waitFor(() => expect(marked()).toEqual([]));
   await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${ROOM_B.id}/read`));
   expect(api.bodies).toContainEqual({ seq: 2 });
 });
@@ -177,6 +177,8 @@ it("a read the API did not take, with the Room left before the next try, lets th
     window.dispatchEvent(new Event("focus"));
   });
 
+  await waitFor(() => expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "Work" }));
   expect(await screen.findByRole("link", { name: "Design team Mentioned" })).toBeVisible();
   expect(reads(api.requests)).toHaveLength(1);
 });

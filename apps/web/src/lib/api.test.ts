@@ -13,7 +13,7 @@ const ME = {
 // fails if: the client takes a response for success by its body alone, without checking the status
 it.each([
   { status: 200, expected: { ok: true, value: ME } },
-  { status: 500, expected: { ok: false, failure: "unexpected" } },
+  { status: 500, expected: { ok: false, failure: "unavailable" } },
   { status: 404, expected: { ok: false, failure: "unexpected" } },
 ])(
   "a response with status $status and a body in the success format reads as $expected.ok",
@@ -44,4 +44,16 @@ it("a heartbeat answered 404 says the stream is gone, and any other failure keep
     { streamId: STREAM, rooms: [ROOM] },
     { streamId: STREAM, rooms: [ROOM] },
   ]);
+});
+
+// fails if: a temporary server failure is mistaken for an invalid success body
+it.each([429, 502, 503, 599])("a %i reading is unavailable regardless of its body", async (status) => {
+  const api = fakeApiFetch({ "/api/me": { status, body: {} } });
+  expect(await fetchMe(createApiClient({ fetch: api.fetch }))).toEqual({ ok: false, failure: "unavailable" });
+});
+
+// fails if: a success outside the contract stops being an unexpected response
+it("a 200 reading outside the contract is unexpected", async () => {
+  const api = fakeApiFetch({ "/api/me": { status: 200, body: {} } });
+  expect(await fetchMe(createApiClient({ fetch: api.fetch }))).toEqual({ ok: false, failure: "unexpected" });
 });

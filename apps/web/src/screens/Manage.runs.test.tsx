@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ROOM_A, ROOM_B, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
@@ -241,7 +241,7 @@ it("says when the period has no runs, and when they could not be loaded", async 
   fireEvent.pointerDown(screen.getByRole("button", { name: "State: All states" }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the runs. Try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Agora couldn't load this.");
 });
 
 // fails if: a member of the workspace sees Runs, or reaches it by its address
@@ -312,4 +312,33 @@ it("a retry that failed and was tried again shows both links", async () => {
     ]),
   );
   expect(screen.getByTitle(`Retry of ${first.id} · Tried again as ${last.id}`)).toBeVisible();
+});
+
+// fails if: a new Runs filter keeps the previous runs or total visible while waiting
+it.each<{ label: string; choice: string; query: Record<string, string> }>([
+  { label: "State: All states", choice: "Failed", query: { status: "failed" } },
+  { label: "Room: All rooms", choice: "Product launch", query: { roomId: ROOM_A.id } },
+  { label: "Agent: All agents", choice: "Atlas", query: { agentId: ATLAS_ID } },
+  { label: "Period: Last 7 days", choice: "Last 30 days", query: { from: "2026-09-16T12:00:00.000Z" } },
+  { label: "Decision: All decisions", choice: "Held or redone", query: { decision: "held_or_redone" } },
+])("Runs clears the previous result while $label changes", async ({ label, choice, query }) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([run(1)], null),
+      [runsUrl(query)]: held.promise,
+    },
+    "/manage/runs",
+  );
+  await screen.findByRole("list", { name: "Runs" });
+  fireEvent.pointerDown(screen.getByRole("button", { name: label }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: choice }));
+  await waitFor(() => expect(api.requests).toContain(`GET ${runsUrl(query)}`));
+  expect(screen.queryByRole("list", { name: "Runs" })).toBeNull();
+  expect(screen.queryByText("38 runs · Oct 9 – Oct 16")).toBeNull();
+  expect(document.querySelector('[data-slot="skeleton"]')).toBeVisible();
+  await act(async () => held.resolve(page([FAILED], null)));
+  await screen.findByRole("list", { name: "Runs" });
 });
