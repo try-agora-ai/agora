@@ -189,19 +189,23 @@ export function ConnectionList({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
-    void Promise.all([fetchConnections(client), fetchLibraryFiles(client)]).then(([listed, sent]) => {
-      if (!current) return;
-      if (!listed.ok || !sent.ok) {
-        const failure = !listed.ok ? listed.failure : !sent.ok ? sent.failure : "unexpected";
-        if (failure === "unauthenticated") onSignedOut();
-        else setLoadError(failureText(failure));
-        return;
-      }
-      setConnections(listed.value.connections);
-      setFiles(sent.value);
-    });
+    void Promise.all([fetchConnections(client, controller.signal), fetchLibraryFiles(client, controller.signal)]).then(
+      ([listed, sent]) => {
+        if (!current) return;
+        if (!listed.ok || !sent.ok) {
+          const failure = !listed.ok ? listed.failure : !sent.ok ? sent.failure : "unexpected";
+          if (failure === "unauthenticated") onSignedOut();
+          else setLoadError(failureText(failure));
+          return;
+        }
+        setConnections(listed.value.connections);
+        setFiles(sent.value);
+      },
+    );
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client, failureText, onSignedOut]);

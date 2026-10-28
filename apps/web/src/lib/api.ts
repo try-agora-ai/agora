@@ -49,6 +49,7 @@ import {
   WorkspaceRunsResponse,
 } from "@agora/contracts";
 import { hc } from "hono/client";
+import { readFetch } from "./read-fetch.ts";
 
 /** Where the API answers: on the same origin as the web, under /api. */
 const API_BASE = "/api";
@@ -111,7 +112,7 @@ const progressFetches = new WeakMap<object, ProgressFetch>();
 
 /** Typed client derived from the API routes, with no code generation. */
 export function createApiClient(options: ApiClientOptions = {}) {
-  const client = hc<AppType>(API_BASE, options.fetch ? { fetch: options.fetch } : {});
+  const client = hc<AppType>(API_BASE, { fetch: readFetch(options.fetch ?? globalThis.fetch) });
   const plain = options.fetch;
   progressFetches.set(client, options.progressFetch ?? (plain === undefined ? xhrFetch : () => plain));
   return client;
@@ -140,7 +141,8 @@ async function read<T>(request: () => Promise<Response>, accepted: number, schem
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, failure: "unexpected" };
 }
 
-export const fetchMe = (client: ApiClient) => read(() => client.me.$get(), 200, MeResponse);
+export const fetchMe = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.me.$get(undefined, { init: { signal } }), 200, MeResponse);
 
 /**
  * A Room of the person's list in Work. #310: `access: "suspended"` is one they lost access to (#3, P5), listed as
@@ -155,8 +157,8 @@ export type ListedRoom = {
 };
 
 /** The Rooms the person is a member of, active or suspended (#304), the most recent activity first. */
-export async function fetchRooms(client: ApiClient): Promise<ApiResult<{ rooms: ListedRoom[] }>> {
-  const result = await read(() => client.rooms.$get(), 200, RoomListResponse);
+export async function fetchRooms(client: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ rooms: ListedRoom[] }>> {
+  const result = await read(() => client.rooms.$get(undefined, { init: { signal } }), 200, RoomListResponse);
   if (!result.ok) return result;
   const rooms = result.value.rooms.map((room) => ({
     id: room.id,
@@ -187,10 +189,11 @@ export async function createRoom(
 export async function fetchRoom(
   client: ApiClient,
   roomId: string,
+  signal?: AbortSignal,
 ): Promise<ApiResult<RoomResponse> | { ok: false; failure: "not_found" }> {
   let res: Response;
   try {
-    res = await client.rooms[":roomId"].$get({ param: { roomId } });
+    res = await client.rooms[":roomId"].$get({ param: { roomId } }, { init: { signal } });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -203,8 +206,12 @@ export async function fetchRoom(
  * The runs of the Room that stopped at a limit or failed and whose line nobody dismissed (#20), for the Room to show
  * also those older than the page of the log it opened with.
  */
-export const fetchRunsNeedingAttention = (client: ApiClient, roomId: string) =>
-  read(() => client.rooms[":roomId"].runs.attention.$get({ param: { roomId } }), 200, RunsNeedingAttentionResponse);
+export const fetchRunsNeedingAttention = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(
+    () => client.rooms[":roomId"].runs.attention.$get({ param: { roomId } }, { init: { signal } }),
+    200,
+    RunsNeedingAttentionResponse,
+  );
 
 /**
  * Who asked for a run, or an admin of the Room, dismisses its line for everyone (#20). True when the line is gone:
@@ -246,11 +253,12 @@ export async function fetchRoomEvents(
   client: ApiClient,
   roomId: string,
   page: { before?: number; after?: number; limit?: number } = {},
+  signal?: AbortSignal,
 ): Promise<ApiResult<RoomEventsResponse> | { ok: false; failure: "not_found" }> {
   const query = Object.fromEntries(Object.entries(page).map(([key, seq]) => [key, String(seq)]));
   let res: Response;
   try {
-    res = await client.rooms[":roomId"].events.$get({ param: { roomId }, query });
+    res = await client.rooms[":roomId"].events.$get({ param: { roomId }, query }, { init: { signal } });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -383,10 +391,11 @@ async function roomChange(request: () => Promise<Response>): Promise<RoomChangeR
 export async function fetchRoomCandidates(
   client: ApiClient,
   roomId: string,
+  signal?: AbortSignal,
 ): Promise<ApiResult<RoomCandidatesResponse> | { ok: false; failure: "refused"; message: string }> {
   let res: Response;
   try {
-    res = await client.rooms[":roomId"].candidates.$get({ param: { roomId } });
+    res = await client.rooms[":roomId"].candidates.$get({ param: { roomId } }, { init: { signal } });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -423,24 +432,33 @@ export const joinRoom = (client: ApiClient, roomId: string, body: { eventId: str
 
 /** The Collections the Room's agents search (#248), for whoever reads the Room. */
 /** #285: what the citations of the agents' replies at `seqs` are now (at most 50), read apart from the log. */
-export const fetchCitationStates = (client: ApiClient, roomId: string, seqs: number[]) =>
+export const fetchCitationStates = (client: ApiClient, roomId: string, seqs: number[], signal?: AbortSignal) =>
   read(
-    () => client.rooms[":roomId"].citations.$get({ param: { roomId }, query: { seqs: seqs.join(",") } }),
+    () =>
+      client.rooms[":roomId"].citations.$get(
+        { param: { roomId }, query: { seqs: seqs.join(",") } },
+        { init: { signal } },
+      ),
     200,
     CitationStatesResponse,
   );
 
-export const fetchRoomCollections = (client: ApiClient, roomId: string) =>
-  read(() => client.rooms[":roomId"].collections.$get({ param: { roomId } }), 200, RoomCollectionListResponse);
+export const fetchRoomCollections = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(
+    () => client.rooms[":roomId"].collections.$get({ param: { roomId } }, { init: { signal } }),
+    200,
+    RoomCollectionListResponse,
+  );
 
 /** "Add collection": what the admin of the Room may link and the Room does not use yet. */
 export async function fetchLinkableCollections(
   client: ApiClient,
   roomId: string,
+  signal?: AbortSignal,
 ): Promise<ApiResult<LinkableCollectionListResponse> | { ok: false; failure: "refused"; message: string }> {
   let res: Response;
   try {
-    res = await client.rooms[":roomId"].collections.linkable.$get({ param: { roomId } });
+    res = await client.rooms[":roomId"].collections.linkable.$get({ param: { roomId } }, { init: { signal } });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -469,10 +487,11 @@ export const unlinkRoomCollection = (
 /** Manage → All rooms (#21): every Room of the workspace. `refused` for anyone who is not an Owner. */
 export async function fetchAllRooms(
   client: ApiClient,
+  signal?: AbortSignal,
 ): Promise<ApiResult<AllRoomsResponse> | { ok: false; failure: "refused"; message: string }> {
   let res: Response;
   try {
-    res = await client.rooms.all.$get();
+    res = await client.rooms.all.$get(undefined, { init: { signal } });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -484,10 +503,11 @@ export async function fetchAllRooms(
 export async function fetchAccessLog(
   client: ApiClient,
   filter: { roomId?: string; userId?: string },
+  signal?: AbortSignal,
 ): Promise<ApiResult<AccessLogResponse> | { ok: false; failure: "refused"; message: string }> {
   let res: Response;
   try {
-    res = await client.rooms["access-log"].$get({ query: filter });
+    res = await client.rooms["access-log"].$get({ query: filter }, { init: { signal } });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -499,10 +519,11 @@ export async function fetchAccessLog(
 export async function fetchWorkspaceRuns(
   client: ApiClient,
   query: Omit<WorkspaceRunsQuery, "limit">,
+  signal?: AbortSignal,
 ): Promise<ApiResult<WorkspaceRunsResponse> | { ok: false; failure: "refused"; message: string }> {
   let res: Response;
   try {
-    res = await client.runs.$get({ query });
+    res = await client.runs.$get({ query }, { init: { signal } });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -514,8 +535,8 @@ export async function fetchWorkspaceRuns(
  * #311: a run of Manage → Runs with the gate's decisions and the checker's verdict. A run that is not there, or that
  * the person may not see, is `unexpected`, as any failure: Manage → Runs only lists the runs an Owner sees.
  */
-export const fetchWorkspaceRun = (client: ApiClient, runId: string) =>
-  read(() => client.runs[":runId"].$get({ param: { runId } }), 200, WorkspaceRunResponse);
+export const fetchWorkspaceRun = (client: ApiClient, runId: string, signal?: AbortSignal) =>
+  read(() => client.runs[":runId"].$get({ param: { runId } }, { init: { signal } }), 200, WorkspaceRunResponse);
 
 /** "Make admin" (`admin`) or "Remove admin role" (`member`). */
 export const changeMemberRole = (
@@ -628,7 +649,8 @@ const noContent = async (res: Response): Promise<ApiResult<null>> => {
 };
 
 /** Manage → Members: the people of the workspace and the pending invites, for an Owner. */
-export const fetchMembers = (client: ApiClient) => read(() => client.members.$get(), 200, MembersResponse);
+export const fetchMembers = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.members.$get(undefined, { init: { signal } }), 200, MembersResponse);
 
 /** "Make owner" (`owner`) or "Change to member" (`member`). */
 export const changeWorkspaceRole = (client: ApiClient, userId: string, role: "owner" | "member") =>
@@ -658,8 +680,11 @@ export const revokeInvite = (client: ApiClient, inviteId: string) =>
   act(() => client.invites[":inviteId"].revoke.$post({ param: { inviteId } }), noContent);
 
 /** The invite behind a link, for the screen with "Join workspace"; a refusal says why it cannot be used. */
-export const previewInvite = (client: ApiClient, token: string) =>
-  act(() => client.invites.preview.$post({ json: { token } }), answer([200], InvitePreviewResponse));
+export const previewInvite = (client: ApiClient, token: string, signal?: AbortSignal) =>
+  act(
+    () => client.invites.preview.$post({ json: { token } }, { init: { signal } }),
+    answer([200], InvitePreviewResponse),
+  );
 
 /** "Join workspace". */
 export const acceptInvite = (client: ApiClient, token: string) =>
@@ -697,18 +722,20 @@ export const signInUrl = (provider: SignInProvider, returnTo: string) =>
   `${API_BASE}/auth/sign-in/${provider}?returnTo=${encodeURIComponent(returnTo)}`;
 
 /** The people one can sign in as without a provider. Where the API does not offer it, it answers 404 (`unexpected`). */
-export const fetchSignInPeople = (client: ApiClient) =>
-  read(() => client.auth.people.$get(), 200, SignInPeopleResponse);
+export const fetchSignInPeople = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.auth.people.$get(undefined, { init: { signal } }), 200, SignInPeopleResponse);
 
 /** The address that signs in as a person and comes back to `returnTo`. */
 export const signInAsUrl = (userId: string, returnTo: string) =>
   `${API_BASE}/auth/sign-in-as/${userId}?returnTo=${encodeURIComponent(returnTo)}`;
 
 /** The catalog of agents of the workspace (#16): every agent, archived ones included, and whether the person creates. */
-export const fetchAgents = (client: ApiClient) => read(() => client.agents.$get(), 200, AgentListResponse);
+export const fetchAgents = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.agents.$get(undefined, { init: { signal } }), 200, AgentListResponse);
 
 /** The models an agent can use, from every provider the API knows. */
-export const fetchModels = (client: ApiClient) => read(() => client.agents.models.$get(), 200, ModelListResponse);
+export const fetchModels = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.agents.models.$get(undefined, { init: { signal } }), 200, ModelListResponse);
 
 // #390: a refusal of the Tools shows in the form's Tools section, as one of a text field shows on it.
 type AgentField = keyof AgentBody;
@@ -758,21 +785,26 @@ export const restoreAgent = (client: ApiClient, agentId: string, name?: string) 
   );
 
 /** The Rooms the agent is in that the person sees, and how many others: the confirmation of archiving it (#17). */
-export const fetchAgentRooms = (client: ApiClient, agentId: string) =>
-  read(() => client.agents[":agentId"].rooms.$get({ param: { agentId } }), 200, AgentRoomsResponse);
+export const fetchAgentRooms = (client: ApiClient, agentId: string, signal?: AbortSignal) =>
+  read(
+    () => client.agents[":agentId"].rooms.$get({ param: { agentId } }, { init: { signal } }),
+    200,
+    AgentRoomsResponse,
+  );
 
 /** Library → Collections (#245): an Owner gets every Collection, a member the ones they were given access to. */
-export const fetchCollections = (client: ApiClient) =>
-  read(() => client.collections.$get(), 200, CollectionListResponse);
+export const fetchCollections = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.collections.$get(undefined, { init: { signal } }), 200, CollectionListResponse);
 
 /** `not_found`: the Collection does not exist, or the person has no access to it; the API does not say which. */
 export async function fetchCollection(
   client: ApiClient,
   collectionId: string,
+  signal?: AbortSignal,
 ): Promise<ApiResult<CollectionResponse> | { ok: false; failure: "not_found" }> {
   let res: Response;
   try {
-    res = await client.collections[":collectionId"].$get({ param: { collectionId } });
+    res = await client.collections[":collectionId"].$get({ param: { collectionId } }, { init: { signal } });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -782,17 +814,26 @@ export async function fetchCollection(
 }
 
 /** The Connections of the workspace a Collection picks from, only for Owners. */
-export const fetchDataSources = (client: ApiClient) =>
-  read(() => client.library["data-sources"].$get(), 200, DataSourceListResponse);
+export const fetchDataSources = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.library["data-sources"].$get(undefined, { init: { signal } }), 200, DataSourceListResponse);
 
 /** The children of `parentId`, or the roots of the data source without it, a page at a time. */
-export const fetchNodes = (client: ApiClient, dataSourceId: string, parentId?: string, cursor?: string) =>
+export const fetchNodes = (
+  client: ApiClient,
+  dataSourceId: string,
+  parentId?: string,
+  cursor?: string,
+  signal?: AbortSignal,
+) =>
   read(
     () =>
-      client.library["data-sources"][":dataSourceId"].nodes.$get({
-        param: { dataSourceId },
-        query: { ...(parentId === undefined ? {} : { parentId }), ...(cursor === undefined ? {} : { cursor }) },
-      }),
+      client.library["data-sources"][":dataSourceId"].nodes.$get(
+        {
+          param: { dataSourceId },
+          query: { ...(parentId === undefined ? {} : { parentId }), ...(cursor === undefined ? {} : { cursor }) },
+        },
+        { init: { signal } },
+      ),
     200,
     NodeListResponse,
   );
@@ -866,9 +907,9 @@ export async function removeCollection(
 }
 
 /** Who has access to the Collection, the oldest grant first; only for Owners. */
-export const fetchGrants = (client: ApiClient, collectionId: string) =>
+export const fetchGrants = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
   read(
-    () => client.collections[":collectionId"].grants.$get({ param: { collectionId } }),
+    () => client.collections[":collectionId"].grants.$get({ param: { collectionId } }, { init: { signal } }),
     200,
     CollectionGrantListResponse,
   );
@@ -905,22 +946,22 @@ async function decided<T>(
 }
 
 /** Library → Connections (#257): the sources connected by OAuth, the oldest first; only for Owners. */
-export const fetchConnections = (client: ApiClient) =>
-  read(() => client.library.connections.$get(), 200, ConnectionListResponse);
+export const fetchConnections = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.library.connections.$get(undefined, { init: { signal } }), 200, ConnectionListResponse);
 
 /** How the sync of a Connection stands. A 404 is a Connection that does not exist, or one the person cannot see. */
-export const fetchConnectionSync = (client: ApiClient, connectionId: string) =>
+export const fetchConnectionSync = (client: ApiClient, connectionId: string, signal?: AbortSignal) =>
   decided(
-    () => client.library.connections[":connectionId"].sync.$get({ param: { connectionId } }),
+    () => client.library.connections[":connectionId"].sync.$get({ param: { connectionId } }, { init: { signal } }),
     200,
     ConnectionSyncResponse,
     [400, 403, 404],
   );
 
 /** What the Connection's account sees at the top of the source, and whether each one is synced. */
-export const fetchConnectionRoots = (client: ApiClient, connectionId: string) =>
+export const fetchConnectionRoots = (client: ApiClient, connectionId: string, signal?: AbortSignal) =>
   decided(
-    () => client.library.connections[":connectionId"].roots.$get({ param: { connectionId } }),
+    () => client.library.connections[":connectionId"].roots.$get({ param: { connectionId } }, { init: { signal } }),
     200,
     ConnectionRootListResponse,
     [403, 404, 503],
@@ -986,8 +1027,8 @@ export const removeLibraryFile = (client: ApiClient, fileId: string) =>
   removal(() => client.library.files[":fileId"].$delete({ param: { fileId } }));
 
 /** Library → Files (#246): the files sent to the Library, the newest first; only for Owners. */
-export const fetchLibraryFiles = (client: ApiClient) =>
-  read(() => client.library.files.$get(), 200, LibraryFileListResponse);
+export const fetchLibraryFiles = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.library.files.$get(undefined, { init: { signal } }), 200, LibraryFileListResponse);
 
 /**
  * Sends one file to the Library, telling how much of it went out as it goes (#298). A file too large (413) or of a type
@@ -1011,13 +1052,17 @@ export const fetchConnectionChildren = (
   client: ApiClient,
   connectionId: string,
   node: { id: string; kind: ConnectionChildListResponse["children"][number]["kind"] },
+  signal?: AbortSignal,
 ) =>
   decided(
     () =>
-      client.library.connections[":connectionId"].children.$get({
-        param: { connectionId },
-        query: { nodeId: node.id, kind: node.kind },
-      }),
+      client.library.connections[":connectionId"].children.$get(
+        {
+          param: { connectionId },
+          query: { nodeId: node.id, kind: node.kind },
+        },
+        { init: { signal } },
+      ),
     200,
     ConnectionChildListResponse,
     [403, 404, 503],
@@ -1031,29 +1076,38 @@ export const fetchConnectionDocuments = (
   client: ApiClient,
   connectionId: string,
   page: { list: "cut" | "skipped"; after?: string; limit: number },
+  signal?: AbortSignal,
 ) =>
   decided(
     () =>
-      client.library.connections[":connectionId"].documents.$get({
-        param: { connectionId },
-        query: {
-          list: page.list,
-          ...(page.after === undefined ? {} : { after: page.after }),
-          limit: String(page.limit),
+      client.library.connections[":connectionId"].documents.$get(
+        {
+          param: { connectionId },
+          query: {
+            list: page.list,
+            ...(page.after === undefined ? {} : { after: page.after }),
+            limit: String(page.limit),
+          },
         },
-      }),
+        { init: { signal } },
+      ),
     200,
     ConnectionDocumentListResponse,
     [403, 404],
   );
 
 /** Library → Tools (#390): the Tools of the workspace, the oldest first; only for Owners, and a 404 for anyone else. */
-export const fetchTools = (client: ApiClient) =>
-  decided(() => client.library.tools.$get(), 200, ToolListResponse, [403, 404]);
+export const fetchTools = (client: ApiClient, signal?: AbortSignal) =>
+  decided(() => client.library.tools.$get(undefined, { init: { signal } }), 200, ToolListResponse, [403, 404]);
 
 /** One Tool; a 404 is a Tool that does not exist, was retired, or that the person cannot see. */
-export const fetchTool = (client: ApiClient, toolId: string) =>
-  decided(() => client.library.tools[":toolId"].$get({ param: { toolId } }), 200, ToolResponse, [400, 403, 404]);
+export const fetchTool = (client: ApiClient, toolId: string, signal?: AbortSignal) =>
+  decided(
+    () => client.library.tools[":toolId"].$get({ param: { toolId } }, { init: { signal } }),
+    200,
+    ToolResponse,
+    [400, 403, 404],
+  );
 
 /**
  * "Connect" (#390): the API asks the server for its operations with the token before it keeps anything; a refusal says
@@ -1106,8 +1160,8 @@ export const retireTool = (client: ApiClient, toolId: string) =>
   act(() => client.library.tools[":toolId"].$delete({ param: { toolId } }), noContent);
 
 /** #390: the Tools to pick in the agent's editor, for whoever creates agents. */
-export const fetchAgentToolChoices = (client: ApiClient) =>
-  read(() => client.agents.tools.$get(), 200, AgentToolChoiceListResponse);
+export const fetchAgentToolChoices = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.agents.tools.$get(undefined, { init: { signal } }), 200, AgentToolChoiceListResponse);
 
 /** #391: one decision per client eventId, including a resend whose earlier answer was lost. */
 export const decideApproval = (

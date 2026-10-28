@@ -51,7 +51,7 @@ export function useMembers({ client, user, workspace, failureText, onSignedOut, 
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const reading = useReadRetry(
-    useCallback(() => fetchMembers(client), [client]),
+    useCallback((signal: AbortSignal) => fetchMembers(client, signal), [client]),
     (result) => {
       if (result.ok) {
         setMembers(result.value);

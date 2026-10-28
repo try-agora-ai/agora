@@ -70,14 +70,15 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
-    void fetchDataSources(client).then((result) => {
+    void fetchDataSources(client, controller.signal).then((result) => {
       if (!current) return;
       if (result.ok) setDataSources(result.value.dataSources);
       else setLoadError(messageOf(result.failure));
     });
     if (collectionId !== null) {
-      void fetchCollection(client, collectionId).then((result) => {
+      void fetchCollection(client, collectionId, controller.signal).then((result) => {
         if (!current) return;
         if (!result.ok) {
           setLoadError(
@@ -91,6 +92,7 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
       });
     }
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client, collectionId, messageOf]);

@@ -3,6 +3,7 @@ import { Suspense, startTransition, useCallback, useEffect, useState } from "rea
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { AuthPage } from "@/components/agora/auth-page.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
+import { RenderBoundary } from "@/components/agora/render-boundary.tsx";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
@@ -70,15 +71,17 @@ type Props = {
 export default function App(props: Props) {
   // #457: a screen rendered before its chunk is in, other than by going to it (`go`), waits here.
   return (
-    <Suspense
-      fallback={
-        <div className="p-6">
-          <AreaLoading className="h-24" />
-        </div>
-      }
-    >
-      <Screens {...props} />
-    </Suspense>
+    <RenderBoundary scope="app">
+      <Suspense
+        fallback={
+          <div className="p-6">
+            <AreaLoading className="h-24" />
+          </div>
+        }
+      >
+        <Screens {...props} />
+      </Suspense>
+    </RenderBoundary>
   );
 }
 
@@ -120,11 +123,14 @@ function Screens({
   }, []);
 
   const reading = useReadRetry(
-    useCallback(async () => {
-      const result = await fetchMe(client);
-      if (result.ok && opening && result.value.workspace && !opening.loaded()) await opening.preload();
-      return result;
-    }, [client, opening]),
+    useCallback(
+      async (signal: AbortSignal) => {
+        const result = await fetchMe(client, signal);
+        if (result.ok && opening && result.value.workspace && !opening.loaded()) await opening.preload();
+        return result;
+      },
+      [client, opening],
+    ),
     (result) => {
       if (result.ok) {
         forgetSignInEmail();
@@ -138,14 +144,16 @@ function Screens({
   const [people, setPeople] = useState<SignInPeopleResponse["people"]>([]);
   const signedOutNow = state.kind === "signed-out";
   useEffect(() => {
+    const controller = new AbortController();
     // #133: only a development build asks for people to sign in as without a provider; `vite build` drops this.
     if (!signedOutNow || !import.meta.env.DEV) return;
     let current = true;
     // Any failure, the 404 of an API that does not offer it included, leaves the page with the providers only.
-    void fetchSignInPeople(client).then((result) => {
+    void fetchSignInPeople(client, controller.signal).then((result) => {
       if (current && result.ok) setPeople(result.value.people);
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [signedOutNow, client]);

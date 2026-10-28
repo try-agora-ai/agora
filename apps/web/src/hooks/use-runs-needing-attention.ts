@@ -21,12 +21,14 @@ export function useRunsNeedingAttention({ client, roomId, events }: Options) {
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
-    void fetchRunsNeedingAttention(client, roomId).then((result) => {
+    void fetchRunsNeedingAttention(client, roomId, controller.signal).then((result) => {
       // Without the list the Room still shows the runs of its log; nothing else depends on it.
       if (current && result.ok) setListed(result.value.runs);
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client, roomId]);

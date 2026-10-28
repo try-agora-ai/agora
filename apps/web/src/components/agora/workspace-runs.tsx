@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
+import { useReadSignal } from "@/hooks/use-read-signal.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -109,28 +110,35 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     let current = true;
-    void fetchAllRooms(client).then((result) => {
+    void fetchAllRooms(client, controller.signal).then((result) => {
       if (current && result.ok) setRooms(result.value.rooms.map((room) => ({ value: room.id, name: room.name })));
     });
-    void fetchAgents(client).then((result) => {
+    void fetchAgents(client, controller.signal).then((result) => {
       if (current && result.ok) setAgents(result.value.agents.map((agent) => ({ value: agent.id, name: agent.name })));
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client]);
+
+  const readSignal = useReadSignal(client, query);
 
   // The filters a page of Load more was asked with must still be the chosen ones when it answers.
   const currentQuery = useRef(query);
 
   const reading = useReadRetry(
-    useCallback(() => {
-      currentQuery.current = query;
-      setList({ kind: "loading" });
-      setLoadingMore(false);
-      return fetchWorkspaceRuns(client, query);
-    }, [client, query]),
+    useCallback(
+      (signal: AbortSignal) => {
+        currentQuery.current = query;
+        setList({ kind: "loading" });
+        setLoadingMore(false);
+        return fetchWorkspaceRuns(client, query, signal);
+      },
+      [client, query],
+    ),
     (result) => {
       if (result.ok) setList({ kind: "loaded", ...result.value });
       else if (result.failure === "unauthenticated") onSignedOut();
@@ -140,23 +148,25 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
 
   const openRunId = openRun?.id ?? null;
   useEffect(() => {
+    const controller = new AbortController();
     if (openRunId === null) return;
     let current = true;
     setDecisions({ kind: "loading" });
-    void fetchWorkspaceRun(client, openRunId).then((result) => {
+    void fetchWorkspaceRun(client, openRunId, controller.signal).then((result) => {
       if (!current) return;
       if (result.ok) setDecisions({ kind: "loaded", detail: result.value });
       else if (result.failure === "unauthenticated") onSignedOut();
       else setDecisions({ kind: "failed" });
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client, openRunId, onSignedOut]);
 
   async function loadMore(before: string) {
     setLoadingMore(true);
-    const result = await fetchWorkspaceRuns(client, { ...query, before });
+    const result = await fetchWorkspaceRuns(client, { ...query, before }, readSignal());
     if (currentQuery.current !== query) return;
     setLoadingMore(false);
     if (result.ok) {

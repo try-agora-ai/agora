@@ -3,6 +3,7 @@ import { Database, FileText, Folder, HardDrive, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useReadSignal } from "@/hooks/use-read-signal.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -55,6 +56,7 @@ const selectedText = (roots: Root[]) =>
 const FIRST_READ_WAIT_MS = 1_000;
 
 export function SyncSelectionDialog({ client, connection, failureText, onSignedOut, onClose, onSaved }: Props) {
+  const readSignal = useReadSignal(client, connection.id);
   const provider = PROVIDER_NAMES[connection.kind];
   const [roots, setRoots] = useState<Root[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -69,11 +71,12 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
   const unavailable = `${provider} didn't answer. Try again in a few minutes.`;
 
   useEffect(() => {
+    const controller = new AbortController();
     // `reads` is what asks for the roots again, after "Try again" or while their first read is under way.
     void reads;
     let current = true;
     let again: ReturnType<typeof setTimeout> | undefined;
-    void fetchConnectionRoots(client, connection.id).then((result) => {
+    void fetchConnectionRoots(client, connection.id, controller.signal).then((result) => {
       if (!current) return;
       // #318: Notion's roots are read in the background; until the first read ends there is nothing to choose from,
       // and the dialog waits to open, as it waits for any answer, instead of saying Notion shares nothing.
@@ -91,6 +94,7 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
       } else setLoadError(failureText(result.failure));
     });
     return () => {
+      controller.abort();
       current = false;
       clearTimeout(again);
     };
@@ -123,7 +127,7 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
     });
     if (!open || opened.has(node.id)) return;
     setOpened((known) => new Map(known).set(node.id, { kind: "loading" }));
-    const result = await fetchConnectionChildren(client, connection.id, node);
+    const result = await fetchConnectionChildren(client, connection.id, node, readSignal());
     let answer: Opened;
     if (result.ok) answer = { kind: "children", children: result.value.children };
     else if (result.failure === "unauthenticated") {

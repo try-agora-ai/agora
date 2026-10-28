@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
+import { reportRenderError } from "./components/agora/render-boundary.tsx";
 import { createApiClient, sendHeartbeat, sendTyping } from "./lib/api.ts";
 import { createRealtime } from "./lib/realtime.ts";
 
@@ -17,7 +18,7 @@ const realtime = createRealtime({
   },
 });
 
-createRoot(root).render(
+createRoot(root, { onCaughtError: reportRenderError }).render(
   <StrictMode>
     <App client={client} realtime={realtime} />
   </StrictMode>,

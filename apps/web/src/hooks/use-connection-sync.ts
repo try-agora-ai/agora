@@ -17,7 +17,10 @@ export type ConnectionSync = {
  * beat, so the state comes back when the API does, without a click.
  */
 export function useConnectionSync(client: ApiClient, connectionId: string, onSignedOut: () => void): ConnectionSync {
-  const read = useCallback(() => fetchConnectionSync(client, connectionId), [client, connectionId]);
+  const read = useCallback(
+    (signal: AbortSignal) => fetchConnectionSync(client, connectionId, signal),
+    [client, connectionId],
+  );
   const { value, failure, change } = useReading(
     read,
     (sync, failed) => (failed === null ? sync?.status === "syncing" : failed.failure !== "refused"),

@@ -7,6 +7,7 @@ import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
 import { MessageMarkdown } from "./message-markdown.tsx";
+import { RenderBoundary } from "./render-boundary.tsx";
 import { SourceItem } from "./source-item.tsx";
 
 /** Where a mention sits in the text of a message (#17). */
@@ -74,6 +75,15 @@ const SLOW_SEND_MS = 1_000;
  * the name only for screen readers. Under an own message without a seq: Sending…, or Not sent · Try again with a red border.
  */
 export function MessageBubble(props: Props) {
+  if (props.actor !== "agent") return <MessageContent {...props} />;
+  return (
+    <RenderBoundary scope="message">
+      <MessageContent {...props} />
+    </RenderBoundary>
+  );
+}
+
+function MessageContent(props: Props) {
   const {
     side,
     actor,

@@ -105,7 +105,7 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
   const [modelsError, setModelsError] = useState<string | null>(null);
 
   const modelReading = useReadRetry(
-    useCallback(() => fetchModels(client), [client]),
+    useCallback((signal: AbortSignal) => fetchModels(client, signal), [client]),
     (result) => {
       if (result.ok) {
         setModels(result.value.models);
@@ -117,22 +117,24 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
   );
 
   useEffect(() => {
+    const controller = new AbortController();
     if (!formOpen) return;
     let current = true;
     setToolChoices(undefined);
-    void fetchAgentToolChoices(client).then((result) => {
+    void fetchAgentToolChoices(client, controller.signal).then((result) => {
       if (!current) return;
       if (result.ok) setToolChoices(result.value.tools);
       else if (result.failure === "unauthenticated") onSignedOut();
       else setToolChoices("failed");
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client, formOpen, onSignedOut]);
 
   const reading = useReadRetry(
-    useCallback(() => fetchAgents(client), [client]),
+    useCallback((signal: AbortSignal) => fetchAgents(client, signal), [client]),
     (agents) => {
       if (agents.ok) {
         setCatalog(agents.value);
@@ -176,11 +178,17 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
     setActionError(null);
     setArchiving(agent);
     setArchivingRooms(null);
-    void fetchAgentRooms(client, agent.id).then((result) => {
-      // Shown only while this agent is the one being confirmed; a failure keeps the general text.
-      if (result.ok) setArchivingRooms({ ...result.value, agentId: agent.id });
-    });
   }
+
+  const archivingId = archiving?.id;
+  useEffect(() => {
+    if (archivingId === undefined) return;
+    const controller = new AbortController();
+    void fetchAgentRooms(client, archivingId, controller.signal).then((result) => {
+      if (!controller.signal.aborted && result.ok) setArchivingRooms({ ...result.value, agentId: archivingId });
+    });
+    return () => controller.abort();
+  }, [client, archivingId]);
 
   async function archive(agent: AgentResponse) {
     setBusy(true);

@@ -1,5 +1,6 @@
 import type { LinkableCollectionListResponse, RoomCollectionListResponse, RoomEvent } from "@agora/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useReadSignal } from "@/hooks/use-read-signal.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -32,6 +33,7 @@ type Options = {
  * with it: a link's goes with the selection of the dialog, an unlink's with the confirmation.
  */
 export function useRoomCollections({ client, roomId, open, log, failureText, onSignedOut }: Options) {
+  const readSignal = useReadSignal(client, roomId);
   const [collections, setCollections] = useState<LinkedCollection[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ collection: LinkedCollection; eventId: string } | null>(null);
@@ -48,10 +50,11 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
   ).length;
 
   useEffect(() => {
+    const controller = new AbortController();
     // `changes` is read so each change of the Room's Collections in the log reads the list again.
     if (!open || changes < 0) return;
     let current = true;
-    void fetchRoomCollections(client, roomId).then((result) => {
+    void fetchRoomCollections(client, roomId, controller.signal).then((result) => {
       if (!current) return;
       if (result.ok) {
         setCollections(result.value.collections);
@@ -60,6 +63,7 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
       else setLoadError(failureRef.current(result.failure));
     });
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client, roomId, open, changes]);
@@ -69,7 +73,7 @@ export function useRoomCollections({ client, roomId, open, log, failureText, onS
 
   /** What "Add collection" offers, or the message to show when it could not be read. */
   const loadLinkable = useCallback(async (): Promise<LinkableCollection[] | string> => {
-    const result = await fetchLinkableCollections(client, roomId);
+    const result = await fetchLinkableCollections(client, roomId, readSignal());
     if (result.ok) return result.value.collections;
     if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {

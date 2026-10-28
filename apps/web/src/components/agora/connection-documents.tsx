@@ -1,6 +1,7 @@
 import type { ConnectionDocumentListResponse } from "@agora/contracts";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useReadSignal } from "@/hooks/use-read-signal.ts";
 import { type ApiClient, type ApiFailure, fetchConnectionDocuments } from "@/lib/api.ts";
 import { countText } from "@/lib/connections.ts";
 import { isImageName } from "@/lib/library-files.ts";
@@ -74,6 +75,7 @@ type Props = {
  * why (design/240-library-connections, decision 3), a few first and the rest by "Show all". Never their text.
  */
 export function ConnectionDocuments({ client, connectionId, list, total, failureText, onSignedOut }: Props) {
+  const readSignal = useReadSignal(client, `${connectionId}:${list}:${total}`);
   const [documents, setDocuments] = useState<Listed[] | null>(null);
   // A cursor holds only in the generation whose first page gave it.
   const [next, setNext] = useState<{ cursor: string; generation: number } | null>(null);
@@ -86,25 +88,29 @@ export function ConnectionDocuments({ client, connectionId, list, total, failure
   const generation = useRef(0);
 
   useEffect(() => {
+    const controller = new AbortController();
     if (total === 0) return;
     const started = ++generation.current;
     setReading(false);
     setLoading(true);
     let current = true;
-    void fetchConnectionDocuments(client, connectionId, { list, limit: FIRST_PAGE }).then((result) => {
-      if (!current) return;
-      setLoading(false);
-      if (result.ok) {
-        setDocuments(result.value.documents);
-        setNext(result.value.nextCursor === null ? null : { cursor: result.value.nextCursor, generation: started });
-        setError(null);
-        return;
-      }
-      setNext(null);
-      if (result.failure === "unauthenticated") onSignedOut();
-      else setError(result.failure === "refused" ? "Couldn't read this list." : failureText(result.failure));
-    });
+    void fetchConnectionDocuments(client, connectionId, { list, limit: FIRST_PAGE }, controller.signal).then(
+      (result) => {
+        if (!current) return;
+        setLoading(false);
+        if (result.ok) {
+          setDocuments(result.value.documents);
+          setNext(result.value.nextCursor === null ? null : { cursor: result.value.nextCursor, generation: started });
+          setError(null);
+          return;
+        }
+        setNext(null);
+        if (result.failure === "unauthenticated") onSignedOut();
+        else setError(result.failure === "refused" ? "Couldn't read this list." : failureText(result.failure));
+      },
+    );
     return () => {
+      controller.abort();
       current = false;
     };
   }, [client, connectionId, list, total, failureText, onSignedOut]);
@@ -114,7 +120,12 @@ export function ConnectionDocuments({ client, connectionId, list, total, failure
   async function readMore({ cursor, generation: asked }: { cursor: string; generation: number }) {
     if (asked !== generation.current) return;
     setReading(true);
-    const result = await fetchConnectionDocuments(client, connectionId, { list, after: cursor, limit: NEXT_PAGE });
+    const result = await fetchConnectionDocuments(
+      client,
+      connectionId,
+      { list, after: cursor, limit: NEXT_PAGE },
+      readSignal(),
+    );
     if (asked !== generation.current) return;
     setReading(false);
     if (result.ok) {

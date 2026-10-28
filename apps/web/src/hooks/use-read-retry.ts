@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * A newer read or an unmount invalidates every older answer.
  */
 export function useReadRetry<T>(
-  read: () => Promise<T>,
+  read: (signal: AbortSignal) => Promise<T>,
   receive: (answer: T, current: () => boolean) => void,
   enabled = true,
   reset?: () => void,
@@ -13,6 +13,7 @@ export function useReadRetry<T>(
   const [pending, setPending] = useState(false);
   const generation = useRef(0);
   const inFlight = useRef(false);
+  const controller = useRef<AbortController | null>(null);
   const receiver = useRef(receive);
   receiver.current = receive;
   const resetter = useRef(reset);
@@ -20,15 +21,19 @@ export function useReadRetry<T>(
 
   const cancel = useCallback(() => {
     generation.current += 1;
+    controller.current?.abort();
     inFlight.current = false;
   }, []);
 
   const load = useCallback(async () => {
     const asked = ++generation.current;
+    controller.current?.abort();
+    const request = new AbortController();
+    controller.current = request;
     inFlight.current = true;
     setPending(true);
     try {
-      const answer = await read();
+      const answer = await read(request.signal);
       if (asked === generation.current) receiver.current(answer, () => asked === generation.current);
     } finally {
       if (asked === generation.current) {

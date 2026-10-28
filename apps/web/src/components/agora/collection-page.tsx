@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
+import { useReadSignal } from "@/hooks/use-read-signal.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -71,6 +72,7 @@ export function CollectionPage({
   onRemoved,
   banner,
 }: Props) {
+  const readSignal = useReadSignal(client, collectionId);
   const [state, setState] = useState<State>({ kind: "loading" });
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
   const [members, setMembers] = useState<MemberResponse[] | null>(null);
@@ -93,7 +95,7 @@ export function CollectionPage({
   );
 
   const grantsReading = useReadRetry(
-    useCallback(() => fetchGrants(client, collectionId), [client, collectionId]),
+    useCallback((signal: AbortSignal) => fetchGrants(client, collectionId, signal), [client, collectionId]),
     (result) => {
       if (result.ok) {
         setGrants(result.value.grants);
@@ -109,16 +111,16 @@ export function CollectionPage({
   const loadGrants = grantsReading.load;
 
   const reading = useReadRetry(
-    useCallback(() => fetchCollection(client, collectionId), [client, collectionId]),
+    useCallback((signal: AbortSignal) => fetchCollection(client, collectionId, signal), [client, collectionId]),
     (result, current) => {
       if (result.ok) {
         setState({ kind: "loaded", collection: result.value });
         // Only an Owner manages: these auxiliary readings belong to their loaded Collection.
         if (!result.value.canManage) return;
-        void fetchDataSources(client).then((sources) => {
+        void fetchDataSources(client, readSignal()).then((sources) => {
           if (current() && sources.ok) setDataSources(sources.value.dataSources);
         });
-        void fetchMembers(client).then((people) => {
+        void fetchMembers(client, readSignal()).then((people) => {
           if (current() && people.ok) setMembers(people.value.members);
         });
         void loadGrants();
