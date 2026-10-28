@@ -25,7 +25,7 @@ async function openRoom(read: Parameters<typeof renderApp>[0][string] = NO_CONTE
     },
     `/rooms/${ROOM_B.id}`,
   );
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
   await act(async () => undefined);
   vi.useFakeTimers();
   return { ...app, reads: () => app.api.requests.filter((request) => request === READ) };

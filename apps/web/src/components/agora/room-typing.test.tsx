@@ -51,7 +51,7 @@ async function connected(live: ReturnType<typeof fakeRealtime>) {
   return source;
 }
 
-const composer = () => screen.getByRole("combobox", { name: "Message" });
+const composer = () => screen.getByRole("textbox", { name: "Message" });
 const type = (text: string) => fireEvent.change(composer(), { target: { value: text } });
 const typingLine = () => screen.queryByRole("status", { name: "Typing" });
 

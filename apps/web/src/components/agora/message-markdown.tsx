@@ -171,17 +171,17 @@ function renderNode(node: Nodes, context: Context, key: string, tight = false): 
       );
     case "code":
       return (
-        <section
+        <fieldset
           key={key}
           aria-label="Code"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: ADR-0015: WCAG 2.1.1 and axe scrollable-region-focusable require keyboard access to this scrollable Code region.
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: ADR-0015: WCAG 2.1.1 and axe scrollable-region-focusable require keyboard access to this scrollable Code group.
           tabIndex={0}
-          className="overflow-x-auto rounded-md bg-background p-3 font-mono text-13 whitespace-pre"
+          className="min-w-0 overflow-x-auto rounded-md bg-background p-3 font-mono text-13 whitespace-pre"
         >
           <pre>
             <code>{asWritten(node.value, context)}</code>
           </pre>
-        </section>
+        </fieldset>
       );
     case "break":
       return <br key={key} />;

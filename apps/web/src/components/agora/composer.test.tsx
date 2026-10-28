@@ -23,23 +23,26 @@ const renderComposer = (candidates: MentionTarget[] = []) => {
   return { ref, composer: () => container.firstElementChild };
 };
 const write = (text: string) =>
-  fireEvent.change(screen.getByRole("combobox", { name: "Message" }), { target: { value: text } });
-const press = (key: string) => fireEvent.keyDown(screen.getByRole("combobox", { name: "Message" }), { key });
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
+const press = (key: string) => fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key });
 const mentionList = () => screen.queryByRole("listbox", { name: "Mention" });
 
 // fails if: the composer does not announce its mention list, its active option, or its closed state
-it("the Message combobox announces the mention list and follows the active option until dismissed", () => {
+it("the Message textbox announces the mention list and follows the active option until dismissed", () => {
   renderComposer([JULIA, { ...JULIA, name: "Ada Lovelace", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6" }]);
   const box = screen.getByLabelText("Message");
-  expect(box).toHaveRole("combobox");
-  expect(box).toHaveAttribute("aria-expanded", "false");
+  expect(box).toHaveRole("textbox");
+  expect(screen.queryByRole("status", { name: "Mention suggestions" })).toHaveTextContent(
+    "Mention suggestions closed.",
+  );
+  expect(box).not.toHaveAttribute("aria-expanded");
   expect(box).toHaveAttribute("aria-autocomplete", "list");
   expect(box).toHaveAttribute("aria-haspopup", "listbox");
   expect(box).not.toHaveAttribute("aria-controls");
   expect(box).not.toHaveAttribute("aria-activedescendant");
 
   fireEvent.change(box, { target: { value: "@" } });
-  expect(box).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByRole("status", { name: "Mention suggestions" })).toHaveTextContent("Mention suggestions open.");
   expect(box).toHaveAttribute("aria-controls", screen.getByRole("listbox", { name: "Mention" }).id);
   const first = screen.getByRole("option", { name: "Julia Reis" });
   expect(box).toHaveAttribute("aria-activedescendant", first.id);
@@ -50,9 +53,41 @@ it("the Message combobox announces the mention list and follows the active optio
   expect(box).toHaveAttribute("aria-activedescendant", next.id);
   expect(next).toHaveAttribute("aria-selected", "true");
   fireEvent.keyDown(box, { key: "Escape" });
-  expect(box).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("status", { name: "Mention suggestions" })).toHaveTextContent(
+    "Mention suggestions closed.",
+  );
+  expect(box).not.toHaveAttribute("aria-expanded");
   expect(box).not.toHaveAttribute("aria-controls");
   expect(box).not.toHaveAttribute("aria-activedescendant");
+});
+
+// fails if: a scrollable mention list cannot receive keyboard focus or use the same selection keys as the textarea
+it("the mention list is keyboard reachable and returns focus to Message when a suggestion is chosen", () => {
+  renderComposer([JULIA, { ...JULIA, name: "Ada Lovelace", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6" }]);
+  write("@");
+  const list = screen.getByRole("listbox", { name: "Mention" });
+  expect(list).toHaveAttribute("tabindex", "0");
+  list.focus();
+  expect(list).toHaveFocus();
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(screen.getByRole("option", { name: "Ada Lovelace" })).toHaveAttribute("aria-selected", "true");
+  expect(list).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: "Ada Lovelace" }).id);
+  fireEvent.keyDown(list, { key: "Enter" });
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Ada Lovelace ");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(mentionList()).toBeNull();
+});
+
+// fails if: dismissing suggestions from the list drops keyboard focus out of the composer
+it("Escape from the mention list returns focus to Message without choosing a suggestion", () => {
+  renderComposer([JULIA]);
+  write("@");
+  const list = screen.getByRole("listbox", { name: "Mention" });
+  list.focus();
+  fireEvent.keyDown(list, { key: "Escape" });
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@");
+  expect(mentionList()).toBeNull();
 });
 
 // fails if: the composer does not name State=Empty or State=Drafting as the person writes and clears the text
@@ -98,7 +133,7 @@ it("State=Refused when the API gives a message back, with its reason above the c
 
   expect(composer()).toHaveAttribute("data-state", "refused");
   expect(screen.getByRole("alert")).toHaveTextContent("Someone mentioned is no longer available in this Room.");
-  expect(screen.getByRole("combobox", { name: "Message" })).toHaveValue("Ask Nova");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Ask Nova");
 });
 
 // fails if: Esc does not close the list of the `@` being written, or a change to the draft after it keeps the list closed
@@ -119,7 +154,7 @@ it("moving the caret with the arrows after Esc keeps the mention list closed", (
   renderComposer([JULIA]);
   write("@Jul");
   press("Escape");
-  const box = screen.getByRole<HTMLTextAreaElement>("combobox", { name: "Message" });
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
 
   for (const [key, caret] of [
     ["ArrowLeft", 3],
@@ -147,7 +182,7 @@ it.each([
 
   expect(mentionList()).toBeInTheDocument();
   press("Enter");
-  expect(screen.getByRole("combobox", { name: "Message" })).toHaveValue("@Julia Reis ");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Reis ");
 });
 
 // fails if: the closed @ is matched by less than the text up to it, so a new @ after the same first letters stays closed
@@ -173,7 +208,7 @@ it("a mention pasted over the closed one opens the list", () => {
 
   expect(mentionList()).toBeInTheDocument();
   press("Enter");
-  expect(screen.getByRole("combobox", { name: "Message" })).toHaveValue("@Julia Reis ");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Reis ");
 });
 
 // fails if: the closed @ is matched by its first word only, so a pasted name with the same first name stays closed (#499, round 2)
@@ -188,5 +223,5 @@ it("a mention pasted over the closed one with the same first name opens the list
 
   expect(mentionList()).toBeInTheDocument();
   press("Enter");
-  expect(screen.getByRole("combobox", { name: "Message" })).toHaveValue("@Julia Smith ");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Smith ");
 });

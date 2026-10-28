@@ -65,7 +65,7 @@ function renderRoom(
   return { ...api, live, sent: () => PostMessageBody.array().parse(api.bodies) };
 }
 
-const composer = () => screen.getByRole("combobox", { name: "Message" });
+const composer = () => screen.getByRole("textbox", { name: "Message" });
 const type = (text: string) => fireEvent.change(composer(), { target: { value: text } });
 const press = (key: string) => fireEvent.keyDown(composer(), { key });
 const list = () => screen.getByRole("listbox", { name: "Mention" });
@@ -80,7 +80,7 @@ const highlighted = () =>
 // fails if: @ does not open the list, offers an agent outside the Room or archived, or puts people before agents
 it("typing @ lists the Room's agents, not archived, then its people; an agent outside the Room is not there", async () => {
   renderRoom();
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type("@");
 
@@ -94,7 +94,7 @@ it("typing @ lists the Room's agents, not archived, then its people; an agent ou
 // fails if: an agent in the list wears the face of a person, or a person the agent's (#88: People / Avatar)
 it("in the list each agent shows the agent avatar and each person the person avatar", async () => {
   renderRoom();
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type("@");
 
@@ -107,7 +107,7 @@ it("in the list each agent shows the agent avatar and each person the person ava
 // fails if: a Room without agents shows nothing about it, or the list misses the way to the members
 it("without agents in the Room the list says so, and View Room members opens the panel", async () => {
   renderRoom({}, { agents: [] });
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   fireEvent.click(screen.getByRole("button", { name: "Mention someone" }));
 
@@ -120,7 +120,7 @@ it("without agents in the Room the list says so, and View Room members opens the
 // fails if: choosing from the list leaves loose text, or the message is sent without the ids chosen
 it("Enter on the list inserts the mention, and two agents chosen are sent as two mentions", async () => {
   const api = renderRoom({ [MESSAGES]: { status: 503, body: {} } });
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type("@at");
   press("Enter");
@@ -154,7 +154,7 @@ it.each([
   ["@Maya Reis, look", "@Maya Reis", { type: "user", id: MAYA }],
 ])("%j written by hand is highlighted and sent as a mention", async (text, part, mention) => {
   const api = renderRoom({ [MESSAGES]: { status: 503, body: {} } });
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type(text);
   press("Escape");
@@ -174,7 +174,7 @@ it.each([
   ["@Maya Reis look", [...DEFAULT_PEOPLE, { userId: OTHER_MAYA, name: "Maya Reis", role: "member" as const }]],
 ])("%j stays text and is sent without mentions", async (text, people) => {
   const api = renderRoom({ [MESSAGES]: { status: 503, body: {} } }, { people });
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type(text);
   expect(highlighted()).toEqual([]);
@@ -199,7 +199,7 @@ it("a mention the API refuses keeps the draft with its mention and says which on
     },
   };
   const api = renderRoom({ [MESSAGES]: refusal });
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type("@at");
   press("Enter");
@@ -217,7 +217,7 @@ it("a mention the API refuses keeps the draft with its mention and says which on
 // fails if: deleting one character of a chosen mention leaves a broken piece of it
 it("deleting a character of a chosen mention removes it whole", async () => {
   renderRoom({ [MESSAGES]: storedFrom(1, { eventId: "", text: "" }) });
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type("hi @at");
   press("Enter");
@@ -230,7 +230,7 @@ it("deleting a character of a chosen mention removes it whole", async () => {
 // fails if: an ambiguous name leaves no way to mention one of the two people
 it("with two people of the same name, the list still offers both to choose from", async () => {
   renderRoom({}, { people: [...DEFAULT_PEOPLE, { userId: OTHER_MAYA, name: "Maya Reis", role: "member" }] });
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type("@Maya Reis");
 
@@ -245,7 +245,7 @@ it("an Owner removed from the Room, who keeps reading it, leaves the list and th
     { [MESSAGES]: { status: 503, body: {} } },
     { people: [...DEFAULT_PEOPLE, { userId: OLGA, name: "Olga Prado", role: "member" }], agents: [] },
   );
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
   type("@o");
   expect(options()).toEqual(["OPOlga Prado"]);
   type("");
@@ -289,7 +289,7 @@ it("a member suspended in the Room is not offered in the list", async () => {
     {},
     { people: [...DEFAULT_PEOPLE, { userId: OLGA, name: "Olga Prado", role: "member", status: "suspended" }] },
   );
-  await screen.findByRole("combobox", { name: "Message" });
+  await screen.findByRole("textbox", { name: "Message" });
 
   type("@");
 

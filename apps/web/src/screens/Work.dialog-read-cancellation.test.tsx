@@ -40,5 +40,5 @@ it.each([
 
   expect(readings()).toHaveLength(count);
   expect(readings().filter((signal) => !signal.aborted)).toHaveLength(0);
-  expect(screen.getByRole("combobox", { name: "Message" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
 });

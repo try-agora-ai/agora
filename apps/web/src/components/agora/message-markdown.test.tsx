@@ -11,16 +11,31 @@ const agentReply = (text: string) =>
 const replyText = () => screen.getByTestId("message-text");
 
 // fails if: a fenced code block cannot be reached by Tab or has no accessible name
-it("a fenced code block is a focusable region named Code", () => {
+it("a fenced code block is a focusable group named Code", () => {
   agentReply("```ts\nconst ready = true;\n```");
 
-  const code = screen.queryByRole("region", { name: "Code" });
+  const code = screen.queryByRole("group", { name: "Code" });
   expect(code).toHaveAccessibleName("Code");
-  expect(code).toHaveRole("region");
+  expect(code).toHaveRole("group");
   expect(code).toHaveAttribute("tabindex", "0");
   code?.focus();
   expect(code).toHaveFocus();
   expect(code).toHaveTextContent("const ready = true;");
+});
+
+// fails if: code blocks become repeated Code landmarks across replies, including nested and unlabelled fences
+it("several code blocks in multiple replies are named keyboard groups without repeated landmarks", () => {
+  const text = "```ts\nconst ready = true;\n```\n\n> ```ts\n> const nested = true;\n> ```\n\n```\nplain code\n```";
+  agentReply(text);
+  agentReply(text);
+
+  expect(screen.queryAllByRole("group", { name: "Code" })).toHaveLength(6);
+  expect(screen.queryAllByRole("region", { name: "Code" })).toHaveLength(0);
+  for (const code of screen.getAllByRole("group", { name: "Code" })) {
+    expect(code).toHaveAttribute("tabindex", "0");
+    code.focus();
+    expect(code).toHaveFocus();
+  }
 });
 
 const FORMATTED = [

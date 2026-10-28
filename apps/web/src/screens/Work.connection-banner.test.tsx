@@ -55,7 +55,7 @@ it("the band shows Reconnecting 5 s after the connection drops, Still reconnecti
 
   ready(live);
   expect(banner()).toBeNull();
-  expect(screen.getByRole("combobox", { name: "Message" })).toBeEnabled();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
 });
 
 /** The browser says it lost or got back the network. */

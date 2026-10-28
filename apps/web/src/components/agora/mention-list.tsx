@@ -1,4 +1,5 @@
 import { Users } from "lucide-react";
+import type { KeyboardEventHandler } from "react";
 import { Button } from "@/components/ui/button";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import { MentionOption } from "./mention-option.tsx";
@@ -12,19 +13,28 @@ type Props = {
   hasAgents: boolean;
   onChoose: (target: MentionTarget) => void;
   onViewMembers: () => void;
+  onKeyDown: KeyboardEventHandler<HTMLDivElement>;
 };
 
 /**
  * pen.dev: Conversation / Mention list (State=Default|Filtering|Keyboard|No matching agents|No results|No agents, #17,
  * #93); each State is what these props show, not a prop. Who can be mentioned, over the composer and as wide as it,
  * one Agents / Mention option per row. The textarea keeps the focus: arrows move the active row, Enter or Tab chooses
- * it, Esc closes.
+ * it, Esc closes. The scrollable list is also a Tab stop and uses the same keys, returning focus to the textarea.
  */
-export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onViewMembers }: Props) {
+export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onViewMembers, onKeyDown }: Props) {
   const noAgent = !options.some((option) => option.type === "agent");
   return (
     <div className="absolute right-0 bottom-full left-0 z-10 mb-2 flex max-h-80 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
-      <div id={id} role="listbox" aria-label="Mention" className="flex min-h-0 flex-col overflow-y-auto p-1">
+      <div
+        id={id}
+        role="listbox"
+        aria-label="Mention"
+        tabIndex={0}
+        aria-activedescendant={options.length > 0 ? `${id}-${activeIndex}` : undefined}
+        onKeyDown={onKeyDown}
+        className="flex min-h-0 flex-col overflow-y-auto p-1"
+      >
         {noAgent && (
           <p className="px-3 py-2 text-xs leading-normal text-muted-foreground">
             {hasAgents ? "No matching agents." : "No agents in this Room yet."}

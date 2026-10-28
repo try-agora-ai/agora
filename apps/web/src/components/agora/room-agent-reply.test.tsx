@@ -270,7 +270,7 @@ it("the composer stays enabled while an agent works, and a message sent meanwhil
   });
   const source = await connected(live);
   working(source, [["agent", ATLAS]]);
-  const composer = screen.getByRole("combobox", { name: "Message" });
+  const composer = screen.getByRole("textbox", { name: "Message" });
 
   expect(composer).toBeEnabled();
   fireEvent.change(composer, { target: { value: "meanwhile" } });

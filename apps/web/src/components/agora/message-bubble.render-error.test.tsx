@@ -41,8 +41,8 @@ it("a broken agent reply leaves other messages and the composer usable and logs 
     expect(screen.queryByRole("alert")).toHaveTextContent("This message could not be displayed.");
     expect(screen.getByText("Still here")).toBeVisible();
     expect(screen.getByText("Also here")).toBeVisible();
-    fireEvent.change(screen.getByRole("combobox", { name: "Message" }), { target: { value: "Continue" } });
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Message" }), { key: "Enter" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "Continue" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
     expect(sent).toEqual(["Continue"]);
     expect(logged.mock.calls).toEqual([[new Error("Agora render failed.")]]);
     expect(document.body.textContent).not.toContain(secret);

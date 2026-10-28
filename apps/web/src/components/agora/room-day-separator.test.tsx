@@ -149,7 +149,7 @@ it("a message being sent after yesterday's conversation shows under Today", asyn
     [MESSAGES]: post.promise,
   });
   await screen.findByText("yesterday");
-  const composer = screen.getByRole("combobox", { name: "Message" });
+  const composer = screen.getByRole("textbox", { name: "Message" });
 
   fireEvent.change(composer, { target: { value: "today" } });
   fireEvent.keyDown(composer, { key: "Enter" });
