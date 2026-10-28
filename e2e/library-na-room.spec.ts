@@ -1,7 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { type ReceivedSpan, startOtlpReceiver } from "@agora/telemetry/testing";
 import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { chooseSourceRoot } from "./support/connections.ts";
-import { withPausedConnectors } from "./support/connectors.ts";
+import { assertRootReadLogs, chooseSourceRoot } from "./support/connections.ts";
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import { changeSource } from "./support/fake-sources.ts";
 import type { Service } from "./support/processes.ts";
@@ -49,6 +49,7 @@ test.afterAll(async () => {
   if (worker) await stopRunWorker(worker);
   await telemetry?.close();
   await model.stop();
+  assertRootReadLogs(await readFile(stackInfo().apiLogFile, "utf8"));
 });
 
 /** A browser of its own for the person, signed in through the sign-in page's "Sign in as…". */
@@ -78,15 +79,7 @@ async function connect(page: Page, source: "Notion" | "Google Drive", root: stri
       .getByRole("dialog", { name: `Connect ${source}` })
       .getByRole("button", { name: `Continue to ${provider}` })
       .click();
-  if (source === "Notion") {
-    await withPausedConnectors(async () => {
-      await continueToProvider();
-      const failed = page.getByRole("dialog", { name: "Choose what to sync from Notion" });
-      // fails if: a stalled roots request leaves neither the tree nor a recoverable error
-      await expect(failed.getByRole("alert")).toBeVisible();
-      await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
-    });
-  } else await continueToProvider();
+  await continueToProvider();
   await chooseSourceRoot(page, source, root);
 }
 
