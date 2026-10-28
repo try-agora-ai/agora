@@ -1,5 +1,5 @@
 import { ChangeRoleBody, InviteBody } from "@agora/contracts";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "@/testing/render-app.tsx";
 
@@ -68,7 +68,7 @@ const UNAUTHENTICATED = {
   status: 401,
   body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
 };
-const PATH = "/manage/members";
+const PATH = "/manage/people";
 
 const peopleList = () => screen.findByRole("list", { name: "People" });
 const rowOf = async (name: string) => within(await peopleList()).getByRole("listitem", { name });
@@ -82,17 +82,19 @@ async function openActions(row: HTMLElement, name: string) {
 }
 const choose = (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${item}`) }));
 
-// fails if: an Owner cannot reach Members from Work, or the page misses a person, a role, the agents badge or an invite
+// fails if: an Owner cannot reach People from Work, or the page misses a person, a role, the agents badge or an invite
 it("an Owner opens Manage from Work and sees the people, their roles, who creates agents and the pending invites", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME });
 
   await screen.findByRole("list", { name: "Rooms" });
   fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
 
-  expect(await screen.findByRole("heading", { name: "Members" })).toBeVisible();
+  await peopleList();
+  expect(screen.queryByRole("heading", { name: "People", level: 1 })).toBeVisible();
   expect(screen.getByText("People in Acme and the invites waiting for an answer.")).toBeVisible();
   expect(window.location.pathname).toBe(PATH);
-  expect(within(sidebar()).getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByText("Members", { exact: true })).toBeNull();
+  expect(within(sidebar()).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
   expect(
     within(await peopleList())
       .getAllByRole("listitem")
@@ -113,22 +115,50 @@ it("an Owner opens Manage from Work and sees the people, their roles, who create
   ]);
 });
 
-// fails if: a member sees Manage, or reaches the Members page or its data by the address
-it("a member sees no Manage and, at the Members address, gets Work without asking for the people", async () => {
-  const { api } = renderApp(
-    {
-      "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } },
-      "/api/rooms": NO_ROOMS,
-    },
-    PATH,
-  );
+// fails if: a saved Members address remains in the address bar, loses its query/fragment, or adds a history entry.
+it.each([
+  { path: "/manage/members", popstate: false },
+  { path: "/manage/members/", popstate: false },
+  { path: "/manage/members", popstate: true },
+])("the old $path address opens People (popstate=$popstate)", async ({ path, popstate }) => {
+  const saved = `${path}?source=bookmark#invites`;
+  window.history.replaceState(null, "", popstate ? "/manage/people" : saved);
+  let length = window.history.length;
+  const { container } = renderApp({ "/api/me": SIGNED_IN, [MEMBERS]: ACME }, popstate ? PATH : saved);
+  await peopleList();
+  if (popstate) {
+    window.history.pushState(null, "", saved);
+    length = window.history.length;
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  }
 
-  expect(await screen.findByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page");
-  expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Members" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
-  expect(api.requests).not.toContain(`GET ${MEMBERS}`);
+  await waitFor(() => expect(window.location.pathname).toBe("/manage/people"));
+  expect(window.location.search).toBe("?source=bookmark");
+  expect(window.location.hash).toBe("#invites");
+  expect(window.history.length).toBe(length);
+  expect(within(container).getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+  expect(within(sidebar()).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
 });
+
+// fails if: a member sees Manage, or reaches People or its data at either the current or saved address.
+it.each(["/manage/people", "/manage/members"])(
+  "a member at %s gets Work without asking for the people",
+  async (path) => {
+    const { api } = renderApp(
+      {
+        "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } },
+        "/api/rooms": NO_ROOMS,
+      },
+      path,
+    );
+
+    expect(await screen.findByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page");
+    expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "People" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
+    expect(api.requests).not.toContain(`GET ${MEMBERS}`);
+  },
+);
 
 // fails if: the menus offer the wrong actions for a member, a member who creates agents, an Owner or an invite
 // One menu per case: the four in one test took over 2.5 s with the machine under load (#187).
@@ -256,7 +286,7 @@ it("an Owner who changes themself to Member is taken to Work, without Manage", a
   fireEvent.click(within(dialog).getByRole("button", { name: "Change to member" }));
 
   expect(await screen.findByRole("button", { name: "Work" })).toHaveAttribute("aria-current", "page");
-  expect(screen.queryByRole("heading", { name: "Members" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "People" })).toBeNull();
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
   expect(ChangeRoleBody.parse(api.bodies.at(-1))).toEqual({ role: "member" });
 });

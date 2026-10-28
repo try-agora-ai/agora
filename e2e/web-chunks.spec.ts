@@ -255,7 +255,7 @@ test("an Owner going to Manage before its chunk arrives keeps the sidebar and th
     await expect(page.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
   }
   release();
-  await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
   await expect(sidebar).toBeVisible();
   expect(unscripted).toEqual([]);
   await context.close();
