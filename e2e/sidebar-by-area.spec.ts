@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openSidebarArea, openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // fails if: a sidebar ignores the breakpoint or equal segments, or an active Room loses its subtle fill and marker.
@@ -14,11 +15,11 @@ test("the approved sidebar widths and equal area segments apply in every area", 
     [1100, 224],
   ] as const) {
     await page.setViewportSize({ width: viewport, height: 900 });
-    for (const area of ["Work", "Library", "Manage"]) {
-      await sidebar.getByRole("button", { name: area, exact: true }).click();
+    for (const area of ["Work", "Library", "Manage"] as const) {
+      await openSidebarArea(page, area);
       if (area === "Work") {
         const room = sidebar.locator('a[href^="/rooms/"]').first();
-        await room.click();
+        await openSidebarPage(page, "Work", { href: (await room.getAttribute("href")) ?? "" });
         await expect(room).toHaveAttribute("aria-current", "page");
         await expect(page.getByRole("log", { name: "Conversation" })).toBeVisible();
       }

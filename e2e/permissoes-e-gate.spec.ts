@@ -4,6 +4,7 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, tes
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { openSidebarPage } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #312: the walkthrough of the epic "Permissões e gate", the six steps of #3's demo, on the real stack: the Owner, the
@@ -132,18 +133,10 @@ async function tick(checkbox: Locator) {
   await expect(checkbox).toBeChecked();
 }
 
-/** Opens Library → Collections from the sidebar, unfolding the Library first when it is folded. */
-async function openCollections(page: Page) {
-  const sidebar = page.getByRole("navigation", { name: "Sidebar" });
-  const library = sidebar.getByRole("list", { name: "Library" });
-  if (!(await library.isVisible())) await sidebar.getByRole("button", { name: "Library" }).click();
-  await library.getByRole("link", { name: "Collections" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
-}
-
 /** Creates the Collection `name` of the root `root` of `source`, and gives access to `people`. */
 async function createCollection(page: Page, name: string, source: "Notion" | "Google Drive", root: string) {
-  await openCollections(page);
+  await openSidebarPage(page, "Library", "Collections");
+  await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
   await page.getByRole("button", { name: "New collection" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New collection" })).toBeVisible();
   await page.getByRole("button", { name: `Expand ${source}` }).click();
@@ -166,7 +159,7 @@ async function giveAccess(page: Page, collection: string, person: string) {
 }
 
 async function openRoom(page: Page) {
-  await page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: ROOM }).click();
+  await openSidebarPage(page, "Work", ROOM);
   await expect(page.getByRole("heading", { level: 1, name: ROOM })).toBeVisible();
 }
 
@@ -324,7 +317,8 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     // Nothing is written in the Room between the marker and the suspension: what arrives after this is its doing.
     const streamEventsBefore = await bruno.page.evaluate(() => window.agoraStreamEvents.length);
 
-    await openCollections(helena.page);
+    await openSidebarPage(helena.page, "Library", "Collections");
+    await expect(helena.page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
     await helena.page.getByRole("listitem", { name: SALES }).getByRole("button", { name: SALES, exact: true }).click();
     await expect(helena.page.getByRole("heading", { level: 1, name: SALES })).toBeVisible();
     await helena.page
@@ -451,9 +445,7 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
 
   // fails if: the Owner's audit panel does not show the reply released, the one redone and the classifier's flag
   await test.step("6. in Manage → Runs, the Owner sees Released, Redone ×1 and Flagged", async () => {
-    const sidebar = helena.page.getByRole("navigation", { name: "Sidebar" });
-    await sidebar.getByRole("button", { name: "Manage" }).click();
-    await sidebar.getByRole("link", { name: "Runs" }).click();
+    await openSidebarPage(helena.page, "Manage", "Runs");
     await expect(helena.page.getByRole("heading", { level: 1, name: "Runs" })).toBeVisible();
     const rows = helena.page.getByRole("list", { name: "Runs" }).getByRole("listitem").filter({ hasText: ROOM });
     // The classifier scores a reply after it is posted, apart from the run: the page reads what it recorded.

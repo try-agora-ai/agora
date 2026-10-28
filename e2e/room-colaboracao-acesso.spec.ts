@@ -14,6 +14,7 @@ import {
 import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
+import { openSidebarPage } from "./support/sidebar.ts";
 
 // People, roles and access in the collaboration, from the QA of 2026-10-26: each person in a browser of their own,
 // in a Room created by the test. The journeys that QA found broken belong to the issues that fix them (#451, #485,
@@ -279,10 +280,10 @@ test("an Owner invites a person who accepts by keyboard and joins General as a M
   await invited.page.keyboard.press("Enter");
   await expect(invited.page.getByRole("navigation", { name: "Sidebar" })).toContainText("Northwind");
   expect((await bodyOf<Me>(await api(invited, "GET", "/me"), 200)).workspace?.role).toBe("member");
-  await invited.page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: "General", exact: true }).click();
+  await openSidebarPage(invited.page, "Work", "General");
   await expect(composer(invited.page)).toBeVisible();
   await owner.page.goto("/");
-  await owner.page.getByRole("list", { name: "Rooms" }).getByRole("link", { name: "General", exact: true }).click();
+  await openSidebarPage(owner.page, "Work", "General");
   await send(invited.page, "Hello from the invite");
   await expect(conversation(owner.page).getByText("Hello from the invite", { exact: true })).toBeVisible();
   const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token");

@@ -451,12 +451,12 @@ it("an Owner finds Connections in Library Setup", async () => {
       "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
       "/api/agents/models": { status: 200, body: { models: [] } },
     },
-    "/library/agents",
+    "/",
   );
 
-  const library = within(await screen.findByRole("navigation", { name: "Sidebar" })).getByRole("list", {
-    name: "Library",
-  });
+  const navigation = within(await screen.findByRole("navigation", { name: "Sidebar" }));
+  fireEvent.click(navigation.getByRole("button", { name: "Library" }));
+  const library = navigation.getByRole("list", { name: "Library" });
   expect(
     within(library)
       .getAllByRole("link")
