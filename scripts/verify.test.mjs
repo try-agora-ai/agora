@@ -14,11 +14,15 @@ test("verify invokes the executor", () => {
 function fixture(t) {
   const root = execFileSync("/usr/bin/mktemp", ["-d"], { encoding: "utf8" }).trim();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ workspaces: { packages: ["packages/*"] } }));
-  for (const name of ["one", "two", "without-tests"]) {
-    mkdirSync(join(root, "packages", name), { recursive: true });
+  writeFileSync(join(root, "package.json"), JSON.stringify({ workspaces: { packages: ["apps/*", "packages/*"] } }));
+  for (const [directory, name] of [
+    ["apps", "one"],
+    ["packages", "two"],
+    ["packages", "without-tests"],
+  ]) {
+    mkdirSync(join(root, directory, name), { recursive: true });
     writeFileSync(
-      join(root, "packages", name, "package.json"),
+      join(root, directory, name, "package.json"),
       JSON.stringify({
         name,
         scripts: name === "without-tests" ? {} : { test: "unused" },
