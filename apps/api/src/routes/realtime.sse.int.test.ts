@@ -6,7 +6,7 @@ import {
   RealtimeRoomEnded,
   RealtimeRoomEvent,
 } from "@agora/contracts";
-import { leaveRoom, makeTestDeps, unreachableRedis } from "@agora/domain/testing";
+import { closeTestResources, leaveRoom, makeTestDeps, unreachableRedis } from "@agora/domain/testing";
 import { expect, it, vi } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -40,8 +40,12 @@ it("a stuck ready snapshot closes within its deadline and releases its subscript
     expect(await sse.ended(500)).toBe(true);
     expect(active.size).toBe(0);
     expect(deps.logger.lines).toContainEqual(
-      expect.objectContaining({ level: "error", msg: "realtime stream failed", errorName: "Error" }),
+      expect.objectContaining({ level: "error", msg: "realtime stream failed", errorName: "ReadyTimeoutError" }),
     );
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream opened")).toHaveLength(1);
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream closed")).toEqual([
+      expect.objectContaining({ reason: "ready_timeout", durationMs: expect.any(Number) }),
+    ]);
   } finally {
     await sse.close();
   }
@@ -64,8 +68,98 @@ it("a client abort releases a stuck initialization without waiting for its deadl
     await expect
       .poll(() => deps.logger.lines.filter((line) => line.msg === "room subscription ended"), { timeout: 500 })
       .toEqual([expect.objectContaining({ roomId: room.id, reason: "closed" })]);
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream opened")).toHaveLength(1);
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream closed")).toEqual([
+      expect.objectContaining({ reason: "client", durationMs: expect.any(Number) }),
+    ]);
   } finally {
     await sse.close();
+  }
+});
+
+// fails if: a subscription error leaves the opened stream uncounted or logs a second close after client cancellation
+it("a failed ready initialization logs exactly one stream closure with its error reason", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+  const subscribe = deps.redis.subscribe.bind(deps.redis);
+  deps.redis.subscribe = (channel, listener) => {
+    if (channel.startsWith("person:")) throw new TypeError("Subscription unavailable");
+    return subscribe(channel, listener);
+  };
+  const sse = openSse(await stream(app, session, `room=${room.id}`));
+  try {
+    expect(await sse.ended(500)).toBe(true);
+    await sse.close();
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream opened")).toHaveLength(1);
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream closed")).toEqual([
+      expect.objectContaining({ reason: "error", durationMs: expect.any(Number) }),
+    ]);
+    expect(deps.logger.lines).toContainEqual(
+      expect.objectContaining({ level: "error", msg: "realtime stream failed", errorName: "TypeError" }),
+    );
+  } finally {
+    await sse.close();
+  }
+});
+
+// fails if: the ready deadline also cuts off a healthy stream or prevents later Room events from arriving
+it("a healthy stream keeps delivering Room events after its ready deadline", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps, { realtime: { readyTimeoutMs: 50 } });
+  const { session, room } = await acmeRoom(app, deps);
+  // Only timeout scheduling is virtual: Postgres and Valkey still use real I/O and clocks.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let sse: ReturnType<typeof openSse> | undefined;
+  try {
+    sse = openSse(await stream(app, session, `room=${room.id}`));
+    expect((await sse.events(1))[0]?.event).toBe("ready");
+    await vi.advanceTimersByTimeAsync(51);
+    await post(app, session, room.id, 1);
+    await expect(sse.events(1)).resolves.toEqual([expect.objectContaining({ event: "room.event", id: "1" })]);
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream closed")).toEqual([]);
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream failed")).toEqual([]);
+  } finally {
+    await sse?.close();
+    vi.useRealTimers();
+  }
+});
+
+// fails if: either successful ready or client abort leaves the initialization deadline timer pending
+it.each(["ready", "initializing"])("closing a stream while %s leaves no deadline timer", async (state) => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+  const snapshotStarted = Promise.withResolvers<void>();
+  if (state === "initializing") {
+    deps.redis.readExpiringSets = () => {
+      snapshotStarted.resolve();
+      return Promise.withResolvers<never>().promise;
+    };
+  }
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let sse: ReturnType<typeof openSse> | undefined;
+  try {
+    sse = openSse(await stream(app, session, `room=${room.id}`));
+    if (state === "ready") {
+      await sse.events(1);
+      expect(vi.getTimerCount()).toBe(1);
+      // Delivery is a barrier for the initial follow reads before ending the real Postgres pool.
+      await post(app, session, room.id, 1);
+      await sse.events(1);
+    } else {
+      await snapshotStarted.promise;
+    }
+    await sse.close();
+    await vi.waitFor(() => {
+      expect(deps.logger.lines.filter((line) => line.msg === "room subscription ended")).toHaveLength(1);
+    });
+    // End the real drivers too: their idle-pool timers are not stream resources.
+    await closeTestResources();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    await sse?.close();
+    vi.useRealTimers();
   }
 });
 

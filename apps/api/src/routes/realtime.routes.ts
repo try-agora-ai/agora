@@ -51,11 +51,18 @@ export const defaultRealtimeOptions: RealtimeOptions = {
   heartbeatMs: 15_000,
   maxStreamMs: 10 * 60_000,
   liveCheckMs: 2_000,
-  // #586: allow slow initial reads, but recover a stuck connection before the 15 s proxy heartbeat.
+  // #586: allow slow reads, but bound time spent connecting: the API's pings cannot unblock a stuck ready.
   readyTimeoutMs: 10_000,
 };
 
 const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as const;
+
+class ReadyTimeoutError extends Error {
+  constructor() {
+    super("Realtime ready deadline exceeded");
+    this.name = "ReadyTimeoutError";
+  }
+}
 
 /**
  * `GET /realtime`: one SSE connection per tab, following the Rooms in `room` (ADR-0005). Authentication and the
@@ -106,6 +113,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
 
       const response = streamSSE(c, async (stream) => {
         const openedAt = performance.now();
+        let closeReason = "client";
         const closed = Promise.withResolvers<"client" | "lifetime" | "ended" | "failed">();
         stream.onAbort(() => closed.resolve("client"));
         const heartbeat = setInterval(() => void stream.write(": ping\n\n"), options.heartbeatMs);
@@ -129,10 +137,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           return stop;
         };
         const readyDeadline = Promise.withResolvers<never>();
-        const readyTimer = setTimeout(
-          () => readyDeadline.reject(new Error("Realtime ready deadline exceeded")),
-          options.readyTimeoutMs,
-        );
+        const readyTimer = setTimeout(() => readyDeadline.reject(new ReadyTimeoutError()), options.readyTimeoutMs);
         // The source of the open connections metric, with "realtime stream closed".
         logger.info("realtime stream opened", { rooms: follows.length });
         // Errors inside the stream do not reach the app's onError (skill arquitetura), hence the try here.
@@ -220,11 +225,9 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
             });
           }
           const reason = await closed.promise;
-          logger.info("realtime stream closed", {
-            reason: rotating && reason === "client" ? "handoff" : reason,
-            durationMs: Math.round(performance.now() - openedAt),
-          });
+          closeReason = rotating && reason === "client" ? "handoff" : reason;
         } catch (error) {
+          closeReason = error instanceof ReadyTimeoutError ? "ready_timeout" : "error";
           logger.error("realtime stream failed", errorFields(error));
         } finally {
           initializationStopped = true;
@@ -233,6 +236,10 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           clearTimeout(lifetime);
           clearTimeout(drain);
           clearInterval(liveCheck);
+          logger.info("realtime stream closed", {
+            reason: closeReason,
+            durationMs: Math.round(performance.now() - openedAt),
+          });
           await Promise.all([...follows.map((follow) => follow.stop()), stopMentions?.(), stopAttention?.()]).catch(
             (error: unknown) => {
               logger.warn("realtime unsubscribe failed", errorFields(error));
