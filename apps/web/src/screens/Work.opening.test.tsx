@@ -73,9 +73,9 @@ it.each(["browser history", "Work button"])(
         window.dispatchEvent(new PopStateEvent("popstate"));
       });
     } else {
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Library", exact: true }));
+      fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
       await screen.findByRole("heading", { name: "Agents", level: 1 });
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Work", exact: true }));
+      fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
     }
 
     await waitFor(() =>
