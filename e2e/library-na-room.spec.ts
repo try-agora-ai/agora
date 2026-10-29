@@ -1,13 +1,12 @@
-import { readFile } from "node:fs/promises";
 import { type ReceivedSpan, startOtlpReceiver } from "@agora/telemetry/testing";
-import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
-import { assertRootReadLogs, chooseSourceRoot } from "./support/connections.ts";
+import { type Browser, type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
+import { chooseSourceRoot } from "./support/connections.ts";
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import { changeSource } from "./support/fake-sources.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
 import { openSidebarPage } from "./support/sidebar.ts";
-import { watchSourceRoots } from "./support/source-diagnostics.ts";
+import { test, watchSourceRoots } from "./support/source-diagnostics.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #261: the walkthrough of the epic "Library na Room", the six steps of #2's demo, on the real stack: the Owner and a
@@ -50,7 +49,6 @@ test.afterAll(async () => {
   if (worker) await stopRunWorker(worker);
   await telemetry?.close();
   await model.stop();
-  assertRootReadLogs(await readFile(stackInfo().apiLogFile, "utf8"));
 });
 
 /** A browser of its own for the person, signed in through the sign-in page's "Sign in as…". */

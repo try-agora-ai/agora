@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { type APIResponse, type BrowserContext, test as base, expect, type Locator, type Page } from "@playwright/test";
-import { assertRootReadLogs, chooseSourceRoot } from "./connections.ts";
-import { watchSourceRoots } from "./source-diagnostics.ts";
+import { type APIResponse, type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
+import { chooseSourceRoot } from "./connections.ts";
+import { test as base, watchSourceRoots } from "./source-diagnostics.ts";
 import { stackInfo } from "./stack.ts";
 
 // What the collaboration journeys (room-colaboracao-*.spec.ts, from the QA of 2026-10-26) share: people signed in from
@@ -30,7 +29,6 @@ export const test = base.extend<{ signIn: SignIn }>({
       return { context, page };
     });
     await Promise.all(contexts.map((context) => context.close()));
-    assertRootReadLogs(await readFile(stackInfo().apiLogFile, "utf8"));
   },
 });
 
