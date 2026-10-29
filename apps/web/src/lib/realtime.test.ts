@@ -84,6 +84,47 @@ it("ready tells each Room where its replay ends without changing its cursor", as
   expect(query(last())).toEqual([`${ROOM_A}:4`, `${ROOM_B}:2`]);
 });
 
+// fails if: closing before ready leaves the client connecting forever, or recovery loses the Room's cursor
+it("a stream closed before ready reconnects with backoff and recovers through the normal ready path", async () => {
+  const realtime = createRealtime({ open });
+  const statuses: RealtimeStatus[] = [];
+  realtime.onStatus((status) => statuses.push(status));
+  const a = follower(4);
+  const unfollow = realtime.follow(ROOM_A, a.handlers);
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    const first = last();
+    first.drop();
+    expect(first.closed).toBe(true);
+    expect(statuses).toEqual(["connecting", "offline"]);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(opened).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(opened).toHaveLength(2);
+    expect(query(last())).toEqual([`${ROOM_A}:4`]);
+
+    last().drop();
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(opened).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(opened).toHaveLength(3);
+    expect(query(last())).toEqual([`${ROOM_A}:4`]);
+    last().emit("ready", { rooms: [{ roomId: ROOM_A, lastSeq: 5 }] });
+    last().emit("room.event", { roomId: ROOM_A, event: event(5) }, "5");
+    expect(statuses).toEqual(["connecting", "offline", "connecting", "offline", "connecting", "open"]);
+    expect(a.received).toEqual([5]);
+
+    a.moveTo(5);
+    last().drop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(opened).toHaveLength(4);
+    expect(query(last())).toEqual([`${ROOM_A}:5`]);
+  } finally {
+    unfollow();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+});
+
 // fails if: a tab opens one connection per Room, or a connection does not carry each Room's position
 it("one connection per tab follows every Room, each with its position, and reopens when the Rooms change", async () => {
   const realtime = createRealtime({ open });

@@ -9,7 +9,8 @@
         "design/spike-pen/build-lib.mjs",
         "design/spike-pen/check-pen.mjs",
         "e2e/*.spec.ts",
-        "e2e/support/*.test.ts"
+        "e2e/support/*.test.ts",
+        "e2e/support/root-diagnostic-preload.ts"
       ],
       "project": ["scripts/**/*.mjs", "tests/**/*.ts", "design/spike-pen/**/*.mjs", "e2e/**/*.ts"]
     },
