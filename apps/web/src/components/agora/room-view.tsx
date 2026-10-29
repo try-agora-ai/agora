@@ -7,7 +7,14 @@ import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
 import { useRoomRuns } from "@/hooks/use-room-runs.ts";
 import { useRunsNeedingAttention } from "@/hooks/use-runs-needing-attention.ts";
-import { type ApiClient, type ApiFailure, joinRoom, type RefusedMention, renameRoom } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  type fetchRoomEvents,
+  joinRoom,
+  type RefusedMention,
+  renameRoom,
+} from "@/lib/api.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter, type OpenedMember } from "@/lib/room-members.ts";
@@ -33,6 +40,7 @@ type Props = {
   realtime: Realtime;
   /** The Room as opened; one read before #17 has no agents, and one before #310 no member status. */
   room: Omit<RoomResponse, "agents" | "members"> & { agents?: RoomResponse["agents"]; members: OpenedMember[] };
+  initialHistory?: ReturnType<typeof fetchRoomEvents>;
   workspaceName: string;
   user: MeResponse["user"];
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
@@ -63,6 +71,7 @@ export function RoomView({
   client,
   realtime,
   room,
+  initialHistory,
   workspaceName,
   user,
   failureText,
@@ -143,6 +152,7 @@ export function RoomView({
     client,
     realtime,
     roomId: room.id,
+    initialHistory,
     openedAtSeq: room.lastSeq,
     failureText,
     onSignedOut,

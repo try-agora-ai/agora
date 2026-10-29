@@ -19,7 +19,14 @@ import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import type { ListedRoom } from "@/lib/api.ts";
-import { type ApiClient, type ApiFailure, createRoom, fetchRoom, fetchRooms, markRoomRead } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  createRoom,
+  type fetchRoomEvents,
+  fetchRooms,
+  markRoomRead,
+} from "@/lib/api.ts";
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
@@ -27,6 +34,7 @@ import { forgetOutbox } from "@/lib/outbox.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { withRoomMention } from "@/lib/room-mentions.ts";
+import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
 import {
   AGENTS_PATH,
   COLLECTIONS_PATH,
@@ -55,6 +63,7 @@ type Props = {
   workspace: NonNullable<MeResponse["workspace"]>;
   /** The address the page was opened at; a Room's address opens that Room. */
   initialPath: string;
+  initialOpening?: RoomOpening;
   /** The query of that address: on Library → Connections, the provider's return (#247). */
   initialSearch: string;
   /** Leaves the web for a provider's authorization (#257). */
@@ -76,7 +85,7 @@ const SIDEBAR_WIDTH: CSSProperties & { "--sidebar-width": string } = { "--sideba
 
 type RoomState =
   | { kind: "loading"; roomId: string }
-  | { kind: "loaded"; room: RoomResponse }
+  | { kind: "loaded"; room: RoomResponse; history: ReturnType<typeof fetchRoomEvents> }
   | { kind: "not-found"; roomId: string }
   | { kind: "failed"; roomId: string; message: string };
 
@@ -87,6 +96,7 @@ export function Work({
   user,
   workspace,
   initialPath,
+  initialOpening,
   initialSearch,
   navigate,
   failureText,
@@ -96,6 +106,9 @@ export function Work({
 }: Props) {
   const { providerReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
+  const [reopening, setReopening] = useState(() =>
+    routeOf(landing).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
+  );
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -110,13 +123,10 @@ export function Work({
   // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
   const connection = useConnectionBanner(realtime);
   const route = routeOf(path);
-  const roomId = route.kind === "room" ? route.roomId : null;
-  // Founder's decision (#108): Work opens the last Room opened, while the person is still a member of it.
-  const lastRoomId = readLastRoom(user.id, workspace.id);
-  const reopen =
-    route.kind === "home" && rooms?.some((listed) => listed.id === lastRoomId && listed.access === "member")
-      ? lastRoomId
-      : null;
+  const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
+  useEffect(() => {
+    if (initialOpening && initialOpening.roomId !== roomId) initialOpening.controller.abort();
+  }, [initialOpening, roomId]);
   // #310 (#3, P5): a Room the person is suspended in opens on its name alone, without reading the Room or its log. Until
   // the list arrives, the one whose stream just ended that way counts as such.
   const listedRoom = roomId === null ? undefined : rooms?.find((listed) => listed.id === roomId);
@@ -193,18 +203,21 @@ export function Work({
     [realtime, markMentioned],
   );
 
+  const showPath = useCallback(
+    (next: string) => {
+      const home = routeOf(next).kind === "home";
+      setReopening(home ? readLastRoom(user.id, workspace.id) : null);
+      // #108, #470: home rechecks membership even when it points at the Room that is already open.
+      if (home) setRoomReads((reads) => reads + 1);
+      setPath(next);
+    },
+    [user.id, workspace.id],
+  );
   useEffect(() => {
-    const onPopState = () => setPath(window.location.pathname);
+    const onPopState = () => showPath(window.location.pathname);
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  useEffect(() => {
-    if (reopen === null) return;
-    const next = roomPath(reopen);
-    window.history.replaceState(null, "", next);
-    setPath(next);
-  }, [reopen]);
+  }, [showPath]);
 
   const listShown = useRef(false);
   const roomsReading = useReadRetry(
@@ -276,15 +289,39 @@ export function Work({
         void roomReads;
         if (roomId === null) return null;
         setRoom({ kind: "loading", roomId });
-        return fetchRoom(client, roomId, signal);
+        const initial = initialOpening;
+        const opening =
+          initial?.roomId === roomId && !initial.controller.signal.aborted
+            ? initial
+            : startRoomOpening(client, roomId, signal);
+        signal.addEventListener("abort", () => opening.controller.abort(), { once: true });
+        return { result: await opening.room, history: opening.history };
       },
-      [client, roomId, roomReads],
+      [client, roomId, roomReads, initialOpening],
     ),
-    (result) => {
-      if (result === null || roomId === null) return;
+    (answer) => {
+      if (answer === null || roomId === null) return;
+      const { result, history } = answer;
+      // #108: an Owner can read a Room without belonging to it; only active membership reopens it from home.
+      if (
+        route.kind === "home" &&
+        (result.ok
+          ? !result.value.members.some((member) => member.userId === user.id && member.status === "active")
+          : result.failure === "not_found")
+      ) {
+        setReopening(null);
+        setRoom(null);
+        return;
+      }
       if (result.ok) {
+        if (route.kind === "home") {
+          const next = roomPath(result.value.id);
+          window.history.replaceState(null, "", next);
+          setPath(next);
+          setReopening(null);
+        }
         rememberLastRoom(user.id, workspace.id, result.value.id);
-        setRoom({ kind: "loaded", room: result.value });
+        setRoom({ kind: "loaded", room: result.value, history });
       } else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
       else if (result.failure === "unauthenticated") onSignedOut();
       else setRoom({ kind: "failed", roomId, message: failureText(result.failure) });
@@ -293,6 +330,7 @@ export function Work({
   );
   useEffect(() => {
     if (roomId === null || roomSuspended) setRoom(null);
+    if (roomSuspended) setReopening(null);
   }, [roomId, roomSuspended]);
 
   // The notice of a stream that ended is about that opening only: another Room, or this one opened again, goes without it.
@@ -303,7 +341,7 @@ export function Work({
   function go(next: string) {
     dismiss();
     window.history.pushState(null, "", next);
-    setPath(next);
+    showPath(next);
   }
 
   const openRoom = (id: string) => {
@@ -456,6 +494,7 @@ export function Work({
             client={client}
             realtime={realtime}
             room={room.room}
+            initialHistory={room.history}
             workspaceName={workspace.name}
             user={user}
             failureText={failureText}
@@ -509,7 +548,7 @@ export function Work({
                   {newRoom("default")}
                 </WorkEmptyState>
               )}
-              {route.kind === "home" && rooms !== null && rooms.length > 0 && reopen === null && (
+              {route.kind === "home" && rooms !== null && rooms.length > 0 && reopening === null && (
                 <WorkEmptyState
                   icon={Hash}
                   title="Choose a Room"

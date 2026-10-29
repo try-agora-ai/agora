@@ -1,5 +1,5 @@
 import type { MeResponse, SignInPeopleResponse } from "@agora/contracts";
-import { Suspense, startTransition, useCallback, useEffect, useState } from "react";
+import { Suspense, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { AuthPage } from "@/components/agora/auth-page.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
@@ -18,8 +18,10 @@ import {
   signOut,
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
+import { readLastRoom } from "@/lib/last-room.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
+import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
 import {
   AGENTS_PATH,
   ALL_ROOMS_PATH,
@@ -28,6 +30,7 @@ import {
   PEOPLE_PATH,
   RUNS_PATH,
   roomPath,
+  routeOf,
 } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
@@ -55,13 +58,15 @@ function areaAt(pathname: string) {
 type State =
   | { kind: "loading" }
   | { kind: "signed-out" }
-  | { kind: "signed-in"; me: MeResponse }
+  | { kind: "signed-in"; me: MeResponse; roomOpening: RoomOpening | undefined }
   | { kind: "failed"; failure: Exclude<ApiFailure, "unauthenticated"> };
 
 type Props = {
   client: ApiClient;
   /** The tab's one realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
+  /** #470: the session started before rendering, shared by StrictMode's effects; subsequent reads are fresh. */
+  initialSession?: ReturnType<typeof fetchMe>;
   /** Where the browser is; only tests pass it. */
   location?: { pathname: string; search: string; hash?: string };
   /** Leaves the web for the login; only tests pass it. */
@@ -88,6 +93,7 @@ export default function App(props: Props) {
 function Screens({
   client,
   realtime,
+  initialSession,
   location = window.location,
   navigate = (url) => window.location.assign(url),
 }: Props) {
@@ -100,7 +106,9 @@ function Screens({
     return location.pathname;
   });
   const signedOut = useCallback(() => setState({ kind: "signed-out" }), []);
-  const [opening] = useState(() => areaAt(location.pathname));
+  const [openingPath] = useState(location.pathname);
+  const opening = areaAt(openingPath);
+  const firstSession = useRef(initialSession);
 
   // #418: saved Members links open People without adding another stop to browser history.
   useEffect(() => {
@@ -125,16 +133,28 @@ function Screens({
   const reading = useReadRetry(
     useCallback(
       async (signal: AbortSignal) => {
-        const result = await fetchMe(client, signal);
+        const result = await (firstSession.current ?? fetchMe(client, signal));
+        firstSession.current = undefined;
+        let roomOpening: RoomOpening | undefined;
+        if (result.ok && result.value.workspace && opening === work && !signal.aborted) {
+          const route = routeOf(openingPath);
+          const roomId =
+            route.kind === "room"
+              ? route.roomId
+              : route.kind === "home"
+                ? readLastRoom(result.value.user.id, result.value.workspace.id)
+                : null;
+          if (roomId !== null) roomOpening = startRoomOpening(client, roomId, signal);
+        }
         if (result.ok && opening && result.value.workspace && !opening.loaded()) await opening.preload();
-        return result;
+        return { result, roomOpening };
       },
-      [client, opening],
+      [client, opening, openingPath],
     ),
-    (result) => {
+    ({ result, roomOpening }) => {
       if (result.ok) {
         forgetSignInEmail();
-        setState({ kind: "signed-in", me: result.value });
+        setState({ kind: "signed-in", me: result.value, roomOpening });
       } else if (result.failure === "unauthenticated") setState({ kind: "signed-out" });
       else setState({ kind: "failed", failure: result.failure });
     },
@@ -330,6 +350,7 @@ function Screens({
       user={me.user}
       workspace={me.workspace}
       initialPath={path}
+      initialOpening={state.roomOpening}
       initialSearch={location.search}
       navigate={navigate}
       failureText={readFailureText}
