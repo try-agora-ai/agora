@@ -121,7 +121,7 @@ bun run verify                                    # CI completo no commit final:
 ./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
 ```
 
-O `verify` roda os checks independentes em paralelo e, depois dos testes de scripts, os testes dos workspaces com o mesmo limite: metade dos núcleos disponíveis, arredondada para baixo, no mínimo um. Use `VERIFY_CONCURRENCY=2 bun run verify` para ajustar o número de passos simultâneos (inteiro positivo). O limite conta processos de passos; cada ferramenta mantém seus workers internos. Build e bundle esperam os testes. Cada passo mostra sua saída em um bloco e termina com `ok` ou `FAIL`, nome e duração em segundos; uma fase com falha impede as seguintes, após esperar todos os passos já iniciados da fase.
+O `verify` roda os checks independentes e o typecheck em paralelo: metade dos núcleos disponíveis, arredondada para baixo, no mínimo um, ajustável por `VERIFY_CONCURRENCY=2 bun run verify`. Depois dos testes de scripts, os testes dos workspaces rodam em série por padrão para evitar timeouts com a máquina compartilhada sob carga; use `VERIFY_TEST_CONCURRENCY=2 bun run verify` para aumentar somente esse limite. As duas variáveis aceitam inteiros positivos. Os limites contam processos de passos; cada ferramenta mantém seus workers internos. Build e bundle esperam os testes. Cada passo mostra sua saída em um bloco e termina com `ok` ou `FAIL`, nome e duração em segundos; uma fase com falha impede as seguintes, após esperar todos os passos já iniciados da fase.
 
 | Comando | O que faz |
 | --- | --- |

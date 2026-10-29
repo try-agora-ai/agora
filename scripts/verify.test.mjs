@@ -38,7 +38,7 @@ function fixture(t) {
   `,
     { mode: 0o755 },
   );
-  return (fail = "", cli = false, limit = "2") =>
+  return (fail = "", cli = false, limit = "2", testLimit) =>
     spawnSync(
       process.execPath,
       cli
@@ -53,7 +53,13 @@ function fixture(t) {
           ],
       {
         encoding: "utf8",
-        env: { ...process.env, PATH: `${root}:${process.env.PATH}`, FAIL_STEP: fail, VERIFY_CONCURRENCY: limit },
+        env: {
+          ...process.env,
+          PATH: `${root}:${process.env.PATH}`,
+          FAIL_STEP: fail,
+          VERIFY_CONCURRENCY: limit,
+          VERIFY_TEST_CONCURRENCY: testLimit,
+        },
       },
     );
 }
@@ -109,6 +115,28 @@ test("concurrency defaults to half the CPUs with a minimum of one and accepts an
   assert.equal(verification.verificationConcurrency("2", 16), 2);
 });
 
+// fails if: workspace tests inherit the light-phase limit or ignore their own override
+test("workspace tests default to serial execution while light checks stay parallel", async () => {
+  for (const [limit, expected] of [
+    [undefined, 1],
+    [2, 2],
+  ]) {
+    const active = { light: 0, tests: 0 },
+      peak = { light: 0, tests: 0 };
+    assert.equal(
+      await verification.verify(new URL("../", import.meta.url).pathname, 2, limit, async (step) => {
+        const phase = step.name.startsWith("test ") ? "tests" : "light";
+        peak[phase] = Math.max(peak[phase], ++active[phase]);
+        await Promise.resolve();
+        active[phase]--;
+        return { code: 0, output: "" };
+      }),
+      true,
+    );
+    assert.deepEqual(peak, { light: 2, tests: expected });
+  }
+});
+
 // fails if: the entry point ignores VERIFY_CONCURRENCY or a limit skips all gates
 test("the CLI reads and validates the concurrency override", (t) => {
   const run = fixture(t);
@@ -122,4 +150,16 @@ test("the CLI reads and validates the concurrency override", (t) => {
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /positive integer/);
   assert.doesNotMatch(invalid.stdout, /^== /m);
+});
+
+// fails if: the CLI ignores or accepts an invalid workspace-test override
+test("the CLI reads and validates VERIFY_TEST_CONCURRENCY", (t) => {
+  const run = fixture(t);
+  assert.match(run("", true).stdout, /verify: test concurrency 1\n/);
+  const parallel = run("", true, "2", "3");
+  assert.equal(parallel.status, 0, parallel.stderr);
+  assert.match(parallel.stdout, /verify: test concurrency 3\n/);
+  const invalid = run("", true, "2", "0");
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /positive integer/);
 });

@@ -24,7 +24,7 @@ export function verificationConcurrency(value, cpus = availableParallelism()) {
   return value === undefined ? Math.max(1, Math.floor(cpus / 2)) : Number(value);
 }
 
-export async function verify(root, concurrency) {
+export async function verify(root, concurrency, testConcurrency = 1, execute) {
   const step = (name, args = [name]) => ({ name, command: ["bun", "run", ...args], cwd: root });
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const tests = globSync(
@@ -44,13 +44,17 @@ export async function verify(root, concurrency) {
     [step("check:bundle")],
   ];
   for (const group of groups) {
-    if (!(await runSteps(group, concurrency))) return false;
+    if (!(await runSteps(group, group === tests ? testConcurrency : concurrency, execute))) return false;
   }
   return true;
 }
 
 if (import.meta.main) {
   const concurrency = verificationConcurrency(process.env.VERIFY_CONCURRENCY);
+  const testConcurrency = Number(process.env.VERIFY_TEST_CONCURRENCY ?? 1);
   console.log(`verify: concurrency ${concurrency}`);
-  process.exitCode = (await verify(dirname(dirname(fileURLToPath(import.meta.url))), concurrency)) ? 0 : 1;
+  console.log(`verify: test concurrency ${testConcurrency}`);
+  process.exitCode = (await verify(dirname(dirname(fileURLToPath(import.meta.url))), concurrency, testConcurrency))
+    ? 0
+    : 1;
 }
