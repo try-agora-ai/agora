@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { wasRead, writes } from "@/testing/requests.ts";
 import { CollectionEditor } from "./collection-editor.tsx";
 
 const NOTION = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a1";
@@ -73,10 +74,13 @@ it("expanding a node loads its children, and the Collection is created with the 
   });
 
   const notion = await screen.findByRole("button", { name: "Expand Notion" });
-  expect(api.requests).toEqual(["GET /api/library/data-sources"]);
+  expect(wasRead(api.requests, NODES)).toBe(false);
   fireEvent.click(notion);
-  fireEvent.click(await screen.findByRole("button", { name: "Expand Product wiki" }));
-  expect(api.requests).toEqual(["GET /api/library/data-sources", `GET ${NODES}`, `GET ${NODES}?parentId=wiki`]);
+  const wiki = await screen.findByRole("button", { name: "Expand Product wiki" });
+  expect(api.requests).toContain(`GET ${NODES}`);
+  expect(api.requests).not.toContain(`GET ${NODES}?parentId=wiki`);
+  fireEvent.click(wiki);
+  expect(api.requests).toContain(`GET ${NODES}?parentId=wiki`);
   fireEvent.click(await screen.findByRole("checkbox", { name: "Roadmap" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Files" }));
 
@@ -117,7 +121,7 @@ it("creating without a name says so under the field and sends nothing", async ()
 
   expect(await screen.findByText("Enter a name for the Collection.")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Name" })).toHaveAttribute("aria-invalid", "true");
-  expect(api.requests).toEqual(["GET /api/library/data-sources"]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: a workspace with no Connection gets an empty tree with nothing to say

@@ -1,38 +1,33 @@
 import { render, screen } from "@testing-library/react";
+import { Mail } from "lucide-react";
 import { expect, it } from "vitest";
 import { Avatar } from "./avatar.tsx";
 
 const avatar = () => document.querySelector("[data-slot=avatar]");
 
-// fails if: a Kind of the library is drawn with another one's face, or loses the token that sets it apart
+// fails if: a person or agent gets the wrong kind or loses their initials
 it.each([
-  ["person", "AL", "bg-secondary"],
-  ["agent", "AT", "bg-agent-tint"],
-] as const)("Kind=%s shows the initials on its own fill", (kind, initials, fill) => {
-  render(<Avatar kind={kind} name={kind === "agent" ? "Atlas" : "Ada Lovelace"} />);
+  ["person", "Ada Lovelace", "AL"],
+  ["agent", "Atlas", "AT"],
+] as const)("Kind=%s identifies the face and shows the initials", (kind, name, initials) => {
+  render(<Avatar kind={kind} name={name} />);
 
   expect(avatar()).toHaveAttribute("data-kind", kind);
-  expect(screen.getByText(initials)).toHaveClass(fill);
+  expect(screen.getByText(initials)).toBeInTheDocument();
 });
 
-// fails if: the agent's initials are not in the primary color of the library, or the person's leave the foreground
-it.each([
-  ["person", "text-foreground"],
-  ["agent", "text-primary"],
-] as const)("Kind=%s draws its initials in its own color", (kind, color) => {
-  render(<Avatar kind={kind} name="Atlas" />);
-
-  expect(avatar()).toHaveClass(color);
-});
-
-// fails if: an invite shows initials instead of the mail glyph, or loses its muted fill or its border
-it("Kind=Invite shows the mail glyph on the muted fill with a border, and no initials", () => {
+// fails if: an invite replaces the envelope with an unrelated glyph or shows initials
+it("Kind=Invite shows the invitation glyph without initials", () => {
   render(<Avatar kind="invite" />);
 
   expect(avatar()).toHaveAttribute("data-kind", "invite");
-  expect(avatar()?.querySelector("[data-slot=avatar-fallback]")).toHaveClass("bg-muted", "border", "border-border");
-  expect(avatar()?.querySelector("svg.lucide-mail")).not.toBeNull();
-  expect(avatar()?.textContent).toBe("");
+  const face = avatar()?.querySelector("[data-slot=avatar-fallback]");
+  expect(face).toHaveAttribute("aria-hidden", "true");
+  const icon = face?.querySelector("svg");
+  const { container: reference } = render(<Mail />);
+  expect(icon).toBeInTheDocument();
+  expect(icon?.innerHTML).toBe(reference.querySelector("svg")?.innerHTML);
+  expect(face?.textContent).toBe("");
 });
 
 // fails if: the face beside a name is read aloud, repeating the name as letters

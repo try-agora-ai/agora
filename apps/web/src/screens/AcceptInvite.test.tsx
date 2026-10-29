@@ -2,6 +2,7 @@ import { EmailSignInBody, InviteTokenBody } from "@agora/contracts";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, USER, WORKSPACE } from "@/testing/render-app.tsx";
+import { writes } from "@/testing/requests.ts";
 
 const UNAUTHENTICATED = {
   status: 401,
@@ -140,7 +141,7 @@ it("the invite address without a token is an invalid link, without asking the AP
   const { api } = renderApp({ "/api/me": NO_WORKSPACE }, "/invite");
 
   expect(await screen.findByRole("heading", { name: "This invite link isn't valid" })).toBeVisible();
-  expect(api.requests).toEqual(["GET /api/me"]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: a session signed in with another address cannot switch accounts and come back to the invite

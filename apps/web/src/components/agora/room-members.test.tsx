@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { writes } from "@/testing/requests.ts";
 import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -208,7 +209,7 @@ it("the only admin sees Remove admin role and Leave Room turned off on their own
   choose(/Remove admin role/);
   choose(/Leave Room/);
 
-  expect(api.requests.filter((call) => !call.startsWith("GET"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
@@ -265,7 +266,7 @@ it("Remove from Room asks for confirmation, then removes the person", async () =
     "Bea loses access to Product launch and its conversation right away. An admin can add Bea again later.",
   );
   expect(within(alert).getByRole("button", { name: "Cancel" })).toHaveFocus();
-  expect(api.requests.filter((call) => call.startsWith("DELETE"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
   fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
 
   await waitFor(() => expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin"]));

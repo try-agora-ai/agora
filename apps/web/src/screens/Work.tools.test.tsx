@@ -734,6 +734,7 @@ it.each(["loaded", "failed"])("a Tool key change clears the previous %s result w
   const before = api.requests.length;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("heading", { name: "Docs search" });
+  // fails if: retry still reads the previous Tool or repeats an unrelated reading
   expect(api.requests.slice(before)).toEqual([`GET /api/library/tools/${DOCS_SEARCH.id}`]);
 });
 

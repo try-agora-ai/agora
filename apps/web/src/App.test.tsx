@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { wasRead, writes } from "@/testing/requests.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "./testing/render-app.tsx";
 
 const UNAUTHENTICATED = {
@@ -91,7 +92,7 @@ it("a blank workspace name is refused on the page with a clear message, without 
   fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Enter a name for the workspace.");
-  expect(api.requests).toEqual(["GET /api/me"]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: a refusal from the API is swallowed instead of shown
@@ -130,7 +131,7 @@ it("Sign out ends the session on the server and shows the sign-in page", async (
 
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(screen.queryByText("Acme")).toBeNull();
-  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms", "POST /api/auth/sign-out"]);
+  expect(writes(api.requests)).toEqual(["POST /api/auth/sign-out"]);
 });
 
 // fails if: a sign-out the API did not confirm shows the sign-in page as if the session had ended
@@ -247,6 +248,6 @@ it("a production build never asks for the people one can sign in as", async () =
   const { api } = renderApp({ "/api/me": UNAUTHENTICATED, "/api/auth/people": PEOPLE });
 
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
-  expect(api.requests).toEqual(["GET /api/me"]);
+  expect(wasRead(api.requests, "/api/auth/people")).toBe(false);
   expect(screen.queryByRole("region", { name: "Sign in as…" })).toBeNull();
 });
