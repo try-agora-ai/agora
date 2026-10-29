@@ -19,7 +19,7 @@ const event = (seq: number): RoomEvent => ({
 
 afterEach(() => vi.useRealTimers());
 
-async function opened() {
+async function opened(through: number | null = 101) {
   vi.useFakeTimers();
   const api = fakeApiFetch({
     [`GET /api/rooms/${ROOM}/events`]: { status: 200, body: { events: [event(1)], lastSeq: 1 } },
@@ -50,10 +50,10 @@ async function opened() {
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(hook.result.current.history.kind).toBe("loaded");
   expect(live.opened).toHaveLength(1);
-  act(() => live.latest().emit("ready", { rooms: [] }));
+  act(() => live.latest().emit("ready", { rooms: [{ roomId: ROOM, lastSeq: 1 }] }));
   act(() => live.latest().drop());
   await act(() => vi.advanceTimersByTimeAsync(1_000));
-  act(() => live.latest().emit("ready", { rooms: [] }));
+  act(() => live.latest().emit("ready", { rooms: through === null ? [] : [{ roomId: ROOM, lastSeq: through }] }));
   commits = 0;
   return { ...hook, api, live, commits: () => commits };
 }
@@ -90,7 +90,6 @@ it("100 realtime deliveries after reconnect in one frame produce one log commit"
 // fails if: the hook loses ready's replay boundary and adds a timer after the complete lightweight replay
 it("a replay with an advertised end commits without waiting for another timer", async () => {
   const room = await opened();
-  act(() => room.live.latest().emit("ready", { rooms: [{ roomId: ROOM, lastSeq: 101 }] }));
   for (let seq = 2; seq <= 101; seq++) {
     await act(async () => {
       room.live.latest().emit("room.event", { roomId: ROOM, event: event(seq) });
@@ -99,5 +98,16 @@ it("a replay with an advertised end commits without waiting for another timer", 
   }
 
   expect(room.result.current.events).toHaveLength(101);
+  expect(room.commits()).toBe(1);
+});
+
+// fails if: a ready without this Room leaves every live delivery waiting for the fallback timer
+it("a Room omitted from ready resumes live events without a batch timer", async () => {
+  const room = await opened(null);
+  await act(async () => {
+    room.live.latest().emit("room.event", { roomId: ROOM, event: event(2) });
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(room.result.current.events.map((item) => item.seq)).toEqual([1, 2]);
   expect(room.commits()).toBe(1);
 });

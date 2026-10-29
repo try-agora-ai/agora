@@ -60,6 +60,25 @@ it("a known replay waits across separate SSE chunks until its last seq arrives",
   expect(applied).toEqual([2, 3]);
 });
 
+// fails if: an incomplete known replay can wait forever for its advertised last seq
+it("an incomplete known replay flushes at the 50 ms deadline", async () => {
+  vi.useFakeTimers();
+  const batches: number[][] = [];
+  const s = createRoomSync({
+    fetchAfter: server(3).fetchAfter,
+    apply: (events) => batches.push(events.map((e) => e.seq)),
+  });
+  s.start(1);
+  s.replay(3);
+  const received = s.receive([event(2)]);
+  await vi.advanceTimersByTimeAsync(49);
+  expect(batches).toEqual([]);
+  await vi.advanceTimersByTimeAsync(2);
+  expect(batches).toEqual([[2]]);
+  await received;
+  s.close();
+});
+
 // fails if: the last advertised replay seq still waits for the quiet timer, or live events keep waiting afterward
 it("the advertised end flushes the replay at once and live events resume without a timer", async () => {
   vi.useFakeTimers();

@@ -156,9 +156,14 @@ export function createRealtime({
       const data = parse(RealtimeReady, message.data);
       // Without a history cursor, the initial ready is the baseline for writes during the next handoff.
       for (const room of data?.rooms ?? []) {
-        followers.get(room.roomId)?.replay?.(room.lastSeq);
         if (followers.get(room.roomId)?.position() === undefined && !delivered.has(room.roomId))
           delivered.set(room.roomId, room.lastSeq);
+      }
+      if (data) {
+        const replayEnds = new Map(data.rooms.map((room) => [room.roomId, room.lastSeq]));
+        // #465: an omitted Room has no advertised replay; release the offline fallback without moving its cursor.
+        for (const [roomId, follower] of followers)
+          follower.replay?.(replayEnds.get(roomId) ?? follower.position() ?? 0);
       }
       retiring?.close();
       retiring = undefined;

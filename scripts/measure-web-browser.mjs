@@ -155,7 +155,9 @@ export async function measureSample(browser, url, profileName, signal) {
       "<= 200",
     );
     await page.getByRole("button", { name: "Close members" }).click();
+    api.lastSeq = 600;
     const sourceCount = await page.evaluate(() => {
+      window.measure.lastSeq = 600;
       const source = window.measure.sources.findLast((item) => !item.closed);
       source.onerror?.(new Event("error"));
       return window.measure.sources.length;
@@ -164,7 +166,6 @@ export async function measureSample(browser, url, profileName, signal) {
     await frame(page);
     const reads = api.reads;
     const start = await clock(page);
-    api.lastSeq = 600;
     // One browser task per SSE event, like EventSource delivery; a synchronous loop would hide the render cost.
     await page.evaluate(
       async ({ events, roomId }) => {
