@@ -127,3 +127,26 @@ export function mergeBase(base, head = "HEAD") {
     );
   }
 }
+
+/** Added and deleted lines since the branch diverged, using NUL delimiters for arbitrary file names. */
+export function changedLineCount(context) {
+  const base = mergeBase(context.base, context.head);
+  const installed = new Set(
+    [base, context.head].flatMap((ref) =>
+      Object.keys(JSON.parse(fileAt(ref, "skills-lock.json") ?? "{}").skills ?? {}),
+    ),
+  );
+  const generated = (path) =>
+    ["bun.lock", "skills-lock.json"].includes(path) ||
+    path.startsWith("packages/domain/migrations/meta/") ||
+    path.startsWith("apps/web/src/components/ui/") ||
+    /\.(png|jpe?g|gif|webp|svg|ico|avif)$/i.test(path) ||
+    (path.startsWith(".agents/skills/") && installed.has(path.split("/")[2]));
+  const numstat = git(["diff", "--numstat", "-z", "--no-renames", base, context.head]);
+  return numstat.split("\0").reduce((total, entry) => {
+    const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(entry);
+    if (!match || generated(match[3])) return total;
+    const [, added, deleted] = match;
+    return total + (Number(added) || 0) + (Number(deleted) || 0);
+  }, 0);
+}
