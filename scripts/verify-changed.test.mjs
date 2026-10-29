@@ -77,7 +77,7 @@ test("special paths select only their matching verification steps", async () => 
   ]);
 });
 
-// fails if: committed, staged, unstaged or untracked paths are lost, split at spaces or repeated
+// fails if: upstream-only paths leak in, or branch/local paths (including rename sources) are lost
 test("changed files include the branch diff and every local change", async (t) => {
   const { changedFiles } = await import("./verify-changed.mjs");
   assert.equal(typeof changedFiles, "function");
@@ -89,13 +89,24 @@ test("changed files include the branch diff and every local change", async (t) =
   git("config", "user.email", "test@example.com");
   writeFileSync(join(root, "unstaged.md"), "base");
   writeFileSync(join(root, "deleted.md"), "base");
-  git("add", "unstaged.md", "deleted.md");
+  writeFileSync(join(root, "branch-source.md"), "committed rename content");
+  writeFileSync(join(root, "local-source.md"), "local rename content");
+  git("add", "unstaged.md", "deleted.md", "branch-source.md", "local-source.md");
   git("commit", "-qm", "chore: create fixture");
   git("update-ref", "refs/remotes/origin/development", "HEAD");
+  git("checkout", "-qb", "feature");
   writeFileSync(join(root, "committed.md"), "branch");
   writeFileSync(join(root, "branch-only.md"), "branch");
+  git("mv", "branch-source.md", "branch-target.md");
   git("add", "committed.md", "branch-only.md");
   git("commit", "-qm", "chore: change fixture");
+  git("checkout", "-qb", "upstream", "refs/remotes/origin/development");
+  writeFileSync(join(root, "upstream-only.md"), "upstream");
+  git("add", "upstream-only.md");
+  git("commit", "-qm", "chore: advance upstream fixture");
+  git("update-ref", "refs/remotes/origin/development", "HEAD");
+  git("checkout", "feature");
+  git("mv", "local-source.md", "local-target.md");
   writeFileSync(join(root, "committed.md"), "local");
   writeFileSync(join(root, "unstaged.md"), "local");
   writeFileSync(join(root, "staged.md"), "local");
@@ -104,8 +115,12 @@ test("changed files include the branch diff and every local change", async (t) =
   writeFileSync(join(root, "new file.md"), "local");
   assert.deepEqual(changedFiles(root), [
     "branch-only.md",
+    "branch-source.md",
+    "branch-target.md",
     "committed.md",
     "deleted.md",
+    "local-source.md",
+    "local-target.md",
     "new file.md",
     "staged.md",
     "unstaged.md",
