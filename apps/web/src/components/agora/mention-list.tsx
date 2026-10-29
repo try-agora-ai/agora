@@ -24,9 +24,11 @@ type Props = {
  */
 export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onViewMembers, onKeyDown }: Props) {
   const activeOption = useRef<HTMLDivElement>(null);
+  const activeTarget = options[activeIndex];
+  const activeOptionKey = activeTarget ? `${activeTarget.type}:${activeTarget.id}` : null;
   useLayoutEffect(() => {
     activeOption.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  }, [activeIndex, options]);
+  }, [activeOptionKey]);
   const noAgent = !options.some((option) => option.type === "agent");
   return (
     <div className="absolute right-0 bottom-full left-0 z-10 mb-2 flex max-h-80 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
