@@ -110,13 +110,47 @@ test("the CLI kills a covered condition and rejects an uncovered rule", (t) => {
   assertClean(dir);
 });
 
-// fails if: an uncovered or surviving rule, an invalid mutant, or a timeout can turn the gate green
-test("only killed mutants produce success", () => {
+// fails if: detected timeouts fail the gate, or an uncovered, surviving or invalid mutant turns it green
+test("only detected mutants produce success", () => {
   assert.equal(resultCode([{ status: "Killed" }]), 0);
+  assert.equal(resultCode([{ status: "Killed" }, { status: "Timeout" }]), 0);
   assert.equal(resultCode([{ status: "Killed" }, { status: "Survived" }]), 1);
+  assert.equal(resultCode([{ status: "Timeout" }, { status: "NoCoverage" }]), 1);
   assert.equal(resultCode([{ status: "NoCoverage" }]), 1);
-  for (const status of ["RuntimeError", "CompileError", "Timeout", "Ignored", "Pending"]) {
+  for (const status of ["RuntimeError", "CompileError", "Ignored", "Pending"]) {
     assert.equal(resultCode([{ status }]), 2);
+  }
+});
+
+// fails if: a tested loop is rejected because its infinite-loop mutants time out
+test("the CLI accepts a covered loop with killed and timed-out mutants", (t) => {
+  const { dir, write } = fixture(t);
+  const source =
+    "export function sum(values: number[]) { let total = 0; for (let i = 0; i < values.length; i++) total += values[i] as number; return total; }\n";
+  write("apps/demo/src/rule.ts", source);
+  write(
+    "apps/demo/src/rule.test.ts",
+    'import {it,expect} from "vitest"; import {sum} from "./rule.ts"; it("sums",()=>{expect(sum([])).toBe(0);expect(sum([1,2,3])).toBe(6);});',
+  );
+  const result = spawnSync(process.execPath, [script, "--base", "HEAD"], { cwd: dir, encoding: "utf8" });
+  assert.match(result.stdout, /Killed apps\/demo\/src\/rule.ts:1/);
+  assert.match(result.stdout, /Timeout apps\/demo\/src\/rule.ts:1/);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), source);
+  assertClean(dir);
+});
+
+// fails if: --timeout-ms extends the global ceiling instead of only shortening it
+test("the CLI reports the capped effective time budget", (t) => {
+  const { dir } = fixture(t);
+  for (const [args, expected] of [
+    [[], "600000"],
+    [["--timeout-ms", "600001"], "600000"],
+    [["--timeout-ms", "1000"], "1000"],
+  ]) {
+    const result = spawnSync(process.execPath, [script, "--base", "HEAD", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes(`mutation: time budget ${expected} ms\n`), result.stdout);
   }
 });
 

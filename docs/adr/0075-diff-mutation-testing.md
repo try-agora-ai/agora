@@ -11,7 +11,7 @@ A revisão manual de mutações varia entre agentes. O spike da #594 matou 10 mu
 ## Decisão
 
 - `bun run test:mutation:changed` usa StrykerJS 10.1.1 com o runner do Vitest 5, por workspace, todos os operadores e sem cache. O diff parte do merge base com `origin/development`, incluindo staged, unstaged e untracked. Só entram linhas novas de fontes `.ts`/`.tsx` em `src`; testes, declarações e fontes geradas ficam fora.
-- O runner usa os arquivos de teste alterados no pacote; sem eles, usa todos os relacionados. O relatório declara essa seleção. A suíte normal continua no CI: esta seleção pode acusar mais sobreviventes, não provar que outro teste os mataria. `Survived` e `NoCoverage` falham; erro, timeout, mutante ignorado e dry run vazio também impedem sucesso. Mutante equivalente precisa de análise, sem dispensa automática.
+- O runner usa os arquivos de teste alterados no pacote; sem eles, usa todos os relacionados. O relatório declara essa seleção. A suíte normal continua no CI: esta seleção pode acusar mais sobreviventes, não provar que outro teste os mataria. `Killed` e `Timeout` de mutante contam como detecção, conforme o Stryker. `Survived` e `NoCoverage` falham; erro, prazo global excedido, mutante ignorado e dry run vazio também impedem sucesso. Mutante equivalente precisa de análise, sem dispensa automática.
 - Usamos `forks` porque threads não respeitam a mudança de TZ dos testes. Links de workspace impedem o sandbox copiado; `inPlace`, com `disableTypeChecks: false`, só instrumenta as fontes selecionadas. O supervisor guarda essas fontes, encerra seu grupo de processos e restaura os bytes, inclusive em sinal ou timeout. Setup existente impede a execução. O orçamento é 600 s, com até quatro workers, limitados à metade dos núcleos. O comando entra no `verify` e no workflow equivalente; a revisão lê o relatório. Não edite fontes nem rode duas mutações simultaneamente no mesmo worktree.
 
 ## Alternativas rejeitadas
@@ -20,7 +20,7 @@ Mutação manual custa duas execuções humanas e não é reproduzível. Suite r
 
 ## Consequências
 
-O gate pode recusar mutantes equivalentes e testes de outros arquivos que não foram selecionados. O timeout falha, sem declarar a mudança protegida. Rust e scripts JavaScript ficam fora. Não muda a arquitetura de execução do produto nem o modelo LikeC4.
+O gate pode recusar mutantes equivalentes e testes de outros arquivos que não foram selecionados. Exceder o prazo global falha, sem declarar a mudança protegida. Rust e scripts JavaScript ficam fora. Não muda a arquitetura de execução do produto nem o modelo LikeC4.
 
 ## Como é conferido
 

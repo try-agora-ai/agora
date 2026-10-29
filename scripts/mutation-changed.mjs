@@ -40,8 +40,8 @@ export function mutationPlan(root, base) {
 }
 
 export function resultCode(results) {
-  if (results.some(({ status }) => !["Killed", "Survived", "NoCoverage"].includes(status))) return 2;
-  return results.some(({ status }) => status !== "Killed") ? 1 : 0;
+  if (results.some(({ status }) => !["Killed", "Timeout", "Survived", "NoCoverage"].includes(status))) return 2;
+  return results.some(({ status }) => ["Survived", "NoCoverage"].includes(status)) ? 1 : 0;
 }
 
 async function worker({ directory, mutate, configFile, tempDirName }) {
@@ -102,9 +102,11 @@ async function main(args) {
   if (args[0] === "--worker") return worker(JSON.parse(args[1]));
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const base = args[0] === "--base" ? args[1] : "origin/development";
-  const deadline =
-    Date.now() +
-    (args.includes("--timeout-ms") ? Math.min(600_000, Number(args[args.indexOf("--timeout-ms") + 1])) : 600_000);
+  const budget = args.includes("--timeout-ms")
+    ? Math.min(600_000, Number(args[args.indexOf("--timeout-ms") + 1]))
+    : 600_000;
+  const deadline = Date.now() + budget;
+  console.log(`mutation: time budget ${budget} ms`);
   const plan = mutationPlan(root, base);
   if (plan.length === 0) console.log("mutation: no changed TypeScript source lines");
   for (const group of plan) {
