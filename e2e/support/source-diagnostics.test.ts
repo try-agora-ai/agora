@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 /** Runs the real journey fixture against a deliberately broken local source, without starting the product stack. */
 async function runJourneys() {
-  const directory = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
+  const directory = execFileSync("/usr/bin/mktemp", ["-d"], { encoding: "utf8" }).trim();
   const apiLogFile = join(directory, "api.log");
   const connectorsLogFile = join(directory, "connectors.log");
   const log = (status: number, requestId: string) =>
