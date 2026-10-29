@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+
+// fails if: verification is missing or runs tests from workspaces outside the diff
+test("a single package selects only its tests after all static checks and typechecks", async () => {
+  assert.ok(existsSync(new URL("./verify-changed.mjs", import.meta.url)), "verify-changed must exist");
+  const { verificationSteps } = await import("./verify-changed.mjs");
+  const steps = verificationSteps(["packages/telemetry/src/index.ts"]);
+  assert.deepEqual(
+    steps.map((step) => step.name),
+    ["static", "typecheck", "test packages/telemetry"],
+  );
+  assert.deepEqual(steps[2].command, ["bun", "run", "--filter", "@agora/telemetry", "test"]);
+  assert.deepEqual(steps[1].command, ["bun", "run", "typecheck"]);
+  assert.equal(steps[0].command[0], "bash");
+  assert.equal(
+    steps[0].command[2],
+    "bun run check:node && bun run lint && bun run check:deps && bun run check:boundaries && bun run check:unused && bun run check:patterns && bun run check:glossary && bun run check:skills && bun run check:agents && bun run check:tokens && bun run check:docs && bun run check:core-schemas && bun run check:dust",
+  );
+});
+
+// fails if: documentation-only changes trigger workspace suites, including a package README
+test("documentation-only and empty diffs keep static checks and typechecks without package tests", async () => {
+  const { verificationSteps } = await import("./verify-changed.mjs");
+  for (const files of [[], ["docs/REVIEW.md", "AGENTS.md", "packages/domain/README.md"]]) {
+    assert.deepEqual(
+      verificationSteps(files).map((step) => step.name),
+      ["static", "typecheck"],
+    );
+  }
+});
+
+// fails if: diff-specific script, Rust, architecture, image or e2e checks are omitted or always enabled
+test("special paths select only their matching verification steps", async () => {
+  const { verificationSteps } = await import("./verify-changed.mjs");
+  for (const [files, expected] of [
+    [["scripts/check-docs.mjs"], ["test:scripts"]],
+    [["e2e/support/stack.ts"], ["test:scripts"]],
+    [["experiments/latency-lab/lab.mjs"], ["test:scripts"]],
+    [["rust/core/src/lib.rs"], ["rust"]],
+    [["architecture/model.c4"], ["architecture"]],
+    [["docker/api.Dockerfile"], ["images"]],
+    [["docker/nginx.conf"], ["images"]],
+    [["scripts/smoke-images.sh"], ["test:scripts", "images"]],
+    [["e2e/room-viva.spec.ts", "e2e/removed.spec.ts"], ["e2e"]],
+    [["tests/setup.integration.ts", "e2e/playwright.config.ts"], []],
+    [["packages/domain-old/file.ts", "apps/api-other/file.ts"], []],
+    [
+      ["apps/api/src/app.ts", "packages/domain/src/deps.ts", "packages/domain-old/file.ts"],
+      ["test apps/api", "test packages/domain"],
+    ],
+  ]) {
+    assert.deepEqual(
+      verificationSteps(files)
+        .slice(2)
+        .map((step) => step.name),
+      expected,
+      files.join(", "),
+    );
+  }
+  assert.deepEqual(verificationSteps(["e2e/room-viva.spec.ts", "e2e/removed.spec.ts"]).at(-1).command, [
+    "bun",
+    "run",
+    "test:e2e",
+    "room-viva.spec.ts",
+  ]);
+  assert.deepEqual(verificationSteps(["scripts/check-docs.mjs"]).at(-1).command, ["bun", "run", "test:scripts"]);
+  assert.deepEqual(verificationSteps(["architecture/model.c4"]).at(-1).command, ["bun", "run", "arch:validate"]);
+  assert.deepEqual(verificationSteps(["docker/nginx.conf"]).at(-1).command, ["./scripts/smoke-images.sh"]);
+  assert.deepEqual(verificationSteps(["rust/core/src/lib.rs"]).at(-1).command, [
+    "bash",
+    "-c",
+    'cd rust && C=$(command -v cargo || echo "$HOME/.config/agora/orchestrator/cargo.sh") && "$C" fmt --all -- --check && "$C" clippy --workspace --all-targets --locked -- -D warnings && "$C" test --workspace --locked',
+  ]);
+});
+
+// fails if: committed, staged, unstaged or untracked paths are lost, split at spaces or repeated
+test("changed files include the branch diff and every local change", async (t) => {
+  const { changedFiles } = await import("./verify-changed.mjs");
+  assert.equal(typeof changedFiles, "function");
+  const root = execFileSync("bash", ["-c", "mktemp -d"], { encoding: "utf8" }).trim();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
+  git("init", "-q");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.com");
+  writeFileSync(join(root, "unstaged.md"), "base");
+  writeFileSync(join(root, "deleted.md"), "base");
+  git("add", "unstaged.md", "deleted.md");
+  git("commit", "-qm", "chore: create fixture");
+  git("update-ref", "refs/remotes/origin/development", "HEAD");
+  writeFileSync(join(root, "committed.md"), "branch");
+  writeFileSync(join(root, "branch-only.md"), "branch");
+  git("add", "committed.md", "branch-only.md");
+  git("commit", "-qm", "chore: change fixture");
+  writeFileSync(join(root, "committed.md"), "local");
+  writeFileSync(join(root, "unstaged.md"), "local");
+  writeFileSync(join(root, "staged.md"), "local");
+  git("add", "staged.md");
+  rmSync(join(root, "deleted.md"));
+  writeFileSync(join(root, "new file.md"), "local");
+  assert.deepEqual(changedFiles(root), [
+    "branch-only.md",
+    "committed.md",
+    "deleted.md",
+    "new file.md",
+    "staged.md",
+    "unstaged.md",
+  ]);
+});
+
+// fails if: a failed command is accepted or prevents subsequent checks from running
+test("verification reports every step and fails when any command fails", async () => {
+  const { runSteps } = await import("./verify-changed.mjs");
+  assert.equal(typeof runSteps, "function");
+  const result = runSteps([
+    { name: "broken", command: [process.execPath, "-e", "process.exit(3)"] },
+    { name: "later", command: [process.execPath, "-e", "process.exit(0)"] },
+    { name: "missing", command: ["/nonexistent/agora-command"] },
+  ]);
+  assert.equal(result.ok, false);
+  assert.match(result.lines[0], /^FAIL broken \(\d+s\)$/);
+  assert.match(result.lines[1], /^ok {3}later \(\d+s\)$/);
+  assert.match(result.lines[2], /^FAIL missing \(\d+s\)$/);
+  const success = runSteps([{ name: "pass", command: [process.execPath, "-e", "process.exit(0)"] }]);
+  assert.equal(success.ok, true);
+  assert.match(success.lines[0], /^ok {3}pass \(\d+s\)$/);
+});
+
+// fails if: the documented command is detached from the executable
+test("verify:changed invokes the repository script", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.scripts["verify:changed"], "node scripts/verify-changed.mjs");
+});
+
+// fails if: the CLI ignores its plan, omits the summary, or exits successfully after a failure
+test("the CLI prints the final result and propagates failure without running real suites", (t) => {
+  const root = execFileSync("bash", ["-c", "mktemp -d"], { encoding: "utf8" }).trim();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync("mkdir", ["-p", join(root, "scripts"), join(root, "apps"), join(root, "packages")]);
+  writeFileSync(
+    join(root, "scripts/verify-changed.mjs"),
+    readFileSync(new URL("./verify-changed.mjs", import.meta.url)),
+  );
+  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
+  git("init", "-qb", "development");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.com");
+  git("add", "scripts/verify-changed.mjs");
+  git("commit", "-qm", "chore: create fixture");
+  git("remote", "add", "origin", root);
+  for (const [exit, expected] of [
+    [1, "FAIL"],
+    [0, "OK"],
+  ]) {
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({
+        scripts: {
+          verify: `node -e 'process.exit(${exit})' && bun run typecheck`,
+          typecheck: "node -e 'process.exit(0)'",
+        },
+      }),
+    );
+    const result = spawnSync(process.execPath, [join(root, "scripts/verify-changed.mjs")], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    assert.equal(result.status, exit, result.stderr);
+    assert.match(result.stdout, new RegExp(`QUICK_VERIFY_${expected}\\b`));
+    assert.match(result.stdout, /ok {3}typecheck/);
+  }
+});
