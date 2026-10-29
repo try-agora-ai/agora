@@ -1,4 +1,5 @@
 import { MeResponse, Problem, RealtimePresence, RealtimeTyping } from "@agora/contracts";
+import { createRoomReaders } from "@agora/domain";
 import { makeTestDeps } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -208,40 +209,100 @@ it("the heartbeat and the typing signal without a session get 401", async () => 
   await expectJson(typing, 401, Problem);
 });
 
-// fails if: the old stream closes at the warning, loses messages during rotation, or removes an overlapping presence
-it("planned rotation delivers through the overlap and never removes the person from the other stream", async () => {
-  const deps = makeTestDeps();
-  const app = createApp(deps);
-  const rotatingApp = createApp(deps, { realtime: { maxStreamMs: 50 } });
-  const { session, workspace, room } = await acmeRoom(app, deps);
-  const beaSession = await beaIn(deps, workspace.id, room.id, true);
-  const [ada, bea] = [await userIdOf(app, session), await userIdOf(app, beaSession)];
-  const observer = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
-  await observer.events(2);
-  const old = openSse(await stream(rotatingApp, session, `room=${room.id}:0&stream=${ADA_TAB}`));
-  await old.events(2);
-  expect(presentIn((await observer.events(1))[0], room.id)).toEqual([ada, bea].sort());
-  expect(await old.events(1)).toEqual([{ event: "reconnect", data: '{"reason":"lifetime"}' }]);
-  await post(app, session, room.id, 1);
-  await expect(old.events(1)).resolves.toEqual([
-    expect.objectContaining({ event: "room.event", id: "1", data: expect.stringContaining('"text":"message 1"') }),
-  ]);
-  const next = openSse(await stream(app, session, `room=${room.id}:0&stream=0199e5c2-7f3a-7b4c-8d5e-00000000000c`));
-  const replay = await next.events(3);
-  expect(replay[0]?.event).toBe("ready");
-  expect(seqsAndTexts(replay.filter((f) => f.event === "room.event"))).toEqual([[1, "message 1"]]);
-  await old.close();
-  await post(app, session, room.id, 2);
-  expect(seqsAndTexts(await next.events(1))).toEqual([[2, "message 2"]]);
-  // Both message frames form a barrier; a presence flicker would arrive among them and fail this assertion.
-  expect(seqsAndTexts(await observer.events(2))).toEqual([
-    [1, "message 1"],
-    [2, "message 2"],
-  ]);
-  await expect
-    .poll(() => deps.logger.lines.some((line) => line.msg === "realtime stream closed" && line.reason === "handoff"))
-    .toBe(true);
-  await next.close();
-  expect(presentIn((await observer.events(1))[0], room.id)).toEqual([bea]);
-  await observer.close();
-});
+// fails if: rotation assumes compatibility presence precedes reconnect, loses messages, or removes overlapping presence
+it.each(["unblocked", "delayed compatibility presence"])(
+  "planned rotation delivers through the overlap and never removes the person from the other stream (%s)",
+  async (schedule) => {
+    const deps = makeTestDeps();
+    const app = createApp(deps);
+    const releasePresence = Promise.withResolvers<void>();
+    let liveReads = 0;
+    const rotatingApp = createApp(
+      {
+        ...deps,
+        // A separate instance keeps the observer's reads out of this barrier.
+        roomReaders: createRoomReaders(),
+        redis: {
+          ...deps.redis,
+          async readExpiringSets(keys, nowMs) {
+            // The first read supplies ready; the second supplies the compatibility frame (ADR-0005).
+            // Delay only that frame until the lifetime warning has reached the client; all I/O remains real.
+            if (++liveReads === 2 && schedule === "delayed compatibility presence") await releasePresence.promise;
+            return deps.redis.readExpiringSets(keys, nowMs);
+          },
+        },
+      },
+      { realtime: { maxStreamMs: 50 } },
+    );
+    const { session, workspace, room } = await acmeRoom(app, deps);
+    const beaSession = await beaIn(deps, workspace.id, room.id, true);
+    const [ada, bea] = [await userIdOf(app, session), await userIdOf(app, beaSession)];
+    const observer = openSse(await stream(app, beaSession, `room=${room.id}&stream=${BEA_TAB}`));
+    await observer.events(2);
+    const old = openSse(await stream(rotatingApp, session, `room=${room.id}:0&stream=${ADA_TAB}`));
+    let next: ReturnType<typeof openSse> | undefined;
+    try {
+      const opening = await old.events(2);
+      releasePresence.resolve();
+      opening.push(...(await old.events(1)));
+      // ADR-0005 promises both frames, without ordering compatibility presence against the lifetime timer.
+      // Check every opening frame: consuming two blindly can already consume reconnect (#582).
+      expect(opening[0]).toEqual({
+        event: "ready",
+        data: JSON.stringify({
+          rooms: [{ roomId: room.id, lastSeq: 0 }],
+          live: [{ roomId: room.id, present: [ada, bea].sort(), typing: [] }],
+        }),
+      });
+      expect(
+        opening
+          .slice(1)
+          .map((frame) => frame.event)
+          .sort(),
+      ).toEqual(["reconnect", "room.presence"]);
+      expect(
+        presentIn(
+          opening.find((frame) => frame.event === "room.presence"),
+          room.id,
+        ),
+      ).toEqual([ada, bea].sort());
+      expect(opening.find((frame) => frame.event === "reconnect")).toEqual({
+        event: "reconnect",
+        data: '{"reason":"lifetime"}',
+      });
+      if (schedule === "delayed compatibility presence") {
+        expect(opening.map((frame) => frame.event)).toEqual(["ready", "reconnect", "room.presence"]);
+      }
+      expect(presentIn((await observer.events(1))[0], room.id)).toEqual([ada, bea].sort());
+      await post(app, session, room.id, 1);
+      await expect(old.events(1)).resolves.toEqual([
+        expect.objectContaining({ event: "room.event", id: "1", data: expect.stringContaining('"text":"message 1"') }),
+      ]);
+      next = openSse(await stream(app, session, `room=${room.id}:0&stream=0199e5c2-7f3a-7b4c-8d5e-00000000000c`));
+      const replay = await next.events(3);
+      expect(replay[0]?.event).toBe("ready");
+      expect(seqsAndTexts(replay.filter((f) => f.event === "room.event"))).toEqual([[1, "message 1"]]);
+      await old.close();
+      await post(app, session, room.id, 2);
+      expect(seqsAndTexts(await next.events(1))).toEqual([[2, "message 2"]]);
+      // Both message frames form a barrier; a presence flicker would arrive among them and fail this assertion.
+      expect(seqsAndTexts(await observer.events(2))).toEqual([
+        [1, "message 1"],
+        [2, "message 2"],
+      ]);
+      await expect
+        .poll(() =>
+          deps.logger.lines.some((line) => line.msg === "realtime stream closed" && line.reason === "handoff"),
+        )
+        .toBe(true);
+      await next.close();
+      expect(presentIn((await observer.events(1))[0], room.id)).toEqual([bea]);
+      await observer.close();
+    } finally {
+      releasePresence.resolve();
+      await next?.close();
+      await old.close();
+      await observer.close();
+    }
+  },
+);
