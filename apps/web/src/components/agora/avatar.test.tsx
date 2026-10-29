@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { Mail } from "lucide-react";
 import { expect, it } from "vitest";
 import { Avatar } from "./avatar.tsx";
 
@@ -22,7 +23,10 @@ it("Kind=Invite shows the invitation glyph without initials", () => {
   expect(avatar()).toHaveAttribute("data-kind", "invite");
   const face = avatar()?.querySelector("[data-slot=avatar-fallback]");
   expect(face).toHaveAttribute("aria-hidden", "true");
-  expect(face?.querySelector("svg")).toHaveAttribute("data-icon", "invite");
+  const icon = face?.querySelector("svg");
+  const { container: reference } = render(<Mail />);
+  expect(icon).toBeInTheDocument();
+  expect(icon?.innerHTML).toBe(reference.querySelector("svg")?.innerHTML);
   expect(face?.textContent).toBe("");
 });
 
