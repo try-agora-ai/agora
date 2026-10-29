@@ -116,7 +116,8 @@ Os testes de integração usam Postgres e Valkey de verdade, os mesmos do `docke
 bun run infra:up                                  # uma vez
 bun run --filter @agora/api test src/routes/health.routes.int.test.ts   # um arquivo
 bun run --filter @agora/api test                  # um pacote
-bun run verify                                    # o que o CI roda: lint, fronteiras, código morto, padrões, glossário, skills, tipos, testes e build
+bun run verify:changed                            # antes do PR: checks estáticos, typecheck de tudo e testes/passos afetados pelo diff
+bun run verify                                    # CI completo no commit final: lint, fronteiras, código morto, padrões, glossário, skills, tipos, testes e build
 ./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
 ```
 

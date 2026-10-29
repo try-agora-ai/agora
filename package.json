@@ -42,6 +42,7 @@
     "test:scripts": "node --test \"scripts/*.test.mjs\" \"e2e/support/*.test.ts\" \"experiments/latency-lab/*.test.mjs\"",
     "test:e2e": "bun run check:node && playwright test -c e2e/playwright.config.ts",
     "build": "bun run --workspaces --sequential --if-present build",
+    "verify:changed": "node scripts/verify-changed.mjs",
     "verify": "bun run check:node && node scripts/verify.mjs",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:unused": "knip",

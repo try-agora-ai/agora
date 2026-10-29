@@ -4,6 +4,22 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSteps } from "./run-steps.mjs";
 
+export const staticChecks = [
+  "check:node",
+  "lint",
+  "check:deps",
+  "check:boundaries",
+  "check:unused",
+  "check:patterns",
+  "check:glossary",
+  "check:skills",
+  "check:agents",
+  "check:tokens",
+  "check:docs",
+  "check:core-schemas",
+  "check:dust",
+];
+
 export function verificationConcurrency(value, cpus = availableParallelism()) {
   return value === undefined ? Math.max(1, Math.floor(cpus / 2)) : Number(value);
 }
@@ -20,22 +36,8 @@ export async function verify(root, concurrency) {
     .filter((workspace) => workspace.scripts?.test)
     .map((workspace) => step(`test ${workspace.name}`, ["--filter", workspace.name, "test"]));
   const groups = [
-    [step("check:node")],
-    [
-      "lint",
-      "check:deps",
-      "check:boundaries",
-      "check:unused",
-      "check:patterns",
-      "check:glossary",
-      "check:skills",
-      "check:agents",
-      "check:tokens",
-      "check:docs",
-      "check:core-schemas",
-      "check:dust",
-      "typecheck",
-    ].map((name) => step(name)),
+    [step(staticChecks[0])],
+    [...staticChecks.slice(1), "typecheck"].map((name) => step(name)),
     [step("test:scripts")],
     tests,
     [step("build")],
