@@ -1,6 +1,6 @@
 # Staging no Railway
 
-O `staging` é o ambiente em que os fundadores fazem QA antes da produção (#141). Fica no projeto `agora` do Railway, em US East (Virginia), o destino de produção do [ADR-0021](adr/0021-railway-production-hosting.md), e responde em `https://staging.tryagora.ai`. Este roteiro diz como o ambiente é montado e como operá-lo. Os fatos do Railway foram conferidos na documentação oficial em 2026-10-15; as fontes estão em [`research/railway-hosting.md`](research/railway-hosting.md).
+O `staging` é o ambiente em que os fundadores fazem QA antes da produção (#141). Fica no projeto `agora` do Railway, em US East (Virginia), o destino de produção do [ADR-0021](adr/0021-railway-production-hosting.md), e responde em `https://staging.tryagora.ai`. Este roteiro diz como o ambiente é montado e como operá-lo. A montagem da Library foi verificada pelo orquestrador em 2026-10-29 na [#256](https://github.com/try-agora-ai/agora/issues/256#issuecomment-6510354509). As fontes da escolha do Railway estão em [`research/railway-hosting.md`](research/railway-hosting.md); os preços abaixo foram conferidos em 2026-10-29.
 
 O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/` ou `rust/` menciona o fornecedor, e o repositório não tem arquivo de configuração dele. Tudo o que é do Railway mora no próprio Railway e neste documento. Se um dia a configuração virar código, ela entra fora de `apps/` e `packages/`, com a decisão registrada no pull request.
 
@@ -10,19 +10,27 @@ O código não sabe que roda no Railway (ADR-0021): nada em `apps/`, `packages/`
 | --- | --- | --- | --- |
 | `web` | Este repositório, `apps/web/Dockerfile` | Sim: `staging.tryagora.ai`, porta 8080 | Sim |
 | `api` | Este repositório, `apps/api/Dockerfile` | Não: a web encaminha `/api` pela rede privada | Sim, se o Railway conseguir (ver "Dormir") |
+| `run-worker` | Este repositório, `apps/run-worker/Dockerfile`; workers no Temporal Cloud | Não | Não: long-poll no Temporal |
+| `core` | `rust/crates/core/Dockerfile`, porta 3100; banco `agora_core` | Não | Sim |
+| `credentials` | `rust/crates/credentials/Dockerfile`, porta 3200; banco `agora_credentials` | Não | Sim |
+| `connectors` | `apps/connectors/Dockerfile`, porta 3300; banco `agora_connectors`; workers no Temporal Cloud | Não | Não: long-poll no Temporal |
+| `qdrant` | Imagem `qdrant/qdrant:v1.19.2`, volume em `/qdrant/storage`, API key, gRPC na porta 6334 | Não | Não |
 | `Postgres` | Template oficial do Railway, PostgreSQL 18 | Não | Não |
 | `valkey` | Imagem `valkey/valkey:9.1` com volume em `/data` (ADR-0017) | Não | Não |
 
-O Run Worker entra no mesmo ambiente quando a #18 trouxer a imagem dele, conectado ao Temporal Cloud.
+O bucket `connectors` é do Railway e usa seu endpoint S3 e as variáveis `CONNECTORS_S3_*`; não participa da rede privada dos containers (ADR-0021). O Temporal Cloud é externo ao Railway: os workers `upsert-queue` e `connectors` executam no serviço `connectors`, e os de runs no `run-worker`. Só a `web` tem domínio público; API, Core, cofre, Connectors e Qdrant se comunicam pela rede privada.
 
-Os bancos não dormem: o Railway trata o sono deles como "melhor esforço", há relatos de Postgres que não acorda, e um banco que não acorda derruba o ambiente inteiro.
+O sono automático dos bancos fica desligado. Isso é diferente do desligamento explícito de todo o staging, incluindo os bancos, quando ninguém o usa (ver "Operação").
 
 ## Build e deploy
 
-- **Imagem por serviço, contexto na raiz.** Os Dockerfiles constroem a partir da raiz do repositório. Em `web` e `api`, o Root Directory fica `/` e a variável de serviço `RAILWAY_DOCKERFILE_PATH` aponta o Dockerfile: `apps/web/Dockerfile` e `apps/api/Dockerfile`.
-- **Origem:** o repositório no GitHub, branch `development`, com "Wait for CI" ligado. O workflow `CI` roda em `push` para `development`; o Railway só publica o commit que passou nele.
+- **Imagem por serviço.** `web`, `api`, `run-worker` e `connectors` constroem a partir da raiz do repositório, com Root Directory `/` e `RAILWAY_DOCKERFILE_PATH` apontando para `apps/<serviço>/Dockerfile`. Os dois serviços Rust usam contexto `rust/`.
+- **Origem:** `web`, `api`, `run-worker` e `connectors` continuam com deploy automático da branch `development` no GitHub. O "Wait for CI" está desligado nos serviços ligados ao GitHub, conforme o registro de 2026-10-20 na #256. O GitHub Actions está suspenso por cobrança desde 2026-10-16; a verificação completa antes do merge fica com o CI local do orquestrador (`ORCHESTRATION.md`).
+- **Exceção temporária do Rust (#600).** O Railway monta a partir da raiz e exige o id do serviço nas cache mounts. Os Dockerfiles de Core e Credentials constroem a partir de `rust/` e não citam o fornecedor (ADR-0021). Por isso `core` e `credentials` estão desligados do GitHub. O script externo do orquestrador envia por upload o conteúdo de `rust/` no commit escolhido e reescreve o id apenas na cópia de build. O repositório mantém os Dockerfiles portáteis; o caminho automático será entregue na [#600](https://github.com/try-agora-ai/agora/issues/600).
 - **Watch paths** (opcional, para não reconstruir à toa): `web` observa `apps/web/**`, `packages/contracts/**`, `apps/api/**` (a web compila contra o tipo da API), `package.json` e `bun.lock`; `api` observa `apps/api/**`, `packages/**`, `package.json` e `bun.lock`.
 - **Migrations antes de cada deploy da API.** O Pre-deploy Command do serviço `api` é `node dist/migrate.mjs`, o comando de migrations embutido na imagem (`MIGRATIONS_DIR` já vem dela). Ele roda num contêiner à parte, com as variáveis e a rede privada do serviço, entre o build e a troca de versão. Se falhar, a versão nova não sobe e a anterior continua no ar. Rodar duas vezes não faz nada (ADR-0003). O comando não cria o banco (#28): se `agora_api` não existir, ele sai com código 1 e o log mostra `migrations refused to run` com o nome do banco; crie-o como no passo 2 de "Montar do zero" e faça "Redeploy". Não acrescente `--create-database` ao Pre-deploy Command: com ele, um nome errado em `API_DATABASE_URL` criaria um banco vazio e a API subiria sem dado nenhum. O comando também sai com código 1, com `migrations refused to run` e o arquivo no log, sem aplicar nada (#29), quando a pasta da imagem e a tabela `agora_migrations` não combinam: uma migration pendente com nome anterior à última aplicada, uma aplicada que não está mais na imagem, um arquivo aplicado que foi editado, ou nenhum `.sql` em `MIGRATIONS_DIR`. Nenhum desses casos se resolve com "Redeploy": corrija o arquivo no repositório (README, seção "Migrations") e publique de novo.
+
+Core e Credentials aplicam suas migrations embutidas na partida; Connectors aplica as de `apps/connectors/migrations` na partida, antes dos workers (ADR-0042). Os três bancos precisam existir antes. Publique o Core antes dos Connectors: a versão antiga do Core recusa o campo `version` dos upserts (#288). Depois de restaurar o banco dos Connectors, ajuste com `setval` a sequence `core_write_version` acima da maior versão guardada no Core (ADR-0044).
 
 ## Variáveis
 
@@ -30,8 +38,8 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 
 | Serviço | Variável | Valor |
 | --- | --- | --- |
-| `api` | `API_DATABASE_URL` | URL do Postgres apontando para o banco `agora_api` (ver "Montar do zero") |
-| `api` | `REDIS_URL` | `redis://default:<senha>@${{valkey.RAILWAY_PRIVATE_DOMAIN}}:6379` |
+| `api`, `run-worker` | `API_DATABASE_URL` | Banco `agora_api`, compartilhado pelos dois processos do mesmo serviço de dados (ADR-0004) |
+| `api`, `run-worker` | `REDIS_URL` | `redis://default:${{valkey.VALKEY_PASSWORD}}@${{valkey.RAILWAY_PRIVATE_DOMAIN}}:6379` |
 | `api` | `BETTER_AUTH_URL` | `https://staging.tryagora.ai/api/auth` |
 | `api` | `BETTER_AUTH_SECRET` | Gerado só para o staging: `openssl rand -base64 32` |
 | `api` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Clients próprios do staging, com os retornos `https://staging.tryagora.ai/api/auth/callback/google` e `…/callback/microsoft` |
@@ -49,7 +57,37 @@ Só os nomes. Os valores ficam nas variáveis do Railway e em lugar nenhum do re
 | `web` | `RAILWAY_DOCKERFILE_PATH` | `apps/web/Dockerfile` |
 | `valkey` | `VALKEY_PASSWORD` | Gerada só para o staging |
 
-As chaves da OpenAI e do Temporal Cloud entram nas variáveis da `api` (e do Run Worker) quando o código que as lê entrar, com os nomes que a issue de cada um definir. O Run Worker, quando for implantado, usa as mesmas quatro variáveis `OTEL_*` da `api`, com `OTEL_SERVICE_NAME=agora-run-worker`.
+### Library e workers
+
+Nomes conferidos em `apps/{api,run-worker,connectors}/src/config.ts` e `rust/crates/{core,credentials}/src/config.rs`. Para segredos, só os nomes são listados; os valores ficam no Railway e em `~/.config/agora/staging.env`, nunca no repositório.
+
+| Serviço | Variáveis |
+| --- | --- |
+| `api` | `CORE_URL`, `CORE_API_TOKEN`, `CONNECTORS_URL`, `CONNECTORS_API_TOKEN`, `CREDENTIALS_URL`, `CREDENTIALS_API_TOKEN` |
+| `run-worker` | `CORE_URL`, `CORE_RUN_WORKER_TOKEN`, `CREDENTIALS_URL`, `CREDENTIALS_RUN_WORKER_TOKEN`, `OPENAI_API_KEY` |
+| `core` | `CORE_PORT`, `CORE_DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY`, `CORE_CALLER_TOKENS`, `CORE_EMBEDDER`, `CORE_OPENAI_API_KEY`, `RUST_LOG` |
+| `credentials` | `CREDENTIALS_PORT`, `CREDENTIALS_DATABASE_URL`, `CREDENTIALS_ENCRYPTION_KEY`, `CREDENTIALS_CALLER_TOKENS`, `RUST_LOG` |
+| `connectors` | `CONNECTORS_PORT`, `CONNECTORS_DATABASE_URL`, `CONNECTORS_API_TOKEN`, `CONNECTORS_CORE_URL`, `CONNECTORS_CORE_TOKEN`, `CONNECTORS_CREDENTIALS_URL`, `CONNECTORS_CREDENTIALS_TOKEN` |
+| `connectors` (bucket) | `CONNECTORS_S3_ENDPOINT`, `CONNECTORS_S3_REGION`, `CONNECTORS_S3_BUCKET`, `CONNECTORS_S3_ACCESS_KEY_ID`, `CONNECTORS_S3_SECRET_ACCESS_KEY`, `CONNECTORS_S3_FORCE_PATH_STYLE` |
+| `api`, `connectors`, `run-worker` (Temporal Cloud) | `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY` |
+| `core`, `credentials`, `connectors`, `run-worker` (Grafana Cloud) | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` |
+| `qdrant` | `QDRANT__SERVICE__API_KEY`, `QDRANT__SERVICE__HOST`, `QDRANT__TELEMETRY_DISABLED` |
+
+As URLs internas usam referências do Railway, sem endereço fixo:
+
+| Destino | Referência |
+| --- | --- |
+| Core (`CORE_URL`, `CONNECTORS_CORE_URL`) | `http://${{core.RAILWAY_PRIVATE_DOMAIN}}:3100` |
+| Credentials (`CREDENTIALS_URL`, `CONNECTORS_CREDENTIALS_URL`) | `http://${{credentials.RAILWAY_PRIVATE_DOMAIN}}:3200` |
+| Connectors (`CONNECTORS_URL`) | `http://${{connectors.RAILWAY_PRIVATE_DOMAIN}}:3300` |
+| Qdrant (`QDRANT_URL`, gRPC) | `http://${{qdrant.RAILWAY_PRIVATE_DOMAIN}}:6334` |
+| Postgres (`*_DATABASE_URL`) | `postgresql://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/<banco>` |
+
+No fim da URL do Postgres, use `agora_api`, `agora_core`, `agora_credentials` ou `agora_connectors`, conforme o dono do banco. Tokens de chamadores são distintos por serviço; `CORE_CALLER_TOKENS` e `CREDENTIALS_CALLER_TOKENS` registram os chamadores `api`, `connectors` e `run-worker` com seus respectivos tokens.
+
+No Core, `CORE_EMBEDDER=openai` e `CORE_OPENAI_API_KEY` são obrigatórios no staging: não use `fake`. Confira na partida a collection `<prefixo>_text-embedding-3-small`. No Qdrant, `QDRANT__SERVICE__HOST=::` habilita a escuta na rede privada, e `QDRANT__TELEMETRY_DISABLED=true` desliga a telemetria do fornecedor. A API key é exigida nas chamadas ao Qdrant. Core e Credentials usam as portas 3100 e 3200, e Connectors, 3300.
+
+Todos esses processos de aplicação exportam direto ao Grafana Cloud (ADR-0033), com `deployment.environment.name=staging` em `OTEL_RESOURCE_ATTRIBUTES`. Os nomes de serviço são `agora-core`, `agora-credentials`, `agora-connectors` e `agora-run-worker`.
 
 ### Domínio de envio no Resend
 
@@ -80,7 +118,7 @@ Não acrescente `--bind`. Sem arquivo de configuração, o Valkey já escuta em 
 
 ## Dormir
 
-O "Serverless" do Railway fica ligado em `web` e `api`, e desligado em `Postgres` e `valkey`. Um serviço dorme depois de alguns minutos sem enviar pacotes para fora, e acorda com o primeiro pedido que chega pela rede privada ou pelo domínio; esse primeiro pedido pode receber 502 enquanto o contêiner sobe.
+O "Serverless" do Railway fica ligado em `web`, `api`, `core` e `credentials`, e desligado em `Postgres`, `valkey`, `qdrant`, `connectors` e `run-worker`. Connectors e Run Worker fazem long-poll no Temporal e não dormem. Core e Credentials podem dormir quando ociosos. O ambiente inteiro fica desligado por padrão, por decisão do fundador em 2026-10-29; o sono automático só se aplica enquanto ele estiver ligado. Um serviço dorme depois de alguns minutos sem enviar pacotes para fora, e acorda com o primeiro pedido que chega pela rede privada ou pelo domínio; esse primeiro pedido pode receber 502 enquanto o contêiner sobe.
 
 A `web` não abre conexão sozinha e dorme. A `api` mantém conexões abertas com o Postgres e com o Valkey, e o cliente do Valkey liga o keepalive de TCP; um stream SSE aberto também a mantém acordada. Se a `api` não aparecer dormindo depois do período sem uso, é isso: o ajuste (fechar conexões ociosas) é uma mudança de código, que vira issue própria.
 
@@ -96,25 +134,51 @@ O stream da Room atravessa dois proxies. O Railway encerra uma requisição depo
 
 ## Operação
 
-Os comandos usam a CLI do Railway logada no projeto `agora`; tudo também está no painel.
+Por decisão do fundador em **2026-10-29**, o staging fica **desligado por padrão** e só é ligado durante o uso. Há comandos do orquestrador para ligar e desligar o ambiente; eles ficam fora do repositório. A operação é limitada ao ambiente `staging` do projeto `agora`. Os comandos de consulta abaixo usam a CLI do Railway logada nesse projeto.
 
 | Tarefa | Como |
 | --- | --- |
 | Ver logs | Painel do serviço, aba Logs, ou `railway logs --service api --environment staging`. A API escreve uma linha JSON por evento, com `x-request-id`; o conteúdo das Rooms não vai para os logs. |
 | Rodar uma migration à mão | Normalmente não precisa: o Pre-deploy Command roda em todo deploy da `api`, e "Redeploy" no painel roda de novo. À mão: `railway ssh --service api --environment staging` e, no contêiner, `node dist/migrate.mjs`. |
-| Desligar | Nos serviços `web` e `api`, "Remove" no deployment ativo (ou `railway down --service <serviço> --environment staging`). Os bancos ficam de pé, com os dados. Para parar de pagar pelos bancos também, remova os deployments deles; o volume continua. |
-| Religar | "Redeploy" no último deployment de cada serviço, na ordem `Postgres`, `valkey`, `api`, `web` (ou `railway redeploy --service <serviço> --environment staging`). |
+| Desligar | Usar o comando do orquestrador: para todos os serviços, inclusive `Postgres`, `valkey` e `qdrant`. Os volumes preservam os dados; não apagar volumes nem o bucket. |
+| Ligar | Usar o comando do orquestrador: sobe a última versão de cada serviço, sem build, na ordem bancos (`Postgres`, `valkey`, `qdrant`), Rust (`core`, `credentials`), apps (`api`, `run-worker`, `connectors`, `web`). Leva cerca de 1 minuto. |
 | Restaurar o banco | O staging não tem PITR (fica para a produção). Restaure um backup do volume do `Postgres` pela aba Backups do serviço (o Railway troca o volume e reinicia o banco) e faça "Redeploy" da `api` para ela reabrir as conexões. Para levar um dump: `pg_dump` contra a URL pública temporária do Postgres e `pg_restore --clean` no banco `agora_api`. |
+
+### Nota de segurança — 2026-10-29
+
+No incidente de segurança do Railway de **20 a 22/10/2026**, variáveis de clientes foram decifradas. Em 2026-10-29, todos os segredos gerados por nós foram trocados: auth, senha do Valkey, API key do Qdrant, chave do cofre e tokens entre serviços, conforme a verificação da #256. A chave revogada da OpenAI foi substituída. Os segredos de fornecedores **Google, Resend, Temporal e Grafana ainda estão para trocar**. Esta nota registra o estado nessa data; não contém valores de segredos nem comprova uma rotação posterior.
+
+## Custo estimado das peças novas
+
+O plano **Hobby custa US$ 5/mês e inclui US$ 5 de uso**. O uso que exceder esse crédito é cobrado à parte; não se soma US$ 5 novamente ao uso total acima de US$ 5. Os [preços do Railway](https://docs.railway.com/pricing/plans), conferidos em 2026-10-29, são RAM a US$ 10/GB/mês, CPU a US$ 20/vCPU/mês e volume a US$ 0,15/GB/mês. O [bucket custa US$ 0,015/GB/mês](https://railway.com/pricing).
+
+Premissas de orçamento, **não medições nem limites configurados**: uma réplica por serviço, carga leve, mês de 30 dias (720 h), RAM e CPU médias constantes durante o tempo ligado. Não descontamos o sono automático de Core/Credentials, para comparar um mês inteiro ligado com 22 dias úteis de 4 h (88 h, ou 12,22% do mês). Supomos 1 GB de volume ocupado no Qdrant e 1 GB no bucket, retidos o mês todo mesmo com os serviços parados.
+
+| Peça nova | RAM média (GB) | CPU média (vCPU) | Ligada 720 h | Ligada 88 h |
+| --- | --- | --- | --- | --- |
+| Core | 0,25 | 0,010 | US$ 2,70 | US$ 0,33 |
+| Credentials | 0,125 | 0,005 | US$ 1,35 | US$ 0,17 |
+| Connectors | 0,50 | 0,020 | US$ 5,40 | US$ 0,66 |
+| Qdrant (compute) | 0,50 | 0,010 | US$ 5,20 | US$ 0,64 |
+| Volume do Qdrant (1 GB) | — | — | US$ 0,15 | US$ 0,15 |
+| Bucket (1 GB) | — | — | US$ 0,015 | US$ 0,015 |
+| **Total das peças novas** | **1,375** | **0,045** | **US$ 14,82** | **US$ 1,96** |
+
+Compute = `(RAM × 10 + vCPU × 20) × horas/720`; volume e bucket não são reduzidos pelas horas. Totais arredondados só ao fim. A fatura do projeto é `máximo(US$ 5, uso total do projeto)`: inclui também as peças já existentes, que não foram estimadas aqui. A tabela exclui o crescimento incremental dos bancos no Postgres existente, backups, tráfego de saída, impostos, OpenAI, Temporal Cloud e Grafana Cloud. O consumo real deve ser conferido no painel de uso após as sessões; mais documentos ou sincronizações podem aumentar RAM, CPU e armazenamento.
 
 ## Montar do zero
 
 A ordem que o ambiente foi montado, para refazer ou criar outro igual:
 
 1. Projeto `agora`, ambiente `staging`, região US East.
-2. `Postgres` pelo template oficial. Uma vez, crie o banco da API (ADR-0004: um banco por serviço): `CREATE DATABASE agora_api;`, pelo Data do serviço no painel ou com `psql` na URL do Postgres. O Pre-deploy Command da `api` não cria o banco e falha até ele existir.
+2. `Postgres` pelo template oficial. Uma vez, crie os bancos `agora_api`, `agora_core`, `agora_credentials` e `agora_connectors` (ADR-0004: um banco por serviço), pelo Data do serviço no painel ou com `psql` na URL do Postgres. O Pre-deploy Command da `api` não cria o banco e falha até ele existir.
 3. `valkey` com a imagem, o volume e o Start Command acima.
-4. `api` e `web` a partir do repositório, com as variáveis da tabela e o Pre-deploy Command da `api`. Instalar o app do Railway no GitHub é um passo único pelo navegador.
-5. Domínio da `web` e registros no Cloudflare.
-6. Serverless em `web` e `api`.
+4. `qdrant` com a imagem oficial, volume e variáveis acima; bucket `connectors` com as credenciais S3 só nas variáveis.
+5. `core` e `credentials` pelo upload do orquestrador, com contexto `rust/` e as variáveis acima.
+6. `api`, `run-worker`, `connectors` e `web` a partir da `development`, com as variáveis da tabela e o Pre-deploy Command da `api`. Workers conectados ao Temporal Cloud. Instalar o app do Railway no GitHub é um passo único pelo navegador.
+7. Domínio só da `web` e registros no Cloudflare. Serverless em `web`, `api`, `core` e `credentials`.
+8. Desligar todo o ambiente pelo comando do orquestrador após conferir o funcionamento.
 
 Conferência: `curl -I https://staging.tryagora.ai/` responde 200 com os cabeçalhos de segurança da #32, e `curl https://staging.tryagora.ai/api/health` responde `{"status":"ok",…}`.
+
+A [verificação do orquestrador de 2026-10-29](https://github.com/try-agora-ai/agora/issues/256#issuecomment-6510354509) registrou migrations dos Connectors aplicadas, workers `upsert-queue` e `connectors` em `RUNNING` e o caminho API → Core → OpenAI → Qdrant: criação da fonte 201, indexação 200 (`chunk_count:1, embedded_chunks:1`), busca 200 com o trecho (score 0,33) e remoção da fonte de teste 200. **Parcial: falta o fundador enviar um MD pela Library com login do Google** e buscá-lo numa Room. O teste direto ao Core a partir do container da API não substitui essa prova pela tela.
