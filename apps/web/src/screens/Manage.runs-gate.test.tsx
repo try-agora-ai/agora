@@ -205,7 +205,7 @@ it("a run's detail shows the gate's decisions in order with time and reason, and
     "Asked by",
     "Bruno Lima",
     "Started",
-    "Oct 16, 14:01:58",
+    "Oct 16, 2:01:58 PM",
     "Agent",
     "v3 · gpt-4.1",
     "Cost",
@@ -213,11 +213,11 @@ it("a run's detail shows the gate's decisions in order with time and reason, and
   ]);
   const steps = within(within(sheet).getByRole("list", { name: "Gate decisions" })).getAllByRole("listitem");
   expect(steps.map((step) => step.textContent)).toEqual([
-    "Redone14:02:11permissions changed",
-    "Redone14:02:19citation outside the Room",
-    "Released14:02:26posted to the Room",
+    "Redone2:02:11 PMpermissions changed",
+    "Redone2:02:19 PMcitation outside the Room",
+    "Released2:02:26 PMposted to the Room",
   ]);
-  expect(within(sheet).getByRole("region", { name: "Checker" })).toHaveTextContent("FlaggedScore 0.9114:02:28");
+  expect(within(sheet).getByRole("region", { name: "Checker" })).toHaveTextContent("FlaggedScore 0.912:02:28 PM");
   expect(
     within(sheet).getByText("Only decisions, times and scores are kept here. The text of the answer is never shown."),
   ).toBeVisible();
@@ -253,7 +253,7 @@ it("a held run's detail says no redos were left and that there was nothing to ch
   const sheet = await screen.findByRole("dialog", { name: "Atlas" });
   await waitFor(() =>
     expect(within(sheet).getAllByRole("listitem").at(-1)).toHaveTextContent(
-      "Held11:20:47permissions changed · no redos left, nothing was posted",
+      "Held11:20:47 AMpermissions changed · no redos left, nothing was posted",
     ),
   );
   expect(within(sheet).getByRole("region", { name: "Checker" })).toHaveTextContent(
@@ -286,7 +286,7 @@ it("a released run whose checker timed out says so in its detail", async () => {
   const sheet = await screen.findByRole("dialog", { name: "Echo" });
   await waitFor(() =>
     expect(within(sheet).getByRole("region", { name: "Checker" })).toHaveTextContent(
-      "Errortimeout · no answer in 10 s16:47:00",
+      "Errortimeout · no answer in 10 s4:47:00 PM",
     ),
   );
   expect(within(sheet).getByText(/the Room keeps seeing "Echo is writing…"\./)).toBeVisible();
@@ -366,7 +366,7 @@ it("a run's detail shows the run as the detail brings it, not as the list had it
     "Asked by",
     "Carla Dias",
     "Started",
-    "Oct 16, 14:02:05",
+    "Oct 16, 2:02:05 PM",
     "Agent",
     "v4 · gpt-4.1-mini",
     "Cost",
@@ -397,7 +397,7 @@ const startedOf = async (listed: ReturnType<typeof run>) => {
 
 // fails if: Started shows when the run was asked for instead of when it left the agent's queue
 it("a run's detail says it started when it left the queue, not when it was asked for", async () => {
-  expect(await startedOf(run(7, { createdAt: at(10, 0, 0), startedAt: at(10, 5, 0) }))).toBe("Oct 16, 10:05:00");
+  expect(await startedOf(run(7, { createdAt: at(10, 0, 0), startedAt: at(10, 5, 0) }))).toBe("Oct 16, 10:05:00 AM");
 });
 
 // fails if: a run still in the agent's queue shows a start it has not had
@@ -412,4 +412,19 @@ it("a run still in the queue has not started, and its detail says so with a dash
     checker: null,
   });
   expect(await startedOf(queued)).toBe("—");
+});
+
+// fails if: the run detail never includes the year for a run from another year
+it("a run's detail includes another year with precise 12-hour time", async () => {
+  expect(await startedOf(run(9, { startedAt: new Date(2025, 9, 16, 12, 5, 9).toISOString() }))).toBe(
+    "Oct 16, 2025, 12:05:09 PM",
+  );
+});
+
+// fails if: the Runs period omits the previous year when its range crosses New Year
+it("the Runs period includes the previous year when its range crosses New Year", async () => {
+  vi.setSystemTime(new Date(2026, 0, 2, 12));
+  const url = `/api/runs?${new URLSearchParams({ from: new Date(2025, 11, 26, 12).toISOString() })}`;
+  renderApp({ "/api/me": SIGNED_IN, ...FILTERS, [url]: page([]) }, "/manage/runs");
+  expect(await screen.findByText("0 runs · Dec 26, 2025 – Jan 2")).toBeVisible();
 });

@@ -1,10 +1,12 @@
 import type { CollectionResponse } from "@agora/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { wasRead, writes } from "@/testing/requests.ts";
 import { CollectionPage } from "./collection-page.tsx";
+
+afterEach(() => vi.useRealTimers());
 
 const NOTION = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a1";
 const FILES = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a3";
@@ -74,17 +76,30 @@ const accessNames = () =>
     .getAllByRole("listitem")
     .map((item) => item.getAttribute("aria-label"));
 
+// fails if: the Access tab drops the year of a grant made outside the current year
+it("the Access tab includes the year of access granted in another year", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+  renderPage({
+    [GRANTS_URL]: {
+      status: 200,
+      body: { grants: [{ ...grantOf(BRUNO), grantedAt: new Date(2025, 9, 5, 10).toISOString() }] },
+    },
+  });
+
+  const bruno = await screen.findByRole("listitem", { name: "Bruno Costa" });
+  expect(within(bruno).getByText("Given by Ana Lima on Oct 5, 2025")).toBeVisible();
+});
+
 // fails if: an Owner is missing from the access list, or a grant does not say who gave it and when
 it("the Access tab lists the Owners first and then each person given access, by whom and when", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   renderPage({ [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO)] } } });
 
   await waitFor(() => expect(accessNames()).toEqual(["Ana Lima", "Bruno Costa"]));
   const ana = screen.getByRole("listitem", { name: "Ana Lima" });
   expect(ana).toHaveTextContent("Owners always have access");
   expect(within(ana).queryByRole("button", { name: "Remove" })).toBeNull();
-  expect(screen.getByRole("listitem", { name: "Bruno Costa" })).toHaveTextContent(
-    `Given by Ana Lima on ${new Date(grantOf(BRUNO).grantedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`,
-  );
+  expect(screen.getByRole("listitem", { name: "Bruno Costa" })).toHaveTextContent("Given by Ana Lima on Oct 5");
   expect(screen.getByRole("tab", { name: "Access · 2" })).toBeInTheDocument();
 });
 

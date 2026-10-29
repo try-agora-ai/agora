@@ -13,6 +13,7 @@ import {
   fetchWorkspaceRun,
   fetchWorkspaceRuns,
 } from "@/lib/api.ts";
+import { formatDate } from "@/lib/date-format.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import { FilterSelect } from "./filter-select.tsx";
 import { LoadError } from "./load-error.tsx";
@@ -59,7 +60,6 @@ const DECISIONS = [
 ] as const;
 type Decision = Exclude<(typeof DECISIONS)[number]["value"], typeof ALL>;
 const isDecision = (value: string): value is Decision => value === "held_or_redone" || value === "flagged";
-const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const failureMessage = (failure: Exclude<ApiFailure, "unauthenticated"> | "refused") =>
   readFailureText(failure === "refused" ? "unavailable" : failure);
 
@@ -177,7 +177,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
     else setList({ kind: "failed", message: failureMessage(result.failure) });
   }
 
-  const days = period === "today" ? DAY.format(range.to) : `${DAY.format(range.from)} – ${DAY.format(range.to)}`;
+  const days = period === "today" ? formatDate(range.to) : `${formatDate(range.from)} – ${formatDate(range.to)}`;
 
   return (
     <div className="flex h-svh flex-col gap-6 overflow-y-auto px-12 pt-10 pb-8">

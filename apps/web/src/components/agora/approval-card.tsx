@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type ApiClient, decideApproval } from "@/lib/api.ts";
 import { type ApprovalState, approvalAfter } from "@/lib/approvals.ts";
+import { formatDate, formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalArgument } from "./approval-argument.tsx";
 import { Avatar } from "./avatar.tsx";
@@ -34,7 +35,7 @@ type Props = {
   names: ReadonlyMap<string, string>;
   viewer: "member" | "reader";
 };
-const time = (at: string) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const time = (at: string) => formatTime(new Date(at));
 
 const LOOK: Record<
   ApprovalState,
@@ -81,7 +82,7 @@ export function ApprovalCard({
   const ttlMinutes = Math.ceil((Date.parse(request.payload.expiresAt) - Date.parse(request.createdAt)) / 60_000);
   const duration = ttlMinutes >= 60 && ttlMinutes % 60 === 0 ? `${ttlMinutes / 60} h` : `${ttlMinutes} min`;
   const by = `Approved by ${names.get(decidedBy ?? "") ?? "Unknown person"} at ${time(decidedAt ?? request.createdAt)}`;
-  const expiry = new Date(request.payload.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const expiry = formatDate(new Date(request.payload.expiresAt));
   const status =
     state === "pending"
       ? `Expires in ${remaining} · ${expiry} at ${time(request.payload.expiresAt)}`
