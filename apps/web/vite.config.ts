@@ -43,6 +43,8 @@ export default defineConfig(() => {
     test: {
       name: "web",
       environment: "jsdom",
+      // Only tests that opt into applyAppStyles load CSS; declarations come from the application's Tailwind build.
+      css: { include: /index\.css/ },
       include: ["src/**/*.test.{ts,tsx}"],
       setupFiles: ["./src/testing/setup.ts"],
       // Every jsdom test is CPU-bound, and the default (one worker per core but one) left no core for the other

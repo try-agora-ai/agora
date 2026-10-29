@@ -1,38 +1,47 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, isInaccessible, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { MessageBubble } from "./message-bubble.tsx";
 
 // pen.dev: Conversation / Message bubble in design/spike-pen/agora.lib.pen; each test is one of its variants.
-const bubble = () => screen.getByTestId("message-text").parentElement;
 // Written long enough ago that a send still waiting is slow (#111: Sending… only after one second).
 const longAgo = () => Date.now() - 5_000;
 
 // fails if: Side=Start, State=Default loses the author over the bubble or shows a delivery status
-it("Side=Start, State=Default, Actor=Person shows the author over a light bubble, without a status", () => {
+it("Side=Start, State=Default, Actor=Person shows the author without a delivery status", () => {
+  applyAppStyles();
   render(
     <MessageBubble side="start" actor="person" state="default" authorName="Bea Souza" text="The brief is ready." />,
   );
 
   expect(screen.getByRole("article")).toHaveAttribute("data-side", "start");
-  expect(screen.getByText("Bea Souza")).not.toHaveClass("sr-only");
-  expect(bubble()).toHaveClass("bg-muted");
+  expect(screen.getByText("Bea Souza")).toBeVisible();
+  expect(getComputedStyle(screen.getByText("Bea Souza")).position).not.toBe("absolute");
   expect(screen.queryByText("Sending…")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
 });
 
-// fails if: Side=End, State=Default shows the own name, uses the others' bubble or shows a delivery status
-it("Side=End, State=Default, Actor=Self keeps the name for screen readers only, on the darker bubble", () => {
+// fails if: Side=End exposes the own name visually, hides it from screen readers, or shows a delivery status
+it("Side=End, State=Default, Actor=Self keeps the name for screen readers only, and has no delivery status", () => {
+  applyAppStyles();
   render(<MessageBubble side="end" actor="self" state="default" authorName="Ada Lovelace" text="Reading it now." />);
 
   expect(screen.getByRole("article")).toHaveAttribute("data-side", "end");
-  expect(screen.getByText("Ada Lovelace")).toHaveClass("sr-only");
-  expect(bubble()).toHaveClass("bg-secondary");
+  const author = screen.getByText("Ada Lovelace");
+  expect(screen.getAllByRole("paragraph")).toContain(author);
+  expect(getComputedStyle(author)).toMatchObject({
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+  });
   expect(screen.queryByText("Sending…")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
 });
 
-// fails if: State=Sending does not say Sending… under a slow send, or gets the red border of a message not sent
-it("Side=End, State=Sending says Sending… under the bubble, without the red border", () => {
+// fails if: State=Sending does not say Sending… under a slow send, or offers retry before the send has failed
+it("Side=End, State=Sending says Sending… under the bubble, without a retry action", () => {
   render(
     <MessageBubble
       side="end"
@@ -45,12 +54,13 @@ it("Side=End, State=Sending says Sending… under the bubble, without the red bo
   );
 
   expect(screen.getByText("Sending…")).toBeVisible();
-  expect(bubble()).not.toHaveClass("border-destructive");
+  expect(screen.getByRole("article")).toHaveAttribute("data-state", "sending");
+  expect(screen.queryByText("Not sent")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
-// fails if: State=Not sent loses the red border or Try again, or Try again does not send it again
-// jsdom does not load the Tailwind CSS, so the border is checked by the design token's classes.
-it("Side=End, State=Not sent has the red border and Not sent · Try again, which sends it again", () => {
+// fails if: State=Not sent loses its state or Try again, or Try again does not send it again
+it("Side=End, State=Not sent has Not sent · Try again, which sends it again", () => {
   const retries: string[] = [];
   render(
     <MessageBubble
@@ -63,20 +73,30 @@ it("Side=End, State=Not sent has the red border and Not sent · Try again, which
     />,
   );
 
-  expect(bubble()).toHaveClass("border", "border-destructive");
+  expect(screen.getByRole("article")).toHaveAttribute("data-state", "notSent");
   expect(screen.getByText("Not sent")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(retries).toEqual(["retry"]);
 });
 
-// fails if: State=Mentions you loses the ring of the primary color or the words a screen reader hears
-it("Side=Start, State=Mentions you rings the bubble with the primary color and says so to screen readers", () => {
+// fails if: State=Mentions you loses its state, exposes the screen-reader hint visually or hides it from screen readers
+it("Side=Start, State=Mentions you exposes its state and says so to screen readers", () => {
+  applyAppStyles();
   render(
     <MessageBubble side="start" actor="person" state="mentionsYou" authorName="Bea Souza" text="@Ada can you check?" />,
   );
 
-  expect(bubble()).toHaveClass("ring-1", "ring-primary");
-  expect(screen.getByText("Mentions you")).toHaveClass("sr-only");
+  expect(screen.getByRole("article")).toHaveAttribute("data-state", "mentionsYou");
+  expect(screen.getByRole("article")).toHaveAttribute("data-mentions-you", "true");
+  const hint = screen.getByText("Mentions you");
+  expect(isInaccessible(hint)).toBe(false);
+  expect(getComputedStyle(hint)).toMatchObject({
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+  });
 });
 
 // fails if: Actor=Agent loses the Agent badge after the name

@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { renderApp, USER } from "@/testing/render-app.tsx";
+import { applyAppStyles } from "@/testing/styles.ts";
 
 const UNAUTHENTICATED = {
   status: 401,
@@ -25,11 +26,12 @@ it("the sign-in page has one top heading, the wordmark", async () => {
 });
 
 // fails if: a provider button stops drawing the brand's own published button, or the label a screen reader reads
-// leaves the wording the brand allows
+// leaves the wording the brand allows, or the screen-reader label duplicates the label already drawn in the asset
 it.each([
   { label: "Sign in with Google", asset: /\/google-signin-light-square\.svg\b/ },
   { label: "Sign in with Microsoft", asset: /\/ms-symbollockup_signin_light\.svg\b/ },
 ])("$label draws the brand's own button and is named by its label", async ({ label, asset }) => {
+  applyAppStyles();
   renderApp({ "/api/me": UNAUTHENTICATED });
 
   const button = await screen.findByRole("button", { name: label });
@@ -38,7 +40,14 @@ it.each([
   expect(images).toHaveLength(1);
   expect(images[0]).toHaveAttribute("src", expect.stringMatching(asset));
   expect(images[0]).toHaveAttribute("aria-hidden", "true");
-  expect(within(button).getByText(label)).toHaveClass("sr-only");
+  expect(button).toHaveAccessibleName(label);
+  expect(getComputedStyle(within(button).getByText(label))).toMatchObject({
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+  });
   // That the asset is the brand's file, unedited and at its own size, is checked where it loads: e2e/sign-in-page.spec.ts.
 });
 

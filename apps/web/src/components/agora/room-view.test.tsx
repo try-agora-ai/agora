@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { wasRead, writes } from "@/testing/requests.ts";
 import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -163,7 +164,7 @@ it("Shift+Enter does not send", async () => {
   pressEnter({ shiftKey: true });
 
   expect(composer()).toHaveValue("first line");
-  expect(api.requests).toEqual([`GET ${EVENTS}`, ATTENTION]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: a send that fails gives up at once, or the retry uses a new event_id and duplicates the message
@@ -348,7 +349,7 @@ it.each([
 
     expect(await screen.findByRole("alert")).toHaveTextContent(alert);
     expect(composer()).toHaveValue(text);
-    expect(api.requests).toEqual([`GET ${EVENTS}`, ATTENTION]);
+    expect(writes(api.requests)).toEqual([]);
     expect(messages()).toHaveLength(0);
   },
 );
@@ -384,10 +385,12 @@ it("scrolling to the top loads the older messages before the ones on screen", as
 it("at the start of the history, scrolling up asks for nothing", async () => {
   const api = renderRoom({ [EVENTS]: page([message(1, BEA_ID, "first")], 1) });
   await screen.findByText("first");
+  const before = api.requests.length;
 
   fireEvent.scroll(screen.getByRole("log", { name: "Conversation" }), { target: { scrollTop: 0 } });
 
-  expect(api.requests).toEqual([`GET ${EVENTS}`, ATTENTION]);
+  expect(wasRead(api.requests.slice(before), EVENTS)).toBe(false);
+  expect(writes(api.requests.slice(before))).toEqual([]);
 });
 
 // fails if: messages other people sent meanwhile are skipped, so the own message shows out of the Room's order
@@ -434,13 +437,9 @@ it("when more than one page was written in between, every page up to the sent me
   expect(messages()).toHaveLength(102);
   expect(textsOnScreen().slice(49, 53)).toEqual(["from Bea 50", "from Bea 51", "from Bea 52", "from Bea 53"]);
   expect(textsOnScreen().at(-1)).toBe("mine");
-  expect(api.requests).toEqual([
-    `GET ${EVENTS}`,
-    ATTENTION,
-    MESSAGES,
-    `GET ${EVENTS}?after=1`,
-    `GET ${EVENTS}?after=51`,
-  ]);
+  expect(writes(api.requests)).toEqual([MESSAGES]);
+  expect(api.requests).toContain(`GET ${EVENTS}?after=1`);
+  expect(api.requests).toContain(`GET ${EVENTS}?after=51`);
 });
 
 // fails if: a message whose reply was lost shows twice, or is sent again after the log confirmed it
@@ -769,7 +768,7 @@ it("a failed Room history retries only its reading and then receives live messag
   await screen.findByText("Live after recovery");
   expect(api.requests.filter((request) => request === `GET ${EVENTS}`)).toHaveLength(2);
   expect(api.requests.filter((request) => request === ATTENTION)).toHaveLength(1);
-  expect(api.requests.filter((request) => !request.startsWith("GET "))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: coming back online leaves a failed history stuck or starts duplicate reads

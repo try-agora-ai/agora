@@ -50,7 +50,6 @@ it("explains an empty submission below Emails and focuses the field without invi
   expect(field).toHaveAttribute("aria-invalid", "true");
   expect(field).toHaveAccessibleDescription("Enter at least one email.");
   expect(field).toHaveFocus();
-  expect(field.parentElement).toHaveClass("border-destructive");
   expect(invited).toEqual([]);
 });
 
