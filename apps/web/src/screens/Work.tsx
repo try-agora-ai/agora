@@ -302,6 +302,10 @@ export function Work({
     (answer) => {
       if (answer === null || roomId === null) return;
       const { result, history } = answer;
+      if (!result.ok && result.failure === "unauthenticated") {
+        onSignedOut();
+        return;
+      }
       // #108: an Owner can read a Room without belonging to it; only active membership reopens it from home.
       if (
         route.kind === "home" &&
@@ -321,7 +325,6 @@ export function Work({
         rememberLastRoom(user.id, workspace.id, result.value.id);
         setRoom({ kind: "loaded", room: result.value, history });
       } else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
-      else if (result.failure === "unauthenticated") onSignedOut();
       else setRoom({ kind: "failed", roomId, message: failureText(result.failure) });
     },
     roomId !== null && !roomSuspended,

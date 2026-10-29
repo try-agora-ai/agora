@@ -50,6 +50,32 @@ it("switching Rooms requests the Room and its events before either answers", asy
 
 const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
 
+// fails if: a 401 from the remembered Room silently returns home instead of ending the session.
+it("a remembered Room that returns 401 shows the sign-in page even when the list succeeds", async () => {
+  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
+  const room = Promise.withResolvers<Reply>();
+  const { api, live } = renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    [`/api/rooms/${ROOM_B.id}`]: room.promise,
+    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+  });
+  await within(await screen.findByRole("navigation", { name: "Sidebar" })).findByRole("link", { name: "Design team" });
+  expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`);
+  await act(async () =>
+    room.resolve({
+      status: 401,
+      body: { type: "about:blank", title: "Unauthorized", status: 401, code: "unauthenticated" },
+    }),
+  );
+
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Sign in with Google" })).not.toBeNull());
+  expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  expect(screen.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Choose a Room" })).toBeNull();
+  expect(live.opened).toHaveLength(0);
+});
+
 // fails if: an unsolicited reopening failure replaces home with an error or keeps a Room selected.
 it.each([
   ["503", { status: 503, body: {} }],
@@ -216,7 +242,7 @@ it("cancels the old Room and events together and ignores their late answers", as
   expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
 });
 
-// fails if: reopening the remembered Room waits for the sidebar list to confirm membership.
+// fails if: reopening waits for the sidebar list to confirm membership, or never selects the opened Room.
 it("a remembered Room opens for a member while the list of Rooms is still pending", async () => {
   rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
   const list = Promise.withResolvers<Reply>();
@@ -234,6 +260,7 @@ it("a remembered Room opens for a member while the list of Rooms is still pendin
   expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_B.id}`)).toHaveLength(1);
   await act(async () => list.resolve(ROOMS));
   expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+  expect(within(sidebar()).getByRole("link", { name: "Design team" })).toHaveAttribute("aria-current", "page");
 });
 
 // fails if: retrying a failed prefetched history reuses that failed promise instead of fetching a fresh page.
