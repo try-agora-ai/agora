@@ -1,4 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { composer } from "./support/collaboration.ts";
 import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
@@ -57,7 +58,7 @@ const agentMessagesOf = (page: Page) =>
   conversation(page).locator('[data-actor="agent"]').getByTestId("message-text").allInnerTexts();
 
 async function send(page: Page, text: string) {
-  const box = page.getByRole("combobox", { name: "Message" });
+  const box = composer(page);
   await box.fill(text);
   await box.press("Enter");
   await expect(conversation(page).getByTestId("message-text").filter({ hasText: text })).toHaveCount(1);
@@ -65,7 +66,7 @@ async function send(page: Page, text: string) {
 
 /** Writes "@Atlas" through the mention list, as a person does, then the rest, and sends it. */
 async function mentionAtlas(page: Page, request: string) {
-  const box = page.getByRole("combobox", { name: "Message" });
+  const box = composer(page);
   await box.pressSequentially("@Atl");
   await page
     .getByRole("listbox", { name: "Mention" })
@@ -120,9 +121,9 @@ test("the seven steps of the demo", async ({ browser }) => {
 
   // fails if: a message reaches the other person late, out of order, or without "is typing" while it is written
   await test.step("3. both exchange messages and see them in the same order, with who is typing", async () => {
-    await igor.page.getByRole("combobox", { name: "Message" }).pressSequentially("We ship on Friday");
+    await composer(igor.page).pressSequentially("We ship on Friday");
     await expect(julia.page.getByRole("status", { name: "Typing" })).toContainText("Igor Santos");
-    await igor.page.getByRole("combobox", { name: "Message" }).press("Enter");
+    await composer(igor.page).press("Enter");
     await send(julia.page, "Release notes by Thursday");
     await send(igor.page, "And support hears about it on Thursday afternoon");
 

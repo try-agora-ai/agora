@@ -1,5 +1,5 @@
 import { Users } from "lucide-react";
-import type { KeyboardEventHandler } from "react";
+import { type KeyboardEventHandler, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import { MentionOption } from "./mention-option.tsx";
@@ -23,6 +23,10 @@ type Props = {
  * it, Esc closes. The scrollable list is also a Tab stop and uses the same keys, returning focus to the textarea.
  */
 export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onViewMembers, onKeyDown }: Props) {
+  const activeOption = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    activeOption.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [activeIndex, options]);
   const noAgent = !options.some((option) => option.type === "agent");
   return (
     <div className="absolute right-0 bottom-full left-0 z-10 mb-2 flex max-h-80 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
@@ -44,6 +48,7 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
           <div
             key={`${option.type}:${option.id}`}
             id={`${id}-${index}`}
+            ref={index === activeIndex ? activeOption : undefined}
             role="option"
             aria-selected={index === activeIndex}
             tabIndex={-1}
