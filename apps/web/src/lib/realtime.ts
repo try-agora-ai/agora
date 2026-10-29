@@ -24,6 +24,8 @@ type EventSourceLike = {
 export type RoomFollower = {
   /** The `last_seen_seq` to send when (re)connecting; `undefined` asks for only what comes next. */
   position(): number | undefined;
+  /** The end of the replay advertised by ready; it never advances the Room's applied cursor. */
+  replay?(through: number): void;
   event(event: RoomEvent): void;
   /**
    * The person is no longer an active member: the Room is not followed anymore. `suspended` when they lost access to a
@@ -156,6 +158,12 @@ export function createRealtime({
       for (const room of data?.rooms ?? []) {
         if (followers.get(room.roomId)?.position() === undefined && !delivered.has(room.roomId))
           delivered.set(room.roomId, room.lastSeq);
+      }
+      if (data) {
+        const replayEnds = new Map(data.rooms.map((room) => [room.roomId, room.lastSeq]));
+        // #465: an omitted Room has no advertised replay; release the offline fallback without moving its cursor.
+        for (const [roomId, follower] of followers)
+          follower.replay?.(replayEnds.get(roomId) ?? follower.position() ?? 0);
       }
       retiring?.close();
       retiring = undefined;

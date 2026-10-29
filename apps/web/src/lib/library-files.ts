@@ -1,5 +1,6 @@
 import type { LibraryFileResponse } from "@agora/contracts";
 import { sizeText } from "./connections.ts";
+import { formatDate } from "./date-format.ts";
 
 // The epic's limit for a file (#2, D2), which the API also holds (LIBRARY_UPLOAD_MAX_BYTES): the screen refuses before
 // sending, so 64 MB do not travel to be refused.
@@ -39,7 +40,7 @@ export function uploadedText(at: Date, now: Date): string {
   const dayOf = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
   if (dayOf(at) === dayOf(now)) return "today";
   if (dayOf(at) === dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "yesterday";
-  return `on ${at.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) })}`;
+  return `on ${formatDate(at, now)}`;
 }
 
 /** "Uploaded by Ana Lima ", or "Uploaded " for a file whose sender was not kept (#298): what comes before when. */

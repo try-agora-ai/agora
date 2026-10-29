@@ -14,6 +14,7 @@ import {
   retireTool,
 } from "@/lib/api.ts";
 import { andList, dayText } from "@/lib/connections.ts";
+import { formatDateTime } from "@/lib/date-format.ts";
 import { audienceEffectText, dateText, markOf, type Tool, tokenNameOf, toolConnectedText } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
@@ -39,10 +40,6 @@ type Props = {
 };
 
 const WORKSPACE = "workspace";
-
-/** "Oct 25, 10:14", as the design writes when the list was read. */
-const updatedText = (at: Date) =>
-  at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** What "Update list" changed (design/379-tools, Linear · List updated): what the server offers now and what it left. */
 function listChangeText(name: string, added: string[], removed: string[]): string {
@@ -281,7 +278,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
             </p>
           </div>
           <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
-            {listChange === null ? `Updated ${updatedText(new Date(tool.connectedAt))}` : "Updated just now"}
+            {listChange === null ? `Updated ${formatDateTime(new Date(tool.connectedAt))}` : "Updated just now"}
           </span>
           <Button variant="outline" onClick={() => setDialog("update")}>
             <RefreshCw aria-hidden />

@@ -1,5 +1,5 @@
 import type { ProblemCode, ToolResponse } from "@agora/contracts";
-import { dayText } from "./connections.ts";
+import { formatDate } from "./date-format.ts";
 
 export type Tool = ToolResponse;
 
@@ -18,11 +18,9 @@ export function markOf(serverUrl: string): "linear" | "mcp_server" {
 /** What the server calls the token: Linear's is an API key (design/379-tools, "Textos"). */
 export const tokenNameOf = (serverUrl: string) => (markOf(serverUrl) === "linear" ? "API key" : "token");
 
-/** "Oct 25, 2026", in the reader's time zone. */
-export const dateText = (at: Date) =>
-  at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+export const dateText = formatDate;
 
-/** "Connected by Ana Lima on Oct 25, 2026 · agora-bot@acme.com": who, when, and the account it acts as; never the token. */
+/** "Connected by Ana Lima on Oct 25 · agora-bot@acme.com": who, when, and the account it acts as; never the token. */
 export function toolConnectedText(tool: Tool): string {
   const who = tool.connectedBy.name ?? "a former member";
   return `Connected by ${who} on ${dateText(new Date(tool.connectedAt))} · ${tool.account.name}`;
@@ -32,7 +30,7 @@ export function toolConnectedText(tool: Tool): string {
 export const refusedText = (tool: Tool, now: Date) =>
   tool.needsReconnectingSince === null
     ? "Agents can't use it"
-    : `Since ${dayText(new Date(tool.needsReconnectingSince), now)} · agents can't use it`;
+    : `Since ${formatDate(new Date(tool.needsReconnectingSince), now)} · agents can't use it`;
 
 /** "12 operations · 5 Read". */
 export function operationsText(tool: Tool): string {

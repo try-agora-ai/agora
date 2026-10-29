@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchAccessLog, fetchAllRooms } from "@/lib/api.ts";
+import { formatDate, formatTime } from "@/lib/date-format.ts";
 import { roomPath } from "@/lib/route.ts";
 import { Avatar } from "./avatar.tsx";
 import { FilterSelect } from "./filter-select.tsx";
@@ -26,11 +27,8 @@ type Filter = { roomId?: string; userId?: string };
 type Loaded<T> = { kind: "loading" } | { kind: "loaded"; value: T } | { kind: "failed"; message: string };
 
 const ALL = "all";
-const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
-const TIME = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-/** pen.dev, Manage / All rooms / Access log: "Oct 16, 2026 · 10:42", in the person's time zone. */
-const openedAt = (iso: string) => `${DAY.format(new Date(iso))} · ${TIME.format(new Date(iso))}`;
+const openedAt = (iso: string) => `${formatDate(new Date(iso))} · ${formatTime(new Date(iso))}`;
 
 /** The columns of each table, header and rows alike, with the widths of the design. */
 const COLUMNS_ROOMS = "grid grid-cols-[minmax(0,1fr)_280px_96px_16px] items-center gap-4 px-3";

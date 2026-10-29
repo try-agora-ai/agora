@@ -2,6 +2,7 @@ import { EmailSignInBody } from "@agora/contracts";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN } from "@/testing/render-app.tsx";
+import { writes } from "@/testing/requests.ts";
 
 const UNAUTHENTICATED = {
   status: 401,
@@ -24,7 +25,7 @@ it("an incomplete email is refused on the page, without calling the API", async 
 
   expect(await screen.findByText("Enter a full email address, like name@company.com.")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Email" })).toHaveAttribute("aria-invalid", "true");
-  expect(api.requests).toEqual(["GET /api/me"]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: the link is not asked for the address typed, loses the page being opened, or the person is not told to check

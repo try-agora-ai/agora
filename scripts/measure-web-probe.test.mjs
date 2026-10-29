@@ -80,3 +80,37 @@ test("CLS phase boundaries drain pending shifts and reset the session", () => {
   emit([{ startTime: 400, value: 0.01, hadRecentInput: false }]);
   assert.equal(window.measure.cls, 0.01);
 });
+
+// fails if: ready omits the subscribed Room or advertises the old history cursor instead of the replay end
+test("ready advertises each subscribed Room's current last seq before delivering events", () => {
+  const tasks = [];
+  const window = {};
+  runInNewContext(`(${browserProbe.toString()})()`, {
+    window,
+    URL,
+    setTimeout: (task) => tasks.push(task),
+    MessageEvent,
+    PerformanceObserver: class {
+      observe() {
+        // This transport-only test does not deliver performance entries.
+      }
+    },
+  });
+  const first = new window.EventSource("/api/realtime?room=room_a:500&room=room_b:10&stream=first");
+  const ready = [];
+  first.addEventListener("ready", (event) => ready.push(JSON.parse(event.data)));
+  tasks.shift()();
+  assert.deepEqual(ready, [
+    {
+      rooms: [
+        { roomId: "room_a", lastSeq: 500 },
+        { roomId: "room_b", lastSeq: 500 },
+      ],
+    },
+  ]);
+  window.measure.lastSeq = 600;
+  const replacement = new window.EventSource("/api/realtime?room=room_a:500&stream=second");
+  replacement.addEventListener("ready", (event) => ready.push(JSON.parse(event.data)));
+  tasks.shift()();
+  assert.deepEqual(ready[1], { rooms: [{ roomId: "room_a", lastSeq: 600 }] });
+});

@@ -1,5 +1,7 @@
 import type { CollectionResponse, DataSourceListResponse } from "@agora/contracts";
 
+import { formatDate } from "./date-format.ts";
+
 type Item = CollectionResponse["items"][number];
 type DataSource = DataSourceListResponse["dataSources"][number];
 
@@ -67,6 +69,4 @@ export const connectionKindsText = (kinds: ConnectionKind[]) => listOf(kinds.map
 /** "5 items", "1 item". */
 export const itemCountText = (count: number) => (count === 1 ? "1 item" : `${count} items`);
 
-/** "Oct 5, 2026". */
-export const dayOf = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+export const dayOf = (iso: string) => formatDate(new Date(iso));

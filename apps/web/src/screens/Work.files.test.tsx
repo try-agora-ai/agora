@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { writes } from "@/testing/requests.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN } from "../testing/render-app.tsx";
 
 const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a5d1", name: "Ana Lima" };
@@ -22,6 +23,39 @@ const file = (name: string, overrides: Record<string, unknown>) => ({
   ...overrides,
 });
 type Reply = { status: number; body: unknown };
+
+// fails if: Files drops another year from its connection metadata or an uploaded file's date
+it.each(["/library/connections", "/library/connections/files"])(
+  "Files includes another year in its dates at %s",
+  async (path) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+    renderApp(
+      {
+        "/api/me": SIGNED_IN,
+        "/api/rooms": NO_ROOMS,
+        "/api/library/connections": { status: 200, body: { connections: [] } },
+        "/api/library/files": {
+          status: 200,
+          body: {
+            connectedBy: ANA,
+            connectedAt: new Date(2025, 9, 3, 10).toISOString(),
+            files: [file("sales-playbook.docx", { createdAt: new Date(2025, 9, 5, 10).toISOString() })],
+          },
+        },
+      },
+      path,
+    );
+
+    if (path === "/library/connections") {
+      const row = await screen.findByRole("listitem", { name: "Files" });
+      expect(within(row).getByText("Connected by Ana Lima on Oct 3, 2025")).toBeVisible();
+    } else {
+      expect(await screen.findByText("Connected by Ana Lima on Oct 3, 2025 · 1 file")).toBeVisible();
+      const row = screen.getByRole("listitem", { name: "sales-playbook.docx" });
+      expect(within(row).getByText("1.8 MB · Uploaded by Ana Lima on Oct 5, 2025")).toBeVisible();
+    }
+  },
+);
 
 /** A file of `size` bytes, without holding them: only its size and name are read before it is sent. */
 function fileOf(name: string, size: number): File {
@@ -49,7 +83,7 @@ it("a file over 50 MB and an image are refused on the screen, naming each, and n
     "market-study-2026.pdf is 64 MB, so it wasn't uploaded. Files can be up to 50 MB.",
     "team-photo.png wasn't uploaded: images aren't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
   ]);
-  expect(api.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
   expect(
     within(screen.getByRole("main")).getByText(
       "No files yet. What you upload is indexed for the Collections that include Files.",
@@ -102,7 +136,7 @@ it("an upload shows Uploading, then the file waits to be indexed and is read aga
   expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent(
     "220 KB · Uploaded by Ana Lima just nowQueuedWaiting to be indexed",
   );
-  expect(screen.getByText("Connected by Ana Lima on Oct 22, 2026 · 1 file")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 22 · 1 file")).toBeVisible();
   await vi.advanceTimersByTimeAsync(5_000);
   await waitFor(() =>
     expect(screen.getByRole("listitem", { name: "pricing-2026.csv" })).toHaveTextContent("IndexedSearchable"),
@@ -165,7 +199,7 @@ it("the API's refusal names the file, and each file says how its text stands", a
     "signed-contract-scan.pdf1.8 MB · Uploaded by Ana Lima yesterdayFailedNo text found. Scanned PDFs aren't supported.",
   ]);
   // #298: who connected Files, with the first file, and how many it holds.
-  expect(screen.getByText("Connected by Ana Lima on Oct 3, 2026 · 3 files")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 3 · 3 files")).toBeVisible();
 
   fireEvent.change(screen.getByLabelText("Choose files to upload"), {
     target: { files: [fileOf("notes.txt", 2_000)] },
@@ -193,7 +227,7 @@ it("files held over the page turn the zone into Drop, and dropped files are chec
     "archive.zip wasn't uploaded: its type isn't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
   );
   expect(screen.getByText("Drag files here, or upload them")).toBeVisible();
-  expect(api.requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: a list asked before an upload, answered after it, takes away the uploaded file or stops reading the list
@@ -289,6 +323,7 @@ it("an upload shows the percentage of the file sent as it goes, and who sends it
 
 // fails if: the row of Files in Connections does not say who connected it with the first file, and when (#298)
 it("the row of Files says who connected it, with the first file", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -303,7 +338,7 @@ it("the row of Files says who connected it, with the first file", async () => {
   );
 
   const row = await screen.findByRole("listitem", { name: "Files" });
-  expect(within(row).getByText("Connected by Ana Lima on Oct 3, 2026")).toBeVisible();
+  expect(within(row).getByText("Connected by Ana Lima on Oct 3")).toBeVisible();
 });
 
 // fails if: a file is removed without asking first, stays listed once removed, or a file a Room uses is refused
@@ -341,7 +376,7 @@ it("Remove asks first; a file Rooms use is not removed and the dialog says how m
   expect(asked).toHaveTextContent(
     "Agents stop finding it, and their citations of it show it as deleted. This can't be undone.",
   );
-  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
   fireEvent.click(within(asked).getByRole("button", { name: "Remove file" }));
   expect(await within(asked).findByRole("alert")).toHaveTextContent(
     "plan-2026.md feeds 2 Collections used in 3 Rooms, so it wasn't removed. Take those Collections out of the Rooms first, then try again.",
@@ -359,7 +394,7 @@ it("Remove asks first; a file Rooms use is not removed and the dialog says how m
 
   await waitFor(() => expect(screen.queryByRole("listitem", { name: "notes.md" })).toBeNull());
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([
+  expect(writes(api.requests)).toEqual([
     `DELETE /api/library/files/${plan.id}`,
     `DELETE /api/library/files/${notes.id}`,
   ]);
