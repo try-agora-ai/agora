@@ -56,5 +56,6 @@ test("the AGENTS.md of the repository is within the limits", () => {
 test("bun run verify runs the check", () => {
   const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(scripts["check:agents"], "node scripts/check-agents-md.mjs");
-  assert.match(scripts.verify, /bun run check:agents/);
+  assert.match(scripts.verify, /node scripts\/verify\.mjs$/);
+  assert.match(readFileSync(new URL("./verify.mjs", import.meta.url), "utf8"), /"check:agents"/);
 });

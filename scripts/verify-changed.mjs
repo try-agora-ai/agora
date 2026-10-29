@@ -1,14 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { staticChecks } from "./verify.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
 export function verificationSteps(files) {
   files = files.filter((file) => !file.endsWith(".md"));
-  const pkg = JSON.parse(readFileSync(`${repoRoot}/package.json`, "utf8"));
   const steps = [
-    { name: "static", command: ["bash", "-c", pkg.scripts.verify.split(" && bun run typecheck")[0]] },
+    { name: "static", command: ["bash", "-c", staticChecks.map((name) => `bun run ${name}`).join(" && ")] },
     { name: "typecheck", command: ["bun", "run", "typecheck"] },
   ];
   for (const parent of ["apps", "packages"]) {

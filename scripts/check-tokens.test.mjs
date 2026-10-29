@@ -163,7 +163,8 @@ test("index.css declares the values in a single :root block", () => {
 test("bun run verify runs the token check", () => {
   const { scripts } = JSON.parse(read("package.json"));
   assert.equal(scripts["check:tokens"], "node scripts/check-tokens.mjs");
-  assert.match(scripts.verify, / bun run check:tokens /);
+  assert.match(scripts.verify, /node scripts\/verify\.mjs$/);
+  assert.match(read("scripts/verify.mjs"), /"check:tokens"/);
 });
 
 // fails if: the generator goes back to reading the values from the CSS, making the CSS the source again (ADR-0028)

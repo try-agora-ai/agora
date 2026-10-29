@@ -121,6 +121,8 @@ bun run verify                                    # CI completo no commit final:
 ./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
 ```
 
+O `verify` roda os checks independentes e o typecheck em paralelo: metade dos núcleos disponíveis, arredondada para baixo, no mínimo um, ajustável por `VERIFY_CONCURRENCY=2 bun run verify`. Depois dos testes de scripts, os testes dos workspaces rodam em série por padrão para evitar timeouts com a máquina compartilhada sob carga; use `VERIFY_TEST_CONCURRENCY=2 bun run verify` para aumentar somente esse limite. As duas variáveis aceitam inteiros positivos. Os limites contam processos de passos; cada ferramenta mantém seus workers internos. Build e bundle esperam os testes. Cada passo mostra sua saída em um bloco e termina com `ok` ou `FAIL`, nome e duração em segundos; uma fase com falha impede as seguintes, após esperar todos os passos já iniciados da fase.
+
 | Comando | O que faz |
 | --- | --- |
 | `bun run test:mutation:changed` | Testa mutações só nas linhas alteradas de fontes TypeScript contra `origin/development`; imprime arquivo, linha, resultado e seleção de testes, e falha com sobreviventes, sem cobertura, sem testes ou após 600 s. Usa testes alterados no pacote, ou os relacionados se não houver; roda no `verify` e no CI local. `--base <ref>` muda a comparação e `--timeout-ms <n>` encurta o prazo. Restaura as fontes ao terminar; não edite o worktree durante a execução. [Decisão e limites](docs/adr/0075-diff-mutation-testing.md). |

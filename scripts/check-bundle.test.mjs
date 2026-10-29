@@ -146,7 +146,8 @@ test("check:bundle builds the current web in production and passes", () => {
 // fails if: the locally runnable budget gate is detached from verify or CI
 test("verify and CI run the budget gate", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.match(pkg.scripts.verify, /&& bun run check:bundle(?: &&|$)/);
+  assert.equal(pkg.scripts.verify, "bun run check:node && node scripts/verify.mjs");
+  assert.match(readFileSync(new URL("./verify.mjs", import.meta.url), "utf8"), /step\("check:bundle"\)/);
   assert.match(
     readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"),
     /run: bun run check:bundle/,
