@@ -673,7 +673,7 @@ it("while older messages load, a line at the top says Loading earlier messages�
 
   fireEvent.scroll(screen.getByRole("log", { name: "Conversation" }), { target: { scrollTop: 0 } });
 
-  expect(await screen.findByRole("status")).toHaveTextContent("Loading earlier messages…");
+  expect(await screen.findByText("Loading earlier messages…")).toHaveRole("status");
   older.release(page([message(1, BEA_ID, "first"), message(2, ADA.id, "second")], 3));
   expect(await screen.findByText("first")).toBeVisible();
   expect(screen.queryByText("Loading earlier messages…")).toBeNull();

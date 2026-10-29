@@ -112,7 +112,7 @@ it("an Owner opens a Room they are not in from All rooms: read-only, and not add
 
   expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
   expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
   expect(within(sidebar()).getByRole("link", { name: "Design team" })).not.toHaveAttribute("aria-current");
 });
@@ -146,7 +146,7 @@ it("after Join Room the Room joins the Owner's Work sidebar, selected", async ()
     "aria-current",
     "page",
   );
-  expect(screen.getByRole("textbox")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
 });
 
 const JOINED = {

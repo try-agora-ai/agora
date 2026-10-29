@@ -449,9 +449,9 @@ test("two people create and join a shared Room using only the keyboard controls"
     expect(log?.properties?.some((property) => property.name === "live" && property.value.value === "polite")).toBe(
       true,
     );
-    // A textbox today, a combobox once #466 lands: the name is what this journey needs.
+    // ARIA 1.2: Message keeps its native textbox role while suggesting mentions.
     const named = nodes.filter((node) => node.name?.value === "Message").map((node) => node.role?.value);
-    expect(named.some((role) => role === "textbox" || role === "combobox")).toBe(true);
+    expect(named.some((role) => role === "textbox")).toBe(true);
   } finally {
     await session.detach();
   }

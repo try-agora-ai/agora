@@ -203,11 +203,12 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
     onSend(text, { mentions, mentionSpans });
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (listOpen && query) {
       if (event.key === "Escape") {
         event.preventDefault();
         setDismissedAt(query.at);
+        textarea.current?.focus();
         return;
       }
       if (shown.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
@@ -238,8 +239,13 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
           hasAgents={hasAgents}
           onChoose={choose}
           onViewMembers={onViewMembers}
+          onKeyDown={onKeyDown}
         />
       )}
+      {/* ARIA 1.2 textbox does not support aria-expanded; status announces the popup without changing textarea semantics. */}
+      <p role="status" aria-label="Mention suggestions" className="sr-only">
+        {listOpen ? "Mention suggestions open." : "Mention suggestions closed."}
+      </p>
       <TypingLine names={typingNames} />
       {note !== null && (
         <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-normal">
@@ -272,6 +278,8 @@ export function Composer({ roomName, onSend, onDraftChange, typingNames, candida
           <Textarea
             ref={textarea}
             aria-label="Message"
+            aria-autocomplete="list"
+            aria-haspopup="listbox"
             placeholder={`Message ${roomName}…`}
             value={draft.text}
             onChange={(event) => {

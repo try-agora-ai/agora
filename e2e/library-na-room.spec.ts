@@ -1,5 +1,6 @@
 import { type ReceivedSpan, startOtlpReceiver } from "@agora/telemetry/testing";
 import { type Browser, type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
+import { composer } from "./support/collaboration.ts";
 import { chooseSourceRoot } from "./support/connections.ts";
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import { changeSource } from "./support/fake-sources.ts";
@@ -106,7 +107,7 @@ const agentTexts = async (page: Page) =>
 
 /** Writes "@Atlas" through the mention list, as a person does, then the rest, and sends it. */
 async function mentionAtlas(page: Page, request: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = composer(page);
   await box.pressSequentially("@Atl");
   await page
     .getByRole("listbox", { name: "Mention" })
