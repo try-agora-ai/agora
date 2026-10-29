@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
   api,
@@ -12,9 +13,11 @@ import {
   tick,
 } from "./support/collaboration.ts";
 import { FakeModel } from "./support/fake-model.ts";
+import { withMemberAddDiagnostics } from "./support/member-diagnostics.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
 import { openSidebarPage } from "./support/sidebar.ts";
+import { stackInfo } from "./support/stack.ts";
 
 // People, roles and access in the collaboration, from the QA of 2026-10-26: each person in a browser of their own,
 // in a Room created by the test. The journeys that QA found broken belong to the issues that fix them (#451, #485,
@@ -33,8 +36,22 @@ async function addPerson(page: Page, email: string) {
   await (await members(page)).getByRole("button", { name: "Add people" }).click();
   const dialog = page.getByRole("dialog", { name: "Add people" });
   await dialog.getByText(email, { exact: true }).click();
-  await dialog.getByRole("button", { name: "Add 1 member" }).click();
-  await expect(dialog).toHaveCount(0);
+  const roomId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  await withMemberAddDiagnostics(
+    page,
+    roomId,
+    async () => {
+      await dialog.getByRole("button", { name: "Add 1 member" }).click();
+      await expect(dialog).toHaveCount(0);
+    },
+    () => readFile(stackInfo().apiLogFile, "utf8"),
+    async (report) => {
+      await test.info().attach("add-people-diagnostics", {
+        body: Buffer.from(JSON.stringify(report, null, 2)),
+        contentType: "application/json",
+      });
+    },
+  );
 }
 
 async function rename(page: Page, name: string) {

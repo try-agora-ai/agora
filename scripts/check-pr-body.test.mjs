@@ -28,6 +28,18 @@ test("a complete description passes", () => {
   assert.deepEqual(checkPrBody(filled()), []);
 });
 
+// fails if: an unresolved diagnostic must falsely close its issue, or a reference fills an empty section
+test("a diagnostic may reference its issue without closing it", () => {
+  assert.deepEqual(checkPrBody(filled({ closing: "Refs #580" })), []);
+  assert.equal(checkPrBody(filled({ closing: "Refs #0" })).length, 1);
+  assert.equal(checkPrBody(filled({ closing: "Refs #N" })).length, 1);
+  assert.equal(
+    checkPrBody(filled({ closing: "Refs #580" }).replace("## Em uma frase\n\nTexto.", "## Em uma frase\n\nRefs #580"))
+      .length,
+    1,
+  );
+});
+
 test("the unfilled template fails: empty sections, table without rows and no issue number", () => {
   const errors = checkPrBody(template);
   // Eight empty text sections (all but the table and the reviewer's), the table and the Closes.
