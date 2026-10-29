@@ -54,22 +54,23 @@ O check lê a descrição com um parser conforme o GFM (`micromark`, pelo `mdast
 
 O check confere a forma, não o conteúdo: não confere se a prova prova o critério, nem se a issue citada existe.
 
-O mesmo workflow (nome na tela do pull request: "Pull request format", job "Branches, description, tests, dependencies and commits") roda mais quatro checks. Eles rodam sobre o commit do próprio pull request e o comparam com o ponto em que ele saiu da branch de destino (`development` ou `main`); assim não acusam o que outro pull request já levou para lá (ADR-0015 e ADR-0016):
+O mesmo workflow (nome na tela do pull request: "Pull request format", job "Branches, description, tests, dependencies and commits") roda mais cinco checks. Eles rodam sobre o commit do próprio pull request e o comparam com o ponto em que ele saiu da branch de destino (`development` ou `main`); assim não acusam o que outro pull request já levou para lá (ADR-0015 e ADR-0016):
 
 - **Origem e destino** (`scripts/check-branch-flow.mjs`): falha se um pull request para a `main` não vier de `development` ou de uma branch `hotfix/*`, se um pull request para `development` vier da `main`, ou se o destino for outra branch.
+- **Tamanho** (`scripts/check-pr-size.mjs`): soma adições e remoções por `git diff --numstat` e recusa mais de 400 linhas não geradas, salvo com a linha `PR grande: <motivo>`. Exclui `packages/domain/migrations/meta/`, `bun.lock`, `skills-lock.json`, capturas e imagens (`png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, `ico`, `avif`), `apps/web/src/components/ui/` e as pastas em `.agents/skills/` das skills instaladas no lock da base ou do head. Binários não têm linhas no numstat. O revisor confere se a exceção se sustenta.
 - **Testes protegidos** (`scripts/check-test-protection.mjs`): falha se um arquivo de teste (`*.test.*` ou `*.spec.*`) foi apagado ou se, em algum arquivo de teste, caiu o número de casos (`it`, `test`) ou de asserções (`expect`, `assert`). Caso desligado (`todo`, `skip`, `skipIf`, `runIf`, `fails`) não conta como caso. Passa se a descrição tiver a linha `Testes alterados: <motivo>`.
 - **Dependência nova** (`scripts/check-new-deps.mjs`): falha se algum `package.json` ganhou uma dependência que não tem a linha `Dependência nova: <pacote> — <motivo>` na descrição. Mudança de versão e pacote do próprio repositório (`workspace:`) não contam.
 - **Commits e título** (`scripts/check-commits.mjs`): falha se o assunto de um commit do pull request, ou o título dele, não for `<tipo>: <assunto>` com um dos dez tipos (`feat`, `fix`, `docs`, `chore`, `test`, `refactor`, `ci`, `perf`, `build`, `revert`), sem ponto final e no imperativo. O `Revert "…"` do `git revert` e do botão do GitHub é aceito. Só commits de merge ficam de fora; não há corte por data. O idioma não é conferido por máquina.
 
-As linhas `Testes alterados:` e `Dependência nova:` só contam se estiverem visíveis na página: fora de comentário HTML, no começo da linha (pode ser item de lista: `- Testes alterados: …`) e com um motivo de pelo menos três palavras que não sejam enchimento. Linha recusada aparece na mensagem do check com o motivo da recusa.
+As linhas `Testes alterados:`, `Dependência nova:` e `PR grande:` só contam se estiverem visíveis na página: fora de comentário HTML, no começo da linha (pode ser item de lista: `- Testes alterados: …`) e com um motivo de pelo menos três palavras que não sejam enchimento. O check informa como corrigir uma declaração ausente ou insuficiente.
 
 Exceções, para o check não travar o próprio repositório:
 
 - **Sem issue associada.** No lugar de `Closes #N`, escreva `Sem issue associada: <motivo>`, com o motivo em palavras. Os critérios de aceite passam a ser os do pedido que originou o trabalho. É o caso da promoção de `development` para a `main`.
 - **Promoção.** No pull request de `development` para a `main`, os checks de testes protegidos e de dependência nova não rodam: cada mudança já passou por eles ao entrar em `development`.
-- **Automação.** Pull request aberto por `dependabot[bot]` ou `renovate[bot]` é dispensado dos checks de descrição, de testes, de dependências e de commits. A lista é fechada: outra conta, mesmo do tipo Bot (um agente de código que abre pull request por um GitHub App, por exemplo), segue o modelo. O de origem e destino vale para todos.
+- **Automação.** Pull request aberto por `dependabot[bot]` ou `renovate[bot]` é dispensado dos checks de descrição, de tamanho, de testes, de dependências e de commits. A lista é fechada: outra conta, mesmo do tipo Bot (um agente de código que abre pull request por um GitHub App, por exemplo), segue o modelo. O de origem e destino vale para todos.
 
-Para conferir antes de abrir: salve a descrição num arquivo e rode `bun run check:pr <arquivo>`, que roda os cinco checks contra a `origin/development` (`--base origin/main` para uma promoção ou um hotfix).
+Para conferir antes de abrir: salve a descrição num arquivo e rode `bun run check:pr <arquivo>`, que roda os seis checks contra a `origin/development` (`--base origin/main` para uma promoção ou um hotfix).
 
 `Closes #N` só fecha a issue quando o merge entra na branch padrão, que é `development`. É o que se quer: a issue fecha quando o trabalho entra, não quando é promovido.
 

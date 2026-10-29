@@ -1,5 +1,5 @@
 // Runs, before the pull request is opened, the checks that CI runs against it: the branches it comes
-// from and goes to, the format of the description, the test protection, the new dependencies and the
+// from and goes to, the format of the description, its size, the test protection, the new dependencies and the
 // commit subjects. The base is `origin/development` unless `--base <ref>` says otherwise.
 //
 // Usage: node scripts/check-pr.mjs <pr-description-file> [--base <ref>]
@@ -15,6 +15,7 @@ if (!bodyFile || bodyFile.startsWith("--")) {
 const checks = [
   ["check-branch-flow.mjs", rest],
   ["check-pr-body.mjs", [bodyFile]],
+  ["check-pr-size.mjs", [bodyFile, ...rest]],
   ["check-test-protection.mjs", [bodyFile, ...rest]],
   ["check-new-deps.mjs", [bodyFile, ...rest]],
   ["check-commits.mjs", rest],

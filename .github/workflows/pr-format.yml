@@ -39,6 +39,9 @@ jobs:
       - name: Description has the sections, the criteria table and Closes
         if: ${{ !cancelled() }}
         run: node scripts/check-pr-body.mjs
+      - name: At most 400 non-generated changed lines (or the description has "PR grande:")
+        if: ${{ !cancelled() }}
+        run: node scripts/check-pr-size.mjs
       - name: Tests were not deleted, disabled or weakened (or the description has "Testes alterados:")
         if: ${{ !cancelled() }}
         run: node scripts/check-test-protection.mjs
