@@ -68,7 +68,7 @@ export async function fakeApi(page, rtt, signedIn = true) {
 
 // Runs before app scripts; only the browser transport is replaced, never the realtime client.
 export function browserProbe() {
-  window.measure = { sources: [], lcp: 0, cls: 0, interactions: [] };
+  window.measure = { sources: [], lastSeq: 500, lcp: 0, cls: 0, interactions: [] };
   let windowStart = 0;
   let previousShift = 0;
   let windowScore = 0;
@@ -111,7 +111,13 @@ export function browserProbe() {
     constructor(url) {
       this.url = url;
       window.measure.sources.push(this);
-      setTimeout(() => this.emit("ready", { rooms: [] }), 0);
+      setTimeout(() => {
+        const rooms = new URL(url, "http://localhost").searchParams.getAll("room").map((subscription) => ({
+          roomId: subscription.split(":")[0],
+          lastSeq: window.measure.lastSeq,
+        }));
+        this.emit("ready", { rooms });
+      }, 0);
     }
     addEventListener(type, listener) {
       this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);

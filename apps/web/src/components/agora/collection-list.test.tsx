@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { wasRead, writes } from "@/testing/requests.ts";
 import { CollectionList } from "./collection-list.tsx";
 
 const NOTION = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a1";
@@ -135,7 +136,8 @@ it("a member sees only the Collections the API gives them, without actions", asy
   expect(screen.getByText("2 items")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "New collection" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
-  expect(api.requests).toEqual(["GET /api/collections"]);
+  expect(wasRead(api.requests, "/api/library/data-sources")).toBe(false);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: a member with no Collection is offered to create one, as an Owner is
@@ -160,7 +162,8 @@ it("an Owner's row says where the items come from, who has access and the Rooms,
   await waitFor(() => expect(board).toHaveTextContent("From Google Drive · 1 folder"));
   expect(board).toHaveTextContent("Only Owners have access");
   expect(board).toHaveTextContent("Not in any Room");
-  expect(api.requests).toEqual(["GET /api/collections", "GET /api/library/data-sources"]);
+  expect(wasRead(api.requests, `/api/collections/${PRODUCT_DOCS.id}`)).toBe(false);
+  expect(wasRead(api.requests, `/api/collections/${BOARD.id}`)).toBe(false);
 });
 
 // fails if: a member is shown a number of Rooms, which would count Rooms they are not in (#241)

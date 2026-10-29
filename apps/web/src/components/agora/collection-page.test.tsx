@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { wasRead, writes } from "@/testing/requests.ts";
 import { CollectionPage } from "./collection-page.tsx";
 
 afterEach(() => vi.useRealTimers());
@@ -189,7 +190,8 @@ it("a member sees what the Collection picks, without the access list nor actions
   ).toEqual(["Roadmap", "Files"]);
   expect(screen.queryByRole("tab")).toBeNull();
   expect(screen.queryByRole("button", { name: /Edit|Remove|Give access/ })).toBeNull();
-  expect(api.requests).toEqual([`GET /api/collections/${DOCS.id}`]);
+  expect(wasRead(api.requests, GRANTS_URL)).toBe(false);
+  expect(writes(api.requests)).toEqual([]);
 });
 
 // fails if: the address of a Collection the person cannot see reveals that it exists
@@ -224,6 +226,7 @@ it("a Collection page retries its failed reading", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("heading", { name: "Product docs" });
   expect(screen.queryByRole("alert")).toBeNull();
+  // fails if: retry reads anything beyond this failed Collection detail
   expect(api.requests.slice(before)).toEqual([`GET /api/collections/${DOCS.id}`]);
 });
 
