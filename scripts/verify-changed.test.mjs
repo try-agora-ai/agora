@@ -22,6 +22,13 @@ test("a single package selects only its tests after all static checks and typech
   );
 });
 
+// fails if: the static phase delegates to full verify and runs tests or builds outside the diff
+test("static verification excludes test, build and full verify commands", async () => {
+  const { verificationSteps } = await import("./verify-changed.mjs");
+  const command = verificationSteps([])[0].command.join(" ");
+  assert.doesNotMatch(command, /verify\.mjs|bun run (?:test|build|verify|check:bundle|typecheck)\b/);
+});
+
 // fails if: documentation-only changes trigger workspace suites, including a package README
 test("documentation-only and empty diffs keep static checks and typechecks without package tests", async () => {
   const { verificationSteps } = await import("./verify-changed.mjs");
@@ -156,9 +163,15 @@ test("the CLI prints the final result and propagates failure without running rea
   const root = execFileSync("bash", ["-c", "mktemp -d"], { encoding: "utf8" }).trim();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   execFileSync("mkdir", ["-p", join(root, "scripts"), join(root, "apps"), join(root, "packages")]);
+  for (const file of ["verify-changed.mjs", "verify.mjs", "run-steps.mjs"]) {
+    writeFileSync(join(root, "scripts", file), readFileSync(new URL(`./${file}`, import.meta.url)));
+  }
   writeFileSync(
-    join(root, "scripts/verify-changed.mjs"),
-    readFileSync(new URL("./verify-changed.mjs", import.meta.url)),
+    join(root, "bun"),
+    `#!/usr/bin/env node
+    if (process.argv[3] === 'lint') process.exit(Number(process.env.STATIC_EXIT));
+    `,
+    { mode: 0o755 },
   );
   const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
   git("init", "-qb", "development");
@@ -171,18 +184,10 @@ test("the CLI prints the final result and propagates failure without running rea
     [1, "FAIL"],
     [0, "OK"],
   ]) {
-    writeFileSync(
-      join(root, "package.json"),
-      JSON.stringify({
-        scripts: {
-          verify: `node -e 'process.exit(${exit})' && bun run typecheck`,
-          typecheck: "node -e 'process.exit(0)'",
-        },
-      }),
-    );
     const result = spawnSync(process.execPath, [join(root, "scripts/verify-changed.mjs")], {
       cwd: root,
       encoding: "utf8",
+      env: { ...process.env, PATH: `${root}:${process.env.PATH}`, STATIC_EXIT: String(exit) },
     });
     assert.equal(result.status, exit, result.stderr);
     assert.match(result.stdout, new RegExp(`QUICK_VERIFY_${expected}\\b`));
