@@ -27,8 +27,11 @@ function fixture(t) {
   return {
     git,
     write,
-    eventRun(base, head, body = "") {
-      write("event.json", JSON.stringify({ pull_request: { body, base: { sha: base }, head: { sha: head } } }));
+    eventRun(base, head, body = "", login = "author") {
+      write(
+        "event.json",
+        JSON.stringify({ pull_request: { body, user: { login }, base: { sha: base }, head: { sha: head } } }),
+      );
       return spawnSync(process.execPath, ["scripts/check-pr-size.mjs"], {
         cwd: root,
         encoding: "utf8",
@@ -50,6 +53,16 @@ function fixture(t) {
     },
   };
 }
+
+// fails if: automation reaches the size calculation instead of being exempted
+test("automation pull requests skip the size check before reading the diff", (t) => {
+  const f = fixture(t);
+  for (const login of ["dependabot[bot]", "renovate[bot]"]) {
+    const result = f.eventRun(undefined, undefined, "", login);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.stdout, `check:pr-size: skipped, opened by automation (${login})\n`);
+  }
+});
 
 // fails if: check:pr does not count additions and deletions or does not enforce the 400-line limit
 test("401 non-generated changed lines are refused with the limit and exception syntax", (t) => {
