@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type ReceivedSpan, startOtlpReceiver } from "@agora/telemetry/testing";
 import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { composer } from "./support/collaboration.ts";
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
@@ -169,7 +170,7 @@ const conversation = (page: Page) => page.getByRole("log", { name: "Conversation
 const agentMessages = (page: Page) => conversation(page).locator('[data-actor="agent"]').getByTestId("message-text");
 
 async function send(page: Page, text: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = composer(page);
   await box.fill(text);
   await box.press("Enter");
   await expect(conversation(page).getByTestId("message-text").filter({ hasText: text })).toHaveCount(1);
@@ -177,7 +178,7 @@ async function send(page: Page, text: string) {
 
 /** Writes "@Atlas" through the mention list, as a person does, then the rest, and sends it. */
 async function mentionAtlas(page: Page, request: string) {
-  const box = page.getByRole("textbox", { name: "Message" });
+  const box = composer(page);
   await box.pressSequentially("@Atl");
   await page
     .getByRole("listbox", { name: "Mention" })

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 
@@ -26,6 +26,152 @@ const write = (text: string) =>
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
 const press = (key: string) => fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key });
 const mentionList = () => screen.queryByRole("listbox", { name: "Mention" });
+
+// fails if: unrelated Composer renders scroll an open list back to the active option
+it("typing updates preserve manual mention scrolling until the active option changes or the list reopens", () => {
+  const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+  try {
+    const candidates: MentionTarget[] = Array.from({ length: 20 }, (_, index) => ({
+      type: "user",
+      id: `user_person-${index}`,
+      name: `Person ${index}`,
+    }));
+    const composer = (typingNames: string[]) => (
+      <Composer
+        roomName="launch-plan"
+        onSend={noop}
+        onDraftChange={noop}
+        typingNames={typingNames}
+        candidates={candidates}
+        onViewMembers={noop}
+      />
+    );
+    const { rerender } = render(composer([]));
+    write("@");
+    expect(screen.getAllByRole("option")).toHaveLength(20);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    rerender(composer(["Julia Reis"]));
+    expect(screen.getByRole("listbox", { name: "Mention" })).toBeInTheDocument();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    write("@P");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    press("ArrowDown");
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    rerender(composer([]));
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    press("ArrowUp");
+    expect(scrollIntoView).toHaveBeenCalledTimes(3);
+    press("Escape");
+    expect(scrollIntoView).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole("button", { name: "Mention someone" }));
+    expect(scrollIntoView).toHaveBeenCalledTimes(4);
+    write("@Person 1");
+    expect(scrollIntoView).toHaveBeenCalledTimes(5);
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole("option", { name: "Person 1" }));
+  } finally {
+    scrollIntoView.mockRestore();
+  }
+});
+
+// fails if: arrows do not scroll the selected option in both directions with nearest alignment and no animation
+it.each(["textbox", "listbox"])("the %s scrolls each active mention into view once per arrow movement", (role) => {
+  const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+  try {
+    renderComposer(
+      Array.from({ length: 20 }, (_, index) => ({
+        type: "user",
+        id: `user_person-${index}`,
+        name: `Person ${index}`,
+      })),
+    );
+    write("@");
+    const control = screen.getByRole(role, { name: role === "textbox" ? "Message" : "Mention" });
+    control.focus();
+    for (const [key, name] of [
+      ...Array.from({ length: 12 }, (_, index) => ["ArrowDown", `Person ${index + 1}`]),
+      ["ArrowUp", "Person 11"],
+      ["ArrowUp", "Person 10"],
+    ]) {
+      scrollIntoView.mockClear();
+      fireEvent.keyDown(control, { key });
+      const option = screen.getByRole("option", { name });
+      expect(option).toHaveAttribute("aria-selected", "true");
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+        block: "nearest",
+        inline: "nearest",
+        behavior: "instant",
+      });
+      expect(scrollIntoView.mock.contexts[0]).toBe(option);
+    }
+  } finally {
+    scrollIntoView.mockRestore();
+  }
+});
+
+// fails if: the composer does not announce its mention list, its active option, or its closed state
+it("the Message textbox announces the mention list and follows the active option until dismissed", () => {
+  renderComposer([JULIA, { ...JULIA, name: "Ada Lovelace", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6" }]);
+  const box = screen.getByLabelText("Message");
+  expect(box).toHaveRole("textbox");
+  expect(screen.queryByRole("status", { name: "Mention suggestions" })).toHaveTextContent(
+    "Mention suggestions closed.",
+  );
+  expect(box).not.toHaveAttribute("aria-expanded");
+  expect(box).toHaveAttribute("aria-autocomplete", "list");
+  expect(box).toHaveAttribute("aria-haspopup", "listbox");
+  expect(box).not.toHaveAttribute("aria-controls");
+  expect(box).not.toHaveAttribute("aria-activedescendant");
+
+  fireEvent.change(box, { target: { value: "@" } });
+  expect(screen.queryByRole("status", { name: "Mention suggestions" })).toHaveTextContent("Mention suggestions open.");
+  expect(box).toHaveAttribute("aria-controls", screen.getByRole("listbox", { name: "Mention" }).id);
+  const first = screen.getByRole("option", { name: "Julia Reis" });
+  expect(box).toHaveAttribute("aria-activedescendant", first.id);
+  expect(first).toHaveAttribute("aria-selected", "true");
+
+  fireEvent.keyDown(box, { key: "ArrowDown" });
+  const next = screen.getByRole("option", { name: "Ada Lovelace" });
+  expect(box).toHaveAttribute("aria-activedescendant", next.id);
+  expect(next).toHaveAttribute("aria-selected", "true");
+  fireEvent.keyDown(box, { key: "Escape" });
+  expect(screen.queryByRole("status", { name: "Mention suggestions" })).toHaveTextContent(
+    "Mention suggestions closed.",
+  );
+  expect(box).not.toHaveAttribute("aria-expanded");
+  expect(box).not.toHaveAttribute("aria-controls");
+  expect(box).not.toHaveAttribute("aria-activedescendant");
+});
+
+// fails if: a scrollable mention list cannot receive keyboard focus or use the same selection keys as the textarea
+it("the mention list is keyboard reachable and returns focus to Message when a suggestion is chosen", () => {
+  renderComposer([JULIA, { ...JULIA, name: "Ada Lovelace", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6" }]);
+  write("@");
+  const list = screen.getByRole("listbox", { name: "Mention" });
+  expect(list).toHaveAttribute("tabindex", "0");
+  list.focus();
+  expect(list).toHaveFocus();
+  fireEvent.keyDown(list, { key: "ArrowDown" });
+  expect(screen.getByRole("option", { name: "Ada Lovelace" })).toHaveAttribute("aria-selected", "true");
+  expect(list).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: "Ada Lovelace" }).id);
+  fireEvent.keyDown(list, { key: "Enter" });
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Ada Lovelace ");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(mentionList()).toBeNull();
+});
+
+// fails if: dismissing suggestions from the list drops keyboard focus out of the composer
+it("Escape from the mention list returns focus to Message without choosing a suggestion", () => {
+  renderComposer([JULIA]);
+  write("@");
+  const list = screen.getByRole("listbox", { name: "Mention" });
+  list.focus();
+  fireEvent.keyDown(list, { key: "Escape" });
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@");
+  expect(mentionList()).toBeNull();
+});
 
 // fails if: the composer does not name State=Empty or State=Drafting as the person writes and clears the text
 it("State=Empty while nothing is written, State=Drafting with text", () => {
