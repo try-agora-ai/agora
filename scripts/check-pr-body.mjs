@@ -37,9 +37,9 @@ const STATES = ["verificado", "parcial", "não feito"];
 /** A proof that proves nothing, already stripped of formatting and trailing punctuation. */
 const EMPTY_PROOF = /^(-+|–+|—+|…|n\/a|na|ok|todo|tbd|\?+)?$/i;
 // GitHub also accepts a colon after the keyword and the issue written as `owner/repo#N`. Issue numbers start at 1.
-const CLOSES_LINE = /^(closes|fixes|resolves|refs):? +([\w.-]+\/[\w.-]+)?#[1-9]\d*[.;,!]?\s*$/im;
+const CLOSES_LINE = /^(closes|fixes|resolves):? +([\w.-]+\/[\w.-]+)?#[1-9]\d*[.;,!]?\s*$/im;
 /** Any closing line, valid or not: it is never the text of the section it sits in. */
-const CLOSING_LIKE = /^((closes|fixes|resolves|refs):? +\S*#\d+|sem issue associada:)/i;
+const CLOSING_LIKE = /^((closes|fixes|resolves):? +\S*#\d+|sem issue associada:)/i;
 const NO_ISSUE_LINE = /^sem issue associada: *(.*)$/im;
 const HAS_TEXT = /[\p{L}\p{N}]/u;
 const HAS_LETTER = /\p{L}/u;
@@ -207,7 +207,7 @@ export function checkPrBody(rawBody) {
     const noIssue = NO_ISSUE_LINE.exec(body);
     if (!noIssue) {
       errors.push(
-        'Missing "Closes #N" (or "Refs #N" for a diagnostic), with N the issue number. If there is no issue, write "Sem issue associada: <motivo>".',
+        'Missing "Closes #N", with N the issue number. If there is no issue, write "Sem issue associada: <motivo>".',
       );
     } else if (!HAS_LETTER.test(noIssue[1])) {
       errors.push('"Sem issue associada:" needs the reason in words after it.');
