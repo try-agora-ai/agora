@@ -1,10 +1,11 @@
-// Checks three patterns the linter has no rule for (ADR-0015):
+// Checks patterns the linter has no rule for (ADR-0015):
 //
 // - a test turned off without `.skip`: `it.todo`, `test.skipIf(...)`, `describe.runIf(...)`, `it.fails`,
 //   `test.fixme` (Playwright), `xit`, and the `skip` and `todo` options of node:test. Biome (`noSkippedTests`) only sees `.skip`;
 // - a `catch` whose body is only a comment: Biome (`noEmptyBlockStatements`) accepts it, and the error is
 //   swallowed all the same;
 // - SQL built by concatenating or interpolating values (#22).
+// - web tests coupled to CSS classes instead of observable state (#464).
 //
 // Usage: node scripts/check-code-patterns.mjs
 import { readFileSync } from "node:fs";
@@ -35,6 +36,36 @@ const CATCH_CALLBACK = new RegExp(
 );
 
 const lineOf = (source, index) => source.slice(0, index).split("\n").length;
+
+/** Class reads also catch assertions that store the class in a variable before comparing it. */
+const CLASS_ASSERTION =
+  /(?:\.\s*|\[\s*["'])(?:toHaveClass|className|classList|getElementsByClassName)\b|\.(?:getAttribute|toHaveAttribute)\(\s*["']class["']/g;
+const DOM_SELECTOR = /\.(?:querySelector(?:All)?|closest|matches)(?:<[^>]*>)?\(\s*(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/g;
+
+/**
+ * No class matcher is needed in web behavior tests, even when the expected class comes from a variable.
+ * @param {string} path
+ * @param {string} source
+ */
+export function findWebClassAssertions(path, source) {
+  if (!path.startsWith("apps/web/") || !TEST_FILE.test(path)) return [];
+  const code = withoutComments(source);
+  const indices = [...code.matchAll(CLASS_ASSERTION)].map((match) => match.index);
+  for (const match of code.matchAll(DOM_SELECTOR)) {
+    const selector = match[2];
+    // A dot in an attribute value (a URL, for example) is not a CSS class selector.
+    if (/\[class\b/.test(selector) || /\.[\w!\\-]/.test(selector.replace(/\[[^\]]*\]/g, ""))) {
+      indices.push(match.index);
+    }
+  }
+  return indices
+    .sort((a, b) => a - b)
+    .map(
+      (index) =>
+        `${path}:${lineOf(code, index)}: CSS class assertions couple web tests to Tailwind utilities. ` +
+        "Assert a state attribute or accessible name instead.",
+    );
+}
 
 /** Blanks out comments, keeping every line break, so that a commented-out line is not reported. */
 function withoutComments(source) {
@@ -190,11 +221,12 @@ function main() {
       ...findDisabledTests(path, source),
       ...findSilentCatches(path, source),
       ...findBuiltSql(path, source),
+      ...findWebClassAssertions(path, source),
     );
   }
   if (problems.length === 0) {
     console.log(
-      `check:patterns: ${paths.length} file(s), no disabled test, no comment-only catch and no SQL built from values`,
+      `check:patterns: ${paths.length} file(s), no disabled test, no comment-only catch, no SQL built from values and no web class assertion`,
     );
     return 0;
   }

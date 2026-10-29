@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { writes } from "@/testing/requests.ts";
 import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -167,7 +168,7 @@ it("Remove from Room asks first, then takes the agent out, with a line for every
   expect(alert).toHaveTextContent(
     "Atlas stops being available to mention in Product launch. An admin can add it again later.",
   );
-  expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([]);
+  expect(writes(api.requests)).toEqual([]);
   fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
 
   await waitFor(() => expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]));

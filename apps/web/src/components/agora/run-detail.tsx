@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetClose, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate, formatTime } from "@/lib/date-format.ts";
 import { Badge } from "./badge.tsx";
 import { CheckerResult } from "./checker-result.tsx";
 import { GateStep } from "./gate-step.tsx";
@@ -24,14 +25,7 @@ type Props = {
   onClose: () => void;
 };
 
-const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const TIME = new Intl.DateTimeFormat("en-US", {
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-const time = (iso: string) => TIME.format(new Date(iso));
+const time = (iso: string) => formatTime(new Date(iso), true);
 
 const REASON = { permissions_changed: "permissions changed", citation_outside_room: "citation outside the Room" };
 
@@ -116,7 +110,7 @@ export function RunDetail({ run: listed, decisions: given, onClose }: Props) {
               <dt className="text-muted-foreground">Asked by</dt>
               <dd>{run.requesterName}</dd>
               <dt className="text-muted-foreground">Started</dt>
-              <dd>{run.startedAt === null ? "—" : `${DAY.format(new Date(run.startedAt))}, ${time(run.startedAt)}`}</dd>
+              <dd>{run.startedAt === null ? "—" : `${formatDate(new Date(run.startedAt))}, ${time(run.startedAt)}`}</dd>
               <dt className="text-muted-foreground">Agent</dt>
               <dd>{`v${run.agentVersion} · ${run.model}`}</dd>
               <dt className="text-muted-foreground">Cost</dt>

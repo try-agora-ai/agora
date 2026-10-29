@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { NO_EVENTS, ROOM_A, ROOM_B, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -342,6 +343,7 @@ it("an Owner removed by an admin while the Room is open goes back to reading it,
 
 // fails if: the Access log misses who opened which Room, or its filters do not ask the API for one Room or one Owner
 it("the Access log tab lists who opened which Room and when, filtered by Room and by Owner", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   const { api } = renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -363,12 +365,12 @@ it("the Access log tab lists who opened which Room and when, filtered by Room an
 
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Access log" }));
   await waitFor(() =>
-    expect(logRows()).toEqual(["ALAda LovelaceProduct launchOct 16, 2026 ", "OPOlga PradoDesign teamOct 15, 2026 "]),
+    expect(logRows()).toEqual(["ALAda LovelaceProduct launchOct 16 ", "OPOlga PradoDesign teamOct 15 "]),
   );
 
   fireEvent.keyDown(screen.getByRole("button", { name: "Room: All rooms" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Product launch" }));
-  await waitFor(() => expect(logRows()).toEqual(["ALAda LovelaceProduct launchOct 16, 2026 "]));
+  await waitFor(() => expect(logRows()).toEqual(["ALAda LovelaceProduct launchOct 16 "]));
 
   fireEvent.keyDown(screen.getByRole("button", { name: "Owner: All Owners" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Olga Prado" }));
@@ -383,6 +385,7 @@ it("the Access log tab lists who opened which Room and when, filtered by Room an
 // fails if: the filter by Owner offers only the Owners of the entries shown, so one whose openings are all older than
 // the most recent entries cannot be chosen
 it("the filter by Owner offers every Owner the API names, even one with no entry among those shown", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -397,7 +400,7 @@ it("the filter by Owner offers every Owner the API names, even one with no entry
   );
   await screen.findByRole("heading", { level: 1, name: "All rooms" });
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Access log" }));
-  await waitFor(() => expect(logRows()).toEqual(["ALAda LovelaceProduct launchOct 16, 2026 "]));
+  await waitFor(() => expect(logRows()).toEqual(["ALAda LovelaceProduct launchOct 16 "]));
 
   fireEvent.keyDown(screen.getByRole("button", { name: "Owner: All Owners" }), { key: "Enter" });
 
@@ -494,6 +497,7 @@ it.each([
   const before = api.requests.length;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByText("No Owner has opened a Room they're not in yet.");
+  // fails if: retry loses the current filter or repeats an unrelated reading
   expect(api.requests.slice(before)).toEqual([`GET ${filtered}`]);
 });
 
@@ -519,3 +523,32 @@ it("Access log clears an old error before reading the new filter", async () => {
   await act(async () => held.resolve(LOG));
   await screen.findByRole("list", { name: "Access log" });
 });
+
+// fails if: the Access log keeps its own year or 24-hour formatting after the shared formatter changes
+it.each([
+  [2026, "Oct 16 · 12:05 AM"],
+  [2027, "Oct 16, 2026 · 12:05 AM"],
+] as const)(
+  "the Access log formats dates and midnight consistently when the current year is %i",
+  async (year, expected) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(year, 9, 28, 12) });
+    renderApp(
+      {
+        "/api/me": SIGNED_IN,
+        "/api/rooms": MY_ROOMS,
+        "/api/rooms/all": ALL_ROOMS,
+        "/api/rooms/access-log": {
+          status: 200,
+          body: {
+            entries: [entry(USER.id, USER.name, ROOM_A, new Date(2026, 9, 16, 0, 5, 9).toISOString())],
+            owners: OWNERS,
+          },
+        },
+      },
+      "/manage/rooms",
+    );
+    await screen.findByRole("heading", { level: 1, name: "All rooms" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Access log" }));
+    expect(await screen.findByText(expected)).toBeVisible();
+  },
+);

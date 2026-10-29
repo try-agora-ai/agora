@@ -1,40 +1,23 @@
 import { type ConnectionListResponse, type LibraryFileListResponse, ReconnectRefusedQuery } from "@agora/contracts";
 import { type ApiClient, type ApiFailure, startConnection, startReconnection } from "./api.ts";
 
+import { formatDate, formatTime } from "./date-format.ts";
+
 export type Connection = ConnectionListResponse["connections"][number];
 
 export const PROVIDER_NAMES = { notion: "Notion", google_drive: "Google Drive" } as const;
-
-/** "Oct 3, 2026", in the reader's time zone. */
-const dateText = (at: Date) => at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-
-const timeText = (at: Date) => at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 const dayOf = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
 
 /** "today at 9:42 AM", "yesterday at 6:10 PM" or "Oct 16 at 11:02 AM", as the design writes when something happened. */
 export function momentText(at: Date, now: Date): string {
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  const day =
-    dayOf(at) === dayOf(now)
-      ? "today"
-      : dayOf(at) === dayOf(yesterday)
-        ? "yesterday"
-        : at.toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-          });
-  return `${day} at ${timeText(at)}`;
+  const day = dayOf(at) === dayOf(now) ? "today" : dayOf(at) === dayOf(yesterday) ? "yesterday" : formatDate(at, now);
+  return `${day} at ${formatTime(at)}`;
 }
 
 /** "Oct 16", or "Oct 16, 2025" in another year than `now`'s (#298). */
-export const dayText = (at: Date, now: Date) =>
-  at.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
+export const dayText = formatDate;
 
 /** "just now", "5 min ago", or the moment, for what was synced last. */
 export function agoText(at: Date, now: Date): string {
@@ -55,22 +38,22 @@ export function sizeText(bytes: number): string {
   return `${mb < 10 ? Math.round(mb * 10) / 10 : Math.round(mb)} MB`;
 }
 
-/** "Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com": who, when, and the account it reads with. */
+/** "Connected by Ana Lima on Oct 3 · agora-admin@acme.com": who, when, and the account it reads with. */
 export function connectedByText(connection: Connection): string {
   // The API has no name for a person who left the workspace.
   const who = connection.connectedBy.name ?? "a former member";
   const account = connection.account.email ?? connection.account.name;
-  const by = `Connected by ${who} on ${dateText(new Date(connection.connectedAt))}`;
+  const by = `Connected by ${who} on ${formatDate(new Date(connection.connectedAt))}`;
   return account ? `${by} · ${account}` : by;
 }
 
 /**
- * #298: "Connected by Ana Lima on Oct 3, 2026": who sent the first file of Files, and when; `null` while none was sent,
+ * #298: "Connected by Ana Lima on Oct 3": who sent the first file of Files, and when; `null` while none was sent,
  * or when the first was sent before who sent it was kept.
  */
 export function filesConnectedText(files: LibraryFileListResponse): string | null {
   if (files.connectedBy === null || files.connectedAt === null) return null;
-  return `Connected by ${files.connectedBy.name ?? "a former member"} on ${dateText(new Date(files.connectedAt))}`;
+  return `Connected by ${files.connectedBy.name ?? "a former member"} on ${formatDate(new Date(files.connectedAt))}`;
 }
 
 /** Where the person went to authorize (#257): the provider, and the Connection when it was a reconnection (#255). */

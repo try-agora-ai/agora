@@ -28,16 +28,15 @@ it.each([
   else expect(link).toHaveAttribute("aria-current", current);
 });
 
-// fails if: State=Active loses the sidebar's primary fill, the one the library draws
+// fails if: the open navigation item loses its active state
 it.each([
   ["active", "true"],
   ["default", "false"],
-] as const)("State=%s has data-active=%s, which turns the sidebar primary fill on", (state, active) => {
+] as const)("State=%s exposes data-active=%s", (state, active) => {
   renderItem(state);
 
   const link = screen.getByRole("link", { name: "Members" });
   expect(link).toHaveAttribute("data-active", active);
-  expect(link).toHaveClass("data-active:bg-sidebar-primary", "data-active:text-sidebar-primary-foreground");
 });
 
 // fails if: a plain click leaves the page, or a click with a modifier stays instead of opening a new tab
@@ -86,24 +85,20 @@ it("Mentioned=Yes takes priority over Working=Yes and labels only one mark", () 
   expect(within(link).queryByRole("img", { name: "Agent working" })).toBeNull();
 });
 
-// fails if: a selected Room changes the approved mark color or hides the mark on its fill.
-it.each(["default", "active"] as const)("State=%s keeps the mention in its approved sidebar token", (state) => {
+// fails if: a selected Room loses the mention mark or shows a lower priority working mark.
+it.each(["default", "active"] as const)("State=%s keeps the mention mark accessible", (state) => {
   renderRoom(state, { mentioned: true, working: true });
   const link = screen.getByRole("link");
-  expect(within(link).getByRole("img", { name: "Mentioned" })).toHaveClass("text-(--sidebar-mention)");
+  expect(within(link).getByRole("img", { name: "Mentioned" })).toBeInTheDocument();
   expect(within(link).queryByRole("img", { name: "Agent working" })).toBeNull();
 });
 
-// fails if: the open Room the person is suspended in keeps the primary fill of an open Room, or its lock, name and
-// "No access" are not the dimmed sidebar foreground (design/299-room-access, Work / No access / Room open)
-it("State=Active with no access draws the sidebar accent fill and the dimmed sidebar foreground", () => {
+// fails if: the open Room the person is suspended in loses its current-page or No access signal
+it("State=Active with no access announces the current Room and No access", () => {
   renderRoom("active", { noAccess: true });
 
   const link = screen.getByRole("link", { name: "Launch plan No access" });
   expect(link).toHaveAttribute("data-active", "true");
-  expect(link).toHaveClass("data-active:bg-sidebar-accent", "data-active:text-sidebar-foreground/64");
-  expect(link).not.toHaveClass("data-active:bg-sidebar-primary");
-  expect(link.querySelector("svg")).toHaveClass("text-sidebar-foreground/64");
-  expect(within(link).getByText("Launch plan")).toHaveClass("text-sidebar-foreground/64");
-  expect(within(link).getByRole("img", { name: "No access" })).toHaveClass("text-(--sidebar-muted-foreground)");
+  expect(link).toHaveAttribute("aria-current", "page");
+  expect(within(link).getByRole("img", { name: "No access" })).toBeInTheDocument();
 });

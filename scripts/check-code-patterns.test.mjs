@@ -1,6 +1,90 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
-import { findBuiltSql, findDisabledTests, findSilentCatches, isChecked } from "./check-code-patterns.mjs";
+import {
+  findBuiltSql,
+  findDisabledTests,
+  findSilentCatches,
+  findWebClassAssertions,
+  isChecked,
+} from "./check-code-patterns.mjs";
+
+// fails if: a web test can lock Tailwind classes through a matcher or a DOM class read
+test("web class assertions are reported with their line and a behavioral alternative", () => {
+  const cases = [
+    'expect(node).toHaveClass("p-2");',
+    "expect(node).not.toHaveClass(fill);",
+    'expect(node.className).toContain("bg-muted");',
+    'expect(node.classList.contains("sr-only")).toBe(true);',
+    'expect(node.getAttribute("class")).toBe("p-2");',
+    'expect(node).toHaveAttribute(\n "class", "p-2");',
+    'expect(node["className"]).toBe("p-2");',
+    'expect(node).not["toHaveClass"]("p-2");',
+    'expect(node.querySelector(".bg-muted")).toBeVisible();',
+    'expect(node.querySelectorAll("[class~=bg-muted]")).toHaveLength(1);',
+    'expect(node.getElementsByClassName("p-2")).toHaveLength(1);',
+    'expect(node.closest("div.p-2")).toBeVisible();',
+    'expect(node.matches(".p-2")).toBe(true);',
+  ];
+  for (const source of cases) {
+    const problems = findWebClassAssertions("apps/web/src/a.test.tsx", `const a = 1;\n${source}`);
+    assert.equal(problems.length, 1, source);
+    assert.match(problems[0], /^apps\/web\/src\/a.test.tsx:2: .*state attribute or accessible name/);
+  }
+});
+
+// fails if: state assertions, JSX class props or examples outside web tests are mistaken for class assertions
+test("web class checking leaves state, accessible names and non-test sources alone", () => {
+  const source = [
+    '// expect(node).toHaveClass("p-2");',
+    '/* expect(node.className).toBe("p-2"); */',
+    'render(<Avatar className="text-foreground" />);',
+    'expect(node).toHaveAttribute("data-state", "active");',
+    'expect(node).toHaveAccessibleName("Mentioned");',
+    "expect(node.querySelector(\"[href='https://example.com/page']\")).toBeVisible();",
+    'expect(node.querySelector("[data-state=active]")).toBeVisible();',
+  ].join("\n");
+  assert.deepEqual(findWebClassAssertions("apps/web/src/a.test.tsx", source), []);
+  for (const path of ["apps/web/src/a.tsx", "apps/api/src/a.test.ts", "e2e/a.spec.ts"]) {
+    assert.deepEqual(findWebClassAssertions(path, 'expect(node).toHaveClass("p-2");'), []);
+  }
+});
+
+// fails if: the CLI stops applying the web class rule, even though the exported detector still passes its tests
+test("the command rejects a web class assertion and accepts its state assertion replacement", () => {
+  const dir = execFileSync("/usr/bin/mktemp", ["-d"], { encoding: "utf8" }).trim();
+  try {
+    mkdirSync(join(dir, "scripts"));
+    mkdirSync(join(dir, "apps/web/src"), { recursive: true });
+    for (const name of ["check-code-patterns.mjs", "installed-skills.mjs", "pr-context.mjs"]) {
+      copyFileSync(new URL(name, import.meta.url), join(dir, "scripts", name));
+    }
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    const fixture = join(dir, "apps/web/src/example.test.tsx");
+    const run = () => spawnSync(process.execPath, ["scripts/check-code-patterns.mjs"], { cwd: dir, encoding: "utf8" });
+    writeFileSync(fixture, 'expect(node).toHaveClass("p-2");\n');
+    const rejected = run();
+    assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+    assert.match(rejected.stderr, /apps\/web\/src\/example.test.tsx:1: .*state attribute or accessible name/);
+    writeFileSync(fixture, 'expect(node).toHaveAttribute("data-state", "active");\n');
+    const accepted = run();
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.match(accepted.stdout, /check:patterns:/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// fails if: comments before an assertion shift the reported line away from the actual violation
+test("web class diagnostics keep line numbers after comments", () => {
+  const [problem] = findWebClassAssertions(
+    "apps/web/src/a.test.tsx",
+    '// A long comment before the assertion\n/* another\ncomment */\nexpect(node).toHaveClass("p-2");',
+  );
+  assert.match(problem, /^apps\/web\/src\/a.test.tsx:4:/);
+});
 
 // fails if: a test can be turned off without .skip and nothing complains
 test("every way of turning a test off without .skip is reported with the line", () => {
