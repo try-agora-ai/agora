@@ -68,8 +68,8 @@ deployment {
 
 deployment {
   environment staging {
-    title 'Staging (#141)'
-    description 'Ambiente de QA dos fundadores no mesmo destino da produção. Só a web tem domínio público, atrás do proxy do Cloudflare (SSL Full); a web encaminha /api pela rede privada. Os serviços de aplicação dormem sem uso; os bancos não. Roteiro em docs/staging.md.'
+    title 'Staging (#141, #256)'
+    description 'Ambiente de QA dos fundadores no mesmo destino da produção. Só a web tem domínio público, atrás do proxy do Cloudflare (SSL Full); a web encaminha /api pela rede privada. Library provisionada em 2026-10-29 (#256). Desligado por padrão, inclusive bancos; volumes preservados. Quando ligado, web, API, Core e Credentials podem dormir; workers fazem long-poll no Temporal Cloud. Roteiro em docs/staging.md.'
 
     provider railway {
       title 'Railway'
@@ -78,8 +78,26 @@ deployment {
         description 'Rede privada do ambiente, IPv6 e IPv4: a API escuta em "::" e o nginx da web resolve a API pelo DNS interno a cada 10 s.'
         web = instanceOf agora.web
         api = instanceOf agora.api
+        runWorker = instanceOf agora.runWorker {
+          description 'Workers no Temporal Cloud, sem domínio público; não dorme por causa do long-poll.'
+        }
+        core = instanceOf agora.core {
+          description 'HTTP privado na porta 3100, banco agora_core; embedder OpenAI. Dorme sem uso. Upload do contexto rust/; automação na #600.'
+        }
+        credentials = instanceOf agora.oauth {
+          description 'Cofre privado na porta 3200, banco agora_credentials, chave do ambiente (ADR-0043). Dorme sem uso. Upload do contexto rust/; automação na #600.'
+        }
+        connectors = instanceOf agora.connectors {
+          description 'HTTP privado na porta 3300, banco agora_connectors; workers connectors e upsert-queue no Temporal Cloud. Não dorme por causa do long-poll.'
+        }
+        qdrant = instanceOf agora.qdrant {
+          description 'qdrant/qdrant:v1.19.2, volume em /qdrant/storage, API key e gRPC privado na porta 6334; sem domínio público.'
+        }
+        objects = instanceOf agora.blob {
+          description 'Bucket connectors do Railway, acessado pelo endpoint S3 com CONNECTORS_S3_*; fora da rede privada dos containers.'
+        }
         postgres = instanceOf agora.postgres {
-          description 'PostgreSQL 18, template oficial, sem HA nem PITR. Um banco por serviço (ADR-0004).'
+          description 'PostgreSQL 18, template oficial, sem HA nem PITR. Bancos agora_api, agora_core, agora_credentials e agora_connectors no mesmo servidor (ADR-0004).'
         }
         valkey = instanceOf agora.redis {
           description 'Valkey 9.1, imagem oficial com volume (ADR-0017).'
@@ -87,9 +105,16 @@ deployment {
       }
     }
 
+    provider temporalCloud {
+      title 'Temporal Cloud'
+      description 'Controle durável externo; execução dos workers no Railway, em run-worker e connectors.'
+      temporal = instanceOf temporal
+      upsertQueue = instanceOf agora.upsertQueue
+    }
+
     provider monitoring {
       title 'Grafana Cloud'
-      description 'Traces e logs da API, direto por OTLP/HTTP (ADR-0033). As credenciais ficam nas variáveis do serviço.'
+      description 'Traces e logs de API, Run Worker, Core, Credentials e Connectors, direto por OTLP/HTTP (ADR-0033), com deployment.environment.name=staging. As credenciais ficam nas variáveis do serviço.'
       backend = instanceOf observability
     }
   }
@@ -110,8 +135,8 @@ views {
 
   deployment view staging {
     title '10 · Staging no Railway'
-    description 'Ambiente de QA da #141: web, API, Postgres e Valkey; a API envia traces e logs ao Grafana Cloud (#173). A imagem do Run Worker existe desde a #18 e entra no ambiente quando ele for implantado.'
-    include staging.railway.usEast.*, staging.monitoring.*
+    description 'Ambiente de QA (#141, #256): web, API, Run Worker, Core, Credentials, Connectors, Postgres, Valkey, Qdrant e bucket; workers no Temporal Cloud, observabilidade no Grafana Cloud. Desligado por padrão desde 2026-10-29; só a web tem domínio público.'
+    include staging.railway.usEast.*, staging.temporalCloud.*, staging.monitoring.*
     style staging.railway {
       color primary
     }
