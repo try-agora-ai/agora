@@ -87,13 +87,15 @@ it("a Room the person is suspended in is listed as No access, and opening it sho
   expect(wasRead(api.requests, `/api/rooms/${ROOM_B.id}/events`)).toBe(false);
 });
 
-// fails if: the address of a Room the person is suspended in reads "Room not found", or its log is asked for
-it("the address of a Room the person is suspended in opens the No access screen, without its log", async () => {
-  const { api } = renderApp(
+// fails if: a suspended Room's address shows its prefetched history, follows it, or leaves the reading alive.
+it("a suspended Room's address cancels its speculative history and shows only No access", async () => {
+  const history = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api, live } = renderApp(
     {
       "/api/me": AS_MEMBER,
       "/api/rooms": { status: 200, body: { rooms: [ROOM_A, SUSPENDED_IN_B] } },
       [`/api/rooms/${ROOM_B.id}`]: NOT_FOUND,
+      [`/api/rooms/${ROOM_B.id}/events`]: history.promise,
     },
     `/rooms/${ROOM_B.id}`,
   );
@@ -101,7 +103,12 @@ it("the address of a Room the person is suspended in opens the No access screen,
   await expectNoAccess("Design team");
   await waitFor(() => expect(api.requests).toContain("GET /api/rooms"));
   expect(screen.queryByRole("heading", { level: 2, name: "Room not found" })).toBeNull();
-  expect(wasRead(api.requests, `/api/rooms/${ROOM_B.id}/events`)).toBe(false);
+  const index = api.requests.indexOf(`GET /api/rooms/${ROOM_B.id}/events`);
+  expect(index).toBeGreaterThan(-1);
+  expect(api.signals[index]?.aborted).toBe(true);
+  await act(async () => history.resolve(NO_EVENTS));
+  expect(live.opened).toHaveLength(0);
+  expect(screen.queryByRole("log")).toBeNull();
 });
 
 // fails if: the stream ending with suspended keeps the conversation on screen or needs a reload, leaves a message in
@@ -1059,7 +1066,7 @@ it("coming back to Work opens the last Room opened", async () => {
   await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}/events`));
 });
 
-// fails if: Work tries to reopen a Room the person is no longer a member of
+// fails if: Work reopens a remembered Room whose own reading no longer includes the person.
 it("a last Room the person is no longer in is not reopened", async () => {
   const left = {
     "/api/me": SIGNED_IN,
@@ -1071,11 +1078,19 @@ it("a last Room the person is no longer in is not reopened", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "Launch plan" })).toBeVisible();
   cleanup();
 
-  const { api } = renderApp({ "/api/me": SIGNED_IN, "/api/rooms": ROOMS }, "/");
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_NEW.id}`]: { status: 200, body: { ...ROOM_NEW, members: [] } },
+      [`/api/rooms/${ROOM_NEW.id}/events`]: NO_EVENTS,
+    },
+    "/",
+  );
 
   expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
-  expect(wasRead(api.requests, `/api/rooms/${ROOM_NEW.id}`)).toBe(false);
-  expect(wasRead(api.requests, `/api/rooms/${ROOM_NEW.id}/events`)).toBe(false);
+  expect(wasRead(api.requests, `/api/rooms/${ROOM_NEW.id}`)).toBe(true);
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
 });
 
 // fails if: a person removed while the Room is open keeps the conversation on screen or the Room in the list

@@ -9,7 +9,7 @@ let loading: Promise<ParseMarkdown | null> | null = null;
 export const loadedMarkdown = () => parse;
 
 /**
- * #457: the parser is a chunk of its own (`parse-markdown.ts`), downloaded once. Work starts it as it opens, and a Room
+ * #457, #470: the parser is a chunk of its own (`parse-markdown.ts`), downloaded alongside the initial Room and Work. A Room
  * shows its history only once it is in (`use-room-log.ts`), so a reply never changes height on screen when it gets
  * formatted. A download that fails resolves `null`, and the next call tries again.
  */

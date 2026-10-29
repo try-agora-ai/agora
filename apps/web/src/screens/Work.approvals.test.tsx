@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { ROOM_A, ROOM_B, renderApp, roomDetail, SIGNED_IN } from "@/testing/render-app.tsx";
 
@@ -84,14 +84,15 @@ it("Approval needed appears and disappears live for another Room without exposin
 });
 
 // fails if: a suspended Room displays a stale pending count, or its private history is requested
-it("a suspended Room has no approval mark and never loads its conversation", async () => {
+it("a Room already listed as suspended has no approval mark and never loads its conversation", async () => {
   const { api } = renderApp(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": { status: 200, body: { rooms: [{ id: ROOM_B.id, name: ROOM_B.name, access: "suspended" }] } },
     },
-    `/rooms/${ROOM_B.id}`,
+    "/",
   );
+  fireEvent.click(await screen.findByRole("link", { name: "Design team No access" }));
   expect(await screen.findByRole("heading", { name: "No access" })).toBeVisible();
   expect(screen.queryByRole("img", { name: "Approval needed" })).toBeNull();
   expect(screen.queryByRole("log")).toBeNull();

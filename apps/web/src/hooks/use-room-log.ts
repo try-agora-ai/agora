@@ -25,6 +25,8 @@ type Options = {
   client: ApiClient;
   realtime: Realtime;
   roomId: string;
+  /** #470: the page requested alongside the Room; retries never reuse it. */
+  initialHistory?: ReturnType<typeof fetchRoomEvents>;
   /** #365: the Room's last seq when this opening read it; what is written in it is sent with it. */
   openedAtSeq: number | undefined;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
@@ -87,6 +89,7 @@ export function useRoomLog({
   client,
   realtime,
   roomId,
+  initialHistory,
   openedAtSeq,
   failureText,
   onSignedOut,
@@ -269,12 +272,15 @@ export function useRoomLog({
     });
     // Downloaded alongside the history, never rejects: a download that fails resolves `null`.
     const markdown = loadMarkdown();
+    let firstPage = initialHistory;
     async function loadHistory() {
       if (readingHistory || !current) return;
       readingHistory = true;
       historyFailed = false;
       setHistory({ kind: "loading" });
-      const result = await fetchRoomEvents(client, roomId, undefined, controller.signal);
+      const reading = firstPage ?? fetchRoomEvents(client, roomId, undefined, controller.signal);
+      firstPage = undefined;
+      const result = await reading;
       if (!current) return;
       if (!result.ok) {
         // The Room was read a moment ago: a 404 now means the person was removed in between, the same end as a
@@ -336,7 +342,7 @@ export function useRoomLog({
       // A quoted request still on its way answers into a set nobody reads, so it neither shows nor tries again.
       askedQuoted.current = new Set();
     };
-  }, [client, realtime, roomId, failureMessage]);
+  }, [client, realtime, roomId, failureMessage, initialHistory]);
 
   const firstSeq = events[0]?.seq;
   // seq has no gaps and starts at 1: anything above 1 on top means older events exist.
