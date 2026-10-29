@@ -112,6 +112,38 @@ it("the return from OAuth shows the Connection with Connected by", async () => {
   expect(await within(row).findByText("Connected by Ana Lima on Oct 3 · agora-admin@acme.com")).toBeVisible();
 });
 
+// fails if: a slow Connectors file listing blocks the OAuth return without Try again or needs a page reload to recover
+it("a timed out file listing on the OAuth return can be retried before choosing Notion roots", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const delayed = Promise.withResolvers<Reply>();
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      "/api/library/files": [delayed.promise, NO_FILES],
+      [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+      [`/api/library/connections/${NOTION.id}/roots`]: ROOTS,
+    },
+    `/library/connections?connected=${NOTION.id}`,
+  );
+  await waitFor(() => expect(api.requests).toContain("GET /api/library/files"));
+  await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+  expect(screen.getByRole("alert")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeNull();
+  expect(api.requests.filter((request) => request.endsWith("/roots"))).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => {
+    expect(api.requests.filter((request) => request === "GET /api/library/files")).toHaveLength(2);
+    expect(api.requests.filter((request) => request === "GET /api/library/connections")).toHaveLength(2);
+  });
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  expect(within(dialog).getByRole("checkbox", { name: "Product wiki" })).toBeVisible();
+  expect(screen.queryByText("Agora couldn't connect. Check your connection and try again.")).toBeNull();
+  delayed.resolve(NO_FILES);
+});
+
 const NO_CONNECTIONS = { status: 200, body: { connections: [] } };
 
 // fails if: Connect does not ask the API where to authorize, or the browser does not go there

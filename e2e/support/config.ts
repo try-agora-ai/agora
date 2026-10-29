@@ -19,6 +19,8 @@ export type StackInfo = {
   coreTelemetryPort: number;
   /** The API's log, one JSON line per entry, from its start (#312): where the LogMailer says what it did not send. */
   apiLogFile: string;
+  /** The Connectors' JSON output, with the roots diagnostic correlation of this run only. */
+  connectorsLogFile: string;
   /** The environment of the run worker, except where its model provider is: the test starts the worker. */
   workerEnv: Record<string, string>;
 };

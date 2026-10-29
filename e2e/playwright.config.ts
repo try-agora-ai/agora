@@ -14,7 +14,7 @@ export default defineConfig({
   // restart, and the attempts of a provider that is down. None of these is a wait for a race to settle.
   timeout: 180_000,
   expect: { timeout: 20_000 },
-  reporter: [["list"]],
+  reporter: [["list"], ["html", { outputFolder: "../node_modules/.cache/e2e-report", open: "never" }]],
   outputDir: "../node_modules/.cache/e2e-results",
   use: { ...devices["Desktop Chrome"], trace: "retain-on-failure" },
 });
