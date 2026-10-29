@@ -10,6 +10,7 @@ import {
   type RefusedMention,
 } from "@/lib/api.ts";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
+import { mergeRoomEvents } from "@/lib/merge-room-events.ts";
 import { forgetOpenedUpTo, forgetWrittenUpTo, isCurrentReading, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { createRoomSync } from "@/lib/room-sync.ts";
@@ -75,13 +76,6 @@ function withStepStarts(shown: LiveAuthor[], incoming: TypingAuthor[], arrivedAt
       },
     };
   });
-}
-
-/** Adds events to a list kept in ascending seq, once each: the order is the Room's, never the browser's clock. */
-function mergeBySeq(current: RoomEvent[], incoming: RoomEvent[]): RoomEvent[] {
-  const bySeq = new Map(current.map((event) => [event.seq, event]));
-  for (const event of incoming) bySeq.set(event.seq, event);
-  return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
 }
 
 /**
@@ -155,7 +149,7 @@ export function useRoomLog({
 
     const addEvents = (incoming: RoomEvent[]) => {
       if (!current) return;
-      setEvents((shown) => mergeBySeq(shown, incoming));
+      setEvents((shown) => mergeRoomEvents(shown, incoming));
       // A send whose reply was lost may still have been stored: once its eventId is in the log, it is not pending; one
       // the API stored stays on screen until the log reaches its seq (#450).
       queue.confirm(
@@ -268,7 +262,10 @@ export function useRoomLog({
         queue.wake();
         if (historyFailed) void loadHistory();
       }
-      if (status === "offline") queue.connectionLost();
+      if (status === "offline") {
+        queue.connectionLost();
+        sync.replay();
+      }
     });
     // Downloaded alongside the history, never rejects: a download that fails resolves `null`.
     const markdown = loadMarkdown();
@@ -304,6 +301,7 @@ export function useRoomLog({
       // Following starts from where the history ends, so the stream sends exactly what came after it.
       unfollow = realtime.follow(roomId, {
         position: () => sync.position(),
+        replay: (through) => sync.replay(through),
         event: (event) => void sync.receive([event]),
         // Founder's decision (#14): a person removed while the Room is open sees "Room not found".
         ended: (reason) => current && callbacks.current.onEnded(reason),
@@ -323,6 +321,7 @@ export function useRoomLog({
     void loadHistory();
     return () => {
       controller.abort();
+      sync.close();
       current = false;
       retryHistory.current = null;
       window.removeEventListener("online", backOnline);
