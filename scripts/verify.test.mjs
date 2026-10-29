@@ -108,7 +108,12 @@ test("concurrency defaults to half the CPUs with a minimum of one and accepts an
 // fails if: the entry point ignores VERIFY_CONCURRENCY or a limit skips all gates
 test("the CLI reads and validates the concurrency override", (t) => {
   const run = fixture(t);
-  assert.match(run("", true).stdout, /verify: concurrency 2\n/);
+  const success = run("", true);
+  assert.equal(success.status, 0, success.stderr);
+  assert.match(success.stdout, /verify: concurrency 2\n/);
+  const failure = run("test:scripts", true);
+  assert.equal(failure.status, 1);
+  assert.match(failure.stdout, /fake failure/);
   const invalid = run("", true, "0");
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /positive integer/);
