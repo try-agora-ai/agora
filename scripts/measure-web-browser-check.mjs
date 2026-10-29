@@ -37,10 +37,26 @@ try {
   // fails if: the report saves CLS before pagination/typing or carries the preceding phase's score forward
   await test("the report attributes 250 px layout shifts to pagination and typing separately", async () => {
     const workloads = [];
+    const readies = [];
     const instrumented = {
       async newContext(options) {
         const context = await browser.newContext(options);
         await context.exposeBinding("recordWorkload", (_, count) => workloads.push(count));
+        await context.exposeBinding("recordReady", (_, data) => readies.push(data));
+        await context.addInitScript(() => {
+          let transport = window.EventSource;
+          Object.defineProperty(window, "EventSource", {
+            get: () => transport,
+            set: (Base) => {
+              transport = class extends Base {
+                emit(type, data) {
+                  if (type === "ready") window.recordReady(data);
+                  return super.emit(type, data);
+                }
+              };
+            },
+          });
+        });
         await context.addInitScript(() => {
           document.addEventListener("DOMContentLoaded", () => {
             document.addEventListener(
@@ -74,6 +90,10 @@ try {
     await assert.doesNotReject(async () => {
       values = await measureSample(instrumented, server.url, "desktop", AbortSignal.timeout(300_000));
     }, "the complete workload must reach the interaction measurements");
+    assert.ok(
+      readies.some((ready) => ready.rooms.some((room) => room.lastSeq === 600)),
+      "the reconnect ready advertises the complete 100-event replay before the measurement",
+    );
     assert.deepEqual(workloads, [500], "Members is measured with all 500 messages in the DOM");
     console.log(
       "Injected report metrics (one sample):",

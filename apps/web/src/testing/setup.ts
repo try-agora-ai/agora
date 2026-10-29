@@ -53,3 +53,6 @@ window.matchMedia ??= (query: string): MediaQueryList => ({
   removeListener: () => undefined,
   dispatchEvent: () => false,
 });
+
+// jsdom has no layout; the production browser audit verifies mention scrolling and reduced motion.
+Element.prototype.scrollIntoView ??= () => undefined;

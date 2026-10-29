@@ -76,7 +76,7 @@ it("an Owner who is not a member reads the history with the Read-only band and J
     "Read-only·You're reading as a workspace Owner. Join to write and be mentioned.Join Room",
   );
   expect(within(readOnlyBar()).getByRole("button", { name: "Join Room" })).toBeEnabled();
-  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
 });
 
 // fails if: the reading Owner shows among the members, gets an action on a row, or the notice is missing
@@ -105,7 +105,7 @@ it("a member of the Room sees the notice that workspace Owners can read the conv
   expect(within(panel).getByRole("note", { name: "Room access" })).toHaveTextContent(
     "Workspace Owners can read this conversation.",
   );
-  expect(screen.getByRole("textbox")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Read-only" })).toBeNull();
 });
 
@@ -118,7 +118,7 @@ it("Join Room makes the Owner a Member: the composer comes back, the panel lists
   fireEvent.click(within(readOnlyBar()).getByRole("button", { name: "Join Room" }));
 
   expect(await screen.findByText("Olga Prado joined")).toBeVisible();
-  expect(screen.getByRole("textbox")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "Read-only" })).toBeNull();
   expect(JoinRoomBody.safeParse(api.bodies.at(-1)).success).toBe(true);
   expect(api.joinedRooms).toEqual([ROOM_ID]);
@@ -142,7 +142,7 @@ it("while Join Room is on its way the band says Joining… and the button waits"
 
   expect(await within(readOnlyBar()).findByRole("button", { name: "Joining…" })).toBeDisabled();
   await act(async () => answer.resolve({ status: 201, body: joined(2) }));
-  expect(await screen.findByRole("textbox")).toBeVisible();
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
 });
 
 // fails if: a failed Join Room leaves the Owner without knowing it failed, or without a way to try again
