@@ -15,8 +15,11 @@ import { composeImage, removeContainer, rustBinaries, startContainer } from "./d
 import { startFakeSources } from "./fake-sources.ts";
 import {
   answers,
-  freePort,
+  apiOrigin,
+  apiReady,
+  connectorsReady,
   repoRoot,
+  reservePort,
   type Service,
   startProgram,
   startService,
@@ -63,13 +66,32 @@ const ready = (url: string) => () =>
     () => false,
   );
 
-export async function startStack(): Promise<() => Promise<void>> {
+export async function startStack(
+  launchApi: (env: Record<string, string>) => Service | Promise<Service> = (env) =>
+    startService(
+      "api",
+      "apps/api/",
+      [
+        "--import",
+        "./src/instrument.ts",
+        "--import",
+        `${repoRoot}e2e/support/root-diagnostic-preload.ts`,
+        "src/main.ts",
+      ],
+      env,
+    ),
+): Promise<() => Promise<void>> {
   const { adminUrl, redisUrl } = loadTestEnv();
   if (!adminUrl) throw new Error(`TEST_DATABASE_ADMIN_URL is missing. ${HOW_TO}`);
   if (!redisUrl) throw new Error(`TEST_REDIS_URL is missing. ${HOW_TO}`);
 
   const services: Service[] = [];
   const cleanups: Array<() => Promise<void>> = [];
+  const holdPort = async () => {
+    const reservation = await reservePort();
+    cleanups.push(reservation.release);
+    return reservation;
+  };
   const stop = async () => {
     for (const service of services.reverse()) await stopService(service);
     for (const cleanup of cleanups.reverse()) await cleanup();
@@ -96,8 +118,11 @@ export async function startStack(): Promise<() => Promise<void>> {
     const databaseUrl = databaseUrls.api;
     await applyMigrations({ databaseUrl });
 
-    const temporalPort = await freePort();
-    const temporal = await TestWorkflowEnvironment.createLocal({ server: { ip: "127.0.0.1", port: temporalPort } });
+    const temporalPort = await holdPort();
+    await temporalPort.release();
+    const temporal = await TestWorkflowEnvironment.createLocal({
+      server: { ip: "127.0.0.1", port: temporalPort.port },
+    });
     cleanups.push(() => temporal.teardown());
 
     // The Core's Qdrant and the Connectors' S3 server, of this run: nothing of theirs reaches the development ones.
@@ -143,13 +168,19 @@ export async function startStack(): Promise<() => Promise<void>> {
       cleanups.push(cleanup),
     );
 
-    const [corePort, coreTelemetryPort, vaultPort, connectorsPort, apiPort, webPort] = [
-      await freePort(),
-      await freePort(),
-      await freePort(),
-      await freePort(),
-      await freePort(),
-      await freePort(),
+    const ports = {
+      core: await holdPort(),
+      coreTelemetry: await holdPort(),
+      vault: await holdPort(),
+      connectors: await holdPort(),
+      web: await holdPort(),
+    };
+    const [corePort, coreTelemetryPort, vaultPort, connectorsPort, webPort] = [
+      ports.core.port,
+      ports.coreTelemetry.port,
+      ports.vault.port,
+      ports.connectors.port,
+      ports.web.port,
     ];
     const coreUrl = `http://127.0.0.1:${corePort}`;
     const vaultUrl = `http://127.0.0.1:${vaultPort}`;
@@ -178,6 +209,7 @@ export async function startStack(): Promise<() => Promise<void>> {
 
     await waitFor("the run's Qdrant", ready(`${qdrantHttp}/readyz`), 60_000);
     await waitFor("the run's S3 server", answers(s3Url), 60_000);
+    await ports.core.release();
     const core = startProgram("core", binaries.core, ".", [], {
       CORE_PORT: String(corePort),
       CORE_DATABASE_URL: databaseUrls.core,
@@ -190,6 +222,7 @@ export async function startStack(): Promise<() => Promise<void>> {
       OTEL_BSP_SCHEDULE_DELAY: "200",
     });
     services.push(core);
+    await ports.vault.release();
     const vault = startProgram("credentials", binaries.credentials, ".", [], {
       CREDENTIALS_PORT: String(vaultPort),
       CREDENTIALS_DATABASE_URL: databaseUrls.credentials,
@@ -198,9 +231,19 @@ export async function startStack(): Promise<() => Promise<void>> {
       ...sources.oauth.vaultEnv(),
     });
     services.push(vault);
-    await waitUntil(core, answers(`${coreUrl}/health`), 60_000);
-    await waitUntil(vault, answers(`${vaultUrl}/health`), 60_000);
+    const healthy = async (response: Response) => (await response.json()).status === "ok";
+    await waitUntil(
+      core,
+      answers(`${coreUrl}/health`, { service: core, listening: "core listening", accepts: healthy }),
+      60_000,
+    );
+    await waitUntil(
+      vault,
+      answers(`${vaultUrl}/health`, { service: vault, listening: "credentials listening", accepts: healthy }),
+      60_000,
+    );
 
+    await ports.connectors.release();
     const connectors = startService(
       "connectors",
       "apps/connectors/",
@@ -234,7 +277,7 @@ export async function startStack(): Promise<() => Promise<void>> {
     );
     services.push(connectors);
     connectors.process.stdout?.pipe(createWriteStream(connectorsLogFile));
-    await waitUntil(connectors, answers(`${connectorsUrl}/health`), 60_000);
+    await waitUntil(connectors, connectorsReady(connectors, connectorsUrl), 60_000);
 
     const webUrl = `http://localhost:${webPort}`;
     const apiEnv = {
@@ -243,7 +286,7 @@ export async function startStack(): Promise<() => Promise<void>> {
       // Privacy checks must see info logs too, including the line for messages mentioning agents (#393).
       LOG_LEVEL: "info",
       HOST: "127.0.0.1",
-      PORT: String(apiPort),
+      PORT: "0",
       API_DATABASE_URL: databaseUrl,
       REDIS_URL: redisUrl,
       BETTER_AUTH_URL: `${webUrl}/api/auth`,
@@ -274,17 +317,14 @@ export async function startStack(): Promise<() => Promise<void>> {
     ])
       await finished(command, "apps/api/", [command], apiEnv);
 
-    const api = startService(
-      "api",
-      "apps/api/",
-      ["--import", "./src/instrument.ts", "--import", diagnosticPreload, "src/main.ts"],
-      { ...apiEnv, ...traceEnv },
-    );
+    const api = await launchApi({ ...apiEnv, ...traceEnv });
     services.push(api);
     // #312: the API's log, whole, for the spec to find the email the LogMailer did not send (ADR-0014 keeps the line to
     // its kind). In a directory of this run, removed with it.
     api.process.stdout?.pipe(createWriteStream(apiLogFile));
-    await waitUntil(api, answers(`http://127.0.0.1:${apiPort}/health`), 30_000);
+    await waitUntil(api, apiReady(api), 30_000);
+    const origin = apiOrigin(api);
+    if (!origin) throw new Error("The API has no listening address");
 
     // The web built, in development mode for the direct sign-in, and served by Vite's preview with the dev server's
     // /api forwarding. The dev server itself transforms each module on the first load, and under load it dropped some
@@ -292,14 +332,26 @@ export async function startStack(): Promise<() => Promise<void>> {
     const vite = `${repoRoot}apps/web/node_modules/vite/bin/vite.js`;
     const outDir = `${repoRoot}node_modules/.cache/e2e-web`;
     await buildWeb(outDir);
+    await ports.web.release();
     const web = startService(
       "web",
       "apps/web/",
       [vite, "preview", "--outDir", outDir, "--host", "localhost", "--port", String(webPort), "--strictPort"],
-      { API_ORIGIN: `http://127.0.0.1:${apiPort}` },
+      { API_ORIGIN: origin },
     );
     services.push(web);
-    await waitUntil(web, answers(webUrl), 60_000);
+    await waitUntil(
+      web,
+      answers(webUrl, {
+        service: web,
+        listening: `:${webPort}/`,
+        accepts: async (response) => (await response.text()).includes('<div id="root"></div>'),
+      }),
+      60_000,
+    );
+
+    // The spec binds the receiver later; keep its port out of every service's allocation until the stack is up.
+    await ports.coreTelemetry.release();
 
     const info: StackInfo = {
       webUrl,
