@@ -64,7 +64,7 @@ function fixture(t) {
     );
 }
 
-// fails if: a legacy gate or workspace disappears, or build/bundle run before their prerequisites
+// fails if: a legacy gate or workspace disappears, or mutation/build/bundle run before their prerequisites
 test("verify preserves every gate and orders dependent phases", (t) => {
   const result = fixture(t)();
   assert.equal(result.status, 0, result.stderr);
@@ -87,7 +87,7 @@ test("verify preserves every gate and orders dependent phases", (t) => {
   ]);
   assert.equal(names[14], "test:scripts");
   assert.deepEqual(names.slice(15, 17).sort(), ["test one", "test two"]);
-  assert.deepEqual(names.slice(17), ["build", "check:bundle"]);
+  assert.deepEqual(names.slice(17), ["test:mutation:changed", "build", "check:bundle"]);
   assert.match(result.stdout, /args:\["run","--filter","one","test"\]/);
   assert.match(result.stdout, /args:\["run","--filter","two","test"\]/);
 });
@@ -95,11 +95,12 @@ test("verify preserves every gate and orders dependent phases", (t) => {
 // fails if: any failed phase still permits dependent phases or returns a zero exit status
 test("verify stops after any failed phase and keeps the diagnostic", (t) => {
   const run = fixture(t);
-  for (const fail of ["check:node", "lint", "test:scripts", "one", "build", "check:bundle"]) {
+  for (const fail of ["check:node", "lint", "test:scripts", "one", "test:mutation:changed", "build", "check:bundle"]) {
     const result = run(fail);
     assert.equal(result.status, 1, fail);
     assert.match(result.stdout, /fake failure/);
     if (fail !== "check:bundle") assert.doesNotMatch(result.stdout, /^== check:bundle$/m);
+    if (fail === "test:mutation:changed") assert.doesNotMatch(result.stdout, /^== build$/m);
     if (["check:node", "lint", "test:scripts"].includes(fail)) {
       assert.doesNotMatch(result.stdout, /^== test one$/m);
     }
@@ -115,7 +116,7 @@ test("concurrency defaults to half the CPUs with a minimum of one and accepts an
   assert.equal(verification.verificationConcurrency("2", 16), 2);
 });
 
-// fails if: workspace tests inherit the light-phase limit or ignore their own override
+// fails if: workspace tests inherit the light-phase limit, ignore their override, or overlap mutations
 test("workspace tests default to serial execution while light checks stay parallel", async () => {
   for (const [limit, expected] of [
     [undefined, 1],
@@ -125,6 +126,7 @@ test("workspace tests default to serial execution while light checks stay parall
       peak = { light: 0, tests: 0 };
     assert.equal(
       await verification.verify(new URL("../", import.meta.url).pathname, 2, limit, async (step) => {
+        if (step.name === "test:mutation:changed") assert.deepEqual(active, { light: 0, tests: 0 });
         const phase = step.name.startsWith("test ") ? "tests" : "light";
         peak[phase] = Math.max(peak[phase], ++active[phase]);
         await Promise.resolve();

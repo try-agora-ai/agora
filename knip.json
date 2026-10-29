@@ -3,6 +3,7 @@
   "ignore": ["apps/web/src/components/ui/**", "apps/web/src/hooks/use-mobile.ts", "apps/web/src/lib/utils.ts"],
   "workspaces": {
     ".": {
+      "ignoreBinaries": ["mktemp"],
       "entry": [
         "scripts/*.mjs",
         "tests/*.ts",

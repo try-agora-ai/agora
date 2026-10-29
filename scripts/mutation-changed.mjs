@@ -1,0 +1,145 @@
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import config from "../stryker.config.mjs";
+
+const script = fileURLToPath(import.meta.url);
+const temp = (...args) => execFileSync("mktemp", args, { encoding: "utf8" }).trim();
+
+export function lineRanges(patch) {
+  return [...patch.matchAll(/^@@ .* \+(\d+)(?:,(\d+))? @@/gm)].flatMap(([, start, count = "1"]) =>
+    Number(count) === 0 ? [] : [`${start}-${Number(start) + Number(count) - 1}`],
+  );
+}
+
+export function mutationPlan(root, base) {
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+  const ancestor = git("merge-base", base, "HEAD").trim();
+  const untracked = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
+  const changed = git("diff", "--no-renames", "--name-only", "--diff-filter=AM", "-z", ancestor).split("\0");
+  const groups = new Map();
+  for (const path of [...new Set([...changed, ...untracked])].sort()) {
+    if (!/^(apps|packages)\/[^/]+\/src\/.+\.tsx?$/.test(path) || /\.(d|generated)\.tsx?$/.test(path)) continue;
+    const directory = path.split("/").slice(0, 2).join("/");
+    const file = path.slice(directory.length + 1);
+    if (!groups.has(directory)) groups.set(directory, { directory, mutate: [], tests: [] });
+    const group = groups.get(directory);
+    if (/\.(test|spec)\.tsx?$/.test(file)) {
+      group.tests.push(file);
+      continue;
+    }
+    const text = readFileSync(join(root, path), "utf8");
+    if (!text) continue;
+    const ranges = untracked.includes(path)
+      ? [`1-${text.split("\n").length - Number(text.endsWith("\n"))}`]
+      : lineRanges(git("diff", "--no-ext-diff", "--no-renames", "--unified=0", ancestor, "--", path));
+    group.mutate.push(...ranges.map((range) => `${file}:${range}`));
+  }
+  return [...groups.values()].filter((group) => group.mutate.length > 0);
+}
+
+export function resultCode(results) {
+  if (results.some(({ status }) => !["Killed", "Timeout", "Survived", "NoCoverage"].includes(status))) return 2;
+  return results.some(({ status }) => ["Survived", "NoCoverage"].includes(status)) ? 1 : 0;
+}
+
+async function worker({ directory, mutate, configFile, tempDirName }) {
+  const { Stryker } = await import("@stryker-mutator/core");
+  const options = { ...config, mutate, tempDirName, vitest: { configFile, pool: "forks" } };
+  const results = await new Stryker(options).runMutationTest();
+  for (const result of results) {
+    console.log(
+      `${result.status} ${directory}/${relative(process.cwd(), result.fileName)}:${result.location.start.line} ${result.mutatorName}`,
+    );
+  }
+  return resultCode(results);
+}
+
+async function runWorker(cwd, input, remaining) {
+  const child = spawn(process.execPath, [script, "--worker", JSON.stringify(input)], {
+    cwd,
+    stdio: "inherit",
+    detached: true,
+  });
+  const stop = () => {
+    if (!child.pid) return;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch (error) {
+      // A worker that has already exited has no process group left to stop.
+      if (error.code !== "ESRCH") throw error;
+    }
+  };
+  let interrupted = 0;
+  const onSignal = (signal) => {
+    interrupted = signal === "SIGINT" ? 130 : 143;
+    stop();
+  };
+  const onTimeout = () => {
+    console.error("mutation: time budget exceeded");
+    interrupted = 2;
+    stop();
+  };
+  const timer = setTimeout(onTimeout, Math.max(1, remaining));
+  process.on("SIGTERM", onSignal);
+  process.on("SIGINT", onSignal);
+  try {
+    const code = await new Promise((resolve, reject) => {
+      child.once("error", reject);
+      child.once("exit", (code) => resolve(code ?? 2));
+    });
+    return interrupted || code;
+  } finally {
+    clearTimeout(timer);
+    stop();
+    process.off("SIGTERM", onSignal);
+    process.off("SIGINT", onSignal);
+  }
+}
+
+async function main(args) {
+  if (args[0] === "--worker") return worker(JSON.parse(args[1]));
+  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+  const base = args[0] === "--base" ? args[1] : "origin/development";
+  const budget = args.includes("--timeout-ms")
+    ? Math.min(600_000, Number(args[args.indexOf("--timeout-ms") + 1]))
+    : 600_000;
+  const deadline = Date.now() + budget;
+  console.log(`mutation: time budget ${budget} ms`);
+  const plan = mutationPlan(root, base);
+  if (plan.length === 0) console.log("mutation: no changed TypeScript source lines");
+  for (const group of plan) {
+    const cwd = join(root, group.directory);
+    const setups = () => readdirSync(cwd).filter((file) => /^stryker-setup-\d+\.js$/.test(file));
+    if (setups().length > 0) {
+      console.error(`mutation: existing runner setup in ${group.directory}`);
+      return 2;
+    }
+    const original = join(cwd, existsSync(join(cwd, "vitest.config.ts")) ? "vitest.config.ts" : "vite.config.ts");
+    const configFile = temp("--suffix=.mts", join(cwd, ".mutation-vitest.XXXXXX"));
+    const tempDirName = temp("-d", join(root, ".mutation-sandbox.XXXXXX"));
+    const paths = new Set(group.mutate.map((range) => join(cwd, range.replace(/:\d+-\d+$/, ""))));
+    const originals = new Map([...paths].map((path) => [path, readFileSync(path)]));
+    try {
+      console.log(`mutation: ${group.directory}, tests: ${group.tests.join(", ") || "all related tests"}`);
+      for (const target of group.mutate) console.log(`mutation: target ${group.directory}/${target}`);
+      writeFileSync(
+        configFile,
+        `import original from ${JSON.stringify(pathToFileURL(original).href)};
+export default async (env) => { const config = await (typeof original === "function" ? original(env) : original);
+return {...config, test: {...config.test, ${group.tests.length ? `include: ${JSON.stringify(group.tests)}` : ""}}}; };`,
+      );
+      const code = await runWorker(cwd, { ...group, configFile, tempDirName }, deadline - Date.now());
+      if (code !== 0) return code;
+    } finally {
+      for (const [path, content] of originals) writeFileSync(path, content);
+      for (const file of setups()) rmSync(join(cwd, file));
+      rmSync(configFile, { force: true });
+      rmSync(tempDirName, { recursive: true, force: true });
+    }
+  }
+  return 0;
+}
+
+if (process.argv[1] === script) process.exitCode = await main(process.argv.slice(2));

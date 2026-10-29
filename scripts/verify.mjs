@@ -35,16 +35,19 @@ export async function verify(root, concurrency, testConcurrency = 1, execute) {
     .map((path) => JSON.parse(readFileSync(join(root, path), "utf8")))
     .filter((workspace) => workspace.scripts?.test)
     .map((workspace) => step(`test ${workspace.name}`, ["--filter", workspace.name, "test"]));
+  const mutations = [step("test:mutation:changed")];
   const groups = [
     [step(staticChecks[0])],
     [...staticChecks.slice(1), "typecheck"].map((name) => step(name)),
     [step("test:scripts")],
     tests,
+    mutations,
     [step("build")],
     [step("check:bundle")],
   ];
   for (const group of groups) {
-    if (!(await runSteps(group, group === tests ? testConcurrency : concurrency, execute))) return false;
+    const limit = group === mutations ? 1 : group === tests ? testConcurrency : concurrency;
+    if (!(await runSteps(group, limit, execute))) return false;
   }
   return true;
 }
