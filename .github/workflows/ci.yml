@@ -64,6 +64,8 @@ jobs:
       TEST_S3_URL: http://agora:agora-local-secret@localhost:7070
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
       # Bun installs the dependencies and bundles the API; Node runs everything else (ADR-0019).
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -107,6 +109,8 @@ jobs:
       # of the packages.
       - name: Tests
         run: bun run test
+      - name: Mutation tests on changed TypeScript lines
+        run: bun run test:mutation:changed
       - name: Build
         run: bun run build
       - name: Production web bundle budgets
