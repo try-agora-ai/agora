@@ -13,6 +13,110 @@ import { expectJson } from "../testing/expect-json.ts";
 import { openSse } from "../testing/read-sse.ts";
 import { acmeRoom, beaIn, carl, newRoom, post, seqsAndTexts, stream } from "../testing/realtime-scenario.ts";
 
+// fails if: a snapshot that never resolves keeps the stream and its Room subscriptions alive forever
+it("a stuck ready snapshot closes within its deadline and releases its subscriptions", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps, { realtime: { readyTimeoutMs: 50 } });
+  const { session, room } = await acmeRoom(app, deps);
+  const snapshotStarted = Promise.withResolvers<void>();
+  const subscribe = deps.redis.subscribe.bind(deps.redis);
+  const active = new Set<() => Promise<void>>();
+  deps.redis.subscribe = async (channel, listener) => {
+    const stop = await subscribe(channel, listener);
+    active.add(stop);
+    return async () => {
+      await stop();
+      active.delete(stop);
+    };
+  };
+  deps.redis.readExpiringSets = () => {
+    snapshotStarted.resolve();
+    return Promise.withResolvers<never>().promise;
+  };
+  const sse = openSse(await stream(app, session, `room=${room.id}`));
+  try {
+    await snapshotStarted.promise;
+    expect(active.size).toBe(2);
+    expect(await sse.ended(500)).toBe(true);
+    expect(active.size).toBe(0);
+    expect(deps.logger.lines).toContainEqual(
+      expect.objectContaining({ level: "error", msg: "realtime stream failed", errorName: "Error" }),
+    );
+  } finally {
+    await sse.close();
+  }
+});
+
+// fails if: a client abort during the initial snapshot waits for the ready deadline before releasing subscriptions
+it("a client abort releases a stuck initialization without waiting for its deadline", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+  const snapshotStarted = Promise.withResolvers<void>();
+  deps.redis.readExpiringSets = () => {
+    snapshotStarted.resolve();
+    return Promise.withResolvers<never>().promise;
+  };
+  const sse = openSse(await stream(app, session, `room=${room.id}`));
+  try {
+    await snapshotStarted.promise;
+    await sse.close();
+    await expect
+      .poll(() => deps.logger.lines.filter((line) => line.msg === "room subscription ended"), { timeout: 500 })
+      .toEqual([expect.objectContaining({ roomId: room.id, reason: "closed" })]);
+  } finally {
+    await sse.close();
+  }
+});
+
+// fails if: a personal subscription that finishes after the deadline leaks, or initialization escapes the deadline
+it.each([1, 2])("a late personal subscription %i is released after the ready deadline", async (held) => {
+  const deps = makeTestDeps();
+  const app = createApp(deps, { realtime: { readyTimeoutMs: 100 } });
+  const { session, room } = await acmeRoom(app, deps);
+  const subscribing = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const lateStopped = Promise.withResolvers<void>();
+  const subscribe = deps.redis.subscribe.bind(deps.redis);
+  const active = new Set<() => Promise<void>>();
+  let personal = 0;
+  deps.redis.subscribe = async (channel, listener) => {
+    const stop = await subscribe(channel, listener);
+    active.add(stop);
+    const late = channel.startsWith("person:") && ++personal === held;
+    if (late) {
+      subscribing.resolve();
+      await release.promise;
+    }
+    return async () => {
+      await stop();
+      active.delete(stop);
+      if (late) lateStopped.resolve();
+    };
+  };
+  const sse = openSse(await stream(app, session, `room=${room.id}`));
+  try {
+    await subscribing.promise;
+    expect(active.size).toBe(held + 2);
+    expect(await sse.ended(500)).toBe(true);
+    expect(active.size).toBe(1);
+    release.resolve();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stopped = await Promise.race([
+      lateStopped.promise.then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), 500);
+      }),
+    ]);
+    clearTimeout(timer);
+    expect(stopped).toBe(true);
+    expect(active.size).toBe(0);
+  } finally {
+    release.resolve();
+    await sse.close();
+  }
+});
+
 // fails if: the lifetime timer emits reconnect while the first ready snapshot is still being read
 it("ready stays first when its snapshot takes longer than the stream lifetime", async () => {
   const deps = makeTestDeps();
