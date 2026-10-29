@@ -4,7 +4,19 @@ Para o agente que revisa o pull request de outro agente, em contexto limpo, ante
 
 ## Não reporte o que o CI já impõe
 
-Formatação, lint, tipos, fronteiras, código morto, catálogo de versões, formato da descrição e dos commits, origem e destino das branches: se o CI está verde, o caso direto de cada regra está certo. A lista dos checks e, principalmente, a lista do que eles **não** barram estão no [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md), seção "O que os checks não barram": o que está lá é seu. Se o CI está vermelho, pare e devolva: não há o que revisar ainda. Não comente estilo, nomes por gosto nem "poderia ser mais simples" sem um defeito concreto.
+Formatação, lint, tipos, fronteiras, código morto, catálogo de versões, formato da descrição e dos commits, origem e destino das branches: com a verificação do autor verde, o caso direto de cada regra está certo. A lista dos checks e, principalmente, a lista do que eles **não** barram estão no [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md), seção "O que os checks não barram": o que está lá é seu. Falha por asserção no diff bloqueia; falha de ambiente ou timeout fora do diff é registrada com o comando e o motivo. Não comente estilo, nomes por gosto nem "poderia ser mais simples" sem um defeito concreto.
+
+## Profundidade pelo risco do diff
+
+Classifique pelo maior risco presente, antes de revisar. Um teste ou documento num caminho de risco ALTO continua ALTO.
+
+| Risco | Caminhos | Profundidade |
+| --- | --- | --- |
+| ALTO | Migrations; módulos `policy` e `identity`; `packages/contracts/`; `rust/`; `apps/api/src/http/`; `.github/`; os próprios checks (`scripts/check-*.mjs`, `scripts/pr-context.mjs`, `scripts/verify*.mjs`); `biome.json`; `knip.json`; compose | Todos os itens abaixo, com atenção especial a regras, mutações, checks e banco (2, 3, 6 e 14). |
+| BAIXO | Só documentos, testes (`*.test.ts`, `*.test.tsx`, `*.test.mjs`, `*.spec.ts`), suporte de e2e, experimentos e design | Itens 1, 4, 8 e 12; item 3 quando há regra nova em teste ou helper. Bloqueia critério não reproduzível, teste que deixou de proteger uma regra ou escopo fora da issue. |
+| NORMAL | O restante | Todos os itens aplicáveis abaixo. |
+
+Rode só os comandos que provam o diff, em primeiro plano e até o fim. Use os testes dos arquivos e pacotes afetados, typecheck dos pacotes, Biome nos arquivos alterados e `bun run check:pr <arquivo>`. Mudança em Rust, imagem ou e2e pede o passo afetado. O CI completo roda uma vez no commit final, como descrito em [ORCHESTRATION.md](ORCHESTRATION.md#antes-do-merge).
 
 ## O que conferir, nesta ordem
 
@@ -27,3 +39,7 @@ Formatação, lint, tipos, fronteiras, código morto, catálogo de versões, for
 ## Como escrever o achado
 
 Uma linha por achado: arquivo e linha, o defeito, como você o reproduziu e a gravidade (bloqueia ou não bloqueia). Sem achados, diga o que você rodou; "revisado, tudo certo" não serve.
+
+Bloqueia defeito concreto, critério de aceite não cumprido, violação de regra do `AGENTS.md` ou ADR e mutação de regra nova que sobrevive. O resto não bloqueia e não pede outra rodada: vai para "O que não foi feito". A segunda rodada confere só os achados bloqueantes e as correções deles.
+
+A última linha do parecer é exatamente uma destas, sozinha: `VERDICT: APPROVE` (nenhum achado bloqueia) ou `VERDICT: BLOCK` (há achado bloqueante).

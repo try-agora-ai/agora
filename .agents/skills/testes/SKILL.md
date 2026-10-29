@@ -2,7 +2,7 @@
 name: testes
 description: Disciplina de testes do Ágora — que tipo de teste cabe em cada situação, como escrevê-lo contra Postgres e Redis reais e em que ordem trabalhar com o teste antes do código. Use ao escrever ou alterar qualquer teste, ao começar a implementar uma issue, ao corrigir um bug, ao investigar um teste instável ou lento, ao decidir entre unidade, integração, workflow ou fim a fim, e ao criar factories ou fakes. Gatilhos: "escreve o teste", "testa isso", "corrige o bug", "teste falhando", "teste instável", "flaky", "TDD", "write a test", "add tests", "fix failing test", "mock", "factory", "vitest", "playwright". Não cobre onde o código de produção mora nem as fronteiras entre módulos e pacotes (use `arquitetura`).
 metadata:
-  revisada-em: "2026-10-15"
+  revisada-em: "2026-10-29"
 ---
 
 # Testes
@@ -243,9 +243,8 @@ Um fake presta quando implementa a interface inteira, guarda o que recebeu em ve
 bun run infra:up                              # once; the setup fails with the instruction if it is missing
 bun run --filter <pacote> test <arquivo>      # during the cycle: only the file of the slice
 bun run --filter <pacote> test                # then: the package
-bun run test                                  # before finishing: everything, one package at a time
-bun run typecheck && bun run lint             # before finishing
-bun run verify                                # everything the CI runs, except the images and the architecture model
+bun run verify:changed                        # before opening or updating the PR: static checks, types and affected tests
+bun run verify                                # full CI, once on the final commit before merge (docs/ORCHESTRATION.md)
 ```
 
 `<pacote>` é o nome no `package.json`: `@agora/domain`, `@agora/api`, `@agora/web`, `@agora/contracts`. `bun run --filter` só roda scripts, então `bun run --filter <pacote> vitest run …` não funciona. E é sempre `bun run test`: `bun test` é o test runner do Bun, que não roda os nossos testes.
@@ -264,7 +263,7 @@ Esperado: zero falhas, zero testes pulados, e o número de testes executados mai
 - [ ] Nenhum `vi.mock` de módulo próprio, `sleep`, `.skip`, `.only`, `.todo`, `skipIf`, `runIf`, nova tentativa ou timeout aumentado.
 - [ ] Resposta e erro de rota validados contra o schema de `packages/contracts`.
 - [ ] Mudança em workflow passou no replay.
-- [ ] Suíte inteira, tipos e Biome verdes; falhas que já existiam foram relatadas.
+- [ ] Verificação do autor verde (`bun run verify:changed`); falhas que já existiam foram relatadas. CI completo no commit final, conforme `docs/ORCHESTRATION.md`.
 
 ## Decisões que podem mudar
 
