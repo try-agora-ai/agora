@@ -69,13 +69,16 @@ it.each([
   expect(launcher.launched).toEqual([]);
 });
 
-// fails if: the health check asks for the token, so the platform cannot probe the service
-it("the health check answers without the token", async () => {
+// fails if: the health check asks for a token or cannot be distinguished from the Core and vault
+it("the health check identifies Connectors without the token", async () => {
   const { app } = appWith();
 
   const response = await app.request("/health");
 
-  expect({ status: response.status, body: await response.json() }).toEqual({ status: 200, body: { status: "ok" } });
+  expect({ status: response.status, body: await response.json() }).toEqual({
+    status: 200,
+    body: { status: "ok", service: "connectors" },
+  });
 });
 
 // fails if: the API's document is not queued, or its result is not read back by its workspace

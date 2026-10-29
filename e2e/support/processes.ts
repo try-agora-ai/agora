@@ -22,6 +22,7 @@ export function reservePort(): Promise<{ port: number; release: () => Promise<vo
   return new Promise((resolve, reject) => {
     const server = createServer((socket) => socket.destroy());
     server.once("error", reject);
+    // #576: dual-stack wildcard also reserves IPv6 localhost, which Vite may choose over IPv4.
     server.listen(0, "::", () => {
       const address = server.address();
       const port = typeof address === "object" && address !== null ? address.port : 0;
@@ -103,7 +104,6 @@ export function waitUntil(
       try {
         const isReady = await ready();
         if (settled) return;
-        if (service.process.exitCode !== null || service.process.signalCode !== null) return exited();
         if (isReady) finish();
         else poll = setTimeout(() => void check(), 200);
       } catch (error) {
@@ -129,12 +129,12 @@ export async function waitFor(what: string, ready: () => Promise<boolean>, timeo
 /** Whether a URL answers, optionally requiring the started process's bind record and response identity. */
 export function answers(
   url: string,
-  identity?: { service: Service; listening: string; accepts: (response: Response) => Promise<boolean> },
+  identity?: { service: Service; listening?: string; accepts: (response: Response) => Promise<boolean> },
 ) {
   let status = `${url}: not probed`;
   return Object.assign(
     async () => {
-      if (identity && !identity.service.output().includes(identity.listening)) {
+      if (identity?.listening && !identity.service.output().includes(identity.listening)) {
         status = `${url}: waiting for ${identity.listening}`;
         return false;
       }
@@ -156,6 +156,17 @@ export function answers(
     },
     { describe: () => status },
   );
+}
+
+/** Readiness of the Connectors started by the stack. */
+export function connectorsReady(service: Service, url: string) {
+  return answers(`${url}/health`, {
+    service,
+    accepts: async (response) => {
+      const body = await response.json();
+      return body.status === "ok" && body.service === "connectors";
+    },
+  });
 }
 
 /** The API reports its actual bind, including when PORT=0; no other service's /health can supply this address. */

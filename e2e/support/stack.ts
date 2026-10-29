@@ -17,6 +17,7 @@ import {
   answers,
   apiOrigin,
   apiReady,
+  connectorsReady,
   repoRoot,
   reservePort,
   type Service,
@@ -216,7 +217,7 @@ export async function startStack(
       "apps/connectors/",
       ["--import", "./src/instrument.ts", "src/main.ts"],
       {
-        LOG_LEVEL: "info",
+        LOG_LEVEL: "warn",
         CONNECTORS_PORT: String(connectorsPort),
         CONNECTORS_DATABASE_URL: databaseUrls.connectors,
         CONNECTORS_API_TOKEN: TOKENS.connectors,
@@ -242,11 +243,7 @@ export async function startStack(
       },
     );
     services.push(connectors);
-    await waitUntil(
-      connectors,
-      answers(`${connectorsUrl}/health`, { service: connectors, listening: '"connectors started"', accepts: healthy }),
-      60_000,
-    );
+    await waitUntil(connectors, connectorsReady(connectors, connectorsUrl), 60_000);
 
     const webUrl = `http://localhost:${webPort}`;
     const apiEnv = {

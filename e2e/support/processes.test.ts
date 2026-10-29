@@ -8,6 +8,7 @@ import {
   answers,
   apiOrigin,
   apiReady,
+  connectorsReady,
   reservePort,
   startProgram,
   startService,
@@ -182,6 +183,7 @@ for (const scenario of [
   // fails if: HTTP success alone replaces the API's own bind record and healthy dependency response
   test(`API readiness checks ${scenario.name}`, async () => {
     const occupied = await reservePort();
+    await occupied.release();
     const api = startService(
       "api",
       ".",
@@ -191,7 +193,7 @@ for (const scenario of [
       const server = require("node:http").createServer((req, res) => {
         res.writeHead(${scenario.status}); res.end(${JSON.stringify(scenario.body)});
       });
-      server.listen(0, "127.0.0.1", () => {
+      server.listen(Number(process.env.PORT), "127.0.0.1", () => {
         console.log('{');
         console.log(JSON.stringify({ msg: "api listening", port: 0 }));
         console.log(JSON.stringify({ msg: "api listening", port: 0.5 }));
@@ -201,7 +203,7 @@ for (const scenario of [
       });
     `,
       ],
-      {},
+      { PORT: String(occupied.port) },
     );
     try {
       await waitUntil(api, async () => api.output().includes("fixture started"), 2_000);
@@ -210,7 +212,7 @@ for (const scenario of [
       if (scenario.status !== 200) assert.match(probe.describe?.() ?? "", /HTTP 503/);
       if (scenario.log) {
         assert.match(apiOrigin(api) ?? "", /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
-        assert.notEqual(apiOrigin(api), `http://127.0.0.1:${occupied.port}`);
+        assert.equal(apiOrigin(api), `http://127.0.0.1:${occupied.port}`);
         assert.equal(
           await answers(apiOrigin(api) ?? "", {
             service: api,
@@ -245,6 +247,114 @@ test("an allocated port cannot be bound by another service before startup", asyn
   }
 });
 
+// fails if: a pre-bind startup log and the Core/vault health body pass the Connectors probe
+test("Connectors readiness refuses another service despite its startup log", async () => {
+  const wrong = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end('{"status":"ok"}');
+  });
+  wrong.listen(0, "127.0.0.1");
+  await once(wrong, "listening");
+  const address = wrong.address();
+  assert.ok(address && typeof address === "object");
+  const connectors = startService(
+    "connectors",
+    ".",
+    [
+      "-e",
+      `
+    console.log(JSON.stringify({msg: "connectors started"}));
+    setInterval(() => {}, 1000);
+  `,
+    ],
+    {},
+  );
+  try {
+    await waitUntil(connectors, async () => connectors.output().includes("connectors started"), 2_000);
+    const probe = connectorsReady(connectors, `http://127.0.0.1:${address.port}`);
+    assert.equal(await probe(), false);
+    assert.match(probe.describe(), /service identity or health did not match/);
+  } finally {
+    await stopService(connectors);
+    wrong.closeAllConnections();
+    await new Promise<void>((resolve) => wrong.close(() => resolve()));
+  }
+});
+
+// fails if: Connectors readiness depends on info output that LOG_LEVEL=warn suppresses
+test("Connectors readiness accepts its own healthy service without info logs", async () => {
+  const connectors = startService(
+    "connectors",
+    ".",
+    [
+      "-e",
+      `
+    require("node:http").createServer((_req, res) => {
+      res.end(JSON.stringify({status: "ok", service: "connectors"}));
+    }).listen(0, "127.0.0.1", function () { console.log(this.address().port); });
+  `,
+    ],
+    {},
+  );
+  try {
+    await waitUntil(connectors, async () => /^\d+\s*$/.test(connectors.output()), 2_000);
+    assert.equal(await connectorsReady(connectors, `http://127.0.0.1:${connectors.output().trim()}`)(), true);
+  } finally {
+    await stopService(connectors);
+  }
+});
+
+for (const scenario of [
+  { name: "an unhealthy Connectors", status: 200, body: '{"status":"starting","service":"connectors"}' },
+  { name: "an HTTP failure", status: 503, body: '{"status":"ok","service":"connectors"}' },
+]) {
+  // fails if: the Connectors identity alone hides failed health or HTTP status
+  test(`Connectors readiness rejects ${scenario.name}`, async () => {
+    const connectors = startService(
+      "connectors",
+      ".",
+      [
+        "-e",
+        `
+      require("node:http").createServer((_req, res) => {
+        res.writeHead(${scenario.status}); res.end(${JSON.stringify(scenario.body)});
+      }).listen(0, "127.0.0.1", function () { console.log(this.address().port); });
+    `,
+      ],
+      {},
+    );
+    try {
+      await waitUntil(connectors, async () => /^\d+\s*$/.test(connectors.output()), 2_000);
+      assert.equal(await connectorsReady(connectors, `http://127.0.0.1:${connectors.output().trim()}`)(), false);
+    } finally {
+      await stopService(connectors);
+    }
+  });
+}
+
+// fails if: reserving IPv4 only lets localhost's IPv6 listener reuse the same port
+test("a reservation excludes both IPv4 and IPv6 loopback listeners", async () => {
+  const reservation = await reservePort();
+  try {
+    for (const host of ["127.0.0.1", "::1"]) {
+      const intruder = tcpServer();
+      try {
+        await assert.rejects(
+          new Promise<void>((resolve, reject) => {
+            intruder.once("error", reject);
+            intruder.listen(reservation.port, host, resolve);
+          }),
+          { code: "EADDRINUSE" },
+        );
+      } finally {
+        await new Promise<void>((resolve) => intruder.close(() => resolve()));
+      }
+    }
+  } finally {
+    await reservation.release();
+  }
+});
+
 // fails if: the vault occupying the API's port is accepted just because HTTP answers
 test("readiness refuses the wrong service on a deterministically occupied port", async () => {
   const vault = createServer((_request, response) => {
@@ -258,19 +368,21 @@ test("readiness refuses the wrong service on a deterministically occupied port",
   const api = startService(
     "api",
     ".",
-    ["-e", `require("node:http").createServer().listen(${address.port}, "127.0.0.1")`],
+    [
+      "-e",
+      `
+      console.log(JSON.stringify({msg: "api listening", port: ${address.port}}));
+      require("node:http").createServer().listen(${address.port}, "127.0.0.1");
+    `,
+    ],
     {},
   );
   try {
-    const probe = answers(`http://127.0.0.1:${address.port}/health`, {
-      service: api,
-      listening: "api listening",
-      accepts: async (response: Response) => {
-        const body = await response.json();
-        return body.status === "ok" && body.dependencies?.postgres === "ok" && body.dependencies?.redis === "ok";
-      },
-    });
+    await once(api.process, "close");
+    assert.equal(apiOrigin(api), `http://127.0.0.1:${address.port}`);
+    const probe = apiReady(api);
     assert.equal(await probe(), false);
+    assert.match(probe.describe(), /service identity or health did not match/);
     await assert.rejects(waitUntil(api, probe, 2_000), /api exited before it was ready.*code=1/s);
     assert.match(api.output(), /EADDRINUSE/);
   } finally {
