@@ -34,8 +34,8 @@ export const conversation = (page: Page) => page.getByRole("log", { name: "Conve
 /** The texts of the conversation's messages, people's and agents' alike. */
 export const messages = (page: Page) => conversation(page).getByTestId("message-text");
 
-/** The composer, by its label: it stays the same when its role changes from textbox to combobox (#466). */
-export const composer = (page: Page) => page.getByLabel("Message", { exact: true });
+/** The native Message textbox, by its accessible name (#466). */
+export const composer = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 
 /** Sends `text` from the composer and waits for the composer to empty and the message to show once. */
 export async function send(page: Page, text: string) {

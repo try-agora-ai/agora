@@ -339,6 +339,36 @@ it("clicking the quote scrolls to the request and marks it for a moment", async 
   await waitFor(() => expect(request).not.toHaveAttribute("data-highlighted"), { timeout: 3_000 });
 });
 
+// fails if: navigating to a request animates despite reduced motion, or stops animating without that preference
+it.each([
+  [true, "instant"],
+  [false, "smooth"],
+] as const)("a quote respects reduced motion (%s) when scrolling to its request", async (reduced, behavior) => {
+  const original = window.matchMedia;
+  const matchMedia = vi.spyOn(window, "matchMedia");
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  matchMedia.mockImplementation((query) => ({
+    ...original(query),
+    matches: query === "(prefers-reduced-motion: reduce)" && reduced,
+  }));
+  try {
+    const { live } = renderRoom({
+      [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up"), reply(2, ATLAS, "Friday.", 1)], 2),
+    });
+    await connected(live);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Go to the request of Ada Lovelace/ }));
+
+    await waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: "center", behavior }));
+    expect(scrolledTo).toEqual([
+      screen.getByText("@Atlas sum it up", { selector: "[data-testid=message-text]" }).closest("article"),
+    ]);
+  } finally {
+    matchMedia.mockRestore();
+    scroll.mockRestore();
+  }
+});
+
 // fails if: a reply whose request is older than the loaded page shows no quote, or the click does not load the history
 // down to the request
 it("a quote whose request is not loaded yet is fetched, and clicking it loads the history down to the request", async () => {

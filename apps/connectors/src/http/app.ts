@@ -366,7 +366,7 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
           () => ({ route: route(), status: c.res.status }),
         );
       })
-      .get("/health", (c) => c.json({ status: "ok" }))
+      .get("/health", (c) => c.json({ status: "ok", service: "connectors" }))
       .route("/v1", internal)
       .notFound((c) => problem(c, 404, "not_found", "Not found"))
       .onError((error, c) => {
