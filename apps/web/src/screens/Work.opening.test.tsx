@@ -50,6 +50,31 @@ it("switching Rooms requests the Room and its events before either answers", asy
 
 const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
 
+// fails if: an unsolicited reopening failure replaces home with an error or keeps a Room selected.
+it.each([
+  ["503", { status: 503, body: {} }],
+  ["a network failure", new TypeError("Failed to fetch")],
+])("a remembered Room that returns %s silently leaves Work at home", async (_case, reply) => {
+  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_B.id);
+  const room = Promise.withResolvers<Reply | Error>();
+  const { api, live } = renderApp({
+    "/api/me": SIGNED_IN,
+    "/api/rooms": ROOMS,
+    [`/api/rooms/${ROOM_B.id}`]: room.promise,
+    [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+  });
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`));
+  await act(async () => room.resolve(reply));
+
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Choose a Room" })).not.toBeNull());
+  expect(window.location.pathname).toBe("/");
+  expect(screen.getByRole("heading", { name: "Work", level: 1 })).toBeVisible();
+  expect(within(sidebar()).getByRole("link", { name: "Design team" })).not.toHaveAttribute("aria-current");
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(live.opened).toHaveLength(0);
+});
+
 // fails if: returning home skips the remembered Room, or reuses its old membership instead of reading it again.
 it.each(["browser history", "Work button"])(
   "returning home through %s rechecks the remembered Room",
@@ -118,6 +143,8 @@ it.each([
     [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
   });
   await waitFor(() => expect(api.requests).toContain("GET /api/rooms"));
+  const link = await within(sidebar()).findByRole("link", { name: "Design team" });
+  expect(link).not.toHaveAttribute("aria-current");
   await act(async () => room.resolve(reply));
 
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Choose a Room" })).not.toBeNull());
@@ -125,6 +152,7 @@ it.each([
   expect(screen.queryByRole("heading", { level: 1, name: "Design team" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Room not found" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(link).not.toHaveAttribute("aria-current");
   expect(live.opened).toHaveLength(0);
 });
 

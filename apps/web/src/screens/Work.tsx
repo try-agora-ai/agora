@@ -305,9 +305,7 @@ export function Work({
       // #108: an Owner can read a Room without belonging to it; only active membership reopens it from home.
       if (
         route.kind === "home" &&
-        (result.ok
-          ? !result.value.members.some((member) => member.userId === user.id && member.status === "active")
-          : result.failure === "not_found")
+        (!result.ok || !result.value.members.some((member) => member.userId === user.id && member.status === "active"))
       ) {
         setReopening(null);
         setRoom(null);
@@ -463,7 +461,7 @@ export function Work({
         roomsError={roomsError}
         onRetryRooms={roomsReading.retry}
         roomsPending={roomsReading.pending}
-        selectedRoomId={roomId}
+        selectedRoomId={route.kind === "room" ? roomId : null}
         onOpenRoom={openRoom}
         onOpenLibrary={() => go(AGENTS_PATH)}
         onOpenWork={() => go("/")}
