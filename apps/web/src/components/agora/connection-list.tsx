@@ -1,10 +1,11 @@
 import type { LibraryFileListResponse } from "@agora/contracts";
 import { Plug, RefreshCw, Upload } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnectionSync } from "@/hooks/use-connection-sync.ts";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchConnections, fetchLibraryFiles } from "@/lib/api.ts";
 import {
   agoText,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/connections.ts";
 import { ConnectDialog } from "./connect-dialog.tsx";
 import { ConnectionRow } from "./connection-row.tsx";
+import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { SyncSelectionDialog } from "./sync-selection-dialog.tsx";
 
@@ -188,27 +190,23 @@ export function ConnectionList({
   const [files, setFiles] = useState<Files | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let current = true;
-    void Promise.all([fetchConnections(client, controller.signal), fetchLibraryFiles(client, controller.signal)]).then(
-      ([listed, sent]) => {
-        if (!current) return;
-        if (!listed.ok || !sent.ok) {
-          const failure = !listed.ok ? listed.failure : !sent.ok ? sent.failure : "unexpected";
-          if (failure === "unauthenticated") onSignedOut();
-          else setLoadError(failureText(failure));
-          return;
-        }
-        setConnections(listed.value.connections);
-        setFiles(sent.value);
-      },
-    );
-    return () => {
-      controller.abort();
-      current = false;
-    };
-  }, [client, failureText, onSignedOut]);
+  const reading = useReadRetry(
+    useCallback(
+      (signal: AbortSignal) => Promise.all([fetchConnections(client, signal), fetchLibraryFiles(client, signal)]),
+      [client],
+    ),
+    ([listed, sent]) => {
+      if (!listed.ok || !sent.ok) {
+        const failure = !listed.ok ? listed.failure : !sent.ok ? sent.failure : "unexpected";
+        if (failure === "unauthenticated") onSignedOut();
+        else setLoadError(failureText(failure));
+        return;
+      }
+      setConnections(listed.value.connections);
+      setFiles(sent.value);
+      setLoadError(null);
+    },
+  );
 
   const rowsOf = (kind: Connection["kind"]) => {
     const connected = connections?.filter((connection) => connection.kind === kind) ?? [];
@@ -255,7 +253,7 @@ export function ConnectionList({
       {providerReturn?.kind === "error" && (
         <Notice>{returnErrorText(providerReturn.code, providerReturn.attempt, null)}</Notice>
       )}
-      {loadError !== null && <p role="alert">{loadError}</p>}
+      {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
       {connections === null && loadError === null && <Skeleton className="h-18" />}
       {connections !== null && files !== null && (
         <ul aria-label="Connections" className="flex flex-col rounded-lg border border-border p-1">

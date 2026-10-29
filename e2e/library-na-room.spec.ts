@@ -1,11 +1,13 @@
 import { type ReceivedSpan, startOtlpReceiver } from "@agora/telemetry/testing";
-import { type Browser, type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { type Browser, type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
 import { composer } from "./support/collaboration.ts";
+import { chooseSourceRoot } from "./support/connections.ts";
 import { FakeModel, type ReadChunk } from "./support/fake-model.ts";
 import { changeSource } from "./support/fake-sources.ts";
 import type { Service } from "./support/processes.ts";
 import { startRunWorker, stopRunWorker } from "./support/run-worker.ts";
 import { openSidebarPage } from "./support/sidebar.ts";
+import { test, watchSourceRoots } from "./support/source-diagnostics.ts";
 import { stackInfo } from "./support/stack.ts";
 
 // #261: the walkthrough of the epic "Library na Room", the six steps of #2's demo, on the real stack: the Owner and a
@@ -53,6 +55,7 @@ test.afterAll(async () => {
 /** A browser of its own for the person, signed in through the sign-in page's "Sign in as…". */
 async function signedIn(browser: Browser, name: string): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL: stackInfo().webUrl });
+  await watchSourceRoots(context);
   const page = await context.newPage();
   await page.goto("/");
   await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
@@ -72,14 +75,13 @@ async function connect(page: Page, source: "Notion" | "Google Drive", root: stri
   await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   await page.getByRole("listitem", { name: source }).getByRole("button", { name: "Connect" }).click();
   const provider = source === "Notion" ? "Notion" : "Google";
-  await page
-    .getByRole("dialog", { name: `Connect ${source}` })
-    .getByRole("button", { name: `Continue to ${provider}` })
-    .click();
-  const choose = page.getByRole("dialog", { name: `Choose what to sync from ${source}` });
-  await tick(choose.getByRole("checkbox", { name: root }));
-  await choose.getByRole("button", { name: "Start syncing" }).click();
-  await expect(choose).toHaveCount(0);
+  const continueToProvider = () =>
+    page
+      .getByRole("dialog", { name: `Connect ${source}` })
+      .getByRole("button", { name: `Continue to ${provider}` })
+      .click();
+  await continueToProvider();
+  await chooseSourceRoot(page, source, root);
 }
 
 /**

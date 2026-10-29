@@ -68,7 +68,18 @@ const ready = (url: string) => () =>
 
 export async function startStack(
   launchApi: (env: Record<string, string>) => Service | Promise<Service> = (env) =>
-    startService("api", "apps/api/", ["src/main.ts"], env),
+    startService(
+      "api",
+      "apps/api/",
+      [
+        "--import",
+        "./src/instrument.ts",
+        "--import",
+        `${repoRoot}e2e/support/root-diagnostic-preload.ts`,
+        "src/main.ts",
+      ],
+      env,
+    ),
 ): Promise<() => Promise<void>> {
   const { adminUrl, redisUrl } = loadTestEnv();
   if (!adminUrl) throw new Error(`TEST_DATABASE_ADMIN_URL is missing. ${HOW_TO}`);
@@ -175,6 +186,27 @@ export async function startStack(
     const vaultUrl = `http://127.0.0.1:${vaultPort}`;
     const connectorsUrl = `http://127.0.0.1:${connectorsPort}`;
 
+    const logs = await mkdtemp(join(tmpdir(), "agora-e2e-logs-"));
+    cleanups.push(() => rm(logs, { recursive: true, force: true }));
+    const apiLogFile = join(logs, "api.log");
+    const connectorsLogFile = join(logs, "connectors.log");
+    // Enable local trace ids without sending telemetry outside this run or retaining whole OTLP payloads.
+    const collector = createServer((request, response) => {
+      request.resume();
+      response.end();
+    });
+    collector.listen(0, "127.0.0.1");
+    await once(collector, "listening");
+    cleanups.push(async () => {
+      collector.closeAllConnections();
+      await new Promise<void>((resolve) => collector.close(() => resolve()));
+    });
+    const collectorAddress = collector.address();
+    if (collectorAddress === null || typeof collectorAddress === "string")
+      throw new Error("The trace receiver has no port");
+    const traceEnv = { OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collectorAddress.port}` };
+    const diagnosticPreload = `${repoRoot}e2e/support/root-diagnostic-preload.ts`;
+
     await waitFor("the run's Qdrant", ready(`${qdrantHttp}/readyz`), 60_000);
     await waitFor("the run's S3 server", answers(s3Url), 60_000);
     await ports.core.release();
@@ -215,9 +247,10 @@ export async function startStack(
     const connectors = startService(
       "connectors",
       "apps/connectors/",
-      ["--import", "./src/instrument.ts", "src/main.ts"],
+      ["--import", "./src/instrument.ts", "--import", diagnosticPreload, "src/main.ts"],
       {
-        LOG_LEVEL: "warn",
+        ...traceEnv,
+        LOG_LEVEL: "info",
         CONNECTORS_PORT: String(connectorsPort),
         CONNECTORS_DATABASE_URL: databaseUrls.connectors,
         CONNECTORS_API_TOKEN: TOKENS.connectors,
@@ -243,6 +276,7 @@ export async function startStack(
       },
     );
     services.push(connectors);
+    connectors.process.stdout?.pipe(createWriteStream(connectorsLogFile));
     await waitUntil(connectors, connectorsReady(connectors, connectorsUrl), 60_000);
 
     const webUrl = `http://localhost:${webPort}`;
@@ -283,13 +317,10 @@ export async function startStack(
     ])
       await finished(command, "apps/api/", [command], apiEnv);
 
-    const api = await launchApi(apiEnv);
+    const api = await launchApi({ ...apiEnv, ...traceEnv });
     services.push(api);
     // #312: the API's log, whole, for the spec to find the email the LogMailer did not send (ADR-0014 keeps the line to
     // its kind). In a directory of this run, removed with it.
-    const logs = await mkdtemp(join(tmpdir(), "agora-e2e-logs-"));
-    cleanups.push(() => rm(logs, { recursive: true, force: true }));
-    const apiLogFile = join(logs, "api.log");
     api.process.stdout?.pipe(createWriteStream(apiLogFile));
     await waitUntil(api, apiReady(api), 30_000);
     const origin = apiOrigin(api);
@@ -328,6 +359,7 @@ export async function startStack(
       toolServer: { url: linear.url, token: TOKENS.linear, callsUrl: `http://127.0.0.1:${observerAddress.port}` },
       coreTelemetryPort,
       apiLogFile,
+      connectorsLogFile,
       workerEnv: {
         NODE_ENV: "development",
         TOOL_SERVER_ALLOWED_HOSTS: linear.host,
