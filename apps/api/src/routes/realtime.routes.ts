@@ -41,6 +41,8 @@ export type RealtimeOptions = {
    * before the proxy cuts any request at 15 minutes (ADR-0021).
    */
   maxStreamMs: number;
+  /** Bounds the initial live snapshot and personal subscriptions before ready. */
+  readyTimeoutMs: number;
   /** How often the stream looks for presence and typing that expired, which nobody announces (#15). */
   liveCheckMs: number;
 };
@@ -49,9 +51,18 @@ export const defaultRealtimeOptions: RealtimeOptions = {
   heartbeatMs: 15_000,
   maxStreamMs: 10 * 60_000,
   liveCheckMs: 2_000,
+  // #586: allow slow reads, but bound time spent connecting: the API's pings cannot unblock a stuck ready.
+  readyTimeoutMs: 10_000,
 };
 
 const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as const;
+
+class ReadyTimeoutError extends Error {
+  constructor() {
+    super("Realtime ready deadline exceeded");
+    this.name = "ReadyTimeoutError";
+  }
+}
 
 /**
  * `GET /realtime`: one SSE connection per tab, following the Rooms in `room` (ADR-0005). Authentication and the
@@ -102,6 +113,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
 
       const response = streamSSE(c, async (stream) => {
         const openedAt = performance.now();
+        let closeReason = "client";
         const closed = Promise.withResolvers<"client" | "lifetime" | "ended" | "failed">();
         stream.onAbort(() => closed.resolve("client"));
         const heartbeat = setInterval(() => void stream.write(": ping\n\n"), options.heartbeatMs);
@@ -114,34 +126,56 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         let open = follows.length;
         let stopMentions: (() => Promise<void>) | undefined;
         let stopAttention: (() => Promise<void>) | undefined;
+        let initializationStopped = false;
+        const retainSubscription = async (subscription: Promise<() => Promise<void>>) => {
+          const stop = await subscription;
+          // #586: a timed-out subscription may still complete; its handle missed the stream's cleanup.
+          if (initializationStopped) {
+            await stop();
+            throw new Error("Realtime initialization already stopped");
+          }
+          return stop;
+        };
+        const readyDeadline = Promise.withResolvers<never>();
+        const readyTimer = setTimeout(() => readyDeadline.reject(new ReadyTimeoutError()), options.readyTimeoutMs);
         // The source of the open connections metric, with "realtime stream closed".
         logger.info("realtime stream opened", { rooms: follows.length });
         // Errors inside the stream do not reach the app's onError (skill arquitetura), hence the try here.
         try {
-          const ready: RealtimeReady = {
-            rooms: follows.map((follow) => ({ roomId: toPublicId("room", follow.roomId), lastSeq: follow.lastSeq })),
-            live: await Promise.all(
-              follows.map(async (follow) => {
-                const state = await follow.snapshotLive();
-                return {
-                  roomId: toPublicId("room", follow.roomId),
-                  present: state.present.map((userId) => toPublicId("user", userId)),
-                  typing: state.typing.map((author) => toTypingAuthorDto(author, deps.clock.now().getTime())),
-                };
+          const initialize = async () => {
+            const snapshot: RealtimeReady = {
+              rooms: follows.map((follow) => ({ roomId: toPublicId("room", follow.roomId), lastSeq: follow.lastSeq })),
+              live: await Promise.all(
+                follows.map(async (follow) => {
+                  const state = await follow.snapshotLive();
+                  return {
+                    roomId: toPublicId("room", follow.roomId),
+                    present: state.present.map((userId) => toPublicId("user", userId)),
+                    typing: state.typing.map((author) => toTypingAuthorDto(author, deps.clock.now().getTime())),
+                  };
+                }),
+              ),
+            };
+            // #17: a mention of the person in any of their Rooms, so the list marks it without being read again.
+            // Ephemeral, without `id`: the list's mark itself is computed from Postgres when it is read.
+            stopMentions = await retainSubscription(
+              followMentions(deps, c.get("auth"), (roomId) => {
+                const data: RealtimeMentioned = { roomId: toPublicId("room", roomId) };
+                void stream.writeSSE({ event: "room.mentioned", data: JSON.stringify(data) });
               }),
-            ),
+            );
+            // #388: the pending approvals of one of their Rooms changed; only to an active member, never the request.
+            stopAttention = await retainSubscription(
+              followAttention(deps, c.get("auth"), (roomId, kind) => {
+                const data: RealtimeAttention = { roomId: toPublicId("room", roomId), kind };
+                void stream.writeSSE({ event: "room.attention", data: JSON.stringify(data) });
+              }),
+            );
+            return snapshot;
           };
-          // #17: a mention of the person in any of their Rooms, so the list marks it without being read again.
-          // Ephemeral, without `id`: the list's mark itself is computed from Postgres when it is read.
-          stopMentions = await followMentions(deps, c.get("auth"), (roomId) => {
-            const data: RealtimeMentioned = { roomId: toPublicId("room", roomId) };
-            void stream.writeSSE({ event: "room.mentioned", data: JSON.stringify(data) });
-          });
-          // #388: the pending approvals of one of their Rooms changed; only to an active member, never the request.
-          stopAttention = await followAttention(deps, c.get("auth"), (roomId, kind) => {
-            const data: RealtimeAttention = { roomId: toPublicId("room", roomId), kind };
-            void stream.writeSSE({ event: "room.attention", data: JSON.stringify(data) });
-          });
+          const ready = await Promise.race([initialize(), readyDeadline.promise, closed.promise.then(() => undefined)]);
+          if (!ready) return;
+          clearTimeout(readyTimer);
           // ADR-0070: ready lets the client reconcile its list; later changes must already reach this stream.
           await stream.writeSSE({ event: "ready", data: JSON.stringify(ready) });
           // RealtimeReady promises the first event, even when its snapshot takes longer than the lifetime.
@@ -191,17 +225,21 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
             });
           }
           const reason = await closed.promise;
-          logger.info("realtime stream closed", {
-            reason: rotating && reason === "client" ? "handoff" : reason,
-            durationMs: Math.round(performance.now() - openedAt),
-          });
+          closeReason = rotating && reason === "client" ? "handoff" : reason;
         } catch (error) {
+          closeReason = error instanceof ReadyTimeoutError ? "ready_timeout" : "error";
           logger.error("realtime stream failed", errorFields(error));
         } finally {
+          initializationStopped = true;
+          clearTimeout(readyTimer);
           clearInterval(heartbeat);
           clearTimeout(lifetime);
           clearTimeout(drain);
           clearInterval(liveCheck);
+          logger.info("realtime stream closed", {
+            reason: closeReason,
+            durationMs: Math.round(performance.now() - openedAt),
+          });
           await Promise.all([...follows.map((follow) => follow.stop()), stopMentions?.(), stopAttention?.()]).catch(
             (error: unknown) => {
               logger.warn("realtime unsubscribe failed", errorFields(error));
