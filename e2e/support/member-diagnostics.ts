@@ -13,6 +13,10 @@ type Reading = {
 const uuid = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function safeBody(body: unknown): unknown {
   if (typeof body !== "object" || body === null) return {};
   const code = ProblemCode.safeParse("code" in body ? body.code : undefined);
@@ -64,16 +68,35 @@ export function observeMemberAdds(page: Page, roomId: string) {
       await Promise.all([...requests.values()].map((reading) => reading.read));
       const ids = new Set([...requests.values()].map((reading) => reading.requestId).filter(Boolean));
       const api = apiLog.split("\n").flatMap((line) => {
-        let entry: Record<string, unknown>;
+        let entry: unknown;
         try {
           entry = JSON.parse(line);
         } catch {
           return [];
         }
-        if (!entry || !ids.has(String(entry.requestId))) return [];
+        if (!isRecord(entry)) return [];
+        // ADR-0014: validate at the attachment boundary, even if an upstream logger emits unsafe fields.
+        if (
+          !uuid(entry.requestId) ||
+          !ids.has(entry.requestId) ||
+          entry.msg !== "request completed" ||
+          entry.level !== "info" ||
+          entry.method !== "POST" ||
+          entry.path !== "/rooms/:roomId/members" ||
+          typeof entry.status !== "number" ||
+          !Number.isInteger(entry.status) ||
+          entry.status < 100 ||
+          entry.status > 599 ||
+          typeof entry.durationMs !== "number" ||
+          !Number.isFinite(entry.durationMs) ||
+          entry.durationMs < 0
+        )
+          return [];
         return [
           {
             requestId: entry.requestId,
+            msg: entry.msg,
+            level: entry.level,
             method: entry.method,
             path: entry.path,
             status: entry.status,
@@ -117,17 +140,26 @@ export function observeMemberAdds(page: Page, roomId: string) {
 
 export async function withMemberAddDiagnostics(
   page: Page,
-  roomId: string,
   action: () => Promise<void>,
   apiLog: () => Promise<string>,
   attach: (report: unknown) => Promise<void>,
 ) {
+  const roomId = new URL(page.url()).pathname.split("/").filter(Boolean).at(-1) ?? "";
   const observer = observeMemberAdds(page, roomId);
   try {
     await action();
   } catch (error) {
-    // Diagnostics must not replace the original failure when the page or stack has already closed.
-    await (async () => attach(await observer.report(await apiLog())))().catch(() => undefined);
+    try {
+      await attach(await observer.report(await apiLog()));
+    } catch (diagnosticError) {
+      // ADR-0014: native types are safe; error messages and user-controlled names can disclose content.
+      const errorType =
+        [EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, AggregateError, Error].find(
+          (type) => diagnosticError instanceof type,
+        )?.name ?? typeof diagnosticError;
+      // Even an unavailable attachment sink must preserve the original action failure.
+      await attach(`diagnostics unavailable: ${errorType}`).catch(() => undefined);
+    }
     throw error;
   } finally {
     observer.dispose();

@@ -36,10 +36,8 @@ async function addPerson(page: Page, email: string) {
   await (await members(page)).getByRole("button", { name: "Add people" }).click();
   const dialog = page.getByRole("dialog", { name: "Add people" });
   await dialog.getByText(email, { exact: true }).click();
-  const roomId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
   await withMemberAddDiagnostics(
     page,
-    roomId,
     async () => {
       await dialog.getByRole("button", { name: "Add 1 member" }).click();
       await expect(dialog).toHaveCount(0);

@@ -30,7 +30,7 @@ async function fixture(t: TestContext, handler: RequestListener) {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
-  await page.goto(`http://127.0.0.1:${address.port}`);
+  await page.goto(`http://127.0.0.1:${address.port}/rooms/${ROOM}`);
   return page;
 }
 
@@ -43,6 +43,7 @@ test("a completed member add keeps its status, event and correlated API metadata
       JSON.stringify({ type: "member.added", seq: 7, payload: { name: "private name" }, token: "private token" }),
     );
   });
+  await page.setContent('<p role="alert">private outside error</p><p role="status">private outside progress</p>');
   const observer = observeMemberAdds(page, ROOM);
   await page.evaluate(async (room) => {
     await fetch(`/api/rooms/${room}/members`, { method: "POST" }).then((response) => response.json());
@@ -53,6 +54,7 @@ test("a completed member add keeps its status, event and correlated API metadata
       JSON.stringify({
         requestId: REQUEST,
         msg: "request completed",
+        level: "info",
         method: "POST",
         path: "/rooms/:roomId/members",
         status: 201,
@@ -71,10 +73,126 @@ test("a completed member add keeps its status, event and correlated API metadata
     submitDisabled: null,
   });
   assert.deepEqual(report.api, [
-    { requestId: REQUEST, method: "POST", path: "/rooms/:roomId/members", status: 201, durationMs: 12 },
+    {
+      requestId: REQUEST,
+      msg: "request completed",
+      level: "info",
+      method: "POST",
+      path: "/rooms/:roomId/members",
+      status: 201,
+      durationMs: 12,
+    },
   ]);
   assert.equal(JSON.stringify(report).includes("private"), false);
   observer.dispose();
+});
+
+// fails if: correlation alone admits incomplete logs or any copied field can carry private text
+test("only validated member request completions enter the API diagnosis", async (t) => {
+  const page = await fixture(t, (request, response) => {
+    request.resume();
+    response.writeHead(201, { "x-request-id": REQUEST });
+    response.end("{}");
+  });
+  const observer = observeMemberAdds(page, ROOM);
+  await page.evaluate(async (room) => {
+    await fetch(`/api/rooms/${room}/members`, { method: "POST" }).then((response) => response.text());
+  }, ROOM);
+  const valid = {
+    requestId: REQUEST,
+    msg: "request completed",
+    level: "info",
+    method: "POST",
+    path: "/rooms/:roomId/members",
+    status: 201,
+    durationMs: 12,
+  };
+  const invalid: unknown[] = [
+    null,
+    [],
+    4,
+    true,
+    "private log",
+    { requestId: REQUEST },
+    { ...valid, requestId: { text: "private id" } },
+    { ...valid, requestId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3" },
+  ];
+  for (const [field, values] of [
+    ["msg", [undefined, "private message", { text: "private message" }]],
+    ["level", [undefined, "private level", { text: "private level" }]],
+    ["method", [undefined, "GET", "private method", { text: "private method" }]],
+    ["path", [undefined, "/rooms/private-room/members", { text: "private path" }]],
+    ["status", [undefined, "private status", { text: "private status" }, 99, 600, 201.5]],
+    ["durationMs", [undefined, "private duration", { text: "private duration" }, -1, Infinity]],
+  ] as const) {
+    for (const value of values) invalid.push({ ...valid, [field]: value });
+  }
+  const reporting = observer.report(
+    [
+      ...invalid.map((entry) => JSON.stringify(entry)),
+      '{"requestId":"0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2","msg":"request completed","level":"info","method":"POST","path":"/rooms/:roomId/members","status":201,"durationMs":1e999}',
+      JSON.stringify(valid),
+    ].join("\n"),
+  );
+  await assert.doesNotReject(reporting);
+  const report = await reporting;
+  assert.deepEqual(report.api, [
+    {
+      requestId: REQUEST,
+      msg: "request completed",
+      level: "info",
+      method: "POST",
+      path: "/rooms/:roomId/members",
+      status: 201,
+      durationMs: 12,
+    },
+  ]);
+  assert.equal(JSON.stringify(report).includes("private"), false);
+  observer.dispose();
+});
+
+// fails if: report reads the dialog before a finished response's JSON has been sanitized
+test("a report waits for the completed response body before reading the dialog", async (t) => {
+  const page = await fixture(t, (request, response) => {
+    request.resume();
+    response.writeHead(201, { "content-type": "application/json" });
+    response.end('{"type":"member.added","seq":9}');
+  });
+  const reading = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  page.on("response", (response) => {
+    if (response.request().method() !== "POST") return;
+    const json = response.json.bind(response);
+    // Playwright is the network boundary: hold only its body read, after the real HTTP request finishes.
+    t.mock.method(response, "json", async () => {
+      reading.resolve();
+      await release.promise;
+      return json();
+    });
+  });
+  const observer = observeMemberAdds(page, ROOM);
+  await page.evaluate(async (room) => {
+    await fetch(`/api/rooms/${room}/members`, { method: "POST" }).then((response) => response.text());
+  }, ROOM);
+  await reading.promise;
+  let dialogReads = 0;
+  const getByRole = page.getByRole.bind(page);
+  t.mock.method(page, "getByRole", (...args: Parameters<typeof getByRole>) => {
+    dialogReads++;
+    return getByRole(...args);
+  });
+  const reporting = observer.report("");
+  try {
+    // Without the await, getByRole runs synchronously while the controlled body is still unread.
+    assert.equal(dialogReads, 0);
+  } finally {
+    release.resolve();
+    await reporting;
+    observer.dispose();
+  }
+  assert.deepEqual((await reporting).requests, [
+    { state: "finished", status: 201, requestId: null, body: { type: "member.added", seq: 9 } },
+  ]);
 });
 
 // fails if: a refused add loses its problem code or includes names, problem details or cookies in the attachment
@@ -115,7 +233,9 @@ test("a held add reports pending before and after headers, then records cancella
     received.resolve(response);
   });
   await page.setContent(
-    '<div role="dialog" aria-label="Add people"><input type="checkbox" checked><p role="status">private progress</p><button disabled>Add 1 member</button></div>',
+    `<p role="alert">private outside error</p><div role="dialog" aria-label="Add people">
+    <input type="checkbox" checked><input type="checkbox"><p role="status">private progress</p>
+    <button>Cancel</button><button>Request access</button><button disabled>Add 1 member</button></div>`,
   );
   const observer = observeMemberAdds(page, ROOM);
   const reportWhileHeld = async () => {
@@ -137,6 +257,7 @@ test("a held add reports pending before and after headers, then records cancella
   await page.evaluate((room) => {
     const controller = new AbortController();
     Object.defineProperty(window, "cancelMemberAdd", { value: () => controller.abort() });
+    // Cancellation is the observation under test; consuming the rejection prevents an unrelated page error.
     void fetch(`/api/rooms/${room}/members`, { method: "POST", signal: controller.signal }).catch(() => undefined);
   }, ROOM);
   const response = await received.promise;
@@ -174,8 +295,9 @@ test("an unsent add records dialog state without its text and ignores unrelated 
   });
   const observer = observeMemberAdds(page, ROOM);
   await page.setContent(`<div role="dialog" aria-label="Add people">
-    <input type="checkbox" checked aria-label="private name">
-    <p role="alert">private error</p><button>Add 1 member</button></div>`);
+    <input type="checkbox" checked aria-label="private name"><input type="checkbox">
+    <p role="alert">private error</p><button>Cancel</button><button>Request access</button>
+    <button>Add 1 member</button></div><p role="status">private outside progress</p>`);
   await page.evaluate(async (room) => {
     await fetch(`/api/rooms/${room}/members`);
     await fetch("/api/rooms/another-room/members", { method: "POST" });
@@ -197,20 +319,20 @@ test("an unsent add records dialog state without its text and ignores unrelated 
   assert.deepEqual((await observer.report("")).requests, []);
 });
 
-// fails if: the failing action loses its attachment or original assertion, or leaves observers attached
-test("a failed close attaches the member diagnosis and preserves the assertion", async (t) => {
+// fails if: a trailing slash loses the Room id, the attachment or original assertion, or observers stay attached
+test("a failed close on a trailing-slash Room URL attaches the POST and preserves the assertion", async (t) => {
   const page = await fixture(t, (request, response) => {
     request.resume();
     response.writeHead(503, { "content-type": "application/json" });
     response.end('{"code":"internal_error"}');
   });
+  await page.goto(`${page.url()}/`);
   await page.setContent('<div role="dialog" aria-label="Add people"><p role="alert">private error</p></div>');
   const attachments: unknown[] = [];
   const listeners = Reflect.get(page, "listenerCount").call(page, "request");
   await assert.rejects(
     withMemberAddDiagnostics(
       page,
-      ROOM,
       async () => {
         await page.evaluate(async (room) => {
           await fetch(`/api/rooms/${room}/members`, { method: "POST" }).then((response) => response.text());
@@ -239,6 +361,7 @@ for (const [body, expected] of [
   ["not JSON", { unavailable: true }],
   ['{"code":"private-code","detail":"private text"}', {}],
   ['{"type":"member.added","seq":"private seq"}', {}],
+  ['{"type":"message.posted","seq":8,"text":"private message"}', {}],
 ] as const) {
   test(`an unusable response is diagnosed without its content (${body})`, async (t) => {
     const page = await fixture(t, (request, response) => {
@@ -264,33 +387,73 @@ test("success stays silent and a diagnostic failure preserves the action's error
     response.end();
   });
   const listeners = Reflect.get(page, "listenerCount").call(page, "request");
-  let captures = 0;
-  const capture = async () => {
-    captures++;
+  const captures: unknown[] = [];
+  const capture = async (report: unknown) => {
+    captures.push(report);
   };
   await withMemberAddDiagnostics(
     page,
-    ROOM,
     async () => undefined,
     async () => "",
     capture,
   );
-  assert.equal(captures, 0);
+  assert.deepEqual(captures, []);
   const original = new Error("original action failure");
+  for (const [failure, expected] of [
+    [new Error("private log"), "diagnostics unavailable: Error"],
+    [new TypeError("private log"), "diagnostics unavailable: TypeError"],
+    [new SyntaxError("private log"), "diagnostics unavailable: SyntaxError"],
+    [new RangeError("private log"), "diagnostics unavailable: RangeError"],
+    [new ReferenceError("private log"), "diagnostics unavailable: ReferenceError"],
+    [new EvalError("private log"), "diagnostics unavailable: EvalError"],
+    [new URIError("private log"), "diagnostics unavailable: URIError"],
+    [new AggregateError([], "private log"), "diagnostics unavailable: AggregateError"],
+    [Object.assign(new Error("private log"), { name: "private error name" }), "diagnostics unavailable: Error"],
+    ["private log", "diagnostics unavailable: string"],
+  ] as const) {
+    await assert.rejects(
+      withMemberAddDiagnostics(
+        page,
+        async () => {
+          throw original;
+        },
+        async () => {
+          throw failure;
+        },
+        capture,
+      ),
+      (error) => error === original,
+    );
+    assert.equal(captures.at(-1), expected);
+  }
+  assert.equal(captures.length, 10);
+  assert.equal(Reflect.get(page, "listenerCount").call(page, "request"), listeners);
+});
+
+// fails if: failure to attach the unavailable notice replaces the original action error or leaks observers
+test("an attachment failure is reported once and cannot replace the action error", async (t) => {
+  const page = await fixture(t, (request, response) => {
+    request.resume();
+    response.end();
+  });
+  const original = new Error("original failure");
+  const captures: unknown[] = [];
+  const listeners = Reflect.get(page, "listenerCount").call(page, "request");
   await assert.rejects(
     withMemberAddDiagnostics(
       page,
-      ROOM,
       async () => {
         throw original;
       },
-      async () => {
-        throw new Error("log unavailable");
+      async () => "",
+      async (report) => {
+        captures.push(report);
+        throw new TypeError("private attachment error");
       },
-      capture,
     ),
     (error) => error === original,
   );
-  assert.equal(captures, 0);
+  assert.equal(captures.length, 2);
+  assert.equal(captures[1], "diagnostics unavailable: TypeError");
   assert.equal(Reflect.get(page, "listenerCount").call(page, "request"), listeners);
 });
