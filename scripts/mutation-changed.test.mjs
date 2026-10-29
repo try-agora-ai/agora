@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, watch, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { lineRanges, mutationPlan, resultCode } from "./mutation-changed.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const script = join(root, "scripts/mutation-changed.mjs");
+function fixture(t) {
+  const dir = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  git("init", "-q");
+  write(".gitignore", "node_modules/\n");
+  git("add", ".gitignore");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "chore: initialize fixture");
+  symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
+  write("package.json", '{"name":"mutation-fixture","type":"module"}');
+  write("apps/demo/package.json", '{"name":"demo","type":"module"}');
+  write("apps/demo/vitest.config.ts", 'export default {test:{include:["src/**/*.test.ts"]}};');
+  return { dir, git, write };
+}
+
+function stopGroup(pid) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch (error) {
+    // A failing implementation must not leak workers; the group is normally already gone.
+    if (error.code !== "ESRCH") throw error;
+  }
+}
+
+function assertClean(dir) {
+  assert.deepEqual(
+    readdirSync(join(dir, "apps/demo"))
+      .filter((file) => file !== "node_modules")
+      .sort(),
+    ["package.json", "src", "vitest.config.ts"],
+  );
+  assert.deepEqual(
+    readdirSync(dir).filter((file) => file.startsWith(".mutation-")),
+    [],
+  );
+}
+
+// fails if: deleted lines or context are mutated, or an omitted hunk count loses a changed line
+test("mutation ranges contain only the new side of nonempty hunks", () => {
+  assert.deepEqual(lineRanges("@@ -1 +2,2 @@\n+x\n+y\n@@ -9 +10 @@\n+z\n@@ -20,2 +21,0 @@"), ["2-3", "10-10"]);
+});
+
+// fails if: interruption returns before its workers stop and the instrumented source is restored
+test("SIGTERM restores the source before the CLI exits", async (t) => {
+  const { dir, write } = fixture(t);
+  const source = "export const rule = (n: number) => n >= 3;\n";
+  const testSource =
+    'import {it,expect} from "vitest"; import {rule} from "./rule.ts"; it("checks",()=>expect(rule(3)).toBe(true));';
+  const path = join(dir, "apps/demo/src/rule.ts");
+  write("apps/demo/src/rule.ts", source);
+  write("apps/demo/src/rule.test.ts", testSource);
+  const child = spawn(process.execPath, [script, "--base", "HEAD"], { cwd: dir, detached: true, stdio: "ignore" });
+  const watcher = watch(join(dir, "apps/demo"), { recursive: true }, () => {
+    const ready = readdirSync(join(dir, "apps/demo")).some((file) => file.startsWith("stryker-setup-"));
+    if (ready && readFileSync(path, "utf8") !== source) child.kill("SIGTERM");
+  });
+  try {
+    const [code] = await once(child, "exit");
+    assert.equal(code, 143);
+    assert.equal(readFileSync(path, "utf8"), source);
+    assert.equal(readFileSync(join(dir, "apps/demo/src/rule.test.ts"), "utf8"), testSource);
+    assertClean(dir);
+  } finally {
+    watcher.close();
+    stopGroup(child.pid);
+  }
+});
+
+// fails if: the real runner never mutates the diff, hides an uncovered rule, or leaves instrumentation behind
+test("the CLI kills a covered condition and rejects an uncovered rule", (t) => {
+  const { dir, write, git } = fixture(t);
+  write(
+    "apps/demo/src/old.test.ts",
+    'import {it} from "vitest"; import {writeFileSync} from "node:fs"; import {rule} from "./rule.ts"; it("old test",()=>{rule(3);writeFileSync("unselected-marker","ran");});',
+  );
+  git("add", "apps/demo/src/old.test.ts");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "chore: add existing test");
+  const source = "export function rule(n: number) {\n  if (n >= 3) return true;\n  return false;\n}\n";
+  write("apps/demo/src/rule.ts", source);
+  write(
+    "apps/demo/src/rule.test.ts",
+    'import {describe,it,expect,vi} from "vitest"; import {rule} from "./rule.ts"; describe("rule",()=>{it("checks the boundary",()=>{expect(rule(2)).toBe(false);expect(rule(3)).toBe(true);});it("changes TZ in a fork",()=>{vi.stubEnv("TZ","UTC");expect(new Date("2026-10-29T00:00:00Z").getHours()).toBe(0);vi.stubEnv("TZ","America/Sao_Paulo");expect(new Date("2026-10-29T00:00:00Z").getHours()).toBe(21);});});',
+  );
+  const run = () => spawnSync(process.execPath, [script, "--base", "HEAD"], { cwd: dir, encoding: "utf8" });
+  const covered = run();
+  assert.equal(covered.status, 0, covered.stdout + covered.stderr);
+  assert.match(covered.stdout, /Killed apps\/demo\/src\/rule.ts:2/);
+  assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), source);
+  const uncovered = `${source}export const uncovered = (n: number) => n > 8;\n`;
+  write("apps/demo/src/rule.ts", uncovered);
+  const missing = run();
+  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.match(missing.stdout, /NoCoverage apps\/demo\/src\/rule.ts:5/);
+  assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), uncovered);
+  assertClean(dir);
+});
+
+// fails if: an uncovered or surviving rule, an invalid mutant, or a timeout can turn the gate green
+test("only killed mutants produce success", () => {
+  assert.equal(resultCode([{ status: "Killed" }]), 0);
+  assert.equal(resultCode([{ status: "Killed" }, { status: "Survived" }]), 1);
+  assert.equal(resultCode([{ status: "NoCoverage" }]), 1);
+  for (const status of ["RuntimeError", "CompileError", "Timeout", "Ignored", "Pending"]) {
+    assert.equal(resultCode([{ status }]), 2);
+  }
+});
+
+// fails if: the command ignores its time budget or overwrites a setup file owned by another execution
+test("the CLI fails closed on a deadline and on an existing runner setup", (t) => {
+  const { dir, write } = fixture(t);
+  write("apps/demo/src/rule.ts", "export const rule = true;\n");
+  write(
+    "apps/demo/src/rule.test.ts",
+    'import {it,expect} from "vitest"; import {rule} from "./rule.ts"; it("holds",async()=>{expect(rule).toBe(true);await new Promise(()=>{});});',
+  );
+  const run = (...args) =>
+    spawnSync(process.execPath, [script, "--base", "HEAD", ...args], { cwd: dir, encoding: "utf8" });
+  const started = performance.now();
+  const expired = run("--timeout-ms", "1");
+  assert.ok(performance.now() - started < 4_000, "the supervisor must not wait for Vitest's test timeout");
+  assert.equal(expired.status, 2, expired.stdout + expired.stderr);
+  assert.match(expired.stderr, /mutation: time budget exceeded/);
+  write("apps/demo/stryker-setup-0.js", "another execution\n");
+  const occupied = run();
+  assert.equal(occupied.status, 2, occupied.stdout + occupied.stderr);
+  assert.match(occupied.stderr, /mutation: existing runner setup/);
+  assert.equal(readFileSync(join(dir, "apps/demo/stryker-setup-0.js"), "utf8"), "another execution\n");
+});
+
+// fails if: the runner's empty dry run is mistaken for zero surviving mutants
+test("a source with no collected tests cannot pass", (t) => {
+  const { dir, write } = fixture(t);
+  write("apps/demo/src/rule.ts", "export const rule = true;\n");
+  const result = spawnSync(process.execPath, [script, "--base", "HEAD"], { cwd: dir, encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /No tests/);
+  assert.match(result.stdout, /apps\/demo\/src\/rule.ts:1-1/);
+  assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), "export const rule = true;\n");
+});
+
+// fails if: committed, staged, local or untracked source is missed, or tests/generated/deleted files enter the plan
+test("the plan includes changed source lines and declares changed tests", (t) => {
+  const { dir, git, write } = fixture(t);
+  write("apps/demo/src/rule.ts", "export const rule = 1;\nexport const old = 2;\n");
+  write("apps/demo/src/deleted.ts", "export const deleted = true;\n");
+  git("add", "apps/demo/src/rule.ts", "apps/demo/src/deleted.ts");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "chore: add rule");
+  git("checkout", "-qb", "upstream");
+  write("apps/demo/src/rule.ts", "export const rule = 1;\nexport const old = 7;\n");
+  git("add", "apps/demo/src/rule.ts");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "chore: update upstream");
+  const base = git("rev-parse", "HEAD").trim();
+  git("checkout", "-q", "-");
+  write("packages/demo/src/committed.ts", "export const committed = true;\n");
+  git("add", "packages/demo/src/committed.ts");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "chore: change rule");
+  write("apps/demo/src/staged.ts", "export const staged = true;\n");
+  git("add", "apps/demo/src/staged.ts");
+  rmSync(join(dir, "apps/demo/src/deleted.ts"));
+  write("apps/demo/src/rule.ts", "export const rule = 3;\nexport const old = 2;\n");
+  write("apps/demo/src/new rule.ts", "export const added = true;\n");
+  write("apps/demo/src/rule.test.ts", "test source\n");
+  write("apps/demo/src/types.d.ts", "declaration\n");
+  write("apps/demo/src/core.generated.ts", "generated\n");
+  write("rust/rule.ts", "outside workspaces\n");
+  assert.deepEqual(mutationPlan(dir, base), [
+    {
+      directory: "apps/demo",
+      mutate: ["src/new rule.ts:1-1", "src/rule.ts:1-1", "src/staged.ts:1-1"],
+      tests: ["src/rule.test.ts"],
+    },
+    { directory: "packages/demo", mutate: ["src/committed.ts:1-1"], tests: [] },
+  ]);
+});
