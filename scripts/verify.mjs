@@ -1,0 +1,54 @@
+import { globSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runSteps } from "./run-steps.mjs";
+
+export function verificationConcurrency(value, cpus = availableParallelism()) {
+  return value === undefined ? Math.max(1, Math.floor(cpus / 2)) : Number(value);
+}
+
+export async function verify(root, concurrency) {
+  const step = (name, args = [name]) => ({ name, command: ["bun", "run", ...args], cwd: root });
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const tests = globSync(
+    pkg.workspaces.packages.map((pattern) => `${pattern}/package.json`),
+    { cwd: root },
+  )
+    .sort()
+    .map((path) => JSON.parse(readFileSync(join(root, path), "utf8")))
+    .filter((workspace) => workspace.scripts?.test)
+    .map((workspace) => step(`test ${workspace.name}`, ["--filter", workspace.name, "test"]));
+  const groups = [
+    [step("check:node")],
+    [
+      "lint",
+      "check:deps",
+      "check:boundaries",
+      "check:unused",
+      "check:patterns",
+      "check:glossary",
+      "check:skills",
+      "check:agents",
+      "check:tokens",
+      "check:docs",
+      "check:core-schemas",
+      "check:dust",
+      "typecheck",
+    ].map((name) => step(name)),
+    [step("test:scripts")],
+    tests,
+    [step("build")],
+    [step("check:bundle")],
+  ];
+  for (const group of groups) {
+    if (!(await runSteps(group, concurrency))) return false;
+  }
+  return true;
+}
+
+if (import.meta.main) {
+  const concurrency = verificationConcurrency(process.env.VERIFY_CONCURRENCY);
+  console.log(`verify: concurrency ${concurrency}`);
+  process.exitCode = (await verify(dirname(dirname(fileURLToPath(import.meta.url))), concurrency)) ? 0 : 1;
+}
