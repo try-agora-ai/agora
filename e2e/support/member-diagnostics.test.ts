@@ -181,9 +181,15 @@ test("a report waits for the completed response body before reading the dialog",
     dialogReads++;
     return getByRole(...args);
   });
-  const reporting = observer.report("");
+  let reported = false;
+  const reporting = observer.report("").then((report) => {
+    reported = true;
+    return report;
+  });
   try {
-    // Without the await, getByRole runs synchronously while the controlled body is still unread.
+    // A browser round trip lets premature async continuations run while the body remains held.
+    await page.evaluate(() => 0);
+    assert.equal(reported, false);
     assert.equal(dialogReads, 0);
   } finally {
     release.resolve();
@@ -380,12 +386,14 @@ for (const [body, expected] of [
   });
 }
 
-// fails if: diagnostics run on success, replace the original assertion on capture failure, or leak observers
-test("success stays silent and a diagnostic failure preserves the action's error", async (t) => {
+// fails if: a failed API log discards the POST or dialog, replaces the action error, or leaks private error text
+test("success stays silent and an API log failure retains the POST and dialog", async (t) => {
   const page = await fixture(t, (request, response) => {
     request.resume();
-    response.end();
+    response.writeHead(503, { "content-type": "application/json" });
+    response.end('{"code":"internal_error"}');
   });
+  await page.setContent('<div role="dialog" aria-label="Add people"><p role="alert">private error</p></div>');
   const listeners = Reflect.get(page, "listenerCount").call(page, "request");
   const captures: unknown[] = [];
   const capture = async (report: unknown) => {
@@ -415,6 +423,9 @@ test("success stays silent and a diagnostic failure preserves the action's error
       withMemberAddDiagnostics(
         page,
         async () => {
+          await page.evaluate(async (room) => {
+            await fetch(`/api/rooms/${room}/members`, { method: "POST" }).then((response) => response.text());
+          }, ROOM);
           throw original;
         },
         async () => {
@@ -424,7 +435,11 @@ test("success stays silent and a diagnostic failure preserves the action's error
       ),
       (error) => error === original,
     );
-    assert.equal(captures.at(-1), expected);
+    assert.deepEqual(captures.at(-1), {
+      dialog: { open: true, submitting: false, hasError: true, selected: 0, submitDisabled: null },
+      requests: [{ state: "finished", status: 503, requestId: null, body: { code: "internal_error" } }],
+      api: { unavailable: expected },
+    });
   }
   assert.equal(captures.length, 10);
   assert.equal(Reflect.get(page, "listenerCount").call(page, "request"), listeners);

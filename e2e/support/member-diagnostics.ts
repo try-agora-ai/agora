@@ -138,6 +138,15 @@ export function observeMemberAdds(page: Page, roomId: string) {
   };
 }
 
+function diagnosticsUnavailable(error: unknown): string {
+  // ADR-0014: native types are safe; error messages and user-controlled names can disclose content.
+  const errorType =
+    [EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, AggregateError, Error].find(
+      (type) => error instanceof type,
+    )?.name ?? typeof error;
+  return `diagnostics unavailable: ${errorType}`;
+}
+
 export async function withMemberAddDiagnostics(
   page: Page,
   action: () => Promise<void>,
@@ -150,15 +159,17 @@ export async function withMemberAddDiagnostics(
     await action();
   } catch (error) {
     try {
-      await attach(await observer.report(await apiLog()));
+      let api: string | { unavailable: string };
+      try {
+        api = await apiLog();
+      } catch (logError) {
+        api = { unavailable: diagnosticsUnavailable(logError) };
+      }
+      const report = await observer.report(typeof api === "string" ? api : "");
+      await attach(typeof api === "string" ? report : { ...report, api });
     } catch (diagnosticError) {
-      // ADR-0014: native types are safe; error messages and user-controlled names can disclose content.
-      const errorType =
-        [EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, AggregateError, Error].find(
-          (type) => diagnosticError instanceof type,
-        )?.name ?? typeof diagnosticError;
       // Even an unavailable attachment sink must preserve the original action failure.
-      await attach(`diagnostics unavailable: ${errorType}`).catch(() => undefined);
+      await attach(diagnosticsUnavailable(diagnosticError)).catch(() => undefined);
     }
     throw error;
   } finally {
