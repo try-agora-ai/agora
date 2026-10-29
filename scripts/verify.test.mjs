@@ -122,12 +122,15 @@ test("workspace tests default to serial execution while light checks stay parall
     [undefined, 1],
     [2, 2],
   ]) {
-    const active = { light: 0, tests: 0 },
-      peak = { light: 0, tests: 0 };
+    const active = { light: 0, tests: 0, mutations: 0 },
+      peak = { light: 0, tests: 0, mutations: 0 };
     assert.equal(
       await verification.verify(new URL("../", import.meta.url).pathname, 2, limit, async (step) => {
-        if (step.name === "test:mutation:changed") assert.deepEqual(active, { light: 0, tests: 0 });
-        const phase = step.name.startsWith("test ") ? "tests" : "light";
+        if (step.name === "test:mutation:changed")
+          assert.deepEqual({ ...active }, { light: 0, tests: 0, mutations: 0 });
+        assert.equal(active.mutations, 0);
+        const phase =
+          step.name === "test:mutation:changed" ? "mutations" : step.name.startsWith("test ") ? "tests" : "light";
         peak[phase] = Math.max(peak[phase], ++active[phase]);
         await Promise.resolve();
         active[phase]--;
@@ -135,7 +138,7 @@ test("workspace tests default to serial execution while light checks stay parall
       }),
       true,
     );
-    assert.deepEqual(peak, { light: 2, tests: expected });
+    assert.deepEqual(peak, { light: 2, tests: expected, mutations: 1 });
   }
 });
 
