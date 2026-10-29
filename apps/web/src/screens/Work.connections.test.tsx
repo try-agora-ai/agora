@@ -46,6 +46,45 @@ const ROOTS = {
 const NO_DOCUMENTS = { status: 200, body: { documents: [], nextCursor: null } };
 const NO_FILES = { status: 200, body: { files: [], connectedBy: null, connectedAt: null } };
 
+// fails if: the Connection list or page omits another year from its connection or refusal date
+it.each(["/library/connections", `/library/connections/${NOTION.id}`])(
+  "a Connection from another year includes its year at %s",
+  async (path) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+    renderApp(
+      {
+        "/api/me": SIGNED_IN,
+        "/api/rooms": NO_ROOMS,
+        "/api/library/connections": {
+          status: 200,
+          body: { connections: [{ ...NOTION, connectedAt: new Date(2025, 9, 3, 10).toISOString() }] },
+        },
+        [`/api/library/connections/${NOTION.id}/sync`]: {
+          status: 200,
+          body: {
+            ...NOT_STARTED,
+            connectionState: "needs_reconnecting",
+            reconnectReason: "provider_unauthorized",
+            needsReconnectingSince: new Date(2025, 9, 16, 10).toISOString(),
+          },
+        },
+        [`/api/library/connections/${NOTION.id}/roots`]: ROOTS,
+        "/api/library/files": NO_FILES,
+      },
+      path,
+    );
+
+    expect(await screen.findByText("Connected by Ana Lima on Oct 3, 2025 · agora-admin@acme.com")).toBeVisible();
+    if (path === "/library/connections") {
+      expect(await screen.findByText("Since Oct 16, 2025 · nothing new syncs")).toBeVisible();
+    } else {
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Notion stopped accepting the access of agora-admin@acme.com on Oct 16, 2025.",
+      );
+    }
+  },
+);
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -53,6 +92,7 @@ afterEach(() => {
 // fails if: the return from the provider does not land on the new Connection, with who connected it and when. The
 // design keeps the row Connecting while what it syncs is chosen; closed without choosing, it is the Connection.
 it("the return from OAuth shows the Connection with Connected by", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -69,7 +109,7 @@ it("the return from OAuth shows the Connection with Connected by", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
   const row = await screen.findByRole("listitem", { name: "Notion" });
-  expect(await within(row).findByText("Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com")).toBeVisible();
+  expect(await within(row).findByText("Connected by Ana Lima on Oct 3 · agora-admin@acme.com")).toBeVisible();
 });
 
 // fails if: a slow Connectors file listing blocks the OAuth return without Try again or needs a page reload to recover
@@ -324,6 +364,31 @@ const syncOf = (overrides: Record<string, unknown>) => ({
   body: { ...NOT_STARTED, selection: SELECTED_ROOTS.body.roots.map((root) => root.id), ...overrides },
 });
 
+// fails if: the last sync loses another year while passing through the relative-time formatter
+it.each([
+  ["/library/connections", "1,284 documents · Oct 16, 2025 at 10:00 AM"],
+  [`/library/connections/${NOTION.id}`, "Last synced Oct 16, 2025 at 10:00 AM."],
+])("a sync from another year includes its year at %s", async (path, expected) => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: syncOf({
+        status: "synced",
+        documents: 1284,
+        finishedAt: new Date(2025, 9, 16, 10).toISOString(),
+      }),
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      "/api/library/files": NO_FILES,
+    },
+    path,
+  );
+
+  expect(await screen.findByText(expected)).toBeVisible();
+});
+
 // fails if: the page of a Connection does not show its counts, or stops reading the state while it syncs
 it("the page of a syncing Connection shows the counts and follows them until it is synced", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -351,7 +416,7 @@ it("the page of a syncing Connection shows the counts and follows them until it 
   );
 
   expect(await screen.findByRole("heading", { level: 1, name: "Notion" })).toBeVisible();
-  expect(screen.getByText("Connected by Ana Lima on Oct 3, 2026 · agora-admin@acme.com")).toBeVisible();
+  expect(screen.getByText("Connected by Ana Lima on Oct 3 · agora-admin@acme.com")).toBeVisible();
   const summary = await screen.findByRole("region", { name: "Sync" });
   expect(within(summary).getByText("Syncing")).toBeVisible();
   expect(within(summary).getByText("The counts grow as documents are read.", { exact: false })).toBeVisible();
