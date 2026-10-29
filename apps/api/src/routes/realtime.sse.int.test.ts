@@ -1,10 +1,55 @@
-import { fromPublicId, MeResponse, Problem, RealtimeRoomEnded, RealtimeRoomEvent } from "@agora/contracts";
+import {
+  fromPublicId,
+  MeResponse,
+  Problem,
+  RealtimeReady,
+  RealtimeRoomEnded,
+  RealtimeRoomEvent,
+} from "@agora/contracts";
 import { leaveRoom, makeTestDeps, unreachableRedis } from "@agora/domain/testing";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 import { openSse } from "../testing/read-sse.ts";
 import { acmeRoom, beaIn, carl, newRoom, post, seqsAndTexts, stream } from "../testing/realtime-scenario.ts";
+
+// fails if: the lifetime timer emits reconnect while the first ready snapshot is still being read
+it("ready stays first when its snapshot takes longer than the stream lifetime", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps, { realtime: { maxStreamMs: 50 } });
+  const { session, room } = await acmeRoom(app, deps);
+  const snapshotStarted = Promise.withResolvers<void>();
+  const releaseSnapshot = Promise.withResolvers<void>();
+  const readExpiringSets = deps.redis.readExpiringSets.bind(deps.redis);
+  let liveReads = 0;
+  deps.redis.readExpiringSets = async (keys, nowMs) => {
+    if (++liveReads === 1) {
+      snapshotStarted.resolve();
+      await releaseSnapshot.promise;
+    }
+    return readExpiringSets(keys, nowMs);
+  };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let sse: ReturnType<typeof openSse> | undefined;
+  try {
+    sse = openSse(await stream(app, session, `room=${room.id}`));
+    await snapshotStarted.promise;
+    await vi.advanceTimersByTimeAsync(80);
+    releaseSnapshot.resolve();
+    const [ready] = await sse.events(1);
+    expect(ready?.event).toBe("ready");
+    expect(RealtimeReady.parse(JSON.parse(ready?.data ?? ""))).toEqual({
+      rooms: [{ roomId: room.id, lastSeq: 0 }],
+      live: [{ roomId: room.id, present: [], typing: [] }],
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await sse.events(1)).toEqual([{ event: "reconnect", data: '{"reason":"lifetime"}' }]);
+  } finally {
+    releaseSnapshot.resolve();
+    await sse?.close();
+    vi.useRealTimers();
+  }
+});
 
 // fails if: ready lets a client reconcile its list before the attention subscription can receive the next decision
 it("ready waits for the person's attention subscription to be established", async () => {

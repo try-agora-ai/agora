@@ -220,8 +220,8 @@ it.each(["unblocked", "delayed compatibility presence"])(
     const rotatingApp = createApp(
       {
         ...deps,
-        // A separate instance keeps the observer's reads out of this barrier.
-        roomReaders: createRoomReaders(),
+        // Isolate the forced schedule; the unblocked rotation also exercises the shared reader (#517).
+        roomReaders: schedule === "unblocked" ? deps.roomReaders : createRoomReaders(),
         redis: {
           ...deps.redis,
           async readExpiringSets(keys, nowMs) {

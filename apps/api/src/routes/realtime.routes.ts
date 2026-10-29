@@ -107,16 +107,7 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
         const heartbeat = setInterval(() => void stream.write(": ping\n\n"), options.heartbeatMs);
         let rotating = false;
         let drain: ReturnType<typeof setTimeout> | undefined;
-        const lifetime = setTimeout(() => {
-          rotating = true;
-          logger.info("realtime stream rotating", { reason: "lifetime" });
-          const data: RealtimeReconnect = { reason: "lifetime" };
-          void stream
-            .writeSSE({ event: "reconnect", data: JSON.stringify(data) })
-            .catch(() => closed.resolve("failed"));
-          // ADR-0005: keep delivering while the replacement opens; bound old clients that ignore the warning.
-          drain = setTimeout(() => closed.resolve("lifetime"), 1_000);
-        }, options.maxStreamMs);
+        let lifetime: ReturnType<typeof setTimeout> | undefined;
         const liveCheck = setInterval(() => {
           for (const follow of follows) follow.checkLive();
         }, options.liveCheckMs);
@@ -153,6 +144,17 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
           });
           // ADR-0070: ready lets the client reconcile its list; later changes must already reach this stream.
           await stream.writeSSE({ event: "ready", data: JSON.stringify(ready) });
+          // RealtimeReady promises the first event, even when its snapshot takes longer than the lifetime.
+          lifetime = setTimeout(() => {
+            rotating = true;
+            logger.info("realtime stream rotating", { reason: "lifetime" });
+            const data: RealtimeReconnect = { reason: "lifetime" };
+            void stream
+              .writeSSE({ event: "reconnect", data: JSON.stringify(data) })
+              .catch(() => closed.resolve("failed"));
+            // ADR-0005: keep delivering while the replacement opens; bound old clients that ignore the warning.
+            drain = setTimeout(() => closed.resolve("lifetime"), 1_000);
+          }, options.maxStreamMs);
           for (const follow of follows) {
             follow.start({
               async deliver(roomId, events) {
