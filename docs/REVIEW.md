@@ -4,13 +4,25 @@ Para o agente que revisa o pull request de outro agente, em contexto limpo, ante
 
 ## Não reporte o que o CI já impõe
 
-Formatação, lint, tipos, fronteiras, código morto, catálogo de versões, formato da descrição e dos commits, origem e destino das branches: se o CI está verde, o caso direto de cada regra está certo. A lista dos checks e, principalmente, a lista do que eles **não** barram estão no [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md), seção "O que os checks não barram": o que está lá é seu. Se o CI está vermelho, pare e devolva: não há o que revisar ainda. Não comente estilo, nomes por gosto nem "poderia ser mais simples" sem um defeito concreto.
+Formatação, lint, tipos, fronteiras, código morto, catálogo de versões, formato da descrição e dos commits, origem e destino das branches: com a verificação do autor verde, o caso direto de cada regra está certo. A lista dos checks e, principalmente, a lista do que eles **não** barram estão no [ADR-0015](adr/0015-padroes-de-codigo-e-verificacoes.md), seção "O que os checks não barram": o que está lá é seu. Falha por asserção no diff bloqueia; falha de ambiente ou timeout fora do diff é registrada com o comando e o motivo. Não comente estilo, nomes por gosto nem "poderia ser mais simples" sem um defeito concreto.
+
+## Profundidade pelo risco do diff
+
+Classifique pelo maior risco presente, antes de revisar. Um teste ou documento num caminho de risco ALTO continua ALTO.
+
+| Risco | Caminhos | Profundidade |
+| --- | --- | --- |
+| ALTO | Migrations; módulos `policy` e `identity`; `packages/contracts/`; `rust/`; `apps/api/src/http/`; `.github/`; os próprios checks (`scripts/check-*.mjs`, `scripts/pr-context.mjs`, `scripts/verify*.mjs`); `biome.json`; `knip.json`; compose | Todos os itens abaixo, com atenção especial a regras, mutações, checks e banco (2, 3, 6 e 14). |
+| BAIXO | Só documentos, testes (`*.test.ts`, `*.test.tsx`, `*.test.mjs`, `*.spec.ts`), suporte de e2e, experimentos e design | Itens 1, 4, 8 e 12; item 3 quando há regra nova em teste ou helper. Bloqueia critério não reproduzível, teste que deixou de proteger uma regra ou escopo fora da issue. |
+| NORMAL | O restante | Todos os itens aplicáveis abaixo. |
+
+Rode só os comandos que provam o diff, em primeiro plano e até o fim. Use os testes dos arquivos e pacotes afetados, typecheck dos pacotes, Biome nos arquivos alterados e `bun run check:pr <arquivo>`. Mudança em Rust, imagem ou e2e pede o passo afetado. O CI completo roda uma vez no commit final, como descrito em [ORCHESTRATION.md](ORCHESTRATION.md#antes-do-merge).
 
 ## O que conferir, nesta ordem
 
 1. **Reproduza os critérios de aceite.** Leia a issue antes do diff. Para cada linha da tabela "Critérios de aceite", rode o comando ou siga o passo e compare com a prova escrita. Prova que você não conseguiu reproduzir é achado, mesmo que o código pareça certo.
 2. **Tente violar as regras.** As de `AGENTS.md` ("Regras que valem sempre") e as dos ADRs que o pull request toca: peça um recurso de outro workspace e espere 404; procure consulta sem filtro de workspace, permissão decidida fora do módulo `policy`, texto de mensagem de Room em log.
-3. **Mute a implementação para testar os testes.** Escolha duas ou três linhas que carregam a regra nova (uma condição, um limite, um filtro), inverta ou apague cada uma e rode os testes do pacote. Se continuarem passando, o teste não protege aquilo: é achado. Desfaça a mutação antes de seguir.
+3. **Mute a implementação para testar os testes.** Confira por amostra uma das mutações que o autor listou na descrição, com o teste que a pegou. Gaste suas mutações nas regras novas que a lista não cobre: inverta ou apague uma condição, limite ou filtro por vez e rode o teste afetado. Mutação de regra nova que sobrevive é bloqueante. Desfaça cada mutação antes de seguir.
 4. **Testes alterados e dependências novas.** Se a descrição traz `Testes alterados:` ou `Dependência nova:`, confira se o motivo é verdadeiro e suficiente: o check só confere que a linha está visível e tem um motivo de três palavras. Olhe o diff dos testes mesmo sem a linha, porque o check conta casos e asserções e não vê: asserção trocada por outra mais fraca (`toThrow` por `toBeDefined`), `return` antes do `expect`, linha tirada de uma tabela de `it.each`, teste pulado em tempo de execução (`ctx.skip()`). Em dependências, procure `npx -y` em script: é a troca de pacote que o check não vê (`npm:` no catálogo e entrada nova em `overrides` ou `resolutions` ele barra, ADR-0039).
 5. **O que o lint não enxerga.** Promise de biblioteca sem `await` (a consulta Drizzle sem `await` não roda e ninguém avisa; também `readFile()`, `app.request()`, `setTimeout(fnAssíncrona)`); erro engolido por `catch { void 0 }` ou `.catch(() => undefined)`; `any` que entra sem a palavra (`JSON.parse` atribuído a um tipo, genérico `parse<T>()`, type guard que mente); `process.env` lido por apelido (`const p = process`, `process[chave]`, `import.meta.env`).
 6. **Mudança nos próprios checks.** Se o diff toca `scripts/check-*.mjs`, `scripts/pr-context.mjs`, `biome.json`, `knip.json`, `.github/workflows/` ou uma lista de exceção, confira se o pull request não afrouxou uma regra para ele mesmo passar. Toda regra afrouxada precisa estar dita na descrição.
@@ -27,3 +39,7 @@ Formatação, lint, tipos, fronteiras, código morto, catálogo de versões, for
 ## Como escrever o achado
 
 Uma linha por achado: arquivo e linha, o defeito, como você o reproduziu e a gravidade (bloqueia ou não bloqueia). Sem achados, diga o que você rodou; "revisado, tudo certo" não serve.
+
+Bloqueia defeito concreto, critério de aceite não cumprido, violação de regra do `AGENTS.md` ou ADR e mutação de regra nova que sobrevive. O resto não bloqueia e não pede outra rodada: vai para "O que não foi feito". A segunda rodada confere só os achados bloqueantes e as correções deles.
+
+A última linha do parecer é exatamente uma destas, sozinha: `VERDICT: APPROVE` (nenhum achado bloqueia) ou `VERDICT: BLOCK` (há achado bloqueante).
