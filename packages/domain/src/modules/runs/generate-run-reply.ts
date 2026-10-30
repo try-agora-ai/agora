@@ -194,6 +194,7 @@ async function generate(
   try {
     reply = await deps.agentRuntime.reply({
       ...context.value,
+      workspaceId: auth.workspaceId,
       systemPrompt,
       signal: input.signal,
       onProgress: input.onProgress,

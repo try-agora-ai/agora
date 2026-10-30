@@ -466,6 +466,9 @@ model {
         #typescript #v1 #adotado #e1 #e5 #construindo
         technology 'pi-ai + pi-agent-core'
         description '''
+          #611 (ADR-0076): entregue o acesso interno a Codex e Claude por assinatura,
+          com allowlist de workspaces, OAuth em volume privado persistente e uma réplica.
+          Catálogo estático por assinatura; cobrança só na telemetria, custo equivalente nos tetos.
           Adotado do pi (MIT): pi-ai e pi-agent-core, com loop, streaming, tool calls,
           steer/followUp e hooks (transformContext, prepareRequest, finishTurn,
           beforeToolCall), atrás de uma interface AgentRuntime própria. Feito pelo

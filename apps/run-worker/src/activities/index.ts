@@ -702,7 +702,7 @@ async function modelTurn(
     // the maximum of attempts.
     throw error.retryable
       ? ApplicationFailure.retryable(error.message, MODEL_UNAVAILABLE)
-      : ApplicationFailure.nonRetryable(error.message, MODEL_REFUSED);
+      : ApplicationFailure.nonRetryable(error.message, error.unavailable ? MODEL_UNAVAILABLE : MODEL_REFUSED);
   } finally {
     clearInterval(beat);
     clearTimeout(idle);

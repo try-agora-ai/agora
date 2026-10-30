@@ -7,6 +7,28 @@ const required = {
   OPENAI_API_KEY: "sk-test",
 };
 
+// fails if: configuring subscriptions is ignored or a worker starts without durable token storage
+it("reads optional subscription credentials and requires durable storage when configured", () => {
+  const env = {
+    ...required,
+    CODEX_OAUTH_CREDENTIAL: "codex-canary",
+    ANTHROPIC_OAUTH_CREDENTIAL: "claude-canary",
+    SUBSCRIPTION_WORKSPACE_IDS: " workspace_a, workspace_b ",
+    SUBSCRIPTION_CREDENTIALS_DIR: "/durable/subscriptions",
+  };
+  expect(loadConfig(env)).toMatchObject({
+    subscriptions: {
+      codex: "codex-canary",
+      anthropic: "claude-canary",
+      workspaceIds: ["workspace_a", "workspace_b"],
+      directory: "/durable/subscriptions",
+    },
+  });
+  expect(() => loadConfig({ ...env, SUBSCRIPTION_CREDENTIALS_DIR: "" })).toThrow(
+    "SUBSCRIPTION_CREDENTIALS_DIR is required",
+  );
+});
+
 // fails if: the starting values of #18 (items 9 and 11), of #20 (the limits, and 4 attempts waiting from 2 seconds),
 // of #22 (the daily cost alert) and of #37 (60 seconds of a silent stream) are not the ones the worker runs with when
 // nothing is set, or a run left queued without its workflow waits longer than a few seconds to be launched again

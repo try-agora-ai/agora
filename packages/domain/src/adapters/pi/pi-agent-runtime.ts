@@ -1,6 +1,8 @@
 import { Agent, type AgentMessage, type AgentTool as PiTool } from "@earendil-works/pi-agent-core";
 import { type AssistantMessage, createModels, Type, type UserMessage } from "@earendil-works/pi-ai";
+import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
+import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import {
   type AgentReply,
   type AgentRuntime,
@@ -10,28 +12,35 @@ import {
   type AgentUsage,
 } from "../../ports/agent-runtime.ts";
 
-// #18: the only place that imports pi (@earendil-works/*), pinned at 1.1.0. The catalog comes from createModels()
+import { SubscriptionCredentials, type SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
+import { subscriptionModel } from "./subscription-models.ts";
+
+// #18: the adapter that imports pi (@earendil-works/*), pinned at 1.1.0. The catalog comes from createModels()
 // with the provider registered on it; the loose getModel and streamSimple of pi-ai/compat are not used.
 
 type PiAgentRuntimeOptions = {
   apiKey: string;
+  subscriptions?: SubscriptionCredentialsOptions | undefined;
   /** Where the provider is; only tests change it, to a fake of OpenAI on the network. */
   baseUrl?: string | undefined;
 };
 
 /** The status pi writes into the message of a failed call: "OpenAI API error (401): …". */
-const STATUS_IN_MESSAGE = /API error \((\d{3})\)/;
+const STATUS_IN_MESSAGE = /(?:API error \(|^)(\d{3})/;
 
 // A refusal of the request comes back the same on every try; 408 and 429 are about timing, not the request.
 const isRetryable = (status: number | undefined) =>
   status === undefined || status === 408 || status === 429 || status >= 500;
 
-function failureOf(message: AssistantMessage): AgentRuntimeError {
+function failureOf(message: AssistantMessage, responseStatus?: number, quotaExhausted = false): AgentRuntimeError {
   const match = STATUS_IN_MESSAGE.exec(message.errorMessage ?? "");
-  const status = match?.[1] === undefined ? undefined : Number(match[1]);
+  const status = responseStatus ?? (match?.[1] === undefined ? undefined : Number(match[1]));
   // ADR-0014: the provider's answer may echo the conversation, so only the status crosses into the error.
   const detail = status === undefined ? "without an HTTP status" : `with status ${status}`;
-  return new AgentRuntimeError(`The call to the model failed ${detail}`, { retryable: isRetryable(status), status });
+  return new AgentRuntimeError(`The call to the model failed ${detail}`, {
+    retryable: isRetryable(status) && !/OAuth|[Cc]redential/.test(message.errorMessage ?? "") && !quotaExhausted,
+    status,
+  });
 }
 
 const textOf = (message: AssistantMessage) =>
@@ -123,15 +132,31 @@ function piToolOf(tool: AgentTool, fallback: AbortSignal, onPaused: (toolCallId:
 
 /** The agent runtime on pi, with OpenAI as the provider, and the run's tools registered (#250). */
 export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRuntime {
-  const models = createModels();
+  const models = createModels({
+    ...(options.subscriptions && { credentials: new SubscriptionCredentials(options.subscriptions) }),
+    authContext: { env: async () => undefined, fileExists: async () => false },
+  });
   models.setProvider(openaiProvider());
+  models.setProvider(openaiCodexProvider());
+  models.setProvider(anthropicProvider());
 
   return {
     async reply(input): Promise<AgentReply> {
-      const listed = models.getModel("openai", input.model);
+      const subscription = subscriptionModel(input.model);
+      if (
+        subscription &&
+        (!input.workspaceId ||
+          !options.subscriptions?.workspaceIds.includes(input.workspaceId) ||
+          !(subscription.provider === "openai-codex" ? options.subscriptions.codex : options.subscriptions.anthropic))
+      ) {
+        throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
+      }
+      const listed = models.getModel(subscription?.provider ?? "openai", input.model);
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
       const model = options.baseUrl === undefined ? listed : { ...listed, baseUrl: options.baseUrl };
 
+      let responseStatus: number | undefined;
+      let quotaExhausted = false;
       let stopped = false;
       // #386 (P4): the call a write paused the reply on, and, by call to the model, whether its batch has a write.
       let pausedCallId: string | undefined;
@@ -165,9 +190,31 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         },
         streamFn: (...args) => {
           input.onModelTiming?.("request");
-          return models.streamSimple(...args);
+          responseStatus = undefined;
+          quotaExhausted = false;
+          const [model, context, settings] = args;
+          return models.streamSimple(model, context, {
+            ...settings,
+            ...(subscription && {
+              maxRetries: 0,
+              transport: "sse",
+              // pi rewrites Codex 429s as usage-limit messages, including ordinary rate limits.
+              fetch: async (url, init) => {
+                const response = await globalThis.fetch(url, init);
+                responseStatus = response.status;
+                if (response.status === 429)
+                  quotaExhausted = /quota|usage.?limit|usage_not_included|billing|balance|out of budget/i.test(
+                    await response.clone().text(),
+                  );
+                return response;
+              },
+              onResponse: (response) => {
+                responseStatus = response.status;
+              },
+            }),
+          });
         },
-        getApiKey: () => options.apiKey,
+        getApiKey: () => (subscription ? undefined : options.apiKey),
         beforeToolCall: async ({ assistantMessage, toolCall }) => {
           if (!hear(assistantMessage)) return { block: true, reason: "The run reached its limit.", terminate: true };
           if (!writes.has(toolCall.name)) return undefined;
@@ -229,7 +276,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       // After an abort pi may report "error" rather than "aborted"; the signal tells a cancellation (spike #7).
       if (input.signal.aborted) return { kind: "aborted", text: written };
       if (!last) throw new AgentRuntimeError("The model produced no reply", { retryable: true });
-      if (last.stopReason === "error" || last.stopReason === "aborted") throw failureOf(last);
+      if (last.stopReason === "error" || last.stopReason === "aborted")
+        throw failureOf(last, responseStatus, quotaExhausted);
 
       const usage = assistants.map(usageOf).reduce((total, call) => ({
         inputTokens: total.inputTokens + call.inputTokens,

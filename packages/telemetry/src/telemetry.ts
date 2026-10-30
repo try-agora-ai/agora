@@ -38,6 +38,7 @@ import {
   ATTR_AGORA_OUTPUT_CHECK_REASON,
   ATTR_AGORA_OUTPUT_CHECK_SCORE,
   ATTR_AGORA_OUTPUT_CHECK_VERDICT,
+  ATTR_AGORA_RUN_BILLING,
   ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   ATTR_AGORA_RUN_ID,
   ATTR_AGORA_RUN_OUTCOME,
@@ -56,6 +57,7 @@ import {
   ATTR_AGORA_TOOL_WAITED_MS,
   ATTR_ERROR_TYPE,
   ATTR_GEN_AI_OPERATION_NAME,
+  ATTR_GEN_AI_PROVIDER_NAME,
   ATTR_GEN_AI_REQUEST_MODEL,
   ATTR_GEN_AI_TOOL_NAME,
   ATTR_GEN_AI_TTFT,
@@ -289,7 +291,7 @@ export async function traceModelCall<
 >(
   model: string,
   call: (timing: (event: "request" | "token" | "end") => void) => Promise<T>,
-  prompt: { contextSectionTokens?: number | undefined } = {},
+  prompt: { contextSectionTokens?: number | undefined; billing?: "api" | "subscription"; provider?: string } = {},
 ): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(
@@ -299,6 +301,8 @@ export async function traceModelCall<
       attributes: {
         [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_CHAT,
         [ATTR_GEN_AI_REQUEST_MODEL]: model,
+        ...(prompt.billing && { [ATTR_AGORA_RUN_BILLING]: prompt.billing }),
+        ...(prompt.provider && { [ATTR_GEN_AI_PROVIDER_NAME]: prompt.provider }),
         ...(prompt.contextSectionTokens !== undefined && {
           [ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS]: prompt.contextSectionTokens,
         }),

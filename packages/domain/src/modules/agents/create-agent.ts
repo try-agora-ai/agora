@@ -34,7 +34,7 @@ export async function createAgent(
   fields: AgentFields,
 ): Promise<Result<AgentView, CreateAgentError>> {
   // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
-  const models = await listSupportedModels(deps);
+  const models = await listSupportedModels(deps, auth);
   const now = deps.clock.now();
   const agentId = uuidv7(now);
   let outcome: { ok: true; record: AgentRecord; activeAgents: number } | { ok: false; error: CreateAgentError };
