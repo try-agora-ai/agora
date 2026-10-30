@@ -43,6 +43,7 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
 
   expect(agentRuntime.calls).toEqual([
     {
+      workspaceId: owner.workspaceId,
       systemPrompt: [
         "Context of this conversation:",
         "- Today is Thursday, 2026-01-01. Every time here is in UTC.",

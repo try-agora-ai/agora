@@ -1,0 +1,12 @@
+import { createPiAgentRuntime } from "@agora/domain";
+import { recordSubscriptionRefresh } from "@agora/telemetry";
+import type { loadConfig } from "./config.ts";
+
+/** The composition used by main and tested without starting its infrastructure connections. */
+export function createAgentRuntime(config: ReturnType<typeof loadConfig>) {
+  return createPiAgentRuntime({
+    ...config.openai,
+    subscriptions: config.subscriptions,
+    onRefresh: recordSubscriptionRefresh,
+  });
+}

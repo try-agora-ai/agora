@@ -1,3 +1,5 @@
+import type { AuthContext } from "../platform/auth-context.ts";
+
 // The providers of language models. The catalog of agents only lists their models (#16); generating a reply comes
 // with the run (#18). No type of a provider's SDK appears here.
 
@@ -12,5 +14,5 @@ export type SupportedModel = {
 
 export type ModelProvider = {
   /** The models of this provider that agents may use. */
-  listModels(): Promise<SupportedModel[]>;
+  listModels(auth?: Pick<AuthContext, "workspaceId">): Promise<SupportedModel[]>;
 };

@@ -34,7 +34,7 @@ export async function toAgentViews(
   const [viewer, names, models] = await Promise.all([
     findAgentManager(deps.db, auth),
     findPeopleNames(deps.db, auth, authors),
-    listSupportedModels(deps),
+    listSupportedModels(deps, auth),
   ]);
   const modelNames = new Map(models.map((model) => [model.id, model.name]));
   const versionTools = await deps.agentTools.versionToolIds(

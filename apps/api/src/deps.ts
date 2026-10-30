@@ -10,6 +10,7 @@ import {
   createRedis,
   createResendMailer,
   createRoomReaders,
+  createSubscriptionModels,
   createTemporalRunLauncher,
   createVaultConnectionCredentials,
   type Deps,
@@ -42,7 +43,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     clock: systemClock,
     logger,
     mailer,
-    modelProviders: [createOpenAiModels()],
+    modelProviders: [createOpenAiModels(), ...createSubscriptionModels(config.subscriptions)],
     runLauncher: createTemporalRunLauncher(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.
     libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),

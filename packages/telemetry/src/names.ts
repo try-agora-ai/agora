@@ -6,6 +6,12 @@
  * The lists below are what may leave the process. Adding a name to them is a privacy decision: it needs review.
  */
 
+/** ADR-0076: non-secret subscription metadata, never an account or a credential. */
+export const ATTR_AGORA_RUN_BILLING = "agora.run.billing";
+export const ATTR_GEN_AI_PROVIDER_NAME = "gen_ai.provider.name";
+export const ATTR_AGORA_CREDENTIAL_REFRESH_RESULT = "agora.credentials.refresh.result";
+export const METRIC_SUBSCRIPTION_REFRESHES = "agora.subscription.credentials.refreshes";
+
 export const ATTR_HTTP_REQUEST_METHOD = "http.request.method";
 export const ATTR_HTTP_ROUTE = "http.route";
 export const ATTR_HTTP_RESPONSE_STATUS_CODE = "http.response.status_code";
@@ -304,6 +310,8 @@ export const LOG_TRACE_ID = "trace_id";
 export const LOG_SPAN_ID = "span_id";
 
 export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
+  ATTR_AGORA_RUN_BILLING,
+  ATTR_GEN_AI_PROVIDER_NAME,
   ATTR_HTTP_REQUEST_METHOD,
   ATTR_HTTP_ROUTE,
   ATTR_HTTP_RESPONSE_STATUS_CODE,

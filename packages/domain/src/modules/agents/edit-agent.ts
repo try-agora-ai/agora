@@ -51,7 +51,7 @@ export async function editAgent(
   fields: AgentFields,
 ): Promise<Result<AgentView, EditAgentError>> {
   // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
-  const models = await listSupportedModels(deps);
+  const models = await listSupportedModels(deps, auth);
   const now = deps.clock.now();
   let outcome: Outcome;
   try {

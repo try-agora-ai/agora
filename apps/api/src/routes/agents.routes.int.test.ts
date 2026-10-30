@@ -10,7 +10,7 @@ import {
   ToolResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { createMcpToolServer } from "@agora/domain";
+import { createMcpToolServer, createSubscriptionModels } from "@agora/domain";
 import { makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -54,6 +54,34 @@ async function memberOf(app: App, deps: TestDeps, owner: Headers, account: Accou
 async function created(app: App, session: Headers, body: Record<string, unknown> = atlas) {
   return expectJson(await send(app, session, "POST", "/agents", body), 201, AgentResponse);
 }
+
+// fails if: GET /models omits the authenticated workspace when listing subscriptions
+it("lists subscriptions only for the authenticated internal workspace", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const first = await ownerOf(app, deps, ada, "Internal");
+  const second = await ownerOf(app, deps, linus, "External");
+  const me = await expectJson(await app.request("/me", { headers: first.session }), 200, MeResponse);
+  const scoped = createApp({
+    ...deps,
+    modelProviders: createSubscriptionModels({
+      providers: ["openai-codex", "anthropic"],
+      workspaceIds: [me.workspace?.id.slice("workspace_".length) ?? ""],
+    }),
+  });
+  const inside = await expectJson(
+    await scoped.request("/agents/models", { headers: first.session }),
+    200,
+    ModelListResponse,
+  );
+  const outside = await expectJson(
+    await scoped.request("/agents/models", { headers: second.session }),
+    200,
+    ModelListResponse,
+  );
+  expect(inside.models.map((model) => model.id)).toEqual(["gpt-5.3-codex", "claude-sonnet-4-6"]);
+  expect(outside.models).toEqual([]);
+});
 
 // fails if: creating does not answer the agent with version 1, or the list does not show it
 it("an Owner creates an agent and it is listed in the catalog", async () => {

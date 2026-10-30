@@ -1,4 +1,4 @@
-import type { AgentRuntime, AgentTool } from "@agora/domain";
+import { type AgentRuntime, type AgentTool, subscriptionModel } from "@agora/domain";
 import { traceMcpToolCall, traceModelCall, traceToolCall } from "@agora/telemetry";
 
 /** #250: a tool whose every call runs in a span of its own; #384: an operation of a Tool in the span of its kind. */
@@ -42,6 +42,8 @@ export function tracedAgentRuntime(runtime: AgentRuntime): AgentRuntime {
           }),
         {
           contextSectionTokens: input.contextSectionTokens,
+          provider: subscriptionModel(input.model)?.provider ?? "openai",
+          billing: subscriptionModel(input.model) ? "subscription" : "api",
         },
       ),
   };

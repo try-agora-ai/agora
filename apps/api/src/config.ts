@@ -7,6 +7,25 @@ const DatabaseEnv = z.object({
 });
 
 const ApiEnv = DatabaseEnv.extend({
+  SUBSCRIPTION_PROVIDERS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.enum(["openai-codex", "anthropic"]))),
+  SUBSCRIPTION_WORKSPACE_IDS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
   REDIS_URL: z.string().min(1),
   /** "::" accepts IPv6 and, on a dual-stack host, IPv4 too: private networks may resolve the API to either. */
   HOST: z.union([z.ipv4(), z.ipv6()]).default("::"),
@@ -189,6 +208,12 @@ export function loadConfig(env: Env = process.env) {
     shutdownTimeoutMs: parsed.SHUTDOWN_TIMEOUT_MS,
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
+    ...(parsed.SUBSCRIPTION_PROVIDERS.length && {
+      subscriptions: {
+        providers: parsed.SUBSCRIPTION_PROVIDERS,
+        workspaceIds: parsed.SUBSCRIPTION_WORKSPACE_IDS,
+      },
+    }),
     redisUrl: parsed.REDIS_URL,
     auth: {
       secret: parsed.BETTER_AUTH_SECRET,

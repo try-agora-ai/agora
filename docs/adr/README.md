@@ -94,3 +94,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0073](0073-marcas-de-trabalho-no-canal-da-pessoa.md) | A lista lê runs trabalhando no Postgres e usa o aviso de atenção para atualizar a marca | proposta | 2026-10-27 |
 | [0074](0074-web-bundle-budget.md) | O build da web tem orçamento de JavaScript imposto no verify | proposta | 2026-10-28 |
 | [0075](0075-diff-mutation-testing.md) | O Stryker testa mutações nas linhas alteradas do TypeScript | proposta | 2026-10-29 |
+| [0076](0076-assinaturas-internas-pelo-pi.md) | Assinaturas internas pelo pi, com OAuth persistido e uma réplica | proposta | 2026-10-30 |

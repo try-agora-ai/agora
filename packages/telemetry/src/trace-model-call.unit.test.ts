@@ -16,6 +16,17 @@ afterEach(() => {
 
 const canary = "zzcanary-private-content";
 
+// fails if: the safe exporter drops the subscription billing/provider or exports credential content
+it("exports billing and provider metadata without credentials", async () => {
+  const prompt = { billing: "subscription" as const, provider: "anthropic", credential: canary };
+  await traceModelCall("claude-sonnet-4-6", async () => ({ text: canary }), prompt);
+  expect(memory.getFinishedSpans()[0]?.attributes).toMatchObject({
+    "agora.run.billing": "subscription",
+    "gen_ai.provider.name": "anthropic",
+  });
+  expect(JSON.stringify(memory.getFinishedSpans())).not.toContain(canary);
+});
+
 // fails if: provider deltas leave no TTFT/last-token timing on the exported span, or timing copies content
 it("a streamed model call records the first and last token times without its content", async () => {
   let now = 1000;

@@ -1,0 +1,25 @@
+import { expect, it } from "vitest";
+import { listSupportedModels } from "../../modules/agents/models.ts";
+import { createOpenAiModels } from "../openai/openai-models.ts";
+import { createSubscriptionModels } from "./subscription-models.ts";
+
+// fails if: a configured subscription is hidden inside, or offered outside, the internal workspace
+it("lists subscription models only inside the configured workspace", async () => {
+  const deps = {
+    modelProviders: [
+      createOpenAiModels(),
+      ...createSubscriptionModels({ providers: ["openai-codex", "anthropic"], workspaceIds: ["internal"] }),
+    ],
+  };
+
+  expect((await listSupportedModels(deps, { workspaceId: "internal" })).slice(3)).toEqual([
+    { id: "gpt-5.3-codex", name: "GPT-5.3 Codex (subscription)", provider: "openai-codex" },
+    { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6 (subscription)", provider: "anthropic" },
+  ]);
+  expect((await listSupportedModels(deps, { workspaceId: "external" })).map((model) => model.id)).toEqual([
+    "gpt-5",
+    "gpt-5-mini",
+    "gpt-4.1",
+  ]);
+  expect(createSubscriptionModels()).toEqual([]);
+});

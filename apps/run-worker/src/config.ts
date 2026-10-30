@@ -29,6 +29,18 @@ const topKByModel = z.string().transform((text, context) => {
 });
 
 const WorkerEnv = z.object({
+  SUBSCRIPTION_CREDENTIALS_DIR: z.string().min(1).optional(),
+  CODEX_OAUTH_CREDENTIAL: z.string().min(1).optional(),
+  ANTHROPIC_OAUTH_CREDENTIAL: z.string().min(1).optional(),
+  SUBSCRIPTION_WORKSPACE_IDS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
   /** ADR-0004: the worker and the API are one service for data, through @agora/domain: the same database. */
   API_DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
@@ -194,6 +206,17 @@ export function loadConfig(env: Env = process.env) {
     throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
   }
   const parsed = result.data;
+  const subscriptions = parsed.SUBSCRIPTION_CREDENTIALS_DIR
+    ? {
+        codex: parsed.CODEX_OAUTH_CREDENTIAL,
+        anthropic: parsed.ANTHROPIC_OAUTH_CREDENTIAL,
+        workspaceIds: parsed.SUBSCRIPTION_WORKSPACE_IDS,
+        directory: parsed.SUBSCRIPTION_CREDENTIALS_DIR,
+      }
+    : undefined;
+  if ((parsed.CODEX_OAUTH_CREDENTIAL || parsed.ANTHROPIC_OAUTH_CREDENTIAL) && !subscriptions) {
+    throw new ConfigError("Invalid environment: SUBSCRIPTION_CREDENTIALS_DIR is required");
+  }
   if ((parsed.CORE_URL === undefined) !== (parsed.CORE_RUN_WORKER_TOKEN === undefined)) {
     const missing = parsed.CORE_URL === undefined ? "CORE_URL" : "CORE_RUN_WORKER_TOKEN";
     throw new ConfigError(`Invalid environment: ${missing} is required (the Core needs its address and the token)`);
@@ -220,6 +243,7 @@ export function loadConfig(env: Env = process.env) {
   }
   return {
     databaseUrl: parsed.API_DATABASE_URL,
+    ...(subscriptions && { subscriptions }),
     redisUrl: parsed.REDIS_URL,
     temporal: {
       address: parsed.TEMPORAL_ADDRESS,

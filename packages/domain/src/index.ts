@@ -10,6 +10,7 @@ export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
+export { createSubscriptionModels, subscriptionModel } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export type { Deps } from "./deps.ts";

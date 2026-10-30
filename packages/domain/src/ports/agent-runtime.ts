@@ -6,6 +6,7 @@
  * messages, each prefixed by when it was written and its author.
  */
 export type AgentRuntimeInput = {
+  workspaceId?: string | undefined;
   systemPrompt: string;
   /** #315: the estimated tokens of the section of the context in `systemPrompt`, the count the telemetry may keep. */
   contextSectionTokens?: number | undefined;
@@ -159,11 +160,13 @@ export type AgentRuntime = {
 export class AgentRuntimeError extends Error {
   override name = "AgentRuntimeError";
   readonly retryable: boolean;
+  readonly unavailable: boolean;
   readonly status: number | undefined;
 
-  constructor(message: string, options: { retryable: boolean; status?: number | undefined }) {
+  constructor(message: string, options: { retryable: boolean; status?: number | undefined; unavailable?: boolean }) {
     super(message);
     this.retryable = options.retryable;
+    this.unavailable = options.unavailable ?? false;
     this.status = options.status;
   }
 }
