@@ -1,6 +1,6 @@
 # Ágora — instruções para agentes
 
-Este arquivo reúne as convenções técnicas do Ágora. As skills ficam em `.agents/skills/` (edite lá, nunca por `.claude/skills`, que é um link). Antes de alterar uma pasta, leia o `AGENTS.md` dela, se existir: hoje, `apps/web` e `experiments`.
+Este arquivo reúne as convenções técnicas do Ágora. As skills ficam em `.agents/skills/` (edite lá, nunca por `.claude/skills`, que é um link). Antes de alterar uma pasta, leia o `AGENTS.md` dela, se existir: hoje, `apps/web` e `experiments`. Cada `AGENTS.md` tem ao lado um `CLAUDE.md` com só `@AGENTS.md`, porque o Claude Code carrega o `CLAUDE.md`; as instruções ficam no `AGENTS.md`.
 
 O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms de conversa. O repositório está no começo: `apps/connectors` tem só a fila de upsert, e `rust/`, o Core.
 
