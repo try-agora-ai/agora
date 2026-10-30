@@ -13,6 +13,14 @@ it("lists subscription models only inside the configured workspace", async () =>
   };
 
   expect((await listSupportedModels(deps, { workspaceId: "internal" })).slice(3)).toEqual([
+    { id: "gpt-6.1-sol", name: "GPT-6.1 Sol (subscription)", provider: "openai-codex" },
+    { id: "gpt-6-sol", name: "GPT-6 Sol (subscription)", provider: "openai-codex" },
+    { id: "gpt-6-luna", name: "GPT-6 Luna (subscription)", provider: "openai-codex" },
+    { id: "gpt-6-astra", name: "GPT-6 Astra (subscription)", provider: "openai-codex" },
+    { id: "gpt-5.6-sol", name: "GPT-5.6 Sol (subscription)", provider: "openai-codex" },
+    { id: "gpt-5.6-luna", name: "GPT-5.6 Luna (subscription)", provider: "openai-codex" },
+    { id: "gpt-5.6-terra", name: "GPT-5.6 Terra (subscription)", provider: "openai-codex" },
+    { id: "gpt-5.5", name: "GPT-5.5 (subscription)", provider: "openai-codex" },
     { id: "gpt-5.3-codex", name: "GPT-5.3 Codex (subscription)", provider: "openai-codex" },
     { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6 (subscription)", provider: "anthropic" },
   ]);

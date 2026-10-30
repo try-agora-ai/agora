@@ -96,7 +96,21 @@ it("wires subscription flags into the workspace catalog", async () => {
     (await Promise.all(deps.modelProviders.map((provider) => provider.listModels({ workspaceId: "internal" }))))
       .flat()
       .map((model) => model.id),
-  ).toEqual(["gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-5.3-codex", "claude-sonnet-4-6"]);
+  ).toEqual([
+    "gpt-5",
+    "gpt-5-mini",
+    "gpt-4.1",
+    "gpt-6.1-sol",
+    "gpt-6-sol",
+    "gpt-6-luna",
+    "gpt-6-astra",
+    "gpt-5.6-sol",
+    "gpt-5.6-luna",
+    "gpt-5.6-terra",
+    "gpt-5.5",
+    "gpt-5.3-codex",
+    "claude-sonnet-4-6",
+  ]);
   expect(
     (await Promise.all(deps.modelProviders.map((provider) => provider.listModels({ workspaceId: "external" }))))
       .flat()
