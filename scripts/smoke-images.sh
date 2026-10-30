@@ -299,12 +299,11 @@ expect_gzip() { # expect_gzip <path> <file in the image> <Cache-Control>
   expect_header "$plain" "Cache-Control: $3"
 }
 html=/usr/share/nginx/html
-for type in js css; do
+for type in js css svg; do
   file=$(docker exec "$id-web" find "$html/assets" -type f -name "*.$type" -print -quit)
   [ -n "$file" ] || { echo "the web build contains no .$type asset" >&2; exit 1; }
   expect_gzip "${file#"$html"}" "$file" "public, max-age=31536000, immutable"
 done
-expect_gzip /favicon.svg "$html/favicon.svg" "no-cache"
 expect_gzip / "$html/index.html" "no-cache"
 expect_gzip /rooms/room_smoke "$html/index.html" "no-cache"
 # fails if: the API's JSON, which has no file to send compressed, goes through the web uncompressed
