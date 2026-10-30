@@ -89,7 +89,7 @@ Decisão do fundador de 2026-10-25 (ADR-0065). Toda feature que cria ou muda uma
    - as regras do Ágora que a tela aplica, com o épico, o ADR ou o termo do glossário de cada uma.
 
    Componente que falta nasce no protótipo, composto sobre as primitives do shadcn dele, com o nome que terá na web.
-2. **O fundador navega e aprova.** Ele abre o protótipo rodando (no Orca ou na máquina dele), troca o cenário, segue o roteiro e comenta no pull request. O agente responde cada comentário atendido com o que mudou e a captura nova. O passo termina com a aprovação do fundador e o merge, que fecha a issue de design.
+2. **O fundador navega e aprova.** Ele abre o protótipo rodando (no Herdr ou na máquina dele), troca o cenário, segue o roteiro e comenta no pull request. O agente responde cada comentário atendido com o que mudou e a captura nova. O passo termina com a aprovação do fundador e o merge, que fecha a issue de design.
 3. **Código.** A issue de código, bloqueada pela de design, só começa depois do merge e segue a tela aprovada, na revisão do protótipo em que ela entrou. Diferença entre o código e a tela aprovada é defeito, não escolha do agente. Onde a tela contradiz um épico, um ADR ou o glossário, valem esses: o agente segue a regra, relata no pull request e abre a correção no protótipo.
 
 A captura da tela no pull request da web vem do app rodando de verdade, com `NODE_ENV=development DEV_SIGN_IN=true bun run dev` e "Sign in as…" na página de entrada (README, "Entrar sem OAuth, só na sua máquina"); não monte uma prévia falsa com a API de teste. Ela vai ao lado da captura aprovada no protótipo, estado por estado.

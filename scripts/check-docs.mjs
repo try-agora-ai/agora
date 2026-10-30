@@ -177,7 +177,7 @@ function adrIndexProblems(root) {
 
 /**
  * One file per ADR number: two pull requests that each take the next number pass on their own and, merged at
- * the same time, leave one `ADR-NNNN` naming two decisions (docs/ORCHESTRATION.md, "Número repetido").
+ * the same time, leave one `ADR-NNNN` naming two decisions (docs/DEVELOPMENT.md, "Número repetido de migration ou de ADR").
  */
 function adrNumberProblems(root) {
   const byNumber = new Map();

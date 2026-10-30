@@ -16,7 +16,7 @@ Classifique pelo maior risco presente, antes de revisar. Um teste ou documento n
 | BAIXO | Só documentos, testes (`*.test.ts`, `*.test.tsx`, `*.test.mjs`, `*.spec.ts`), suporte de e2e, experimentos e design | Itens 1, 4, 8 e 12; item 3 quando há regra nova em teste ou helper. Bloqueia critério não reproduzível, teste que deixou de proteger uma regra ou escopo fora da issue. |
 | NORMAL | O restante | Todos os itens aplicáveis abaixo. |
 
-Rode só os comandos que provam o diff, em primeiro plano e até o fim. Use os testes dos arquivos e pacotes afetados, typecheck dos pacotes, Biome nos arquivos alterados e `bun run check:pr <arquivo>`. Mudança em Rust, imagem ou e2e pede o passo afetado. O CI completo roda uma vez no commit final, como descrito em [ORCHESTRATION.md](ORCHESTRATION.md#antes-do-merge).
+Rode só os comandos que provam o diff, em primeiro plano e até o fim. Use os testes dos arquivos e pacotes afetados, typecheck dos pacotes, Biome nos arquivos alterados e `bun run check:pr <arquivo>`. Mudança em Rust, imagem ou e2e pede o passo afetado. O CI completo roda uma vez no commit final, como descrito em [DEVELOPMENT.md](DEVELOPMENT.md#antes-do-merge).
 
 ## O que conferir, nesta ordem
 
