@@ -244,7 +244,7 @@ bun run infra:up                              # once; the setup fails with the i
 bun run --filter <pacote> test <arquivo>      # during the cycle: only the file of the slice
 bun run --filter <pacote> test                # then: the package
 bun run verify:changed                        # before opening or updating the PR: static checks, types and affected tests
-bun run verify                                # full CI, once on the final commit before merge (docs/ORCHESTRATION.md)
+bun run verify                                # full CI, once on the final commit before merge (docs/DEVELOPMENT.md)
 ```
 
 `<pacote>` é o nome no `package.json`: `@agora/domain`, `@agora/api`, `@agora/web`, `@agora/contracts`. `bun run --filter` só roda scripts, então `bun run --filter <pacote> vitest run …` não funciona. E é sempre `bun run test`: `bun test` é o test runner do Bun, que não roda os nossos testes.
@@ -263,7 +263,7 @@ Esperado: zero falhas, zero testes pulados, e o número de testes executados mai
 - [ ] Nenhum `vi.mock` de módulo próprio, `sleep`, `.skip`, `.only`, `.todo`, `skipIf`, `runIf`, nova tentativa ou timeout aumentado.
 - [ ] Resposta e erro de rota validados contra o schema de `packages/contracts`.
 - [ ] Mudança em workflow passou no replay.
-- [ ] Verificação do autor verde (`bun run verify:changed`); falhas que já existiam foram relatadas. CI completo no commit final, conforme `docs/ORCHESTRATION.md`.
+- [ ] Verificação do autor verde (`bun run verify:changed`); falhas que já existiam foram relatadas. CI completo no commit final, conforme `docs/DEVELOPMENT.md`.
 
 ## Decisões que podem mudar
 

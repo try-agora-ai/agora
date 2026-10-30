@@ -1,0 +1,77 @@
+# Ambiente e validação do Ágora
+
+Referência técnica para executar o projeto em um checkout ou git worktree. Branches e destinos de pull request seguem o [ADR-0016](adr/0016-modelo-de-branches-development-e-main.md). Revisão de código segue [REVIEW.md](REVIEW.md).
+
+## Ambiente de um worktree
+
+Prepare o checkout antes de executar o projeto:
+
+```bash
+nvm use
+bun install --frozen-lockfile
+node scripts/ensure-env.mjs
+bun run worktree:env
+```
+
+O `.nvmrc` seleciona Node 24 e `packageManager` fixa o Bun. `ensure-env.mjs` cria o `.env`; sem ele os testes falham com `TEST_DATABASE_ADMIN_URL is missing`. `worktree:env` reserva portas próprias para API e web.
+
+Por padrão, o worktree compartilha o Postgres e o Valkey do checkout principal. O `.env` aponta para as portas e para o `compose.yaml` desse checkout. Nesse modo, `bun run infra:down` derruba a infraestrutura compartilhada: execute somente no checkout principal e depois de conferir os consumidores.
+
+Os testes criam bancos exclusivos por execução e podem compartilhar o Postgres. O banco de desenvolvimento é único; uma migration nele afeta todos os consumidores. Quando precisar de isolamento:
+
+```bash
+bun run worktree:env --own-infra
+bun run infra:up
+```
+
+Isso cria um projeto Compose exclusivo e portas livres. `bun run worktree:remove-infra` remove seus containers e volume; execute antes de remover esse worktree. Para voltar ao modo compartilhado, remova a infraestrutura própria e rode `bun run worktree:env --shared`.
+
+## Validação do diff
+
+Antes de abrir ou atualizar um pull request, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo>`. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados. Mudança apenas em documentação não seleciona testes de pacote.
+
+O teste de mutação do diff e sua prova seguem o [ADR-0075](adr/0075-diff-mutation-testing.md) e [REVIEW.md](REVIEW.md). Use a ferramenta atual em vez de repetir manualmente um procedimento antigo.
+
+## Antes do merge
+
+O CI completo roda uma vez no commit final, depois da revisão e da sincronização com `development`: `bun run verify`, e2e, imagens, Rust e modelo de arquitetura. Só se faz merge com essa execução verde. Quando o CI remoto não estiver disponível, execute localmente e registre cada resultado no pull request; disponibilidade remota precisa ser conferida na ocasião.
+
+Um merge com `development` que altere código depois da revisão exige conferir o intervalo novo, inclusive chamadores fora do diff original. Só documentos e merge sem conflito dispensam essa conferência.
+
+Teste e2e instável que falha e só passa ao repetir em duas execuções recebe issue com comandos e traces e roda separado até diagnóstico. A quarentena não adiciona `.skip` ou retry ao teste e não transforma falha reproduzível do diff em aprovação. A issue registra a causa e a prova da correção antes de voltar ao gate.
+
+## Número repetido de migration ou de ADR
+
+**Número repetido de migration ou de ADR.** Quando dois pull requests abertos criam o mesmo número, quem entra por último renumera, depois de trazer a `development`:
+  - Migration: as migrations da `development` ficam como estão, e a sua é gerada de novo por cima delas. A sua e a da `development` podem ter o mesmo nome de arquivo, e então apagar "o seu `.sql`" apaga o da `development`. Rode num comando só, porque a lista dos seus arquivos é feita antes do merge (se você já trouxe a `development`, troque `HEAD` por `HEAD^1` na primeira linha e pule o `git merge`):
+
+    ```bash
+    mine=$(git diff --name-only --diff-filter=A origin/development...HEAD -- packages/domain/migrations)
+    git merge origin/development   # conflict in migrations/ is expected
+    git checkout origin/development -- packages/domain/migrations
+    for f in $mine; do git cat-file -e "origin/development:$f" 2>/dev/null || git rm -fq "$f"; done
+    bun run db:generate --name <name>
+    git add packages/domain/migrations
+    git diff --cached --name-status origin/development -- packages/domain/migrations
+    ```
+
+    O `checkout` devolve os arquivos da `development`, inclusive os de mesmo nome que os seus; o laço apaga só os seus que a `development` não tem; o `db:generate` gera, com o próximo número, só a diferença entre o último snapshot da `development` e o seu schema. A última linha tem de mostrar só `A` (o seu `.sql` e o snapshot novo) e `M` no `meta/_journal.json`: um `D`, ou um `M` num `.sql`, quer dizer que uma migration da `development` foi apagada ou mudada, e você recomeça do `checkout`. Se você tinha editado o SQL gerado à mão, refaça a edição no arquivo novo. A pasta `meta` sai do gerador, nunca da mão.
+  - ADR: renomeie o arquivo para o próximo número livre e troque o número em todo lugar que o cita (`git grep -n <número>` acha o `ADR-<número>` e os links para o arquivo). Cada pull request passa sozinho; o `bun run check:docs` acusa os dois arquivos assim que estão na mesma árvore, seja na `development` depois dos dois merges, seja no seu pull request depois de trazer a `development`.
+
+## Promoção para a `main`
+
+A promoção de `development` para a `main` (ADR-0016) leva junto uma retro: o "Retorno sobre as instruções" dos pull requests vira proposta de mudança, em vez de ficar parado na descrição. Quem abre o pull request da promoção faz, antes:
+
+1. **Reúne o retorno.** A data da última promoção sai de `gh pr list --base main --state merged --limit 1 --json mergedAt`; os pull requests desde ela, de `gh pr list --base development --state merged --search "merged:>=<data>" --limit 200 --json number,body`. Fica a seção "Retorno sobre as instruções" de cada um, menos as que dizem "Nada".
+2. **Lê as recusas.** As issues das retros anteriores (`gh issue list --state all --search "Retro da promoção in:title"`) registram o que o fundador recusou. Proposta recusada não volta, salvo com fato novo, dito na proposta.
+3. **Roda a skill `retro` sobre esse material.** Ela só carrega pelo nome (`/retro`, ou lendo `.agents/skills/retro/SKILL.md`). Cada proposta vira check, regra ou ponteiro, e cita os pull requests de origem.
+4. **Abre uma issue** chamada `Retro da promoção de <data>`, no modelo de `docs/agents/issue-tracker.md`, com uma proposta por item. Sem retorno nenhum, a issue não é aberta, e a descrição da promoção diz isso.
+5. **Registra a resposta.** O fundador responde a cada proposta na issue; a recusada fica escrita nela, com o motivo, antes de a issue fechar. A aceita vira issue de trabalho.
+
+A descrição do pull request da promoção cita a issue da retro.
+
+## Recursos locais
+
+Confira `df -h / /tmp` antes de preparar infraestrutura própria; preserve pelo menos 15 GB livres. Remova somente recursos do trabalho já entregue, sem limpar caches ou recursos Docker compartilhados.
+
+`bun run branches:prune --dry-run` mostra a limpeza de branches e worktrees entregues. Antes de remover um worktree com `.codex/` local, preserve essa configuração em `~/.config/agora/codex-backup-<nome>`. Remova a infraestrutura própria com `bun run worktree:remove-infra` antes do worktree. Trabalho não salvo, branch nunca publicada e alterações de terceiros permanecem preservados.

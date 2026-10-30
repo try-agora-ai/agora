@@ -40,7 +40,7 @@ O servidor de chave-valor é o [Valkey](https://valkey.io), que fala o mesmo pro
 
 Se alguma porta já estiver ocupada na sua máquina, troque-a no `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `TEMPORAL_PORT`, `TEMPORAL_UI_PORT`, `PORT`, `WEB_PORT`) e ajuste os endereços que a usam no mesmo arquivo.
 
-Num git worktree, rode `bun run worktree:env` antes do `bun run dev`: ele escolhe portas livres para a API e a web e aponta o worktree para o Postgres e o Valkey do checkout principal. Para um Postgres e um Valkey só do worktree, use `bun run worktree:env --own-infra`. As regras estão em [`docs/ORCHESTRATION.md`](docs/ORCHESTRATION.md).
+Num git worktree, rode `bun run worktree:env` antes do `bun run dev`: ele escolhe portas livres para a API e a web e aponta o worktree para o Postgres e o Valkey do checkout principal. Para um Postgres e um Valkey só do worktree, use `bun run worktree:env --own-infra`. As regras estão em [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 Para medir a web com as metas do épico #449: `bun run measure:web` (Node 24, Linux com `taskset` e Chromium do Playwright instalado por `bunx playwright install chromium`). Faz um build de produção temporário, simula só a API na borda de rede, mede cinco execuções por perfil e limpa navegador, porta e build, inclusive com Ctrl+C. Não precisa de Postgres, Valkey nem API real e não roda no `verify`. Veja o [método e os limites](docs/MEASURE-WEB.md); `--profile mobile` ou `--profile desktop` isola uma passada, e `--plain` reproduz a auditoria sem compressão.
 
@@ -96,7 +96,7 @@ Este roteiro mostra a primeira etapa do produto funcionando de ponta a ponta: du
 - **O trace do reinício.** O worker só manda traces com as variáveis `OTEL_*`; sem elas, nada sai da máquina. Para ver o passo 5 no Grafana Cloud, suba o worker do terminal 3 (as duas vezes) com as mesmas `OTEL_EXPORTER_OTLP_ENDPOINT` e `OTEL_EXPORTER_OTLP_HEADERS` do `run-worker` do staging ([`docs/staging.md`](docs/staging.md)) e `OTEL_RESOURCE_ATTRIBUTES=deployment.environment=demo`, para separar dos traces do staging. No Grafana, em Explore, escolha o Tempo (`grafanacloud-traces`) e busque `{ resource.service.name = "agora-run-worker" && name = "RunActivity:generateReply" }`. O trace do run do passo 5 tem dois spans `RunActivity:generateReply` com o mesmo `agora.run.id`: o primeiro, interrompido no reinício, e o segundo, que termina com a resposta.
 - **Encerrar.** `Ctrl+C` nos três terminais. Postgres, Valkey e Temporal continuam no ar; os dados ficam no volume do Postgres, e o `demo:seed` pode rodar de novo da próxima vez. Para derrubá-los, depende de onde você está:
   - **No checkout principal, ou num git worktree com infraestrutura própria** (`bun run worktree:env --own-infra`): `bun run infra:down`. No worktree, `bun run worktree:remove-infra` apaga também os containers e o volume dele.
-  - **Num git worktree com a infraestrutura compartilhada** (o padrão do `bun run worktree:env`): não rode `bun run infra:down`. O `.env` desse worktree aponta para o `compose.yaml` do checkout principal, e o comando derrubaria os containers que o checkout principal e os outros worktrees usam ([`docs/ORCHESTRATION.md`](docs/ORCHESTRATION.md)). Quem derruba é quem trabalha no checkout principal.
+  - **Num git worktree com a infraestrutura compartilhada** (o padrão do `bun run worktree:env`): não rode `bun run infra:down`. O `.env` desse worktree aponta para o `compose.yaml` do checkout principal, e o comando derrubaria os containers que o checkout principal e os outros worktrees usam ([`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)). Quem derruba é quem trabalha no checkout principal.
 
 ## Dados da demonstração da Library
 
@@ -232,7 +232,7 @@ O esquema é descrito em Drizzle, nos arquivos `<módulo>.schema.ts` de `package
 
 O comando recusa, sem aplicar nada, sai com código 1 e registra `migrations refused to run` com o arquivo e o que fazer, quando a pasta e a tabela de controle não combinam:
 
-- **Arquivo pendente com nome anterior ao último aplicado.** Acontece quando dois pull requests criam migrations ao mesmo tempo e o de número menor entra depois. O arquivo novo tem de ficar depois do último aplicado: gere-o de novo sobre a `development` atualizada, como em `docs/ORCHESTRATION.md` ("Número repetido de migration ou de ADR"), porque a pasta `meta` sai do gerador, nunca da mão.
+- **Arquivo pendente com nome anterior ao último aplicado.** Acontece quando dois pull requests criam migrations ao mesmo tempo e o de número menor entra depois. O arquivo novo tem de ficar depois do último aplicado: gere-o de novo sobre a `development` atualizada, como em `docs/DEVELOPMENT.md` ("Número repetido de migration ou de ADR"), porque a pasta `meta` sai do gerador, nunca da mão.
 - **Arquivo aplicado que sumiu da pasta.** Uma migration aplicada nunca é apagada; restaure o arquivo.
 - **Pasta sem nenhum `.sql`, ou que não existe.** Quase sempre um `MIGRATIONS_DIR` errado; a mensagem diz o caminho procurado.
 - **Arquivo aplicado que foi editado.** Crie um arquivo novo em vez de mudar o antigo.
