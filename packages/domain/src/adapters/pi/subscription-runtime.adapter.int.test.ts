@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, it, vi } from "vitest";
+import { FakeOpenAiResponses } from "../../testing/fakes/openai-responses.ts";
 import { createPiAgentRuntime } from "./pi-agent-runtime.ts";
 
 const directories: string[] = [];
@@ -105,12 +106,40 @@ it.each(["openai-codex", "anthropic"])("persists and serializes %s refresh acros
     const original = globalThis.fetch;
     globalThis.fetch = (url, init) => original(String(url).includes('/oauth/token') ? '${baseUrl}/token' : url, init);
     const runtime = createPiAgentRuntime(${JSON.stringify(options)});
-    const call = () => runtime.reply({ workspaceId: 'internal', model: '${provider === "anthropic" ? "claude-sonnet-4-6" : "gpt-5.3-codex-spark"}', systemPrompt: 'Answer briefly', messages: ['hi'], signal: new AbortController().signal, afterModelCall: () => true, mayCallModelAgain: () => true, onProgress: () => undefined });
+    const call = () => runtime.reply({ workspaceId: 'internal', model: '${provider === "anthropic" ? "claude-sonnet-4-6" : "gpt-5.3-codex"}', systemPrompt: 'Answer briefly', messages: ['hi'], signal: new AbortController().signal, afterModelCall: () => true, mayCallModelAgain: () => true, onProgress: () => undefined });
     const reply = (await Promise.all([call(), call()]))[0];
     console.log(JSON.stringify(reply));
   `;
+  const original = globalThis.fetch;
+  const endpoints: string[] = [];
+  vi.stubGlobal("fetch", (url: string | URL | Request, init?: RequestInit) => {
+    endpoints.push(String(url));
+    return original(String(url).includes("/oauth/token") ? `${baseUrl}/token` : baseUrl, init);
+  });
   try {
-    const first = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", script]);
+    const runtime = createPiAgentRuntime({ ...options, baseUrl: undefined });
+    const call = () =>
+      runtime.reply({
+        workspaceId: "internal",
+        model: provider === "anthropic" ? "claude-sonnet-4-6" : "gpt-5.3-codex",
+        systemPrompt: "Answer briefly",
+        messages: ["hi"],
+        signal: new AbortController().signal,
+        afterModelCall: () => true,
+        mayCallModelAgain: () => true,
+        onProgress: () => undefined,
+      });
+    const replies = await Promise.all([call(), call()]);
+    const first = { stdout: JSON.stringify(replies[0]), stderr: "" };
+    expect(
+      endpoints.some((url) =>
+        url.startsWith(
+          provider === "anthropic"
+            ? "https://api.anthropic.com/v1/messages"
+            : "https://chatgpt.com/backend-api/codex/responses",
+        ),
+      ),
+    ).toBe(true);
     expect(JSON.parse(first.stdout)).toMatchObject({ kind: "finished", text: "ok", usage: { totalTokens: 1100 } });
     const path = join(directory, `${provider}.json`);
     const saved = JSON.parse(await readFile(path, "utf8"));
@@ -120,7 +149,8 @@ it.each(["openai-codex", "anthropic"])("persists and serializes %s refresh acros
     expect(refreshes).toEqual(["seed", "rotated-1"]);
     expect(authorizations).toEqual([`Bearer ${access}`, `Bearer ${access}`, `Bearer ${access}`, `Bearer ${access}`]);
     expect((await stat(join(directory, `${provider}.json`))).mode & 0o777).toBe(0o600);
-    expect(first.stderr + second.stderr + first.stdout + second.stdout).not.toContain("canary");
+    for (const canary of ["api-canary", "expired-canary", "seed", "rotated-1", "rotated-2", access])
+      expect(first.stderr + second.stderr + first.stdout + second.stdout).not.toContain(canary);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -128,16 +158,24 @@ it.each(["openai-codex", "anthropic"])("persists and serializes %s refresh acros
 });
 
 // fails if: a forced subscription model in another workspace ever reaches a provider
-it("refuses a forced subscription model outside the internal workspace", async () => {
-  const options = {
-    apiKey: "api-canary",
+it.each([
+  { subscriptions: undefined, workspaceId: "external" },
+  {
     subscriptions: { directory: "/unused", workspaceIds: ["internal"], codex: "secret-canary" },
-  };
+    workspaceId: "external",
+  },
+  { subscriptions: { directory: "/unused", workspaceIds: ["external"] }, workspaceId: "external" },
+  {
+    subscriptions: { directory: "/unused", workspaceIds: ["internal"], codex: "secret-canary" },
+    workspaceId: undefined,
+  },
+])("refuses unavailable subscriptions for $workspaceId", async ({ subscriptions, workspaceId }) => {
+  const options = { apiKey: "api-canary", subscriptions };
   const runtime = createPiAgentRuntime(options);
   await expect(
     runtime.reply({
-      workspaceId: "external",
-      model: "gpt-5.3-codex-spark",
+      workspaceId,
+      model: "gpt-5.3-codex",
       systemPrompt: "",
       messages: [],
       signal: new AbortController().signal,
@@ -153,6 +191,9 @@ it.each([
   ["openai-codex", 401, "invalid token canary", false],
   ["openai-codex", 429, "quota exceeded canary", false],
   ["openai-codex", 429, "rate limit canary", true],
+  ["openai-codex", 429, "usage_limit_reached canary", false],
+  ["openai-codex", 503, "quota is temporarily unavailable canary", true],
+  ["anthropic", 0, "network canary", true],
   ["anthropic", 401, "invalid token canary", false],
   ["anthropic", 401, "refresh refused canary", false],
   ["anthropic", 429, "quota exceeded canary", false],
@@ -163,6 +204,10 @@ it.each([
   let calls = 0;
   const server = createServer((_req, res) => {
     calls++;
+    if (status === 0) {
+      res.destroy();
+      return;
+    }
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: { message, type: "rate_limit_error" } }));
   });
@@ -196,7 +241,7 @@ it.each([
     const error = await runtime
       .reply({
         workspaceId: "internal",
-        model: provider === "anthropic" ? "claude-sonnet-4-6" : "gpt-5.3-codex-spark",
+        model: provider === "anthropic" ? "claude-sonnet-4-6" : "gpt-5.3-codex",
         systemPrompt: "",
         messages: ["hi"],
         signal: new AbortController().signal,
@@ -207,7 +252,8 @@ it.each([
       .catch((error: unknown) => error);
     expect(error).toMatchObject({
       name: "AgentRuntimeError",
-      status: message.startsWith("refresh") ? undefined : status,
+      unavailable: false,
+      status: message.startsWith("refresh") || status === 0 ? undefined : status,
       retryable,
     });
     expect(String(error)).not.toContain("canary");
@@ -215,5 +261,33 @@ it.each([
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+// fails if: the default API provider loses its explicit key, normal reply or HTTP failure classification
+it("preserves API replies and retryable failures without subscriptions", async () => {
+  const fake = new FakeOpenAiResponses();
+  const runtime = createPiAgentRuntime({ apiKey: "api-canary", baseUrl: await fake.start() });
+  const input = {
+    model: "gpt-4.1",
+    systemPrompt: "",
+    messages: ["hi"],
+    signal: new AbortController().signal,
+    afterModelCall: () => true,
+    mayCallModelAgain: () => true,
+    onProgress: () => undefined,
+  };
+  try {
+    fake.willAnswer({ kind: "reply", text: "ok", usage: { input: 1, output: 1 } }, { kind: "status", status: 503 });
+    await expect(runtime.reply(input)).resolves.toMatchObject({ kind: "finished", text: "ok" });
+    await expect(runtime.reply(input)).rejects.toMatchObject({
+      message: "The call to the model failed with status 503",
+      status: 503,
+      retryable: true,
+      unavailable: false,
+    });
+    expect(fake.requests.map((request) => request.authorization)).toEqual(["Bearer api-canary", "Bearer api-canary"]);
+  } finally {
+    await fake.stop();
   }
 });

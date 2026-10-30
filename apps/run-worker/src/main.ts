@@ -7,7 +7,6 @@ import {
   createJsonLogger,
   createMcpToolServer,
   createOpenAiOutputChecker,
-  createPiAgentRuntime,
   createRedis,
   createTemporalRunLauncher,
   createVaultToolTokens,
@@ -17,8 +16,9 @@ import {
   resendUnheardDecisions,
   systemClock,
 } from "@agora/domain";
-import { exportLog, recordSubscriptionRefresh, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
+import { exportLog, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
 import { NativeConnection } from "@temporalio/worker";
+import { createAgentRuntime } from "./agent-runtime.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createRunWorker, workflowsPath } from "./worker.ts";
 
@@ -52,11 +52,7 @@ const deps = {
   redis,
   clock: systemClock,
   logger,
-  agentRuntime: createPiAgentRuntime({
-    apiKey: config.openai.apiKey,
-    baseUrl: config.openai.baseUrl,
-    subscriptions: config.subscriptions && { ...config.subscriptions, onRefresh: recordSubscriptionRefresh },
-  }),
+  agentRuntime: createAgentRuntime(config),
   // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.
   libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
   // #384: the Tools' MCP servers, and the vault where their tokens are read (ADR-0063, ADR-0064).

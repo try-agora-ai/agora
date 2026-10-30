@@ -13,7 +13,7 @@ it("reads optional subscription credentials and requires durable storage when co
     ...required,
     CODEX_OAUTH_CREDENTIAL: "codex-canary",
     ANTHROPIC_OAUTH_CREDENTIAL: "claude-canary",
-    SUBSCRIPTION_WORKSPACE_IDS: " workspace_a, workspace_b ",
+    SUBSCRIPTION_WORKSPACE_IDS: " workspace_a, workspace_b, ",
     SUBSCRIPTION_CREDENTIALS_DIR: "/durable/subscriptions",
   };
   expect(loadConfig(env)).toMatchObject({
@@ -27,6 +27,17 @@ it("reads optional subscription credentials and requires durable storage when co
   expect(() => loadConfig({ ...env, SUBSCRIPTION_CREDENTIALS_DIR: "" })).toThrow(
     "SUBSCRIPTION_CREDENTIALS_DIR is required",
   );
+  for (const absent of ["CODEX_OAUTH_CREDENTIAL", "ANTHROPIC_OAUTH_CREDENTIAL"]) {
+    const one = { ...env, [absent]: undefined };
+    expect(loadConfig(one).subscriptions).toMatchObject({
+      codex: one.CODEX_OAUTH_CREDENTIAL,
+      anthropic: one.ANTHROPIC_OAUTH_CREDENTIAL,
+    });
+    expect(loadConfig({ ...one, SUBSCRIPTION_WORKSPACE_IDS: undefined }).subscriptions?.workspaceIds).toEqual([]);
+    expect(() => loadConfig({ ...one, SUBSCRIPTION_CREDENTIALS_DIR: "" })).toThrow(
+      "SUBSCRIPTION_CREDENTIALS_DIR is required",
+    );
+  }
 });
 
 // fails if: the starting values of #18 (items 9 and 11), of #20 (the limits, and 4 attempts waiting from 2 seconds),

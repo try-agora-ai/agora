@@ -7,8 +7,16 @@ const DatabaseEnv = z.object({
 });
 
 const ApiEnv = DatabaseEnv.extend({
-  CODEX_OAUTH_CREDENTIAL: z.string().min(1).optional(),
-  ANTHROPIC_OAUTH_CREDENTIAL: z.string().min(1).optional(),
+  SUBSCRIPTION_PROVIDERS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.enum(["openai-codex", "anthropic"]))),
   SUBSCRIPTION_WORKSPACE_IDS: z
     .string()
     .default("")
@@ -200,10 +208,9 @@ export function loadConfig(env: Env = process.env) {
     shutdownTimeoutMs: parsed.SHUTDOWN_TIMEOUT_MS,
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
-    ...((parsed.CODEX_OAUTH_CREDENTIAL || parsed.ANTHROPIC_OAUTH_CREDENTIAL) && {
+    ...(parsed.SUBSCRIPTION_PROVIDERS.length && {
       subscriptions: {
-        codex: parsed.CODEX_OAUTH_CREDENTIAL,
-        anthropic: parsed.ANTHROPIC_OAUTH_CREDENTIAL,
+        providers: parsed.SUBSCRIPTION_PROVIDERS,
         workspaceIds: parsed.SUBSCRIPTION_WORKSPACE_IDS,
       },
     }),

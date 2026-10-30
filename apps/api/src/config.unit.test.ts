@@ -15,6 +15,25 @@ const valid = {
   RESEND_FROM: "Ágora <no-reply@tryagora.ai>",
 };
 
+// fails if: API flags carry OAuth tokens, or provider/workspace lists lose trimming, filtering or defaults
+it("configures catalog providers without accepting OAuth credentials", () => {
+  const config = loadConfig({
+    ...valid,
+    SUBSCRIPTION_PROVIDERS: " openai-codex, anthropic, ",
+    SUBSCRIPTION_WORKSPACE_IDS: " first, second, ",
+    CODEX_OAUTH_CREDENTIAL: "secret-canary",
+    ANTHROPIC_OAUTH_CREDENTIAL: "secret-canary",
+  });
+  expect(config.subscriptions).toEqual({ providers: ["openai-codex", "anthropic"], workspaceIds: ["first", "second"] });
+  expect(JSON.stringify(config)).not.toContain("secret-canary");
+  expect(loadConfig({ ...valid, SUBSCRIPTION_PROVIDERS: "anthropic" }).subscriptions).toEqual({
+    providers: ["anthropic"],
+    workspaceIds: [],
+  });
+  expect(loadConfig({ ...valid, CODEX_OAUTH_CREDENTIAL: "secret-canary" }).subscriptions).toBeUndefined();
+  expect(() => loadConfig({ ...valid, SUBSCRIPTION_PROVIDERS: "unknown" })).toThrow("SUBSCRIPTION_PROVIDERS");
+});
+
 /** `valid` without Resend: what development and the tests run with. */
 const { RESEND_API_KEY: _key, RESEND_FROM: _from, ...withoutResend } = valid;
 

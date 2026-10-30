@@ -80,6 +80,30 @@ it("without RESEND_API_KEY, outside production, the emails are only logged and r
   expect(logger.lines.filter((line) => line.msg === "email not sent: no provider configured")).toHaveLength(1);
 });
 
+// fails if: the production composition omits the configured subscription providers
+it("wires subscription flags into the workspace catalog", async () => {
+  const { logger } = makeTestDeps();
+  const deps = apiDeps(
+    loadConfig({
+      ...env,
+      NODE_ENV: "development",
+      SUBSCRIPTION_PROVIDERS: "openai-codex,anthropic",
+      SUBSCRIPTION_WORKSPACE_IDS: "internal",
+    }),
+    logger,
+  );
+  expect(
+    (await Promise.all(deps.modelProviders.map((provider) => provider.listModels({ workspaceId: "internal" }))))
+      .flat()
+      .map((model) => model.id),
+  ).toEqual(["gpt-5", "gpt-5-mini", "gpt-4.1", "gpt-5.3-codex", "claude-sonnet-4-6"]);
+  expect(
+    (await Promise.all(deps.modelProviders.map((provider) => provider.listModels({ workspaceId: "external" }))))
+      .flat()
+      .map((model) => model.id),
+  ).toEqual(["gpt-5", "gpt-5-mini", "gpt-4.1"]);
+});
+
 // fails if: the API's own Tools' client reaches a server on this machine that development did not allow, or does not
 // reach one it allowed (#382, ADR-0063)
 it("the API's client of the Tools refuses a host of this machine unless TOOL_SERVER_ALLOWED_HOSTS names it", async () => {

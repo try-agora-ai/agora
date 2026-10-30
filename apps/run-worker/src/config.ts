@@ -206,7 +206,15 @@ export function loadConfig(env: Env = process.env) {
     throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
   }
   const parsed = result.data;
-  if ((parsed.CODEX_OAUTH_CREDENTIAL || parsed.ANTHROPIC_OAUTH_CREDENTIAL) && !parsed.SUBSCRIPTION_CREDENTIALS_DIR) {
+  const subscriptions = parsed.SUBSCRIPTION_CREDENTIALS_DIR
+    ? {
+        codex: parsed.CODEX_OAUTH_CREDENTIAL,
+        anthropic: parsed.ANTHROPIC_OAUTH_CREDENTIAL,
+        workspaceIds: parsed.SUBSCRIPTION_WORKSPACE_IDS,
+        directory: parsed.SUBSCRIPTION_CREDENTIALS_DIR,
+      }
+    : undefined;
+  if ((parsed.CODEX_OAUTH_CREDENTIAL || parsed.ANTHROPIC_OAUTH_CREDENTIAL) && !subscriptions) {
     throw new ConfigError("Invalid environment: SUBSCRIPTION_CREDENTIALS_DIR is required");
   }
   if ((parsed.CORE_URL === undefined) !== (parsed.CORE_RUN_WORKER_TOKEN === undefined)) {
@@ -235,14 +243,7 @@ export function loadConfig(env: Env = process.env) {
   }
   return {
     databaseUrl: parsed.API_DATABASE_URL,
-    ...((parsed.CODEX_OAUTH_CREDENTIAL || parsed.ANTHROPIC_OAUTH_CREDENTIAL) && {
-      subscriptions: {
-        codex: parsed.CODEX_OAUTH_CREDENTIAL,
-        anthropic: parsed.ANTHROPIC_OAUTH_CREDENTIAL,
-        workspaceIds: parsed.SUBSCRIPTION_WORKSPACE_IDS,
-        directory: parsed.SUBSCRIPTION_CREDENTIALS_DIR ?? "",
-      },
-    }),
+    ...(subscriptions && { subscriptions }),
     redisUrl: parsed.REDIS_URL,
     temporal: {
       address: parsed.TEMPORAL_ADDRESS,

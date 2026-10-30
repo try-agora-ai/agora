@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { expect, it } from "vitest";
+import { createAgent, editAgent } from "../../modules/agents/index.ts";
 import { listSupportedModels } from "../../modules/agents/models.ts";
 import { generateRunReply, queueRuns } from "../../modules/runs/index.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -41,7 +42,7 @@ it("a forced model can call the provider only from the internal workspace", asyn
   };
   const scoped = {
     ...deps,
-    modelProviders: createSubscriptionModels(subscriptions),
+    modelProviders: createSubscriptionModels({ providers: ["anthropic"], workspaceIds: subscriptions.workspaceIds }),
     agentRuntime: createPiAgentRuntime({
       apiKey: "unused",
       baseUrl: `http://127.0.0.1:${address.port}`,
@@ -51,6 +52,23 @@ it("a forced model can call the provider only from the internal workspace", asyn
   try {
     expect((await listSupportedModels(scoped, first.owner)).map((model) => model.id)).toEqual(["claude-sonnet-4-6"]);
     expect(await listSupportedModels(scoped, second.owner)).toEqual([]);
+    const fields = {
+      name: "Subscription",
+      description: "",
+      instructions: "Answer briefly",
+      model: "claude-sonnet-4-6",
+    };
+    const created = await createAgent(scoped, first.owner, fields);
+    expect(created).toMatchObject({ ok: true, value: { model: { name: "Claude Sonnet 4.6 (subscription)" } } });
+    if (!created.ok) throw new Error("No subscription agent");
+    expect(await editAgent(scoped, first.owner, created.value.id, { ...fields, description: "Edited" })).toMatchObject({
+      ok: true,
+      value: { version: 2, model: { name: "Claude Sonnet 4.6 (subscription)" } },
+    });
+    expect(await createAgent(scoped, second.owner, fields)).toEqual({
+      ok: false,
+      error: { code: "model_not_supported" },
+    });
     for (const [scenario, failure] of [
       [first, { status: 401, retryable: false }],
       [second, { message: "The model is unavailable", retryable: false, unavailable: true }],

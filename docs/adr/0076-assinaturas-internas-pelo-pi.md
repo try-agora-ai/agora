@@ -10,8 +10,8 @@ O dogfood usa uma conta nossa por assinatura. O pi 1.1.0 oferece OAuth do Codex 
 
 ## Decisão
 
-- Um provider estático por assinatura, habilitado por variável e limitado aos workspaces configurados, tanto no catálogo quanto na execução.
-- O pi renova sob a serialização do `CredentialStore`. O adaptador grava arquivos privados por provider, por substituição atômica, em volume persistente. A semente do ambiente só vale sem arquivo salvo. O worker com assinatura tem uma única réplica; a credencial não é usada em outro processo ou máquina.
+- A API recebe apenas `SUBSCRIPTION_PROVIDERS` e a allowlist, nunca tokens. O worker recebe o JSON OAuth pelo ambiente. Um provider estático por assinatura, habilitado por flag e limitado aos workspaces configurados, tanto no catálogo quanto na execução.
+- O pi renova sob a serialização do `CredentialStore`. O adaptador grava arquivos privados por provider, com fsync antes da substituição atômica, em volume persistente. A semente do ambiente só vale sem arquivo salvo. O worker com assinatura tem uma única réplica; a credencial não é usada em outro processo ou máquina.
 - Credencial recusada e cota esgotada não repetem a chamada. Limite de taxa mantém as tentativas limitadas do Run. Nenhuma falha carrega texto do provedor.
 - O custo equivalente de API segue nos tetos. Provider e cobrança (`api` ou `subscription`) ficam na telemetria do Run; não há coluna nova no banco. As renovações são contadas por provider e resultado.
 - Uso externo encerra este caminho: Anthropic passa a API key. Não há tela, credencial por pessoa ou workspace, nem integração com o cofre.
@@ -23,7 +23,7 @@ O dogfood usa uma conta nossa por assinatura. O pi 1.1.0 oferece OAuth do Codex 
 
 ## Consequências
 
-O operador mantém um volume privado e backup atualizado; não restaura um token anterior ao último giro. Falha de gravação exige intervenção e pode exigir novo login. A Anthropic pode bloquear a conta dedicada sem aviso. O catálogo e o Run sem configuração continuam pela API.
+O operador mantém um volume privado e backup atualizado; não restaura um token anterior ao último giro. Falha de gravação é contada como erro e mantém o par girado em memória para o processo seguir; exige corrigir o volume antes de reiniciar, pois um reinício sem o par durável pode exigir novo login. Arquivo corrompido é recusado, sem restaurar a semente. A Anthropic pode bloquear a conta dedicada sem aviso. O catálogo e o Run sem configuração continuam pela API.
 
 ## Como é conferido
 

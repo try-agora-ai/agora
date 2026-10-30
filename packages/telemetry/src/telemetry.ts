@@ -301,8 +301,8 @@ export async function traceModelCall<
       attributes: {
         [ATTR_GEN_AI_OPERATION_NAME]: GEN_AI_OPERATION_CHAT,
         [ATTR_GEN_AI_REQUEST_MODEL]: model,
-        ...(prompt.billing && { [ATTR_AGORA_RUN_BILLING]: prompt.billing }),
-        ...(prompt.provider && { [ATTR_GEN_AI_PROVIDER_NAME]: prompt.provider }),
+        [ATTR_AGORA_RUN_BILLING]: prompt.billing,
+        [ATTR_GEN_AI_PROVIDER_NAME]: prompt.provider,
         ...(prompt.contextSectionTokens !== undefined && {
           [ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS]: prompt.contextSectionTokens,
         }),
