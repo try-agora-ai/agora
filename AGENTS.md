@@ -1,6 +1,6 @@
 # Ágora — instruções para agentes
 
-Este arquivo é a fonte única de instruções, para qualquer ferramenta de agente (Claude Code, Codex): nada aqui depende de uma delas. As skills ficam em `.agents/skills/` (edite lá, nunca por `.claude/skills`, que é um link). Antes de alterar uma pasta, leia o `AGENTS.md` dela, se existir: hoje, `apps/web` e `experiments`.
+Este arquivo reúne as convenções técnicas do Ágora. As skills ficam em `.agents/skills/` (edite lá, nunca por `.claude/skills`, que é um link). Antes de alterar uma pasta, leia o `AGENTS.md` dela, se existir: hoje, `apps/web` e `experiments`.
 
 O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms de conversa. O repositório está no começo: `apps/connectors` tem só a fila de upsert, e `rust/`, o Core.
 
@@ -10,7 +10,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | --- | --- |
 | Instalar | `bun install` |
 | Subir tudo em desenvolvimento | `bun run dev` |
-| Subir e derrubar só Postgres e Valkey (o serviço do compose ainda se chama `redis`; num worktree, antes `bun run worktree:env`, e veja `docs/ORCHESTRATION.md`) | `bun run infra:up` e `bun run infra:down` |
+| Subir e derrubar só Postgres e Valkey (o serviço do compose ainda se chama `redis`; num worktree, antes `bun run worktree:env`, e veja `docs/DEVELOPMENT.md`) | `bun run infra:up` e `bun run infra:down` |
 | Teste de um arquivo | `bun run --filter <pacote> test <arquivo>` |
 | Lint e formatação de arquivos | `bun run biome check --write <arquivos>` |
 | Lint de tudo, como no CI | `bun run lint` |
@@ -35,7 +35,7 @@ Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/do
 | Núcleo de dados e cofre de credenciais | `rust/` |
 | Saber por que uma escolha de engenharia foi feita | `docs/adr/` |
 | Revisar o pull request de outro agente | `docs/REVIEW.md` |
-| Repartir o trabalho entre agentes, pedir a revisão e limpar no fim | `docs/ORCHESTRATION.md` |
+| Preparar worktrees, validar o diff e promover a versão | `docs/DEVELOPMENT.md` |
 | Saber o nome certo de um conceito do produto | `docs/GLOSSARY.md` |
 | Ver que peças existem e quem fala com quem | `architecture/` (LikeC4; confira com `bun run arch:validate`) |
 | Sessão do Claude Code na nuvem (o hook já sobe Postgres e Valkey: não rode `bun run infra:up`) | `docs/cloud.md` e `scripts/cloud/` |
@@ -82,7 +82,6 @@ Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada um
 - Cada critério de aceite da issue foi conferido, um a um.
 - O teste novo falha sem a mudança e passa com ela.
 - Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`, as skills de `skills-lock.json`, que só mudam por `npx skills update`).
-- Você desfez o que abriu e não tocou no que não abriu (lista em `docs/ORCHESTRATION.md`, seção "Limpeza"); a resposta final diz o que foi limpo e o que ficou.
 
 ## Commits e pull requests
 
@@ -90,5 +89,5 @@ Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada um
 - Uma issue por pull request, com `Closes #N` na descrição: a issue fecha quando o pull request entra em `development`. Sem issue (e na promoção): `Sem issue associada: <motivo>`.
 - A descrição segue `.github/pull_request_template.md`, com a prova de cada critério de aceite. Antes de abrir, rode `bun run check:pr <arquivo>`, que confere branches, descrição, testes alterados, dependência nova e commits e diz o que falta (regras: `docs/README.md`, "Formato do pull request").
 - Commit e título de pull request: `<tipo>: <assunto>`, em inglês, no imperativo, sem ponto final (`fix: reject an empty Room name`).
-- Todo pull request de agente passa pela revisão independente de outro agente, em contexto limpo e de outro modelo que o autor, antes de ir ao fundador. Quem escreveu não revisa. O como está em `docs/ORCHESTRATION.md`.
+- O pull request atende aos critérios técnicos de `docs/REVIEW.md` e aos gates de `docs/DEVELOPMENT.md`.
 - Só se faz merge com a verificação verde. Não há trava automática (o plano do GitHub não permite): a regra é esta linha.
