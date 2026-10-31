@@ -506,8 +506,10 @@ it("All rooms that fails to load says Couldn’t load Rooms, and Try again reads
   expect(await screen.findByRole("heading", { name: "Couldn’t load Rooms" })).toBeVisible();
   expect(screen.getByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("list", { name: "Rooms of the workspace" })).toBeVisible();
+  const list = await screen.findByRole("list", { name: "Rooms of the workspace" });
   expect(screen.queryByRole("status", { name: "Loading Rooms" })).toBeNull();
+  // #433: the one state of a Library row: muted/50 on hover, the ring on focus.
+  expect(within(list).getAllByRole("link")[0]).toHaveClass("hover:bg-muted/50", "focus-visible:outline-ring");
 });
 
 it("Access log retries only its failed reading", async () => {
@@ -525,6 +527,7 @@ it("Access log retries only its failed reading", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("list", { name: "Access log" });
   expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("status", { name: "Loading the Access log" })).toBeNull();
   expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms/access-log"]);
 });
 

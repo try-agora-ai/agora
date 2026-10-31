@@ -111,7 +111,28 @@ it("People that fails to load says Couldn’t load people, and Try again reads i
   renderApp({ "/api/me": SIGNED_IN, [MEMBERS]: [{ status: 503, body: {} }, ACME] }, PATH);
 
   expect(await screen.findByRole("heading", { name: "Couldn’t load people" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Invite people" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await peopleList()).toBeVisible();
+  expect(screen.getByRole("button", { name: "Invite people" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: a change from the menu that fails says nothing above the lists, or takes the lists away (#433)
+it("a change from the menu that fails says why above the lists, which stay", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      [MEMBERS]: ACME,
+      [`PUT ${MEMBERS}/${DIEGO}/agent-permission`]: { status: 503, body: {} },
+    },
+    PATH,
+  );
+
+  await openActions(await rowOf("Diego Rocha"), "Diego Rocha");
+  choose("Allow creating agents");
+
+  expect(await screen.findByRole("alert")).not.toHaveTextContent("Couldn’t load people");
   expect(await peopleList()).toBeVisible();
 });
 

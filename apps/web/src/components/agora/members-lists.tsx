@@ -119,7 +119,7 @@ export function PeopleList({ people, shown, userId, workspaceName, busy, onAsk, 
   }
 
   return (
-    <Section title="People" columns={["Name", "Role", "Agents"]} size={people.filter(shown).length}>
+    <Section title="People" columns={["Name", "Role", "Agents"]} size={people.length}>
       {people.filter(shown).map((person) => (
         <PersonRow
           key={person.userId}

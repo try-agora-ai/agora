@@ -185,6 +185,8 @@ it("Runs that fails to load says Couldn’t load runs, and Try again reads it ag
   expect(await screen.findByRole("heading", { name: "Couldn’t load runs" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(screen.queryByRole("status", { name: "Loading runs" })).toBeNull();
+  expect(screen.getByText(/^Every run of an agent in Acme: who asked for it/)).toBeVisible();
 });
 
 // fails if: Load more does not ask for the page after the last one shown, or replaces the runs already shown
