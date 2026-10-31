@@ -323,6 +323,8 @@ const MessagePosted = z.strictObject({
     replyToSeq: z.number().int().positive().optional(),
     // #250: only an agent's reply that cites a source has them.
     citations: z.array(Citation).optional(),
+    // #435: the version of the agent that wrote the reply, as it was then; replies written before #435 have none.
+    agentVersion: z.number().int().positive().optional(),
   }),
   createdAt: z.iso.datetime(),
 });
