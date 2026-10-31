@@ -26,7 +26,14 @@ export type RunNotice = {
   seeRun?: Destination | undefined;
   /** #648: the agent's editor, for who manages the agent. */
   editAgent?: Destination | undefined;
+  /** #485: the Dismiss or Try again that did not go through, so the line that comes back says so. */
+  failed?: "dismiss" | "retry" | undefined;
 };
+
+const FAILED_TEXT = {
+  dismiss: "Couldn't dismiss this. Try again in a moment.",
+  retry: "Couldn't try this again. Try again in a moment.",
+} as const;
 
 /** #320: what the only agent working is doing, and when it started by this browser's clock (`useRoomLog`). */
 type AgentStep = { kind: "searching_library"; startedAt: number };
@@ -154,6 +161,7 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
           <span className="text-muted-foreground">{TEXT[notice.kind]}</span>
         </p>
         {notice.limit && <p className="text-muted-foreground">{LIMIT_SENTENCE[notice.limit]}</p>}
+        {notice.failed && <p className="text-destructive">{FAILED_TEXT[notice.failed]}</p>}
       </div>
       {notice.seeRun && <LineLink to={notice.seeRun}>See why in Runs</LineLink>}
       {notice.editAgent && <LineLink to={notice.editAgent}>Edit agent</LineLink>}

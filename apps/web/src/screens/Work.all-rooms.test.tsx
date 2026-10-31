@@ -149,6 +149,52 @@ it("after Join Room the Room joins the Owner's Work sidebar, selected", async ()
   expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
 });
 
+// fails if: the Room joins the sidebar with the name it had when it was opened, not the one its log gives now (#485)
+it("Join Room on a Room renamed after it was opened puts the new name in the Work sidebar", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": MY_ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: READ_ONLY_ROOM,
+      [`/api/rooms/${ROOM_A.id}/events`]: {
+        status: 200,
+        body: {
+          events: [
+            {
+              seq: 1,
+              eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+              type: "room.renamed",
+              author: { type: "user", id: BEA_ID },
+              payload: { name: "Launch v2" },
+              createdAt: "2026-10-16T09:00:00.000Z",
+            },
+          ],
+          lastSeq: 1,
+        },
+      },
+      [`POST /api/rooms/${ROOM_A.id}/join`]: {
+        status: 201,
+        body: { ...JOINED_EVENT, seq: 2, eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000002" },
+      },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Join Room" }));
+
+  expect(await within(sidebar()).findByRole("link", { name: "Launch v2" })).toHaveAttribute("aria-current", "page");
+  expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();
+});
+
+const JOINED_EVENT = {
+  seq: 1,
+  eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+  type: "member.added",
+  author: { type: "user", id: USER.id },
+  payload: { userId: USER.id, name: USER.name },
+  createdAt: "2026-10-16T10:00:00.000Z",
+};
+
 const JOINED = {
   seq: 1,
   eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",

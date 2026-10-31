@@ -617,7 +617,7 @@ export function Work({
             onSignedOut={onSignedOut}
             onRemoved={() => leftRoom(room.room.id)}
             onSuspended={() => lostAccess(room.room.id, room.room.name)}
-            onJoined={() => joinedRoom(room.room)}
+            onJoined={(name) => joinedRoom({ ...room.room, name })}
             onRenamed={(name) => renamedRoom(room.room.id, name)}
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
             onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
