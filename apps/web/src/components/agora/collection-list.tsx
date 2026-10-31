@@ -128,7 +128,7 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
                     <span>Used by</span>
                   </span>
                   {/* The chevron, and the row menu when there is one. */}
-                  <span className={managed ? "w-16" : "w-8"} />
+                  <span className={managed ? "w-15" : "w-8"} />
                 </div>
                 <ul aria-label="Collections" className="flex flex-col border-t border-border">
                   {listed.map((collection) => (
@@ -146,7 +146,7 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
             ) : list.collections.length === 0 ? (
               <LibraryEmpty title="No Collections yet" description="Nothing to show here yet." />
             ) : (
-              <LibraryEmpty title="No Collections found" description="Try a different name.">
+              <LibraryEmpty title="No Collections found" description="Try a different name or area of work.">
                 <Button variant="outline" onClick={() => setQuery("")}>
                   Clear search
                 </Button>

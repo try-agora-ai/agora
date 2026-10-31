@@ -218,6 +218,7 @@ it("an Owner searches the Collections, and the list and its count follow", async
 
   fireEvent.change(screen.getByRole("searchbox", { name: "Search Collections" }), { target: { value: "nothing" } });
   expect(screen.getByRole("heading", { name: "No Collections found" })).toBeInTheDocument();
+  expect(screen.getByText("Try a different name or area of work.")).toBeInTheDocument();
   expect(screen.getByRole("status")).toHaveTextContent("0 Collections");
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
   expect(names()).toEqual(["Product docs", "Board materials"]);
