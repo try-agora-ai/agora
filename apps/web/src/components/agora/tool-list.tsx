@@ -95,7 +95,7 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigat
       <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
         <LibraryHeading
           title="Tools"
-          description="Let agents read and act in other apps through an MCP server. A tool works only in the Rooms its audience allows, and every operation not marked Read waits for someone in the Room to approve it."
+          description="Connect an MCP server so agents can read and act in other apps."
           action={addTool}
         />
         {banner}
