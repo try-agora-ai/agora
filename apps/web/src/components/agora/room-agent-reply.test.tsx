@@ -187,6 +187,22 @@ it("the line says the agent thinks, writes, checks its answer and writes it agai
   await seconds(2, "is writing it again");
 });
 
+// fails if: a wait for another run takes the place of a step with a time of its own on the line (#522)
+it("a wait for another run says who it waits for, without a time of its own", async () => {
+  const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+
+  act(() =>
+    source.emit("room.typing", {
+      roomId: ROOM_ID,
+      typing: [{ type: "agent", id: ATLAS, step: { kind: "waiting_for_run", agentId: IRIS, elapsedMs: 18_000 } }],
+    }),
+  );
+
+  expect(workingLine()).toHaveTextContent(/^Atlas is working · Atlas is waiting for @Iris$/);
+});
+
 // fails if: the time of the step starts again from what the server said when the line moves between the conversation
 // and above the composer, so it goes back (#320, 1st review of #349)
 it("scrolled up while an agent searches, the pinned line keeps the time counted", async () => {
