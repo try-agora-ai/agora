@@ -13,7 +13,7 @@ const VIEWS: Array<{ view: SidePanelView; label: string; icon: LucideIcon }> = [
 
 /** #687: the ids that tie each tab to its tabpanel; one side panel is on the page at a time. */
 const tabId = (view: SidePanelView) => `side-panel-tab-${view}`;
-export const sidePanelId = (view: SidePanelView) => `side-panel-${view}`;
+const sidePanelId = (view: SidePanelView) => `side-panel-${view}`;
 
 /** The tabpanel of a view, labelled by its tab (#687, WAI-ARIA tabs pattern). */
 export const tabPanelProps = (view: SidePanelView) =>
