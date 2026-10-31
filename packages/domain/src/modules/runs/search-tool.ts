@@ -7,6 +7,7 @@ import type { SearchHit } from "../../ports/library-index.ts";
 import { type RoomLibraryHit, readRoomSearchScope, searchRoomLibrary } from "../library/index.ts";
 import { endAgentStep, startAgentStep } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
+import { recordToolCall } from "./record-tool-call.ts";
 import type { RunToolsInput } from "./tool-gateway.ts";
 
 // #250: `search_library`, the tool of a run that reaches the index only through the Room's Collections (D15 of epic #2;
@@ -158,7 +159,7 @@ export function searchTool(
     },
     async execute(args: Record<string, string>): Promise<AgentToolOutput> {
       const startedAt = performance.now();
-      const logged = (output: AgentToolOutput, outcome: string): AgentToolOutput => {
+      const logged = async (output: AgentToolOutput, outcome: string): Promise<AgentToolOutput> => {
         // ADR-0014: the tool, its duration and how many chunks came; never the query, a title, a date, a place nor a
         // chunk.
         deps.logger.info("run tool called", {
@@ -168,6 +169,13 @@ export function searchTool(
           resultCount: output.resultCount,
           // #307: the chunks G2 left out, a count.
           ...(output.dropped !== undefined && { droppedCount: output.dropped }),
+          outcome,
+        });
+        await recordToolCall(deps, auth, {
+          runId: input.runId,
+          kind: "search",
+          toolId: null,
+          operation: null,
           outcome,
         });
         return output;

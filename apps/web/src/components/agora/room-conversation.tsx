@@ -90,7 +90,7 @@ export function RoomConversation({
     if (!run || run.durationMs === null) return undefined;
     return {
       durationMs: run.durationMs,
-      steps: runStepLines(run.runId, log.events, cited, run.steps),
+      steps: runStepLines(run.runId, log.events, cited, run.steps, run.toolCalls),
       seeRun: run.canSeeRun ? seeRun(run.runId) : undefined,
     };
   };

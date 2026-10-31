@@ -77,7 +77,17 @@ const EVENTS = [
   },
 ];
 
-function setup(canSeeRun: boolean, replies = [{ seq: 5, runId: RUN, durationMs: 12_000, steps: 3, canSeeRun }]) {
+// #667: the run's calls, as recorded: a search, a read of Linear, and the write that asked the Room for approval.
+const CALLS = [
+  { kind: "search", toolName: null, operation: null, outcome: "found" },
+  { kind: "operation", toolName: "Linear", operation: "list_issues", outcome: "ok" },
+  { kind: "operation", toolName: "Linear", operation: "create_issue", outcome: "needs_approval" },
+];
+
+function setup(
+  canSeeRun: boolean,
+  replies = [{ seq: 5, runId: RUN, durationMs: 12_000, steps: 3, canSeeRun, toolCalls: CALLS }],
+) {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events: EVENTS, lastSeq: 5 } },
     [`/api/rooms/${ROOM}/replies?seqs=5`]: { status: 200, body: { replies } },
@@ -124,8 +134,9 @@ it("an agent's reply shows its time and Completed in N s, with its steps folded"
   expect(within(article).queryByRole("list", { name: "Steps" })).toBeNull();
 });
 
-// fails if: the steps leave out the action the run asked for or the sources it cites, or a member is led to Runs
-it("the steps list the run's actions, its sources and how many steps, and lead a member nowhere else", async () => {
+// fails if: the steps leave out a search or a read of the run (#667), the action it asked for or the sources it cites,
+// list the write twice, or a member is led to Runs
+it("the steps list the run's calls, its actions, its sources and how many steps, and lead a member nowhere else", async () => {
   const opened = setup(false);
   const article = await reply();
 
@@ -136,7 +147,13 @@ it("the steps list the run's actions, its sources and how many steps, and lead a
     within(steps)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["Linear · create_issue · Done", "Searched Launch plan", "3 steps"]);
+  ).toEqual([
+    "Searched the Library",
+    "Linear · list_issues",
+    "Linear · create_issue · Done",
+    "Searched Launch plan",
+    "3 steps",
+  ]);
   expect(within(article).queryByRole("link", { name: "See the run in Runs" })).toBeNull();
   expect(opened).toEqual([]);
 });

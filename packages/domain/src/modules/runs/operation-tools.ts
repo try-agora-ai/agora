@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput, ToolCallOutcome } from "../../ports/agent-runtime.ts";
 import { markToolNeedsReconnecting, type RoomTool, readRoomSearchScope } from "../library/index.ts";
+import { recordToolCall } from "./record-tool-call.ts";
 import { quoted, SEARCH_LIBRARY } from "./search-tool.ts";
 import type { RunToolsInput, ToolGatewayDeps } from "./tool-gateway.ts";
 
@@ -132,7 +133,7 @@ function operationTool(
     trace: { kind: "mcp", toolId: toPublicId("tool", tool.id), operation },
     async execute(args: Record<string, unknown>): Promise<AgentToolOutput> {
       const startedAt = performance.now();
-      const ended = (content: string, outcome: ToolCallOutcome): AgentToolOutput => {
+      const ended = async (content: string, outcome: ToolCallOutcome): Promise<AgentToolOutput> => {
         // ADR-0014: the Tool, the operation (both configuration of the workspace), the duration and how it ended;
         // never an argument nor anything of the result.
         deps.logger.info("run tool called", {
@@ -141,6 +142,13 @@ function operationTool(
           toolId: toPublicId("tool", tool.id),
           operation,
           durationMs: Math.round(performance.now() - startedAt),
+          outcome,
+        });
+        await recordToolCall(deps, auth, {
+          runId: input.runId,
+          kind: "operation",
+          toolId: tool.id,
+          operation,
           outcome,
         });
         return { content, resultCount: outcome === "ok" || outcome === "error" ? 1 : 0, outcome };
