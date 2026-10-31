@@ -1,4 +1,4 @@
-import { ArrowUp, AtSign } from "lucide-react";
+import { ArrowUp, AtSign, Mic } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { MessageMentions } from "@/lib/api.ts";
+import { useDictation } from "@/lib/dictation.ts";
 import {
   type Draft,
   draftFromMessage,
@@ -165,6 +166,7 @@ export function Composer({
   const note = composerNote(draft.text, refusal);
   const noteId = useId();
   const listId = useId();
+  const dictation = useDictation();
 
   const query = mentionQuery(draft, caret);
   const listOpen = query !== null && query.at !== dismissedAt;
@@ -223,6 +225,29 @@ export function Composer({
     textarea.current?.focus();
   }
 
+  function dictate(start: NonNullable<typeof dictation.start>) {
+    if (dictation.listening) {
+      dictation.stop();
+      return;
+    }
+    // What is heard goes in at the caret, between what was written before and after it, and grows as the person speaks.
+    // Focus stays on the button, so the same key stops the dictation.
+    const base = draft;
+    const before = base.text.slice(0, caret);
+    const after = base.text.slice(caret);
+    start((heard) => {
+      const words = heard.trim();
+      const inserted =
+        words === ""
+          ? ""
+          : `${before === "" || /\s$/.test(before) ? "" : " "}${words}${after === "" || /^\s/.test(after) ? "" : " "}`;
+      const edited = editDraft(base, `${before}${inserted}${after}`);
+      const end = caret + inserted.length;
+      moveCaret.current = end;
+      change(edited.draft, end);
+    });
+  }
+
   function submit(event?: FormEvent) {
     event?.preventDefault();
     const refused = refusalOf(draft.text);
@@ -230,6 +255,7 @@ export function Composer({
     if (refused !== null) return;
     // On sending, a name written whole at the very end counts too.
     const { text, mentions, mentionSpans } = serializeDraft(resolveTyped(draft, candidates, { final: true }));
+    dictation.stop();
     change(emptyDraft, 0);
     setRefusal(null);
     onSend(text, { mentions, mentionSpans });
@@ -279,6 +305,14 @@ export function Composer({
         {listOpen ? "Mention suggestions open." : "Mention suggestions closed."}
       </p>
       <TypingLine names={typingNames} />
+      {dictation.start !== null && (
+        <p role="status" aria-label="Dictation" className="text-xs leading-normal text-muted-foreground empty:hidden">
+          {dictation.listening ? "Listening…" : dictation.problem}
+          {dictation.firstUse && (
+            <span> Dictation uses your browser's speech recognition: your browser processes the audio.</span>
+          )}
+        </p>
+      )}
       {note !== null && (
         <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-normal">
           {note.error !== null ? (
@@ -330,6 +364,8 @@ export function Composer({
             placeholder={`Message ${roomName}…`}
             value={draft.text}
             onChange={(event) => {
+              // Typing takes the text back from the dictation, which would otherwise write over it.
+              dictation.stop();
               const edited = editDraft(draft, event.target.value);
               const resolved = resolveTyped(edited.draft, candidates, { final: false });
               // A chosen mention removed whole changes more than the browser did: the caret follows the composer.
@@ -355,6 +391,16 @@ export function Composer({
               <ComposerAction label="Mention someone" onClick={openMention}>
                 <AtSign className="size-5" />
               </ComposerAction>
+              {/* Only where the browser recognizes speech (#709); elsewhere the button is not there. */}
+              {dictation.start !== null && (
+                <ComposerAction
+                  label={dictation.listening ? "Stop dictation" : "Dictate message"}
+                  aria-pressed={dictation.listening}
+                  onClick={() => dictation.start && dictate(dictation.start)}
+                >
+                  <Mic className="size-5 in-aria-pressed:animate-pulse" />
+                </ComposerAction>
+              )}
             </fieldset>
           </TooltipProvider>
           <Button type="submit" size="icon" className="size-9 rounded-[10px]" aria-label="Send message">

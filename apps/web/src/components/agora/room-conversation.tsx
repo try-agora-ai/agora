@@ -22,6 +22,8 @@ import { type RunNotice, WorkingLine } from "./working-line.tsx";
 
 type Props = {
   client: ApiClient;
+  /** #626: to the Tool's server, where the person connects their own account. */
+  navigate: (url: string) => void;
   viewer: "member" | "reader";
   onSignedOut: () => void;
   log: ReturnType<typeof useRoomLog>;
@@ -70,6 +72,7 @@ export const CONVERSATION_ID = "conversation";
 export function RoomConversation({
   log,
   client,
+  navigate,
   viewer,
   onSignedOut,
   runs,
@@ -242,6 +245,7 @@ export function RoomConversation({
           requesterName={names.get(event.payload.requestedBy) ?? "Unknown person"}
           viewer={viewer}
           userId={user.id}
+          navigate={navigate}
         />
       );
     if (event.type === "message.posted" && event.author.type === "agent") {
@@ -311,10 +315,17 @@ export function RoomConversation({
               run.status === "working" && author?.type === "agent" && author.step?.kind === "waiting_for_run"
                 ? author.step.agentId
                 : undefined;
+            // #626: the request the run paused on asks who asked for it to connect their own account.
+            const forAccount =
+              log.events.findLast(
+                (each): each is Extract<RoomEvent, { type: "approval.requested" }> =>
+                  each.type === "approval.requested" && each.payload.runId === run.runId,
+              )?.payload.needsAccount === true;
             return (
               <RunLabel
                 onAction={onRunAction ? () => onRunAction(run) : undefined}
                 state={target ? "waiting" : run.status}
+                forAccount={forAccount}
                 waitingFor={target ? agentName(target) : undefined}
               />
             );

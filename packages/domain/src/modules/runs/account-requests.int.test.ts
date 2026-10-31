@@ -24,6 +24,7 @@ import { executeAction } from "./execute-action.ts";
 import { expireApproval } from "./expire-approval.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { listRoomsWithApprovals } from "./list-rooms-with-approvals.ts";
+import { listWorkspaceRuns } from "./list-workspace-runs.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { requestApproval } from "./request-approval.ts";
 import { resumeAfterDecision } from "./resume-after-decision.ts";
@@ -130,8 +131,9 @@ async function connects(deps: TestDeps, person: AuthContext, toolId: string, tok
   const started = await startOwnToolAccount(deps, person, { toolId });
   if (!started.ok) throw new Error(started.error.code);
   const back = deps.connectionCredentials.approveMcp(started.value.authorizationUrl, token);
-  const done = await completeToolReturn(deps, person, back);
-  if (!done.ok) throw new Error(done.error.code);
+  const { result, resumed } = await completeToolReturn(deps, person, back);
+  if (!result.ok) throw new Error(result.error.code);
+  return resumed;
 }
 
 const calls = (server: FakeToolServer) => server.requests.filter((request) => request.kind === "call");
@@ -176,7 +178,8 @@ it("connecting resumes the run, which calls the Tool once with the requester's a
   const byHand = await decideApproval(deps, member, { roomId, approvalId, eventId: randomUUID(), decision: "approve" });
   expect(byHand).toEqual({ ok: false, error: { code: "cannot_decide_approval" } });
 
-  await connects(deps, member, toolId);
+  // The return names the Room and the agent of the run that goes on (#626 review, N1).
+  expect(await connects(deps, member, toolId)).toEqual([{ roomId, agentId }]);
   const resumed = await resumeAfterDecision(deps, member, { runId, approvalId });
   const acted = await executeAction(deps, member, { runId, approvalId, permissionsVersion });
 
@@ -186,14 +189,19 @@ it("connecting resumes the run, which calls the Tool once with the requester's a
   expect(calls(toolServer)).toHaveLength(1);
 });
 
-// fails if: a request for an account counts as a write waiting for the Room's decision, in the list of Rooms
-it("the request is not an approval the Room's members are asked to decide", async () => {
+// fails if: a request for an account counts as a write waiting for the Room's decision, in the list of Rooms, or the
+// Owner's Runs do not tell the run waits for an account
+it("the request is not an approval the Room's members are asked to decide, and the run waits for an account", async () => {
   const { deps, owner, member, roomId, agentId } = await setUp();
-  await askedForAccount(deps, member, roomId, agentId);
+  const { runId } = await askedForAccount(deps, member, roomId, agentId);
 
   const rooms = await listRoomsWithApprovals(deps, owner);
+  const runs = await listWorkspaceRuns(deps, owner, { limit: 10 });
 
   expect(rooms.find((room) => room.id === roomId)?.pendingApprovals).toBe(0);
+  expect(runs.ok && runs.value.runs.map((run) => [run.id, run.status, run.waitingForAccount])).toEqual([
+    [runId, "awaiting_approval", true],
+  ]);
 });
 
 // fails if: a request nobody answered in time does not let the agent answer without the Tool, or calls it
@@ -220,7 +228,7 @@ it("stopping the run while it waits cancels the request, and connecting afterwar
   const { runId } = await askedForAccount(deps, member, roomId, agentId);
 
   const stopped = await stopRun(deps, member, { roomId, runId, eventId: randomUUID() });
-  await connects(deps, member, toolId);
+  expect(await connects(deps, member, toolId)).toEqual([]);
 
   expect(stopped.ok).toBe(true);
   expect(deps.runLauncher.decisions).toEqual([]);
@@ -263,7 +271,7 @@ it("reconnecting the Tool's credential is no connection of one's own account", a
     deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "shared-token"),
   );
 
-  expect(back.ok).toBe(true);
+  expect(back).toMatchObject({ result: { ok: true }, resumed: [] });
   expect(deps.runLauncher.decisions).toEqual([]);
   expect(await decisionsIn(deps, owner, roomId)).toEqual(["approval.requested"]);
 });
@@ -492,7 +500,9 @@ it("a request its connection cannot approve is logged, and the run is not told",
   await askedForAccount(deps, member, roomId, agentId);
 
   // A minute past the request's time, before the workflow's timer expired it.
-  await connects({ ...deps, clock: { now: () => new Date("2026-01-01T00:01:01.000Z") } }, member, toolId);
+  expect(
+    await connects({ ...deps, clock: { now: () => new Date("2026-01-01T00:01:01.000Z") } }, member, toolId),
+  ).toEqual([]);
 
   expect(deps.runLauncher.decisions).toEqual([]);
   expect(deps.logger.lines.filter((line) => line.msg === "account request not approved")).toMatchObject([

@@ -5,6 +5,7 @@ import {
   OwnToolAccountListResponse,
   StartConnectionResponse,
   ToolResponse,
+  toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
 import { beginGeneration, changeRunState, createMcpToolServer, queueRuns, requestApproval } from "@agora/domain";
@@ -109,6 +110,7 @@ it("a member connects their own account and only they disconnect it; others get 
   );
 
   expect(`${location.origin}${location.pathname}`).toBe("http://web.test/accounts");
+  expect([...location.searchParams.keys()]).toEqual(["connected"]);
   expect(location.searchParams.get("connected")).toBe(toolId);
   expect((await ownTools(app, beaSession)).map((each) => [each.toolId, each.connectedAt !== null])).toEqual([
     [toolId, true],
@@ -172,7 +174,16 @@ it("connecting one's own account tells the run that waits for it to go on", asyn
     200,
     StartConnectionResponse,
   );
-  await comeBack(app, beaSession, deps.connectionCredentials.approveMcp(started.authorizationUrl, "bea"));
+  const location = await comeBack(
+    app,
+    beaSession,
+    deps.connectionCredentials.approveMcp(started.authorizationUrl, "bea"),
+  );
 
   expect(deps.runLauncher.decisions).toEqual([{ runId: run.runId, approvalId: asked.value.approvalId }]);
+  // My accounts points back at the Room where the run goes on (#626 review, N1).
+  expect([location.searchParams.get("resumedRoom"), location.searchParams.get("resumedAgent")]).toEqual([
+    toPublicId("room", roomId),
+    toPublicId("agent", agentId),
+  ]);
 });

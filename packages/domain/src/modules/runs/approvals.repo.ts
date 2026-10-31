@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -256,16 +256,17 @@ export async function dangerouslyFindUnheardDecisionsAcrossWorkspaces(
 }
 
 /**
- * #626: the pending requests of the caller's own account on the Tool, in the runs they asked for: what their connecting
- * approves. Only theirs: the run's requester is the caller.
+ * #626: the pending requests of the caller's own account on the Tool, in the runs they asked for and did not stop: what
+ * their connecting approves, each with the run's agent. Only theirs: the run's requester is the caller. A stopped
+ * run's request is cancelled with it (#387).
  */
 export async function listPendingAccountRequests(
   db: Db | Tx,
   auth: AuthContext,
   toolId: string,
-): Promise<ApprovalRecord[]> {
+): Promise<Array<ApprovalRecord & { agentId: string }>> {
   const rows = await db
-    .select(columns)
+    .select({ ...columns, agentId: run.agentId })
     .from(approval)
     .innerJoin(run, and(eq(run.workspaceId, approval.workspaceId), eq(run.id, approval.runId)))
     .where(
@@ -275,7 +276,8 @@ export async function listPendingAccountRequests(
         eq(approval.kind, "account"),
         eq(approval.status, "pending"),
         eq(run.requestedBy, auth.userId),
+        isNull(run.stoppedBy),
       ),
     );
-  return rows.map(toRecord);
+  return rows.map(({ agentId, ...row }) => ({ ...toRecord(row), agentId }));
 }

@@ -54,6 +54,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
   // Keyed by the Room, as Work renders it: opening another Room mounts a new RoomView.
   const view = (room: OpenedRoom) => (
     <RoomView
+      navigate={() => undefined}
       key={room.id}
       client={client}
       realtime={live.realtime}

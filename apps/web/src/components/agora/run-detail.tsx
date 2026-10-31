@@ -9,7 +9,7 @@ import { Badge } from "./badge.tsx";
 import { CheckerResult } from "./checker-result.tsx";
 import { GateStep } from "./gate-step.tsx";
 import { Notice } from "./notice.tsx";
-import { formatRunCost, outcomeText, RUN_STATE } from "./run-row.tsx";
+import { formatRunCost, outcomeText, runState } from "./run-row.tsx";
 import { SheetSurface } from "./sheet-surface.tsx";
 
 type Run = WorkspaceRunsResponse["runs"][number];
@@ -91,7 +91,7 @@ export function RunDetail({ run: listed, decisions: given, onClose }: Props) {
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex items-center gap-2">
                   <SheetTitle className="truncate text-lg leading-6 font-semibold">{run.agentName}</SheetTitle>
-                  <Badge variant={RUN_STATE[run.status].variant}>{RUN_STATE[run.status].label}</Badge>
+                  <Badge variant={runState(run).variant}>{runState(run).label}</Badge>
                 </div>
                 <span className="flex items-center gap-1 text-sm leading-4 text-muted-foreground">
                   <Hash aria-hidden className="size-4 shrink-0" />
