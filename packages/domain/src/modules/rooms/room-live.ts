@@ -29,7 +29,7 @@ type TypingAuthor = { type: "user"; id: string } | { type: "agent"; id: string; 
  * writing, having the reply checked, writing it again after the gate refused it.
  */
 const MODEL_STEPS = ["waiting_for_model", "writing", "checking_reply", "writing_again"] as const;
-export type ModelStep = (typeof MODEL_STEPS)[number];
+type ModelStep = (typeof MODEL_STEPS)[number];
 const isModelStep = (kind: string): kind is ModelStep => MODEL_STEPS.some((each) => each === kind);
 
 /** A step as the Room's readers see it: its kind, since when, and, #385, the agent a waiting run waits for. */
