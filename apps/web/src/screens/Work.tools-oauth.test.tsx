@@ -162,8 +162,8 @@ it("a Tool connected by sign-in that needs reconnecting offers Reconnect, on its
 // leaves out a server that matches
 it("the catalog shows Connected, Reconnect and Not set up, and its search filters by name and description", async () => {
   const items = [
-    entry("linear", "Linear", { tool: { id: TOOL_ID, needsReconnecting: false } }),
-    entry("notion", "Notion", { tool: { id: TOOL_ID, needsReconnecting: true } }),
+    entry("linear", "Linear", { tool: { id: TOOL_ID, needsReconnecting: false, authMethod: "oauth" } }),
+    entry("notion", "Notion", { tool: { id: TOOL_ID, needsReconnecting: true, authMethod: "oauth" } }),
     entry("github", "GitHub", { available: false }),
     entry("canva", "Canva"),
   ];
@@ -193,31 +193,24 @@ it("the catalog shows Connected, Reconnect and Not set up, and its search filter
   ).toEqual(["Canva"]);
 });
 
-// fails if: a Connected server of the catalog does not open its Tool, or one to Reconnect does not leave for its sign-in
-it("a Connected server opens its Tool, and one to Reconnect leaves for its sign-in", async () => {
-  const items = [
-    entry("linear", "Linear", { tool: { id: TOOL_ID, needsReconnecting: true } }),
-    entry("notion", "Notion", { tool: { id: TOOL_ID, needsReconnecting: false } }),
-  ];
+// fails if: a Connected server of the catalog does not open its Tool
+it("a Connected server opens its Tool", async () => {
+  const items = [entry("notion", "Notion", { tool: { id: TOOL_ID, needsReconnecting: false, authMethod: "oauth" } })];
   const { visited } = renderApp(
     {
       ...BASE,
       "/api/library/tools": { status: 200, body: { tools: [] } },
       "/api/library/tools/catalog": { status: 200, body: { items } },
-      [`POST /api/library/tools/${TOOL_ID}/reconnect`]: START,
       [`/api/library/tools/${TOOL_ID}`]: { status: 200, body: LINEAR },
     },
     "/library/tools",
   );
 
-  await choose("Linear");
-  await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
-  // The test's browser stays: the dialog is still open on the catalog.
-  const notion = within(screen.getByRole("dialog", { name: "Add tool" })).getByRole("listitem", { name: "Notion" });
-  fireEvent.click(within(notion).getByRole("button"));
+  await choose("Notion");
 
   expect(await screen.findByRole("heading", { name: "Linear" })).toBeVisible();
   expect(window.location.pathname).toBe(`/library/tools/${TOOL_ID}`);
+  expect(visited).toEqual([]);
 });
 
 // fails if: the guard's refusal of the address reaches people with the name of its field (#622 review)
@@ -240,4 +233,56 @@ it("a Reconnect the guard refuses says why in words, without the field's name", 
 
   expect(await screen.findByText("Agora connects only to https addresses on the public internet.")).toBeVisible();
   expect(screen.queryByText(detail)).toBeNull();
+});
+
+// fails if: a Tool connected with a token that needs reconnecting sends the Owner to a sign-in it does not have, or the
+// catalog calls its state Reconnect (#623 review)
+it("a server whose Tool was connected with a token says Replace token and opens the Tool, without a sign-in", async () => {
+  const token = { id: TOOL_ID, needsReconnecting: true, authMethod: "api_key" };
+  const { api, visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": { status: 200, body: { items: [entry("linear", "Linear", { tool: token })] } },
+      [`/api/library/tools/${TOOL_ID}`]: { status: 200, body: { ...REFUSED, authMethod: "api_key" } },
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const card = await within(screen.getByRole("dialog", { name: "Add tool" })).findByRole("listitem", {
+    name: "Linear",
+  });
+
+  expect(within(card).getByText("Replace token")).toBeVisible();
+  fireEvent.click(within(card).getByRole("button"));
+
+  expect(await screen.findByRole("button", { name: "Replace token" })).toBeVisible();
+  expect(visited).toEqual([]);
+  expect(api.requests.some((request) => request.endsWith("/reconnect"))).toBe(false);
+});
+
+// fails if: two clicks on Reconnect while the first is on its way start two sign-ins
+it("Reconnect in the catalog waits for its sign-in: a second click starts no second one", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const tool = { id: TOOL_ID, needsReconnecting: true, authMethod: "oauth" };
+  const { api, visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": { status: 200, body: { items: [entry("notion", "Notion", { tool })] } },
+      [`POST /api/library/tools/${TOOL_ID}/reconnect`]: [held.promise, START],
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const card = await within(screen.getByRole("dialog", { name: "Add tool" })).findByRole("listitem", {
+    name: "Notion",
+  });
+
+  fireEvent.click(within(card).getByRole("button"));
+  fireEvent.click(within(card).getByRole("button"));
+  held.resolve(START);
+
+  await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
+  expect(api.requests.filter((request) => request.endsWith("/reconnect"))).toHaveLength(1);
 });

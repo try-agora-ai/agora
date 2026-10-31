@@ -84,9 +84,9 @@ it("the catalog shows the Tool of an installed entry, Connected or to Reconnect,
   const catalog = await listToolCatalog(deps, owner.auth);
 
   expect(catalog.ok && catalog.value.map((item) => [item.id, item.available, item.tool])).toEqual([
-    ["linear", true, { id: linearTool.value.toolId, needsReconnecting: false }],
+    ["linear", true, { id: linearTool.value.toolId, needsReconnecting: false, authMethod: "oauth" }],
     ["github", false, null],
-    ["notion", true, { id: notionTool.value.toolId, needsReconnecting: true }],
+    ["notion", true, { id: notionTool.value.toolId, needsReconnecting: true, authMethod: "oauth" }],
     ["atlassian", true, null],
     ["asana", false, null],
     ["gitlab", true, null],

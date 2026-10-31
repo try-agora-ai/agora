@@ -4,7 +4,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageTools } from "../policy/index.ts";
 import { catalogClientFor, serverKey, TOOL_CATALOG, type ToolCatalogEntry } from "./tool-catalog.ts";
-import { listToolRecords } from "./tools.repo.ts";
+import { listToolRecords, type ToolAuthMethod } from "./tools.repo.ts";
 
 /**
  * An entry of the catalog as "Add tool" shows it (#623): whether it can be connected here, which needs a client the
@@ -12,7 +12,8 @@ import { listToolRecords } from "./tools.repo.ts";
  */
 export type ToolCatalogItem = Omit<ToolCatalogEntry, "registration"> & {
   available: boolean;
-  tool: { id: string; needsReconnecting: boolean } | null;
+  /** How it was connected says how it is reconnected: signing in again, or a new token on its page. */
+  tool: { id: string; needsReconnecting: boolean; authMethod: ToolAuthMethod } | null;
 };
 
 /** #623: the catalog of remote MCP servers, in its order, for whoever manages the Tools. */
@@ -33,7 +34,11 @@ export async function listToolCatalog(
         tool:
           tool === undefined
             ? null
-            : { id: tool.id, needsReconnecting: tool.needsReconnectingGrant === tool.credentialGrant },
+            : {
+                id: tool.id,
+                needsReconnecting: tool.needsReconnectingGrant === tool.credentialGrant,
+                authMethod: tool.authMethod,
+              },
       };
     }),
   );

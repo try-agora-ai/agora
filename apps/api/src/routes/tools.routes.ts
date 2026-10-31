@@ -227,7 +227,11 @@ export const toolRoutes = (deps: Deps) =>
           tool:
             item.tool === null
               ? null
-              : { id: toPublicId("tool", item.tool.id), needsReconnecting: item.tool.needsReconnecting },
+              : {
+                  id: toPublicId("tool", item.tool.id),
+                  needsReconnecting: item.tool.needsReconnecting,
+                  authMethod: item.tool.authMethod,
+                },
         })),
       };
       return c.json(body, 200);

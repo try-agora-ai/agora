@@ -96,6 +96,9 @@ export function AddToolDialog(props: Props) {
   return <ConnectStep {...props} chosen={chosen} onBack={() => setChosen(null)} />;
 }
 
+/** "1 tool", "10 tools": how many the search shows. */
+const shownText = (count: number) => `${count} ${count === 1 ? "tool" : "tools"}`;
+
 /** #623: the catalog, searched by name and description. */
 function CatalogStep({
   client,
@@ -110,6 +113,8 @@ function CatalogStep({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [reconnectError, setReconnectError] = useState<string | null>(null);
+  // The sign-in a Reconnect is opening: the catalog waits for it, so a second click starts no second one.
+  const [reconnecting, setReconnecting] = useState<string | null>(null);
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchToolCatalog(client, signal), [client]),
     (result) => {
@@ -126,9 +131,17 @@ function CatalogStep({
   const customVisible = "custom mcp server any remote".includes(words);
 
   async function reconnect(item: CatalogItem, toolId: string) {
-    setReconnectError(
-      await goReconnectTool(client, { id: toolId, name: item.name }, { navigate, onSignedOut, failureText }),
+    if (reconnecting !== null) return;
+    setReconnecting(item.id);
+    setReconnectError(null);
+    const failure = await goReconnectTool(
+      client,
+      { id: toolId, name: item.name },
+      { navigate, onSignedOut, failureText },
     );
+    // Gone to the server's sign-in, the page leaves; a failure lets the Owner try again.
+    if (failure !== null) setReconnecting(null);
+    setReconnectError(failure);
   }
 
   const card = "flex min-h-18 w-full items-start gap-3 rounded-lg border border-border p-3 text-left";
@@ -175,12 +188,17 @@ function CatalogStep({
                       {item.tool !== null && !item.tool.needsReconnecting && (
                         <Badge variant="secondary">Connected</Badge>
                       )}
-                      {item.tool?.needsReconnecting && <Badge variant="destructive">Reconnect</Badge>}
+                      {item.tool?.needsReconnecting && (
+                        <Badge variant="destructive">
+                          {/* #623: one connected with a token takes a new one on its page, as the list says. */}
+                          {item.tool.authMethod === "oauth" ? "Reconnect" : "Replace token"}
+                        </Badge>
+                      )}
                       {item.tool === null && !item.available && <Badge variant="secondary">Not set up</Badge>}
                     </span>
                     <span className="text-xs leading-normal text-muted-foreground">
                       {item.tool === null && !item.available
-                        ? `Agora needs an app registered with ${item.name} first. Ask whoever runs Agora.`
+                        ? `Signing in needs an app registered with ${item.name} first: ask whoever runs Agora, or add it as a Custom MCP server with a token.`
                         : item.description}
                     </span>
                   </span>
@@ -194,13 +212,16 @@ function CatalogStep({
                   ) : (
                     <button
                       type="button"
+                      disabled={reconnecting !== null}
+                      aria-busy={reconnecting === item.id}
                       className={cn(
                         card,
-                        "cursor-pointer hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
+                        "cursor-pointer hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-70",
                       )}
                       onClick={() => {
                         if (tool === null) onChoose({ kind: "catalog", item });
-                        else if (tool.needsReconnecting) void reconnect(item, tool.id);
+                        else if (tool.needsReconnecting && tool.authMethod === "oauth") void reconnect(item, tool.id);
+                        // Connected, or to reconnect with a new token: its page, with Replace token.
                         else onOpenTool(tool.id);
                       }}
                     >
@@ -229,8 +250,19 @@ function CatalogStep({
             )}
           </ul>
         )}
-        {items !== null && visible.length === 0 && !customVisible && (
-          <p className="text-sm leading-normal text-muted-foreground">{`No tool matches "${query.trim()}".`}</p>
+        {/* #623: what the search leaves, said to a screen reader as it changes. */}
+        {items !== null && (
+          <p
+            role="status"
+            className={cn(
+              "text-sm leading-normal text-muted-foreground",
+              (visible.length > 0 || customVisible) && "sr-only",
+            )}
+          >
+            {visible.length === 0 && !customVisible
+              ? `No tool matches "${query.trim()}".`
+              : shownText(visible.length + (customVisible ? 1 : 0))}
+          </p>
         )}
       </div>
     </FormDialog>

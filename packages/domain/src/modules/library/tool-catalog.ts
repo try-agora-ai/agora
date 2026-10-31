@@ -20,9 +20,10 @@ export type ToolCatalogEntry = {
 };
 
 /**
- * #623: the remote MCP servers an Owner connects by signing in, as Dust's catalog lists them, checked against each
- * provider's documentation on 2026-10-31: GitHub registers no client dynamically (github/github-mcp-server#1404), and
- * Atlassian's address is its v2 one (atlassian/atlassian-mcp-server), which Dust's list does not have.
+ * #623: the remote MCP servers an Owner connects by signing in. Linear, Notion, Asana, GitLab, Intercom, Canva and
+ * Supabase as Dust's catalog lists them; GitHub and Atlassian, which it does not have, from their providers'
+ * documentation, read on 2026-10-31: GitHub registers no client dynamically (github/github-mcp-server#1404), and
+ * Atlassian recommends its v2 address (atlassian/atlassian-mcp-server).
  */
 export const TOOL_CATALOG: readonly ToolCatalogEntry[] = [
   {

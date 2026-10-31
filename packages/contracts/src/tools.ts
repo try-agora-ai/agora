@@ -114,7 +114,9 @@ export const ToolCatalogResponse = z.strictObject({
       description: z.string(),
       serverUrl: z.string(),
       available: z.boolean(),
-      tool: z.strictObject({ id: ToolId, needsReconnecting: z.boolean() }).nullable(),
+      tool: z
+        .strictObject({ id: ToolId, needsReconnecting: z.boolean(), authMethod: z.enum(["api_key", "oauth"]) })
+        .nullable(),
     }),
   ),
 });

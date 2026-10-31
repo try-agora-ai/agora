@@ -153,6 +153,10 @@ export async function goReconnectTool(
   }
   if (result.failure !== "refused") return to.failureText(result.failure);
   if (result.code === "not_found") return "This tool is no longer there.";
+  // #623: a Tool connected with a token is not signed in again: it takes a new token on its page.
+  if (result.code === "tool_auth_method_mismatch") {
+    return `${tool.name} is connected with a token. Open it and choose Replace token.`;
+  }
   // #623: the guard's refusal names its field ("serverUrl: …"), which is not for people; another one says why itself.
   if (result.code === "tool_server_refused") {
     return result.message.startsWith("serverUrl:") ? ADDRESS_REFUSED_TEXT : result.message;
