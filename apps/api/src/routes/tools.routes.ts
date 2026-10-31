@@ -7,6 +7,7 @@ import {
   ReplaceToolTokenBody,
   type StartConnectionResponse,
   StartToolOAuthBody,
+  type ToolCatalogResponse,
   type ToolListResponse,
   type ToolOAuthErrorCode,
   ToolParam,
@@ -22,6 +23,7 @@ import {
   createTool,
   type Deps,
   getTool,
+  listToolCatalog,
   listTools,
   replaceToolToken,
   retireTool,
@@ -209,6 +211,29 @@ export const toolRoutes = (deps: Deps) =>
       const result = await listTools(deps, c.get("auth"));
       if (!result.ok) return toolProblem(c, result.error);
       const body: ToolListResponse = { tools: result.value.map(toToolDto) };
+      return c.json(body, 200);
+    })
+    // #623: the catalog "Add tool" opens with; a literal path, so before the Tool's.
+    .get("/catalog", async (c) => {
+      const result = await listToolCatalog(deps, c.get("auth"));
+      if (!result.ok) return toolProblem(c, result.error);
+      const body: ToolCatalogResponse = {
+        items: result.value.map((item) => ({
+          id: item.id,
+          name: item.name,
+          description: item.description,
+          serverUrl: item.serverUrl,
+          available: item.available,
+          tool:
+            item.tool === null
+              ? null
+              : {
+                  id: toPublicId("tool", item.tool.id),
+                  needsReconnecting: item.tool.needsReconnecting,
+                  authMethod: item.tool.authMethod,
+                },
+        })),
+      };
       return c.json(body, 200);
     })
     .get("/:toolId", validate("param", ToolParam), async (c) => {

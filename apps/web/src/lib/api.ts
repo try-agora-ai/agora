@@ -47,6 +47,7 @@ import {
   SkillResponse,
   StartConnectionResponse,
   StopRunResponse,
+  ToolCatalogResponse,
   ToolListResponse,
   ToolResponse,
   WorkSearchResponse,
@@ -1139,6 +1140,15 @@ export const fetchConnectionDocuments = (
       ),
     200,
     ConnectionDocumentListResponse,
+    [403, 404],
+  );
+
+/** #623: the catalog "Add tool" opens with, with the Tool already installed on each server. */
+export const fetchToolCatalog = (client: ApiClient, signal?: AbortSignal) =>
+  decided(
+    () => client.library.tools.catalog.$get(undefined, { init: { signal } }),
+    200,
+    ToolCatalogResponse,
     [403, 404],
   );
 

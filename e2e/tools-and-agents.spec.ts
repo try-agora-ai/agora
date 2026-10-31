@@ -148,9 +148,10 @@ async function connectLinear(owner: Person) {
   await page.goto("/library/tools");
   await page.getByRole("button", { name: "Add tool", exact: true }).first().click();
   const add = page.getByRole("dialog", { name: "Add tool", exact: true });
-  await add.getByText("Other MCP server", { exact: true }).click();
+  // #623: "Add tool" opens on the catalog; the fake Linear of the stack is a custom server.
+  await add.getByRole("listitem", { name: "Custom MCP server", exact: true }).getByRole("button").click();
   // #622: the shared account signs in by default; this journey gives the fake server's token.
-  await add.getByRole("tab", { name: "API key", exact: true }).click();
+  await add.getByRole("tab", { name: "Paste a token", exact: true }).click();
   await add.getByRole("textbox", { name: "Name", exact: true }).fill("Linear");
   await add.getByRole("textbox", { name: "Address", exact: true }).fill(stackInfo().toolServer.url);
   await add.getByRole("textbox", { name: "Token", exact: true }).fill(stackInfo().toolServer.token);
