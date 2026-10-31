@@ -28,8 +28,8 @@ import {
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
-import { ConnectionNotFound } from "./connection-page.tsx";
 import { FilterSelect } from "./filter-select.tsx";
+import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { OperationRow } from "./operation-row.tsx";
@@ -132,15 +132,7 @@ export function ToolPage({
   }, [client]);
 
   if (tool === "not-found") {
-    return (
-      <ConnectionNotFound
-        action={
-          <Button variant="outline" onClick={onBack}>
-            Go to Tools
-          </Button>
-        }
-      />
-    );
+    return <LibraryNotFound destination="Tools" onBack={onBack} />;
   }
 
   /** Sends one change and shows what the API kept; a refusal stays above the operations until the next change. */

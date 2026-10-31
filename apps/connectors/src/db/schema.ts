@@ -455,12 +455,12 @@ export const driveCursor = pgTable(
 export const messageAttachment = pgTable(
   "message_attachment",
   {
-    id: uuid("id").primaryKey(),
+    id: uuid().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     /** The API's Room, bare (ADR-0013); the API's database holds the row. */
     roomId: uuid("room_id").notNull(),
-    name: text("name").notNull(),
-    kind: text("kind", {
+    name: text().notNull(),
+    kind: text({
       enum: ["png", "jpg", "gif", "webp", "pdf", "txt", "md", "csv", "docx", "pptx", "xlsx"],
     }).notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),

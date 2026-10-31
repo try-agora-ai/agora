@@ -311,8 +311,9 @@ it("a file named past 255 characters is refused, and one of 255 is kept", async 
   );
 
   expect(kept.status).toBe(201);
-  expect([refused.code, refused.detail]).toEqual([
+  expect([refused.code, refused.title, refused.detail]).toEqual([
     "validation_failed",
+    "Invalid request",
     "file: Use a file name of at most 255 characters.",
   ]);
 });
@@ -325,10 +326,9 @@ it("each upload is counted by its outcome only", async () => {
   // The count adds up over the file's tests: what this one sends is what it adds.
   const counted = async () =>
     new Map(
-      (await uploadsCounted("agora.room.attachment.upload.count")).map((point) => [
-        JSON.stringify(point.attributes),
-        point.value,
-      ]),
+      (await uploadsCounted("agora.room.attachment.upload.count"))
+        .flatMap((metric) => metric.points)
+        .map((point) => [JSON.stringify(point.attributes), point.value]),
     );
   const before = await counted();
 

@@ -297,7 +297,8 @@ it.each([
   const onSignedOut = () => undefined;
   const view = (client: ReturnType<typeof createApiClient>) => {
     const props = { client, failureText: readFailureText, onSignedOut };
-    if (area === "Agents") return <AgentCatalog {...props} onNew={() => undefined} onEdit={() => undefined} />;
+    if (area === "Agents")
+      return <AgentCatalog {...props} onOpen={() => undefined} onNew={() => undefined} onEdit={() => undefined} />;
     if (area === "Collections")
       return <CollectionList {...props} onOpen={() => undefined} onNew={() => undefined} onEdit={() => undefined} />;
     return <AllRooms {...props} workspaceName="Acme" onOpenRoom={() => undefined} onArchived={() => undefined} />;
