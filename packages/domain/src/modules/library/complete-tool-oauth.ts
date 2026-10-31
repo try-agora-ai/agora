@@ -25,7 +25,8 @@ import {
   syncToolOperations,
 } from "./tools.repo.ts";
 
-export type CompleteToolOAuthError =
+/** Why the return changed nothing; `ownAccount` when it was a person's own account (#624), known once the state is. */
+export type CompleteToolOAuthError = (
   | {
       code:
         | "oauth_state_invalid"
@@ -37,7 +38,8 @@ export type CompleteToolOAuthError =
         | "audience_not_found"
         | "tool_oauth_unavailable";
     }
-  | ToolServerRefusal;
+  | ToolServerRefusal
+) & { ownAccount?: true };
 
 /** `ownAccount` for the return of a person's own account on a personal Tool (#624), which lands on their accounts. */
 type Completed = Result<{ toolId: string; reconnected: boolean; ownAccount?: true }, CompleteToolOAuthError>;
@@ -77,11 +79,13 @@ async function complete(deps: CompleteDeps, auth: AuthContext, input: ProviderRe
     return ok(state);
   });
   if (!taken.ok) return taken;
-  if (input.error !== undefined) return err({ code: "oauth_denied" });
-  if (input.code === undefined) return err({ code: "oauth_code_refused" });
+  const own = "toolId" in taken.value && taken.value.ownAccount ? ({ ownAccount: true } as const) : {};
+  if (input.error !== undefined) return err({ code: "oauth_denied", ...own });
+  if (input.code === undefined) return err({ code: "oauth_code_refused", ...own });
   const exchange = { state: input.state, code: input.code };
   if ("toolId" in taken.value && taken.value.ownAccount) {
-    return completeOwnToolAccount(deps, auth, { toolId: taken.value.toolId, ...exchange });
+    const completed = await completeOwnToolAccount(deps, auth, { toolId: taken.value.toolId, ...exchange });
+    return completed.ok ? completed : err({ ...completed.error, ownAccount: true });
   }
   if ("toolId" in taken.value) return reconnect(deps, auth, { toolId: taken.value.toolId, ...exchange });
   return create(deps, auth, { pending: taken.value.pendingTool, ...exchange });

@@ -45,6 +45,8 @@ export const StartToolOAuthBody = z.strictObject({
   name: z.string().trim().min(1).max(80),
   serverUrl: z.string().trim().min(1).max(2048),
   audience: ToolAudienceBody,
+  /** #624 (ADR-0078): the workspace's shared account, or each member's own; shared when absent. */
+  accountMode: z.enum(["shared", "personal"]).optional(),
 });
 
 /**
@@ -97,6 +99,10 @@ export const ToolResponse = z.strictObject({
   needsReconnectingSince: z.iso.datetime().nullable(),
   /** #642: reconnected by a new API key (`POST …/token`) or by the server's OAuth (`POST …/reconnect`). */
   authMethod: z.enum(["api_key", "oauth"]),
+  /** #624: the shared account, or each member's own. */
+  accountMode: z.enum(["shared", "personal"]),
+  /** #624: how many people connected their own account on a personal Tool; never who. */
+  connectedAccounts: z.number().int().nonnegative(),
   operations: z.array(ToolOperationResponse),
 });
 export type ToolResponse = z.infer<typeof ToolResponse>;
@@ -121,6 +127,23 @@ export const ToolCatalogResponse = z.strictObject({
   ),
 });
 export type ToolCatalogResponse = z.infer<typeof ToolCatalogResponse>;
+
+/**
+ * #624 (ADR-0078): response of `GET /me/tools`, the personal Tools the person may connect their own account to, or has
+ * one on, with when they connected it (`null`: not connected). Only theirs: nobody sees another person's account.
+ */
+export const OwnToolAccountListResponse = z.strictObject({
+  tools: z.array(
+    z.strictObject({
+      toolId: ToolId,
+      name: z.string(),
+      serverUrl: z.string(),
+      audience: z.strictObject({ collectionId: CollectionId, name: z.string() }).nullable(),
+      connectedAt: z.iso.datetime().nullable(),
+    }),
+  ),
+});
+export type OwnToolAccountListResponse = z.infer<typeof OwnToolAccountListResponse>;
 
 /** Response of `GET /library/tools`: the oldest first. */
 export const ToolListResponse = z.strictObject({ tools: z.array(ToolResponse) });
