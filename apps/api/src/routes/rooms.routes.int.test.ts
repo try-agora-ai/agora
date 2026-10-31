@@ -120,6 +120,10 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     canManageMembers: true,
     canManageAgents: true,
     canManageCollections: true,
+    // #439: an active Room, which its admin may archive and has nothing to restore.
+    archived: false,
+    canArchive: true,
+    canRestore: false,
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({

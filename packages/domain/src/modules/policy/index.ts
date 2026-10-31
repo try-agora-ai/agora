@@ -1,5 +1,5 @@
 export { canAppearInRoom } from "./can-appear-in-room.ts";
-export { canArchiveRoom, canRestoreRoom, type RoomArchiveFacts } from "./can-archive-room.ts";
+export { canArchiveRoom, canRestoreRoom } from "./can-archive-room.ts";
 export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
