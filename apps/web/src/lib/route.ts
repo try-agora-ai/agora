@@ -161,7 +161,7 @@ function runsRouteOf(pathname: string): { runId: string | null } | null {
 }
 
 /** Manage is for Owners only; All rooms and Runs have their addresses, and any other address under Manage opens People. */
-export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
+const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
 
 /** #474: the page of Manage an address under Manage is on, in Work's shell; People when it names no other. */
 export type ManagePage = { page: "members" } | { page: "all-rooms" } | { page: "runs"; runId: string | null };

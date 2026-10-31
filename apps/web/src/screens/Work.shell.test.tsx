@@ -97,3 +97,11 @@ it("a Room that fails to open says so under Work, with Try again", async () => {
   expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
   expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
 });
+
+// fails if: Manage's own address, without a page, does not open People in the shell (#474)
+it("the address of Manage alone opens People", async () => {
+  renderApp(ROUTES, "/manage");
+
+  expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  expect(within(sidebar()).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+});
