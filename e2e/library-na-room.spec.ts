@@ -75,7 +75,11 @@ async function connect(page: Page, source: "Notion" | "Google Drive", root: stri
   await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   // #426: a provider not connected yet is added from Add Connection, not from a row of its own.
   await page.getByRole("button", { name: "Add Connection" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(`^${source}`) }).click();
+  await page
+    .getByRole("dialog", { name: "Add connections" })
+    .getByRole("listitem", { name: source })
+    .getByRole("button")
+    .click();
   const provider = source === "Notion" ? "Notion" : "Google";
   const continueToProvider = () =>
     page
@@ -422,5 +426,28 @@ test("Add tool sits where the approved screens put it, at 1440 × 900, in each s
 
   await setUp.getByRole("button", { name: "Cancel" }).click();
   await expect(setUp).toBeHidden();
+  await helena.context.close();
+});
+
+// fails if: Add Connection's catalog does not sit and measure as Add tools does at 1440 × 900, the same catalog dialog
+// (#738), or its Connect does not open over it and go back to it
+test("Add connections sits and measures as Add tools, and Connect opens over it", async ({ browser }, testInfo) => {
+  const helena = await signedIn(browser, "Helena Prado");
+  await helena.page.setViewportSize({ width: 1440, height: 900 });
+  await openSidebarPage(helena.page, "Library", "Connections");
+  await expect(helena.page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+  await helena.page.getByRole("button", { name: "Add Connection" }).click();
+
+  const add = helena.page.getByRole("dialog", { name: "Add connections" });
+  await expect(add.getByRole("listitem")).toHaveCount(3);
+  expect(await settledBox(add)).toEqual({ top: 40, width: 760, height: 760 });
+  await add.screenshot({ path: testInfo.outputPath("add-connections.png") });
+
+  await add.getByRole("listitem", { name: "Google Drive" }).getByRole("button").click();
+  const connect = helena.page.getByRole("dialog", { name: "Connect Google Drive" });
+  await expect(connect).toBeVisible();
+  await connect.getByRole("button", { name: "Back" }).click();
+  await expect(connect).toBeHidden();
+  await expect(add).toBeVisible();
   await helena.context.close();
 });

@@ -4,8 +4,9 @@ import { type Connection, PROVIDER_NAMES } from "@/lib/connections.ts";
 import { FormDialog } from "./form-dialog.tsx";
 import { Notice } from "./notice.tsx";
 
+// #738 (C3): an example that names no company's domain.
 const DEDICATED =
-  "Use a dedicated account, like agora-admin@acme.com, not your own. Agora reads only what that account can see, and the Connection keeps working when people leave.";
+  "Use a shared account, like an admin mailbox, not your own. Agora reads only what that account can see, and the Connection keeps working when people leave.";
 
 type Props = {
   /** What the dialog is for, `null` while closed: connecting a provider, or reconnecting a Connection (#255). */
@@ -13,6 +14,8 @@ type Props = {
   onClose: () => void;
   /** Asks the API where to authorize and takes the browser there; resolves with the message of why not. */
   onContinue: () => Promise<string | null>;
+  /** #738: opened over Add connections, its other button goes back to the catalog. */
+  overCatalog?: boolean;
 };
 
 function textsOf(target: NonNullable<Props["target"]>) {
@@ -57,7 +60,7 @@ function textsOf(target: NonNullable<Props["target"]>) {
  * (design/240-library-connections): the access Agora reads with, the dedicated account, and what comes next. The
  * main action names where the browser goes.
  */
-export function ConnectDialog({ target, onClose, onContinue }: Props) {
+export function ConnectDialog({ target, onClose, onContinue, overCatalog = false }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = target !== null;
@@ -97,6 +100,7 @@ export function ConnectDialog({ target, onClose, onContinue }: Props) {
       submitting={submitting}
       dirty={false}
       submitError={error}
+      cancelLabel={overCatalog ? "Back" : "Cancel"}
     >
       <div className="flex flex-col gap-4">
         <Notice variant="info" label="Which account">
