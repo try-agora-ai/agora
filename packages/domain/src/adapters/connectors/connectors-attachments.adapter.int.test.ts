@@ -10,6 +10,7 @@ const WORKSPACE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 const ROOM = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const FILE = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
 const ANA = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1";
+const OTHER = "0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2";
 
 const stored = {
   file_id: `file_${FILE}`,
@@ -95,14 +96,14 @@ it("finds attachments of the Room by the ids asked, and asks nothing for none", 
 
   expect(await attachments.findAttachments(WORKSPACE, ROOM, [])).toEqual([]);
   expect(connectors.received).toEqual([]);
-  const found = await attachments.findAttachments(WORKSPACE, ROOM, [FILE]);
+  const found = await attachments.findAttachments(WORKSPACE, ROOM, [FILE, OTHER]);
 
   expect(found.map((one) => one.id)).toEqual([FILE]);
   const query = new URL(connectors.received[0]?.url ?? "", "http://x").searchParams;
   expect(Object.fromEntries(query)).toEqual({
     workspace_id: `workspace_${WORKSPACE}`,
     room_id: `room_${ROOM}`,
-    file_ids: `file_${FILE}`,
+    file_ids: `file_${FILE},file_${OTHER}`,
   });
 });
 
@@ -124,5 +125,8 @@ it("answers the attachment's address, none for one the Room does not have, and f
   await expect(
     createConnectorsLibrarySources({ url: broken.url, token: TOKEN }).attachmentUrl(WORKSPACE, ROOM, FILE),
   ).rejects.toThrow("The Connectors answered 400 invalid_request");
-  expect(new URL(found.received[0]?.url ?? "", "http://x").searchParams.get("room_id")).toBe(`room_${ROOM}`);
+  expect(Object.fromEntries(new URL(found.received[0]?.url ?? "", "http://x").searchParams)).toEqual({
+    workspace_id: `workspace_${WORKSPACE}`,
+    room_id: `room_${ROOM}`,
+  });
 });

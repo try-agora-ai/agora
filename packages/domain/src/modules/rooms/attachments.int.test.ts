@@ -154,12 +154,14 @@ it("whoever reads the Room opens its file; another workspace, or another Room, g
   await addRoomMember(deps, owner.auth, { roomId, userId: member.auth.userId, eventId: nextEventId() }, entryAccess);
   const memberAfter = await openAttachment(deps, member.auth, { roomId, fileId: sent.id });
   const wrongRoom = await openAttachment(deps, owner.auth, { roomId: otherRoom, fileId: sent.id });
+  const unknown = await openAttachment(deps, owner.auth, { roomId, fileId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3ff" });
 
   expect([outsiderOpens, memberBefore, wrongRoom]).toEqual([
     { ok: false, error: { code: "room_not_found" } },
     { ok: false, error: { code: "room_not_found" } },
     { ok: false, error: { code: "attachment_not_found" } },
   ]);
+  expect(unknown).toEqual({ ok: false, error: { code: "attachment_not_found" } });
   expect(memberAfter).toEqual({ ok: true, value: `http://blobs.test/attachments/${sent.id}` });
 });
 

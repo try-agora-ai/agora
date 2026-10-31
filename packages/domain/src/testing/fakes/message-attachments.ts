@@ -1,11 +1,14 @@
 import { uuidv7 } from "../../platform/ids.ts";
 import type { MessageAttachment, MessageAttachments } from "../../ports/message-attachments.ts";
 
-type Kept = MessageAttachment & { workspaceId: string; roomId: string; content: Uint8Array };
+type Kept = MessageAttachment & { roomId: string };
 
-/** #709: the Connectors' attachments in memory. Each belongs to one Room of one workspace, as in the Connectors. */
+/**
+ * #709: the Connectors' attachments in memory, by id. Each belongs to one Room; a Room's id is unique across the
+ * workspaces, so the Room alone tells whose it is here. The Connectors check the workspace too.
+ */
 export class FakeMessageAttachments implements MessageAttachments {
-  private readonly kept: Kept[] = [];
+  private readonly kept = new Map<string, Kept>();
 
   async storeAttachment(input: Parameters<MessageAttachments["storeAttachment"]>[0]): Promise<MessageAttachment> {
     const attachment = {
@@ -15,23 +18,25 @@ export class FakeMessageAttachments implements MessageAttachments {
       sizeBytes: input.content.byteLength,
       uploadedBy: input.uploadedBy,
     };
-    this.kept.push({ ...attachment, workspaceId: input.workspaceId, roomId: input.roomId, content: input.content });
+    this.kept.set(attachment.id, { ...attachment, roomId: input.roomId });
     return attachment;
   }
 
-  async findAttachments(workspaceId: string, roomId: string, ids: string[]): Promise<MessageAttachment[]> {
-    return this.of(workspaceId, roomId)
-      .filter((kept) => ids.includes(kept.id))
-      .map(({ id, name, kind, sizeBytes, uploadedBy }) => ({ id, name, kind, sizeBytes, uploadedBy }));
+  async findAttachments(_workspaceId: string, roomId: string, ids: string[]): Promise<MessageAttachment[]> {
+    return ids.flatMap((id) => {
+      const kept = this.inRoom(roomId, id);
+      return kept
+        ? [{ id, name: kept.name, kind: kept.kind, sizeBytes: kept.sizeBytes, uploadedBy: kept.uploadedBy }]
+        : [];
+    });
   }
 
-  async attachmentUrl(workspaceId: string, roomId: string, id: string): Promise<string | undefined> {
-    return this.of(workspaceId, roomId).some((kept) => kept.id === id)
-      ? `http://blobs.test/attachments/${id}`
-      : undefined;
+  async attachmentUrl(_workspaceId: string, roomId: string, id: string): Promise<string | undefined> {
+    return this.inRoom(roomId, id) ? `http://blobs.test/attachments/${id}` : undefined;
   }
 
-  private of(workspaceId: string, roomId: string): Kept[] {
-    return this.kept.filter((kept) => kept.workspaceId === workspaceId && kept.roomId === roomId);
+  private inRoom(roomId: string, id: string): Kept | undefined {
+    const kept = this.kept.get(id);
+    return kept?.roomId === roomId ? kept : undefined;
   }
 }
