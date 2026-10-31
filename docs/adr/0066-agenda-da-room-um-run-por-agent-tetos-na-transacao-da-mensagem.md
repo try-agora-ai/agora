@@ -1,6 +1,6 @@
 # ADR-0066: Todo run entra pela agenda da Room, que atende um pedido por vez por agent e até 3 runs por Room, e os tetos da mensagem são conferidos na transação dela
 
-Status: proposta
+Status: proposta; emendada (ADR-0078: o run que espera a conexão de uma conta pessoal libera o lugar como o que aguarda aprovação)
 Data: 2026-10-25
 Origem: #383. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P1, E6 e E13). Substitui partes do ADR-0034.
 

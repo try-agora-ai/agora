@@ -1,6 +1,6 @@
 # ADR-0044: Os Connectors são um serviço TypeScript com banco próprio, a fila de upsert é um workflow do Temporal por documento com o payload no armazenamento de objetos, e as fontes entram por OAuth de um Owner e por varredura
 
-Status: proposta
+Status: proposta; emendada (ADR-0077: o `state` também liga a Tool que o Owner conecta por OAuth)
 Data: 2026-10-18
 Origem: #244. Aplica as decisões de engenharia do épico #2 ("Decisões já tomadas"), o ADR-0004 e o DEC-053. Emendado pela #247 (2026-10-19): o fluxo OAuth com que um Owner conecta uma fonte e o `state` contra CSRF. A #255 (2026-10-20) liga o `state` à Connection que um Owner reconecta pelo mesmo fluxo (ADR-0051). A task queue `connectors`, que ficou pendente aqui, nasceu com o sync do Notion (#251, ADR-0049). Emendado pela #288 (2026-10-22): a versão de cada upsert, para o Core recusar o que chega depois de uma escrita mais nova. Emendado pela #325 (2026-10-23): a recuperação dos lançamentos que o Temporal não confirmou, e os limites dela.
 
