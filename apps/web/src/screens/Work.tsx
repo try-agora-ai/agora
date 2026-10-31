@@ -19,6 +19,7 @@ import { WorkSearchField, WorkSearchResults } from "@/components/agora/work-sear
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
+import { usePageFocus, usePageTitle } from "@/hooks/use-page-title.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { useWorkSearch } from "@/hooks/use-work-search.ts";
@@ -159,6 +160,10 @@ export function Work({
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
   const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
+  // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
+  const main = useRef<HTMLElement>(null);
+  usePageTitle(main);
+  usePageFocus(main, path);
   useEffect(() => {
     if (initialOpening && initialOpening.roomId !== roomId) initialOpening.controller.abort();
   }, [initialOpening, roomId]);
@@ -649,7 +654,7 @@ export function Work({
         signingOut={signingOut}
         signOutError={signOutError}
       />
-      <main className="min-w-0 flex-1 bg-background">
+      <main ref={main} className="min-w-0 flex-1 bg-background">
         {/* #497: always on the page, so a screen reader announces the access lost with the Room open; the Room's name
             only, never anything of its conversation. */}
         <p role="status" className="sr-only">

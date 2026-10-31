@@ -347,6 +347,8 @@ export function Composer({
       <form
         // #471: the box the Room's shell holds in place while the Room is read.
         data-slot="composer"
+        // #475: a move to the Room takes the focus to its first field, the message (#108).
+        data-editor
         onSubmit={submit}
         className={cn(
           "flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
