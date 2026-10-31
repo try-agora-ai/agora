@@ -106,11 +106,11 @@ Decisão do fundador (#109, 2026-10-15). O componente é o `Overlay / Dialog` de
 | --- | --- | --- |
 | Tarefa curta que precisa de resposta antes de seguir e cabe numa vista. Bloqueia a página. | `Overlay / Dialog`, Kind=Form | New room, Add people and agents, renomear |
 | Ação destrutiva ou difícil de desfazer | `Overlay / Dialog`, Kind=Alert | Arquivar agent, remover membro, sair da Room |
-| Conteúdo que complementa a página e pede mais espaço ou leitura ao lado | `Sheet`, pela direita, 400 ou 560 de largura | Detalhes do agent, configurações da Room |
+| Conteúdo que complementa a página e pede mais espaço ou leitura ao lado | `Sheet`, pela direita, 400 ou 560 de largura | Detalhes do agent |
 | Escolha pequena presa ao elemento que a abriu, sem bloquear a página | Popover; fecha ao escolher ou no clique fora | Seletor de menção, menu do workspace, filtros |
 | Trabalho longo, em vários passos ou de alto risco, ou que precisa do conteúdo que o modal esconderia | Página inteira | Agent com muitas configurações |
 
-Os painéis Members, Context e Metis fazem parte do layout: não são sobreposições.
+Os painéis Room settings (400 de largura, #420), Context e Metis fazem parte do layout, ao lado da conversa: não são sobreposições.
 
 **Tamanhos.** Small, 440: um ou dois campos, e todo Alert. Medium, 560: formulário curto ou lista com busca. Large, 720: lista com detalhes ou formulário em seções; maior que isso vira página. A altura vai até 85% da viewport, e só o corpo rola. Em tela estreita, a largura é a viewport menos 16 de cada lado. A ação principal nomeia o resultado ("Create room", "Add 3 members"), nunca "OK".
 

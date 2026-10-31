@@ -1,5 +1,5 @@
-import { Layers, Pencil, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, Settings } from "lucide-react";
+import type { ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { PeopleGroup } from "./people-group.tsx";
 
@@ -12,19 +12,16 @@ type Props =
       action?: ReactNode;
     }
   | {
-      /** pen.dev: Context=Room, the Room's name and its buttons. */
+      /** Context=Room: the Room's name and the triggers of Room settings (#420). */
       context: "Room";
       title: string;
       /** pen.dev: Online=Yes|No. Who else has the Room open (#15); empty shows nothing. */
       online: Array<{ userId: string; name: string }>;
-      /** pen.dev: Rename=Yes|No. Only an admin may rename (#115), so a member's header leaves it out. */
-      rename?: () => void;
-      /** Whether the Collections panel is open (#259): its button sits before Members (design/242-room-collections). */
-      collectionsOpen: boolean;
-      toggleCollections: () => void;
-      /** Whether the Members panel is open (#14). */
-      membersOpen: boolean;
-      toggleMembers: () => void;
+      /** Whether Room settings is open; the name and the gear open it, at People, and close it. */
+      settingsOpen: boolean;
+      toggleSettings: (trigger: HTMLElement) => void;
+      /** The gear, which takes the focus back when the panel opened by the address closes. */
+      settingsRef?: Ref<HTMLButtonElement>;
     };
 
 /**
@@ -34,36 +31,38 @@ type Props =
 export function WorkHeader(props: Props) {
   return (
     <header className="flex h-13 shrink-0 items-center gap-3">
-      <h1 className="flex-1 truncate text-lg leading-normal font-semibold">{props.title}</h1>
+      <h1 className="flex min-w-0 flex-1 text-lg leading-normal font-semibold">
+        {props.context === "Room" ? (
+          // agora-design-system, #419: the Room's name opens Room settings. Named by the name, so the heading keeps it.
+          <button
+            type="button"
+            title="Open Room settings"
+            aria-expanded={props.settingsOpen}
+            onClick={(event) => props.toggleSettings(event.currentTarget)}
+            className="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <span className="truncate">{props.title}</span>
+            <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        ) : (
+          <span className="truncate">{props.title}</span>
+        )}
+      </h1>
       {props.context === "Work" ? (
         props.action
       ) : (
         <>
           <PeopleGroup who="online" people={props.online} />
-          {props.rename && (
-            <Button variant="ghost" size="icon" className="size-9" aria-label="Rename Room" onClick={props.rename}>
-              <Pencil className="size-5" />
-            </Button>
-          )}
           <Button
             variant="ghost"
             size="icon"
             className="size-9 aria-expanded:bg-secondary"
-            aria-label="Collections"
-            aria-expanded={props.collectionsOpen}
-            onClick={props.toggleCollections}
+            ref={props.settingsRef}
+            aria-label="Room settings"
+            aria-expanded={props.settingsOpen}
+            onClick={(event) => props.toggleSettings(event.currentTarget)}
           >
-            <Layers className="size-5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-9 aria-expanded:bg-secondary"
-            aria-label="Members"
-            aria-expanded={props.membersOpen}
-            onClick={props.toggleMembers}
-          >
-            <Users className="size-5" />
+            <Settings className="size-5" />
           </Button>
         </>
       )}

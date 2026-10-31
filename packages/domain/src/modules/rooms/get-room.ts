@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
+import { canManageMembers, canManageRoomAgents, canManageRoomCollections, canRenameRoom } from "../policy/index.ts";
 import { openRoomForReading } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
 import { listLiveMembers, listRoomAgentIds, type RoomRole, type RoomView } from "./rooms.repo.ts";
@@ -14,6 +15,11 @@ export type RoomDetail = RoomView & {
   agents: Array<{ agentId: string; name: string; archived: boolean }>;
   /** #365: the Room's last seq, read with the person's membership; what they write in this opening is sent with it. */
   lastSeq: number;
+  /** #420: what the person may change in the Room, decided by the `policy` module on the membership read with it. */
+  canRename: boolean;
+  canManageMembers: boolean;
+  canManageAgents: boolean;
+  canManageCollections: boolean;
 };
 
 export async function getRoom(
@@ -34,6 +40,10 @@ export async function getRoom(
   return ok({
     ...access.value.room,
     lastSeq: access.value.lastSeq,
+    canRename: canRenameRoom(auth, access.value),
+    canManageMembers: canManageMembers(auth, access.value),
+    canManageAgents: canManageRoomAgents(auth, access.value),
+    canManageCollections: canManageRoomCollections(access.value),
     agents: agentIds.map((agentId) => {
       const agent = agents.get(agentId);
       // room_agent points to agent with a foreign key in the same workspace, and agents are never deleted.

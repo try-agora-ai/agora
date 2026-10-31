@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
 const OLGA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Olga Prado", email: "olga@example.com" };
@@ -48,7 +49,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = OLGA, roo
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
-      room={room}
+      room={roomAs(room, user.id)}
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
@@ -61,8 +62,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = OLGA, roo
 }
 
 async function openMembers() {
-  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
-  return screen.getByRole("complementary", { name: "Members" });
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  return screen.getByRole("complementary", { name: "Room settings" });
 }
 
 const readOnlyBar = () => screen.getByRole("region", { name: "Read-only" });
@@ -102,7 +103,7 @@ it("a member of the Room sees the notice that workspace Owners can read the conv
 
   const panel = await openMembers();
 
-  expect(within(panel).getByRole("note", { name: "Room access" })).toHaveTextContent(
+  expect(within(panel).getByRole("region", { name: "Access" })).toHaveTextContent(
     "Workspace Owners can read this conversation.",
   );
   expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
