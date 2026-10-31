@@ -22,7 +22,9 @@ export async function serveBuild(directory, compressed) {
         response.writeHead(502).end();
         return;
       }
-      const asset = path.startsWith("/assets/") || path.includes(".") ? path.slice(1) : "index.html";
+      // #679: as nginx, the sign-in page's addresses get index.html, with the entry's image, and every other app.html.
+      const page = path === "/" || path === "/sign-in" ? "index.html" : "app.html";
+      const asset = path.startsWith("/assets/") || path.includes(".") ? path.slice(1) : page;
       const file = resolve(root, asset);
       if (!file.startsWith(root + sep)) {
         response.writeHead(403).end();
