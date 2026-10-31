@@ -121,6 +121,10 @@
       "type": "color",
       "value": "#7fcf9f"
     },
+    "color/sidebar-destructive": {
+      "type": "color",
+      "value": "#f97066"
+    },
     "color/message-own": {
       "type": "color",
       "value": "#dcdad2"

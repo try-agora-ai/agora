@@ -31,7 +31,11 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
   }, [activeOptionKey]);
   const noAgent = !options.some((option) => option.type === "agent");
   return (
-    <div className="absolute right-0 bottom-full left-0 z-10 mb-2 flex max-h-80 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md">
+    <div
+      // #716: over the Room, in the warm palette of what floats (index.css).
+      data-surface="floating"
+      className="absolute right-0 bottom-full left-0 z-10 mb-2 flex max-h-80 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md"
+    >
       <div
         id={id}
         role="listbox"

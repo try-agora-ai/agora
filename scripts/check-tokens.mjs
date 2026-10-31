@@ -84,14 +84,25 @@ export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
   const theme = css.match(/@theme inline\s*{([^}]*)}/)?.[1] ?? "";
   const outsideTheme = css.replace(/@theme inline\s*{[^}]*}/, "");
   const blocks = [...outsideTheme.matchAll(/([^{};]+){([^{}]*)}/g)].filter((m) => /--[\w-]+\s*:/.test(m[2]));
-  const selectors = blocks.map((m) => m[1].trim());
-  if (selectors.length !== 1 || selectors[0] !== ":root") {
+  const roots = blocks.filter((m) => m[1].trim() === ":root");
+  const rootNames = new Set(roots.flatMap((m) => Object.keys(declarations(m[2]))));
+  // #716: a surface in another palette, as what floats over a page, is a block that only points tokens at others of
+  // :root (`var(--x)`, or a color derived from one), so every value still comes from the library.
+  const pointsAtRoot = (value) =>
+    !value.includes("#") &&
+    [...value.matchAll(/var\(--([\w-]+)\)/g)].length > 0 &&
+    [...value.matchAll(/var\(--([\w-]+)\)/g)].every((m) => rootNames.has(m[1]));
+  const valued = blocks.filter(
+    (m) => m[1].trim() === ":root" || !Object.values(declarations(m[2])).every(pointsAtRoot),
+  );
+  const selectors = valued.map((m) => m[1].trim());
+  if (roots.length !== 1 || selectors.length !== 1) {
     const extra = selectors.filter((s, i) => !(s === ":root" && i === selectors.indexOf(":root")));
     return [
       `index.css declares tokens in ${extra.map((s) => `\`${s}\``).join(", ")}; keep a single :root block, the library has only the Light mode (docs/DESIGN.md).`,
     ];
   }
-  const root = declarations(blocks[0][2]);
+  const root = declarations(roots[0][2]);
   const themed = declarations(theme);
   const problems = [];
 
