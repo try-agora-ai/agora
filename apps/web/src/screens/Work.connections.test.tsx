@@ -481,7 +481,7 @@ it("Info shows a skeleton until the sync is read, and keeps the state shown when
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
   vi.setSystemTime(new Date("2026-10-22T12:45:00.000Z"));
   const held = Promise.withResolvers<{ status: number; body: unknown }>();
-  notionPage({
+  const { api } = notionPage({
     [`/api/library/connections/${NOTION.id}/sync`]: [
       held.promise,
       { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
@@ -497,9 +497,39 @@ it("Info shows a skeleton until the sync is read, and keeps the state shown when
   const summary = await screen.findByRole("region", { name: "Sync" });
   expect(info.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
   await vi.advanceTimersByTimeAsync(5_000);
+  await waitFor(() => expect(api.requests.filter((request) => request.endsWith(`${NOTION.id}/sync`))).toHaveLength(2));
+  await vi.advanceTimersByTimeAsync(0);
 
   expect(within(summary).getByText("Syncing")).toBeVisible();
   expect(screen.queryByText("Couldn't read how the sync stands. Agora tries again in a few seconds.")).toBeNull();
+});
+
+// fails if: a sync that could not be read keeps its skeleton beside the error, or a Connection with nothing chosen
+// leaves an empty line where what it syncs goes
+it("Info shows only the error when the sync cannot be read, and nothing for a Connection with nothing chosen", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/sync`]: [
+      { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
+    ],
+    [`/api/library/connections/${NOTION.id}/collections`]: { status: 200, body: { collections: [] } },
+  });
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+  expect(await within(info).findByRole("alert")).toHaveTextContent(
+    "Couldn't read how the sync stands. Agora tries again in a few seconds.",
+  );
+  expect(info.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+});
+
+it("Info of a Connection with nothing chosen says nothing of what it syncs", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+    [`/api/library/connections/${NOTION.id}/documents?list=cut&limit=3`]: NO_DOCUMENTS,
+    [`/api/library/connections/${NOTION.id}/documents?list=skipped&limit=3`]: NO_DOCUMENTS,
+    [`/api/library/connections/${NOTION.id}/collections`]: { status: 200, body: { collections: [] } },
+  });
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+  await within(info).findByRole("region", { name: "Sync" });
+  expect(info.querySelector("p:empty")).toBeNull();
 });
 
 // fails if: the page, given another Connection without being remounted, keeps reading the Used by of the first
