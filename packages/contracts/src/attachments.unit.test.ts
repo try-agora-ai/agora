@@ -130,3 +130,20 @@ it("the files of a message read from the log keep their bare id, name, kind and 
   expect(StoredAttachmentRefs.safeParse([{ ...stored[0], url: "x" }]).success).toBe(false);
   expect(StoredAttachmentRefs.safeParse({ ...stored[0] }).success).toBe(false);
 });
+
+// fails if: a message of files only is refused, or one with neither text nor files is accepted (#709, founder's decision)
+it("a message may have no text when it has files, and needs text when it has none", () => {
+  const filesOnly = PostMessageBody.safeParse({ eventId, text: "  ", attachments: fileIds(1) });
+  const nothing = PostMessageBody.safeParse({ eventId, text: "  " });
+  const noFiles = PostMessageBody.safeParse({ eventId, text: "", attachments: [] });
+
+  expect(filesOnly.success && filesOnly.data.text).toBe("");
+  expect(
+    nothing.success ? null : nothing.error.issues.map((issue) => [issue.code, issue.path.join("."), issue.message]),
+  ).toEqual([["custom", "text", "Write a message before sending it."]]);
+  const long = PostMessageBody.safeParse({ eventId, text: "a".repeat(20_001), attachments: fileIds(1) });
+  expect(long.success ? null : long.error.issues.map((issue) => issue.message)).toEqual([
+    "Use at most 20,000 characters in a message.",
+  ]);
+  expect(noFiles.success).toBe(false);
+});

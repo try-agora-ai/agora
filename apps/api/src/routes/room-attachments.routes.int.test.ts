@@ -343,3 +343,33 @@ it("each upload is counted by its outcome only", async () => {
   });
   expect(added).toEqual([1, 1, 1]);
 });
+
+// fails if: a message of files only is refused, or one with neither text nor files is accepted (#709)
+it("a message of files only is posted, and one with neither text nor files is refused", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, roomId } = await generalOf(app, deps, ada, "Acme");
+  const sent = await expectJson(
+    await upload(app, session, roomId, { name: "Plan.md", body: "x" }),
+    201,
+    AttachmentResponse,
+  );
+
+  const filesOnly = await expectJson(
+    await postJson(app, session, `/rooms/${roomId}/messages`, {
+      eventId: nextEventId(),
+      text: "",
+      attachments: [sent.id],
+    }),
+    201,
+    RoomEvent,
+  );
+  const nothing = await expectJson(
+    await postJson(app, session, `/rooms/${roomId}/messages`, { eventId: nextEventId(), text: "" }),
+    400,
+    Problem,
+  );
+
+  expect(filesOnly.payload).toEqual({ text: "", attachments: [sent] });
+  expect(nothing.detail).toBe("text: Write a message before sending it.");
+});
