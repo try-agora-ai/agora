@@ -179,7 +179,7 @@ it("opening an agent goes to its page, at its own address, with Info and Used by
 });
 
 // fails if: the agent's page does not lead back to Agents, to its editor or to a Room of Used by
-it("the agent's page leads back to Agents, to its editor, and to a Room it is in", async () => {
+it("the agent's page leads back to Agents, to its editor, and to a Room it is in; the catalog's Edit to the editor", async () => {
   const used = { rooms: [{ id: ROOM_A.id, name: ROOM_A.name }], otherRooms: 0 };
   renderApp(
     {
@@ -206,6 +206,13 @@ it("the agent's page leads back to Agents, to its editor, and to a Room it is in
   fireEvent.click(screen.getByRole("button", { name: "All agents" }));
   await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
   await screen.findByRole("list", { name: "Workspace agents" });
+  // The catalog's own Edit, in the row's menu, leads to the same editor.
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Actions for Atlas" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/agents/${ATLAS.id}/edit`));
 
   await page();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
