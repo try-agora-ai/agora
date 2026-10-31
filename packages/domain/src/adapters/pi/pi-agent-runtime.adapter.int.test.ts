@@ -545,7 +545,8 @@ describe("the pi agent runtime", () => {
     const request = [
       "[Maya]: file this",
       '<attachment name="Plan.md" cut="true">',
-      "zqsecretplan",
+      "zqsecretplan with spaces",
+      "and a second line",
       "</attachment>",
       "between the files",
       '<attachment name="Notes \\"v2\\".md">',

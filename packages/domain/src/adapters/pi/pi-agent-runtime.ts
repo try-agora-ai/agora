@@ -191,17 +191,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
   models.setProvider(codexProvider);
   models.setProvider(anthropicProvider());
 
-  /** The provider's model of `id`: a subscription's lists under its provider, standard Codex under OpenAI (ADR-0076). */
-  const listedOf = (id: string) => {
-    const subscription = subscriptionModel(id);
-    return models.getModel(
-      subscription?.provider === "openai-codex" ? "openai" : (subscription?.provider ?? "openai"),
-      id,
-    );
-  };
-
   return {
-    readsImages: (model) => listedOf(model)?.input.includes("image") === true,
+    // #709 (c2b): pi lists a subscription's model under its provider too, with what it reads.
+    readsImages: (model) =>
+      models.getModel(subscriptionModel(model)?.provider ?? "openai", model)?.input.includes("image") === true,
     async reply(input): Promise<AgentReply> {
       const subscription = subscriptionModel(input.model);
       if (
@@ -213,7 +206,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
       }
       const codex = subscription?.provider === "openai-codex";
-      const listed = listedOf(input.model);
+      const listed = models.getModel(codex ? "openai" : (subscription?.provider ?? "openai"), input.model);
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
       // ADR-0076: pi lists standard Codex under OpenAI; only its transport and endpoint change for OAuth.
       const model = {
