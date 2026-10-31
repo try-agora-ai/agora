@@ -1,3 +1,4 @@
+import { StoredAttachmentRefs } from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -839,6 +840,15 @@ function toRoomEvent(row: EventRow): RoomEvent {
       return { ...base, type: "message.posted", payload: { ...reply, citations: citationsOf(citations) } };
     }
     const mentions = field("mentions");
+    // #709: only a message sent with files has them, with its mentions when it has them.
+    const attachments = field("attachments");
+    if (attachments !== undefined) {
+      // A payload off this shape is a broken log: the parse throws.
+      const payload = { text, attachments: StoredAttachmentRefs.parse(attachments) };
+      if (mentions === undefined) return { ...base, type: "message.posted", payload };
+      const mentionSpans = mentionSpansOf(field("mentionSpans"));
+      return { ...base, type: "message.posted", payload: { ...payload, mentions: mentionsOf(mentions), mentionSpans } };
+    }
     if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };
     return {
       ...base,

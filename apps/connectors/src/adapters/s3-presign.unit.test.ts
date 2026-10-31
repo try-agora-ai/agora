@@ -37,3 +37,26 @@ it("keeps the port in the address it signs", () => {
   expect(`${url.origin}${url.pathname}`).toBe("http://localhost:7070/agora-connectors/files/a%20b/plan%20%281%29.md");
   expect(url.searchParams.get("X-Amz-Expires")).toBe("300");
 });
+
+// fails if: the Content-Disposition and the Content-Type asked of the storage are left out of the address, or out of
+// what is signed, so it would answer without them or refuse the address (#709 review)
+it("signs the Content-Disposition and the Content-Type asked of the storage, and asks none when none is given", () => {
+  const sign = (response?: { disposition: string; contentType: string }) =>
+    new URL(
+      presignGetUrl(
+        { region: "us-east-1", accessKeyId: "agora", secretAccessKey: "agora-local-secret" },
+        { protocol: "http:", hostname: "localhost", port: 7070, path: "/agora-connectors/attachments/a" },
+        { now: new Date("2026-10-19T12:00:00Z"), expiresInSeconds: 300, response },
+      ),
+    );
+
+  const plain = sign();
+  const download = sign({ disposition: "attachment; filename*=UTF-8''Plan.md", contentType: "text/markdown" });
+
+  expect([...plain.searchParams.keys()].filter((name) => name.startsWith("response-"))).toEqual([]);
+  expect([
+    download.searchParams.get("response-content-disposition"),
+    download.searchParams.get("response-content-type"),
+  ]).toEqual(["attachment; filename*=UTF-8''Plan.md", "text/markdown"]);
+  expect(download.searchParams.get("X-Amz-Signature")).not.toBe(plain.searchParams.get("X-Amz-Signature"));
+});

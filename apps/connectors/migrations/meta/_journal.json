@@ -120,6 +120,13 @@
       "when": 1792877008094,
       "tag": "0016_connection_removal",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793452044357,
+      "tag": "0017_message_attachment",
+      "breakpoints": true
     }
   ]
 }

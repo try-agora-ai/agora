@@ -7,6 +7,8 @@ import { bodyLimit } from "hono/body-limit";
 import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
+import { type AttachmentRow, findAttachments } from "../attachments/attachments.repo.ts";
+import { attachmentUrl, storeAttachment } from "../attachments/store-attachment.ts";
 import type { Deps } from "../deps.ts";
 import { fileUrl } from "../files/file-url.ts";
 import { type FileView, listFiles } from "../files/list-files.ts";
@@ -39,6 +41,8 @@ type ProblemCode =
   | "unavailable"
   | "source_unavailable"
   | "root_not_found"
+  // #709 review: an attachment's body past its limit.
+  | "payload_too_large"
   | "internal";
 
 function problem(c: Context, status: ContentfulStatusCode, code: ProblemCode, title: string) {
@@ -59,6 +63,21 @@ const toStoredFile = (file: FileView): z.infer<typeof ConnectorsContract.StoredF
   failure_code: file.failureCode,
   created_at: file.createdAt.toISOString(),
   uploaded_by: file.uploadedBy === null ? null : toPublicId("user", file.uploadedBy),
+});
+
+/**
+ * #709 review: a message's attachment is at most 10 MB, which the API checked; with room for the form's parts, and no
+ * more than that even if a caller with the token sends more.
+ */
+const ATTACHMENT_BODY_MAX_BYTES = 10 * 1024 * 1024 + 64 * 1024;
+
+const toStoredAttachment = (row: AttachmentRow): z.infer<typeof ConnectorsContract.StoredAttachment> => ({
+  file_id: toPublicId("file", row.id),
+  name: row.name,
+  kind: row.kind,
+  size_bytes: row.sizeBytes,
+  uploaded_by: toPublicId("user", row.uploadedBy),
+  created_at: row.createdAt.toISOString(),
 });
 
 const toSyncResponse = (sync: SyncView): z.infer<typeof ConnectorsContract.SyncResponse> => ({
@@ -192,6 +211,64 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
         return problem(c, 400, "invalid_request", "The file is not UTF-8 text");
       }
       return c.json(toStoredFile(stored.value), 202);
+    })
+    // #709: a file sent with a message of a Room, in two parts: `metadata` (JSON) and `file`. Not sent to the Core.
+    .post(
+      "/attachments",
+      bodyLimit({
+        maxSize: ATTACHMENT_BODY_MAX_BYTES,
+        onError: (c) => problem(c, 413, "payload_too_large", "Attachment too large"),
+      }),
+      async (c) => {
+        const form = await c.req.parseBody().catch(() => undefined);
+        const metadata = ConnectorsContract.AttachmentMetadata.safeParse(parseJson(form?.metadata));
+        const file = form?.file;
+        // ADR-0014: the name is neither echoed in an error nor logged.
+        if (!metadata.success || !(file instanceof File)) {
+          return problem(c, 400, "invalid_request", "Invalid attachment");
+        }
+        // The schema checked each prefix: what follows it is the bare id (ADR-0013).
+        const stored = await storeAttachment(deps, {
+          workspaceId: metadata.data.workspace_id.slice("workspace_".length),
+          roomId: metadata.data.room_id.slice("room_".length),
+          name: metadata.data.name,
+          kind: metadata.data.kind,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+          uploadedBy: metadata.data.uploaded_by.slice("user_".length),
+        });
+        return c.json(toStoredAttachment(stored), 201);
+      },
+    )
+    // #709: the attachments of a Room among the ids asked, as a message that names them is posted.
+    .get("/attachments", async (c) => {
+      const query = ConnectorsContract.AttachmentListQuery.safeParse(c.req.query());
+      if (!query.success) return problem(c, 400, "invalid_request", "Invalid query");
+      const found = await findAttachments(deps.db, {
+        workspaceId: query.data.workspace_id.slice("workspace_".length),
+        roomId: query.data.room_id.slice("room_".length),
+        ids: query.data.file_ids.split(",").map((id) => id.slice("file_".length)),
+      });
+      return c.json({
+        attachments: found.map(toStoredAttachment),
+      } satisfies z.infer<typeof ConnectorsContract.AttachmentListResponse>);
+    })
+    // #709: an address that downloads an attachment for a few minutes; the API redirects to it whoever reads the Room.
+    .get("/attachments/:fileId/url", async (c) => {
+      const query = ConnectorsContract.AttachmentUrlQuery.safeParse(c.req.query());
+      if (!query.success) return problem(c, 400, "invalid_request", "Invalid query");
+      const id = fromPublicId("file", c.req.param("fileId"));
+      const url =
+        id &&
+        (await attachmentUrl(deps, {
+          workspaceId: query.data.workspace_id.slice("workspace_".length),
+          roomId: query.data.room_id.slice("room_".length),
+          id,
+        }));
+      if (!url) return problem(c, 404, "not_found", "Not found");
+      return c.json({
+        url: url.url,
+        expires_at: url.expiresAt.toISOString(),
+      } satisfies z.infer<typeof ConnectorsContract.FileUrlResponse>);
     })
     // #251, #253: the connector of a Connection an Owner authorized by OAuth, Notion or Google Drive; its id is the
     // Connection's.

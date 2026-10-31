@@ -39,6 +39,7 @@ import { requireSession, requireWorkspace } from "../http/middlewares/session.ts
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { roomAgentRoutes } from "./room-agents.routes.ts";
+import { roomAttachmentRoutes } from "./room-attachments.routes.ts";
 import { roomCitationRoutes } from "./room-citations.routes.ts";
 import { roomCollectionRoutes } from "./room-collections.routes.ts";
 import { roomMemberRoutes } from "./room-members.routes.ts";
@@ -209,7 +210,7 @@ export const roomRoutes = (deps: Deps) =>
     })
     .post("/:roomId/messages", validate("param", RoomParam), validate("json", PostMessageBody), async (c) => {
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
-      const { eventId, text, mentions, mentionSpans, openedAtSeq } = c.req.valid("json");
+      const { eventId, text, mentions, mentionSpans, openedAtSeq, attachments } = c.req.valid("json");
       // The schema checked each mention's id against its type, and each place against a listed mention.
       const result = await postMessageAndRequestRuns({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId,
@@ -218,6 +219,8 @@ export const roomRoutes = (deps: Deps) =>
         mentions: mentions.flatMap((mention) => fromMentionDto(mention) ?? []),
         mentionSpans: mentionSpans.flatMap((span) => fromMentionDto(span) ?? []),
         openedAtSeq,
+        // The schema checked each prefix: what follows it is the bare id (ADR-0013).
+        attachments: attachments?.map((id) => id.slice("file_".length)),
       });
       if (!result.ok) {
         switch (result.error.code) {
@@ -287,6 +290,14 @@ export const roomRoutes = (deps: Deps) =>
             return problem(c, EVENT_ID_CONFLICT);
           case "room_archived":
             return problem(c, ROOM_ARCHIVED);
+          // #709: the composer sends the files again before the message.
+          case "attachment_not_found":
+            return problem(c, {
+              status: 409,
+              code: "attachment_not_found",
+              title: "Attachment not found",
+              detail: "A file of this message was not sent to this Room. Attach it again.",
+            });
           default:
             return assertNever(result.error);
         }
@@ -318,6 +329,7 @@ export const roomRoutes = (deps: Deps) =>
     })
     // The sub-apps sit behind the session and workspace check above.
     .route("/", roomAgentRoutes(deps))
+    .route("/:roomId", roomAttachmentRoutes(deps))
     .route("/", roomCitationRoutes(deps))
     .route("/", roomCollectionRoutes(deps))
     .route("/", roomMemberRoutes(deps))

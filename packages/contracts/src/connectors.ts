@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { AttachmentKind } from "./attachments.ts";
 import { SourceNodeId, SourceRootKind } from "./connections.ts";
 import { CoreContract } from "./core.generated.ts";
 import { CredentialsContract } from "./credentials.generated.ts";
-import { ConnectionId, FileId, UserId } from "./ids.ts";
+import { ConnectionId, FileId, RoomId, UserId } from "./ids.ts";
 
 // The bodies of the Connectors' internal HTTP (ADR-0044), which only the API calls. They are in the Core's form
 // (snake_case), because an upsert request is forwarded to the Core as it is.
@@ -218,6 +219,40 @@ const FileRemovalRequest = z.strictObject({ workspace_id: CoreContract.Workspace
 /** #316: `removed` is false when it was removed before: a repetition changes nothing. */
 const RemovalResponse = z.strictObject({ removed: z.boolean() });
 
+/**
+ * #709: the part of `POST /v1/attachments` beside the file: the Room whose message it goes with, and who sent it. An
+ * attachment is kept as it was sent and never goes to the Core: it is not in the Library's search.
+ */
+const AttachmentMetadata = z.strictObject({
+  workspace_id: CoreContract.WorkspaceId,
+  room_id: RoomId,
+  name: z.string().min(1).max(255),
+  kind: AttachmentKind,
+  uploaded_by: UserId,
+});
+
+/** #709: an attachment the Connectors keep. */
+const StoredAttachment = z.strictObject({
+  file_id: FileId,
+  name: z.string(),
+  kind: AttachmentKind,
+  size_bytes: z.number().int().min(0),
+  uploaded_by: UserId,
+  created_at: z.iso.datetime(),
+});
+
+/** #709: query of `GET /v1/attachments`: the attachments of a Room among `file_ids`, comma separated, at most 5. */
+const AttachmentListQuery = z.object({
+  workspace_id: CoreContract.WorkspaceId,
+  room_id: RoomId,
+  file_ids: z.string().regex(/^file_[0-9a-f-]{36}(,file_[0-9a-f-]{36}){0,4}$/),
+});
+
+const AttachmentListResponse = z.strictObject({ attachments: z.array(StoredAttachment) });
+
+/** #709: who asks for an attachment's temporary address: its workspace and its Room, which must be the attachment's. */
+const AttachmentUrlQuery = z.object({ workspace_id: CoreContract.WorkspaceId, room_id: RoomId });
+
 /** The requests and responses of the Connectors' internal HTTP API, by route. */
 export const ConnectorsContract = {
   FileKind,
@@ -243,4 +278,9 @@ export const ConnectorsContract = {
   ConnectionRemovalRequest,
   FileRemovalRequest,
   RemovalResponse,
+  AttachmentMetadata,
+  StoredAttachment,
+  AttachmentListQuery,
+  AttachmentListResponse,
+  AttachmentUrlQuery,
 } as const;
