@@ -1,6 +1,6 @@
 # ADR-0078: A Tool instalada é de conta compartilhada ou pessoal; na pessoal, o run usa só a conta de quem o pediu, só o dono da conta aprova a escrita com ela, e o run pausa pedindo a conexão quando ela falta
 
-Status: proposta
+Status: aceita (fundador, 2026-10-30)
 Data: 2026-10-30
 Origem: #619, fatia 0 do épico #618. Registra as decisões D1, D2, D3 e D6 do épico, tomadas pelo fundador em 2026-10-30. Emenda os ADRs 0043, 0063, 0064, 0066 e 0069; usa o ADR-0077.
 
