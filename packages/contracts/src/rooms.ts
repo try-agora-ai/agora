@@ -38,12 +38,14 @@ export const CitationFileParam = z.strictObject({
  * #285: query of `GET /rooms/:roomId/citations`: the seqs of the agents' replies whose citations to read, comma
  * separated, at most a page of the log (50).
  */
-export const CitationStatesQuery = z.strictObject({
-  seqs: z
-    .string()
-    .regex(/^[1-9]\d{0,15}(,[1-9]\d{0,15}){0,49}$/, { error: "List up to 50 seqs, separated by commas." })
-    .transform((seqs) => [...new Set(seqs.split(",").map(Number))]),
-});
+const repliesQuery = () =>
+  z.strictObject({
+    seqs: z
+      .string()
+      .regex(/^[1-9]\d{0,15}(,[1-9]\d{0,15}){0,49}$/, { error: "List up to 50 seqs, separated by commas." })
+      .transform((seqs) => [...new Set(seqs.split(",").map(Number))]),
+  });
+export const CitationStatesQuery = repliesQuery();
 
 /**
  * #285: response of `GET /rooms/:roomId/citations`: what each citation of the replies asked for is now, read when
@@ -68,6 +70,28 @@ export const CitationStatesResponse = z.strictObject({
   ),
 });
 export type CitationStatesResponse = z.infer<typeof CitationStatesResponse>;
+
+/** #666: query of `GET /rooms/:roomId/replies`: the seqs of the agents' replies whose runs to read, as for citations. */
+export const ReplyRunsQuery = repliesQuery();
+
+/**
+ * #666: response of `GET /rooms/:roomId/replies`: the run that posted each agent's reply asked for, for the header of
+ * the reply: how long it took (from when it was asked for, as Manage → Runs counts it) and how many steps, and whether
+ * the reader may open it in Manage → Runs. Never why a run failed (ADR-0040) nor what a Tool answered. A seq that is not
+ * an agent's reply is left out.
+ */
+export const ReplyRunsResponse = z.strictObject({
+  replies: z.array(
+    z.strictObject({
+      seq: z.number().int().positive(),
+      runId: RunId,
+      durationMs: z.number().int().min(0).nullable(),
+      steps: z.number().int().min(0),
+      canSeeRun: z.boolean(),
+    }),
+  ),
+});
+export type ReplyRunsResponse = z.infer<typeof ReplyRunsResponse>;
 
 const RoomSummary = z.strictObject({
   id: RoomId,

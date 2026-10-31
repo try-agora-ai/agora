@@ -15,6 +15,7 @@ export { getWorkspaceRun, type WorkspaceRunDetail } from "./get-workspace-run.ts
 export { interruptAction } from "./interrupt-action.ts";
 export { listGateDecisions } from "./list-gate-decisions.ts";
 export { listOutputChecks } from "./list-output-checks.ts";
+export { listReplyRuns } from "./list-reply-runs.ts";
 export { listRoomsWithApprovals } from "./list-rooms-with-approvals.ts";
 export { listRunsNeedingAttention, type RunNeedingAttention } from "./list-runs-needing-attention.ts";
 export { listWorkspaceRuns } from "./list-workspace-runs.ts";

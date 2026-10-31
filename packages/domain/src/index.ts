@@ -173,6 +173,7 @@ export {
   interruptAction,
   listGateDecisions,
   listOutputChecks,
+  listReplyRuns,
   listRoomsWithApprovals,
   listRunsNeedingAttention,
   listWorkspaceRuns,
