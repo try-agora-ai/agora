@@ -31,6 +31,7 @@ import {
   NodeListResponse,
   Problem,
   type ProblemCode,
+  ReplyRunsResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
   RoomCreatedResponse,
@@ -448,6 +449,18 @@ export const fetchCitationStates = (client: ApiClient, roomId: string, seqs: num
       ),
     200,
     CitationStatesResponse,
+  );
+
+/** #666: the run behind each agent's reply among `seqs`, for the header of the reply. */
+export const fetchReplyRuns = (client: ApiClient, roomId: string, seqs: number[], signal?: AbortSignal) =>
+  read(
+    () =>
+      client.rooms[":roomId"].replies.$get(
+        { param: { roomId }, query: { seqs: seqs.join(",") } },
+        { init: { signal } },
+      ),
+    200,
+    ReplyRunsResponse,
   );
 
 export const fetchRoomCollections = (client: ApiClient, roomId: string, signal?: AbortSignal) =>

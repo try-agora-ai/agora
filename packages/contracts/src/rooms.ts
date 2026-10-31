@@ -69,6 +69,28 @@ export const CitationStatesResponse = z.strictObject({
 });
 export type CitationStatesResponse = z.infer<typeof CitationStatesResponse>;
 
+/** #666: query of `GET /rooms/:roomId/replies`: the seqs of the agents' replies whose runs to read, as for citations. */
+export const ReplyRunsQuery = CitationStatesQuery;
+
+/**
+ * #666: response of `GET /rooms/:roomId/replies`: the run that posted each agent's reply asked for, for the header of
+ * the reply: how long it took (from when it was asked for, as Manage → Runs counts it) and how many steps, and whether
+ * the reader may open it in Manage → Runs. Never why a run failed (ADR-0040) nor what a Tool answered. A seq that is not
+ * an agent's reply is left out.
+ */
+export const ReplyRunsResponse = z.strictObject({
+  replies: z.array(
+    z.strictObject({
+      seq: z.number().int().positive(),
+      runId: RunId,
+      durationMs: z.number().int().min(0).nullable(),
+      steps: z.number().int().min(0),
+      canSeeRun: z.boolean(),
+    }),
+  ),
+});
+export type ReplyRunsResponse = z.infer<typeof ReplyRunsResponse>;
+
 const RoomSummary = z.strictObject({
   id: RoomId,
   name: z.string(),

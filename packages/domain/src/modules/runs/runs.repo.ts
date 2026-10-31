@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -451,4 +451,47 @@ export async function findUnfinishedRoomRuns(db: Db | Tx, auth: AuthContext, roo
       ),
     );
   return rows.map(toRecord);
+}
+
+/** #666: a run that posted a reply in the Room, with what the header of the reply shows of it. */
+export type PostedRun = {
+  id: string;
+  agentId: string;
+  triggerSeq: number;
+  createdAt: Date;
+  finishedAt: Date | null;
+  steps: number;
+};
+
+/**
+ * #666: the runs of `roomId` that posted a reply, done or cancelled with their partial text (#37), for each agent and
+ * the message that asked it, among `asked`; the newest first, so a run repeated by "Try again" (#233) comes before the
+ * one that failed.
+ */
+export async function findPostedRuns(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  asked: Array<{ agentId: string; triggerSeq: number }>,
+): Promise<PostedRun[]> {
+  if (asked.length === 0) return [];
+  return db
+    .select({
+      id: run.id,
+      agentId: run.agentId,
+      triggerSeq: run.triggerSeq,
+      createdAt: run.createdAt,
+      finishedAt: run.finishedAt,
+      steps: run.steps,
+    })
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, roomId),
+        or(eq(run.status, "done"), and(eq(run.status, "cancelled"), eq(run.outcome, "partial_posted"))),
+        or(...asked.map((each) => and(eq(run.agentId, each.agentId), eq(run.triggerSeq, each.triggerSeq)))),
+      ),
+    )
+    .orderBy(desc(run.createdAt), desc(run.id));
 }

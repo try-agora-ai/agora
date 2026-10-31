@@ -3,6 +3,8 @@ import {
   DecideApprovalBody,
   DismissRunBody,
   fromPublicId,
+  ReplyRunsQuery,
+  type ReplyRunsResponse,
   type RetryRunResponse,
   RoomParam,
   RoomRunParam,
@@ -15,6 +17,7 @@ import {
   type Deps,
   decideApproval,
   dismissRun,
+  listReplyRuns,
   listRunsNeedingAttention,
   type RunNeedingAttention,
   retryRun,
@@ -64,6 +67,18 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
  */
 export const roomRunRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
+    // #666: the run behind each agent's reply, for the header of the reply.
+    .get("/:roomId/replies", validate("param", RoomParam), validate("query", ReplyRunsQuery), async (c) => {
+      const result = await listReplyRuns({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        seqs: c.req.valid("query").seqs,
+      });
+      if (!result.ok) return problem(c, NOT_FOUND);
+      const body: ReplyRunsResponse = {
+        replies: result.value.map((reply) => ({ ...reply, runId: toPublicId("run", reply.runId) })),
+      };
+      return c.json(body, 200);
+    })
     .get("/:roomId/runs/attention", validate("param", RoomParam), async (c) => {
       const result = await listRunsNeedingAttention({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",

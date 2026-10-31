@@ -2,12 +2,14 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
 import type { CitedSource } from "@/lib/citations.ts";
+import { formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
 import { MessageMarkdown } from "./message-markdown.tsx";
 import { RenderBoundary } from "./render-boundary.tsx";
+import { RunSteps } from "./run-steps.tsx";
 import { SourceItem } from "./source-item.tsx";
 
 /** Where a mention sits in the text of a message (#17). */
@@ -39,6 +41,8 @@ type Props = Variant & {
   highlighted?: boolean;
   /** The sources an agent's reply cites (#250), by number; a reply without them shows no list of sources. */
   citations?: CitedSource[];
+  /** #666: an agent's reply: when it was posted and, once read, its run's duration and steps. */
+  reply?: { at: string; run?: Parameters<typeof RunSteps>[0] | undefined };
 };
 
 /**
@@ -97,6 +101,7 @@ function MessageContent(props: Props) {
     seq,
     highlighted = false,
     citations = [],
+    reply,
   } = props;
   const agent = actor === "agent";
   // pen.dev: the agent's bubble overrides the initials of People / Avatar, Kind=Agent, to the foreground (#176).
@@ -136,10 +141,18 @@ function MessageContent(props: Props) {
           >
             {state === "mentionsYou" && <span className="sr-only">Mentions you</span>}
             {agent ? (
-              <p className="flex items-center gap-2 text-13 leading-5 font-medium">
-                {authorName}
-                <Badge variant="agent">Agent</Badge>
-              </p>
+              <div className="flex flex-col gap-0.5">
+                <p className="flex items-center gap-2 text-13 leading-5 font-medium">
+                  {authorName}
+                  <Badge variant="agent">Agent</Badge>
+                  {reply && (
+                    <time dateTime={reply.at} className="text-xs leading-normal font-normal text-muted-foreground">
+                      {formatTime(new Date(reply.at))}
+                    </time>
+                  )}
+                </p>
+                {reply?.run && <RunSteps {...reply.run} />}
+              </div>
             ) : (
               <p className={cn("text-13 leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
             )}
