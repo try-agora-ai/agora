@@ -28,7 +28,7 @@ export function HistoryLoader(props: Props) {
     return (
       <div
         role="status"
-        className="flex h-8 shrink-0 items-center justify-center gap-2 text-xs leading-normal text-muted-foreground"
+        className="flex h-8 shrink-0 items-center justify-center gap-2 bg-background text-xs leading-normal text-muted-foreground"
       >
         <Spinner aria-hidden="true" className="text-primary" />
         Loading earlier messages…

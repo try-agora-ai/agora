@@ -40,6 +40,7 @@ const invalid = (detail: string) => ({
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -679,6 +680,100 @@ it("while older messages load, a line at the top says Loading earlier messages�
   expect(await screen.findByText("first")).toBeVisible();
   expect(screen.queryByText("Loading earlier messages…")).toBeNull();
   expect(textsOnScreen()).toEqual(["first", "second", "third"]);
+});
+
+/** #469: the observer of the conversation's heights, which jsdom lacks; `resized` tells it a height changed. */
+class FakeResizeObserver implements ResizeObserver {
+  static all: FakeResizeObserver[] = [];
+  readonly callback: ResizeObserverCallback;
+  readonly observed = new Set<Element>();
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
+    FakeResizeObserver.all.push(this);
+  }
+  observe(target: Element) {
+    this.observed.add(target);
+  }
+  unobserve(target: Element) {
+    this.observed.delete(target);
+  }
+  disconnect() {
+    FakeResizeObserver.all = FakeResizeObserver.all.filter((each) => each !== this);
+  }
+  static resized() {
+    for (const each of FakeResizeObserver.all) each.callback([], each);
+  }
+}
+
+/** #469: the conversation's box, which jsdom does not lay out; changing `box` changes what the element reports. */
+function layOut(box: { scrollHeight: number; clientHeight: number; scrollTop: number }) {
+  const conversation = screen.getByRole("log", { name: "Conversation" });
+  Object.defineProperty(conversation, "scrollHeight", { configurable: true, get: () => box.scrollHeight });
+  Object.defineProperty(conversation, "clientHeight", { configurable: true, get: () => box.clientHeight });
+  Object.defineProperty(conversation, "scrollTop", {
+    configurable: true,
+    get: () => box.scrollTop,
+    set: (value: number) => {
+      box.scrollTop = value;
+    },
+  });
+  fireEvent.scroll(conversation);
+  return conversation;
+}
+
+// fails if: a height that changes without a render of the conversation ("Sending…" after a second, a font, a citation
+// resolving) leaves the end of the conversation under the composer while the person was at the end (#469)
+it("at the end, a change of height keeps the conversation at the end", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  renderRoom({ [EVENTS]: page([message(3, BEA_ID, "third")], 3) });
+  await screen.findByText("third");
+  const box = { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 };
+  layOut(box);
+
+  box.scrollHeight = 1022;
+  act(() => FakeResizeObserver.resized());
+
+  expect(box.scrollTop).toBe(1022);
+});
+
+// fails if: a change of height takes to the end someone reading above it (#469)
+it("reading above, a change of height leaves the conversation where it is", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  renderRoom({ [EVENTS]: page([message(3, BEA_ID, "third")], 3) });
+  await screen.findByText("third");
+  const box = { scrollHeight: 1000, clientHeight: 400, scrollTop: 300 };
+  layOut(box);
+
+  box.scrollHeight = 1300;
+  act(() => FakeResizeObserver.resized());
+
+  expect(box.scrollTop).toBe(300);
+});
+
+// fails if: the older page is asked only at the top wall, so the person always waits its whole latency (#469), or it
+// is asked while more than a screen is still above
+it("the older page is asked about a screen before the top, and the message read stays where it was", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const older = held();
+  const api = renderRoom({
+    [EVENTS]: page([message(3, BEA_ID, "third")], 3),
+    [`${EVENTS}?before=3`]: older.reply,
+  });
+  await screen.findByText("third");
+  const box = { scrollHeight: 3000, clientHeight: 400, scrollTop: 900 };
+  const conversation = layOut(box);
+  expect(wasRead(api.requests, `${EVENTS}?before=3`)).toBe(false);
+
+  box.scrollTop = 390;
+  fireEvent.scroll(conversation);
+  expect(await screen.findByText("Loading earlier messages…")).toBeVisible();
+  box.scrollHeight = 4000;
+  older.release(page([message(1, BEA_ID, "first"), message(2, ADA.id, "second")], 3));
+  await screen.findByText("first");
+  act(() => FakeResizeObserver.resized());
+
+  // 2,610 px from the end before, and after.
+  expect(box.scrollTop).toBe(1390);
 });
 
 // fails if: older messages that fail to load leave no trace, or Try again does not fetch them again

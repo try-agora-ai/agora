@@ -53,8 +53,8 @@ type Props = {
   stickToBottom: RefObject<boolean>;
 };
 
-// How close to the top the conversation must be scrolled to fetch older messages.
-const LOAD_OLDER_THRESHOLD_PX = 48;
+// How close to the end the conversation must be to follow new messages.
+const AT_END_PX = 48;
 
 /** The id the skip link of Work points to (#179). */
 export const CONVERSATION_ID = "conversation";
@@ -101,12 +101,29 @@ export function RoomConversation({
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
   const keepFromBottom = useRef<number | null>(null);
   const quotes = useQuoteNavigation({ log, conversation, stickToBottom });
+  // #469: a height that changes without a render of the conversation ("Sending…" after a second, a font, a citation
+  // that resolves) keeps it at the end while the person is there; each child of the log is observed.
+  const heights = useRef<ResizeObserver | null>(null);
+
+  useLayoutEffect(() => {
+    const element = conversation.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (keepFromBottom.current === null && stickToBottom.current) element.scrollTop = element.scrollHeight;
+    });
+    heights.current = observer;
+    return () => {
+      observer.disconnect();
+      heights.current = null;
+    };
+  }, [stickToBottom]);
 
   useLayoutEffect(() => {
     const element = conversation.current;
     if (!element) return;
+    for (const child of element.children) heights.current?.observe(child);
     if (log.loadingOlder) {
-      // Measured with the loading line already on top, so it shows (#111) and only the older page is compensated.
+      // The loading line lies over the top (#469), so only the older page is compensated (#111).
       keepFromBottom.current ??= element.scrollHeight - element.scrollTop;
     } else if (keepFromBottom.current !== null) {
       // The older page is on screen: the message being read stays where it was (#111).
@@ -137,9 +154,10 @@ export function RoomConversation({
   function onScroll() {
     const element = conversation.current;
     if (!element) return;
-    stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < LOAD_OLDER_THRESHOLD_PX;
+    stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < AT_END_PX;
     setAtBottom(stickToBottom.current);
-    if (element.scrollTop <= LOAD_OLDER_THRESHOLD_PX && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
+    // #469: about a screen before the top, so the older page is often there before the person reaches it.
+    if (element.scrollTop <= element.clientHeight && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
       void log.loadOlder();
     }
   }
@@ -306,6 +324,11 @@ export function RoomConversation({
         onScroll={onScroll}
         className="flex min-h-0 flex-1 flex-col justify-end-safe gap-5 overflow-y-auto outline-none"
       >
+        {/* #469: the loading line lies over the top and takes no room, so it does not push what is read; always there,
+            with the gap it would add taken back, so it never moves the rest when it shows. */}
+        <div className="sticky top-0 z-10 -mb-5 h-0 shrink-0">
+          {log.loadingOlder && <HistoryLoader kind="earlier" />}
+        </div>
         {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
         {log.history.kind === "failed" && <LoadError message={log.history.message} onRetry={log.retryHistory} />}
         {atStart && (
@@ -321,7 +344,6 @@ export function RoomConversation({
           </div>
         )}
         {!atStart && <div aria-hidden="true" className="min-h-0 flex-1" />}
-        {log.loadingOlder && <HistoryLoader kind="earlier" />}
         {log.olderFailed && !log.loadingOlder && (
           <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
         )}
