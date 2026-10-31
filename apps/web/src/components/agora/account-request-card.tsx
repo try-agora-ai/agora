@@ -128,7 +128,10 @@ export function AccountRequestCard({
             Asked by {requesterName} at {time(request.createdAt)}
           </p>
         </div>
-        <Badge variant={look.variant}>{look.label}</Badge>
+        {/* The state's look, as a test reads it (#464). */}
+        <span data-look={look.variant} className="contents">
+          <Badge variant={look.variant}>{look.label}</Badge>
+        </span>
       </header>
       <div className="flex flex-wrap items-center gap-1.5 text-13 leading-5">
         <Wrench aria-hidden className="size-3.5 text-muted-foreground" />

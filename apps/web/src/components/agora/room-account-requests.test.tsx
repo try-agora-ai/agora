@@ -116,7 +116,10 @@ it("who asked for the run sees the pending request and what connecting does", as
   const shown = await card();
 
   expect(shown).toHaveAttribute("data-state", "pending");
-  expect(within(shown).getByText("Waiting for an account")).toHaveAttribute("data-variant", "accent");
+  expect(within(shown).getByText("Waiting for an account").closest("[data-look]")).toHaveAttribute(
+    "data-look",
+    "accent",
+  );
   expect(within(shown).getByText("needs an account")).toBeVisible();
   expect(within(shown).getByText("Asked by Ana Souza at 2:02 PM")).toBeVisible();
   expect(within(shown).getByText("GitHub")).toBeVisible();
@@ -359,7 +362,7 @@ it.each([
 
   const shown = await card();
 
-  expect(within(shown).getByText(label)).toHaveAttribute("data-variant", look);
+  expect(within(shown).getByText(label).closest("[data-look]")).toHaveAttribute("data-look", look);
   expect(within(shown).getByRole("status")).toHaveTextContent(status);
   expect(within(shown).queryByText(/acts with/)).toBeNull();
   expect(within(shown).queryAllByRole("button")).toEqual([]);
