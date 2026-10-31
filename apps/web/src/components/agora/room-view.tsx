@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Button } from "@/components/ui/button";
 import { useCitationStates } from "@/hooks/use-citation-states.ts";
 import { useReplyRuns } from "@/hooks/use-reply-runs.ts";
+import { useRoomArchive } from "@/hooks/use-room-archive.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
@@ -31,6 +32,7 @@ import {
 import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
+import { ArchivedBar, keptWith } from "./archived-bar.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FirstAgentButton } from "./first-agent-button.tsx";
@@ -74,6 +76,8 @@ type Props = {
   onJoined?: (name: string) => void;
   /** The Room has a new name, renamed here or by someone else while it was open (#115). */
   onRenamed?: (name: string) => void;
+  /** #441: the Room was archived, or restored, here or by someone else while it was open. */
+  onArchived?: (archived: boolean, name: string) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
   /** The person saw the Room up to this seq, with it open and visible (#17); resolves with whether the API took it. */
@@ -115,6 +119,7 @@ export function RoomView({
   onSuspended,
   onJoined,
   onRenamed,
+  onArchived,
   banner,
   onSeen,
   onCreateAgent,
@@ -187,6 +192,11 @@ export function RoomView({
   suspendedRef.current = onSuspended;
   const renamedRef = useRef(onRenamed);
   renamedRef.current = onRenamed;
+  const archivedRef = useRef(onArchived);
+  archivedRef.current = onArchived;
+  // #441: what the person is writing, and what of it the archive of the Room left unsent, to keep in its place.
+  const draft = useRef("");
+  const [kept, setKept] = useState<string | null>(null);
   const joinedRef = useRef(onJoined);
   joinedRef.current = onJoined;
   // Leaving, the stream ending and the removal read in the log can all tell the same exit: the parent hears it once.
@@ -220,6 +230,11 @@ export function RoomView({
   const mentionName = useRef<(mention: { type: "agent" | "user"; id: string }) => string | undefined>(() => undefined);
   const onRefused = useCallback(
     (outgoing: Outgoing, message: string, mention?: RefusedMention, code?: ProblemCode, queueLimit?: number) => {
+      // #441: sent before the archive reached this tab; the composer is gone, the archived Room keeps the text.
+      if (code === "room_archived") {
+        setKept((current) => keptWith(current, outgoing.text));
+        return;
+      }
       const name = mention && mentionName.current(mention);
       const why =
         code === "agent_queue_full"
@@ -272,6 +287,35 @@ export function RoomView({
   });
   const permissions = useRoomPermissions(client, room, user.id, log.events);
   const roomName = nameAfter(room.name, log.events);
+  const archive = useRoomArchive({
+    client,
+    roomId: room.id,
+    opened: room.archived ?? false,
+    events: log.events,
+    record: log.record,
+    failureText,
+    onSignedOut,
+  });
+  const { archived } = archive;
+  // The parent hears each change the log brings, not the state the Room opened with.
+  const wasArchived = useRef(archived);
+  // A layout effect, so the band shows with what it keeps, in the same commit.
+  useLayoutEffect(() => {
+    if (wasArchived.current === archived) return;
+    wasArchived.current = archived;
+    // The composer goes with the archive: what was written in it stays, not sent, and is not kept twice.
+    if (!archived) setKept(null);
+    else {
+      // Nobody types in an archived Room: whoever was typing stops being shown so to the others.
+      typingSignal.changed("");
+      if (draft.current.trim() !== "") {
+        const text = draft.current;
+        draft.current = "";
+        setKept((current) => keptWith(current, text));
+      }
+    }
+    archivedRef.current?.(archived, roomName);
+  }, [archived, roomName, typingSignal]);
   useEffect(() => {
     if (roomName !== room.name) renamedRef.current?.(roomName);
   }, [roomName, room.name]);
@@ -347,7 +391,8 @@ export function RoomView({
     agent: agentName(run.agentId),
     limit: run.status === "limit_reached" ? run.reason : undefined,
     onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
-    onRetry: run.canRetry ? () => void attention.retry(run.runId) : undefined,
+    // #441: an archived Room launches nothing again until it is restored (#439).
+    onRetry: run.canRetry && !archived ? () => void attention.retry(run.runId) : undefined,
     failed: run.failed,
     // #648: why it failed stays in Runs (ADR-0040); the line only leads there, and to the agent, for who may go.
     seeRun: run.canSeeRun && onOpenRun ? { href: runPath(run.runId), open: () => onOpenRun(run.runId) } : undefined,
@@ -565,14 +610,25 @@ export function RoomView({
             {runControls.error}
           </p>
         )}
-        {readOnly ? (
+        {archived ? (
+          <ArchivedBar
+            canRestore={permissions.canRestore}
+            restoring={archive.restoring}
+            error={archive.restoreError}
+            onRestore={archive.restore}
+            kept={kept}
+          />
+        ) : readOnly ? (
           <ReadOnlyBar state={joining} onJoin={() => void join()} />
         ) : (
           <Composer
             ref={composer}
             roomName={roomName}
             initialMention={initialMention}
-            onDraftChange={(text) => typingSignal.changed(text)}
+            onDraftChange={(text) => {
+              draft.current = text;
+              typingSignal.changed(text);
+            }}
             typingNames={log.typing.flatMap((author) =>
               author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],
             )}
@@ -638,7 +694,10 @@ export function RoomView({
           nameOf={(userId) => names.get(userId) ?? "Someone"}
           onRemoveCollection={collections.remove}
           onRename={rename}
-          onJoin={readOnly ? () => void join() : undefined}
+          // #441: an archived Room takes no one in until it is restored (#439).
+          onJoin={readOnly && !archived ? () => void join() : undefined}
+          archived={archived}
+          onArchive={permissions.canArchive ? archive.ask : undefined}
         />
       )}
       <ConfirmDialog
@@ -653,6 +712,18 @@ export function RoomView({
         onConfirm={runControls.confirm}
         submitting={runControls.busy}
         submitError={runControls.error}
+      />
+      <ConfirmDialog
+        open={archive.confirming}
+        onClose={archive.cancel}
+        title={`Archive ${roomName}?`}
+        description={`${roomName} becomes read-only and moves to Archived for everyone in it. Queued runs, runs in progress and pending approvals are canceled. An admin can restore it, and nothing is deleted.`}
+        confirmLabel="Archive"
+        submittingLabel="Archiving…"
+        submittingText={`Archiving ${roomName}…`}
+        onConfirm={() => void archive.confirm()}
+        submitting={archive.archiving}
+        submitError={archive.archiveError}
       />
       <ConfirmDialog
         open={collections.removing !== null}

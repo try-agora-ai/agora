@@ -1,6 +1,6 @@
 import type { RoomEvent, RunsNeedingAttentionResponse } from "@agora/contracts";
 import { useEffect, useRef, useState } from "react";
-import { lastOwnRoleChange } from "@/hooks/use-room-permissions.ts";
+import { lastPermissionChange } from "@/hooks/use-room-permissions.ts";
 import { type ApiClient, dismissRun, fetchRunsNeedingAttention, retryRun } from "@/lib/api.ts";
 
 /**
@@ -83,7 +83,7 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     .filter((run) => !allowed.has(run.runId))
     .map((run) => run.runId)
     .join(" ");
-  const ownChange = lastOwnRoleChange(events, userId);
+  const ownChange = lastPermissionChange(events, userId);
 
   const lastSeq = useRef(0);
   lastSeq.current = events.at(-1)?.seq ?? 0;
