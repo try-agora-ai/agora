@@ -56,7 +56,7 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, 
           className="text-sidebar-foreground [&_button]:text-sidebar-foreground"
         />
       )}
-      {rooms === null && error === null && <AreaLoading className="h-9 bg-sidebar-accent" />}
+      {rooms === null && error === null && <AreaLoading className="h-9 animate-pulse rounded-md bg-sidebar-accent" />}
       {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}
       {rooms?.length === 0 && <p className="text-xs leading-normal text-sidebar-foreground/64">No Rooms yet</p>}
       {rooms !== null && (
