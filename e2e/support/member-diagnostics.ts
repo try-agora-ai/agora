@@ -104,8 +104,8 @@ export function observeMemberAdds(page: Page, roomId: string) {
           },
         ];
       });
-      const dialog = page.getByRole("dialog", { name: "Add people", exact: true });
-      const state = await dialog.evaluateAll((elements) => {
+      const step = page.getByRole("region", { name: /^Add people to / });
+      const state = await step.evaluateAll((elements) => {
         const element = elements[0];
         const submit = Array.from(element?.querySelectorAll("button") ?? []).find((button) =>
           /^Add (\d+ members?|members)$/.test(button.textContent?.trim() ?? ""),
@@ -119,7 +119,7 @@ export function observeMemberAdds(page: Page, roomId: string) {
         };
       });
       return {
-        dialog: state,
+        step: state,
         requests: [...requests.values()].map(({ state, status, requestId, body }) => ({
           state,
           status,

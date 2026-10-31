@@ -72,7 +72,7 @@ it("leaving development sign-in cancels the optional people reading", async () =
 });
 
 // fails if: closing the agent form leaves the model or Tool-choice reading running
-it("closing the agent form cancels its model and Tool-choice readings", async () => {
+it("leaving the agent editor cancels its model and Tool-choice readings", async () => {
   const { api } = renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -80,6 +80,7 @@ it("closing the agent form cancels its model and Tool-choice readings", async ()
       "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
       "/api/agents/models": Promise.withResolvers<never>().promise,
       "/api/agents/tools": Promise.withResolvers<never>().promise,
+      "/api/agents/skills": Promise.withResolvers<never>().promise,
     },
     "/library/agents",
   );
@@ -88,7 +89,7 @@ it("closing the agent form cancels its model and Tool-choice readings", async ()
   const signals = ["GET /api/agents/models", "GET /api/agents/tools"].map(
     (url) => api.signals[api.requests.indexOf(url)],
   );
-  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
   expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
 });
 

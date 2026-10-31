@@ -80,6 +80,8 @@ A interface usa DM Sans; Instrument Serif fica no wordmark e nos títulos das p�
 
 ## Feature com tela: o design vem antes do código
 
+> **Suspenso na v1 interna (ADR-0079, 2026-10-31):** a tela nova vai direto ao app, com a Dust e o protótipo como referência. Os passos abaixo voltam a valer quando um ADR novo reativar a aprovação prévia.
+
 Decisão do fundador de 2026-10-25 (ADR-0065). Toda feature que cria ou muda uma tela passa por estes passos, nesta ordem:
 
 1. **Tela no protótipo.** A issue de design (`mode: hitl`, `needs: design`) monta a tela no `agora-design-system`, numa branch curta com pull request para a `main` dele. O pull request traz:

@@ -34,7 +34,7 @@ test("reading a mention in one tab clears the other tab's marker when it regains
     await expect(conversation(igor)).toBeVisible();
     const path = new URL(igor.url()).pathname;
     await conversation(igor).getByRole("button", { name: "Add people" }).click();
-    const people = igor.getByRole("dialog", { name: "Add people" });
+    const people = igor.getByRole("region", { name: /^Add people to / });
     await people.getByText("julia@northwind.test").click();
     await people.getByRole("button", { name: "Add 1 member" }).click();
     await expect(people).not.toBeVisible();

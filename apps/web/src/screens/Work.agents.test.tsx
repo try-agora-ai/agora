@@ -111,8 +111,11 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
-      "/api/agents": catalog([ATLAS]),
+      // #431: the catalog, the editor, then the catalog again once the agent is created.
+      "/api/agents": [catalog([ATLAS]), catalog([ATLAS]), catalog([ATLAS, created])],
       "/api/agents/models": MODELS,
+      "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
       "POST /api/agents": { status: 201, body: created },
     },
     "/library/agents",
@@ -120,11 +123,12 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   await screen.findByRole("listitem", { name: "Atlas" });
 
   fireEvent.click(screen.getByRole("button", { name: "New agent" }));
-  const form = await screen.findByRole("dialog", { name: "New agent" });
+  const form = await screen.findByRole("form", { name: "New agent" });
   fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Análise de Mercado" } });
   fireEvent.change(within(form).getByLabelText("Instructions"), { target: { value: "Be brief." } });
+  await within(form).findByRole("option", { name: "GPT-5" });
   fireEvent.change(within(form).getByLabelText("Model"), { target: { value: "gpt-5" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Create agent" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
 
   expect(await screen.findByRole("listitem", { name: "Análise de Mercado" })).toBeVisible();
   expect(api.bodies).toEqual([

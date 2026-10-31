@@ -73,7 +73,9 @@ async function tick(checkbox: Locator) {
 async function connect(page: Page, source: "Notion" | "Google Drive", root: string) {
   await openSidebarPage(page, "Library", "Connections");
   await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
-  await page.getByRole("listitem", { name: source }).getByRole("button", { name: "Connect" }).click();
+  // #426: a provider not connected yet is added from Add Connection, not from a row of its own.
+  await page.getByRole("button", { name: "Add Connection" }).click();
+  await page.getByRole("menuitem", { name: new RegExp(`^${source}`) }).click();
   const provider = source === "Notion" ? "Notion" : "Google";
   const continueToProvider = () =>
     page
@@ -118,12 +120,12 @@ async function mentionAtlas(page: Page, request: string) {
   await expect(conversation(page).getByTestId("message-text").filter({ hasText: request })).toHaveCount(1);
 }
 
-/** Opens the Room's Collections and the dialog that adds one. */
+/** Opens the Room's Collections and the step that adds one. */
 async function openAddCollections(page: Page) {
   const panel = page.getByRole("complementary", { name: "Room settings" });
   if (!(await panel.isVisible())) await page.getByRole("button", { name: "Room settings", exact: true }).click();
   await panel.getByRole("button", { name: "Add Collection" }).click();
-  return page.getByRole("dialog", { name: `Add Collections to ${ROOM}` });
+  return panel.getByRole("region", { name: `Add Collections to ${ROOM}` });
 }
 
 /**
@@ -176,7 +178,7 @@ test("the six steps of the Library demo", async ({ browser }) => {
   await test.step("2. the Owner creates a Collection of pages and folders and gives one person access", async () => {
     await openSidebarPage(helena.page, "Library", "Collections");
     await expect(helena.page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
-    await helena.page.getByRole("button", { name: "New collection" }).click();
+    await helena.page.getByRole("button", { name: "Create Collection", exact: true }).click();
     await expect(helena.page.getByRole("heading", { level: 1, name: "New collection" })).toBeVisible();
     await helena.page.getByRole("button", { name: "Expand Notion" }).click();
     await tick(helena.page.getByRole("checkbox", { name: "Handbook" }));
@@ -189,7 +191,9 @@ test("the six steps of the Library demo", async ({ browser }) => {
 
     // Julia runs the Room, but has no grant yet: the Collection is not hers to add.
     const dialog = await openAddCollections(julia.page);
-    await expect(dialog.getByText("You don't have access to any Collection")).toBeVisible();
+    await expect(
+      dialog.getByText("No Collections available to add. An Owner gives access in Library → Collections."),
+    ).toBeVisible();
     await expect(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) })).toHaveCount(0);
     await julia.page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
@@ -210,17 +214,12 @@ test("the six steps of the Library demo", async ({ browser }) => {
     const dialog = await openAddCollections(julia.page);
     await tick(dialog.getByRole("checkbox", { name: new RegExp(COLLECTION) }));
     await dialog.getByRole("button", { name: "Add 1 Collection" }).click();
-    const refused = julia.page.getByRole("dialog", { name: `Can't add ${COLLECTION}` });
+    const refused = dialog.getByRole("alert").filter({ hasText: `Can't add ${COLLECTION}` });
     await expect(refused).toBeVisible();
+    await expect(refused.getByText("These people need access:")).toBeVisible();
+    await expect(refused.getByRole("listitem")).toHaveText(["Igor Santos"]);
+    await dialog.getByRole("button", { name: "Back" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(
-      refused.getByText(
-        `Everyone in ${ROOM} needs access to a Collection before agents here can search it. 1 member doesn't have access to ${COLLECTION}.`,
-      ),
-    ).toBeVisible();
-    await expect(refused.getByRole("listitem")).toHaveText(["ISIgor Santos"]);
-    await refused.getByRole("button", { name: "Close" }).first().click();
-    await expect(refused).toHaveCount(0);
     await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${COLLECTION}`)).toHaveCount(0);
 
     // Igor is in the Room: the Owner gives him access too, so everyone in it reads the Collection.

@@ -65,7 +65,7 @@ test("a completed member add keeps its status, event and correlated API metadata
   assert.deepEqual(report.requests, [
     { state: "finished", status: 201, requestId: REQUEST, body: { type: "member.added", seq: 7 } },
   ]);
-  assert.deepEqual(report.dialog, {
+  assert.deepEqual(report.step, {
     open: false,
     submitting: false,
     hasError: false,
@@ -151,8 +151,8 @@ test("only validated member request completions enter the API diagnosis", async 
   observer.dispose();
 });
 
-// fails if: report reads the dialog before a finished response's JSON has been sanitized
-test("a report waits for the completed response body before reading the dialog", async (t) => {
+// fails if: report reads the step before a finished response's JSON has been sanitized
+test("a report waits for the completed response body before reading the step", async (t) => {
   const page = await fixture(t, (request, response) => {
     request.resume();
     response.writeHead(201, { "content-type": "application/json" });
@@ -175,10 +175,10 @@ test("a report waits for the completed response body before reading the dialog",
     await fetch(`/api/rooms/${room}/members`, { method: "POST" }).then((response) => response.text());
   }, ROOM);
   await reading.promise;
-  let dialogReads = 0;
+  let stepReads = 0;
   const getByRole = page.getByRole.bind(page);
   t.mock.method(page, "getByRole", (...args: Parameters<typeof getByRole>) => {
-    dialogReads++;
+    stepReads++;
     return getByRole(...args);
   });
   let reported = false;
@@ -190,7 +190,7 @@ test("a report waits for the completed response body before reading the dialog",
     // A browser round trip lets premature async continuations run while the body remains held.
     await page.evaluate(() => 0);
     assert.equal(reported, false);
-    assert.equal(dialogReads, 0);
+    assert.equal(stepReads, 0);
   } finally {
     release.resolve();
     await reporting;
@@ -239,9 +239,9 @@ test("a held add reports pending before and after headers, then records cancella
     received.resolve(response);
   });
   await page.setContent(
-    `<p role="alert">private outside error</p><div role="dialog" aria-label="Add people">
+    `<p role="alert">private outside error</p><section aria-label="Add people to Room">
     <input type="checkbox" checked><input type="checkbox"><p role="status">private progress</p>
-    <button>Cancel</button><button>Request access</button><button disabled>Add 1 member</button></div>`,
+    <button>Cancel</button><button>Request access</button><button disabled>Add 1 member</button></section>`,
   );
   const observer = observeMemberAdds(page, ROOM);
   const reportWhileHeld = async () => {
@@ -267,7 +267,7 @@ test("a held add reports pending before and after headers, then records cancella
     void fetch(`/api/rooms/${room}/members`, { method: "POST", signal: controller.signal }).catch(() => undefined);
   }, ROOM);
   const response = await received.promise;
-  assert.deepEqual((await reportWhileHeld()).dialog, {
+  assert.deepEqual((await reportWhileHeld()).step, {
     open: true,
     submitting: true,
     hasError: false,
@@ -294,23 +294,23 @@ test("a held add reports pending before and after headers, then records cancella
 });
 
 // fails if: no POST is indistinguishable from a stuck submission, or the observer keeps listening after disposal
-test("an unsent add records dialog state without its text and ignores unrelated requests", async (t) => {
+test("an unsent add records the step's state without its text and ignores unrelated requests", async (t) => {
   const page = await fixture(t, (request, response) => {
     request.resume();
     response.end("{}");
   });
   const observer = observeMemberAdds(page, ROOM);
-  await page.setContent(`<div role="dialog" aria-label="Add people">
+  await page.setContent(`<section aria-label="Add people to Room">
     <input type="checkbox" checked aria-label="private name"><input type="checkbox">
     <p role="alert">private error</p><button>Cancel</button><button>Request access</button>
-    <button>Add 1 member</button></div><p role="status">private outside progress</p>`);
+    <button>Add 1 member</button></section><p role="status">private outside progress</p>`);
   await page.evaluate(async (room) => {
     await fetch(`/api/rooms/${room}/members`);
     await fetch("/api/rooms/another-room/members", { method: "POST" });
   }, ROOM);
   const report = await observer.report("");
   assert.deepEqual(report.requests, []);
-  assert.deepEqual(report.dialog, {
+  assert.deepEqual(report.step, {
     open: true,
     submitting: false,
     hasError: true,
@@ -333,7 +333,7 @@ test("a failed close on a trailing-slash Room URL attaches the POST and preserve
     response.end('{"code":"internal_error"}');
   });
   await page.goto(`${page.url()}/`);
-  await page.setContent('<div role="dialog" aria-label="Add people"><p role="alert">private error</p></div>');
+  await page.setContent('<section aria-label="Add people to Room"><p role="alert">private error</p></section>');
   const attachments: unknown[] = [];
   const listeners = Reflect.get(page, "listenerCount").call(page, "request");
   await assert.rejects(
@@ -343,7 +343,7 @@ test("a failed close on a trailing-slash Room URL attaches the POST and preserve
         await page.evaluate(async (room) => {
           await fetch(`/api/rooms/${room}/members`, { method: "POST" }).then((response) => response.text());
         }, ROOM);
-        assert.equal(await page.getByRole("dialog", { name: "Add people" }).count(), 0);
+        assert.equal(await page.getByRole("region", { name: /^Add people to / }).count(), 0);
       },
       async () => "",
       async (report) => {
@@ -354,7 +354,7 @@ test("a failed close on a trailing-slash Room URL attaches the POST and preserve
   );
   assert.deepEqual(attachments, [
     {
-      dialog: { open: true, submitting: false, hasError: true, selected: 0, submitDisabled: null },
+      step: { open: true, submitting: false, hasError: true, selected: 0, submitDisabled: null },
       requests: [{ state: "finished", status: 503, requestId: null, body: { code: "internal_error" } }],
       api: [],
     },
@@ -386,14 +386,14 @@ for (const [body, expected] of [
   });
 }
 
-// fails if: a failed API log discards the POST or dialog, replaces the action error, or leaks private error text
-test("success stays silent and an API log failure retains the POST and dialog", async (t) => {
+// fails if: a failed API log discards the POST or the step, replaces the action error, or leaks private error text
+test("success stays silent and an API log failure retains the POST and the step", async (t) => {
   const page = await fixture(t, (request, response) => {
     request.resume();
     response.writeHead(503, { "content-type": "application/json" });
     response.end('{"code":"internal_error"}');
   });
-  await page.setContent('<div role="dialog" aria-label="Add people"><p role="alert">private error</p></div>');
+  await page.setContent('<section aria-label="Add people to Room"><p role="alert">private error</p></section>');
   const listeners = Reflect.get(page, "listenerCount").call(page, "request");
   const captures: unknown[] = [];
   const capture = async (report: unknown) => {
@@ -436,7 +436,7 @@ test("success stays silent and an API log failure retains the POST and dialog", 
       (error) => error === original,
     );
     assert.deepEqual(captures.at(-1), {
-      dialog: { open: true, submitting: false, hasError: true, selected: 0, submitDisabled: null },
+      step: { open: true, submitting: false, hasError: true, selected: 0, submitDisabled: null },
       requests: [{ state: "finished", status: 503, requestId: null, body: { code: "internal_error" } }],
       api: { unavailable: expected },
     });

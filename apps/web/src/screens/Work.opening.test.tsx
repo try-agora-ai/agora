@@ -191,7 +191,8 @@ it("never requests a Room remembered in another workspace", async () => {
     "/api/rooms": NO_ROOMS,
   });
   await screen.findByRole("heading", { name: "No Rooms yet" });
-  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms"]);
+  // #647: "No Rooms yet" reads the agents, for Create your first agent.
+  expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms", "GET /api/agents"]);
 });
 
 // fails if: a list that already knows the remembered Room is suspended leaves home waiting for its cancelled read.

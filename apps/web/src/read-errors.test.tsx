@@ -33,7 +33,8 @@ it("the Rooms list retries only its failed reading", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("heading", { name: "No Rooms yet" });
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms"]);
+  // #647: the agents are read by the "No Rooms yet" that the list brings, not by the retry.
+  expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms", "GET /api/agents"]);
   expect(api.visited).toEqual([]);
 });
 
@@ -215,13 +216,14 @@ it("Agents loads models only in its form and retries them without losing the dra
         { status: 200, body: { models: [{ id: "gpt-5", name: "GPT-5", provider: "openai" }] } },
       ],
       "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
     },
     "/library/agents",
   );
   await screen.findByRole("button", { name: "New agent" });
   expect(api.api.requests).not.toContain("GET /api/agents/models");
   fireEvent.click(screen.getByRole("button", { name: "New agent" }));
-  const form = within(await screen.findByRole("dialog"));
+  const form = within(await screen.findByRole("form", { name: "New agent" }));
   fireEvent.change(form.getByLabelText("Name"), { target: { value: "My draft" } });
   expect(await form.findByRole("alert")).toHaveTextContent(MESSAGE);
   const before = api.api.requests.length;
@@ -295,7 +297,7 @@ it.each([
   const onSignedOut = () => undefined;
   const view = (client: ReturnType<typeof createApiClient>) => {
     const props = { client, failureText: readFailureText, onSignedOut };
-    if (area === "Agents") return <AgentCatalog {...props} />;
+    if (area === "Agents") return <AgentCatalog {...props} onNew={() => undefined} onEdit={() => undefined} />;
     if (area === "Collections")
       return <CollectionList {...props} onOpen={() => undefined} onNew={() => undefined} onEdit={() => undefined} />;
     return <AllRooms {...props} workspaceName="Acme" onOpenRoom={() => undefined} />;

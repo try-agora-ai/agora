@@ -1,10 +1,4 @@
-import type {
-  AgentBody,
-  AgentResponse,
-  AgentRoomsResponse,
-  AgentToolChoiceListResponse,
-  ModelListResponse,
-} from "@agora/contracts";
+import type { AgentResponse, AgentRoomsResponse } from "@agora/contracts";
 import { Plus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,32 +8,27 @@ import {
   type ApiClient,
   type ApiFailure,
   archiveAgent,
-  createAgent,
-  editAgent,
   fetchAgentRooms,
   fetchAgents,
-  fetchAgentToolChoices,
-  fetchModels,
   restoreAgent,
 } from "@/lib/api.ts";
-import { AgentFormDialog, type AgentSaveRefusal } from "./agent-form-dialog.tsx";
 import { AGENT_TABS, AgentList, type AgentTab } from "./agent-list.tsx";
 import { AgentProfile } from "./agent-profile.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
-import { LoadError } from "./load-error.tsx";
 import { RestoreWithNameDialog } from "./restore-name-dialog.tsx";
 
 type Props = {
   client: ApiClient;
-  /** The workspace's name, which the editor's Tools section names when it has none (#390). */
-  workspaceName?: string;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
+  /** #431: New agent and Edit open the agent's editor, a page of its own. */
+  onNew: () => void;
+  onEdit: (agent: AgentResponse) => void;
 };
 
 type Catalog = { agents: AgentResponse[]; canCreate: boolean };
@@ -84,13 +73,11 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
  * Sheet. Anyone in the workspace sees it;
  * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
-export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, banner }: Props) {
+export function AgentCatalog({ client, failureText, onSignedOut, banner, onNew, onEdit }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>("Workspace");
   const [query, setQuery] = useState("");
-  /** The form: `null` closed, "new" creating, an agent editing it. */
-  const [form, setForm] = useState<"new" | AgentResponse | null>(null);
   const [profile, setProfile] = useState<AgentResponse | null>(null);
   const [archiving, setArchiving] = useState<AgentResponse | null>(null);
   /** The Rooms of the agent being archived, once read (#17); `null` while reading or when it failed. */
@@ -98,41 +85,6 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
   const [renaming, setRenaming] = useState<AgentResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  /** #390: the workspace's Tools to pick, read each time the form opens; `undefined` while being read. */
-  const [toolChoices, setToolChoices] = useState<AgentToolChoiceListResponse["tools"] | "failed" | undefined>();
-  const formOpen = form !== null;
-  const [models, setModels] = useState<ModelListResponse["models"]>([]);
-  const [modelsError, setModelsError] = useState<string | null>(null);
-
-  const modelReading = useReadRetry(
-    useCallback((signal: AbortSignal) => fetchModels(client, signal), [client]),
-    (result) => {
-      if (result.ok) {
-        setModels(result.value.models);
-        setModelsError(null);
-      } else if (result.failure === "unauthenticated") onSignedOut();
-      else setModelsError(failureText(result.failure));
-    },
-    formOpen,
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    if (!formOpen) return;
-    let current = true;
-    setToolChoices(undefined);
-    void fetchAgentToolChoices(client, controller.signal).then((result) => {
-      if (!current) return;
-      if (result.ok) setToolChoices(result.value.tools);
-      else if (result.failure === "unauthenticated") onSignedOut();
-      else setToolChoices("failed");
-    });
-    return () => {
-      controller.abort();
-      current = false;
-    };
-  }, [client, formOpen, onSignedOut]);
-
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchAgents(client, signal), [client]),
     (agents) => {
@@ -164,14 +116,6 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
       return null;
     }
     return failureText(result.failure);
-  }
-
-  async function save(body: AgentBody): Promise<AgentSaveRefusal | null> {
-    const result =
-      form === null || form === "new" ? await createAgent(client, body) : await editAgent(client, form.id, body);
-    if (!result.ok && result.failure === "refused") return { field: result.field, message: result.message };
-    const message = settle(result);
-    return message === null ? null : { field: null, message };
   }
 
   function confirmArchive(agent: AgentResponse) {
@@ -221,7 +165,7 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
           description="Find and manage agents in your workspace."
           action={
             catalog?.canCreate && (
-              <Button onClick={() => setForm("new")}>
+              <Button onClick={onNew}>
                 <Plus aria-hidden />
                 New agent
               </Button>
@@ -255,33 +199,18 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
             noAgents={catalog.agents.length === 0}
             onClearSearch={() => setQuery("")}
             onOpen={setProfile}
-            onEdit={setForm}
+            onEdit={onEdit}
             onArchive={confirmArchive}
             onRestore={(agent) => void restore(agent)}
           />
         )}
       </div>
-      {form !== null && (
-        <AgentFormDialog
-          agent={form === "new" ? null : form}
-          models={models}
-          modelNotice={
-            modelsError !== null && (
-              <LoadError message={modelsError} pending={modelReading.pending} onRetry={modelReading.retry} />
-            )
-          }
-          tools={toolChoices}
-          workspaceName={workspaceName}
-          onClose={() => setForm(null)}
-          onSave={save}
-        />
-      )}
       <AgentProfile
         agent={profile}
         onClose={() => setProfile(null)}
         onEdit={(agent) => {
           setProfile(null);
-          setForm(agent);
+          onEdit(agent);
         }}
         onArchive={(agent) => {
           setProfile(null);
