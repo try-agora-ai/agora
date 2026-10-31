@@ -713,7 +713,9 @@ it("a Tool no agent has says so in Used by, and a failed reading of it can be tr
   expect(await screen.findByRole("heading", { level: 1, name: "Linear" })).toBeVisible();
 
   await openUsedBy("Used by");
-  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.queryByText("Not used yet")).toBeNull();
+  fireEvent.click(retry);
   expect(await screen.findByRole("tab", { name: "Used by · 0" })).toBeVisible();
   expect(screen.getByText("Not used yet")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -1012,6 +1014,8 @@ it.each(["loaded", "failed"])("a Tool key change clears the previous %s result w
   if (previous === "loaded") await screen.findByRole("heading", { name: "Linear" });
   else await screen.findByRole("alert");
   view.rerender(<ToolPage {...props} toolId={DOCS_SEARCH.id} />);
+  // #429: its Used by is read for the Tool now shown too.
+  await waitFor(() => expect(api.requests).toContain(`GET /api/library/tools/${DOCS_SEARCH.id}/agents`));
   expect(screen.queryByRole("heading", { name: "Linear" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(view.container.querySelector('[data-slot="skeleton"]')).toBeVisible();

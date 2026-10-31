@@ -95,7 +95,8 @@ export function ToolPage({
   const [collections, setCollections] = useState<CollectionListResponse["collections"]>([]);
   const [changeError, setChangeError] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
-  const [dialog, setDialog] = useState<"replace" | "update" | null>(null);
+  /** The token's dialog: `true` to replace it, `false` to update the list with it; `null` while closed. */
+  const [dialog, setDialog] = useState<boolean | null>(null);
   // What the last token sent changed in the list: the new operations, marked New, and the notice.
   const [listChange, setListChange] = useState<{ added: string[]; text: string } | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -157,7 +158,7 @@ export function ToolPage({
     const added = next.operations.map((operation) => operation.name).filter((name) => !was.has(name));
     const removed = before.operations.map((operation) => operation.name).filter((name) => !now.has(name));
     setListChange(
-      dialog === "update" || added.length > 0 || removed.length > 0
+      dialog === false || added.length > 0 || removed.length > 0
         ? { added, text: listChangeText(next.name, added, removed) }
         : null,
     );
@@ -247,7 +248,7 @@ export function ToolPage({
             Reconnect
           </Button>
         ) : (
-          <Button variant={tool.needsReconnecting ? "default" : "outline"} onClick={() => setDialog("replace")}>
+          <Button variant={tool.needsReconnecting ? "default" : "outline"} onClick={() => setDialog(true)}>
             <KeyRound aria-hidden />
             Replace token
           </Button>
@@ -347,7 +348,7 @@ export function ToolPage({
               </span>
               {/* #622: a Tool connected by sign-in reads its list again when it is reconnected, in the header. */}
               {!signedIn && (
-                <Button variant="outline" onClick={() => setDialog("update")}>
+                <Button variant="outline" onClick={() => setDialog(false)}>
                   <RefreshCw aria-hidden />
                   Update list
                 </Button>
@@ -387,7 +388,7 @@ export function ToolPage({
         <ReplaceTokenDialog
           client={client}
           tool={tool}
-          mode={dialog}
+          mode={dialog ? "replace" : "update"}
           failureText={failureText}
           onSignedOut={onSignedOut}
           onClose={() => setDialog(null)}
