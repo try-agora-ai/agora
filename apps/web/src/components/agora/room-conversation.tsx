@@ -2,10 +2,12 @@ import type { MeResponse, RoomEvent } from "@agora/contracts";
 import { Hash } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
+import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
+import { runStepLines } from "@/lib/run-steps.ts";
 import { ApprovalCard } from "./approval-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
@@ -26,6 +28,9 @@ type Props = {
   onRunAction?: ((run: Extract<RoomEvent, { type: "run.state_changed" }>["payload"]) => void) | undefined;
   /** #285: what the citations of the replies are now, by seq and number. */
   citationStates: ReadonlyMap<number, ReadonlyMap<number, CitationState>>;
+  /** #666: the run behind each agent's reply, by seq, and where the reader may open a run, if anywhere. */
+  replyRuns: ReadonlyMap<number, ReplyRun>;
+  seeRun: (runId: string) => { href: string; open: () => void } | undefined;
   roomId: string;
   user: MeResponse["user"];
   roomName: string;
@@ -63,6 +68,8 @@ export function RoomConversation({
   runs,
   onRunAction,
   citationStates,
+  replyRuns,
+  seeRun,
   roomId,
   user,
   roomName,
@@ -74,6 +81,16 @@ export function RoomConversation({
   emptyActions,
   stickToBottom,
 }: Props) {
+  // #666: a reply's run, once read, with its steps from what the Room holds: the actions it asked for, its sources.
+  const runOfReply = (seq: number, cited: Array<{ title: string }>) => {
+    const run = replyRuns.get(seq);
+    if (!run || run.durationMs === null) return undefined;
+    return {
+      durationMs: run.durationMs,
+      steps: runStepLines(run.runId, log.events, cited, run.steps),
+      seeRun: run.canSeeRun ? seeRun(run.runId) : undefined,
+    };
+  };
   const conversation = useRef<HTMLElement>(null);
   // Distance from the bottom while older messages load, so the reading position does not jump when they arrive.
   const keepFromBottom = useRef<number | null>(null);
@@ -183,6 +200,7 @@ export function RoomConversation({
           authorName={agentName(event.author.id)}
           text={event.payload.text}
           citations={citedSources(roomId, event.seq, event.payload.citations ?? [], citationStates.get(event.seq))}
+          reply={{ at: event.createdAt, run: runOfReply(event.seq, event.payload.citations ?? []) }}
           quote={
             replyToSeq !== undefined &&
             request?.type === "message.posted" && (

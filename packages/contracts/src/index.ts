@@ -116,6 +116,8 @@ export {
   RemoveRoomAgentBody,
   RemoveRoomMemberBody,
   RenameRoomBody,
+  ReplyRunsQuery,
+  ReplyRunsResponse,
   RequestAccessBody,
   RetryRunResponse,
   RoomAgentParam,
