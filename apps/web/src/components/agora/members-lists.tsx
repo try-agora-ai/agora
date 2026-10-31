@@ -38,7 +38,7 @@ function Section({
       <h2 className="text-sm font-semibold">
         {title} <span className="ml-1 font-normal text-muted-foreground">{size}</span>
       </h2>
-      <div className="rounded-xl border border-border p-1">
+      <div data-reflow="people" className="rounded-xl border border-border p-1">
         <div aria-hidden className={cn(PEOPLE_COLUMNS, "h-9 px-3 text-xs leading-normal text-muted-foreground")}>
           {columns.map((column) => (
             <span key={column}>{column}</span>
