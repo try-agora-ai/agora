@@ -143,22 +143,46 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   ]);
 });
 
-// fails if: the card leaves out the model, the version or who created and last edited the agent
-it("opening an agent shows its card: badge, description, model, version, creator and last editor", async () => {
+// fails if: an agent of the catalog opens anywhere but its own address, or its page is not the agent's (#429)
+it("opening an agent goes to its page, at its own address, with Info and Used by", async () => {
+  window.history.replaceState(null, "", "/library/agents");
   renderApp(
-    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/agents": catalog([ATLAS]), "/api/agents/models": MODELS },
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([ATLAS]),
+      "/api/agents/models": MODELS,
+      [`/api/agents/${ATLAS.id}`]: { status: 200, body: ATLAS },
+      [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    },
     "/library/agents",
   );
 
   fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
 
-  const card = await screen.findByRole("dialog", { name: "Atlas" });
-  expect(within(card).getByText("Agent")).toBeVisible();
-  expect(within(card).getByText("Summarizes the Room")).toBeVisible();
-  expect(within(card).getByText("GPT-5")).toBeVisible();
-  expect(within(card).getByText("Version 3")).toBeVisible();
-  expect(within(card).getByText("Ada Lovelace")).toBeVisible();
-  expect(within(card).getByText("Grace Hopper")).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Atlas" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/library/agents/${ATLAS.id}`);
+  expect(screen.getByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "Used by · 0" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+// fails if: the address of an agent the API does not find, as one of another workspace, shows anything but Page not
+// found
+it("the address of an agent of another workspace reads Page not found", async () => {
+  const notFound = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [`/api/agents/${ATLAS.id}`]: notFound,
+      [`/api/agents/${ATLAS.id}/rooms`]: notFound,
+    },
+    `/library/agents/${ATLAS.id}`,
+  );
+
+  expect(await screen.findByText("Page not found")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Go to Agents" })).toBeVisible();
 });
 
 // fails if: archiving does not ask first, or the agent stays in the Workspace tab
