@@ -63,9 +63,15 @@ export type RealtimePresence = z.infer<typeof RealtimePresence>;
  * another run names that run's agent, so the Room shows "Waiting for @Analista". #522: waiting for the model's first
  * token, writing, having the reply checked, writing it again; never a piece of the reply nor its length (ADR-0035).
  */
-const AgentStep = z.discriminatedUnion("kind", [
+const AgentStep = z.union([
+  z.strictObject({ kind: z.literal("searching_library"), elapsedMs: z.number().int().nonnegative() }),
   z.strictObject({
-    kind: z.enum(["searching_library", "waiting_for_model", "writing", "checking_reply", "writing_again"]),
+    kind: z.union([
+      z.literal("waiting_for_model"),
+      z.literal("writing"),
+      z.literal("checking_reply"),
+      z.literal("writing_again"),
+    ]),
     elapsedMs: z.number().int().nonnegative(),
   }),
   z.strictObject({ kind: z.literal("waiting_for_run"), agentId: AgentId, elapsedMs: z.number().int().nonnegative() }),
