@@ -14,7 +14,7 @@ type Props = {
 };
 
 /**
- * Prototype: Agents / AgentCatalogItem (agora-design-system#8, #423). The row opens the agent profile; its menu has
+ * Prototype: Agents / AgentCatalogItem (agora-design-system#8, #423). The row opens the agent's page (#429); its menu has
  * Edit and Archive for an active agent and Restore for an archived one, and shows only to who may manage the agent.
  */
 export function AgentCatalogItem({ agent, onOpen, onEdit, onArchive, onRestore }: Props) {

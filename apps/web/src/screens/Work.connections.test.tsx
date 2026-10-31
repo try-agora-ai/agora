@@ -145,6 +145,7 @@ it("a timed out file listing on the OAuth return can be retried before choosing 
 });
 
 const NO_CONNECTIONS = { status: 200, body: { connections: [] } };
+const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
 
 /** Opens the dialog to connect `provider` from Add Connection, as the Library list of #423 adds one (#426). */
 async function addConnection(provider: "Notion" | "Google Drive") {
@@ -599,6 +600,29 @@ it("an Owner finds Connections in Library Setup", async () => {
   fireEvent.click(within(setup).getByRole("link", { name: "Connections" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/connections");
+});
+
+// fails if: the address of a Connection the workspace does not have shows anything but Page not found, or its
+// sentence and button name different places (#429, audit finding 12)
+it.each([
+  ["missing from the list", NO_CONNECTIONS, { status: 200, body: NOT_STARTED }],
+  // Listed, but removed by the time its sync is read.
+  ["whose sync is not found", { status: 200, body: { connections: [NOTION] } }, NOT_FOUND],
+])("the address of a Connection %s reads Page not found, and Go to Connections leads back", async (_, listed, sync) => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": listed,
+      [`/api/library/connections/${NOTION.id}/sync`]: sync,
+      "/api/library/files": NO_FILES,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  expect(await screen.findByText("Check the address, or go back to Connections.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Go to Connections" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
 });
 
 // fails if: a member sees Connect or the upload, or learns that a Connection exists

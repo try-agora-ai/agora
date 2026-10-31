@@ -2,10 +2,20 @@ import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { ProviderReturn } from "@/lib/connections.ts";
-import { COLLECTIONS_PATH, collectionPath, editAgentPath, NEW_AGENT_PATH, type Route } from "@/lib/route.ts";
+import {
+  AGENTS_PATH,
+  agentPath,
+  COLLECTIONS_PATH,
+  collectionPath,
+  editAgentPath,
+  NEW_AGENT_PATH,
+  type Route,
+  roomPath,
+} from "@/lib/route.ts";
 import type { ToolReturn } from "@/lib/tools.ts";
 import { AgentBuilder } from "./agent-builder.tsx";
 import { AgentCatalog } from "./agent-catalog.tsx";
+import { AgentPage } from "./agent-page.tsx";
 import { CollectionEditor } from "./collection-editor.tsx";
 import { CollectionList } from "./collection-list.tsx";
 import { CollectionPage } from "./collection-page.tsx";
@@ -60,7 +70,23 @@ export function LibraryArea({
   switch (route.kind) {
     case "agents":
       return (
-        <AgentCatalog {...common} onNew={() => go(NEW_AGENT_PATH)} onEdit={(agent) => go(editAgentPath(agent.id))} />
+        <AgentCatalog
+          {...common}
+          onNew={() => go(NEW_AGENT_PATH)}
+          onOpen={(agent) => go(agentPath(agent.id))}
+          onEdit={(agent) => go(editAgentPath(agent.id))}
+        />
+      );
+    case "agent":
+      return (
+        <AgentPage
+          key={route.agentId}
+          {...common}
+          agentId={route.agentId}
+          onBack={() => go(AGENTS_PATH)}
+          onEdit={() => go(editAgentPath(route.agentId))}
+          onOpenRoom={(roomId) => go(roomPath(roomId))}
+        />
       );
     case "new-agent":
     case "edit-agent":

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils.ts";
 import { ReturningContent } from "./returning-content.tsx";
 
 /**
- * The backdrop and the panel from the right of the Sheets (AgentProfile, RunDetail), inside shadcn's Sheet. Built from
+ * The backdrop and the panel from the right of the Sheets (RunDetail), inside shadcn's Sheet. Built from
  * its parts because its overlay takes no class, and the design's backdrop is color/foreground at 50%, as in
  * DialogSurface. The width comes from each Sheet: 400 for the agent's profile, 560 for a run's detail.
  */

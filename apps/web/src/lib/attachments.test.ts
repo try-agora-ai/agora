@@ -60,3 +60,9 @@ it("the file chooser offers the types a message takes", () => {
     ".xlsx",
   ]);
 });
+
+// fails if: a name the API refuses for its length goes on its way, or one at the limit is refused
+it("a name of 255 characters may go, and one of 256 is refused", () => {
+  expect(attachmentProblem(fileOf(`${"a".repeat(252)}.md`))).toBeNull();
+  expect(attachmentProblem(fileOf(`${"a".repeat(253)}.md`))).toBe("Use a file name of at most 255 characters.");
+});

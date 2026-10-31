@@ -48,6 +48,7 @@ it.each([
   [403, { detail: "Join the Room to write in it." }, "Join the Room to write in it."],
   [409, { detail: "This Room is archived." }, "This Room is archived."],
   [403, {}, "Forbidden"],
+  [400, { detail: "file: Use a file name of at most 255 characters." }, "Use a file name of at most 255 characters."],
 ])("a %i answer is a refusal that says why", async (status, extra, message) => {
   const { client } = clientAnswering(problem(status, extra));
 

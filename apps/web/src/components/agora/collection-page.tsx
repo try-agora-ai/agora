@@ -4,7 +4,7 @@ import type {
   DataSourceListResponse,
   MemberResponse,
 } from "@agora/contracts";
-import { ChevronLeft, CircleHelp, Layers, Pencil, Trash2, UserPlus } from "lucide-react";
+import { ChevronLeft, Layers, Pencil, Trash2, UserPlus } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,11 +26,11 @@ import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
 import { AccessRow } from "./access-row.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GiveAccessDialog } from "./give-access-dialog.tsx";
+import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
-import { WorkEmptyState } from "./work-empty-state.tsx";
 
 type Props = {
   client: ApiClient;
@@ -172,19 +172,7 @@ export function CollectionPage({
   );
 
   if (state.kind === "not-found") {
-    return (
-      <div className="flex h-svh flex-col items-center justify-center px-7">
-        <WorkEmptyState
-          icon={CircleHelp}
-          title="Page not found"
-          description="Check the address, or go back to Library."
-        >
-          <Button variant="outline" onClick={onBack}>
-            Go to Collections
-          </Button>
-        </WorkEmptyState>
-      </div>
-    );
+    return <LibraryNotFound destination="Collections" onBack={onBack} />;
   }
 
   const collection = state.kind === "loaded" ? state.collection : null;
