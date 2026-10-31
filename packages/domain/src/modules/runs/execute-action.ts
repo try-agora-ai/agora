@@ -153,10 +153,10 @@ async function toolAllowed(
   // #644: the Tools of the version and of its Skills, as the run was offered them (ADR-0080).
   const agentToolIds = await runToolIds(tx, auth, run.agentVersionId);
   const tool = (await listRoomTools(tx, auth, run.roomId, agentToolIds)).find((each) => each.id === approval.toolId);
-  const operation = tool?.operations.find((each) => each.name === approval.operation);
-  // #626: a read runs too when the run waited for the requester's account, which it needs connected now.
-  if (operation === undefined || tool === undefined || tool.accountMissing) return undefined;
-  return approval.kind === "account" || operation.access !== "read" ? tool : undefined;
+  // #626: the requester's account must be connected now; a read runs too when the run waited for it.
+  if (tool === undefined || tool.accountMissing) return undefined;
+  const operation = tool.operations.find((each) => each.name === approval.operation);
+  return operation !== undefined && (approval.kind === "account" || operation.access !== "read") ? tool : undefined;
 }
 
 /** The one call of the write, with the token the vault holds now. */
