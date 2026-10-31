@@ -116,7 +116,6 @@ export function RunRow({ run, open, onOpen }: { run: Run; open: boolean; onOpen:
     <li>
       <button
         type="button"
-        data-reflow="runs"
         onClick={onOpen}
         className={cn(
           RUN_COLUMNS,

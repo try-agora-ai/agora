@@ -1,8 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useRef } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { AppSidebar, DrawerButton } from "./app-sidebar.tsx";
+import { AppSidebar } from "./app-sidebar.tsx";
 
 // #478 (WCAG 1.4.10): below the breakpoint the sidebar is a drawer, opened by a button the page keeps in its corner.
 
@@ -19,14 +18,13 @@ afterEach(() => {
   window.innerWidth = wide;
 });
 
-/** The shell's sidebar and the drawer's button, as Work draws them, at `width` px and at the address `path`. */
+/** The shell's sidebar, as Work draws it, at the address `path`. */
 function Shell({ path }: { path: string }) {
-  const drawerButton = useRef<HTMLButtonElement>(null);
   return (
     <SidebarProvider>
       <AppSidebar
         area="work"
-        drawerButton={drawerButton}
+        path={path}
         user={user}
         workspace={workspace}
         rooms={[]}
@@ -42,7 +40,6 @@ function Shell({ path }: { path: string }) {
         signingOut={false}
         signOutError={null}
       />
-      <DrawerButton path={path} ref={drawerButton} />
     </SidebarProvider>
   );
 }

@@ -141,11 +141,10 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
               <LibraryListContent noun="Rooms" error={null} pending={reading.pending} onRetry={reading.retry} />
             )}
             {rooms.kind === "loaded" && (
-              <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
+              <div data-reflow="all-rooms" className="flex flex-col gap-1 rounded-xl border border-border py-2">
                 {/* The columns of the rows: #441, the last one for the row menu. */}
                 <div
                   aria-hidden
-                  data-reflow-header
                   className="grid h-9 grid-cols-[minmax(0,1fr)_280px_96px_16px_28px] items-center gap-4 px-3 text-xs text-muted-foreground"
                 >
                   <span>Room</span>
@@ -158,7 +157,6 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                     .map((room) => (
                       <li
                         key={room.id}
-                        data-reflow="all-rooms"
                         className="grid grid-cols-[minmax(0,1fr)_280px_96px_16px_28px] items-center gap-4 rounded-md pr-3 hover:bg-muted/50"
                       >
                         <a
@@ -241,8 +239,8 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
               </div>
             )}
             {log?.kind === "loaded" && log.value.length > 0 && (
-              <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
-                <div aria-hidden data-reflow-header className={`${COLUMNS_LOG} h-9 text-xs text-muted-foreground`}>
+              <div data-reflow="log" className="flex flex-col gap-1 rounded-xl border border-border py-2">
+                <div aria-hidden className={`${COLUMNS_LOG} h-9 text-xs text-muted-foreground`}>
                   <span>Owner</span>
                   <span>Room</span>
                   <span>Opened</span>
@@ -251,7 +249,6 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                   {log.value.map((entry) => (
                     <li
                       key={`${entry.userId}:${entry.roomId}:${entry.openedAt}`}
-                      data-reflow="log"
                       className={`${COLUMNS_LOG} h-14 text-13`}
                     >
                       <span className="flex min-w-0 items-center gap-2">

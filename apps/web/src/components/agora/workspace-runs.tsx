@@ -306,12 +306,8 @@ export function WorkspaceRuns({
         />
       )}
       {list.kind === "loaded" && (
-        <div className="flex flex-col rounded-xl border border-border p-1">
-          <div
-            aria-hidden
-            data-reflow-header
-            className={`${RUN_COLUMNS} h-8.5 text-xs font-medium text-muted-foreground`}
-          >
+        <div data-reflow="runs" className="flex flex-col rounded-xl border border-border p-1">
+          <div aria-hidden className={`${RUN_COLUMNS} h-8.5 text-xs font-medium text-muted-foreground`}>
             <span>Agent</span>
             <span>Room</span>
             <span>Asked by</span>
