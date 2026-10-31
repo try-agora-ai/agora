@@ -120,20 +120,26 @@ export async function lockAgentRecord(tx: Tx, auth: AuthContext, agentId: string
 }
 
 /**
- * The current name and whether each agent of the caller's workspace among `agentIds` is archived; an id of another
- * workspace is left out. What a Room shows of its agents and checks before they are added or mentioned (#17).
+ * The current name and whether each agent of the caller's workspace among `agentIds` is archived, and who created it;
+ * an id of another workspace is left out. What a Room shows of its agents and checks before they are added or mentioned
+ * (#17), and who may edit them (#648).
  */
 export async function findAgentSummaries(
   db: Db | Tx,
   auth: AuthContext,
   agentIds: string[],
-): Promise<Map<string, { name: string; archived: boolean }>> {
+): Promise<Map<string, { name: string; archived: boolean; createdBy: string }>> {
   if (agentIds.length === 0) return new Map();
   const rows = await db
-    .select({ id: agent.id, name: agent.name, status: agent.status })
+    .select({ id: agent.id, name: agent.name, status: agent.status, createdBy: agent.createdBy })
     .from(agent)
     .where(and(inWorkspace(agent.workspaceId, auth), inArray(agent.id, agentIds)));
-  return new Map(rows.map((row) => [row.id, { name: row.name, archived: asStatus(row.status) === "archived" }]));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      { name: row.name, archived: asStatus(row.status) === "archived", createdBy: row.createdBy },
+    ]),
+  );
 }
 
 /** One version of the agent, by its number; `undefined` when the agent or the version is not in the workspace. */

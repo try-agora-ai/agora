@@ -51,7 +51,11 @@ const failed = {
   createdAt: at,
 };
 
-function roomOf(viewer: typeof ADA, routes: Parameters<typeof fakeApiFetch>[0]) {
+function roomOf(
+  viewer: typeof ADA,
+  routes: Parameters<typeof fakeApiFetch>[0],
+  links: { onOpenRun?: (runId: string) => void; onEditAgent?: (agentId: string) => void } = {},
+) {
   const api = fakeApiFetch(routes);
   const realtime = fakeRealtime();
   render(
@@ -65,6 +69,7 @@ function roomOf(viewer: typeof ADA, routes: Parameters<typeof fakeApiFetch>[0]) 
       onSignedOut={() => undefined}
       onRemoved={() => undefined}
       onRenamed={() => undefined}
+      {...links}
     />,
   );
   return { ...api, live: realtime };
@@ -79,7 +84,7 @@ it("who asked sees that Atlas couldn't respond, with Try again and Dismiss, and 
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
       status: 200,
-      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true }] },
+      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }] },
     },
     [`POST /api/rooms/${ROOM_ID}/runs/${RUN}/dismiss`]: { status: 204, body: null },
   });
@@ -111,7 +116,9 @@ it.each([
       [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, stopped], lastSeq: 2 } },
       [`/api/rooms/${ROOM_ID}/runs/attention`]: {
         status: 200,
-        body: { runs: [{ ...stopped.payload, canDismiss: true, canRetry: true }] },
+        body: {
+          runs: [{ ...stopped.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }],
+        },
       },
     });
 
@@ -140,6 +147,8 @@ it("a run listed as stopped reads that Atlas couldn't respond, without Try again
             requestedBy: ADA.id,
             canDismiss: false,
             canRetry: false,
+            canSeeRun: false,
+            canEditAgent: false,
           },
         ],
       },
@@ -159,7 +168,7 @@ it("an admin the API allows sees Dismiss and Try again on someone else's run", a
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
       status: 200,
-      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true }] },
+      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }] },
     },
   });
 
@@ -176,7 +185,7 @@ it("Try again asks the API once for the run again, and the line goes", async () 
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
       status: 200,
-      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true }] },
+      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }] },
     },
     [`POST /api/rooms/${ROOM_ID}/runs/${RUN}/retry`]: {
       status: 201,
@@ -200,7 +209,7 @@ it("a Try again the API refuses puts the line back", async () => {
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
       status: 200,
-      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true }] },
+      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }] },
     },
     [`POST /api/rooms/${ROOM_ID}/runs/${RUN}/retry`]: {
       status: 403,
@@ -234,7 +243,7 @@ it("a run launched again in the log takes away the line of the run it repeats", 
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed, retried], lastSeq: 3 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
       status: 200,
-      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true }] },
+      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }] },
     },
   });
 
@@ -257,7 +266,7 @@ it("a dismissal in the log takes the line away, even when the list still had the
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed, dismissed], lastSeq: 3 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
       status: 200,
-      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true }] },
+      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }] },
     },
   });
 
@@ -288,7 +297,17 @@ it("a run cancelled before writing anything shows its line in English, and one t
     },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
       status: 200,
-      body: { runs: [{ ...cancelled(2, RUN, "nothing_posted").payload, canDismiss: true, canRetry: false }] },
+      body: {
+        runs: [
+          {
+            ...cancelled(2, RUN, "nothing_posted").payload,
+            canDismiss: true,
+            canRetry: false,
+            canSeeRun: false,
+            canEditAgent: false,
+          },
+        ],
+      },
     },
   });
 
@@ -307,7 +326,7 @@ it("the line offers only what the API allows the reader, whatever their role", a
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
       status: 200,
-      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: false }] },
+      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: false, canSeeRun: false, canEditAgent: false }] },
     },
   });
 
@@ -324,7 +343,12 @@ it("a run that fails while the Room is open asks the API what the reader may do 
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request], lastSeq: 1 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: [
       { status: 200, body: { runs: [] } },
-      { status: 200, body: { runs: [{ ...failed.payload, canDismiss: false, canRetry: false }] } },
+      {
+        status: 200,
+        body: {
+          runs: [{ ...failed.payload, canDismiss: false, canRetry: false, canSeeRun: false, canEditAgent: false }],
+        },
+      },
     ],
   });
   await screen.findByText("O Atlas pode resumir os riscos?");
@@ -353,11 +377,63 @@ it("opening a Room with a line in its log reads the list once", async () => {
   });
   await noticeLine();
 
-  listed.resolve({ status: 200, body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true }] } });
+  listed.resolve({
+    status: 200,
+    body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }] },
+  });
 
   expect(await within(await noticeLine()).findByRole("button", { name: "Dismiss" })).toBeVisible();
   await act(async () => undefined);
   expect(api.requests.filter((call) => call.endsWith("/runs/attention"))).toEqual([
     `GET /api/rooms/${ROOM_ID}/runs/attention`,
   ]);
+});
+
+// fails if: the line of a failure does not lead who the API says may go to the run in Runs and to the agent's editor,
+// leads someone else there, or says why it failed in the Room (#648, ADR-0040)
+it.each([
+  {
+    who: "an Owner who manages the agent",
+    canSeeRun: true,
+    canEditAgent: true,
+    links: ["See why in Runs", "Edit agent"],
+  },
+  { who: "who manages the agent and does not see Runs", canSeeRun: false, canEditAgent: true, links: ["Edit agent"] },
+  { who: "a member", canSeeRun: false, canEditAgent: false, links: [] },
+])("the line of a failure leads $who only where the API allows", async ({ canSeeRun, canEditAgent, links }) => {
+  const opened: string[] = [];
+  roomOf(
+    ADA,
+    {
+      [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
+      [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+        status: 200,
+        body: { runs: [{ ...failed.payload, canDismiss: false, canRetry: false, canSeeRun, canEditAgent }] },
+      },
+    },
+    { onOpenRun: (runId) => opened.push(runId), onEditAgent: (agentId) => opened.push(agentId) },
+  );
+
+  const line = await noticeLine();
+  await waitFor(() =>
+    expect(
+      within(line)
+        .queryAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(links),
+  );
+
+  expect(line).toHaveTextContent(/^Atlas couldn't respond/);
+  expect(line).not.toHaveTextContent(/refused|model|error/i);
+  if (canSeeRun) {
+    const see = within(line).getByRole("link", { name: "See why in Runs" });
+    expect(see).toHaveAttribute("href", `/manage/runs/${RUN}`);
+    fireEvent.click(see);
+  }
+  if (canEditAgent) {
+    const edit = within(line).getByRole("link", { name: "Edit agent" });
+    expect(edit).toHaveAttribute("href", `/library/agents/${ATLAS}/edit`);
+    fireEvent.click(edit);
+  }
+  expect(opened).toEqual([...(canSeeRun ? [RUN] : []), ...(canEditAgent ? [ATLAS] : [])]);
 });

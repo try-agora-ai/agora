@@ -26,6 +26,10 @@ type Props = {
   onSignedOut: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
+  /** #648: the run whose detail the address opens, read by its id, as the line of a failure in a Room leads here. */
+  openingRunId?: string | null;
+  /** Closing that detail, so the address goes back to Runs. */
+  onOpeningClosed?: () => void;
 };
 
 type Run = WorkspaceRunsResponse["runs"][number];
@@ -81,13 +85,22 @@ const formatTotal = (costMicroUsd: number) =>
  * cost of every run that passes the filters. #300: what the gate and the checker decided about each answer, a filter
  * by decision, and each run's detail in a Sheet. Only Owners reach it; the API refuses anyone else.
  */
-export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Props) {
+export function WorkspaceRuns({
+  client,
+  workspaceName,
+  onSignedOut,
+  banner,
+  openingRunId = null,
+  onOpeningClosed,
+}: Props) {
   const [period, setPeriod] = useState("7d");
   const [roomId, setRoomId] = useState(ALL);
   const [agentId, setAgentId] = useState(ALL);
   const [status, setStatus] = useState<string>(ALL);
   const [decision, setDecision] = useState<string>(ALL);
   const [openRun, setOpenRun] = useState<Run | null>(null);
+  // #648: until its detail answers, the run the address names is open by its id alone.
+  const [opening, setOpening] = useState(openingRunId);
   const [decisions, setDecisions] = useState<RunDecisions>({ kind: "loading" });
   const [list, setList] = useState<Loaded>({ kind: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -146,7 +159,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
     },
   );
 
-  const openRunId = openRun?.id ?? null;
+  const openRunId = openRun?.id ?? opening;
   useEffect(() => {
     const controller = new AbortController();
     if (openRunId === null) return;
@@ -154,8 +167,11 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
     setDecisions({ kind: "loading" });
     void fetchWorkspaceRun(client, openRunId, controller.signal).then((result) => {
       if (!current) return;
-      if (result.ok) setDecisions({ kind: "loaded", detail: result.value });
-      else if (result.failure === "unauthenticated") onSignedOut();
+      if (result.ok) {
+        setDecisions({ kind: "loaded", detail: result.value });
+        // The same run, so its id does not change and nothing is read again.
+        setOpenRun((open) => open ?? result.value.run);
+      } else if (result.failure === "unauthenticated") onSignedOut();
       else setDecisions({ kind: "failed" });
     });
     return () => {
@@ -163,6 +179,18 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
       current = false;
     };
   }, [client, openRunId, onSignedOut]);
+
+  function openListed(run: Run) {
+    setOpening(null);
+    setOpenRun(run);
+  }
+
+  function closeRun() {
+    setOpenRun(null);
+    if (opening === null) return;
+    setOpening(null);
+    onOpeningClosed?.();
+  }
 
   async function loadMore(before: string) {
     setLoadingMore(true);
@@ -250,7 +278,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
           ) : (
             <ul aria-label="Runs" className="flex flex-col">
               {list.runs.map((run) => (
-                <RunRow key={run.id} run={run} open={run.id === openRunId} onOpen={() => setOpenRun(run)} />
+                <RunRow key={run.id} run={run} open={run.id === openRunId} onOpen={() => openListed(run)} />
               ))}
             </ul>
           )}
@@ -263,7 +291,7 @@ export function WorkspaceRuns({ client, workspaceName, onSignedOut, banner }: Pr
           </Button>
         </div>
       )}
-      <RunDetail run={openRun} decisions={decisions} onClose={() => setOpenRun(null)} />
+      <RunDetail run={openRun} decisions={decisions} onClose={closeRun} />
     </div>
   );
 }

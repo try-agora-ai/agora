@@ -64,12 +64,14 @@ async function scenario(app: App, deps: TestDeps) {
   return { ada: { session, userId: me.user.id }, beaSession, roomId, atlasId: atlas.id, workspaceId: workspace.id };
 }
 
-const mentioningAtlas = (atlasId: string) => ({
+const mentioningAgent = (name: string, agentId: string) => ({
   eventId: nextEventId(),
-  text: "@Atlas sum it up",
-  mentions: [{ type: "agent", id: atlasId }],
-  mentionSpans: [{ start: 0, end: 6, type: "agent", id: atlasId }],
+  text: `@${name} sum it up`,
+  mentions: [{ type: "agent", id: agentId }],
+  mentionSpans: [{ start: 0, end: name.length + 1, type: "agent", id: agentId }],
 });
+
+const mentioningAtlas = (atlasId: string) => mentioningAgent("Atlas", atlasId);
 
 // fails if: the route posts the message without asking the agent for its run, or launches it with public ids
 it("a message mentioning an agent of the Room answers 201, writes the run queued and launches it", async () => {
@@ -478,6 +480,8 @@ it("whoever opens the Room gets the run that stopped at its limit of cost, with 
       requestedBy: owner.userId,
       canDismiss: false,
       canRetry: false,
+      canSeeRun: false,
+      canEditAgent: false,
     },
   ]);
 });
@@ -503,6 +507,8 @@ it("who asked dismisses a run that failed: 204, the log records it once, and it 
       requestedBy: owner.userId,
       canDismiss: false,
       canRetry: false,
+      canSeeRun: false,
+      canEditAgent: false,
     },
   ]);
   expect(first.status).toBe(204);
@@ -569,6 +575,52 @@ it("each line says whether the reader may dismiss it and try it again: who asked
     [beaRun]: { canDismiss: true, canRetry: true },
   });
   expect((await expectJson(byOutsider, 404, Problem)).code).toBe("not_found");
+});
+
+// fails if: the line of a failure does not say, to each reader, whether they may open its run in Runs (Owners) and edit
+// its agent (who manages it), as the policy decides it (#648)
+it("each line says whether the reader sees its run in Runs and may edit its agent: the Owner both, a member neither, the agent's creator only the agent", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, beaSession, roomId, runId: atlasRun } = await adaRunEnded(app, deps, "model_refused");
+  const bea = await expectJson(await app.request("/me", { headers: beaSession }), 200, MeResponse);
+  const allowed = await app.request(`/members/${bea.user.id}/agent-permission`, {
+    method: "PUT",
+    headers: json(owner.session),
+    body: JSON.stringify({ allowed: true }),
+  });
+  expect(allowed.status).toBe(200);
+  const iris = await expectJson(
+    await post(app, beaSession, "/agents", {
+      name: "Iris",
+      description: "",
+      instructions: "Be kind.",
+      model: "test-small",
+    }),
+    201,
+    AgentResponse,
+  );
+  expect(
+    (await post(app, owner.session, `/rooms/${roomId}/agents`, { eventId: nextEventId(), agentId: iris.id })).status,
+  ).toBe(201);
+  expect((await post(app, beaSession, `/rooms/${roomId}/messages`, mentioningAgent("Iris", iris.id))).status).toBe(201);
+  const launched = deps.runLauncher.launched.at(-1);
+  if (!launched) throw new Error("Bea's run was not launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome: "model_refused" });
+  const irisRun = `run_${launched.runId}`;
+
+  const linksOf = (runs: RunsNeedingAttentionResponse["runs"]) =>
+    Object.fromEntries(runs.map(({ runId, canSeeRun, canEditAgent }) => [runId, { canSeeRun, canEditAgent }]));
+  expect(linksOf(await attentionOf(app, owner.session, roomId))).toEqual({
+    [atlasRun]: { canSeeRun: true, canEditAgent: true },
+    [irisRun]: { canSeeRun: true, canEditAgent: true },
+  });
+  expect(linksOf(await attentionOf(app, beaSession, roomId))).toEqual({
+    [atlasRun]: { canSeeRun: false, canEditAgent: false },
+    [irisRun]: { canSeeRun: false, canEditAgent: true },
+  });
 });
 
 // fails if: a run that ended done can be dismissed, which would write a line nobody saw
