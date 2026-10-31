@@ -68,7 +68,7 @@ export type ResumedReply = {
  * `signal` aborted it.
  */
 export async function generateRunReply(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & {
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments"> & {
     agentRuntime: AgentRuntime;
   } & ToolGatewayDeps,
   auth: AuthContext,
@@ -121,7 +121,7 @@ type GenerateInput = {
 };
 
 async function generate(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & {
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments"> & {
     agentRuntime: AgentRuntime;
   } & ToolGatewayDeps,
   auth: AuthContext,

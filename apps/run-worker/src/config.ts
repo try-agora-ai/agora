@@ -75,6 +75,13 @@ const WorkerEnv = z.object({
    */
   CORE_URL: z.url({ protocol: /^https?$/ }).optional(),
   CORE_RUN_WORKER_TOKEN: z.string().min(32).optional(),
+  /**
+   * #709 (c2b): the Connectors' internal address and the API's token for them (ADR-0044, ADR-0081): a run reads the
+   * files of the message that called its agent there. Without them the worker starts, and a file reads as not
+   * available now.
+   */
+  CONNECTORS_URL: z.url({ protocol: /^https?$/ }).optional(),
+  CONNECTORS_API_TOKEN: z.string().min(32).optional(),
   /** #384: where the worker runs; a default of production, so an image that forgets it is held to its rules. */
   NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
   /**
@@ -221,6 +228,12 @@ export function loadConfig(env: Env = process.env) {
     const missing = parsed.CORE_URL === undefined ? "CORE_URL" : "CORE_RUN_WORKER_TOKEN";
     throw new ConfigError(`Invalid environment: ${missing} is required (the Core needs its address and the token)`);
   }
+  if ((parsed.CONNECTORS_URL === undefined) !== (parsed.CONNECTORS_API_TOKEN === undefined)) {
+    const missing = parsed.CONNECTORS_URL === undefined ? "CONNECTORS_URL" : "CONNECTORS_API_TOKEN";
+    throw new ConfigError(
+      `Invalid environment: ${missing} is required (the Connectors need their address and the token)`,
+    );
+  }
   if ((parsed.CREDENTIALS_URL === undefined) !== (parsed.CREDENTIALS_RUN_WORKER_TOKEN === undefined)) {
     const missing = parsed.CREDENTIALS_URL === undefined ? "CREDENTIALS_URL" : "CREDENTIALS_RUN_WORKER_TOKEN";
     throw new ConfigError(`Invalid environment: ${missing} is required (the vault needs its address and the token)`);
@@ -255,6 +268,10 @@ export function loadConfig(env: Env = process.env) {
     core:
       parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN
         ? { url: parsed.CORE_URL, token: parsed.CORE_RUN_WORKER_TOKEN }
+        : undefined,
+    connectors:
+      parsed.CONNECTORS_URL && parsed.CONNECTORS_API_TOKEN
+        ? { url: parsed.CONNECTORS_URL, token: parsed.CONNECTORS_API_TOKEN }
         : undefined,
     credentials:
       parsed.CREDENTIALS_URL && parsed.CREDENTIALS_RUN_WORKER_TOKEN

@@ -13,7 +13,17 @@ import { findRun } from "./runs.repo.ts";
  * What a run sends to the model (#18, item 5). `contextSectionTokens`: the estimate of the section before the
  * instructions (#315), the only part of the prompt the model's span may count (ADR-0014: never its text).
  */
-export type RunContext = { systemPrompt: string; model: string; messages: string[]; contextSectionTokens: number };
+/** #709 (c2b): an image of the request's files, for the runtime to show the model when the model reads images. */
+export type RunImage = { name: string; mediaType: string; data: string };
+
+export type RunContext = {
+  systemPrompt: string;
+  model: string;
+  messages: string[];
+  contextSectionTokens: number;
+  /** #709 (c2b): only when the request went with images. */
+  images?: RunImage[];
+};
 
 /** #307, G1: where an item of a run's context came from: a Room, or the agent version that writes it. */
 type ContextOrigin = { kind: "room"; roomId: string } | { kind: "agent_version"; agentVersionId: string };
@@ -112,7 +122,7 @@ function skillsSection(skills: RunSkill[]): string | null {
  * The line "run skills used" counts them, never their text (ADR-0014).
  */
 export async function buildRunContext(
-  deps: Pick<Deps, "db" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "messageAttachments">,
   auth: AuthContext,
   input: { runId: string; contextTokens: number },
 ): Promise<Result<RunContext, { code: "run_not_found" }>> {
@@ -152,6 +162,12 @@ export async function buildRunContext(
   const names = new Map<string, string>();
   const lineOf = (message: RoomMessage) =>
     `${stampOf(message.createdAt)} [${(message.author.type === "system" ? undefined : names.get(message.author.id)) ?? "Someone"}]: ${message.text}`;
+  // #709: an older message names its files; only the request's are read, below.
+  const named = (message: RoomMessage) =>
+    message.attachments.length === 0
+      ? lineOf(message)
+      : `${lineOf(message)} [Attached: ${message.attachments.map((file) => file.name).join(", ")}]`;
+  let images: RunImage[] = [];
   // #307, G1: each message labelled with the Room its row of the log belongs to.
   const lines: ContextItem[] = [];
   let tokens = tokensOf(section.text) + board.reduce((sum, item) => sum + tokensOf(item.text), 0);
@@ -168,7 +184,19 @@ export async function buildRunContext(
     for (const [id, name] of await findPeopleNamesEverInWorkspace(deps.db, auth, unknown("user"))) names.set(id, name);
     for (const [id, agent] of await findAgentSummaries(deps.db, auth, unknown("agent"))) names.set(id, agent.name);
     for (const message of page) {
-      const line = lineOf(message);
+      let line = named(message);
+      if (message.seq === run.triggerSeq && message.attachments.length > 0) {
+        // The request always goes; its files get what the budget leaves after it.
+        const files = await requestFiles(
+          deps,
+          auth,
+          run,
+          message,
+          input.contextTokens - tokens - tokensOf(lineOf(message)),
+        );
+        line = [lineOf(message), ...files.blocks].join("\n");
+        images = files.images;
+      }
       if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) break reading;
       lines.push({ origin: { kind: "room", roomId: message.roomId }, text: line });
       tokens += tokensOf(line);
@@ -184,5 +212,50 @@ export async function buildRunContext(
     model: version.model,
     messages: lines.reverse().map((line) => line.text),
     contextSectionTokens: tokensOf(section.text),
+    ...(images.length > 0 && { images }),
   });
+}
+
+/**
+ * #709 (c2b): the request's files, read at the time of the run: each text in its tag, cut to `budget` tokens in all and
+ * said so, each image for the runtime with a tag that says it was sent, and one that could not be read with why. The
+ * count of each goes to the log, never a name nor a text (ADR-0014).
+ */
+async function requestFiles(
+  deps: Pick<Deps, "logger" | "messageAttachments">,
+  auth: AuthContext,
+  run: { id: string; roomId: string },
+  message: RoomMessage,
+  budget: number,
+): Promise<{ blocks: string[]; images: RunImage[] }> {
+  const blocks: string[] = [];
+  const images: RunImage[] = [];
+  let left = Math.max(budget, 0) * 4;
+  let unreadable = 0;
+  for (const file of message.attachments) {
+    const name = JSON.stringify(file.name);
+    const content = (await deps.messageAttachments.attachmentContent(auth.workspaceId, run.roomId, file.id)) ?? {
+      kind: "unreadable" as const,
+      reason: "unavailable" as const,
+    };
+    if (content.kind === "image") {
+      images.push({ name: file.name, mediaType: content.mediaType, data: content.data });
+      blocks.push(`<attachment name=${name} image="sent with this message" />`);
+    } else if (content.kind === "unreadable") {
+      unreadable += 1;
+      blocks.push(`<attachment name=${name} unreadable="${content.reason}" />`);
+    } else {
+      const text = content.text.slice(0, left);
+      left -= text.length;
+      const cut = content.cut || text.length < content.text.length;
+      blocks.push(`<attachment name=${name}${cut ? ' cut="true"' : ""}>\n${text}\n</attachment>`);
+    }
+  }
+  deps.logger.info("run attachments read", {
+    runId: toPublicId("run", run.id),
+    texts: message.attachments.length - images.length - unreadable,
+    images: images.length,
+    unreadable,
+  });
+  return { blocks, images };
 }

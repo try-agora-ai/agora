@@ -147,3 +147,16 @@ it("a message may have no text when it has files, and needs text when it has non
   ]);
   expect(noFiles.success).toBe(false);
 });
+
+// fails if: what a run reads of an attachment takes a shape outside the three it may have (#709 c2b)
+it.each([
+  [{ kind: "text", text: "# Plan", cut: false }, true],
+  [{ kind: "image", media_type: "image/png", data: "iVBORw==" }, true],
+  [{ kind: "image", media_type: "image/svg+xml", data: "iVBORw==" }, false],
+  [{ kind: "image", media_type: "image/png", data: "not base64!" }, false],
+  [{ kind: "unreadable", reason: "unsupported_type" }, true],
+  [{ kind: "unreadable", reason: "unavailable" }, false],
+  [{ kind: "text", text: "x", cut: false, name: "x" }, false],
+])("%j is a content of an attachment: %s", (content, valid) => {
+  expect(ConnectorsContract.AttachmentContentResponse.safeParse(content).success).toBe(valid);
+});

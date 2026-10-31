@@ -7,6 +7,7 @@ import {
   type AgentReply,
   type AgentRuntime,
   AgentRuntimeError,
+  type AgentRuntimeInput,
   type AgentTool,
   type AgentTranscript,
   type AgentUsage,
@@ -88,6 +89,27 @@ const userMessage = (text: string): UserMessage => ({
   content: [{ type: "text", text }],
   timestamp: 0,
 });
+
+/**
+ * #709 (c2b): the conversation as pi's messages, the request last with the images of its files when the model reads
+ * images; a model that does not is told each image's name, so it does not answer as if there were none.
+ */
+function promptOf(
+  messages: string[],
+  images: NonNullable<AgentRuntimeInput["images"]>,
+  modelInput: readonly string[],
+): UserMessage[] {
+  const parts = images.map((image) =>
+    modelInput.includes("image")
+      ? { type: "image" as const, data: image.data, mimeType: image.mediaType }
+      : { type: "text" as const, text: `[${image.name} is an image; this model cannot see images]` },
+  );
+  return messages.map((text, index) =>
+    index === messages.length - 1
+      ? { role: "user", content: [{ type: "text", text }, ...parts], timestamp: 0 }
+      : userMessage(text),
+  );
+}
 
 /**
  * #250: our tool as pi's, its arguments an object of strings, required unless optional (#319); #384, or the JSON Schema
@@ -279,7 +301,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         if (input.signal.aborted) return { kind: "aborted", text: "" };
         // prompt() does not reject on a model error nor on an abort: it resolves, and the outcome is in the last
         // message (spike #7).
-        if (input.resume === undefined) await agent.prompt(input.messages.map(userMessage));
+        if (input.resume === undefined) await agent.prompt(promptOf(input.messages, input.images ?? [], model.input));
         else await agent.continue();
       } finally {
         input.signal.removeEventListener("abort", abort);

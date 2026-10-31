@@ -23,6 +23,11 @@ export type AgentRuntimeInput = {
    */
   afterModelCall: (usage: AgentUsage) => boolean;
   /**
+   * #709 (c2b): the images of the request's files, base64, which go with the last message to a model that reads
+   * images; a model that does not is told each one's name. Never logged.
+   */
+  images?: Array<{ name: string; mediaType: string; data: string }> | undefined;
+  /**
    * #250: asked after the tools a call asked for ran, before the next call: each one was a step, and a false stops
    * the reply without that call.
    */

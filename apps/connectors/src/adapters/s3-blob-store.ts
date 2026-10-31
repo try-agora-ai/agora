@@ -41,6 +41,15 @@ export function createS3BlobStore(options: S3BlobStoreOptions): BlobStore {
         throw error;
       }
     },
+    async bytes(key) {
+      try {
+        const object = await client.send(new GetObjectCommand({ Bucket: options.bucket, Key: key }));
+        return await object.Body?.transformToByteArray();
+      } catch (error) {
+        if (error instanceof NoSuchKey) return undefined;
+        throw error;
+      }
+    },
     async temporaryUrl(key, at) {
       return presignGetUrl(options, await addressOf(client, options.bucket, key), at);
     },

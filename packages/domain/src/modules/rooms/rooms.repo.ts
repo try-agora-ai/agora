@@ -1211,7 +1211,15 @@ export async function findCollectionsAnsweredWith(db: Db | Tx, auth: AuthContext
  * A message of the log as a run reads it: who wrote it, when (#315) and its text. #307: and the Room its row belongs
  * to, which the run's context checks (G1).
  */
-export type RoomMessage = { roomId: string; seq: number; author: RoomEventAuthor; createdAt: Date; text: string };
+export type RoomMessage = {
+  roomId: string;
+  seq: number;
+  author: RoomEventAuthor;
+  createdAt: Date;
+  text: string;
+  /** #709: the files the message went with, by id and name; none for most messages. */
+  attachments: Array<{ id: string; name: string }>;
+};
 
 /**
  * The messages of the Room with seq up to `upTo`, the newest first, `limit` at a time: what a run reads back from
@@ -1245,6 +1253,7 @@ export async function listMessagesUpTo(
             author: event.author,
             createdAt: event.createdAt,
             text: event.payload.text,
+            attachments: (event.payload.attachments ?? []).map(({ id, name }) => ({ id, name })),
           },
         ]
       : [];

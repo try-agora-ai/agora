@@ -489,4 +489,34 @@ describe("the pi agent runtime", () => {
     expect(second).toContain("ENG-2 was created.");
     expect(second).toContain("one action at a time");
   });
+
+  // #709 (c2b): the images of the request's files go to a model that reads images, and are named to one that does not.
+  // fails if: an image does not reach a model that reads images, or reaches one that does not, or goes unsaid there
+  it("the request's images go with it to a model that reads images, and are named to one that does not", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "A board.", usage: { input: 1, output: 1 } });
+    fake.willAnswer({ kind: "reply", text: "A board.", usage: { input: 1, output: 1 } });
+    const images = [{ name: "Board.png", mediaType: "image/png", data: "iVBORw==" }];
+
+    await runtime.reply({ ...input({ model: "gpt-4.1" }), images });
+    await runtime.reply({ ...input({ model: "o3-mini" }), images });
+
+    const [sees, blind] = fake.requests.map((request) => JSON.stringify(request.body));
+    expect(sees).toContain("data:image/png;base64,iVBORw==");
+    expect(sees).not.toContain("cannot see images");
+    expect(blind).not.toContain("iVBORw==");
+    expect(blind).toContain("[Board.png is an image; this model cannot see images]");
+  });
+
+  // fails if: a request without images gains an image part or a note
+  it("a request without images sends only its text", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } });
+
+    await runtime.reply({ ...input(), images: [] });
+
+    const body = JSON.stringify(fake.requests.at(-1)?.body);
+    expect(body).not.toContain("input_image");
+    expect(body).not.toContain("cannot see images");
+  });
 });
