@@ -21,6 +21,7 @@ import {
   findToolRecord,
   insertTool,
   lockToolRecord,
+  removeToolAccounts,
   setReconnectedToolCredential,
   syncToolOperations,
 } from "./tools.repo.ts";
@@ -171,6 +172,9 @@ async function reconnect(
     const locked = await lockToolRecord(tx, auth, record.id);
     if (!locked) return err({ code: "tool_not_found" as const });
     await setReconnectedToolCredential(tx, auth, locked.connectionId, { credentialId, now });
+    // #624: retiring the workspace's credential to reconnect took the personal accounts with it in the vault (ADR-0077);
+    // each person connects theirs again.
+    await removeToolAccounts(tx, auth, locked.id, now);
     // The account works again even when the list could not be read now: the operations stay as they were.
     const operations = listed.ok ? await syncToolOperations(tx, auth, locked.id, listed.value, now) : undefined;
     await insertToolEntry(tx, auth, {

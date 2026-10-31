@@ -12,6 +12,7 @@ import {
   retireTool,
   startOwnToolAccount,
   startToolOAuth,
+  startToolReconnection,
 } from "./index.ts";
 
 // #624 (ADR-0078): a member's own account on a personal Tool, against the vault faked in memory, which keeps one
@@ -175,4 +176,29 @@ it("connecting again replaces the person's account", async () => {
   expect(ownCredentials(deps, member.auth.userId)).toHaveLength(1);
   const counted = await getTool(deps, owner.auth, { toolId });
   expect(counted.ok && counted.value.connectedAccounts).toBe(1);
+});
+
+// fails if: the Owner's reconnection, which retires the workspace's credential and with it the personal ones in the
+// vault, leaves the accounts counted and listed as connected
+it("the Owner reconnecting a personal Tool asks each person to connect again", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  await connectOwn(deps, member.auth, toolId);
+  const started = await startToolReconnection(deps, owner.auth, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+
+  const reconnected = await completeToolOAuth(
+    deps,
+    owner.auth,
+    deps.connectionCredentials.approveMcp(started.value.authorizationUrl, TOKEN),
+  );
+
+  expect(reconnected.ok).toBe(true);
+  expect(ownCredentials(deps, member.auth.userId)).toEqual([]);
+  const counted = await getTool(deps, owner.auth, { toolId });
+  expect(counted.ok && counted.value.connectedAccounts).toBe(0);
+  const listed = await listOwnToolAccountViews(deps, member.auth);
+  expect(listed.ok && listed.value.map((each) => each.connectedAt)).toEqual([null]);
 });
