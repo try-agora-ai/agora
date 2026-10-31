@@ -92,7 +92,8 @@ export async function postMessage(
   },
 ): Promise<Result<{ event: RoomEvent; resent: boolean }, PostMessageError>> {
   const text = input.text.trim();
-  if (text === "") return err({ code: "message_text_required" });
+  // #709: a message of files only needs no text.
+  if (text === "" && !input.attachments?.length) return err({ code: "message_text_required" });
   if (text.length > MAX_TEXT_LENGTH) return err({ code: "message_text_too_long" });
   // The places of the mentions are in the text as trimmed; the contract already trims, so this is usually 0.
   const lead = input.text.length - input.text.trimStart().length;

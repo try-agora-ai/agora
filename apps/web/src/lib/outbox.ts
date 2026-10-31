@@ -1,10 +1,10 @@
 import type { ProblemCode, RoomEvent } from "@agora/contracts";
-import type { ApiClient, MessageMentions, RefusedMention } from "./api.ts";
+import type { ApiClient, MessageParts, RefusedMention } from "./api.ts";
 import { createSendQueue, type Outgoing, type SendAttempt } from "./send-queue.ts";
 
 /** What the open Room does with its queue: how to send, and where to show what happens. */
 type OutboxView = {
-  send: (eventId: string, text: string, mentions?: MessageMentions, openedAtSeq?: number) => Promise<SendAttempt>;
+  send: (eventId: string, text: string, mentions?: MessageParts, openedAtSeq?: number) => Promise<SendAttempt>;
   onChange: (outgoing: Outgoing[]) => void;
   onSent: (event: RoomEvent) => void;
   onRefused: (
@@ -76,7 +76,7 @@ function createOutbox(first: OutboxView, firstOpenedAtSeq: number | undefined) {
   return {
     queue: {
       ...queue,
-      add(text: string, mentions?: MessageMentions): string {
+      add(text: string, mentions?: MessageParts): string {
         const eventId = queue.add(text, mentions);
         writtenIn.set(eventId, { period, openedAtSeq });
         return eventId;

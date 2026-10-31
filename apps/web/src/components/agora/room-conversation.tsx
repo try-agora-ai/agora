@@ -1,7 +1,8 @@
-import type { MeResponse, RoomEvent } from "@agora/contracts";
+import type { AttachmentResponse, MeResponse, RoomEvent } from "@agora/contracts";
 import { ArrowDown, Hash } from "lucide-react";
-import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useLiveAgents } from "@/hooks/use-live-room.ts";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -65,12 +66,34 @@ const AT_END_PX = 48;
 export const CONVERSATION_ID = "conversation";
 
 /**
+ * #467: one item of the conversation, drawn again only when its event or what it shows of the rest (`deps`) changed:
+ * someone typing, the same people present, a new message or a mention in another Room leave the others as they are.
+ */
+const ConversationItem = memo(
+  function ConversationItem({ draw }: { deps: readonly unknown[]; draw: () => ReactNode }) {
+    return draw();
+  },
+  // An event of the log never changes once it has its seq, which is the item's key: only `deps` can.
+  (before, after) =>
+    before.deps.length === after.deps.length && before.deps.every((dep, at) => Object.is(dep, after.deps[at])),
+);
+
+/**
  * The conversation by seq, below the start of the Room while it has no messages: the history pages, the messages and
  * lines of the log, what this person is still sending, and the agents working (#19), after the last message or pinned
  * above the composer while the conversation is scrolled up.
  */
+
+/** #709: each file of a message with the address that opens it, through the API, for whoever reads the Room. */
+function attachmentLinks(roomId: string, attachments: AttachmentResponse[] | undefined) {
+  return attachments?.map((attachment) => ({
+    ...attachment,
+    href: `/api/rooms/${roomId}/attachments/${attachment.id}`,
+  }));
+}
+
 export function RoomConversation({
-  log,
+  log: roomLog,
   client,
   navigate,
   viewer,
@@ -94,6 +117,9 @@ export function RoomConversation({
   stickToBottom,
   openedAt,
 }: Props) {
+  // #467: the agents working, read here and not by the Room's view, so they draw the conversation without the rest,
+  // and a person typing draws none of it; its items only where they show (the labels of runs).
+  const log = { ...roomLog, typing: useLiveAgents(roomLog.live) };
   // #666: a reply's run, once read, with its steps from what the Room holds: the actions it asked for, its sources.
   const runOfReply = (seq: number, cited: Array<{ title: string }>) => {
     const run = replyRuns.get(seq);
@@ -230,6 +256,42 @@ export function RoomConversation({
     return label === undefined ? null : <DaySeparator label={label} />;
   };
 
+  // #385: whom each agent's run waits for, as the typing line says, for the labels of the runs.
+  const waitingFor = new Map(
+    log.typing.map((author) => [author.id, Reflect.get(Object(Reflect.get(author, "step")), "agentId")]),
+  );
+
+  /** #467: what an item shows besides its event; the item is drawn again when one of them changes. */
+  function depsOf(event: (typeof shown)[number]): unknown[] {
+    switch (event.type) {
+      case "approval.requested":
+        return [log.events, viewer, agentName(event.author.id), ...names.values()];
+      case "message.posted": {
+        const going = [...runs.values()].filter((run) => run.triggerSeq === event.seq);
+        return event.author.type === "agent"
+          ? [
+              agentName(event.author.id),
+              citationStates.get(event.seq),
+              sourcesShown?.seq,
+              replyRuns.get(event.seq),
+              event.payload.replyToSeq && quotes.requestAt(event.payload.replyToSeq),
+              log.newerCounts.get(event.seq),
+              ...names.values(),
+            ]
+          : [
+              quotes.highlighted,
+              Boolean(onRunAction),
+              event.payload.mentions?.map(nameOf).join(),
+              ...going,
+              ...going.map((run) => waitingFor.get(run.agentId)),
+              ...names.values(),
+            ];
+      }
+      default:
+        return [...names.values()];
+    }
+  }
+
   function itemOf(event: (typeof shown)[number]) {
     if (event.type === "approval.requested")
       return (
@@ -300,6 +362,7 @@ export function RoomConversation({
           authorName={names.get(event.author.id) ?? "Unknown person"}
           text={event.payload.text}
           mentionSpans={event.payload.mentionSpans}
+          attachments={attachmentLinks(roomId, event.payload.attachments)}
           nameOf={nameOf}
           runLabel={(agentId) => {
             const run = [...runs.values()].find(
@@ -395,7 +458,7 @@ export function RoomConversation({
         {shown.map((event) => (
           <Fragment key={`event-${event.seq}`}>
             {dayAbove(`event-${event.seq}`)}
-            {itemOf(event)}
+            <ConversationItem deps={depsOf(event)} draw={() => itemOf(event)} />
           </Fragment>
         ))}
         {log.pending.map((message) => (
@@ -412,6 +475,7 @@ export function RoomConversation({
               authorName={user.name}
               text={message.text}
               mentionSpans={message.mentions?.mentionSpans}
+              attachments={attachmentLinks(roomId, message.mentions?.attachments)}
               nameOf={nameOf}
             />
           </Fragment>
