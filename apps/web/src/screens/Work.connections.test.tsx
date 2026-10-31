@@ -1,5 +1,8 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { ConnectionPage } from "@/components/agora/connection-page.tsx";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 const NOTION = {
@@ -470,6 +473,55 @@ it("a Connection's Used by read without a session signs the person out", async (
     },
   });
   expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
+// fails if: the sync's place shows no skeleton while it is read, keeps it once read, or a reading that fails after one
+// was shown says the state could not be read instead of keeping the one shown (#429: these moved into Info)
+it("Info shows a skeleton until the sync is read, and keeps the state shown when a later reading fails", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(new Date("2026-10-22T12:45:00.000Z"));
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/sync`]: [
+      held.promise,
+      { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
+    ],
+    [`/api/library/connections/${NOTION.id}/documents?list=cut&limit=3`]: NO_DOCUMENTS,
+    [`/api/library/connections/${NOTION.id}/documents?list=skipped&limit=3`]: NO_DOCUMENTS,
+    [`/api/library/connections/${NOTION.id}/collections`]: { status: 200, body: { collections: [] } },
+  });
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+  expect(info.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(1);
+
+  held.resolve(syncOf({ status: "syncing", documents: 812 }));
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(info.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  expect(within(summary).getByText("Syncing")).toBeVisible();
+  expect(screen.queryByText("Couldn't read how the sync stands. Agora tries again in a few seconds.")).toBeNull();
+});
+
+// fails if: the page, given another Connection without being remounted, keeps reading the Used by of the first
+it("given another Connection, the page reads its Used by", async () => {
+  const other = "connection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f9";
+  const api = fakeApiFetch({
+    "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Couldn't load this.",
+    onSignedOut: () => undefined,
+    onBack: () => undefined,
+    navigate: () => undefined,
+    providerReturn: null,
+    onOpenCollection: () => undefined,
+  };
+  const view = render(<ConnectionPage {...props} connectionId={NOTION.id} />);
+  await waitFor(() => expect(api.requests).toContain(`GET /api/library/connections/${NOTION.id}/collections`));
+
+  view.rerender(<ConnectionPage {...props} connectionId={other} />);
+  await waitFor(() => expect(api.requests).toContain(`GET /api/library/connections/${other}/collections`));
 });
 
 // fails if: leaving a Connection's page leaves the reading of its Used by alive
