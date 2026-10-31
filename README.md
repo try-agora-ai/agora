@@ -272,6 +272,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `TEMPORAL_API_KEY` | API, run worker e Connectors | no Temporal Cloud, sim | Chave de API do Temporal Cloud; liga o TLS. Vazia, a conexão é sem TLS (só o servidor de desenvolvimento). |
 | `OPENAI_API_KEY` | run worker | sim | Chave do provedor de modelos. Os testes simulam o provedor e não usam chave. |
 | `OPENAI_BASE_URL` | run worker | não | Um endereço que fala a API da OpenAI no lugar dela; o teste da imagem aponta para um provedor simulado. |
+| `OPENAI_MODELS` | API | não | Modelos da OpenAI que a `OPENAI_API_KEY` do run worker pode chamar, separados por vírgula (`gpt-5`, `gpt-5-mini`, `gpt-4.1`). O editor de agent oferece só esses (#646); um id fora do catálogo impede a partida. Vazia, o catálogo inteiro. |
 | `SUBSCRIPTION_PROVIDERS` | API | não | Providers de assinatura ligados no catálogo, separados por vírgula (`openai-codex`, `anthropic`). Só flags, sem tokens ([`docs/subscription-models.md`](docs/subscription-models.md), ADR-0076). Vazia, o catálogo é o de API. |
 | `CODEX_OAUTH_CREDENTIAL`, `ANTHROPIC_OAUTH_CREDENTIAL` | run worker | não | Semente OAuth de cada assinatura, o objeto JSON do login do pi. Depois da primeira renovação, vale o arquivo em `SUBSCRIPTION_CREDENTIALS_DIR`. Vazia, o modelo daquele provider não roda. |
 | `SUBSCRIPTION_WORKSPACE_IDS` | API e run worker | com assinatura, sim | UUIDs dos workspaces internos que veem e usam os modelos de assinatura, sem o prefixo `workspace_`, separados por vírgula. Tem de ser igual nos dois serviços. |
