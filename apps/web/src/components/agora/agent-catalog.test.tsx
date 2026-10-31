@@ -1,6 +1,6 @@
 import type { AgentResponse } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { AgentCatalog } from "./agent-catalog.tsx";
@@ -125,7 +125,11 @@ it("restoring an agent whose name was taken asks for a new name and restores it 
 
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
   fireEvent.click(screen.getByRole("tab", { name: "Archived" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Restore" }));
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Actions for Atlas" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Restore" }));
   const dialog = await screen.findByRole("dialog", { name: "Choose a new name" });
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "Atlas Classic" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
@@ -137,12 +141,11 @@ it("restoring an agent whose name was taken asks for a new name and restores it 
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Atlas Classic"]));
 });
 
-// fails if: the row leaves out the model, or Edit and Archive are not in the row menu
-it("each row shows the agent's model, and Edit and Archive are in the row menu", async () => {
+// fails if: Edit and Archive are not in the row menu
+it("Edit and Archive are in the row menu", async () => {
   renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } } });
 
   const atlas = await screen.findByRole("listitem", { name: "Atlas" });
-  expect(within(atlas).getByText("GPT-5")).toBeVisible();
   expect(within(atlas).queryByRole("button", { name: "Archive" })).toBeNull();
   fireEvent.pointerDown(within(atlas).getByRole("button", { name: "Actions for Atlas" }), {
     button: 0,
@@ -169,7 +172,7 @@ it("a person who may not manage the agent gets no row menu", async () => {
   expect(within(atlas).queryByRole("button", { name: "Actions for Atlas" })).toBeNull();
 });
 
-// fails if: a person who may not manage an archived agent gets Restore on its row in Archived
+// fails if: a person who may not manage an archived agent gets the row menu, and its Restore, in Archived
 it("a person who may not manage an archived agent gets no Restore in Archived", async () => {
   renderCatalog({
     "/api/agents": {
@@ -184,7 +187,7 @@ it("a person who may not manage an archived agent gets no Restore in Archived", 
   const archived = within(screen.getByRole("list", { name: "Archived agents" })).getByRole("listitem", {
     name: "Atlas",
   });
-  expect(within(archived).queryByRole("button", { name: "Restore" })).toBeNull();
+  expect(within(archived).queryByRole("button", { name: "Actions for Atlas" })).toBeNull();
 });
 
 // fails if: a search that finds nothing offers no way back to the whole list
@@ -193,8 +196,8 @@ it("a search that finds nothing says so and Clear search brings the list back", 
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]));
 
   fireEvent.change(screen.getByRole("searchbox", { name: "Search agents" }), { target: { value: "budget" } });
-  expect(screen.getByRole("heading", { name: "No matching agents" })).toBeVisible();
-  expect(screen.getByText("No agent's name or description has “budget”.")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "No agents found" })).toBeVisible();
+  expect(screen.getByText("No matching agents in Workspace. Try another name or purpose.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
 
   expect(screen.getByRole("searchbox", { name: "Search agents" })).toHaveValue("");
@@ -275,4 +278,105 @@ it("the archive confirmation names the Rooms the agent is in that the person see
       "It stops answering mentions in Launch, Board and 2 other Rooms you're not in. It stays in those Rooms, marked Archived, and restoring it brings it back in the same Rooms.",
     ),
   ).toBeVisible();
+});
+
+const count = () => screen.getByRole("status").textContent;
+
+// fails if: "New agent" shows to a person the API does not let create agents, or the Library heading is missing (#424)
+it.each([
+  { who: "an Owner or a member with can_manage_agents", canCreate: true, newAgent: 1 },
+  { who: "a member without it", canCreate: false, newAgent: 0 },
+])("the Library heading offers New agent to $who only", async ({ canCreate, newAgent }) => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS], canCreate } } });
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  expect(screen.getByText("Find and manage agents in your workspace.")).toBeVisible();
+  expect(screen.queryAllByRole("button", { name: "New agent" })).toHaveLength(newAgent);
+});
+
+// fails if: the count does not follow the filter and the search
+it("the filters and the search change the list and the count", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT, OLD_ATLAS], canCreate: true } } });
+
+  await waitFor(() => expect(count()).toBe("2 agents"));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search agents" }), { target: { value: "sources" } });
+  expect(count()).toBe("1 agent");
+  fireEvent.click(screen.getByRole("button", { name: "Clear catalog search" }));
+  expect(screen.getByRole("searchbox", { name: "Search agents" })).toHaveValue("");
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
+  await waitFor(() => expect(names("Archived agents")).toEqual(["Atlas"]));
+  expect(count()).toBe("1 agent");
+});
+
+// fails if: an archived agent's Restore is not in its row menu, as the approved Library row draws it
+it("an archived agent is restored from its row menu", async () => {
+  const api = renderCatalog({
+    "/api/agents": { status: 200, body: { agents: [OLD_ATLAS], canCreate: true } },
+    [`POST /api/agents/${OLD_ATLAS.id}/restore`]: { status: 200, body: { ...OLD_ATLAS, archived: false } },
+  });
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
+
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Actions for Atlas" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  const menu = await screen.findByRole("menu");
+  expect(
+    within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Restore"]);
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Restore" }));
+
+  await waitFor(() => expect(api.requests).toContain(`POST /api/agents/${OLD_ATLAS.id}/restore`));
+});
+
+// fails if: an empty workspace does not show the approved empty state and its count (#423)
+it("a workspace without agents says so and counts 0 agents", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [], canCreate: false } } });
+
+  expect(await screen.findByRole("heading", { name: "No agents yet" })).toBeVisible();
+  expect(screen.getByText("Nothing to show here yet.")).toBeVisible();
+  expect(count()).toBe("0 agents");
+});
+
+// fails if: a failed reading does not show the approved error state, or keeps the count of a list it never read
+it("a failed reading says the agents could not load, without a count, and Try again reads them", async () => {
+  renderCatalog({
+    "/api/agents": [
+      { status: 503, body: {} },
+      { status: 200, body: { agents: [ATLAS], canCreate: true } },
+    ],
+  });
+
+  const alert = await screen.findByRole("alert");
+  expect(within(alert).getByRole("heading", { name: "Couldn’t load agents" })).toBeVisible();
+  expect(within(alert).getByText("Could not reach Agora. Your data is unchanged.")).toBeVisible();
+  expect(screen.queryByRole("status")).toBeNull();
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(count()).toBe("1 agent"));
+});
+
+// fails if: the reading flashes a skeleton at once, or never shows one when it is slow (#111)
+it("a slow reading is busy at once and draws three skeleton rows only after a second", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  try {
+    const held = Promise.withResolvers<{ status: number; body: unknown }>();
+    const { container } = render(
+      <AgentCatalog
+        client={createApiClient({ fetch: fakeApiFetch({ "/api/agents": held.promise }).fetch })}
+        failureText={() => "Could not reach Agora."}
+        onSignedOut={() => undefined}
+      />,
+    );
+
+    expect(screen.getByRole("status", { name: "Loading agents" }).closest("[aria-busy=true]")).not.toBeNull();
+    expect(container.querySelectorAll("[data-library-skeleton] > div")).toHaveLength(0);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(container.querySelectorAll("[data-library-skeleton] > div")).toHaveLength(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -5,12 +5,9 @@ import type {
   AgentToolChoiceListResponse,
   ModelListResponse,
 } from "@agora/contracts";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type AgentRefusal,
@@ -26,12 +23,14 @@ import {
   restoreAgent,
 } from "@/lib/api.ts";
 import { AgentFormDialog, type AgentSaveRefusal } from "./agent-form-dialog.tsx";
-import { AgentList, type AgentTab } from "./agent-list.tsx";
+import { AGENT_TABS, AgentList, type AgentTab } from "./agent-list.tsx";
 import { AgentProfile } from "./agent-profile.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { LibraryFilters } from "./library-filters.tsx";
+import { LibraryHeading } from "./library-heading.tsx";
+import { LibraryListContent } from "./library-list-content.tsx";
 import { LoadError } from "./load-error.tsx";
 import { RestoreWithNameDialog } from "./restore-name-dialog.tsx";
-import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
   client: ApiClient;
@@ -80,14 +79,15 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
 }
 
 /**
- * Library → Agents (#16), as design/178-agents-library draws it: the agents of the workspace in two tabs, Workspace and
- * Archived, with search by name and description, and each agent's profile in a Sheet. Anyone in the workspace sees it;
+ * Library → Agents (#16), as the Library list of agora-design-system#8 draws it (#423, #424): the agents of the
+ * workspace in two filters, Workspace and Archived, with search by name and description, and each agent's profile in a
+ * Sheet. Anyone in the workspace sees it;
  * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
 export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, banner }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTab] = useState<AgentTab>("workspace");
+  const [tab, setTab] = useState<AgentTab>("Workspace");
   const [query, setQuery] = useState("");
   /** The form: `null` closed, "new" creating, an agent editing it. */
   const [form, setForm] = useState<"new" | AgentResponse | null>(null);
@@ -210,80 +210,71 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
   }
 
   const listed = (catalog?.agents ?? []).filter(
-    (agent) => agent.archived === (tab === "archived") && matches(agent, query),
+    (agent) => agent.archived === (tab === "Archived") && matches(agent, query),
   );
 
   return (
-    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-      <WorkHeader
-        context="Work"
-        title="Agents"
-        action={
-          catalog?.canCreate && (
-            <Button onClick={() => setForm("new")}>
-              <Plus aria-hidden />
-              New agent
-            </Button>
-          )
-        }
-      />
-      {banner}
-      {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
-      {catalog === null && loadError === null && <Skeleton className="h-13" />}
-      {catalog !== null && (
-        <>
-          <div className="flex items-center gap-3">
-            <Tabs value={tab} onValueChange={(value) => setTab(value === "archived" ? "archived" : "workspace")}>
-              <TabsList>
-                <TabsTrigger value="workspace">Workspace</TabsTrigger>
-                <TabsTrigger value="archived">Archived</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <div className="relative ml-auto w-64">
-              <Search aria-hidden className="absolute top-2 left-2.5 size-4 text-muted-foreground" />
-              <Input
-                type="search"
-                aria-label="Search agents"
-                placeholder="Search agents"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="pl-8"
-              />
-            </div>
-          </div>
-          {/* A failed archive says so in its confirmation, as Archive · Failed draws it. */}
-          {actionError !== null && archiving === null && (
-            <p role="alert" className="text-xs text-destructive">
-              {actionError}
-            </p>
-          )}
+    <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
+      <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
+        <LibraryHeading
+          title="Agents"
+          description="Find and manage agents in your workspace."
+          action={
+            catalog?.canCreate && (
+              <Button onClick={() => setForm("new")}>
+                <Plus aria-hidden />
+                New agent
+              </Button>
+            )
+          }
+        />
+        {banner}
+        <LibraryFilters
+          values={AGENT_TABS}
+          value={tab}
+          onChange={setTab}
+          tabLabel="Agent catalogs"
+          query={query}
+          onQuery={setQuery}
+          placeholder="Search agents…"
+          searchLabel="Search agents"
+        />
+        {/* A failed archive says so in its confirmation, as Archive · Failed draws it. */}
+        {actionError !== null && archiving === null && (
+          <p role="alert" className="text-xs text-destructive">
+            {actionError}
+          </p>
+        )}
+        {catalog === null || loadError !== null ? (
+          <LibraryListContent noun="agents" error={loadError} pending={reading.pending} onRetry={reading.retry} />
+        ) : (
           <AgentList
             agents={listed}
             tab={tab}
             query={query}
-            canCreate={catalog.canCreate}
+            noAgents={catalog.agents.length === 0}
             onClearSearch={() => setQuery("")}
             onOpen={setProfile}
             onEdit={setForm}
             onArchive={confirmArchive}
             onRestore={(agent) => void restore(agent)}
           />
-          {form !== null && (
-            <AgentFormDialog
-              agent={form === "new" ? null : form}
-              models={models}
-              modelNotice={
-                modelsError !== null && (
-                  <LoadError message={modelsError} pending={modelReading.pending} onRetry={modelReading.retry} />
-                )
-              }
-              tools={toolChoices}
-              workspaceName={workspaceName}
-              onClose={() => setForm(null)}
-              onSave={save}
-            />
-          )}
-        </>
+        )}
+      </div>
+      {form !== null && (
+        <AgentFormDialog
+          agent={form === "new" ? null : form}
+          models={models}
+          modelNotice={
+            modelsError !== null && (
+              <LoadError message={modelsError} pending={modelReading.pending} onRetry={modelReading.retry} />
+            )
+          }
+          tools={toolChoices}
+          workspaceName={workspaceName}
+          onClose={() => setForm(null)}
+          onSave={save}
+        />
       )}
       <AgentProfile
         agent={profile}
