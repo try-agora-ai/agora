@@ -10,6 +10,7 @@ export {
   ModelListResponse,
   RestoreAgentBody,
 } from "./agents.ts";
+export { AttachmentKind } from "./attachments.ts";
 export {
   CollectionGrantListResponse,
   CollectionGrantParam,
@@ -103,6 +104,7 @@ export {
   AddRoomMemberBody,
   AllRoomsResponse,
   ApprovalParam,
+  AttachmentResponse,
   ChangeRoomMemberRoleBody,
   CitationFileParam,
   CitationStatesQuery,
@@ -122,6 +124,7 @@ export {
   RetryRunResponse,
   RoomAgentParam,
   RoomArchiveBody,
+  RoomAttachmentParam,
   RoomCandidatesResponse,
   RoomCreatedResponse,
   RoomEvent,
@@ -137,6 +140,7 @@ export {
   RunsNeedingAttentionResponse,
   StopRunBody,
   StopRunResponse,
+  UploadAttachmentForm,
   WorkSearchQuery,
   WorkSearchResponse,
 } from "./rooms.ts";

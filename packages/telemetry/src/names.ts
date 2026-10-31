@@ -418,3 +418,7 @@ export const ATTR_AGORA_WORK_SEARCH_RESULT = "agora.work_search.result";
 /** #387: runs a person stopped or removed from the queue, by the state each was in when it was stopped. */
 export const METRIC_RUN_STOP_COUNT = "agora.run.stop.count";
 export const ATTR_AGORA_RUN_STOPPED_FROM = "agora.run.stopped_from";
+
+/** #709: the files sent with the Rooms' messages, by outcome only; never the workspace, the Room, the name nor the size. */
+export const METRIC_ROOM_ATTACHMENT_UPLOAD_COUNT = "agora.room.attachment.upload.count";
+export const ATTR_AGORA_ROOM_ATTACHMENT_UPLOAD_OUTCOME = "agora.room.attachment.upload.outcome";

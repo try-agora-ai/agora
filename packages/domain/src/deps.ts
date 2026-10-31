@@ -8,6 +8,7 @@ import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
 import type { Mailer } from "./ports/mailer.ts";
+import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
@@ -36,6 +37,8 @@ export type Deps = {
   librarySources: LibrarySources;
   /** What a file sent to the Library may be (#246): its largest size, in bytes, and its types. */
   libraryUpload: { maxBytes: number; kinds: LibraryFileKind[] };
+  /** #709: the files sent with the Rooms' messages, kept by the Connectors out of the Core. */
+  messageAttachments: MessageAttachments;
   /** The vault of the Connections' credentials (#247): it alone talks OAuth to Notion and Google and keeps the tokens. */
   connectionCredentials: ConnectionCredentials;
   /** The remote MCP servers the Tools are bound to (#382): the API lists their operations with the token it receives. */

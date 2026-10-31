@@ -1,3 +1,4 @@
+import { AttachmentKind } from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -12,6 +13,7 @@ import {
   type MemberChangeType,
   type Mention,
   type MentionSpan,
+  type MessageAttachmentRef,
   type MessageCitation,
   type RoomEvent,
   type RoomEventAuthor,
@@ -807,6 +809,18 @@ function citationsOf(value: unknown): MessageCitation[] {
   });
 }
 
+function attachmentsOf(value: unknown): MessageAttachmentRef[] {
+  if (!Array.isArray(value)) throw new Error("A message.posted event has attachments that are not a list");
+  return value.map((item: Record<string, unknown>) => {
+    const { id, name, sizeBytes } = item;
+    const kind = AttachmentKind.safeParse(item.kind);
+    if (typeof id !== "string" || typeof name !== "string" || typeof sizeBytes !== "number" || !kind.success) {
+      throw new Error("An attachment is incomplete");
+    }
+    return { id, name, kind: kind.data, sizeBytes };
+  });
+}
+
 const isRunStatus = (status: unknown): status is RunStatus =>
   status === "queued" ||
   status === "working" ||
@@ -839,6 +853,14 @@ function toRoomEvent(row: EventRow): RoomEvent {
       return { ...base, type: "message.posted", payload: { ...reply, citations: citationsOf(citations) } };
     }
     const mentions = field("mentions");
+    // #709: only a message sent with files has them, with its mentions when it has them.
+    const attachments = field("attachments");
+    if (attachments !== undefined) {
+      const payload = { text, attachments: attachmentsOf(attachments) };
+      if (mentions === undefined) return { ...base, type: "message.posted", payload };
+      const mentionSpans = mentionSpansOf(field("mentionSpans"));
+      return { ...base, type: "message.posted", payload: { ...payload, mentions: mentionsOf(mentions), mentionSpans } };
+    }
     if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };
     return {
       ...base,

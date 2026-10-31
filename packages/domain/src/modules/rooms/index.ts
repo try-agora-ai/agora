@@ -3,6 +3,7 @@ export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent, appendEventIn } from "./append-event.ts";
 export { archiveRoom, restoreRoom } from "./archive-room.ts";
+export { ATTACHMENT_MAX_BYTES, openAttachment, uploadAttachment } from "./attachments.ts";
 export {
   findAccessRequest,
   findRunStopEntry,

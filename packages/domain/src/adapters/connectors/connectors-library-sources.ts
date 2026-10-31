@@ -1,6 +1,7 @@
 import { ConnectorsContract, fromPublicId, toPublicId } from "@agora/contracts";
 import { err, ok } from "../../platform/result.ts";
 import type { LibraryFile, LibrarySources, SourceRootList, SourceSync } from "../../ports/library-sources.ts";
+import type { MessageAttachment, MessageAttachments } from "../../ports/message-attachments.ts";
 import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 
 // #246, #251: the Library's sources through the Connectors' internal HTTP API (ADR-0044), with their contract from
@@ -24,6 +25,8 @@ type SyncResponse = ReturnType<typeof ConnectorsContract.SyncResponse.parse>;
 type ReconnectedRequest = ReturnType<typeof ConnectorsContract.ReconnectedRequest.parse>;
 type ConnectionRemovalRequest = ReturnType<typeof ConnectorsContract.ConnectionRemovalRequest.parse>;
 type FileRemovalRequest = ReturnType<typeof ConnectorsContract.FileRemovalRequest.parse>;
+type StoredAttachment = ReturnType<typeof ConnectorsContract.StoredAttachment.parse>;
+type AttachmentMetadata = ReturnType<typeof ConnectorsContract.AttachmentMetadata.parse>;
 
 /**
  * The Connectors could not be asked: not configured, the connection failed (fetch's `TypeError`) or the deadline passed.
@@ -96,7 +99,25 @@ function toLibraryFile(file: StoredFile): LibraryFile {
   };
 }
 
-export function createConnectorsLibrarySources(options: { url: string; token: string } | undefined): LibrarySources {
+/** #709: an attachment as the Connectors answered it, in the domain's ids. */
+function toAttachment(stored: StoredAttachment): MessageAttachment {
+  // The contract's schema checked the prefixes already.
+  return {
+    id: stored.file_id.slice("file_".length),
+    name: stored.name,
+    kind: stored.kind,
+    sizeBytes: stored.size_bytes,
+    uploadedBy: stored.uploaded_by.slice("user_".length),
+  };
+}
+
+/**
+ * The Library's sources, and #709 the attachments of the Rooms' messages: both kept by the Connectors, through the same
+ * client.
+ */
+export function createConnectorsLibrarySources(
+  options: { url: string; token: string } | undefined,
+): LibrarySources & MessageAttachments {
   const base = options?.url.replace(/\/+$/, "");
 
   /** The Connectors' answer: the parsed body when it succeeded, or the status and the code of their problem. */
@@ -185,6 +206,54 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
       const answer = await send(path, { method: "GET" }, ConnectorsContract.FileUrlResponse);
       if (answer.ok) return answer.value.url;
       // No such file in the workspace.
+      if (answer.status === 404) return undefined;
+      throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+    },
+
+    async storeAttachment(input) {
+      const metadata: AttachmentMetadata = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        room_id: toPublicId("room", input.roomId),
+        name: input.name,
+        kind: input.kind,
+        uploaded_by: toPublicId("user", input.uploadedBy),
+      };
+      const form = new FormData();
+      form.set("metadata", JSON.stringify(metadata));
+      // The name travels in the metadata; the part's own file name says nothing.
+      form.set("file", new Blob([input.content]), "file");
+      return toAttachment(
+        await call("/v1/attachments", { method: "POST", body: form }, ConnectorsContract.StoredAttachment),
+      );
+    },
+
+    async findAttachments(workspaceId, roomId, ids) {
+      if (ids.length === 0) return [];
+      const query = new URLSearchParams({
+        workspace_id: toPublicId("workspace", workspaceId),
+        room_id: toPublicId("room", roomId),
+        file_ids: ids.map((id) => toPublicId("file", id)).join(","),
+      });
+      const answer = await call(
+        `/v1/attachments?${query}`,
+        { method: "GET" },
+        ConnectorsContract.AttachmentListResponse,
+      );
+      return answer.attachments.map(toAttachment);
+    },
+
+    async attachmentUrl(workspaceId, roomId, id) {
+      const query = new URLSearchParams({
+        workspace_id: toPublicId("workspace", workspaceId),
+        room_id: toPublicId("room", roomId),
+      });
+      const answer = await send(
+        `/v1/attachments/${toPublicId("file", id)}/url?${query}`,
+        { method: "GET" },
+        ConnectorsContract.FileUrlResponse,
+      );
+      if (answer.ok) return answer.value.url;
+      // No such attachment in the Room.
       if (answer.status === 404) return undefined;
       throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
     },

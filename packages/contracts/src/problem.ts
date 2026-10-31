@@ -58,6 +58,8 @@ export const ProblemCode = z.enum([
   "node_not_found",
   // #246: a file the Library does not take yet: not MD or TXT by its name, or not UTF-8 text.
   "file_type_not_supported",
+  // #709: an attachment named by a message that was not sent to its Room.
+  "attachment_not_found",
   // #251: the source of a Connection (Notion) did not answer, or refused its credential; trying again later may work.
   "source_unavailable",
   // #652: a service of the Library (the Core, the Connectors or the vault) is down; trying again later may work.

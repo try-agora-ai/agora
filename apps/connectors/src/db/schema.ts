@@ -447,3 +447,34 @@ export const driveCursor = pgTable(
     }),
   ],
 );
+
+/**
+ * #709: a file sent with a message of a Room, kept as it was sent, for the people of the Room to open and the agents
+ * it calls to read. It never goes to the Core: it is not in the Library's search. The name is never logged.
+ */
+export const messageAttachment = pgTable(
+  "message_attachment",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    /** The API's Room, bare (ADR-0013); the API's database holds the row. */
+    roomId: uuid("room_id").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind", {
+      enum: ["png", "jpg", "gif", "webp", "pdf", "txt", "md", "csv", "docx", "pptx", "xlsx"],
+    }).notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    /** The object of the file as it was sent. */
+    blobKey: text("blob_key").notNull(),
+    /** The API's user who sent it, bare. */
+    uploadedBy: uuid("uploaded_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check(
+      "message_attachment_kind_check",
+      sql`${table.kind} in ('png', 'jpg', 'gif', 'webp', 'pdf', 'txt', 'md', 'csv', 'docx', 'pptx', 'xlsx')`,
+    ),
+    index("message_attachment_room_idx").on(table.workspaceId, table.roomId),
+  ],
+);
