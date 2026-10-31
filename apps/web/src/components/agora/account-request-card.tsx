@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { type ApiClient, decideApproval, startOwnToolAccount } from "@/lib/api.ts";
 import { approvalAfter } from "@/lib/approvals.ts";
 import { formatDate, formatTime } from "@/lib/date-format.ts";
-import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 
@@ -115,10 +114,7 @@ export function AccountRequestCard({
     <article
       aria-label={`${agentName} account request`}
       data-state={state}
-      className={cn(
-        "ml-10 flex w-135 max-w-[calc(100%-2.5rem)] shrink-0 flex-col gap-3 rounded-lg border bg-background p-4",
-        pending ? "border-primary" : "border-border",
-      )}
+      className="ml-10 flex w-135 max-w-[calc(100%-2.5rem)] shrink-0 flex-col gap-3 rounded-lg border border-border bg-background p-4 data-[state=pending]:border-primary"
     >
       <header className="flex flex-wrap items-center gap-2">
         <Avatar kind="agent" name={agentName} />

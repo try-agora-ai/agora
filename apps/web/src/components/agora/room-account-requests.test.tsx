@@ -115,8 +115,8 @@ it("who asked for the run sees the pending request and what connecting does", as
 
   const shown = await card();
 
-  expect(shown).toHaveClass("rounded-lg", "border-primary");
-  expect(within(shown).getByText("Waiting for an account")).toHaveClass("bg-accent");
+  expect(shown).toHaveAttribute("data-state", "pending");
+  expect(within(shown).getByText("Waiting for an account")).toHaveAttribute("data-variant", "accent");
   expect(within(shown).getByText("needs an account")).toBeVisible();
   expect(within(shown).getByText("Asked by Ana Souza at 2:02 PM")).toBeVisible();
   expect(within(shown).getByText("GitHub")).toBeVisible();
@@ -313,7 +313,7 @@ it.each([
     "connected",
     [after(4, "approval.approved", { type: "user", id: ANA.id })],
     "Connected",
-    "bg-secondary",
+    "secondary",
     "Ana Souza connected their account at 2:05 PM",
   ],
   [
@@ -323,35 +323,35 @@ it.each([
       after(5, "action.finished", { type: "system" }, { status: "executed" }),
     ],
     "Connected",
-    "bg-secondary",
+    "secondary",
     "Ana Souza connected their account at 2:05 PM",
   ],
   [
     "dismissed",
     [after(4, "approval.declined", { type: "user", id: ANA.id })],
     "Dismissed",
-    "bg-transparent",
+    "outline",
     "Dismissed by Ana Souza at 2:05 PM · Atlas answers without GitHub",
   ],
   [
     "expired",
     [after(4, "approval.expired", { type: "system" })],
     "Expired",
-    "bg-transparent",
+    "outline",
     "Expired on Oct 27 at 2:02 PM · Atlas answers without GitHub",
   ],
   [
     "stopped by a member",
     [after(4, "approval.cancelled", { type: "system" }, { stoppedBy: BRUNO.id })],
     "Not needed",
-    "bg-transparent",
+    "outline",
     "Not needed: Bruno Lima stopped Atlas.",
   ],
   [
     "stopped by someone no longer in the Room",
     [after(4, "approval.cancelled", { type: "system" }, { stoppedBy: STRANGER })],
     "Not needed",
-    "bg-transparent",
+    "outline",
     "Not needed: Unknown person stopped Atlas.",
   ],
 ])("a request %s shows it, without an action", async (_, settled, label, look, status) => {
@@ -359,8 +359,7 @@ it.each([
 
   const shown = await card();
 
-  expect(shown).toHaveClass("border-border");
-  expect(within(shown).getByText(label)).toHaveClass(look);
+  expect(within(shown).getByText(label)).toHaveAttribute("data-variant", look);
   expect(within(shown).getByRole("status")).toHaveTextContent(status);
   expect(within(shown).queryByText(/acts with/)).toBeNull();
   expect(within(shown).queryAllByRole("button")).toEqual([]);
