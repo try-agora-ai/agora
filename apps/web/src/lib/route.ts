@@ -1,6 +1,6 @@
 /**
  * Where in Work the address points: the home, one Room by its public id, a Room address whose id cannot be read,
- * which is shown like a Room that does not exist, Library → Agents and its New agent (#647), Library → Collections: the list, New
+ * which is shown like a Room that does not exist, Library → Agents with New agent (#647) and an agent's editor (#431), Library → Collections: the list, New
  * collection, one Collection by its public id and its editor (#258), or Library → Connections: the list, Files and
  * one Connection by its public id (#257), or Library → Tools: the list and one Tool by its public id (#390).
  */
@@ -31,17 +31,17 @@ export const TOOLS_PATH = "/library/tools";
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
 const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
-const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
 const COLLECTION_PATH = /^\/library\/collections\/([^/]+)(\/edit)?\/?$/;
 const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
 const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
+const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
 
 export function routeOf(pathname: string): Route {
   const path = pathname.replace(/\/$/, "");
   if (path === AGENTS_PATH) return { kind: "agents" };
   if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
   const editAgent = EDIT_AGENT_PATH.exec(pathname);
-  // An id that is not one reads as an agent that is not in the catalog, which closes the editor.
+  // An id that is not one reads as an agent that does not exist, as the API answers it.
   if (editAgent?.[1]) return { kind: "edit-agent", agentId: safeDecode(editAgent[1]) ?? editAgent[1] };
   if (path === COLLECTIONS_PATH) return { kind: "collections" };
   if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
@@ -99,10 +99,9 @@ export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)
 
 export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${encodeURIComponent(collectionId)}`;
 
-export const toolPath = (toolId: string) => `${TOOLS_PATH}/${encodeURIComponent(toolId)}`;
-
-/** #648: Library → Agents with the editor of the agent open, where the line of a run that failed leads. */
 export const editAgentPath = (agentId: string) => `${AGENTS_PATH}/${encodeURIComponent(agentId)}/edit`;
+
+export const toolPath = (toolId: string) => `${TOOLS_PATH}/${encodeURIComponent(toolId)}`;
 
 export const connectionPath = (connectionId: string) => `${CONNECTIONS_PATH}/${encodeURIComponent(connectionId)}`;
 

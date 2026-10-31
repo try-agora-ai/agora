@@ -1,4 +1,4 @@
-import { Layers, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type Props = {
@@ -13,18 +13,12 @@ type Props = {
 };
 
 /**
- * pen.dev: Room / Linked collection (View=Admin|Member, design/242-room-collections). A Collection in the Collections
- * panel: its name, where its items come from and who added it and, for an admin, the "x" that removes it from the Room.
+ * agora-design-system, RoomSettings (#419): a Collection of the Room in Room settings, its name, where its items come
+ * from and who added it and, for who may, the "x" that removes it from the Room (#635).
  */
 export function LinkedCollection({ name, origin, addedBy, view, onRemove }: Props) {
   return (
-    <li aria-label={name} className="flex items-start gap-3 rounded-md px-2 py-2">
-      <span
-        aria-hidden
-        className="mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
-      >
-        <Layers className="size-4" />
-      </span>
+    <li aria-label={name} className="flex items-center gap-3 rounded-md py-2">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm leading-normal font-medium">{name}</span>
         <span className="text-xs leading-normal text-muted-foreground">
@@ -35,7 +29,7 @@ export function LinkedCollection({ name, origin, addedBy, view, onRemove }: Prop
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={`Remove ${name}`}
+          aria-label={`Remove ${name} from Room`}
           onClick={onRemove}
           className="text-muted-foreground"
         >

@@ -370,7 +370,14 @@ export function Work({
     setLostWhileOpen((lost) => (lost?.roomId === roomId ? lost : null));
   }, [roomId]);
 
+  // #431: a page with unsaved changes (the agent's editor) may hold a move inside Work until the person decides.
+  const leaveGuard = useRef<((next: string) => boolean) | null>(null);
+  const guardLeave = useCallback((guard: ((next: string) => boolean) | null) => {
+    leaveGuard.current = guard;
+  }, []);
+
   function go(next: string) {
+    if (leaveGuard.current && !leaveGuard.current(next)) return;
     dismiss();
     window.history.pushState(null, "", next);
     showPath(next);
@@ -542,6 +549,7 @@ export function Work({
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
             onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
             onCreateAgent={() => go(NEW_AGENT_PATH)}
+            onOpenAgents={() => go(AGENTS_PATH)}
             onOpenRun={onOpenRun}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
             banner={banner}
@@ -559,6 +567,7 @@ export function Work({
               navigate={navigate}
               providerReturn={providerReturn}
               go={go}
+              guardLeave={guardLeave}
               onCollectionsListed={listCollections}
               banner={banner}
             />

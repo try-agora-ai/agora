@@ -6,7 +6,6 @@ import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { AgentCatalog } from "./agent-catalog.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace" };
-const MODELS = { status: 200, body: { models: [{ id: "gpt-5", name: "GPT-5", provider: "openai" }] } };
 
 const agent = (id: string, name: string, overrides: Partial<AgentResponse> = {}): AgentResponse => ({
   id: `agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3${id}`,
@@ -27,13 +26,19 @@ const ATLAS = agent("d1", "Atlas");
 const SCOUT = agent("d2", "Scout", { description: "Finds the sources" });
 const OLD_ATLAS = agent("d3", "Atlas", { archived: true, description: "The first Atlas" });
 
+/** The agents whose editor the catalog opened (#431: a page, by its address). */
+let edited: string[] = [];
+
 function renderCatalog(routes: Parameters<typeof fakeApiFetch>[0]) {
-  const api = fakeApiFetch({ "/api/agents/models": MODELS, ...routes });
+  const api = fakeApiFetch(routes);
+  edited = [];
   render(
     <AgentCatalog
       client={createApiClient({ fetch: api.fetch })}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
+      onNew={() => undefined}
+      onEdit={(agent) => edited.push(agent.name)}
     />,
   );
   return api;
@@ -151,7 +156,7 @@ it("restoring an agent whose name was taken asks for a new name and restores it 
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Atlas Classic"]));
 });
 
-// fails if: Edit and Archive are not in the row menu
+// fails if: Edit and Archive are not in the row menu, or Edit does not open the agent's editor
 it("Edit and Archive are in the row menu", async () => {
   renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } } });
 
@@ -169,7 +174,7 @@ it("Edit and Archive are in the row menu", async () => {
       .map((item) => item.textContent),
   ).toEqual(["Edit", "Archive"]);
   fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit" }));
-  expect(await screen.findByRole("dialog", { name: "Edit agent" })).toBeVisible();
+  expect(edited).toEqual(["Atlas"]);
 });
 
 // fails if: a person who may not manage the agent gets the row menu
@@ -214,8 +219,8 @@ it("a search that finds nothing says so and Clear search brings the list back", 
   expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]);
 });
 
-// fails if: the profile has no Edit or Archive at its foot, or they do not lead to the form and the confirmation
-it("the profile ends in Archive and Edit, which open the confirmation and the form", async () => {
+// fails if: the profile has no Edit or Archive at its foot, or they do not lead to the editor and the confirmation
+it("the profile ends in Archive and Edit, which open the confirmation and the editor", async () => {
   renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS], canCreate: true } } });
 
   fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
@@ -228,7 +233,7 @@ it("the profile ends in Archive and Edit, which open the confirmation and the fo
   fireEvent.click(screen.getByRole("button", { name: "Atlas" }));
   profile = await screen.findByRole("dialog", { name: "Atlas" });
   fireEvent.click(within(profile).getByRole("button", { name: "Edit" }));
-  expect(await screen.findByRole("dialog", { name: "Edit agent" })).toBeVisible();
+  await waitFor(() => expect(edited).toEqual(["Atlas"]));
 });
 
 // fails if: an archived agent's profile does not say it is archived or offers no Restore
@@ -377,6 +382,8 @@ it("a slow reading is busy at once and draws three skeleton rows only after a se
         client={createApiClient({ fetch: fakeApiFetch({ "/api/agents": held.promise }).fetch })}
         failureText={() => "Could not reach Agora."}
         onSignedOut={() => undefined}
+        onNew={() => undefined}
+        onEdit={() => undefined}
       />,
     );
 

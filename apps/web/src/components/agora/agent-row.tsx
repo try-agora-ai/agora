@@ -1,13 +1,5 @@
-import { Ellipsis, UserMinus } from "lucide-react";
-import { useState } from "react";
+import { Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import { AgentBadge } from "./agent-badge.tsx";
 import { Avatar } from "./avatar.tsx";
 
@@ -15,47 +7,50 @@ type Props = {
   name: string;
   /** Archived in the catalog: it stays in the Room and cannot be mentioned until restored (#17). */
   archived: boolean;
-  /** Only an admin of the Room removes an agent; without it, there is no menu. */
+  /** Only who the API lets manage the Room's agents removes one; without it, there is no Remove from Room. */
   canRemove: boolean;
-  /** The removal is on its way: the menu waits for it. */
+  /** The removal is on its way: Remove from Room waits for it. */
   busy: boolean;
   onRemove: () => void;
+  /** "About", which opens the agent in Library; without it, the row has no About. */
+  onAbout?: () => void;
 };
 
 /**
- * pen.dev: Room / Agent row (State=Default|Active, #17). An agent in the Members panel: the name with the Agent badge,
- * the Archived one for an agent archived in Library, and the admin's menu with "Remove from Room".
+ * agora-design-system, RoomAgents (#419): an agent in Room settings, with the Agent badge, or Archived for one
+ * archived in Library, "About" and, for who may, "Remove from Room" in the row, without a menu (#635).
  */
-export function AgentRow({ name, archived, canRemove, busy, onRemove }: Props) {
-  const [open, setOpen] = useState(false);
+export function AgentRow({ name, archived, canRemove, busy, onRemove, onAbout }: Props) {
   return (
-    <li aria-label={name} className={cn("flex h-13 items-center gap-3 rounded-md px-3 py-2", open && "bg-muted")}>
+    <li aria-label={name} className="flex items-center gap-3 rounded-md py-2">
       <Avatar kind="agent" name={name} />
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         <span className="truncate text-sm leading-normal font-medium">{name}</span>
-        <AgentBadge />
-        {archived && <AgentBadge kind="archived" />}
+        {archived ? <AgentBadge kind="archived" /> : <AgentBadge />}
       </span>
+      {onAbout && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`About ${name}`}
+          title={`About ${name}`}
+          onClick={onAbout}
+          className="text-muted-foreground"
+        >
+          <Info />
+        </Button>
+      )}
       {canRemove && (
-        <DropdownMenu open={open} onOpenChange={setOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Actions for ${name}`}
-              disabled={busy}
-              className="text-muted-foreground aria-expanded:bg-secondary"
-            >
-              <Ellipsis />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-70">
-            <DropdownMenuItem variant="destructive" onSelect={onRemove} className="items-start gap-2 p-2">
-              <UserMinus aria-hidden className="mt-0.5" />
-              <span className="text-13 leading-5 font-medium">Remove from Room</span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Remove ${name} from Room`}
+          disabled={busy}
+          onClick={onRemove}
+          className="text-muted-foreground"
+        >
+          Remove from Room
+        </Button>
       )}
     </li>
   );

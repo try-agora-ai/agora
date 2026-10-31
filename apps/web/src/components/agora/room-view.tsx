@@ -63,6 +63,8 @@ type Props = {
   onSeen?: (seq: number, keepalive?: boolean) => Promise<boolean>;
   /** #647: opens the editor of a new agent, which the empty Room offers while the workspace has none. */
   onCreateAgent?: () => void;
+  /** #635: "About" on an agent of Room settings opens Library → Agents. */
+  onOpenAgents?: () => void;
   /** #648: where the line of a run that did not respond leads, for who the API says may go: the run in Runs, the agent's editor. */
   onOpenRun?: (runId: string) => void;
   onEditAgent?: (agentId: string) => void;
@@ -92,6 +94,7 @@ export function RoomView({
   banner,
   onSeen,
   onCreateAgent,
+  onOpenAgents,
   onOpenRun,
   onEditAgent,
 }: Props) {
@@ -412,6 +415,10 @@ export function RoomView({
           settingsOpen={settings !== null}
           settingsRef={settingsGear}
           toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
+          showPeople={(trigger) => {
+            setStep(null);
+            showSettings("people", trigger);
+          }}
         />
         {banner}
         <RoomConversation
@@ -511,6 +518,7 @@ export function RoomView({
           agents={people.agents}
           busyAgent={people.busyAgent}
           onRemoveAgent={people.removeAgent}
+          onAboutAgent={onOpenAgents}
           collections={collections.collections}
           collectionsError={collections.loadError}
           nameOf={(userId) => names.get(userId) ?? "Someone"}
