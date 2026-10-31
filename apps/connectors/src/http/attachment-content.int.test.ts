@@ -2,6 +2,7 @@ import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import { createJsonLogger } from "@agora/domain/logger";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import type { z } from "zod";
+import { insertAttachment } from "../attachments/attachments.repo.ts";
 import { closeDb, type Db } from "../db/db.ts";
 import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
 import { FakeCore } from "../testing/fake-core.ts";
@@ -83,7 +84,10 @@ it("a text attachment is read as its text, only for its Room of its workspace", 
     status: 200,
     body: { kind: "text", text: "# Plan\nFriday.", cut: false },
   });
-  expect((await read(app, contentOf(fileId, workspaceA, roomB))).status).toBe(404);
+  expect(await read(app, contentOf(fileId, workspaceA, roomB))).toMatchObject({
+    status: 404,
+    body: { code: "not_found", title: "Not found" },
+  });
   expect((await read(app, contentOf(fileId, workspaceB, roomA))).status).toBe(404);
   expect((await app.request(contentOf(fileId))).status).toBe(401);
 });
@@ -146,7 +150,10 @@ it("the Core down is a 503, to try again", async () => {
   const fileId = await attach(app, "Deck.pdf", "pdf", new Uint8Array([0x25, 0x50, 0x44, 0x46]));
   core.failNext(1);
 
-  expect(await read(app, contentOf(fileId))).toMatchObject({ status: 503, body: { code: "unavailable" } });
+  expect(await read(app, contentOf(fileId))).toMatchObject({
+    status: 503,
+    body: { code: "unavailable", title: "The Core is unavailable" },
+  });
 });
 
 // fails if: the text, or the name, of an attachment reaches the logs
@@ -168,4 +175,42 @@ it("a query without its Room is refused", async () => {
   const path = `/v1/attachments/file_0199e5c2-0000-7000-8000-0000000000f9/content?workspace_id=${toPublicId("workspace", workspaceA)}`;
 
   expect(await read(app, path)).toMatchObject({ status: 400, body: { code: "invalid_request" } });
+});
+
+// fails if: a CSV, a Word or a PowerPoint document is not read through the Core's extraction
+it.each([
+  ["Sales.csv", "csv"],
+  ["Brief.docx", "docx"],
+  ["Deck.pptx", "pptx"],
+] as const)("%s is read as text through the Core", async (name, kind) => {
+  const app = appWith();
+  const fileId = await attach(app, name, kind, "PK");
+  core.willExtract({ sections: [{ level: 1, content: `${kind} text` }], truncated: false, text_bytes: 9, rows: null });
+
+  expect(await read(app, contentOf(fileId))).toEqual({
+    status: 200,
+    body: { kind: "text", text: `${kind} text`, cut: false },
+  });
+});
+
+// fails if: an attachment whose object was lost fails the run instead of reading as not readable
+it("an attachment whose object is lost cannot be read", async () => {
+  const app = appWith();
+  const id = "0199e5c2-0000-7000-8000-0000000000f7";
+  await insertAttachment(db, {
+    id,
+    workspaceId: workspaceA,
+    roomId: roomA,
+    name: "Lost.md",
+    kind: "md",
+    sizeBytes: 1,
+    blobKey: `attachments/${workspaceA}/${id}`,
+    uploadedBy: ana,
+    createdAt: new Date("2026-10-31T12:00:00.000Z"),
+  });
+
+  expect(await read(app, contentOf(`file_${id}`))).toEqual({
+    status: 200,
+    body: { kind: "unreadable", reason: "file_unreadable" },
+  });
 });

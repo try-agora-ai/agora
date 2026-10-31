@@ -41,14 +41,13 @@ export function createS3BlobStore(options: S3BlobStoreOptions): BlobStore {
         throw error;
       }
     },
+    // #709 (c2b): by a signed address, read at once: the bytes as written, or the storage's status.
     async bytes(key) {
-      try {
-        const object = await client.send(new GetObjectCommand({ Bucket: options.bucket, Key: key }));
-        return await object.Body?.transformToByteArray();
-      } catch (error) {
-        if (error instanceof NoSuchKey) return undefined;
-        throw error;
-      }
+      const address = await addressOf(client, options.bucket, key);
+      const response = await fetch(presignGetUrl(options, address, { now: new Date(), expiresInSeconds: 60 }));
+      if (response.status === 404) return undefined;
+      if (!response.ok) throw new Error(`The storage answered ${response.status}`);
+      return new Uint8Array(await response.arrayBuffer());
     },
     async temporaryUrl(key, at) {
       return presignGetUrl(options, await addressOf(client, options.bucket, key), at);

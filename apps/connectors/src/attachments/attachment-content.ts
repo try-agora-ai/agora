@@ -34,8 +34,8 @@ export async function readAttachmentContent(
   const [found] = await findAttachments(deps.db, { ...input, ids: [input.id] });
   if (found === undefined) return undefined;
   const bytes = await deps.blobs.bytes(found.blobKey);
-  // The row is written after its object, and neither is ever removed.
-  if (bytes === undefined) throw new Error("An attachment's object is missing");
+  // The row is written after its object, and neither is removed; a lost object is a file the run cannot read.
+  if (bytes === undefined) return { kind: "unreadable", reason: "file_unreadable" };
   const mediaType = IMAGES.get(found.kind);
   if (mediaType !== undefined) return { kind: "image", mediaType, data: bytes };
   if (!isText(found.kind)) return { kind: "unreadable", reason: "unsupported_type" };
