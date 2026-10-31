@@ -24,6 +24,10 @@ use crate::egress::{Egress, Refused};
 
 /// The longest a call to a server may take.
 const SERVER_TIMEOUT: Duration = Duration::from_secs(10);
+/// Metadata and a registration are a few hundred bytes; a server that sends more is not read further.
+const MAX_ANSWER_BYTES: usize = 64 * 1024;
+/// A client id is an identifier, kept and sent in every address; a longer one is not kept.
+const MAX_CLIENT_ID_BYTES: usize = 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum McpOAuthError {
@@ -188,6 +192,11 @@ impl McpOAuth {
             return Err(McpOAuthError::RegistrationUnavailable);
         }
         let answer: RegistrationAnswer = json(response).await?;
+        if answer.client_id.is_empty() || answer.client_id.len() > MAX_CLIENT_ID_BYTES {
+            return Err(McpOAuthError::Unavailable(
+                "the registered client id is empty or too long",
+            ));
+        }
         let requested = match method {
             "none" => TokenEndpointAuthMethod::None,
             "client_secret_post" => TokenEndpointAuthMethod::ClientSecretPost,
@@ -219,14 +228,22 @@ impl McpOAuth {
     }
 }
 
-async fn json<T: DeserializeOwned>(response: reqwest::Response) -> Result<T, McpOAuthError> {
+/// The answer as `T`, read in pieces up to `MAX_ANSWER_BYTES`, so a server cannot make the vault hold any amount.
+async fn json<T: DeserializeOwned>(mut response: reqwest::Response) -> Result<T, McpOAuthError> {
     if !response.status().is_success() {
         return Err(McpOAuthError::Unavailable("the server answered with an error"));
     }
-    let body = response
-        .bytes()
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|_| McpOAuthError::Unavailable("the answer was cut"))?;
+        .map_err(|_| McpOAuthError::Unavailable("the answer was cut"))?
+    {
+        if body.len() + chunk.len() > MAX_ANSWER_BYTES {
+            return Err(McpOAuthError::Unavailable("the answer is too large"));
+        }
+        body.extend_from_slice(&chunk);
+    }
     serde_json::from_slice(&body).map_err(|_| McpOAuthError::Unavailable("the answer is not what the RFCs say"))
 }
 

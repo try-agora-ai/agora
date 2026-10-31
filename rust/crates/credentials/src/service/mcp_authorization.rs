@@ -72,7 +72,7 @@ impl Vault {
             .map_err(VaultError::Seal)?;
         let scope = request.scope.as_deref().or(discovered.scope.as_deref());
         let state_sha256 = Sha256::digest(request.state.expose().as_bytes());
-        mcp_store::insert_authorization(
+        let inserted = mcp_store::insert_authorization(
             &self.pool,
             NewAuthorization {
                 workspace: request.workspace_id,
@@ -87,6 +87,11 @@ impl Vault {
             },
         )
         .await?;
+        if !inserted {
+            return Err(VaultError::InvalidRequest(
+                "the state is already used by another authorization".to_string(),
+            ));
+        }
         let authorization_url = mcp_oauth::authorization_url(
             &discovered.authorization_endpoint,
             &Authorization {

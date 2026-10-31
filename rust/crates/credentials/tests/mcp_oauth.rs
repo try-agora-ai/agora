@@ -212,3 +212,58 @@ async fn only_the_api_starts_an_authorization() {
 
     assert_eq!((status, answer["code"].clone()), (403, json!("forbidden")));
 }
+
+// fails if: the vault reads an answer of any size from a server, or keeps a client id of any length (#621 review)
+#[tokio::test]
+async fn an_answer_too_large_or_a_client_id_too_long_is_refused() {
+    let large = FakeAuthorizationServer::start(Options {
+        metadata_padding: 70 * 1024,
+        ..Options::default()
+    })
+    .await;
+    let long_id = FakeAuthorizationServer::start(Options {
+        client_id_length: Some(2048),
+        ..Options::default()
+    })
+    .await;
+    let vault = TestVault::start_for_mcp(vec![large.host(), long_id.host()]).await;
+    let ws = workspace();
+
+    for server in [&large, &long_id] {
+        let (status, answer) = vault
+            .post_as(
+                "/v1/mcp/authorization-url",
+                &body(&ws, &server.server_url(), "s"),
+                Some(API),
+            )
+            .await;
+        assert_eq!((status, answer["code"].clone()), (502, json!("provider_unavailable")));
+    }
+    assert!(large.registrations().is_empty());
+    let mut db = vault.admin().await;
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM oauth_client")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(kept, 0);
+}
+
+// fails if: a state used again in the same workspace is an internal error instead of a refusal of the request
+#[tokio::test]
+async fn a_state_used_again_in_the_workspace_is_refused() {
+    let server = FakeAuthorizationServer::start(Options::default()).await;
+    let vault = TestVault::start_for_mcp(vec![server.host()]).await;
+    let ws = workspace();
+    address(&vault, &body(&ws, &server.server_url(), "state-1")).await;
+
+    let (status, answer) = vault
+        .post_as(
+            "/v1/mcp/authorization-url",
+            &body(&ws, &server.server_url(), "state-1"),
+            Some(API),
+        )
+        .await;
+
+    assert_eq!((status, answer["code"].clone()), (400, json!("invalid_request")));
+    address(&vault, &body(&workspace(), &server.server_url(), "state-1")).await;
+}

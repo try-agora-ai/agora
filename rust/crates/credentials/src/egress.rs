@@ -31,10 +31,12 @@ const BLOCKED_V4: [(Ipv4Addr, u8); 14] = [
     (Ipv4Addr::new(240, 0, 0, 0), 4), // reserved, the broadcast address among them
 ];
 
-const BLOCKED_V6: [(Ipv6Addr, u8); 8] = [
-    (Ipv6Addr::UNSPECIFIED, 128),
-    (Ipv6Addr::LOCALHOST, 128),
+const BLOCKED_V6: [(Ipv6Addr, u8); 10] = [
+    (Ipv6Addr::UNSPECIFIED, 96), // IPv4-compatible, `::` and `::1` among them: an IPv4 address in the last 32 bits
     (Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 0, 0, 0), 96), // NAT64: an IPv4 address behind it
+    (Ipv6Addr::new(0x64, 0xff9b, 1, 0, 0, 0, 0, 0), 48), // local-use NAT64 (RFC 8215)
+    (Ipv6Addr::new(0x2001, 0, 0, 0, 0, 0, 0, 0), 32), // Teredo: an IPv4 address in it
+    (Ipv6Addr::new(0x2002, 0, 0, 0, 0, 0, 0, 0), 16), // 6to4: an IPv4 address in it
     (Ipv6Addr::new(0x100, 0, 0, 0, 0, 0, 0, 0), 64),
     (Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0), 32),
     (Ipv6Addr::new(0xfc00, 0, 0, 0, 0, 0, 0, 0), 7),  // unique local
@@ -155,6 +157,13 @@ mod tests {
             ("fd00::1", false),
             ("fe80::1", false),
             ("64:ff9b::a9fe:a9fe", false),
+            ("::a9fe:a9fe", false),
+            ("::7f00:1", false),
+            ("2002:a9fe:a9fe::1", false),
+            ("2002:7f00:1::1", false),
+            ("2001:0:4136:e378:8000:63bf:3fff:fdd2", false),
+            ("64:ff9b:1::a9fe:a9fe", false),
+            ("2001:4860:4860::8888", true),
         ] {
             assert_eq!(is_public(address.parse().unwrap()), public, "{address}");
         }

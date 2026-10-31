@@ -19,6 +19,10 @@ pub struct Options {
     pub registration_endpoint: Option<String>,
     /// Leaves S256 out of `code_challenge_methods_supported`.
     pub without_s256: bool,
+    /// Pads the authorization server's metadata with this many bytes.
+    pub metadata_padding: usize,
+    /// The length of each client id handed out, instead of a short one.
+    pub client_id_length: Option<usize>,
     /// A prefix for each client secret handed out, to look for it in the vault's output.
     pub secret_prefix: String,
 }
@@ -117,6 +121,9 @@ async fn server_metadata(State(inner): State<Shared>) -> Json<Value> {
         "code_challenge_methods_supported": methods,
         "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"],
     });
+    if inner.options.metadata_padding > 0 {
+        metadata["padding"] = json!("x".repeat(inner.options.metadata_padding));
+    }
     match inner.options.registration_endpoint.as_deref() {
         Some("") => {
             metadata
@@ -134,8 +141,12 @@ async fn register(State(inner): State<Shared>, Json(body): Json<Value>) -> Json<
     let mut inner = inner.lock().expect("state");
     inner.registrations.push(body.clone());
     let number = inner.registrations.len();
+    let client_id = match inner.options.client_id_length {
+        Some(length) => "c".repeat(length),
+        None => format!("dynamic-client-{number}"),
+    };
     Json(json!({
-        "client_id": format!("dynamic-client-{number}"),
+        "client_id": client_id,
         "client_secret": format!("{}secret-{number}", inner.options.secret_prefix),
         "token_endpoint_auth_method": body["token_endpoint_auth_method"],
         "redirect_uris": body["redirect_uris"],

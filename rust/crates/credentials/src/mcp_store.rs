@@ -110,12 +110,14 @@ pub struct NewAuthorization<'a> {
     pub redirect_uri: &'a str,
 }
 
-/// An authorization lasts as long as an Owner takes at the server's screen.
-pub async fn insert_authorization(pool: &PgPool, new: NewAuthorization<'_>) -> Result<(), StoreError> {
-    sqlx::query(
+/// An authorization lasts as long as an Owner takes at the server's screen. `false` when the workspace already has one
+/// with this state, which is not replaced.
+pub async fn insert_authorization(pool: &PgPool, new: NewAuthorization<'_>) -> Result<bool, StoreError> {
+    let inserted = sqlx::query(
         "INSERT INTO oauth_authorization (id, workspace_id, connection_id, oauth_client_id, state_sha256,
            encrypted_code_verifier, key_version, resource, scope, redirect_uri, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + interval '15 minutes')",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + interval '15 minutes')
+         ON CONFLICT (workspace_id, state_sha256) DO NOTHING",
     )
     .bind(Uuid::now_v7())
     .bind(new.workspace.uuid())
@@ -129,5 +131,5 @@ pub async fn insert_authorization(pool: &PgPool, new: NewAuthorization<'_>) -> R
     .bind(new.redirect_uri)
     .execute(pool)
     .await?;
-    Ok(())
+    Ok(inserted.rows_affected() == 1)
 }
