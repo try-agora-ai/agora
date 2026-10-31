@@ -240,8 +240,8 @@ it("an Owner who leaves a Room goes back to reading it, and it leaves the Work s
     },
     `/rooms/${ROOM_B.id}`,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
-  const panel = screen.getByRole("complementary", { name: "Members" });
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  const panel = screen.getByRole("complementary", { name: "Room settings" });
   fireEvent.keyDown(within(panel).getByRole("button", { name: `Actions for ${USER.name} (you)` }), { key: "Enter" });
   fireEvent.click(screen.getByRole("menuitem", { name: "Leave Room" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));
@@ -277,8 +277,8 @@ it("a list asked before the Owner leaves a Room, and answered after it, keeps th
     },
     `/rooms/${ROOM_B.id}`,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
-  const panel = screen.getByRole("complementary", { name: "Members" });
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  const panel = screen.getByRole("complementary", { name: "Room settings" });
   fireEvent.keyDown(within(panel).getByRole("button", { name: `Actions for ${USER.name} (you)` }), { key: "Enter" });
   fireEvent.click(screen.getByRole("menuitem", { name: "Leave Room" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));

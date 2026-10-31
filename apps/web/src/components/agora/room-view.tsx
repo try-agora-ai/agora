@@ -5,6 +5,7 @@ import { useCitationStates } from "@/hooks/use-citation-states.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
+import { type RoomPermissions, useRoomPermissions } from "@/hooks/use-room-permissions.ts";
 import { useRoomRuns } from "@/hooks/use-room-runs.ts";
 import { useRunsNeedingAttention } from "@/hooks/use-runs-needing-attention.ts";
 import {
@@ -18,6 +19,7 @@ import {
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter, type OpenedMember } from "@/lib/room-members.ts";
+import { type SettingsSection, settingsSectionOf, showSettingsSection } from "@/lib/room-settings.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { AddAgentDialog } from "./add-agent-dialog.tsx";
@@ -28,18 +30,17 @@ import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { PeopleGroup } from "./people-group.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
-import { RenameRoomDialog } from "./rename-room-dialog.tsx";
-import { RoomCollectionsPanel } from "./room-collections-panel.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
-import { RoomMembersPanel } from "./room-members-panel.tsx";
+import { RoomSettings } from "./room-settings.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
   client: ApiClient;
   /** The tab's realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
-  /** The Room as opened; one read before #17 has no agents, and one before #310 no member status. */
-  room: Omit<RoomResponse, "agents" | "members"> & { agents?: RoomResponse["agents"]; members: OpenedMember[] };
+  /** The Room as opened; one read before #17 has no agents, one before #310 no member status, and one before #420 no flags. */
+  room: Omit<RoomResponse, "agents" | "members" | keyof RoomPermissions> &
+    Partial<RoomPermissions> & { agents?: RoomResponse["agents"]; members: OpenedMember[] };
   initialHistory?: ReturnType<typeof fetchRoomEvents>;
   workspaceName: string;
   user: MeResponse["user"];
@@ -83,10 +84,22 @@ export function RoomView({
   banner,
   onSeen,
 }: Props) {
-  // The panel beside the conversation (docs/DESIGN.md): Members (#14) or Collections (#259), one at a time.
-  const [panel, setPanel] = useState<"members" | "collections" | null>(null);
-  const showMembers = () => setPanel("members");
-  const [renaming, setRenaming] = useState(false);
+  // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
+  // what opened it (the name, the gear or the faces).
+  const [settings, setSettings] = useState<SettingsSection | null>(() => settingsSectionOf(window.location.search));
+  const settingsOpener = useRef<HTMLElement | null>(null);
+  const showSettings = (section: SettingsSection, opener: Element | null = document.activeElement) => {
+    // A click does not focus a button in every browser: the trigger comes with it when it can.
+    if (settings === null && opener instanceof HTMLElement) settingsOpener.current = opener;
+    setSettings(section);
+    showSettingsSection(section);
+  };
+  const closeSettings = () => {
+    setSettings(null);
+    showSettingsSection(null);
+    settingsOpener.current?.focus();
+  };
+  const showMembers = () => showSettings("people");
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
   // stored event back; another name is another rename, with an eventId of its own.
   const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
@@ -165,11 +178,12 @@ export function RoomView({
   const collections = useRoomCollections({
     client,
     roomId: room.id,
-    open: panel === "collections" || addingCollections,
+    open: settings !== null || addingCollections,
     log,
     failureText,
     onSignedOut,
   });
+  const permissions = useRoomPermissions(client, room, user.id, log.events);
   const roomName = nameAfter(room.name, log.events);
   useEffect(() => {
     if (roomName !== room.name) renamedRef.current?.(roomName);
@@ -375,11 +389,8 @@ export function RoomView({
           context="Room"
           title={roomName}
           online={active.filter((member) => member.userId !== user.id && present.has(member.userId))}
-          rename={people.isAdmin ? () => setRenaming(true) : undefined}
-          collectionsOpen={panel === "collections"}
-          toggleCollections={() => setPanel((shown) => (shown === "collections" ? null : "collections"))}
-          membersOpen={panel === "members"}
-          toggleMembers={() => setPanel((shown) => (shown === "members" ? null : "members"))}
+          settingsOpen={settings !== null}
+          toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
         />
         {banner}
         <RoomConversation
@@ -407,16 +418,18 @@ export function RoomView({
             />
           }
           emptyActions={
-            people.isAdmin && (
-              <>
+            <>
+              {permissions.canManageMembers && (
                 <Button variant="outline" onClick={() => setAddingPeople(true)}>
                   Add people
                 </Button>
+              )}
+              {permissions.canManageAgents && (
                 <Button variant="outline" onClick={() => setAddingAgents(true)}>
                   Add agent
                 </Button>
-              </>
-            )
+              )}
+            </>
           }
         />
         {runControls.error && !runControls.confirming && (
@@ -444,34 +457,31 @@ export function RoomView({
           />
         )}
       </div>
-      {panel === "collections" && (
-        <RoomCollectionsPanel
-          collections={collections.collections}
-          error={collections.loadError}
-          isAdmin={people.isAdmin}
-          nameOf={(userId) => names.get(userId) ?? "Someone"}
-          onAdd={() => setAddingCollections(true)}
-          onRemove={collections.remove}
-          onShowMembers={showMembers}
-          onClose={() => setPanel(null)}
-        />
-      )}
-      {panel === "members" && (
-        <RoomMembersPanel
+      {settings !== null && (
+        <RoomSettings
           roomName={roomName}
+          section={settings}
+          onSection={(section) => showSettings(section)}
+          onClose={closeSettings}
+          permissions={permissions}
+          userId={user.id}
           members={people.members}
           present={present}
-          userId={user.id}
-          isAdmin={people.isAdmin}
           busy={people.busy}
           error={people.memberError}
           onAddPeople={() => setAddingPeople(true)}
           onAction={(action, member) => void people.act(action, member)}
-          onClose={() => setPanel(null)}
           agents={people.agents}
           busyAgent={people.busyAgent}
           onAddAgent={() => setAddingAgents(true)}
           onRemoveAgent={people.removeAgent}
+          collections={collections.collections}
+          collectionsError={collections.loadError}
+          nameOf={(userId) => names.get(userId) ?? "Someone"}
+          onAddCollection={() => setAddingCollections(true)}
+          onRemoveCollection={collections.remove}
+          onRename={rename}
+          onJoin={readOnly ? () => void join() : undefined}
         />
       )}
       <ConfirmDialog
@@ -538,7 +548,6 @@ export function RoomView({
         submitting={collections.removeBusy}
         submitError={collections.removeError}
       />
-      <RenameRoomDialog open={renaming} onClose={() => setRenaming(false)} roomName={roomName} onRename={rename} />
       <ConfirmDialog
         open={confirming !== null}
         onClose={people.cancelConfirm}

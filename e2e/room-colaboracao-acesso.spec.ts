@@ -24,10 +24,10 @@ import { stackInfo } from "./support/stack.ts";
 // #497) and are not here. The file's name sorts after library-na-room.spec.ts, which connects Notion itself:
 // Playwright runs the files in name order, on one stack.
 
-/** The Members panel of the open Room, opened when it is closed. */
+/** Room settings of the open Room, opened when it is closed. */
 async function members(page: Page) {
-  const panel = page.getByRole("complementary", { name: "Members" });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Members", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Room settings" });
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Room settings", exact: true }).click();
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -53,10 +53,10 @@ async function addPerson(page: Page, email: string) {
 }
 
 async function rename(page: Page, name: string) {
-  await page.getByRole("button", { name: "Rename Room", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Rename room", exact: true });
-  await dialog.getByRole("textbox", { name: "Name" }).fill(name);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const panel = await members(page);
+  await panel.getByRole("button", { name: "Rename Room", exact: true }).click();
+  await panel.getByRole("textbox", { name: "Room name" }).fill(name);
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
 }
 
 /** Moves the focus with Tab, as a keyboard user does, until it reaches `target`. */
@@ -331,11 +331,7 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     await giveAccess(owner.page, name, "Julia Reis");
     const path = await createRoom(admin.page, "Suspension");
     await addPerson(admin.page, "julia@northwind.test");
-    await admin.page.getByRole("button", { name: "Collections", exact: true }).click();
-    await admin.page
-      .getByRole("complementary", { name: "Collections", exact: true })
-      .getByRole("button", { name: "Add collection", exact: true })
-      .click();
+    await (await members(admin.page)).getByRole("button", { name: "Add Collection", exact: true }).click();
     const collections = admin.page.getByRole("dialog", { name: "Add Collections to Suspension", exact: true });
     await tick(collections.getByRole("checkbox", { name: new RegExp(name) }));
     await collections.getByRole("button", { name: "Add 1 Collection", exact: true }).click();
@@ -433,12 +429,12 @@ test("two people create and join a shared Room using only the keyboard controls"
   ).toBeVisible();
   const path = new URL(admin.page.url()).pathname;
   await expect(composer(admin.page)).toBeFocused();
-  await tabTo(admin.page, admin.page.getByRole("button", { name: "Members", exact: true }));
+  await tabTo(admin.page, admin.page.getByRole("button", { name: "Room settings", exact: true }));
   await admin.page.keyboard.press("Enter");
   await tabTo(
     admin.page,
     admin.page
-      .getByRole("complementary", { name: "Members", exact: true })
+      .getByRole("complementary", { name: "Room settings", exact: true })
       .getByRole("button", { name: "Add people", exact: true }),
   );
   await admin.page.keyboard.press("Enter");

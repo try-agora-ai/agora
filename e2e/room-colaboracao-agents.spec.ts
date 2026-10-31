@@ -258,9 +258,9 @@ test("both people can inspect citations and a removed Collection causes the held
   await access.getByRole("button", { name: "Give access" }).click();
   await expect(access).toHaveCount(0);
   await owner.page.goto(`/rooms/${roomId}`);
-  await owner.page.getByRole("button", { name: "Collections", exact: true }).click();
-  const panel = owner.page.getByRole("complementary", { name: "Collections" });
-  await panel.getByRole("button", { name: "Add collection" }).click();
+  await owner.page.getByRole("button", { name: "Room settings", exact: true }).click();
+  const panel = owner.page.getByRole("complementary", { name: "Room settings" });
+  await panel.getByRole("button", { name: "Add Collection" }).click();
   const add = owner.page.getByRole("dialog", { name: `Add Collections to ${name}` });
   await tick(add.getByRole("checkbox", { name: new RegExp(collection) }));
   await add.getByRole("button", { name: "Add 1 Collection" }).click();

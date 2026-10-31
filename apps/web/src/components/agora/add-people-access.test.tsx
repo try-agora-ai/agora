@@ -5,6 +5,7 @@ import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { applyAppStyles } from "@/testing/styles.ts";
+import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
 // #309: Add people with the entry requirement of the Room (#303; design/299-room-access, access.pen): who lacks a
@@ -74,7 +75,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
-      room={ROOM}
+      room={roomAs(ROOM, ADA.id)}
       workspaceName="Acme"
       user={ADA}
       failureText={() => "Could not reach Agora."}
@@ -86,8 +87,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
 }
 
 async function openAddPeople() {
-  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
-  const panel = screen.getByRole("complementary", { name: "Members" });
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  const panel = screen.getByRole("complementary", { name: "Room settings" });
   fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
   const dialog = await screen.findByRole("dialog", { name: "Add people" });
   await within(dialog).findByRole("checkbox", { name: /Diego Rocha/ });

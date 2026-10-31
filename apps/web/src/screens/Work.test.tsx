@@ -62,8 +62,7 @@ const expectNoAccess = async (name: string) => {
   expect(await screen.findByRole("heading", { level: 2, name: "No access" })).toBeVisible();
   expect(screen.getByRole("heading", { level: 1, name })).toBeVisible();
   expect(screen.getByText(NO_ACCESS_TEXT)).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Members" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Collections" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Room settings" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   expect(screen.queryByRole("log", { name: "Conversation" })).toBeNull();
 };
@@ -1156,12 +1155,13 @@ it("renaming the open Room shows the new name in the sidebar at once", async () 
     },
     `/rooms/${ROOM_A.id}`,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Rename Room" }));
-  const dialog = await screen.findByRole("dialog", { name: "Rename room" });
+  fireEvent.click(await screen.findByRole("button", { name: "Product launch" }));
+  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Rename Room" }));
 
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "Launch v2" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.change(within(panel).getByRole("textbox", { name: "Room name" }), { target: { value: "Launch v2" } });
+  fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(within(panel).queryByRole("textbox", { name: "Room name" })).toBeNull());
 
   expect(await within(sidebar()).findByRole("link", { name: "Launch v2" })).toHaveAttribute("aria-current", "page");
   expect(within(sidebar()).queryByRole("link", { name: "Product launch" })).toBeNull();

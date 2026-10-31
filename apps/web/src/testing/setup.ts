@@ -35,6 +35,8 @@ afterEach(() => {
   // test starts as a first visit.
   window.localStorage.clear();
   window.sessionStorage.clear();
+  // #420: an open panel is in the address (`?panel=settings`); the next test opens its Room without it.
+  window.history.replaceState(null, "", window.location.pathname);
 });
 
 // jsdom parses its default stylesheet on the first getComputedStyle of each process, 0.1 to 0.2 s with the machine idle.

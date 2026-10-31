@@ -1,0 +1,361 @@
+import { RenameRoomBody, type RoomResponse } from "@agora/contracts";
+import { Bot, Pencil, Plus, UserPlus, Users, XIcon } from "lucide-react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { LinkedCollection as Linked } from "@/hooks/use-room-collections.ts";
+import type { RoomPermissions } from "@/hooks/use-room-permissions.ts";
+import { connectionKindsText } from "@/lib/collections.ts";
+import { SETTINGS_SECTIONS, type SettingsSection } from "@/lib/room-settings.ts";
+import { AgentRow } from "./agent-row.tsx";
+import { LinkedCollection } from "./linked-collection.tsx";
+import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.tsx";
+import { Notice } from "./notice.tsx";
+
+type Member = RoomResponse["members"][number];
+type Agent = RoomResponse["agents"][number];
+
+type Props = {
+  roomName: string;
+  section: SettingsSection;
+  onSection: (section: SettingsSection) => void;
+  onClose: () => void;
+  /** What the person may change, as the API decided it (#420). */
+  permissions: RoomPermissions;
+  userId: string;
+  members: Member[];
+  /** Who has the Room open now (#15), the person included. */
+  present: ReadonlySet<string>;
+  /** The userId of the row whose action is on its way, and why the last change of role failed. */
+  busy: string | null;
+  error: string | null;
+  onAddPeople: () => void;
+  onAction: (action: MemberAction, member: Member) => void;
+  agents: Agent[];
+  busyAgent: string | null;
+  onAddAgent: () => void;
+  onRemoveAgent: (agent: Agent) => void;
+  /** The Room's Collections, `null` while read the first time, and why they could not be read. */
+  collections: Linked[] | null;
+  collectionsError: string | null;
+  nameOf: (userId: string) => string;
+  onAddCollection: () => void;
+  onRemoveCollection: (collection: Linked) => void;
+  /** Resolves with the message to show when the Room was not renamed, or `null` when it was. */
+  onRename: (name: string) => Promise<string | null>;
+  /** An Owner who only reads the Room (#21): "Join Room" in the summary. */
+  onJoin?: () => void;
+};
+
+const TITLES: Record<SettingsSection, string> = {
+  people: "People",
+  agents: "Agents",
+  collections: "Collections",
+  access: "Access",
+  leave: "Leave",
+};
+const MAX_NAME = RenameRoomBody.shape.name.maxLength ?? 80;
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * What a person may do on a row (#14). Who manages members: "Make admin" on a member, "Remove admin role" on any
+ * admin, and "Remove from Room" on anyone else. Everyone: "Leave Room" on their own row. The only active admin sees
+ * their role and their leaving turned off, with the reason (#138); the API decides again. #310: on a suspended member,
+ * only the removal.
+ */
+function itemsFor(member: Member, userId: string, manage: boolean, onlyAdmin: boolean, roomName: string) {
+  const own = member.userId === userId;
+  if (member.status === "suspended") return manage && !own ? [{ action: "remove" as const }] : [];
+  if (!manage) return own ? [{ action: "leave" as const }] : [];
+  const lastAdmin = onlyAdmin && member.role === "admin";
+  const items: MemberRowItem[] = [
+    member.role === "member"
+      ? { action: "make-admin" }
+      : lastAdmin
+        ? {
+            action: "remove-admin-role",
+            unavailable: `${roomName} needs at least one admin. Make someone else an admin first.`,
+          }
+        : { action: "remove-admin-role" },
+  ];
+  if (!own) items.push({ action: "remove" });
+  else if (lastAdmin) items.push({ action: "leave", unavailable: `You're the only admin of ${roomName}.` });
+  else items.push({ action: "leave" });
+  return items;
+}
+
+function SectionHeading({ title, action }: { title: string; action?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2">
+      <h3 className="min-w-0 text-sm leading-normal font-semibold">{title}</h3>
+      {action}
+    </div>
+  );
+}
+
+/**
+ * agora-design-system, RoomSettings (#419): the 400 px panel beside the conversation, part of the layout and not an
+ * overlay. The Room's name, renamed in place, and its summary over the sections; each section's controls follow the
+ * flags the API answered. Adding still opens the dialogs (#421 brings it into the panel), and Tools comes with #422.
+ */
+export function RoomSettings(props: Props) {
+  const { roomName, section, permissions, userId, members, agents, collections } = props;
+  const panel = useRef<HTMLElement>(null);
+  const sections = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({});
+  const [draft, setDraft] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => sections.current[section]?.scrollIntoView({ block: "start" }), [section]);
+
+  const self = members.find((member) => member.userId === userId && member.status === "active");
+  // #3, P8: a suspended admin cannot take over, and the API counts only the active ones.
+  const onlyAdmin = members.filter((member) => member.role === "admin" && member.status === "active").length === 1;
+  const lastAdmin = onlyAdmin && self?.role === "admin";
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    if (draft === null || !draft.trim()) return;
+    setSaving(true);
+    const failure = await props.onRename(draft);
+    setSaving(false);
+    setRenameError(failure);
+    if (failure === null) setDraft(null);
+  }
+  function closeOnEscape(event: KeyboardEvent) {
+    // A menu or dialog opened from the panel is portalled outside it, and closes on its own Esc.
+    if (event.key === "Escape" && event.target instanceof Node && panel.current?.contains(event.target))
+      props.onClose();
+  }
+
+  return (
+    <aside
+      ref={panel}
+      aria-label="Room settings"
+      onKeyDown={closeOnEscape}
+      className="flex h-svh w-100 shrink-0 flex-col overflow-y-auto border-l border-border text-13 leading-normal"
+    >
+      <div className="sticky top-0 z-10 bg-muted">
+        <header className="flex h-13 shrink-0 items-center gap-2 px-4 pt-4">
+          <p className="flex h-9 items-center gap-2 rounded-lg bg-background px-2 text-sm leading-normal">
+            <Users aria-hidden className="size-[18px]" />
+            Room settings
+          </p>
+          <span className="flex-1" />
+          <Button variant="ghost" size="icon-sm" aria-label="Close Room settings" onClick={props.onClose}>
+            <XIcon className="size-[18px]" />
+          </Button>
+        </header>
+        <div className="flex flex-col gap-2 px-5 pt-6 pb-4">
+          {draft !== null && permissions.canRename ? (
+            <form onSubmit={(event) => void rename(event)} className="flex flex-col gap-2">
+              <Input
+                autoFocus
+                aria-label="Room name"
+                value={draft}
+                maxLength={MAX_NAME}
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              {renameError !== null && (
+                <p role="alert" className="text-xs text-destructive">
+                  {renameError}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <Button type="submit" size="sm" disabled={!draft.trim() || saving}>
+                  {saving ? "Saving…" : "Save"}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <h2 className="min-w-0 font-serif text-2xl leading-display wrap-anywhere">{roomName}</h2>
+              {permissions.canRename && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Rename Room"
+                  onClick={() => {
+                    setRenameError(null);
+                    setDraft(roomName);
+                  }}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+              )}
+            </div>
+          )}
+          <p className="text-muted-foreground">
+            {count(members.length, "person", "people")} · {count(agents.length, "agent")} ·{" "}
+            {count(collections?.length ?? 0, "Collection")}
+          </p>
+          {props.onJoin && (
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-muted-foreground">Read-only · Workspace Owner</p>
+              <Button onClick={props.onJoin}>Join Room</Button>
+            </div>
+          )}
+        </div>
+        <nav aria-label="Room settings sections" className="grid grid-cols-3 gap-1 border-b border-border px-5 pb-4">
+          {SETTINGS_SECTIONS.map((known) => (
+            <button
+              key={known}
+              type="button"
+              aria-current={known === section ? "location" : undefined}
+              onClick={() => props.onSection(known)}
+              className="rounded-md px-2 py-1.5 text-left text-muted-foreground hover:bg-accent hover:text-foreground aria-[current]:bg-accent aria-[current]:text-foreground"
+            >
+              {TITLES[known]}
+            </button>
+          ))}
+        </nav>
+      </div>
+      {SETTINGS_SECTIONS.map((known) => (
+        <section
+          key={known}
+          aria-label={TITLES[known]}
+          ref={(element) => {
+            sections.current[known] = element;
+          }}
+          className="flex scroll-mt-64 flex-col gap-3 border-b border-border p-5"
+        >
+          {known === "people" && (
+            <>
+              <SectionHeading
+                title="People"
+                action={
+                  permissions.canManageMembers && (
+                    <Button variant="outline" size="sm" onClick={props.onAddPeople}>
+                      <UserPlus aria-hidden />
+                      Add people
+                    </Button>
+                  )
+                }
+              />
+              {props.error !== null && <Notice>{props.error}</Notice>}
+              <ul className="flex flex-col gap-1">
+                {members.map((member) => (
+                  <MemberRow
+                    key={member.userId}
+                    name={member.userId === userId ? `${member.name} (you)` : member.name}
+                    role={member.role}
+                    state={member.status === "suspended" ? "suspended" : "default"}
+                    presence={props.present.has(member.userId) ? "online" : "none"}
+                    items={itemsFor(member, userId, permissions.canManageMembers, onlyAdmin, roomName)}
+                    busy={props.busy === member.userId}
+                    onAction={(action) => props.onAction(action, member)}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+          {known === "agents" && (
+            <>
+              <SectionHeading
+                title="Agents"
+                action={
+                  permissions.canManageAgents && (
+                    <Button variant="outline" size="sm" onClick={props.onAddAgent}>
+                      <Bot aria-hidden />
+                      Add agent
+                    </Button>
+                  )
+                }
+              />
+              {agents.length === 0 ? (
+                <p className="text-muted-foreground">
+                  {permissions.canManageAgents
+                    ? "No agents yet. Add one to make it available to mention."
+                    : "No agents yet."}
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-1">
+                  {agents.map((agent) => (
+                    <AgentRow
+                      key={agent.agentId}
+                      name={agent.name}
+                      archived={agent.archived}
+                      canRemove={permissions.canManageAgents}
+                      busy={props.busyAgent === agent.agentId}
+                      onRemove={() => props.onRemoveAgent(agent)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {known === "collections" && (
+            <>
+              <SectionHeading
+                title="Collections"
+                action={
+                  permissions.canManageCollections && (
+                    <Button variant="outline" size="sm" onClick={props.onAddCollection}>
+                      <Plus aria-hidden />
+                      Add Collection
+                    </Button>
+                  )
+                }
+              />
+              <p className="text-muted-foreground">
+                Agents in this Room search these Collections when they answer. Only people with access to all of them
+                can be in the Room.
+              </p>
+              {props.collectionsError !== null && <Notice>{props.collectionsError}</Notice>}
+              {collections?.length === 0 && <p className="text-muted-foreground">No Collections yet.</p>}
+              <ul className="flex flex-col gap-1">
+                {(collections ?? []).map((collection) => (
+                  <LinkedCollection
+                    key={collection.id}
+                    name={collection.name}
+                    origin={connectionKindsText(collection.connectionKinds)}
+                    addedBy={props.nameOf(collection.linkedBy)}
+                    view={permissions.canManageCollections ? "admin" : "member"}
+                    onRemove={() => props.onRemoveCollection(collection)}
+                  />
+                ))}
+              </ul>
+              {!permissions.canManageCollections && (
+                <p className="text-muted-foreground">Only Room admins add and remove Collections.</p>
+              )}
+            </>
+          )}
+          {known === "access" && (
+            <>
+              <SectionHeading title="Access" />
+              <p className="text-muted-foreground">Only people with access to every Collection above can join.</p>
+              {/* #21: every member knows the access exists; never who opened the Room, nor when. */}
+              <p className="text-muted-foreground">Workspace Owners can read this conversation.</p>
+            </>
+          )}
+          {known === "leave" && (
+            <>
+              <SectionHeading title="Leave" />
+              {self ? (
+                <>
+                  <Button
+                    variant="outline"
+                    className="self-start"
+                    disabled={lastAdmin || props.busy === userId}
+                    onClick={() => props.onAction("leave", self)}
+                  >
+                    Leave Room
+                  </Button>
+                  {lastAdmin && (
+                    <p className="text-muted-foreground">
+                      {roomName} needs at least one admin. Make someone else an admin first.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="text-muted-foreground">You're not a member of this Room.</p>
+              )}
+            </>
+          )}
+        </section>
+      ))}
+    </aside>
+  );
+}

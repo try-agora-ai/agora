@@ -33,8 +33,8 @@ async function createRoom(page: Page, name: string) {
 }
 
 async function addPerson(page: Page, email: string) {
-  const panel = page.getByRole("complementary", { name: "Members" });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Members", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Room settings" });
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Room settings", exact: true }).click();
   await panel.getByRole("button", { name: "Add people" }).click();
   const dialog = page.getByRole("dialog", { name: "Add people" });
   await dialog.getByText(email, { exact: true }).click();

@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -54,7 +55,10 @@ function renderRoom(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
-      room={{ id: ROOM_ID, name: "Product launch", createdAt: "2026-10-02T10:00:00.000Z", members: people, agents }}
+      room={roomAs(
+        { id: ROOM_ID, name: "Product launch", createdAt: "2026-10-02T10:00:00.000Z", members: people, agents },
+        ADA.id,
+      )}
       workspaceName="Acme"
       user={ADA}
       failureText={() => "Could not reach Agora."}
@@ -114,7 +118,7 @@ it("without agents in the Room the list says so, and View Room members opens the
   expect(composer()).toHaveValue("@");
   expect(within(list()).getByText("No agents in this Room yet.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "View Room members" }));
-  expect(screen.getByRole("complementary", { name: "Members" })).toBeVisible();
+  expect(screen.getByRole("complementary", { name: "Room settings" })).toBeVisible();
 });
 
 // fails if: choosing from the list leaves loose text, or the message is sent without the ids chosen

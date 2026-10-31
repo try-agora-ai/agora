@@ -1,0 +1,28 @@
+/** The sections of Room settings (#420), in their order; Tools comes with #422. */
+export const SETTINGS_SECTIONS = ["people", "agents", "collections", "access", "leave"] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** The section `?panel=settings&section=<section>` opens, People when it names none; `null` without the panel. */
+export function settingsSectionOf(search: string): SettingsSection | null {
+  const query = new URLSearchParams(search);
+  if (query.get("panel") !== "settings") return null;
+  const section = query.get("section");
+  return SETTINGS_SECTIONS.find((known) => known === section) ?? "people";
+}
+
+/** Puts the open section in the address, or takes the panel out of it, without a new entry in the history. */
+export function showSettingsSection(section: SettingsSection | null) {
+  const query = new URLSearchParams(window.location.search);
+  query.delete("panel");
+  query.delete("section");
+  if (section !== null) {
+    query.set("panel", "settings");
+    query.set("section", section);
+  }
+  const search = query.toString();
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`,
+  );
+}

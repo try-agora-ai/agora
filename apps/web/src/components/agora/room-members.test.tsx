@@ -5,6 +5,7 @@ import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { writes } from "@/testing/requests.ts";
+import { ADMIN_FLAGS, roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -31,6 +32,12 @@ const EVENTS = `/api/rooms/${ROOM_ID}/events`;
 const DETAIL = `/api/rooms/${ROOM_ID}`;
 const CANDIDATES = `/api/rooms/${ROOM_ID}/candidates`;
 const MEMBERS = `POST /api/rooms/${ROOM_ID}/members`;
+const COLLECTIONS = `/api/rooms/${ROOM_ID}/collections`;
+// #420: the Room read again once Bea's promotion is in the log, with the flags the API gives an admin.
+const BEA_PROMOTED = {
+  status: 200,
+  body: { ...roomWith(member(ADA.id, ADA.name, "admin"), member(BEA.id, BEA.name, "admin")), ...ADMIN_FLAGS },
+};
 const memberRoute = (method: "PATCH" | "DELETE", userId: string) => `${method} /api/rooms/${ROOM_ID}/members/${userId}`;
 
 type ChangeType = "member.added" | "member.removed" | "member.promoted" | "member.demoted";
@@ -54,14 +61,14 @@ const refused = (status: number, code: string, detail: string) => ({
 });
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA = ADA, room: Room = ROOM) {
-  const api = fakeApiFetch(routes);
+  const api = fakeApiFetch({ [COLLECTIONS]: { status: 200, body: { collections: [] } }, ...routes });
   const live = fakeRealtime();
   const removed: string[] = [];
   render(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
-      room={room}
+      room={roomAs(room, user.id)}
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
@@ -73,8 +80,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
 }
 
 async function openMembers() {
-  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
-  return screen.getByRole("complementary", { name: "Members" });
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  return screen.getByRole("complementary", { name: "Room settings" });
 }
 
 const rowOf = (panel: HTMLElement, name: string) => within(panel).getByRole("listitem", { name });
@@ -380,7 +387,7 @@ it("the conversation shows each change of members as a discreet line", async () 
 
 // fails if: a person promoted while the Room is open does not get the admin actions until they reload
 it("a member promoted while the Room is open gets Add people without reloading", async () => {
-  const { live } = renderRoom({ [EVENTS]: EMPTY }, BEA);
+  const { live } = renderRoom({ [EVENTS]: EMPTY, [DETAIL]: BEA_PROMOTED }, BEA);
   const panel = await openMembers();
   await waitFor(() => expect(live.opened.length).toBeGreaterThan(0));
   const source = live.latest();
@@ -409,7 +416,7 @@ it("a person removed while the Room is open is told the Room is gone", async () 
 
 // fails if: a change of members already in the history the Room opens with does not reach the roles of the panel
 it("a promotion already in the history the Room opens with gives the promoted person Add people", async () => {
-  renderRoom({ [EVENTS]: page([change(1, "member.promoted", ADA.id, BEA)], 1) }, BEA);
+  renderRoom({ [EVENTS]: page([change(1, "member.promoted", ADA.id, BEA)], 1), [DETAIL]: BEA_PROMOTED }, BEA);
   await screen.findByText("Bea Souza is now an admin");
 
   const panel = await openMembers();
