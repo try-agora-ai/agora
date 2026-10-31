@@ -22,7 +22,7 @@ import {
   postRunReply,
   startAgentStep,
 } from "@agora/domain";
-import { collectionInRoom, FakeAgentRuntime, joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { collectionInRoom, joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -414,7 +414,25 @@ it("nothing the stream sends before the agent's reply carries any of it", async 
   const reply = "Zqcanary the launch moves to Friday";
   const firstToken = Promise.withResolvers<void>();
   const end = Promise.withResolvers<void>();
-  const agentRuntime = new FakeAgentRuntime().willThinkThenWrite(firstToken.promise, end.promise, reply);
+  // A model that thinks until the first token, then writes the reply, as the provider's timing says.
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    totalTokens: 0,
+    costUsd: 0,
+  };
+  const agentRuntime = {
+    async reply(input: { onModelTiming?: ((event: "request" | "token" | "end") => void) | undefined }) {
+      input.onModelTiming?.("request");
+      await firstToken.promise;
+      input.onModelTiming?.("token");
+      await end.promise;
+      input.onModelTiming?.("end");
+      return { kind: "finished" as const, text: reply, usage };
+    },
+  };
 
   const generating = generateRunReply({ ...deps, agentRuntime }, auth, {
     runId: launched.runId,

@@ -1,11 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { type AgentRuntime, AgentRuntimeError, type AgentUsage } from "../../ports/agent-runtime.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
-import { followRoom, postMessage, renewAgentWriting } from "../rooms/index.ts";
+import {
+  endAgentStep,
+  followRoom,
+  postMessage,
+  readRoomLiveState,
+  renewAgentWriting,
+  startAgentStep,
+} from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
@@ -14,13 +21,41 @@ import { queueRuns } from "./queue-runs.ts";
 import type { RunLimits } from "./run-budget.ts";
 
 // #522: while its run works, the agent's line says what the run is doing: waiting for the model, writing, having its
-// reply checked, writing it again. Only the kind of step and since when, by the server's clock; never the reply.
+// reply checked, writing it again. Only the kind of step and since when, by the server's clock; never the reply. The
+// model is a runtime scripted here: what the provider's timing says, in order, and where it waits for the test.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 type Author = { type: "user" | "agent"; id: string; step?: { kind: string; startedAtMs: number } };
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const LIMITS: RunLimits = { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 };
+const NO_USAGE: AgentUsage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  totalTokens: 0,
+  costUsd: 0,
+};
+const T0 = Date.parse("2026-01-01T00:00:00.000Z");
+
+/** What the model does, in order: a timing event, a sign of life, a failure, a wait for the test, or a change of time. */
+type Beat = "request" | "token" | "end" | "progress" | "fail" | Promise<void> | (() => void);
+
+/** A model that does `beats` in order, then answers `text`. */
+const scripted = (beats: Beat[], text = "The plan."): AgentRuntime => ({
+  async reply(input) {
+    for (const beat of beats) {
+      if (beat === "progress") input.onProgress();
+      else if (beat === "fail") throw new AgentRuntimeError("the provider failed", { retryable: false, status: 500 });
+      else if (typeof beat === "string") input.onModelTiming?.(beat);
+      else if (typeof beat === "function") beat();
+      else await beat;
+    }
+    input.afterModelCall(NO_USAGE);
+    return { kind: "finished", text, usage: NO_USAGE };
+  },
+});
 
 function movableClock(iso: string) {
   let now = new Date(iso).getTime();
@@ -82,8 +117,14 @@ async function workingRun(deps: TestDeps) {
   return { owner, roomId, agentId, runId: run.runId };
 }
 
-const generate = (deps: TestDeps, agentRuntime: FakeAgentRuntime, owner: AuthContext, runId: string) =>
-  generateRunReply({ ...deps, agentRuntime }, owner, {
+function generate(
+  deps: TestDeps,
+  agentRuntime: AgentRuntime,
+  owner: AuthContext,
+  runId: string,
+  progressed = () => undefined,
+) {
+  return generateRunReply({ ...deps, agentRuntime }, owner, {
     runId,
     contextTokens: 1000,
     runWait: { pollMs: 2_000, maxMs: 600_000 },
@@ -93,11 +134,19 @@ const generate = (deps: TestDeps, agentRuntime: FakeAgentRuntime, owner: AuthCon
     spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
     onSpent: () => undefined,
     unknownUsageCalls: 0,
-    onProgress: () => undefined,
+    onProgress: progressed,
   });
+}
+
+const agentWith = (agentId: string, kind?: string, startedAtMs = T0): Author[] => [
+  kind === undefined ? { type: "agent", id: agentId } : { type: "agent", id: agentId, step: { kind, startedAtMs } },
+];
+
+const stepsSeen = (lists: Author[][]) => lists.flat().flatMap((author) => (author.step ? [author.step] : []));
 
 // fails if: the line does not say the agent waits for the model until its first token, then that it writes from that
-// token, each from when it started, or keeps a step once the reply is written
+// token, each from when it started; a later token starts the writing over; the run's own progress is not told; or a
+// step stays once the reply is written
 it("the step changes to writing when the first token comes", async () => {
   const clock = movableClock("2026-01-01T00:00:00.000Z");
   const deps = makeTestDeps({ clock });
@@ -105,86 +154,125 @@ it("the step changes to writing when the first token comes", async () => {
   const view = await watchWriting(deps, owner, roomId);
   const firstToken = Promise.withResolvers<void>();
   const end = Promise.withResolvers<void>();
-  const agentRuntime = new FakeAgentRuntime().willThinkThenWrite(firstToken.promise, end.promise, "The plan.");
+  let progressed = 0;
+  const model = scripted(["request", firstToken.promise, "progress", "token", end.promise, "token", "end"]);
 
-  const generating = generate(deps, agentRuntime, owner, runId);
-  await view.until([{ type: "agent", id: agentId, step: { kind: "waiting_for_model", startedAtMs: 1767225600000 } }]);
+  const generating = generate(deps, model, owner, runId, () => {
+    progressed++;
+  });
+  await view.until(agentWith(agentId, "waiting_for_model"));
   clock.advance(3_000);
   firstToken.resolve();
-  await view.until([{ type: "agent", id: agentId, step: { kind: "writing", startedAtMs: 1767225603000 } }]);
+  await view.until(agentWith(agentId, "writing", T0 + 3_000));
   clock.advance(5_000);
   end.resolve();
   const generated = await generating;
-  await view.until([{ type: "agent", id: agentId }]);
+  await view.until(agentWith(agentId));
   await view.stop();
+
+  expect(generated.ok && generated.value.kind === "finished" && generated.value.text).toBe("The plan.");
+  expect(stepsSeen(view.lists)).toEqual([
+    { kind: "waiting_for_model", startedAtMs: T0 },
+    { kind: "writing", startedAtMs: T0 + 3_000 },
+  ]);
+  expect(progressed).toBe(1);
+});
+
+// fails if: a call that ends without a token keeps its step, or turns it into writing, while the run goes on
+it("a call that ends without writing leaves no step while the run goes on", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, runId } = await workingRun(deps);
+  const view = await watchWriting(deps, owner, roomId);
+  const ended = Promise.withResolvers<void>();
+  const after = Promise.withResolvers<void>();
+
+  const generating = generate(deps, scripted(["request", ended.promise, "end", after.promise]), owner, runId);
+  await view.until(agentWith(agentId, "waiting_for_model"));
+  ended.resolve();
+  await view.until(agentWith(agentId));
+  after.resolve();
+  await generating;
+  await view.stop();
+
+  expect(stepsSeen(view.lists).map((step) => step.kind)).toEqual(["waiting_for_model"]);
+});
+
+// fails if: a token that comes outside any call, as a provider may send, breaks the generation or shows a step
+it("a token outside any call shows nothing and breaks nothing", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, runId } = await workingRun(deps);
+
+  const generated = await generate(deps, scripted(["token"]), owner, runId);
 
   expect(generated.ok && generated.value.kind).toBe("finished");
+  expect((await readRoomLiveState(deps, roomId)).typing).toEqual(agentWith(agentId));
 });
 
-// fails if: the line does not say the reply is being checked while the gate decides on it, or keeps saying so after
-it("the line says the reply is being checked while the gate decides, and goes once it is posted", async () => {
-  const clock = movableClock("2026-01-01T00:00:00.000Z");
-  const deps = makeTestDeps({ clock });
+// fails if: a generation that fails in the middle of a call leaves its step on the line
+it("a generation that fails in the middle of a call takes its step off", async () => {
+  const deps = makeTestDeps();
   const { owner, roomId, agentId, runId } = await workingRun(deps);
   const view = await watchWriting(deps, owner, roomId);
+  const failing = Promise.withResolvers<void>();
 
-  // The Room held: the post waits for its lock with the check begun, where the line is read.
-  const posting = await holdingRoom(roomId, async () => {
-    const pending = await startAndWait(1, () => postRunReply(deps, owner, { runId, text: "The plan." }));
-    await view.until([{ type: "agent", id: agentId, step: { kind: "checking_reply", startedAtMs: 1767225600000 } }]);
-    return pending;
-  });
-  const posted = await posting.pending;
-  await view.until([]);
+  const generating = generate(deps, scripted(["request", failing.promise, "fail"]), owner, runId);
+  await view.until(agentWith(agentId, "waiting_for_model"));
+  failing.resolve();
+  await generating.catch(() => undefined);
+  await view.until(agentWith(agentId));
   await view.stop();
-
-  expect(posted.ok && posted.value.outcome).toBe("posted");
 });
 
-// fails if: a generation after the gate refused the reply does not say the agent writes again, from its first call
-it("a generation after the gate refused the reply says the agent writes it again", async () => {
+// fails if: a step that goes on is renewed on every sign of life instead of once 20 s passed since its start or its
+// last renewal, or a step is renewed once the call ended: signs of life at 10, 20, 30 and 45 s renew it at 20 and 45
+it("a step that goes on renews its entry 20 s after its start or its last renewal, and none after the call", async () => {
   const clock = movableClock("2026-01-01T00:00:00.000Z");
   const deps = makeTestDeps({ clock });
-  const { owner, roomId, agentId, runId } = await workingRun(deps);
-  const redone = await beginGeneration(deps, owner, { runId, redo: { count: 1, reason: "permissions_changed" } });
-  if (!redone.ok) throw new Error(redone.error.code);
-  const view = await watchWriting(deps, owner, roomId);
-  const firstToken = Promise.withResolvers<void>();
-  const end = Promise.withResolvers<void>();
-  const agentRuntime = new FakeAgentRuntime().willThinkThenWrite(firstToken.promise, end.promise, "The plan.");
+  const { owner, runId } = await workingRun(deps);
+  let renewals = 0;
+  const redis = {
+    ...deps.redis,
+    renewInExpiringSet: (...renewal: Parameters<typeof deps.redis.renewInExpiringSet>) => {
+      if (renewal[0].startsWith("agent-step:")) renewals++;
+      return deps.redis.renewInExpiringSet(...renewal);
+    },
+  };
+  const at = (ms: number) => () => clock.advance(ms);
+  const model = scripted([
+    "request",
+    at(10_000),
+    "progress",
+    at(10_000),
+    "progress",
+    at(10_000),
+    "progress",
+    at(15_000),
+    "progress",
+    "end",
+    at(30_000),
+    "progress",
+  ]);
 
-  const generating = generate(deps, agentRuntime, owner, runId);
-  await view.until([{ type: "agent", id: agentId, step: { kind: "writing_again", startedAtMs: 1767225600000 } }]);
-  clock.advance(2_000);
-  firstToken.resolve();
-  clock.advance(2_000);
-  end.resolve();
-  await generating;
-  await view.until([{ type: "agent", id: agentId }]);
-  await view.stop();
+  const generated = await generate({ ...deps, redis }, model, owner, runId);
 
-  // Its first token does not turn it into a first writing.
-  expect(view.lists.flat().flatMap((author) => (author.step ? [author.step.kind] : []))).toEqual(["writing_again"]);
+  expect(generated.ok).toBe(true);
+  expect(renewals).toBe(2);
 });
 
-// fails if: a step that went on past its entry's minute without a renewal is not logged when it renews, by ids and
-// kind only, or is not shown again (#522, observability)
+// fails if: a step found expired when it renews is not logged, by ids and kind only (#522, observability)
 it("a step found expired when it renews is logged and shown again", async () => {
   const clock = movableClock("2026-01-01T00:00:00.000Z");
   const deps = makeTestDeps({ clock });
   const { owner, roomId, agentId, runId } = await workingRun(deps);
-  const firstToken = Promise.withResolvers<void>();
-  const end = Promise.withResolvers<void>();
-  const agentRuntime = new FakeAgentRuntime().willThinkThenWrite(firstToken.promise, end.promise, "The plan.");
+  const late = Promise.withResolvers<void>();
   const view = await watchWriting(deps, owner, roomId);
 
-  const generating = generate(deps, agentRuntime, owner, runId);
-  await view.until([{ type: "agent", id: agentId, step: { kind: "waiting_for_model", startedAtMs: 1767225600000 } }]);
+  const generating = generate(deps, scripted(["request", late.promise, "progress", "end"]), owner, runId);
+  await view.until(agentWith(agentId, "waiting_for_model"));
   // The run's writing renews on its own; the step, a minute and more without a sign of life from the model.
   clock.advance(61_000);
   await renewAgentWriting(deps, { roomId, agentId, runId });
-  firstToken.resolve();
-  end.resolve();
+  late.resolve();
   await generating;
   await view.stop();
 
@@ -196,6 +284,65 @@ it("a step found expired when it renews is logged and shown again", async () => 
       runId: `run_${runId}`,
       step: "waiting_for_model",
     }),
+  ]);
+});
+
+// fails if: the line does not say the reply is being checked while the gate decides, or keeps saying so after
+it("the line says the reply is being checked while the gate decides, and goes once it is posted", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, runId } = await workingRun(deps);
+  const view = await watchWriting(deps, owner, roomId);
+
+  // The Room held: the post waits for its lock with the check begun, where the line is read.
+  const posting = await holdingRoom(roomId, async () => {
+    const pending = await startAndWait(1, () => postRunReply(deps, owner, { runId, text: "The plan." }));
+    await view.until(agentWith(agentId, "checking_reply"));
+    return pending;
+  });
+  const posted = await posting.pending;
+  await view.until([]);
+  await view.stop();
+
+  expect(posted.ok && posted.value.outcome).toBe("posted");
+});
+
+// fails if: a generation after the gate refused the reply does not say the agent writes again, from its first call,
+// or turns that into a first writing at its first token
+it("a generation after the gate refused the reply says the agent writes it again", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, runId } = await workingRun(deps);
+  const redone = await beginGeneration(deps, owner, { runId, redo: { count: 1, reason: "permissions_changed" } });
+  if (!redone.ok) throw new Error(redone.error.code);
+  const view = await watchWriting(deps, owner, roomId);
+  const firstToken = Promise.withResolvers<void>();
+
+  const generating = generate(deps, scripted(["request", firstToken.promise, "token", "end"]), owner, runId);
+  await view.until(agentWith(agentId, "writing_again"));
+  firstToken.resolve();
+  await generating;
+  await view.until(agentWith(agentId));
+  await view.stop();
+
+  expect(stepsSeen(view.lists).map((step) => step.kind)).toEqual(["writing_again"]);
+});
+
+// fails if: the steps of the tools stop showing as they did: the search by its kind, the wait with the agent waited for
+it("the search and the wait for another run still show as before", async () => {
+  const deps = makeTestDeps();
+  const { roomId, agentId, runId } = await workingRun(deps);
+  const run = { roomId, agentId, runId };
+  const searching = { ...run, step: "searching_library" as const, startedAtMs: T0 };
+  const waiting = { ...run, step: "waiting_for_run" as const, startedAtMs: T0, agentWaitedFor: agentId };
+
+  await startAgentStep(deps, searching);
+  const searched = (await readRoomLiveState(deps, roomId)).typing;
+  await endAgentStep(deps, searching);
+  await startAgentStep(deps, waiting);
+  const waited = (await readRoomLiveState(deps, roomId)).typing;
+
+  expect([searched, waited]).toEqual([
+    agentWith(agentId, "searching_library"),
+    [{ type: "agent", id: agentId, step: { kind: "waiting_for_run", agentId, startedAtMs: T0 } }],
   ]);
 });
 

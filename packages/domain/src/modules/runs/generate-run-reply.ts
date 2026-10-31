@@ -192,7 +192,8 @@ async function generate(
   const systemPrompt =
     instructions === null ? context.value.systemPrompt : `${context.value.systemPrompt}\n\n${instructions}`;
   // #522: what the generation does shows on its agent's line; a generation after the gate refused one writes again.
-  const redone = (await listGateEntries(deps.db, auth, input.runId)).some((entry) => entry.type === "gate.redone");
+  // The gate writes nothing else before a generation: its release, or its hold, ends the run.
+  const redone = (await listGateEntries(deps.db, auth, input.runId)).length > 0;
   const steps = modelSteps(deps, { roomId: run.roomId, agentId: run.agentId, runId: input.runId }, redone);
   let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
   try {
