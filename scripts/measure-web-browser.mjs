@@ -191,7 +191,8 @@ export async function measureSample(browser, url, profileName, signal) {
     await lastMessage(page).waitFor();
     const sidebar = page.getByRole("navigation", { name: "Sidebar" });
     const mobileSidebar = !(await sidebar.isVisible());
-    if (mobileSidebar) await page.getByRole("button", { name: "Toggle Sidebar" }).click();
+    // #478: below the breakpoint the sidebar is a drawer, opened by its own button.
+    if (mobileSidebar) await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
     const start = await clock(page);
     await page.getByRole("navigation", { name: "Sidebar" }).getByText(ROOM_A.name, { exact: true }).click();
     if (mobileSidebar) await page.keyboard.press("Escape");
