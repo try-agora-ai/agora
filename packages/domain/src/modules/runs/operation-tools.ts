@@ -165,7 +165,12 @@ function operationTool(
         workspaceId: auth.workspaceId,
         credentialId: current.credentialId,
       });
-      if (!token.ok) return ended(TOOL_UNAVAILABLE, "unavailable");
+      if (!token.ok) {
+        if (token.error.code !== "credential_invalid") return ended(TOOL_UNAVAILABLE, "unavailable");
+        // #642 (ADR-0077): the vault's renewal met `invalid_grant`, which is the server refusing the account too.
+        await markToolNeedsReconnecting(deps, auth, current, current.credentialGrant);
+        return ended(TOOL_TOKEN_REFUSED, "token_refused");
+      }
       const called = await deps.toolServer.callOperation(
         { url: current.serverUrl, token: token.value.token },
         { operation, args, timeoutMs: READ_TIMEOUT_MS },

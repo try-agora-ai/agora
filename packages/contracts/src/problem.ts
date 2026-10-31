@@ -81,6 +81,10 @@ export const ProblemCode = z.enum([
   "tool_token_refused",
   // #382: an operation named is not among those the Tool's server offers.
   "tool_operation_not_found",
+  // #642: the Tool's server registers no OAuth client and the catalog has none for it: connect it by an API key.
+  "tool_oauth_unavailable",
+  // #642: a Tool connected by OAuth is reconnected by OAuth, and one connected by an API key takes a new key.
+  "tool_auth_method_mismatch",
   // #386: the approval was decided already, by someone else or by this person, and cannot be decided again.
   "approval_not_pending",
   // #386: the approval waited past its time (24 h by default) and expired, which counted as declined.

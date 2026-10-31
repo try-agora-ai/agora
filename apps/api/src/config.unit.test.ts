@@ -113,6 +113,7 @@ it("uses the defaults when only the required variables are set", () => {
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
     toolServerAllowedHosts: [],
+    toolCatalogClients: [],
     resend: { apiKey: "re_config_test_key", from: "Ágora <no-reply@tryagora.ai>" },
   });
 });
@@ -370,4 +371,29 @@ it("reads TOOL_SERVER_ALLOWED_HOSTS outside production only, and allows no host 
   expect(() => loadConfig({ ...valid, TOOL_SERVER_ALLOWED_HOSTS: "127.0.0.1:4100" })).toThrow(
     "TOOL_SERVER_ALLOWED_HOSTS",
   );
+});
+
+// fails if: a catalog client is lost or reshaped on its way to the authorization at its server, or bad JSON is taken (#642)
+it("reads the catalog's OAuth clients by server, and refuses TOOL_CATALOG_CLIENTS that is not JSON", () => {
+  const catalog = [
+    {
+      serverUrl: "https://mcp.linear.app/mcp",
+      clientId: "agora-linear",
+      tokenEndpointAuthMethod: "none",
+      issuer: "https://mcp.linear.app",
+    },
+  ];
+
+  expect(loadConfig({ ...valid, TOOL_CATALOG_CLIENTS: JSON.stringify(catalog) }).toolCatalogClients).toEqual([
+    {
+      serverUrl: "https://mcp.linear.app/mcp",
+      client: {
+        clientId: "agora-linear",
+        clientSecret: null,
+        tokenEndpointAuthMethod: "none",
+        issuer: "https://mcp.linear.app",
+      },
+    },
+  ]);
+  expect(() => loadConfig({ ...valid, TOOL_CATALOG_CLIENTS: "[{" })).toThrow("TOOL_CATALOG_CLIENTS");
 });
