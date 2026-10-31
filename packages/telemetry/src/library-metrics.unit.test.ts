@@ -5,6 +5,7 @@ import {
   recordConnectionReconnect,
   recordGrantChange,
   recordLibraryRemoval,
+  recordLibraryUnavailable,
   recordLibraryUpload,
 } from "./library-metrics.ts";
 
@@ -141,6 +142,32 @@ it("each removal from the Library is counted by what was removed and its outcome
           },
           value: 1,
         },
+      ],
+    },
+  ]);
+});
+
+// fails if: a service of the Library found down is not counted by which one, or the count carries anything of the
+// request (#652, ADR-0014)
+it("each answer that the Library is unavailable is counted by the service that was down, and by nothing else", async () => {
+  recordLibraryUnavailable("core");
+  recordLibraryUnavailable("core");
+  recordLibraryUnavailable("connectors");
+
+  const { resourceMetrics } = await reader.collect();
+  const unavailable = resourceMetrics.scopeMetrics
+    .flatMap((scope) => scope.metrics)
+    .filter((metric) => metric.descriptor.name === "agora.library.unavailable.count")
+    .map((metric) => ({
+      unit: metric.descriptor.unit,
+      points: metric.dataPoints.map((point) => ({ attributes: point.attributes, value: point.value })),
+    }));
+  expect(unavailable).toEqual([
+    {
+      unit: "{request}",
+      points: [
+        { attributes: { "agora.library.service": "core" }, value: 2 },
+        { attributes: { "agora.library.service": "connectors" }, value: 1 },
       ],
     },
   ]);

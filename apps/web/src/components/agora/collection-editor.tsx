@@ -19,6 +19,7 @@ import {
 import { itemPath } from "@/lib/collections.ts";
 import { cn } from "@/lib/utils.ts";
 import { CollectionTree, type Picked, togglePicked } from "./collection-tree.tsx";
+import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -37,6 +38,9 @@ type Props = {
 
 type DataSource = DataSourceListResponse["dataSources"][number];
 
+/** A failure to show, and whether trying again can fix it (#652). */
+type Failure = { message: string; retry: boolean };
+
 const bodyOf = (items: Picked[]) =>
   items.map((item) =>
     item.nodeId === null
@@ -52,17 +56,24 @@ const bodyOf = (items: Picked[]) =>
 export function CollectionEditor({ client, collectionId, failureText, onSignedOut, onCancel, onSaved, banner }: Props) {
   const [dataSources, setDataSources] = useState<DataSource[] | null>(null);
   const [original, setOriginal] = useState<CollectionResponse | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<Failure | null>(null);
+  // #652: Try again reads the page again.
+  const [attempt, setAttempt] = useState(0);
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked[]>([]);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<Failure | null>(null);
 
-  /** The message of a failure to show, or `null` when the session ended and the page goes. */
-  const messageOf = useCallback(
-    (failure: ApiFailure) => {
-      if (failure !== "unauthenticated") return failureText(failure);
+  /**
+   * The failure to show, or `null` when the session ended and the page goes. #652: the Library down offers Try again,
+   * since it is the one failure that waiting fixes on its own.
+   */
+  const failureOf = useCallback(
+    (failure: ApiFailure): Failure | null => {
+      if (failure !== "unauthenticated") {
+        return { message: failureText(failure), retry: failure === "library_unavailable" };
+      }
       onSignedOut();
       return null;
     },
@@ -75,14 +86,16 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
     void fetchDataSources(client, controller.signal).then((result) => {
       if (!current) return;
       if (result.ok) setDataSources(result.value.dataSources);
-      else setLoadError(messageOf(result.failure));
+      else setLoadError(failureOf(result.failure));
     });
     if (collectionId !== null) {
       void fetchCollection(client, collectionId, controller.signal).then((result) => {
         if (!current) return;
         if (!result.ok) {
           setLoadError(
-            result.failure === "not_found" ? "This Collection no longer exists." : messageOf(result.failure),
+            result.failure === "not_found"
+              ? { message: "This Collection no longer exists.", retry: false }
+              : failureOf(result.failure),
           );
           return;
         }
@@ -95,16 +108,25 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
       controller.abort();
       current = false;
     };
-  }, [client, collectionId, messageOf]);
+  }, [client, collectionId, failureOf, attempt]);
+
+  function readAgain() {
+    setLoadError(null);
+    setAttempt((count) => count + 1);
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    await submit();
+  }
+
+  async function submit() {
     if (saving) return;
     const parsed = CreateCollectionBody.safeParse({ name, items: bodyOf(picked) });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       if (issue?.path[0] === "name") setNameError(issue.message);
-      else setSaveError(issue?.message ?? null);
+      else setSaveError(issue ? { message: issue.message, retry: false } : null);
       return;
     }
     setSaving(true);
@@ -113,7 +135,7 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
     setSaving(false);
     if (failure === null) return;
     if (failure.field === "name") setNameError(failure.message);
-    else setSaveError(failure.message);
+    else setSaveError({ message: failure.message, retry: failure.retry });
   }
 
   /** Sends the change; `null` when it went through (and the page left), or what to show. */
@@ -142,9 +164,9 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
   }
 
   function refusalOf(result: CollectionRefusal | { ok: false; failure: ApiFailure }) {
-    if (result.failure === "refused") return { field: result.field, message: result.message };
-    const message = messageOf(result.failure);
-    return message === null ? null : { field: null, message };
+    if (result.failure === "refused") return { field: result.field, message: result.message, retry: false };
+    const failure = failureOf(result.failure);
+    return failure === null ? null : { field: null, ...failure };
   }
 
   const editing = collectionId !== null;
@@ -170,7 +192,12 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
         </p>
       </div>
       {banner}
-      {loadError !== null && <p role="alert">{loadError}</p>}
+      {loadError !== null &&
+        (loadError.retry ? (
+          <LoadError message={loadError.message} onRetry={readAgain} />
+        ) : (
+          <p role="alert">{loadError.message}</p>
+        ))}
       {!ready && loadError === null && <Skeleton className="h-13" />}
       {ready && (
         <>
@@ -221,7 +248,7 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
                     dataSources={dataSources}
                     picked={picked}
                     setPicked={setPicked}
-                    messageOf={messageOf}
+                    messageOf={(failure) => failureOf(failure)?.message ?? null}
                   />
                 )}
               </div>
@@ -266,7 +293,15 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
               </div>
             </section>
           </div>
-          {saveError !== null && <Notice>{saveError}</Notice>}
+          {saveError !== null && (
+            <Notice
+              action={
+                saveError.retry ? { label: "Try again", onClick: () => void submit(), disabled: saving } : undefined
+              }
+            >
+              {saveError.message}
+            </Notice>
+          )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
               Cancel

@@ -4,10 +4,12 @@ import {
   ATTR_AGORA_CONNECTION_RECONNECT_OUTCOME,
   ATTR_AGORA_LIBRARY_REMOVAL_OUTCOME,
   ATTR_AGORA_LIBRARY_REMOVAL_TARGET,
+  ATTR_AGORA_LIBRARY_SERVICE,
   ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME,
   METRIC_LIBRARY_CONNECTION_RECONNECT_COUNT,
   METRIC_LIBRARY_GRANT_ACTIVE,
   METRIC_LIBRARY_REMOVAL_COUNT,
+  METRIC_LIBRARY_UNAVAILABLE_COUNT,
   METRIC_LIBRARY_UPLOAD_COUNT,
 } from "./names.ts";
 
@@ -17,6 +19,7 @@ let activeGrants: UpDownCounter | undefined;
 let uploads: Counter | undefined;
 let reconnects: Counter | undefined;
 let removals: Counter | undefined;
+let unavailable: Counter | undefined;
 
 /**
  * A grant given or revoked (#245) moves the count of active grants by one, without any attribute. Each process counts
@@ -54,6 +57,18 @@ export function recordLibraryRemoval(target: "file" | "connection", outcome: Lib
     description: "Files and Connections an Owner removed from the Library, by target and outcome",
   });
   removals.add(1, { [ATTR_AGORA_LIBRARY_REMOVAL_TARGET]: target, [ATTR_AGORA_LIBRARY_REMOVAL_OUTCOME]: outcome });
+}
+
+/**
+ * #652: the API answered that the Library is unavailable, because `service` was down; counted by the service only,
+ * nothing of the request (ADR-0014). Its own type here: the telemetry does not import the domain.
+ */
+export function recordLibraryUnavailable(service: "core" | "connectors" | "credentials"): void {
+  unavailable ??= metrics.getMeter("@agora/telemetry").createCounter(METRIC_LIBRARY_UNAVAILABLE_COUNT, {
+    unit: "{request}",
+    description: "Requests answered that the Library is unavailable, by the service that was down",
+  });
+  unavailable.add(1, { [ATTR_AGORA_LIBRARY_SERVICE]: service });
 }
 
 /** The outcome of a reconnection (#255): `reconnected`, or the code of why not. */

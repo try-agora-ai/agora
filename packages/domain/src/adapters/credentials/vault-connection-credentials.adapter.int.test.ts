@@ -189,7 +189,9 @@ it("fails each call when the vault is not configured", async () => {
     .authorizationUrl({ provider: "notion", state: "s", redirectUri: REDIRECT })
     .catch((error: unknown) => String(error));
 
-  expect(failed).toBe("VaultError: The vault is not configured: set CREDENTIALS_URL and CREDENTIALS_API_TOKEN");
+  expect(failed).toBe(
+    "ServiceUnavailableError: The vault is not configured: set CREDENTIALS_URL and CREDENTIALS_API_TOKEN",
+  );
 });
 
 const reconnectInput = {

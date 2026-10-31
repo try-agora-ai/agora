@@ -2,6 +2,7 @@ import type { CollectionResponse } from "@agora/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
+import { readFailureText } from "@/lib/read-failure.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { wasRead, writes } from "@/testing/requests.ts";
 import { CollectionEditor } from "./collection-editor.tsx";
@@ -44,14 +45,18 @@ const DOCS: CollectionResponse = {
   canManage: true,
 };
 
-function renderEditor(routes: Parameters<typeof fakeApiFetch>[0], collectionId: string | null = null) {
+function renderEditor(
+  routes: Parameters<typeof fakeApiFetch>[0],
+  collectionId: string | null = null,
+  failureText: (failure: Parameters<typeof readFailureText>[0]) => string = () => "Could not reach Agora.",
+) {
   const api = fakeApiFetch({ "/api/library/data-sources": DATA_SOURCES, ...routes });
   const saved: string[] = [];
   render(
     <CollectionEditor
       client={createApiClient({ fetch: api.fetch })}
       collectionId={collectionId}
-      failureText={() => "Could not reach Agora."}
+      failureText={failureText}
       onSignedOut={() => undefined}
       onCancel={() => saved.push("cancel")}
       onSaved={(id) => saved.push(id)}
@@ -227,4 +232,52 @@ it("editing marks the parents of the items the Collection had once the tree show
 
   await waitFor(() => expect(screen.getByRole("checkbox", { name: "Product wiki" })).toBePartiallyChecked());
   expect(selected()).toEqual(["RoadmapNotion · Product wiki · Page", "FilesEverything in this Connection"]);
+});
+
+/** #652: the API's answer while a service of the Library is down. */
+const LIBRARY_DOWN = {
+  status: 503,
+  body: {
+    type: "about:blank",
+    title: "Library unavailable",
+    status: 503,
+    code: "library_unavailable",
+    detail: "The Library is unavailable right now. Try again in a moment.",
+  },
+};
+
+// fails if: with the Library down, New collection shows a generic error, offers no way to try again, or Try again
+// does not read the sources again (#652)
+it("with the Library down, New collection says so with Try again, which reads the sources again", async () => {
+  const { api } = renderEditor({ "/api/library/data-sources": [LIBRARY_DOWN, DATA_SOURCES] }, null, readFailureText);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("The Library is unavailable right now.");
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByRole("textbox", { name: "Name" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.requests.filter((request) => request === "GET /api/library/data-sources")).toHaveLength(2);
+});
+
+// fails if: creating while the Library is down shows a generic error, or Try again does not send the Collection again
+it("creating while the Library is down says so with Try again, which sends the Collection again", async () => {
+  const { api, saved } = renderEditor(
+    { "POST /api/collections": [LIBRARY_DOWN, { status: 201, body: DOCS }] },
+    null,
+    readFailureText,
+  );
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Files" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Product docs" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("The Library is unavailable right now.");
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([
+    { name: "Product docs", items: [{ dataSourceId: FILES }] },
+    { name: "Product docs", items: [{ dataSourceId: FILES }] },
+  ]);
 });

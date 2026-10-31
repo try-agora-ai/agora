@@ -127,10 +127,22 @@ export function createApiClient(options: ApiClientOptions = {}) {
 export type ApiClient = ReturnType<typeof createApiClient>;
 
 /** `unauthenticated`: the API answered 401 (`unauthorized`), no valid session (never signed in, expired or signed out); the web shows the sign-in page. */
-export type ApiFailure = "unreachable" | "unavailable" | "unexpected" | "unauthenticated";
+/** #652: `library_unavailable`, a service of the Library is down, which the API says by its code. */
+export type ApiFailure = "unreachable" | "unavailable" | "library_unavailable" | "unexpected" | "unauthenticated";
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; failure: ApiFailure };
 
 type Schema<T> = { safeParse(data: unknown): { success: true; data: T } | { success: false } };
+
+/** #652: whether a 503 is the API saying a service of the Library is down. */
+async function libraryUnavailable(res: Response): Promise<boolean> {
+  const problem = Problem.safeParse(
+    await res
+      .clone()
+      .json()
+      .catch(() => undefined),
+  );
+  return problem.success && problem.data.code === "library_unavailable";
+}
 
 // The typed client only provides types. The status and the response format are checked here,
 // with the same schemas the API uses.
@@ -142,6 +154,7 @@ async function read<T>(request: () => Promise<Response>, accepted: number, schem
     return { ok: false, failure: "unreachable" };
   }
   if (res.status === 401) return { ok: false, failure: "unauthenticated" };
+  if (res.status === 503 && (await libraryUnavailable(res))) return { ok: false, failure: "library_unavailable" };
   if (res.status === 429 || res.status >= 500) return { ok: false, failure: "unavailable" };
   if (res.status !== accepted) return { ok: false, failure: "unexpected" };
   const parsed = schema.safeParse(await res.json().catch(() => undefined));

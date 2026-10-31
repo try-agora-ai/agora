@@ -82,6 +82,47 @@ services:
       timeout: 3s
       retries: 30
 
+  # #652: the Library's services in Rust, only for `bun run dev:library` (profile `library`), built from their own
+  # Dockerfiles as the end-to-end run and the images do, so no Rust toolchain is needed. Their variables come from .env,
+  # but for the addresses inside this network. The images have no shell, hence no health check: each is up once it
+  # runs, and applies its migrations on start.
+  core:
+    profiles: [library]
+    build:
+      context: rust
+      dockerfile: crates/core/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CORE_PORT: "3100"
+      CORE_DATABASE_URL: postgres://agora:agora@postgres:5432/agora_core
+      QDRANT_URL: http://qdrant:6334
+    ports:
+      - "127.0.0.1:${CORE_PORT:-3100}:3100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+
+  credentials:
+    profiles: [library]
+    build:
+      context: rust
+      dockerfile: crates/credentials/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CREDENTIALS_PORT: "3200"
+      CREDENTIALS_DATABASE_URL: postgres://agora:agora@postgres:5432/agora_credentials
+    ports:
+      - "127.0.0.1:${CREDENTIALS_PORT:-3200}:3200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres-data:
   qdrant-data:
