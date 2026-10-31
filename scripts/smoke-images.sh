@@ -305,8 +305,9 @@ for type in js css svg; do
   expect_gzip "${file#"$html"}" "$file" "public, max-age=31536000, immutable"
 done
 expect_gzip / "$html/index.html" "no-cache"
-# #679: the sign-in page preloads the entry's image; a Room's link gets the page without it.
+# #679: the sign-in and invite pages preload the entry's image; a Room's link gets the page without it.
 expect_gzip /sign-in "$html/index.html" "no-cache"
+expect_gzip /invite "$html/index.html" "no-cache"
 expect_gzip /rooms/room_smoke "$html/app.html" "no-cache"
 if docker exec "$id-web" grep -q 'agora-landscape' "$html/app.html"; then
   echo "app.html, served to a Room's link, still preloads the entry's image" >&2; exit 1

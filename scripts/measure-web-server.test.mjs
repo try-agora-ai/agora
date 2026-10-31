@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { serveBuild } from "./measure-web-server.mjs";
 
-// fails if: compression lies about its body, the SPA link fails or gets the sign-in page's document (#679), an API
+// fails if: compression lies about its body, the SPA link fails or gets the sign-in page's document, or the sign-in or
+// invite page does not (#679), an API
 // request escapes, or close leaves its port listening
 test("the isolated server serves the built SPA with optional gzip and releases its port", async (t) => {
   const directory = execFileSync("/usr/bin/mktemp", ["-d"], { encoding: "utf8" }).trim();
@@ -21,7 +22,7 @@ test("the isolated server serves the built SPA with optional gzip and releases i
       assert.equal(response.headers.get("content-encoding"), compressed ? "gzip" : null);
       assert.equal(await response.text(), 'console.log("production");');
       assert.equal(await (await fetch(`${server.url}/rooms/room_test`)).text(), "<h1>App</h1>");
-      for (const entry of ["/", "/sign-in"]) {
+      for (const entry of ["/", "/sign-in", "/invite"]) {
         assert.equal(await (await fetch(`${server.url}${entry}`)).text(), "<h1>Production</h1>");
       }
       assert.equal((await fetch(`${server.url}/api/me`)).status, 502);
