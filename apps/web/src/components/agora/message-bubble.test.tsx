@@ -141,3 +141,40 @@ it("a message without files shows no list of attachments", () => {
 
   expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
 });
+
+// fails if: a message of files only shows an empty line of text above its files (#709)
+it("a message of files only shows its files and no empty text", () => {
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada Lovelace"
+      text=""
+      attachments={[
+        { id: "file_1", name: "Plan.md", kind: "md", sizeBytes: 6, href: "/api/rooms/room_1/attachments/file_1" },
+      ]}
+    />,
+  );
+
+  expect(screen.queryByTestId("message-text")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Plan.md" })).toBeInTheDocument();
+});
+
+// fails if: a message with text and files loses its text
+it("a message with text and files shows both", () => {
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada Lovelace"
+      text="See it"
+      attachments={[
+        { id: "file_1", name: "Plan.md", kind: "md", sizeBytes: 6, href: "/api/rooms/room_1/attachments/file_1" },
+      ]}
+    />,
+  );
+
+  expect(screen.getByTestId("message-text")).toHaveTextContent("See it");
+});

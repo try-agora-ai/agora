@@ -271,11 +271,7 @@ function mentionProblem(message: {
 export const PostMessageBody = z
   .strictObject({
     eventId: EventId,
-    text: z
-      .string()
-      .trim()
-      .min(1, { error: "Write a message before sending it." })
-      .max(MESSAGE_MAX_LENGTH, { error: "Use at most 20,000 characters in a message." }),
+    text: z.string().trim().max(MESSAGE_MAX_LENGTH, { error: "Use at most 20,000 characters in a message." }),
     mentions: z.array(Mention).max(50).default([]),
     mentionSpans: z.array(MentionSpan).max(200).default([]),
     // #709: the attachments sent before, by `POST /rooms/:roomId/attachments`, to this Room.
@@ -285,6 +281,10 @@ export const PostMessageBody = z
     openedAtSeq: z.number().int().min(0).optional(),
   })
   .superRefine((body, context) => {
+    // #709, founder's decision: a message of files only has no text, as in the Dust.
+    if (body.text === "" && !body.attachments?.length) {
+      context.addIssue({ code: "custom", path: ["text"], message: "Write a message before sending it." });
+    }
     const problem = mentionProblem(body);
     if (problem !== null) context.addIssue({ code: "custom", path: ["mentions"], message: problem });
   });

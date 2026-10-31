@@ -186,7 +186,7 @@ function MessageContent(props: Props) {
               >
                 <MessageMarkdown text={text} citations={citations} />
               </div>
-            ) : (
+            ) : text === "" ? null /* #709: a message of files only has no text to show. */ : (
               <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
                 {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf, runLabel) : text}
               </p>

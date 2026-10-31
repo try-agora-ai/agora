@@ -264,3 +264,29 @@ it("two files go in the order the message names them, and a message without file
     { text: "none" },
   ]);
 });
+
+// fails if: a message of files only is refused, or one with neither text nor files is written
+it("a message of files only is written with empty text; one with neither is refused", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const roomId = await roomOf(deps, auth);
+  const sent = await attach(deps, auth, roomId);
+
+  const filesOnly = await postMessage(deps, auth, {
+    roomId,
+    eventId: nextEventId(),
+    text: " ",
+    attachments: [sent.id],
+  });
+  const nothing = await postMessage(deps, auth, { roomId, eventId: nextEventId(), text: " ", attachments: [] });
+  const bare = await postMessage(deps, auth, { roomId, eventId: nextEventId(), text: " " });
+
+  expect(filesOnly.ok && filesOnly.value.event.payload).toEqual({
+    text: "",
+    attachments: [{ id: sent.id, name: "Plan.md", kind: "md", sizeBytes: 6 }],
+  });
+  expect([nothing, bare]).toEqual([
+    { ok: false, error: { code: "message_text_required" } },
+    { ok: false, error: { code: "message_text_required" } },
+  ]);
+});

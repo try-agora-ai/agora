@@ -89,8 +89,9 @@ const TOO_LONG_TEXT = "This message is too long. Shorten it to send.";
 const ATTACHING_TEXT = "Wait for the files to finish attaching.";
 const TOO_MANY_FILES_TEXT = `Attach at most ${MAX_ATTACHMENTS} files to a message.`;
 
-function refusalOf(text: string): string | null {
-  if (text.trim() === "") return EMPTY_TEXT;
+/** #709, founder's decision: a message of files only needs no text. */
+function refusalOf(text: string, withFiles: boolean): string | null {
+  if (text.trim() === "" && !withFiles) return EMPTY_TEXT;
   if (text.trim().length > MAX_MESSAGE_LENGTH) return TOO_LONG_TEXT;
   return null;
 }
@@ -337,7 +338,7 @@ export function Composer({
       }
       attachments.push(file.attachment);
     }
-    const refused = refusalOf(draft.text);
+    const refused = refusalOf(draft.text, attachments.length > 0);
     setRefusal(refused);
     if (refused !== null) return;
     // On sending, a name written whole at the very end counts too.
