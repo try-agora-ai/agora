@@ -26,7 +26,6 @@ import {
   toolConnectedText,
   toolReturnedText,
 } from "@/lib/tools.ts";
-import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FilterSelect } from "./filter-select.tsx";
@@ -289,10 +288,9 @@ export function ToolPage({
             <div className="flex items-center">
               <dt className={label}>{signedIn ? "Account" : "Token"}</dt>
               <dd
-                className={cn(
-                  "flex items-center gap-6 text-sm leading-normal",
-                  tool.needsReconnecting && "text-destructive",
-                )}
+                // A refused token or sign-in reads in the destructive color.
+                data-refused={tool.needsReconnecting}
+                className="flex items-center gap-6 text-sm leading-normal data-[refused=true]:text-destructive"
               >
                 {tool.needsReconnecting ? (
                   <>

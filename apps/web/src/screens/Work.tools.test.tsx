@@ -623,6 +623,52 @@ const pageOf = (routes: Parameters<typeof renderApp>[0], tool: object = LINEAR) 
     `/library/tools/${LINEAR.id}`,
   );
 
+// fails if: a Tool connected by sign-in calls its account a token, says the shared one or each person's as the
+// other, counts people in the wrong number, or tells to Update list instead of Reconnect
+it.each([
+  ["shared", 0, "Shared · signed in on Oct 25. Agora renews the access on its own."],
+  ["personal", 1, "Personal · 1 person connected their own account. Agora renews each one on its own."],
+  ["personal", 2, "Personal · 2 people connected their own account. Agora renews each one on its own."],
+])("a Tool signed in with the %s account (%i connected) says so under Account", async (accountMode, count, text) => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+  pageOf({}, { ...LINEAR, authMethod: "oauth", accountMode, connectedAccounts: count });
+
+  expect(await screen.findByText("Account")).toBeVisible();
+  expect(screen.queryByText("Token")).toBeNull();
+  expect(screen.getByText(text)).toBeVisible();
+  expect(screen.getByText(/reaches agents only after Reconnect, and as Needs approval\.$/)).toBeVisible();
+});
+
+// fails if: a Tool connected with a token calls it an account, or tells to Reconnect instead of Update list
+it("a Tool connected with a token says so under Token", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+  pageOf({});
+
+  expect(await screen.findByText("Token")).toBeVisible();
+  expect(screen.queryByText("Account")).toBeNull();
+  expect(screen.getByText("Saved on Oct 25. Agora never shows it again.")).toBeVisible();
+  expect(screen.getByText(/reaches agents only after Update list, and as Needs approval\.$/)).toBeVisible();
+});
+
+// fails if: choosing a Collection as the audience does not send it
+it("choosing a Collection as a Tool's audience sends it", async () => {
+  const { api } = pageOf(
+    {
+      [`PUT /api/library/tools/${LINEAR.id}/audience`]: { status: 200, body: LINEAR },
+    },
+    { ...LINEAR, audience: null },
+  );
+
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Audience: Workspace" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Product docs" }));
+
+  expect(await screen.findByRole("button", { name: "Audience: Product docs" })).toBeVisible();
+  expect(api.bodies).toEqual([{ audience: { collectionId: PRODUCT_DOCS.collectionId } }]);
+});
+
 const ATLAS_ID = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const usersOf = (agents: Array<{ id: string; name: string; archived: boolean }>) => ({
   [`/api/library/tools/${LINEAR.id}/agents`]: { status: 200, body: { agents } },
