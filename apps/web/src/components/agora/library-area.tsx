@@ -45,15 +45,18 @@ export function LibraryArea({
   // The `key`s remount the page and the editor when the address names another Collection, so nothing read for the one
   // before stays on screen.
   switch (route.kind) {
-    // The same element for both: closing New agent keeps the catalog as read.
+    // The same element for the three: closing New agent or an agent's editor keeps the catalog as read.
     case "agents":
     case "new-agent":
+    case "edit-agent":
       return (
         <AgentCatalog
           {...common}
           workspaceName={workspace.name}
           creating={route.kind === "new-agent"}
           onCreatingClosed={() => go(AGENTS_PATH)}
+          editing={route.kind === "edit-agent" ? route.agentId : undefined}
+          onEditingClosed={() => go(AGENTS_PATH)}
           // Library → Tools is the Owners' (#390): anyone else would land on Page not found.
           onOpenTools={workspace.role === "owner" ? () => go(TOOLS_PATH) : undefined}
         />

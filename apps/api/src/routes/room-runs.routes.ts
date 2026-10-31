@@ -41,6 +41,8 @@ const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentio
     requestedBy: toPublicId("user", run.requestedBy),
     canDismiss: run.canDismiss,
     canRetry: run.canRetry,
+    canSeeRun: run.canSeeRun,
+    canEditAgent: run.canEditAgent,
   };
   switch (run.status) {
     case "limit_reached":

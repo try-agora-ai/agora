@@ -261,3 +261,42 @@ it("closing the archive confirmation cancels its Room-impact reading", async () 
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(signal?.aborted).toBe(true);
 });
+
+// fails if: the address of an agent's editor, where the line of a failure in a Room leads who manages the agent
+// (#648), does not open that agent's editor, opens it for who may not edit it, or closing it keeps the address
+it("the address of an agent's editor opens it for who may edit the agent, and closing it goes back to Agents", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([ATLAS, SCOUT]),
+      "/api/agents/models": MODELS,
+      "/api/agents/tools": { status: 200, body: { tools: [] } },
+    },
+    `/library/agents/${SCOUT.id}/edit`,
+  );
+
+  const form = await screen.findByRole("dialog", { name: "Edit agent" });
+  expect(within(form).getByLabelText("Name")).toHaveValue("Scout");
+  fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(window.location.pathname).toBe("/library/agents");
+});
+
+// fails if: the address of the editor opens it for an agent the person may not manage
+it("the address of an agent's editor leaves who may not edit the agent on Agents, without the editor", async () => {
+  renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([{ ...ATLAS, canManage: false }], false),
+      "/api/agents/models": MODELS,
+    },
+    `/library/agents/${ATLAS.id}/edit`,
+  );
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

@@ -707,8 +707,16 @@ export const ApprovalParam = z.strictObject({ roomId: RoomId, approvalId: Approv
 export const DecideApprovalBody = z.strictObject({ eventId: EventId, decision: z.enum(["approve", "decline"]) });
 export type DecideApprovalBody = z.infer<typeof DecideApprovalBody>;
 
-/** #632: what the reader may do with a line, as the API decides it: dismiss it, and launch the run again. */
-const lineActions = { canDismiss: z.boolean(), canRetry: z.boolean() };
+/**
+ * #632: what the reader may do with a line, as the API decides it: dismiss it, and launch the run again. #648: on a
+ * line of a run that did not respond, open the run in Runs, where why it failed is (ADR-0040), and edit its agent.
+ */
+const lineActions = {
+  canDismiss: z.boolean(),
+  canRetry: z.boolean(),
+  canSeeRun: z.boolean(),
+  canEditAgent: z.boolean(),
+};
 
 /**
  * Response of `GET /rooms/:roomId/runs/attention` (#20): the runs of the Room that stopped or failed and whose line

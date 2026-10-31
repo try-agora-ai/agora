@@ -21,6 +21,9 @@ type Props = {
   onOpenLibrary: () => void;
   onOpenMembers: () => void;
   onOpenAllRooms: () => void;
+  /** #648: the run whose detail the address opens, and closing it. */
+  openingRunId?: string | null;
+  onOpeningClosed?: () => void;
 };
 
 // pen.dev: Navigation / AppSidebar is 272 px wide.
@@ -41,6 +44,8 @@ export function ManageRuns({
   onOpenLibrary,
   onOpenMembers,
   onOpenAllRooms,
+  openingRunId,
+  onOpeningClosed,
 }: Props) {
   const connection = useConnectionBanner(realtime);
   const [signingOut, setSigningOut] = useState(false);
@@ -75,6 +80,8 @@ export function ManageRuns({
           workspaceName={workspace.name}
           onSignedOut={onSignedOut}
           banner={connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
+          openingRunId={openingRunId}
+          onOpeningClosed={onOpeningClosed}
         />
       </main>
     </SidebarProvider>

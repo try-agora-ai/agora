@@ -10,6 +10,7 @@ export type Route =
   | { kind: "room-not-found" }
   | { kind: "agents" }
   | { kind: "new-agent" }
+  | { kind: "edit-agent"; agentId: string }
   | { kind: "collections" }
   | { kind: "new-collection" }
   | { kind: "collection"; collectionId: string }
@@ -30,6 +31,7 @@ export const TOOLS_PATH = "/library/tools";
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
 const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
+const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
 const COLLECTION_PATH = /^\/library\/collections\/([^/]+)(\/edit)?\/?$/;
 const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
 const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
@@ -38,6 +40,9 @@ export function routeOf(pathname: string): Route {
   const path = pathname.replace(/\/$/, "");
   if (path === AGENTS_PATH) return { kind: "agents" };
   if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
+  const editAgent = EDIT_AGENT_PATH.exec(pathname);
+  // An id that is not one reads as an agent that is not in the catalog, which closes the editor.
+  if (editAgent?.[1]) return { kind: "edit-agent", agentId: safeDecode(editAgent[1]) ?? editAgent[1] };
   if (path === COLLECTIONS_PATH) return { kind: "collections" };
   if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
@@ -71,6 +76,7 @@ export function libraryPageOf(route: Route): "agents" | "collections" | "connect
   switch (route.kind) {
     case "agents":
     case "new-agent":
+    case "edit-agent":
       return "agents";
     case "collections":
     case "new-collection":
@@ -95,6 +101,9 @@ export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${e
 
 export const toolPath = (toolId: string) => `${TOOLS_PATH}/${encodeURIComponent(toolId)}`;
 
+/** #648: Library → Agents with the editor of the agent open, where the line of a run that failed leads. */
+export const editAgentPath = (agentId: string) => `${AGENTS_PATH}/${encodeURIComponent(agentId)}/edit`;
+
 export const connectionPath = (connectionId: string) => `${CONNECTIONS_PATH}/${encodeURIComponent(connectionId)}`;
 
 function safeDecode(value: string): string | null {
@@ -113,6 +122,18 @@ export const ALL_ROOMS_PATH = "/manage/rooms";
 
 /** Manage → Runs, only for Owners (#22). */
 export const RUNS_PATH = "/manage/runs";
+
+const RUN_PATH = /^\/manage\/runs\/([^/]+)\/?$/;
+
+/** #648: Manage → Runs with the detail of one run open, where the line of a run that failed in a Room leads. */
+export const runPath = (runId: string) => `${RUNS_PATH}/${encodeURIComponent(runId)}`;
+
+/** Whether the address is Manage → Runs, with the run whose detail it opens (#648); `null` anywhere else. */
+export function runsRouteOf(pathname: string): { runId: string | null } | null {
+  if (pathname.replace(/\/$/, "") === RUNS_PATH) return { runId: null };
+  const run = RUN_PATH.exec(pathname);
+  return run?.[1] ? { runId: safeDecode(run[1]) ?? run[1] } : null;
+}
 
 /** Manage is for Owners only; All rooms and Runs have their addresses, and any other address under Manage opens People. */
 export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");

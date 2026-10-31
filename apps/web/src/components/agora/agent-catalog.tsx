@@ -46,6 +46,10 @@ type Props = {
   onOpenTools?: () => void;
   /** Leaves the address of New agent: its editor closed, or the person may not create agents. */
   onCreatingClosed?: () => void;
+  /** #648: the address is the editor of this agent, which opens once the catalog says the person may edit it. */
+  editing?: string;
+  /** Leaves the address of the agent's editor: it closed, or the person may not edit that agent. */
+  onEditingClosed?: () => void;
 };
 
 type Catalog = { agents: AgentResponse[]; canCreate: boolean };
@@ -99,6 +103,8 @@ export function AgentCatalog({
   creating = false,
   onCreatingClosed,
   onOpenTools,
+  editing,
+  onEditingClosed,
 }: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -123,9 +129,18 @@ export function AgentCatalog({
     else onCreatingClosed?.();
   }, [creating, canCreate, onCreatingClosed]);
 
+  const editable = editing === undefined ? undefined : catalog?.agents.find((agent) => agent.id === editing);
+  useEffect(() => {
+    if (editing === undefined || catalog === null) return;
+    // An archived agent is restored before it is edited, and one the person may not manage has no editor (#17).
+    if (editable?.canManage && !editable.archived) setForm(editable);
+    else onEditingClosed?.();
+  }, [editing, catalog, editable, onEditingClosed]);
+
   function closeForm() {
     setForm(null);
     if (creating) onCreatingClosed?.();
+    if (editing !== undefined) onEditingClosed?.();
   }
   const [models, setModels] = useState<ModelListResponse["models"]>([]);
   const [modelsError, setModelsError] = useState<string | null>(null);
