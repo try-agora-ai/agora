@@ -5,6 +5,7 @@
 #![cfg(test)]
 #![allow(dead_code)]
 
+pub mod fake_authorization_server;
 pub mod fake_provider;
 
 use std::sync::Arc;
@@ -51,6 +52,15 @@ impl TestVault {
 
     /// A vault with OAuth clients, as a fake provider gives them.
     pub async fn start_with(providers: Providers) -> Self {
+        Self::start_configured(providers, Vec::new()).await
+    }
+
+    /// #621: a vault that may reach the MCP servers at these hosts (`host:port`) over plain HTTP on this machine.
+    pub async fn start_for_mcp(allowed_hosts: Vec<String>) -> Self {
+        Self::start_configured(Providers::default(), allowed_hosts).await
+    }
+
+    async fn start_configured(providers: Providers, mcp_allowed_hosts: Vec<String>) -> Self {
         let admin_url = setting("TEST_DATABASE_ADMIN_URL");
         let database = format!("agora_credentials_test_{}", Uuid::new_v4().simple());
         let mut admin = sqlx::PgConnection::connect(&admin_url)
@@ -80,6 +90,7 @@ impl TestVault {
                 },
             ],
             providers,
+            mcp_allowed_hosts,
         };
         let vault = Arc::new(Vault::start(&config).await.expect("start the vault"));
         let app = agora_credentials::http::router(vault, config.callers.clone());

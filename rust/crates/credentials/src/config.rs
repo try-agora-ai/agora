@@ -30,6 +30,9 @@ pub struct Config {
     pub encryption_key: [u8; KEY_LENGTH],
     pub callers: Vec<Caller>,
     pub providers: Providers,
+    /// #621: the hosts (`host:port`) of MCP servers the vault may reach over plain HTTP on this machine, for development
+    /// and the tests, as the API's `TOOL_SERVER_ALLOWED_HOSTS` (ADR-0063). Empty, every one is `https` at a public address.
+    pub mcp_allowed_hosts: Vec<String>,
 }
 
 /// Without the database address, the key and the tokens.
@@ -39,6 +42,7 @@ impl fmt::Debug for Config {
             .field("port", &self.port)
             .field("callers", &self.callers)
             .field("providers", &self.providers)
+            .field("mcp_allowed_hosts", &self.mcp_allowed_hosts)
             .finish_non_exhaustive()
     }
 }
@@ -196,6 +200,14 @@ impl Config {
             google: read_provider(&read, &GOOGLE, &mut problems),
         };
 
+        let mcp_allowed_hosts = read("CREDENTIALS_MCP_ALLOWED_HOSTS")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|host| !host.is_empty())
+            .map(str::to_string)
+            .collect();
+
         if !problems.is_empty() {
             return Err(ConfigError(problems));
         }
@@ -205,6 +217,7 @@ impl Config {
             encryption_key,
             callers,
             providers,
+            mcp_allowed_hosts,
         })
     }
 }
