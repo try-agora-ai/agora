@@ -60,6 +60,7 @@ function roomOf(
   const realtime = fakeRealtime();
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={realtime.realtime}
       room={ROOM}

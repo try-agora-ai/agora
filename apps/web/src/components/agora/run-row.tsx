@@ -14,8 +14,7 @@ export const RUN_COLUMNS =
 
 type Look = { label: string; variant: "secondary" | "outline" | "destructive" };
 
-/** A run's state, as its Badge says it. */
-export const RUN_STATE: Record<Run["status"], Look> = {
+const RUN_STATE: Record<Run["status"], Look> = {
   queued: { label: "Queued", variant: "outline" },
   working: { label: "Working", variant: "outline" },
   // #386 (P13 of epic #4).
@@ -25,6 +24,11 @@ export const RUN_STATE: Record<Run["status"], Look> = {
   failed: { label: "Failed", variant: "destructive" },
   cancelled: { label: "Cancelled", variant: "outline" },
 };
+
+/** A run's state, as its Badge says it; #626: one paused for who asked to connect their own account says so. */
+export const runState = (run: Pick<Run, "status" | "waitingForAccount">): Look =>
+  // Only a run awaiting an approval waits for an account.
+  run.waitingForAccount ? { ...RUN_STATE.awaiting_approval, label: "Waiting for an account" } : RUN_STATE[run.status];
 
 /** #300: the gate's decision about the reply, `null` before it decides: Released, Redone ×n or Held. */
 function gateLook(gate: Run["gate"]): Look | null {
@@ -106,7 +110,7 @@ function reasonOf(run: Run): { text: string; title?: string } | null {
  * marked while it is open.
  */
 export function RunRow({ run, open, onOpen }: { run: Run; open: boolean; onOpen: () => void }) {
-  const state = RUN_STATE[run.status];
+  const state = runState(run);
   const reason = reasonOf(run);
   return (
     <li>

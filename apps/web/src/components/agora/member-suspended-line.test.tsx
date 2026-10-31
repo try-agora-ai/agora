@@ -44,6 +44,7 @@ it("a member sees a line for a person suspended in the Room, naming the Collecti
   });
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
       room={ROOM}

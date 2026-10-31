@@ -31,6 +31,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
   const live = fakeRealtime();
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
       room={ROOM}
