@@ -20,7 +20,7 @@ export function ComposerAction({ label, children, ...props }: Props) {
           type="button"
           variant="ghost"
           size="icon-sm"
-          className="text-muted-foreground"
+          className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-destructive aria-pressed:hover:text-destructive"
           aria-label={label}
           {...props}
         >
