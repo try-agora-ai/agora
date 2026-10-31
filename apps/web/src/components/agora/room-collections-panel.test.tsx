@@ -71,7 +71,7 @@ it("a member sees the Room's Collections and who added each, without Add collect
   expect(within(panel).getByText("Added by Ada Lovelace")).toBeTruthy();
   expect(within(panel).getByText("Only Room admins add and remove Collections.")).toBeTruthy();
   expect(within(panel).queryByRole("button", { name: "Add Collection" })).toBeNull();
-  expect(within(panel).queryByRole("button", { name: "Remove Sales playbook" })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: "Remove Sales playbook from Room" })).toBeNull();
 });
 
 // fails if: the panel or the dialog leaves out where the items of a Collection come from, or the dialog how many it
@@ -291,7 +291,7 @@ it("a Collection linked through the live stream after a lost answer, removed and
     expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
   );
 
-  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Onboarding" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Onboarding from Room" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Remove Onboarding?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(within(panel).queryByText("Onboarding")).toBeNull());
@@ -324,7 +324,7 @@ it("an admin removes a Collection after confirming, and the line joins the conve
   });
 
   const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Sales playbook" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Sales playbook from Room" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Remove Sales playbook?" });
   expect(api.requests.some((request) => request.startsWith("DELETE"))).toBe(false);
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
@@ -350,7 +350,7 @@ it("an admin who confirms a removal again after a lost answer resends the same e
   });
 
   const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Sales playbook" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Remove Sales playbook from Room" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Remove Sales playbook?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
   expect(await within(confirm).findByText("Could not reach Agora.")).toBeTruthy();

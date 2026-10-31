@@ -7,7 +7,7 @@ import {
   RoomEvent,
   RoomEventsResponse,
 } from "../packages/contracts/src/index.ts";
-import { composer } from "./support/collaboration.ts";
+import { composer, online, onlineFace } from "./support/collaboration.ts";
 import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
 import { expectRoomDot } from "./support/room-marks.ts";
@@ -307,10 +307,8 @@ test("presence tracks each browser and the sidebar marks an agent working in ano
 }, testInfo) => {
   const { owner, member, agents, name } = await sharedRoom(browser);
   await member.setViewportSize({ width: 1440, height: 900 });
-  await expect(owner.getByRole("list", { name: "Online" }).getByRole("listitem", { name: "Julia Reis" })).toBeVisible();
-  await expect(
-    member.getByRole("list", { name: "Online" }).getByRole("listitem", { name: "Helena Prado" }),
-  ).toBeVisible();
+  await expect(onlineFace(owner, "Julia Reis")).toBeVisible();
+  await expect(onlineFace(member, "Helena Prado")).toBeVisible();
   const awayName = `QA away ${randomUUID().slice(0, 8)}`;
   const awayResponse = await member.request.post("/api/rooms", {
     headers: { origin: new URL(stackInfo().webUrl).origin },
@@ -327,7 +325,7 @@ test("presence tracks each browser and the sidebar marks an agent working in ano
   const roomLink = member.getByRole("list", { name: "Rooms" }).getByRole("link", { name: new RegExp(`^${name}`) });
   await openSidebarPage(member, "Work", awayName);
   await expect(member.getByRole("heading", { level: 1, name: awayName })).toBeVisible();
-  await expect(owner.getByRole("list", { name: "Online" })).toHaveCount(0);
+  await expect(online(owner)).toHaveCount(0);
   await member.screenshot({ path: testInfo.outputPath("sidebar-on-arrival.png") });
   await testInfo.attach("working-mark-count", {
     body: JSON.stringify({ count: await roomLink.getByRole("img", { name: "Agent working", exact: true }).count() }),
@@ -368,7 +366,5 @@ test("presence tracks each browser and the sidebar marks an agent working in ano
     "Background collaborator finished.",
     "Started while away.",
   ]);
-  await expect(
-    member.getByRole("list", { name: "Online" }).getByRole("listitem", { name: "Helena Prado" }),
-  ).toBeVisible();
+  await expect(onlineFace(member, "Helena Prado")).toBeVisible();
 });

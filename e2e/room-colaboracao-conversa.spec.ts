@@ -10,6 +10,7 @@ import {
   gate,
   leaveCitation,
   messages,
+  onlineFace,
   openCitation,
   type Person,
   send,
@@ -138,10 +139,9 @@ test("two and three people receive simultaneous messages once in the same persis
 // fails if: two people typing at once lose a name, or closing one tab takes the person offline while another is open
 test("typing and presence distinguish people from their multiple tabs", async ({ room }) => {
   const { igor, julia, helena, path } = room;
-  const online = igor.page.getByRole("list", { name: "Online" });
-  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
-  await expect(online.getByRole("listitem", { name: "Helena Prado", exact: true })).toHaveCount(1);
-  await expect(online.getByRole("listitem", { name: "Igor Santos", exact: true })).toHaveCount(0);
+  await expect(onlineFace(igor.page, "Julia Reis")).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Helena Prado")).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Igor Santos")).toHaveCount(0);
   await Promise.all([composer(igor.page).fill("Draft one"), composer(julia.page).fill("Draft two")]);
   const typing = helena.page.getByRole("status", { name: "Typing" });
   await expect(typing).toContainText("Igor Santos");
@@ -154,15 +154,15 @@ test("typing and presence distinguish people from their multiple tabs", async ({
   const secondTab = await julia.context.newPage();
   await secondTab.goto(path);
   await expect(messages(secondTab)).toHaveCount(2);
-  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Julia Reis")).toHaveCount(1);
   await julia.page.close();
   await send(igor.page, "Delivered to the remaining tab");
   await expect(messages(secondTab)).toHaveCount(3);
   await expect(messages(secondTab).last()).toHaveText("Delivered to the remaining tab");
-  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Julia Reis")).toHaveCount(1);
   await secondTab.close();
-  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(0);
-  await expect(online.getByRole("listitem", { name: "Helena Prado", exact: true })).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Julia Reis")).toHaveCount(0);
+  await expect(onlineFace(igor.page, "Helena Prado")).toHaveCount(1);
 });
 
 // fails if: a page that lost its connection does not resume from its cursor, or its offline outbox loses or repeats

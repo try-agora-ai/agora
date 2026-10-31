@@ -47,6 +47,8 @@ type Props = {
   agents: Agent[];
   busyAgent: string | null;
   onRemoveAgent: (agent: Agent) => void;
+  /** #635: "About" on an agent, which opens Library → Agents; without it, the rows have no About. */
+  onAboutAgent?: () => void;
   /** The Room's Collections, `null` while read the first time, and why they could not be read. */
   collections: Linked[] | null;
   collectionsError: string | null;
@@ -167,14 +169,25 @@ export function RoomSettings(props: Props) {
       ref={panel}
       aria-label="Room settings"
       onKeyDown={closeOnEscape}
-      className="flex h-svh w-100 shrink-0 flex-col overflow-y-auto border-l border-border text-13 leading-normal"
+      // #419: the whole panel on `muted`, not only its fixed top.
+      className="flex h-svh w-100 shrink-0 flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
-      <div className="sticky top-0 z-10 bg-muted">
+      {/* Above the presence mark of the faces scrolled under it, which shadcn's Avatar raises to z-10. */}
+      <div className="sticky top-0 z-20 bg-muted">
         <header className="flex h-13 shrink-0 items-center gap-2 px-4 pt-4">
-          <p className="flex h-9 items-center gap-2 rounded-lg bg-background px-2 text-sm leading-normal">
-            <Users aria-hidden className="size-[18px]" />
-            Room settings
-          </p>
+          {/* #419: the bar of the side panel's views. Room settings is the only one the Room has today; Metis (#5) and
+              Sources join it when they exist. */}
+          <div role="tablist" aria-label="Side panel views" className="flex items-center gap-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected
+              className="flex h-9 items-center gap-2 rounded-lg bg-background px-2 text-sm leading-normal"
+            >
+              <Users aria-hidden className="size-[18px]" />
+              Room settings
+            </button>
+          </div>
           <span className="flex-1" />
           <Button variant="ghost" size="icon-sm" aria-label="Close Room settings" onClick={props.onClose}>
             <XIcon className="size-[18px]" />
@@ -357,6 +370,7 @@ export function RoomSettings(props: Props) {
                         canRemove={permissions.canManageAgents}
                         busy={props.busyAgent === agent.agentId}
                         onRemove={() => props.onRemoveAgent(agent)}
+                        onAbout={props.onAboutAgent}
                       />
                     ))}
                   </ul>
