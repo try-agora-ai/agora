@@ -247,45 +247,32 @@ export function RoomConversation({
 
   /** #467: what an item shows besides its event; the item is drawn again when one of them changes. */
   function depsOf(event: (typeof shown)[number]): unknown[] {
-    if (event.type === "approval.requested")
-      return [log.events, [...names].join("\n"), agentName(event.author.id), viewer];
+    if (event.type === "approval.requested") return [log.events, viewer, agentName(event.author.id), ...names.values()];
     if (event.type === "message.posted" && event.author.type === "agent") {
       const { replyToSeq } = event.payload;
-      const request = replyToSeq === undefined ? undefined : quotes.requestAt(replyToSeq);
       return [
         agentName(event.author.id),
         citationStates.get(event.seq),
-        onSources === undefined,
-        sourcesShown?.seq === event.seq,
-        sourcesShown?.controls,
+        sourcesShown?.seq,
         replyRuns.get(event.seq),
-        request,
-        request?.type === "message.posted" &&
-          (request.author.type === "agent" ? agentName(request.author.id) : names.get(request.author.id)),
+        replyToSeq && quotes.requestAt(replyToSeq),
         log.newerCounts.get(event.seq),
+        ...names.values(),
       ];
     }
     if (event.type === "message.posted") {
-      // The runs of its mentions still going, and who each waits for (#385), for their labels.
+      // The runs of its mentions, and who each waits for (#385), for their labels.
       const going = [...runs.values()].filter((run) => run.triggerSeq === event.seq);
       return [
-        names.get(event.author.id),
-        quotes.highlighted === event.seq,
-        onRunAction === undefined,
-        (event.payload.mentions ?? []).map((mention) => nameOf(mention)).join("\n"),
+        quotes.highlighted,
+        Boolean(onRunAction),
+        ...(event.payload.mentions ?? []).map(nameOf),
         ...going,
-        ...going.map((run) => {
-          const author = log.typing.find((each) => each.type === "agent" && each.id === run.agentId);
-          return author?.type === "agent" ? author.step?.agentId : undefined;
-        }),
+        ...going.map((run) => log.typing.find((author) => author.id === run.agentId)),
+        ...names.values(),
       ];
     }
-    if (event.type === "run.state_changed")
-      return [
-        "stoppedBy" in event.payload ? names.get(event.payload.stoppedBy) : undefined,
-        agentName(event.payload.agentId),
-      ];
-    return [event.author.type === "user" ? names.get(event.author.id) : undefined];
+    return [...names.values()];
   }
 
   function itemOf(event: (typeof shown)[number]) {

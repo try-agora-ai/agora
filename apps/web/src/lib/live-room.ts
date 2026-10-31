@@ -40,6 +40,11 @@ export function createLiveRoom() {
       present = people;
       tell();
     },
+    /** A Room opened again starts with nobody typing nor present, until the stream says. */
+    reset() {
+      this.setTyping(() => []);
+      this.setPresent([]);
+    },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {

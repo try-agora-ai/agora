@@ -83,6 +83,7 @@ it("the same people present again cause no commit", async () => {
   const source = await openRoom();
   act(() => source.emit("room.presence", { roomId: ROOM_ID, present: [BEA] }));
   await act(async () => undefined);
+  expect(screen.getByRole("button", { name: /^View members:/ })).toHaveAccessibleName(/Bea Souza/);
 
   const counted = await rendersOf(() => source.emit("room.presence", { roomId: ROOM_ID, present: [BEA] }));
 

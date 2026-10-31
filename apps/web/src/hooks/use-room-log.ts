@@ -138,8 +138,7 @@ export function useRoomLog({
     let current = true;
     setEvents([]);
     setPending([]);
-    live.setTyping(() => []);
-    live.setPresent([]);
+    live.reset();
     setQuoted(new Map());
     askedQuoted.current = new Set();
     const retries = quoteRetries.current;
@@ -313,7 +312,7 @@ export function useRoomLog({
           const arrivedAt = Date.now();
           live.setTyping((shown) => withStepStarts(shown, authors, arrivedAt));
         },
-        presence: (people) => current && live.setPresent(people),
+        presence: (people) => live.setPresent(people),
       });
     }
     const backOnline = () => {
