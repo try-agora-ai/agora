@@ -29,7 +29,12 @@ const text = (value: string) => new TextEncoder().encode(value);
 async function runWithFiles(deps: TestDeps, files: Array<[string, Uint8Array]>, words = "@Atlas read these") {
   const scene = await roomWithAgent(deps, ada, "we ship on Friday");
   const ids = [];
-  for (const [name, content] of files) ids.push(await attach(deps, scene.owner, scene.roomId, name, content));
+  for (const [name, content] of files) {
+    const id = await attach(deps, scene.owner, scene.roomId, name, content);
+    // The Connectors read each file as its text, unless the test says otherwise.
+    deps.messageAttachments.willRead(id, { kind: "text", text: new TextDecoder().decode(content), cut: false });
+    ids.push(id);
+  }
   const message = await postMessage(deps, scene.owner, {
     roomId: scene.roomId,
     eventId: randomUUID(),
@@ -71,7 +76,9 @@ it("the request's files go with it: the text of each, its images for the runtime
     ].join("\n"),
   ]);
   expect(context.value.images).toEqual([{ name: "Board.png", mediaType: "image/png", data: "iVBORw==" }]);
+  expect(deps.messageAttachments.contentsRead).toEqual(ids);
   expect(deps.logger.lines.find((line) => line.msg === "run attachments read")).toMatchObject({
+    runId: `run_${runId}`,
     texts: 1,
     images: 1,
     unreadable: 1,

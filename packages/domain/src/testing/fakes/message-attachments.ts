@@ -19,8 +19,6 @@ export class FakeMessageAttachments implements MessageAttachments {
       uploadedBy: input.uploadedBy,
     };
     this.kept.set(attachment.id, { ...attachment, roomId: input.roomId });
-    // #709 (c2b): what the Connectors read of it, as text unless a test says otherwise (`willRead`).
-    this.contents.set(attachment.id, { kind: "text", text: new TextDecoder().decode(input.content), cut: false });
     return attachment;
   }
 
@@ -46,7 +44,7 @@ export class FakeMessageAttachments implements MessageAttachments {
     return this.contents.get(id);
   }
 
-  /** What the Connectors answer for `id` from now on: an image, a file they cannot read, none at all. */
+  /** #709 (c2b): what the Connectors answer a run for `id`; none until a test says it (`attachmentContent`). */
   willRead(id: string, content: AttachmentContent | undefined): void {
     this.contents.set(id, content);
   }

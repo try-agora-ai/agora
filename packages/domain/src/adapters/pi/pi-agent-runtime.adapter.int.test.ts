@@ -503,6 +503,8 @@ describe("the pi agent runtime", () => {
 
     const [sees, blind] = fake.requests.map((request) => JSON.stringify(request.body));
     const lastInput = (index: number) => JSON.stringify(Object(fake.requests[index]?.body).input?.at(-1));
+    const earlier = JSON.stringify(Object(fake.requests[0]?.body).input?.slice(0, -1));
+    expect(earlier).not.toContain("iVBORw==");
     expect(lastInput(0)).toContain("data:image/png;base64,iVBORw==");
     expect(lastInput(1)).toContain("[Board.png is an image; this model cannot see images]");
     expect(sees).toContain("data:image/png;base64,iVBORw==");
