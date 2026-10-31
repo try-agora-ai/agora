@@ -55,7 +55,11 @@ export type ApprovalRecord = {
   expiresAt: Date;
   decidedBy: string | null;
   decidedAt: Date | null;
+  /** #626: a decision on a write, or the account of who asked, which their connecting approves. */
+  kind: ApprovalKind;
 };
+
+type ApprovalKind = "write" | "account";
 
 const columns = {
   id: approval.id,
@@ -70,12 +74,13 @@ const columns = {
   expiresAt: approval.expiresAt,
   decidedBy: approval.decidedBy,
   decidedAt: approval.decidedAt,
+  kind: approval.kind,
 };
 
 const isStatus = (value: string): value is ApprovalStatus => Object.hasOwn(TRANSITIONS, value);
 
 function toRecord(row: Omit<ApprovalRecord, "status"> & { status: string }): ApprovalRecord {
-  // The check constraint allows only these.
+  // The check constraints allow only these; the kind's is typed by its column (#626).
   const { status } = row;
   if (!isStatus(status)) throw new Error("An approval has a state this code does not know");
   return { ...row, status };
@@ -129,7 +134,8 @@ export async function findRunApprovals(db: Db | Tx, auth: AuthContext, runId: st
 }
 
 /**
- * #388: how many approvals wait for a decision in each of `roomIds`; a Room with none is left out. Counts the state,
+ * #388: how many approvals of a write wait for a decision in each of `roomIds`, not the requests for an account (#626);
+ * a Room with none is left out. Counts the state,
  * not the time: one past its time is pending until the run's timer expires it, and the Room is told then.
  */
 export async function countPendingApprovals(
@@ -142,7 +148,13 @@ export async function countPendingApprovals(
     .select({ roomId: approval.roomId, pending: count() })
     .from(approval)
     .where(
-      and(inWorkspace(approval.workspaceId, auth), inArray(approval.roomId, roomIds), eq(approval.status, "pending")),
+      and(
+        inWorkspace(approval.workspaceId, auth),
+        inArray(approval.roomId, roomIds),
+        eq(approval.status, "pending"),
+        // #626: a request for the requester's own account is no decision for the Room's members.
+        eq(approval.kind, "write"),
+      ),
     )
     .groupBy(approval.roomId);
   return new Map(rows.map((row) => [row.roomId, row.pending]));
@@ -241,4 +253,29 @@ export async function dangerouslyFindUnheardDecisionsAcrossWorkspaces(
     .orderBy(asc(approval.decidedAt), asc(approval.id))
     .limit(query.limit);
   return rows.flatMap((row) => (row.decidedAt === null ? [] : [{ ...row, decidedAt: row.decidedAt }]));
+}
+
+/**
+ * #626: the pending requests of the caller's own account on the Tool, in the runs they asked for: what their connecting
+ * approves. Only theirs: the run's requester is the caller.
+ */
+export async function listPendingAccountRequests(
+  db: Db | Tx,
+  auth: AuthContext,
+  toolId: string,
+): Promise<ApprovalRecord[]> {
+  const rows = await db
+    .select(columns)
+    .from(approval)
+    .innerJoin(run, and(eq(run.workspaceId, approval.workspaceId), eq(run.id, approval.runId)))
+    .where(
+      and(
+        inWorkspace(approval.workspaceId, auth),
+        eq(approval.toolId, toolId),
+        eq(approval.kind, "account"),
+        eq(approval.status, "pending"),
+        eq(run.requestedBy, auth.userId),
+      ),
+    );
+  return rows.map(toRecord);
 }

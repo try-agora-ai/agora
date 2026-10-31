@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { canUseToolInRoom } from "../policy/index.ts";
+import { toolRefusalInRoom } from "../policy/index.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
 import {
   listOwnToolAccounts,
@@ -32,6 +32,11 @@ export type RoomTool = {
    * theirs, read from the vault as theirs, and a refusal marks only their account. `null` on a shared Tool.
    */
   accountOwner: string | null;
+  /**
+   * #626 (ADR-0078): a personal Tool whose requester has no account on it, or one the server refused: it is offered,
+   * and a call asks them to connect it, pausing the run; nothing reaches the server until they do.
+   */
+  accountMissing: boolean;
   audience: { collectionId: string; name: string } | null;
   operations: Array<{
     name: string;
@@ -56,8 +61,9 @@ export async function listRoomTools(
   const roomCollectionIds = linked.map((each) => each.collectionId);
   // #625: the run acts for who asked for it, `auth.userId`: on a personal Tool, their own account or nothing.
   const accounts = new Map((await listOwnToolAccounts(tx, auth)).map((each) => [each.toolId, each]));
-  const applying = (await listToolRecords(tx, auth)).filter((record) =>
-    canUseToolInRoom({
+  const refusals = new Map<string, ReturnType<typeof toolRefusalInRoom>>();
+  const applying = (await listToolRecords(tx, auth)).filter((record) => {
+    const refusal = toolRefusalInRoom({
       tool: {
         status: "active",
         audienceCollectionId: record.audienceCollectionId,
@@ -67,8 +73,11 @@ export async function listRoomTools(
       agentHasTool: agentToolIds.includes(record.id),
       roomCollectionIds,
       requesterAccount: requesterAccount(accounts.get(record.id)),
-    }),
-  );
+    });
+    refusals.set(record.id, refusal);
+    // #626: a personal Tool without the requester's account stays, for a call to ask them for it.
+    return refusal === null || refusal === "no_own_account";
+  });
   const operations = await listToolOperationRecords(
     tx,
     auth,
@@ -78,7 +87,9 @@ export async function listRoomTools(
   return applying.map((record) => {
     const shared = toRoomTool(record, names, operations);
     const account = accounts.get(record.id);
-    // A personal Tool applies only with the account, by the rule above.
+    if (refusals.get(record.id) === "no_own_account") {
+      return { ...shared, credentialId: "", accountOwner: auth.userId, accountMissing: true };
+    }
     if (record.accountMode !== "personal" || !account) return shared;
     // The person's credential starts at the grant 1, which the vault's renewal keeps.
     return { ...shared, credentialId: account.credentialId, credentialGrant: 1, accountOwner: auth.userId };
@@ -104,6 +115,7 @@ function toRoomTool(
     credentialId: record.credentialId,
     credentialGrant: record.credentialGrant,
     accountOwner: null,
+    accountMissing: false,
     audience:
       audienceCollectionId === null
         ? null

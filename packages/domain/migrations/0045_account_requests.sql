@@ -1,0 +1,2 @@
+ALTER TABLE "approval" ADD COLUMN "kind" text DEFAULT 'write' NOT NULL;--> statement-breakpoint
+ALTER TABLE "approval" ADD CONSTRAINT "approval_kind_check" CHECK ("approval"."kind" in ('write', 'account'));

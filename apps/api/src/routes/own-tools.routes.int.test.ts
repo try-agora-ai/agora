@@ -1,4 +1,5 @@
 import {
+  fromPublicId,
   InviteSentResponse,
   MeResponse,
   OwnToolAccountListResponse,
@@ -6,8 +7,16 @@ import {
   ToolResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { createMcpToolServer } from "@agora/domain";
-import { type FakeLinearMcpServer, makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
+import { beginGeneration, changeRunState, createMcpToolServer, queueRuns, requestApproval } from "@agora/domain";
+import {
+  type FakeLinearMcpServer,
+  giveAtlasTools,
+  makeTestDeps,
+  memberOfRoom,
+  roomWithAgent,
+  signIn,
+  startFakeLinearMcpServer,
+} from "@agora/domain/testing";
 import { afterEach, expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -130,4 +139,40 @@ it("a member's return with an invalid state lands on their accounts, and the Own
 
   expect([asMember.pathname, asMember.searchParams.get("error")]).toEqual(["/accounts", "oauth_state_invalid"]);
   expect([asOwner.pathname, asOwner.searchParams.get("error")]).toEqual(["/library/tools", "oauth_state_invalid"]);
+});
+
+// fails if: a person coming back from connecting their own account does not let the run that waits for it go on (#626)
+it("connecting one's own account tells the run that waits for it to go on", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const deps = makeTestDeps({ toolServer: createMcpToolServer({ allowedHosts: [linear.host] }) });
+  const app = createApp(deps);
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas what is open?");
+  const publicToolId = await personalTool(app, deps, await signIn(deps, "google", ada), linear.url);
+  const toolId = fromPublicId("tool", publicToolId);
+  if (!toolId) throw new Error("no Tool");
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const member = await memberOfRoom(deps, owner, roomId, bea);
+  const [run] = await queueRuns(deps, member, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("no run was queued");
+  await changeRunState(deps, member, { runId: run.runId, status: "working" });
+  const begun = await beginGeneration(deps, member, { runId: run.runId });
+  if (!begun.ok) throw new Error(begun.error.code);
+  const asked = await requestApproval(deps, member, {
+    runId: run.runId,
+    park: 1,
+    permissionsVersion: begun.value.permissionsVersion,
+    action: { toolId, toolName: "Linear", operation: "list_issues", args: {}, needsAccount: true },
+    ttlMs: 60_000,
+  });
+  if (!asked.ok || asked.value.kind !== "requested") throw new Error("nothing was requested");
+  const beaSession = await signIn(deps, "google", bea);
+
+  const started = await expectJson(
+    await send(app, beaSession, "POST", `/me/tools/${publicToolId}/connect`),
+    200,
+    StartConnectionResponse,
+  );
+  await comeBack(app, beaSession, deps.connectionCredentials.approveMcp(started.authorizationUrl, "bea"));
+
+  expect(deps.runLauncher.decisions).toEqual([{ runId: run.runId, approvalId: asked.value.approvalId }]);
 });

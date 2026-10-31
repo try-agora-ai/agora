@@ -1,3 +1,4 @@
+export { completeToolReturn } from "./account-requests.ts";
 export type { ActionResult } from "./action-end.ts";
 export { beginGeneration } from "./begin-generation.ts";
 export { changeRunState } from "./change-run-state.ts";
