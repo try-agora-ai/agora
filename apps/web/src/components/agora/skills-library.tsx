@@ -1,0 +1,142 @@
+import type { SkillResponse } from "@agora/contracts";
+import { Blocks, Plus } from "lucide-react";
+import { type ReactNode, useCallback, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
+import { type ApiClient, type ApiFailure, fetchSkills } from "@/lib/api.ts";
+import { LibraryEmpty } from "./library-empty.tsx";
+import { LibraryFilters } from "./library-filters.tsx";
+import { LibraryHeading } from "./library-heading.tsx";
+import { LibraryListContent } from "./library-list-content.tsx";
+import { LibraryRow } from "./library-row.tsx";
+import { SkillEditor } from "./skill-editor.tsx";
+
+const SKILL_TABS = ["Workspace", "Archived"] as const;
+type SkillTab = (typeof SKILL_TABS)[number];
+
+type Props = {
+  client: ApiClient;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  onOpen: (skillId: string) => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
+};
+
+const matches = (skill: SkillResponse, query: string) => {
+  const needle = query.trim().toLocaleLowerCase();
+  return `${skill.name} ${skill.description}`.toLocaleLowerCase().includes(needle);
+};
+
+/** "1 agent", "3 agents": the agents whose current version uses the Skill. */
+const usedByText = (skill: SkillResponse) => `${skill.usedBy.length} ${skill.usedBy.length === 1 ? "agent" : "agents"}`;
+
+/**
+ * Prototype: Agora / SkillsLibrary (`skills-library.tsx`), the list of Library → Skills (#645) in the Library pattern,
+ * with the Workspace and Archived tabs of Dust's "Manage skills" (journeys, dust/02). "Agora" skills and importing a
+ * file are out of #645. Only an Owner reaches it.
+ */
+export function SkillsLibrary({ client, failureText, onSignedOut, onOpen, banner }: Props) {
+  const [skills, setSkills] = useState<SkillResponse[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [tab, setTab] = useState<SkillTab>("Workspace");
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const reading = useReadRetry(
+    useCallback((signal: AbortSignal) => fetchSkills(client, signal), [client]),
+    (result) => {
+      if (result.ok) {
+        setSkills(result.value.skills);
+        setLoadError(null);
+      } else if (result.failure === "unauthenticated") onSignedOut();
+      else setLoadError(result.failure === "refused" ? result.message : failureText(result.failure));
+    },
+  );
+
+  const listed = (skills ?? []).filter((skill) => skill.archived === (tab === "Archived") && matches(skill, query));
+  const searched = query.trim() !== "";
+
+  return (
+    <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
+      <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
+        <LibraryHeading
+          title="Skills"
+          description="Reusable instructions and resources for your agents."
+          action={
+            <Button onClick={() => setCreating(true)}>
+              <Plus aria-hidden />
+              Create skill
+            </Button>
+          }
+        />
+        {banner}
+        <LibraryFilters
+          values={SKILL_TABS}
+          value={tab}
+          onChange={setTab}
+          tabLabel="Skill lists"
+          query={query}
+          onQuery={setQuery}
+          placeholder="Search skills…"
+          searchLabel="Search skills"
+        />
+        {skills === null || loadError !== null ? (
+          <LibraryListContent noun="skills" error={loadError} pending={reading.pending} onRetry={reading.retry} />
+        ) : (
+          <div className="flex flex-col">
+            {listed.length > 0 ? (
+              <ul aria-label={`${tab} skills`} className="flex flex-col border-t border-border">
+                {listed.map((skill) => (
+                  <LibraryRow
+                    key={skill.id}
+                    title={skill.name}
+                    description={skill.description}
+                    icon={
+                      <span className="flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground">
+                        <Blocks aria-hidden className="size-4" />
+                      </span>
+                    }
+                    columns={<span className="shrink-0 text-13 text-muted-foreground">{usedByText(skill)}</span>}
+                    onOpen={() => onOpen(skill.id)}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <LibraryEmpty
+                title={searched ? "No matching skills" : tab === "Archived" ? "No archived skills" : "No skills yet"}
+                description={
+                  searched
+                    ? "Try another name or clear your search."
+                    : "Skills you create and archive will appear here."
+                }
+              >
+                {searched && (
+                  <Button variant="outline" onClick={() => setQuery("")}>
+                    Clear search
+                  </Button>
+                )}
+              </LibraryEmpty>
+            )}
+            <p role="status" className="mt-4.5 text-right text-xs leading-4.5 text-muted-foreground">
+              {listed.length} {listed.length === 1 ? "skill" : "skills"}
+            </p>
+          </div>
+        )}
+      </div>
+      {creating && (
+        <SkillEditor
+          client={client}
+          skill={null}
+          failureText={failureText}
+          onSignedOut={onSignedOut}
+          onClose={() => setCreating(false)}
+          onSaved={(skill) => {
+            setCreating(false);
+            onOpen(skill.id);
+          }}
+        />
+      )}
+    </div>
+  );
+}

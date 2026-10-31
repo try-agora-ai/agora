@@ -49,6 +49,7 @@ import {
   NEW_AGENT_PATH,
   roomPath,
   routeOf,
+  SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
 
@@ -535,6 +536,7 @@ export function Work({
                 onOpenConnections: () => go(CONNECTIONS_PATH),
                 onOpenCollections: () => go(COLLECTIONS_PATH),
                 onOpenTools: () => go(TOOLS_PATH),
+                onOpenSkills: () => go(SKILLS_PATH),
                 collections,
                 collectionId:
                   route.kind === "collection" || route.kind === "edit-collection" ? route.collectionId : null,

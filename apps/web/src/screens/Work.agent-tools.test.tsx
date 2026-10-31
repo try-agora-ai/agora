@@ -17,6 +17,7 @@ const ATLAS: AgentResponse = {
   editedBy: { id: USER.id, name: USER.name },
   canManage: true,
   tools: [],
+  skills: [],
 };
 const LINEAR = {
   id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c1",
@@ -63,6 +64,7 @@ it("Edit agent saves the Tools picked, and the new version shows them checked", 
       "/api/agents": [catalog([ATLAS]), catalog([ATLAS]), catalog([saved]), catalog([saved])],
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [LINEAR, SUPPORT] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
       [`/api/agents/${ATLAS.id}/rooms`]: NO_ROOMS_OF_AGENT,
       [`PUT /api/agents/${ATLAS.id}`]: { status: 200, body: saved },
     },
@@ -106,6 +108,7 @@ it("without Tools in the workspace, the section links to Library → Tools, whic
       "/api/agents": catalog([ATLAS]),
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
       "/api/library/tools": { status: 200, body: { tools: [] } },
     },
     "/library/agents",
@@ -133,6 +136,7 @@ it("for an agent creator who is not an Owner, the empty Tools section says who a
       "/api/agents": catalog([ATLAS]),
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
     },
     "/library/agents",
   );
@@ -156,6 +160,7 @@ it("the Tools section counts the Tools picked", async () => {
       "/api/agents": catalog([{ ...ATLAS, tools: [{ id: LINEAR.id, name: "Linear" }] }]),
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [LINEAR, SUPPORT] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
     },
     "/library/agents",
   );
@@ -176,6 +181,7 @@ it("a Tool the API refuses shows its message under Tools, and the editor keeps t
       "/api/agents": catalog([ATLAS]),
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [LINEAR] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
       [`/api/agents/${ATLAS.id}/rooms`]: NO_ROOMS_OF_AGENT,
       [`PUT /api/agents/${ATLAS.id}`]: {
         status: 422,
@@ -217,6 +223,7 @@ it("picking more Tools than an agent may have says so under Tools, without savin
       "/api/agents": catalog([ATLAS]),
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: many } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
     },
     "/library/agents",
   );
