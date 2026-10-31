@@ -99,3 +99,4 @@ export {
   type RoomView,
 } from "./rooms.repo.ts";
 export { auditEntry, room } from "./rooms.schema.ts";
+export { searchWork } from "./search-work.ts";
