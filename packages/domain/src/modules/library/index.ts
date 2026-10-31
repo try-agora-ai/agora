@@ -45,7 +45,6 @@ export { openCitedFile } from "./open-cited-file.ts";
 export {
   disconnectOwnToolAccount,
   listOwnToolAccountViews,
-  type OwnToolAccountView,
   startOwnToolAccount,
 } from "./own-tool-accounts.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";

@@ -158,7 +158,7 @@ export async function completeOwnToolAccount(
   const recorded = await deps.db.transaction(async (tx) => {
     if (!(await holdActiveRole(tx, auth, auth.userId))) return false;
     const locked = await lockToolRecord(tx, auth, record.id);
-    if (!locked || locked.accountMode !== "personal") return false;
+    if (locked?.accountMode !== "personal") return false;
     await replaceOwnToolAccount(tx, auth, { id: uuidv7(now), toolId: locked.id, credentialId, now });
     return true;
   });
