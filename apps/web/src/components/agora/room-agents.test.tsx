@@ -241,7 +241,8 @@ it("a mention shows highlighted with the current name, and the person mentioned 
 
   const message = await screen.findByRole("article");
   expect(within(message).getByText("@Atlas Prime")).toHaveAttribute("data-mention", "agent");
-  expect(within(message).getByText("Agent")).toBeVisible();
+  // #482: the mention is told apart by its tint, without a badge in the sentence.
+  expect(within(message).queryByText("Agent")).toBeNull();
   expect(within(message).getByText("@Ada Lovelace")).toHaveAttribute("data-mention", "user");
   expect(message).toHaveAttribute("data-mentions-you", "true");
   expect(within(message).getByText("Mentions you")).toBeInTheDocument();

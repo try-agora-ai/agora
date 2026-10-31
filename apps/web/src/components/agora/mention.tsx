@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
-import { AgentBadge } from "./agent-badge.tsx";
+import { cn } from "@/lib/utils.ts";
 
 type Props = {
   kind: "agent" | "person";
-  /** Message: the name highlighted, with the Agent badge after an agent. Composer: only the highlight behind the text. */
+  /**
+   * Message: the name highlighted, in the agent's tint for an agent and the accent for a person (#482: no badge in the
+   * sentence). Composer: only the highlight behind the text.
+   */
   place: "message" | "composer";
   /** The `@Name` as it shows. */
   children: ReactNode;
@@ -23,11 +26,14 @@ export function Mention({ kind, place, children }: Props) {
     );
   }
   return (
-    <span className="inline-flex items-baseline gap-1">
-      <span data-mention={type} className="rounded-sm bg-accent px-0.5 font-medium text-accent-foreground">
-        {children}
-      </span>
-      {kind === "agent" && <AgentBadge />}
+    <span
+      data-mention={type}
+      className={cn(
+        "rounded-sm px-0.5 font-medium",
+        kind === "agent" ? "bg-agent-tint text-primary" : "bg-accent text-accent-foreground",
+      )}
+    >
+      {children}
     </span>
   );
 }
