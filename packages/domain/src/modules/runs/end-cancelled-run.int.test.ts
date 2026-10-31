@@ -86,6 +86,8 @@ it("a cancelled run with only blanks posts nothing, and its line is listed until
         requestedBy: owner.userId,
         status: "cancelled",
         reason: "nothing_posted",
+        canDismiss: true,
+        canRetry: false,
       },
     ],
   });

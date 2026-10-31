@@ -707,6 +707,9 @@ export const ApprovalParam = z.strictObject({ roomId: RoomId, approvalId: Approv
 export const DecideApprovalBody = z.strictObject({ eventId: EventId, decision: z.enum(["approve", "decline"]) });
 export type DecideApprovalBody = z.infer<typeof DecideApprovalBody>;
 
+/** #632: what the reader may do with a line, as the API decides it: dismiss it, and launch the run again. */
+const lineActions = { canDismiss: z.boolean(), canRetry: z.boolean() };
+
 /**
  * Response of `GET /rooms/:roomId/runs/attention` (#20): the runs of the Room that stopped or failed and whose line
  * nobody dismissed, in the order they were asked for. The web shows a line for each until it is dismissed.
@@ -714,10 +717,10 @@ export type DecideApprovalBody = z.infer<typeof DecideApprovalBody>;
 export const RunsNeedingAttentionResponse = z.strictObject({
   runs: z.array(
     z.discriminatedUnion("status", [
-      LimitReachedRun,
-      FailedRun,
+      LimitReachedRun.extend(lineActions),
+      FailedRun.extend(lineActions),
       // #37: only a cancelled run that posted nothing has a line.
-      CancelledRun.extend({ reason: z.literal("nothing_posted") }),
+      CancelledRun.extend({ reason: z.literal("nothing_posted"), ...lineActions }),
     ]),
   ),
 });

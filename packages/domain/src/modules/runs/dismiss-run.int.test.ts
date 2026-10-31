@@ -90,6 +90,8 @@ it("who asked dismisses the line of a run that failed: once in the log, and no l
       triggerSeq,
       requestedBy: beaAuth.userId,
       status: "failed",
+      canDismiss: false,
+      canRetry: false,
     },
   ]);
   expect(first).toEqual({ ok: true, value: { dismissed: true } });

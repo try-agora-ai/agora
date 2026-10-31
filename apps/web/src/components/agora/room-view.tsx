@@ -253,21 +253,18 @@ export function RoomView({
     }
   }
   const agentName = (agentId: string) => agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? "Agent";
-  // #20: a line for each run that stopped or failed, for everyone; Dismiss for who asked and the Room's admins, whom
-  // the API checks again. #233: Try again for the same people, except on a run someone asked to stop.
-  const attention = useRunsNeedingAttention({ client, roomId: room.id, events: log.events });
+  // #20: a line for each run that stopped or failed, for everyone; Dismiss and, #233, Try again only where the API
+  // says the person may (#632).
+  const attention = useRunsNeedingAttention({ client, roomId: room.id, userId: user.id, events: log.events });
   const citationStates = useCitationStates({ client, roomId: room.id, events: log.events });
-  const notices = attention.runs.map((run) => {
-    const mayAct = !readOnly && (people.isAdmin || run.requestedBy === user.id);
-    return {
-      runId: run.runId,
-      kind: run.status === "cancelled" ? ("stopped" as const) : ("not_responded" as const),
-      agent: agentName(run.agentId),
-      limit: run.status === "limit_reached" ? run.reason : undefined,
-      onDismiss: mayAct ? () => void attention.dismiss(run.runId) : undefined,
-      onRetry: mayAct && run.status !== "cancelled" ? () => void attention.retry(run.runId) : undefined,
-    };
-  });
+  const notices = attention.runs.map((run) => ({
+    runId: run.runId,
+    kind: run.status === "cancelled" ? ("stopped" as const) : ("not_responded" as const),
+    agent: agentName(run.agentId),
+    limit: run.status === "limit_reached" ? run.reason : undefined,
+    onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
+    onRetry: run.canRetry ? () => void attention.retry(run.runId) : undefined,
+  }));
   const nameOf = (mention: { type: "agent" | "user"; id: string }) =>
     mention.type === "agent" ? agentNames.get(mention.id) : names.get(mention.id);
   mentionName.current = nameOf;

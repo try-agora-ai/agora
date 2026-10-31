@@ -469,7 +469,16 @@ it("whoever opens the Room gets the run that stopped at its limit of cost, with 
   const listed = await attentionOf(app, beaSession, roomId);
 
   expect(listed).toEqual([
-    { runId, agentId: atlasId, triggerSeq, status: "limit_reached", reason: "cost_limit", requestedBy: owner.userId },
+    {
+      runId,
+      agentId: atlasId,
+      triggerSeq,
+      status: "limit_reached",
+      reason: "cost_limit",
+      requestedBy: owner.userId,
+      canDismiss: false,
+      canRetry: false,
+    },
   ]);
 });
 
@@ -485,7 +494,17 @@ it("who asked dismisses a run that failed: 204, the log records it once, and it 
   const first = await dismiss(app, owner.session, roomId, runId, eventId);
   const resent = await dismiss(app, owner.session, roomId, runId, eventId);
 
-  expect(listed).toEqual([{ runId, agentId: atlasId, triggerSeq, status: "failed", requestedBy: owner.userId }]);
+  expect(listed).toEqual([
+    {
+      runId,
+      agentId: atlasId,
+      triggerSeq,
+      status: "failed",
+      requestedBy: owner.userId,
+      canDismiss: false,
+      canRetry: false,
+    },
+  ]);
   expect(first.status).toBe(204);
   expect(resent.status).toBe(204);
   expect(await attentionOf(app, beaSession, roomId)).toEqual([]);
@@ -516,6 +535,40 @@ it("a member who did not ask gets 403, and a person outside the Room 404, for th
   expect((await expectJson(byOutsider, 404, Problem)).code).toBe("not_found");
   expect((await expectJson(listByOutsider, 404, Problem)).code).toBe("not_found");
   expect(await attentionOf(app, owner.session, roomId)).toHaveLength(1);
+});
+
+// fails if: the list does not say, to each reader, whether they may dismiss and try again each line as the policy
+// decides it (#632): who asked and the Room's admins may, another member may not, another workspace does not see it
+it("each line says whether the reader may dismiss it and try it again: who asked and admins yes, other members no", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: admin, beaSession, roomId, atlasId, runId: adaRun } = await adaRunEnded(app, deps, "model_refused");
+  expect((await post(app, beaSession, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId))).status).toBe(201);
+  const launched = deps.runLauncher.launched.at(-1);
+  if (!launched) throw new Error("Bea's run was not launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  await endRunWithoutReply(deps, auth, { runId: launched.runId, outcome: "model_refused" });
+  const beaRun = `run_${launched.runId}`;
+  const linus = await signIn(deps, "google", { subject: "google-linus", email: "linus@globex.test", name: "Linus" });
+  await post(app, linus, "/workspaces", { name: "Globex" });
+
+  const byAdmin = await attentionOf(app, admin.session, roomId);
+  const byMember = await attentionOf(app, beaSession, roomId);
+  const byOutsider = await app.request(`/rooms/${roomId}/runs/attention`, { headers: linus });
+
+  // Both runs are asked for in the same millisecond of the test clock, so their order is not the point here.
+  const actionsOf = (runs: RunsNeedingAttentionResponse["runs"]) =>
+    Object.fromEntries(runs.map(({ runId, canDismiss, canRetry }) => [runId, { canDismiss, canRetry }]));
+  expect(actionsOf(byAdmin)).toEqual({
+    [adaRun]: { canDismiss: true, canRetry: true },
+    [beaRun]: { canDismiss: true, canRetry: true },
+  });
+  expect(actionsOf(byMember)).toEqual({
+    [adaRun]: { canDismiss: false, canRetry: false },
+    [beaRun]: { canDismiss: true, canRetry: true },
+  });
+  expect((await expectJson(byOutsider, 404, Problem)).code).toBe("not_found");
 });
 
 // fails if: a run that ended done can be dismissed, which would write a line nobody saw
