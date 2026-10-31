@@ -18,6 +18,7 @@ import {
   ConnectionListResponse,
   ConnectionRootListResponse,
   ConnectionSyncResponse,
+  ConnectionUsersResponse,
   DataSourceListResponse,
   InvitePreviewResponse,
   InviteSentResponse,
@@ -1036,6 +1037,15 @@ export const fetchConnectionSync = (client: ApiClient, connectionId: string, sig
     200,
     ConnectionSyncResponse,
     [400, 403, 404],
+  );
+
+/** #429: the Collections that hold the Connection's content, its Used by. */
+export const fetchConnectionUsers = (client: ApiClient, connectionId: string, signal?: AbortSignal) =>
+  read(
+    () =>
+      client.library.connections[":connectionId"].collections.$get({ param: { connectionId } }, { init: { signal } }),
+    200,
+    ConnectionUsersResponse,
   );
 
 /** What the Connection's account sees at the top of the source, and whether each one is synced. */

@@ -392,6 +392,99 @@ it.each([
   expect(await screen.findByText(expected)).toBeVisible();
 });
 
+const HANDBOOK_ID = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c1";
+const notionPage = (routes: Parameters<typeof renderApp>[0]) =>
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: syncOf({}),
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      "/api/library/files": NO_FILES,
+      ...routes,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+const openUsedBy = async (name: string) => {
+  fireEvent.mouseDown(await screen.findByRole("tab", { name }));
+  fireEvent.click(screen.getByRole("tab", { name }));
+};
+
+// fails if: a Connection's Used by does not name the Collections that hold it, counts wrong, or a Collection does not
+// open its page (#429)
+it("a Connection's Used by names the Collections that hold it, and opens a Collection's page", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/collections`]: {
+      status: 200,
+      body: {
+        collections: [
+          { id: HANDBOOK_ID, name: "Handbook" },
+          { id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c2", name: "Product docs" },
+        ],
+      },
+    },
+    [`/api/collections/${HANDBOOK_ID}`]: Promise.withResolvers<never>().promise,
+  });
+  expect(await screen.findByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
+
+  await openUsedBy("Used by · 2");
+  const list = screen.getByRole("list", { name: "Collections with this connection" });
+  expect(
+    within(list)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Handbook", "Product docs"]);
+  const handbook = within(list).getByRole("link", { name: "Handbook" });
+  expect(handbook).toHaveAttribute("href", `/library/collections/${HANDBOOK_ID}`);
+  expect(fireEvent.click(handbook)).toBe(false);
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/collections/${HANDBOOK_ID}`));
+});
+
+// fails if: a Connection no Collection holds shows an empty Used by, or a failed reading of it cannot be retried
+it("a Connection no Collection holds says so in Used by, and a failed reading of it can be tried again", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/collections`]: [
+      { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
+      { status: 200, body: { collections: [] } },
+    ],
+  });
+  await screen.findByRole("heading", { level: 1, name: "Notion" });
+
+  await openUsedBy("Used by");
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.queryByText("Not used yet")).toBeNull();
+  fireEvent.click(retry);
+  expect(await screen.findByRole("tab", { name: "Used by · 0" })).toBeVisible();
+  expect(screen.getByText("Not used yet")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Collections with this connection" })).toBeNull();
+});
+
+// fails if: a session that ended while Used by was read does not sign the person out
+it("a Connection's Used by read without a session signs the person out", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/collections`]: {
+      status: 401,
+      body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+    },
+  });
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
+// fails if: leaving a Connection's page leaves the reading of its Used by alive
+it("leaving a Connection's page cancels the reading of its Used by", async () => {
+  const { api } = notionPage({
+    [`/api/library/connections/${NOTION.id}/collections`]: Promise.withResolvers<never>().promise,
+  });
+  await screen.findByRole("heading", { level: 1, name: "Notion" });
+  const index = api.requests.indexOf(`GET /api/library/connections/${NOTION.id}/collections`);
+  expect(index).toBeGreaterThan(-1);
+
+  cleanup();
+  expect(api.signals[index]?.aborted).toBe(true);
+});
+
 // fails if: the page of a Connection does not show its counts, or stops reading the state while it syncs
 it("the page of a syncing Connection shows the counts and follows them until it is synced", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
