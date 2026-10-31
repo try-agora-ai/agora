@@ -49,7 +49,12 @@ const DESCRIPTION =
 function renderRoom(
   routes: Parameters<typeof fakeApiFetch>[0],
   user: typeof ADA,
-  room: typeof ROOM & { archived?: boolean; canArchive?: boolean; canRestore?: boolean } = ROOM,
+  room: typeof ROOM & {
+    archived?: boolean;
+    canArchive?: boolean;
+    canRestore?: boolean;
+    agents?: Array<{ agentId: string; name: string; archived: boolean }>;
+  } = ROOM,
   { listening = true } = {},
 ) {
   const api = fakeApiFetch({ [COLLECTIONS]: { status: 200, body: { collections: [] } }, ...routes });
@@ -168,6 +173,7 @@ it("whoever the API does not let archive is not offered Archive Room", async () 
   expect(within(panel).getByRole("region", { name: "Leave and archive" })).toBeVisible();
   expect(within(panel).getByRole("button", { name: "Rename Room" })).toBeVisible();
   expect(within(panel).queryByRole("button", { name: "Archive Room" })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: "Join Room" })).toBeNull();
 });
 
 // fails if: the panel of an archived Room offers to archive it again, or does not say where it is restored
@@ -196,6 +202,8 @@ it("an archive by an admin reaches a member with the Room open, keeps what they 
   expect(within(band()).queryByRole("button", { name: "Restore Room" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   expect(heard).toEqual([[true, "Launch"]]);
+  // The others stop seeing them type.
+  expect(live.typing.at(-1)).toEqual({ roomId: ROOM_ID, typing: false });
 });
 
 // fails if: blanks are kept as a message, or a text kept once comes back on the next archive
@@ -317,4 +325,71 @@ it("trying the restore again clears the reason of the failed attempt while it is
 
   expect(await within(band()).findByRole("button", { name: "Restoring…" })).toBeDisabled();
   expect(within(band()).queryByRole("alert")).toBeNull();
+});
+
+const OLGA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Olga Prado", email: "olga@example.com" };
+
+// fails if: an Owner reading an archived Room they are not in is offered Join Room, which the Room refuses (#439), or
+// one reading a Room that is not archived is not
+it.each([
+  [false, 1],
+  [true, 0],
+])(
+  "an Owner reading a Room they are not in, archived: %s, is offered Join Room %i times",
+  async (archived, offered) => {
+    renderRoom({ [EVENTS]: EMPTY }, OLGA, { ...ROOM, archived });
+
+    const panel = await openSettings();
+
+    expect(within(panel).queryAllByRole("button", { name: "Join Room" })).toHaveLength(offered);
+  },
+);
+
+const ATLAS_ID = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
+const RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+const asked = {
+  seq: 1,
+  eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000101",
+  type: "message.posted",
+  author: { type: "user", id: BEA.id },
+  payload: { text: "Can Atlas sum up the risks?" },
+  createdAt: "2026-10-02T10:00:00.000Z",
+};
+const failed = {
+  seq: 2,
+  eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000102",
+  type: "run.state_changed",
+  author: { type: "system" },
+  payload: { runId: RUN, agentId: ATLAS_ID, triggerSeq: 1, status: "failed", requestedBy: BEA.id },
+  createdAt: "2026-10-02T10:00:00.000Z",
+};
+
+// fails if: the line of a failed run offers Try again in an archived Room, which refuses it (#439), even when an API
+// from before #441 says it may; or stops offering it in a Room that is not archived
+it.each([
+  [false, "Try againDismiss"],
+  [true, "Dismiss"],
+])("the line of a failed run in a Room archived: %s offers %s", async (archived, buttons) => {
+  renderRoom(
+    {
+      [EVENTS]: { status: 200, body: { events: [asked, failed], lastSeq: 2 } },
+      [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+        status: 200,
+        body: {
+          runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }],
+        },
+      },
+    },
+    BEA,
+    { ...ROOM, archived, agents: [{ agentId: ATLAS_ID, name: "Atlas", archived: false }] },
+  );
+
+  const line = await screen.findByRole("status", { name: "Atlas needs attention" });
+
+  expect(
+    within(line)
+      .getAllByRole("button")
+      .map((button) => button.textContent)
+      .join(""),
+  ).toBe(buttons);
 });

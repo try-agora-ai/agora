@@ -6,7 +6,15 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { editAgent } from "../agents/index.ts";
 import { entryAccess } from "../library/index.ts";
-import { addRoomMember, listRoomEvents, postMessage, removeRoomAgent } from "../rooms/index.ts";
+import {
+  addRoomAgent,
+  addRoomMember,
+  archiveRoom,
+  createRoom,
+  listRoomEvents,
+  postMessage,
+  removeRoomAgent,
+} from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { dismissRun } from "./dismiss-run.ts";
 import { endRunWithoutReply } from "./end-run-without-reply.ts";
@@ -29,9 +37,13 @@ const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linu
 
 type Ending = "model_unavailable" | "timeout" | "step_limit" | "cost_limit" | "nothing_posted" | "agent_not_in_room";
 
-/** Ada's Room with Atlas, Bea and Cid as members; Bea asked Atlas, and her run ended with `ending`. */
-async function beaRunEnded(deps: TestDeps, ending: Ending) {
-  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+/**
+ * Ada's Room with Atlas, Bea and Cid as members; Bea asked Atlas, and her run ended with `ending`. The default Room,
+ * or with `launch` a Room "Launch" of Ada's, which can be archived (#441).
+ */
+async function beaRunEnded(deps: TestDeps, ending: Ending, { launch = false } = {}) {
+  const { owner, roomId: general, agentId } = await roomWithAgent(deps, ada);
+  const roomId = launch ? await launchRoom(deps, owner, agentId) : general;
   const member = async (account: typeof bea) => {
     const person = await personIn(deps, owner.workspaceId, account, "member");
     const added = await addRoomMember(
@@ -53,6 +65,15 @@ async function beaRunEnded(deps: TestDeps, ending: Ending) {
   await endRunWithoutReply(deps, beaAuth, { runId, outcome: ending });
   deps.runLauncher.launched.length = 0;
   return { owner, bea: beaAuth, cid: cidAuth, roomId, agentId, runId, triggerSeq: asked.value.event.seq };
+}
+
+/** Ada's Room "Launch", with Atlas. */
+async function launchRoom(deps: TestDeps, owner: AuthContext, agentId: string) {
+  const created = await createRoom(deps, owner, { name: "Launch" });
+  if (!created.ok) throw new Error(created.error.code);
+  const added = await addRoomAgent(deps, owner, { roomId: created.value.id, eventId: randomUUID(), agentId });
+  if (!added.ok) throw new Error(added.error.code);
+  return created.value.id;
 }
 
 /**
@@ -203,6 +224,26 @@ it("a member who did not ask, and an Owner who only reads the Room, cannot try a
   expect(byOlga).toEqual({ ok: false, error: { code: "cannot_retry_run" } });
   expect(await runsOf(deps, owner)).toHaveLength(1);
   expect(await attention(deps, owner, roomId)).toEqual([runId]);
+});
+
+// fails if: the line of a failed run in an archived Room offers Try again, which the Room refuses (#441), or loses
+// Dismiss
+it("in an archived Room the line of a failed run offers no Try again, only Dismiss", async () => {
+  const deps = makeTestDeps();
+  const { owner, bea: beaAuth, roomId, runId } = await beaRunEnded(deps, "model_unavailable", { launch: true });
+  const offered = async () => {
+    const listed = await listRunsNeedingAttention(deps, beaAuth, { roomId });
+    if (!listed.ok) throw new Error(listed.error.code);
+    return listed.value.map((run) => ({ runId: run.runId, canRetry: run.canRetry, canDismiss: run.canDismiss }));
+  };
+  const before = await offered();
+
+  const archived = await archiveRoom(deps, owner, { roomId, eventId: randomUUID() });
+  if (!archived.ok) throw new Error(archived.error.code);
+
+  expect(before).toEqual([{ runId, canRetry: true, canDismiss: true }]);
+  expect(await offered()).toEqual([{ runId, canRetry: false, canDismiss: true }]);
+  expect(await retryRun(deps, beaAuth, { roomId, runId })).toEqual({ ok: false, error: { code: "room_archived" } });
 });
 
 // fails if: a person of another workspace learns that the Room or the run exists, or launches it

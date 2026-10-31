@@ -302,13 +302,17 @@ export function RoomView({
     wasArchived.current = archived;
     // The composer goes with the archive: what was written in it stays, not sent, and is not kept twice.
     if (!archived) setKept(null);
-    else if (draft.current.trim() !== "") {
-      const text = draft.current;
-      draft.current = "";
-      setKept((current) => keptWith(current, text));
+    else {
+      // Nobody types in an archived Room: whoever was typing stops being shown so to the others.
+      typingSignal.changed("");
+      if (draft.current.trim() !== "") {
+        const text = draft.current;
+        draft.current = "";
+        setKept((current) => keptWith(current, text));
+      }
     }
     archivedRef.current?.(archived, roomName);
-  }, [archived, roomName]);
+  }, [archived, roomName, typingSignal]);
   useEffect(() => {
     if (roomName !== room.name) renamedRef.current?.(roomName);
   }, [roomName, room.name]);
@@ -384,7 +388,8 @@ export function RoomView({
     agent: agentName(run.agentId),
     limit: run.status === "limit_reached" ? run.reason : undefined,
     onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
-    onRetry: run.canRetry ? () => void attention.retry(run.runId) : undefined,
+    // #441: an archived Room launches nothing again until it is restored (#439).
+    onRetry: run.canRetry && !archived ? () => void attention.retry(run.runId) : undefined,
     failed: run.failed,
     // #648: why it failed stays in Runs (ADR-0040); the line only leads there, and to the agent, for who may go.
     seeRun: run.canSeeRun && onOpenRun ? { href: runPath(run.runId), open: () => onOpenRun(run.runId) } : undefined,
@@ -685,7 +690,8 @@ export function RoomView({
           nameOf={(userId) => names.get(userId) ?? "Someone"}
           onRemoveCollection={collections.remove}
           onRename={rename}
-          onJoin={readOnly ? () => void join() : undefined}
+          // #441: an archived Room takes no one in until it is restored (#439).
+          onJoin={readOnly && !archived ? () => void join() : undefined}
           archived={archived}
           onArchive={permissions.canArchive ? archive.ask : undefined}
         />
