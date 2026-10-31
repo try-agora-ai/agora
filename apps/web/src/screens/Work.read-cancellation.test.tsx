@@ -80,6 +80,7 @@ it("leaving the agent editor cancels its model and Tool-choice readings", async 
       "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
       "/api/agents/models": Promise.withResolvers<never>().promise,
       "/api/agents/tools": Promise.withResolvers<never>().promise,
+      "/api/agents/skills": Promise.withResolvers<never>().promise,
     },
     "/library/agents",
   );

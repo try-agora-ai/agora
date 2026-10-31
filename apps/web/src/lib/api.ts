@@ -6,6 +6,7 @@ import {
   AgentListResponse,
   AgentResponse,
   AgentRoomsResponse,
+  AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   AllRoomsResponse,
   CitationStatesResponse,
@@ -39,6 +40,9 @@ import {
   RoomResponse,
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
+  type SkillBody,
+  SkillListResponse,
+  SkillResponse,
   StartConnectionResponse,
   StopRunResponse,
   ToolListResponse,
@@ -745,7 +749,7 @@ type AgentField = keyof AgentBody;
 /** A change the API refused, with the field it is about (`null` when it is about no field) and the message to show. */
 export type AgentRefusal = { ok: false; failure: "refused"; field: AgentField | null; message: string };
 
-const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model", "toolIds"];
+const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model", "toolIds", "skillIds"];
 
 async function agentChange(
   request: () => Promise<Response>,
@@ -1164,6 +1168,71 @@ export const retireTool = (client: ApiClient, toolId: string) =>
 /** #390: the Tools to pick in the agent's editor, for whoever creates agents. */
 export const fetchAgentToolChoices = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.agents.tools.$get(undefined, { init: { signal } }), 200, AgentToolChoiceListResponse);
+
+/** #645: the active Skills of the workspace an agent may be given; an archived one is not offered (#644). */
+export const fetchAgentSkillChoices = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.agents.skills.$get(undefined, { init: { signal } }), 200, AgentSkillChoiceListResponse);
+
+/** Library → Skills (#645): every Skill, archived ones included; only for Owners, and a 404 for anyone else. */
+export const fetchSkills = (client: ApiClient, signal?: AbortSignal) =>
+  decided(() => client.library.skills.$get(undefined, { init: { signal } }), 200, SkillListResponse, [403, 404]);
+
+/** One Skill; a 404 is a Skill that does not exist, or one the person cannot see. */
+export const fetchSkill = (client: ApiClient, skillId: string, signal?: AbortSignal) =>
+  decided(
+    () => client.library.skills[":skillId"].$get({ param: { skillId } }, { init: { signal } }),
+    200,
+    SkillResponse,
+    [400, 403, 404],
+  );
+
+type SkillField = keyof SkillBody;
+
+/** A change of a Skill the API refused, with the field it is about (`null` for none) and the message to show. */
+export type SkillRefusal = { ok: false; failure: "refused"; field: SkillField | null; message: string };
+
+const SKILL_FIELDS: readonly SkillField[] = [
+  "name",
+  "description",
+  "whenToUse",
+  "instructions",
+  "collectionIds",
+  "toolIds",
+];
+
+async function skillChange(
+  request: () => Promise<Response>,
+  accepted: 200 | 201,
+): Promise<ApiResult<SkillResponse> | SkillRefusal> {
+  let res: Response;
+  try {
+    res = await request();
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403, 404, 409, 422].includes(res.status)) {
+    const problem = Problem.safeParse(await res.json().catch(() => undefined));
+    if (!problem.success) return { ok: false, failure: "unexpected" };
+    // The field errors start with the field (`name: …`), as the API writes them.
+    const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
+    const field = SKILL_FIELDS.find((known) => known === prefix);
+    if (field !== undefined && message !== undefined) return { ok: false, failure: "refused", field, message };
+    return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
+  }
+  return read(async () => res, accepted, SkillResponse);
+}
+
+export const createSkill = (client: ApiClient, body: SkillBody) =>
+  skillChange(() => client.library.skills.$post({ json: body }), 201);
+
+export const editSkill = (client: ApiClient, skillId: string, body: SkillBody) =>
+  skillChange(() => client.library.skills[":skillId"].$put({ param: { skillId }, json: body }), 200);
+
+export const archiveSkill = (client: ApiClient, skillId: string) =>
+  skillChange(() => client.library.skills[":skillId"].archive.$post({ param: { skillId } }), 200);
+
+export const restoreSkill = (client: ApiClient, skillId: string) =>
+  skillChange(() => client.library.skills[":skillId"].restore.$post({ param: { skillId } }), 200);
 
 /** #391: one decision per client eventId, including a resend whose earlier answer was lost. */
 export const decideApproval = (

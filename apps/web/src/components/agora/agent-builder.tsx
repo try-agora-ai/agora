@@ -2,6 +2,7 @@ import {
   AgentBody,
   type AgentResponse,
   type AgentRoomsResponse,
+  type AgentSkillChoiceListResponse,
   type AgentToolChoiceListResponse,
   type ModelListResponse,
 } from "@agora/contracts";
@@ -20,6 +21,7 @@ import {
   createAgent,
   editAgent,
   fetchAgentRooms,
+  fetchAgentSkillChoices,
   fetchAgents,
   fetchAgentToolChoices,
   fetchModels,
@@ -38,6 +40,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
+import { SkillPicker } from "./skill-picker.tsx";
 import { ToolOption } from "./tool-option.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
@@ -64,8 +67,7 @@ type Props = Common & {
   agentId: string | null;
 };
 
-// The text fields; the Tools are picked in their own section (#390). #644: the Skills are picked in #645; left out,
-// the API keeps the agent's.
+// The text fields; the Tools (#390) and the Skills (#645) are picked in their own sections.
 type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds">;
 type Draft = Record<AgentField, string>;
 
@@ -149,6 +151,11 @@ function BuilderForm({
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
   const [toolIds, setToolIds] = useState<string[]>(initialTools);
+  const initialSkills = agent?.skills.map((skill) => skill.id) ?? [];
+  const [skillIds, setSkillIds] = useState<string[]>(initialSkills);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+  /** #645: the workspace's active Skills to pick; `undefined` while being read. */
+  const [skills, setSkills] = useState<AgentSkillChoiceListResponse["skills"] | "failed" | undefined>();
   const [errors, setErrors] = useState<Partial<Record<AgentField, string>>>({});
   const [toolsError, setToolsError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -167,7 +174,9 @@ function BuilderForm({
   const toolsChanged =
     toolIds.length !== initialTools.length || toolIds.some((toolId) => !initialTools.includes(toolId));
   // Trimmed, as the API keeps them and as What changed compares them: a space at the end is not a new version.
-  const dirty = FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) || toolsChanged;
+  const skillsChanged =
+    skillIds.length !== initialSkills.length || skillIds.some((skillId) => !initialSkills.includes(skillId));
+  const dirty = FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) || toolsChanged || skillsChanged;
 
   const modelReading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchModels(client, signal), [client]),
@@ -187,6 +196,12 @@ function BuilderForm({
       if (result.ok) setTools(result.value.tools);
       else if (result.failure === "unauthenticated") onSignedOut();
       else setTools("failed");
+    });
+    void fetchAgentSkillChoices(client, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.ok) setSkills(result.value.skills);
+      else if (result.failure === "unauthenticated") onSignedOut();
+      else setSkills("failed");
     });
     return () => controller.abort();
   }, [client, onSignedOut]);
@@ -243,6 +258,10 @@ function BuilderForm({
     (Array.isArray(tools) ? tools.find((tool) => tool.id === id)?.name : undefined) ??
     agent?.tools.find((tool) => tool.id === id)?.name ??
     id;
+  const skillName = (id: string) =>
+    (Array.isArray(skills) ? skills.find((skill) => skill.id === id)?.name : undefined) ??
+    agent?.skills.find((skill) => skill.id === id)?.name ??
+    id;
 
   function change(key: AgentField, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -256,6 +275,13 @@ function BuilderForm({
     setToolsError(null);
   }
 
+  function toggleSkill(skillId: string) {
+    setSkillIds((current) =>
+      current.includes(skillId) ? current.filter((other) => other !== skillId) : [...current, skillId],
+    );
+    setSkillsError(null);
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (keepsUnavailable) {
@@ -264,17 +290,25 @@ function BuilderForm({
     }
     // The same rules the API applies, so a refused field never leaves the page. The Tools go only when they changed:
     // left out, the API keeps the agent's (#384).
-    const checked = AgentBody.safeParse(toolsChanged ? { ...draft, toolIds } : draft);
+    // #645: the Skills likewise.
+    const checked = AgentBody.safeParse({
+      ...draft,
+      ...(toolsChanged && { toolIds }),
+      ...(skillsChanged && { skillIds }),
+    });
     if (!checked.success) {
       const found: Partial<Record<AgentField, string>> = {};
       let toolsIssue: string | null = null;
+      let skillsIssue: string | null = null;
       for (const issue of checked.error.issues) {
         const key = FIELDS.find((field) => field === issue.path[0]);
         if (key !== undefined) found[key] ??= issue.message;
         else if (issue.path[0] === "toolIds") toolsIssue ??= issue.message;
+        else if (issue.path[0] === "skillIds") skillsIssue ??= issue.message;
       }
       setErrors(found);
       setToolsError(toolsIssue);
+      setSkillsError(skillsIssue);
       return;
     }
     // #431: an agent that exists is saved from Review changes; a new one has nothing to compare and is created at once.
@@ -302,6 +336,7 @@ function BuilderForm({
     if (field !== null) setReviewing(null);
     if (field === null) setSubmitError(message);
     else if (field === "toolIds") setToolsError(message);
+    else if (field === "skillIds") setSkillsError(message);
     else setErrors({ [field]: message });
   }
 
@@ -316,6 +351,7 @@ function BuilderForm({
             ? []
             : [{ label: "Model", detail: `${modelName(initial.model)} → ${modelName(draft.model)}` }]),
           ...selectionChange("Tools", initialTools, toolIds, toolName),
+          ...selectionChange("Skills", initialSkills, skillIds, skillName),
         ];
 
   const hint = (key: AgentField, text: string, warning = false) => (
@@ -489,6 +525,16 @@ function BuilderForm({
                   </p>
                 )}
               </fieldset>
+              <SkillPicker
+                skills={skills}
+                current={agent?.skills ?? []}
+                selected={skillIds}
+                onToggle={toggleSkill}
+                disabled={submitting}
+                error={skillsError}
+                canOpenSkills={canOpenTools}
+                go={go}
+              />
               <section className={section}>
                 <h2 className={heading}>Details</h2>
                 <Field className="gap-2">

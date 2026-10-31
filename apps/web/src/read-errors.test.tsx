@@ -216,6 +216,7 @@ it("Agents loads models only in its form and retries them without losing the dra
         { status: 200, body: { models: [{ id: "gpt-5", name: "GPT-5", provider: "openai" }] } },
       ],
       "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
     },
     "/library/agents",
   );
