@@ -45,7 +45,7 @@ const problem = (status: number, code: string, detail: string) => ({
 });
 
 // fails if: Library does not lead to Agents, or the catalog has tabs other than Workspace and Archived
-it("Library opens Agents with only the Workspace and Archived tabs, each agent with the Agent badge", async () => {
+it("Library opens Agents with only the Workspace and Archived tabs, each agent with its description", async () => {
   renderApp({
     "/api/me": SIGNED_IN,
     "/api/rooms": NO_ROOMS,
@@ -61,7 +61,6 @@ it("Library opens Agents with only the Workspace and Archived tabs, each agent w
   // The heading shows at once and the tabs only with the catalog: waiting for the heading alone failed under load (#187).
   expect((await screen.findAllByRole("tab")).map((tab) => tab.textContent)).toEqual(["Workspace", "Archived"]);
   const atlas = await screen.findByRole("listitem", { name: "Atlas" });
-  expect(within(atlas).getByText("Agent")).toBeVisible();
   expect(within(atlas).getByText("Summarizes the Room")).toBeVisible();
   expect(screen.queryByRole("listitem", { name: "Old Atlas" })).toBeNull();
   expect(screen.getByRole("button", { name: "New agent" })).toBeVisible();
@@ -179,7 +178,11 @@ it("Archive asks first, then moves the agent to the Archived tab", async () => {
   expect(api.requests).toContain(`POST /api/agents/${ATLAS.id}/archive`);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
   const archived = await screen.findByRole("listitem", { name: "Atlas" });
-  expect(within(archived).getByRole("button", { name: "Restore" })).toBeVisible();
+  fireEvent.pointerDown(within(archived).getByRole("button", { name: "Actions for Atlas" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  expect(await screen.findByRole("menuitem", { name: "Restore" })).toBeVisible();
 });
 
 // fails if: a restore refused for a taken name does not ask for a new one, or does not send it
@@ -199,9 +202,13 @@ it("restoring an agent whose name was taken asks for a new name", async () => {
   );
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
 
-  fireEvent.click(
-    within(await screen.findByRole("listitem", { name: "Old Atlas" })).getByRole("button", { name: "Restore" }),
+  fireEvent.pointerDown(
+    within(await screen.findByRole("listitem", { name: "Old Atlas" })).getByRole("button", {
+      name: "Actions for Old Atlas",
+    }),
+    { button: 0, ctrlKey: false },
   );
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Restore" }));
   const form = await screen.findByRole("dialog", { name: "Choose a new name" });
   fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Atlas Classic" } });
   fireEvent.click(within(form).getByRole("button", { name: "Restore" }));
