@@ -337,11 +337,19 @@ it.each([
 ])(
   "an Owner reading a Room they are not in, archived: %s, is offered Join Room %i times",
   async (archived, offered) => {
-    renderRoom({ [EVENTS]: EMPTY }, OLGA, { ...ROOM, archived });
+    const api = renderRoom({ [EVENTS]: EMPTY, [`POST /api/rooms/${ROOM_ID}/join`]: new Error("offline") }, OLGA, {
+      ...ROOM,
+      archived,
+    });
 
     const panel = await openSettings();
+    const join = within(panel).queryAllByRole("button", { name: "Join Room" });
 
-    expect(within(panel).queryAllByRole("button", { name: "Join Room" })).toHaveLength(offered);
+    expect(join).toHaveLength(offered);
+    for (const button of join) fireEvent.click(button);
+    await waitFor(() =>
+      expect(api.requests.filter((call) => call === `POST /api/rooms/${ROOM_ID}/join`)).toHaveLength(offered),
+    );
   },
 );
 
@@ -370,9 +378,10 @@ it.each([
   [false, "Try againDismiss"],
   [true, "Dismiss"],
 ])("the line of a failed run in a Room archived: %s offers %s", async (archived, buttons) => {
-  renderRoom(
+  const api = renderRoom(
     {
       [EVENTS]: { status: 200, body: { events: [asked, failed], lastSeq: 2 } },
+      [`POST /api/rooms/${ROOM_ID}/runs/${RUN}/retry`]: new Error("offline"),
       [`/api/rooms/${ROOM_ID}/runs/attention`]: {
         status: 200,
         body: {
@@ -392,4 +401,11 @@ it.each([
       .map((button) => button.textContent)
       .join(""),
   ).toBe(buttons);
+  const retry = within(line).queryAllByRole("button", { name: "Try again" });
+  for (const button of retry) fireEvent.click(button);
+  await waitFor(() =>
+    expect(api.requests.filter((call) => call === `POST /api/rooms/${ROOM_ID}/runs/${RUN}/retry`)).toHaveLength(
+      retry.length,
+    ),
+  );
 });
