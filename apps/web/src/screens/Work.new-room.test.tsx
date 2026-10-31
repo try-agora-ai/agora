@@ -50,6 +50,8 @@ it("New room creates the Room, puts it first in the sidebar as the current one a
   expect(rooms.getByRole("link", { name: "Launch plan" })).toHaveAttribute("aria-current", "page");
   expect(api.bodies).toEqual([{ name: " Launch plan " }]);
   expect(window.location.pathname).toBe(`/rooms/${ROOM_NEW.id}`);
+  // #474: the shell has the new Room in its list without reading it again.
+  expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(1);
   expect(api.requests).toContain(`GET /api/rooms/${ROOM_NEW.id}`);
 });
 

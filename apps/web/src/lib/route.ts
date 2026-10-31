@@ -23,7 +23,9 @@ export type Route =
   | { kind: "tool"; toolId: string }
   | { kind: "skills" }
   | { kind: "skill"; skillId: string }
-  | { kind: "accounts" };
+  | { kind: "accounts" }
+  /** #474: any address under Manage, in Work's shell; an Owner's page of it is `managePageOf`. */
+  | { kind: "manage" };
 
 export const AGENTS_PATH = "/library/agents";
 /** #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads. */
@@ -45,6 +47,7 @@ const SKILL_PATH = /^\/library\/skills\/([^/]+)\/?$/;
 const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
 
 export function routeOf(pathname: string): Route {
+  if (isManagePath(pathname)) return { kind: "manage" };
   const path = pathname.replace(/\/$/, "");
   if (path === AGENTS_PATH) return { kind: "agents" };
   if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
@@ -151,14 +154,24 @@ const RUN_PATH = /^\/manage\/runs\/([^/]+)\/?$/;
 export const runPath = (runId: string) => `${RUNS_PATH}/${encodeURIComponent(runId)}`;
 
 /** Whether the address is Manage → Runs, with the run whose detail it opens (#648); `null` anywhere else. */
-export function runsRouteOf(pathname: string): { runId: string | null } | null {
+function runsRouteOf(pathname: string): { runId: string | null } | null {
   if (pathname.replace(/\/$/, "") === RUNS_PATH) return { runId: null };
   const run = RUN_PATH.exec(pathname);
   return run?.[1] ? { runId: safeDecode(run[1]) ?? run[1] } : null;
 }
 
 /** Manage is for Owners only; All rooms and Runs have their addresses, and any other address under Manage opens People. */
-export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
+const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
+
+/** #474: the page of Manage an address under Manage is on, in Work's shell; People when it names no other. */
+export type ManagePage = { page: "members" } | { page: "all-rooms" } | { page: "runs"; runId: string | null };
+
+export function managePageOf(pathname: string): ManagePage {
+  if (pathname.replace(/\/$/, "") === ALL_ROOMS_PATH) return { page: "all-rooms" };
+  const runs = runsRouteOf(pathname);
+  if (runs) return { page: "runs", runId: runs.runId };
+  return { page: "members" };
+}
 
 /** Where an invite link lands, with the token in the fragment (ADR-0026). */
 export const INVITE_PATH = "/invite";

@@ -58,9 +58,11 @@ type Common = {
   onOpenAccounts?: () => void;
 };
 
-/** Rooms belong to Work; Library receives the same shell state but never draws the list (#416). */
+/**
+ * Rooms belong to Work; Library receives the same shell state but never draws the list (#416), and #474 Manage
+ * neither, in the same shell.
+ */
 type RoomsArea = {
-  area: "work" | "library";
   /** `null` while the list loads; Rooms=Empty is an empty list. */
   rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
@@ -97,7 +99,7 @@ type ManageArea = {
   onOpenRuns: () => void;
 };
 
-type Props = Common & (RoomsArea | ManageArea);
+type Props = Common & RoomsArea & ({ area: "work" | "library" } | ManageArea);
 
 /** AppSidebar follows the approved #415 Workbench (agora-design-system, cb5e3cf); #416 keeps each area's content separate. */
 export function AppSidebar(props: Props) {

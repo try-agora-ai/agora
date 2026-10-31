@@ -19,31 +19,18 @@ import {
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import { readLastRoom } from "@/lib/last-room.ts";
+import { followLocation } from "@/lib/location.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
-import {
-  AGENTS_PATH,
-  ALL_ROOMS_PATH,
-  INVITE_PATH,
-  isManagePath,
-  PEOPLE_PATH,
-  RUNS_PATH,
-  roomPath,
-  routeOf,
-  runPath,
-  runsRouteOf,
-} from "@/lib/route.ts";
+import { INVITE_PATH, PEOPLE_PATH, routeOf } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
-import { manageAllRooms, manageRuns, members, work } from "@/screens/areas.ts";
+import { work } from "@/screens/areas.ts";
 import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
 import { type EmailLinkOutcome, SignIn } from "@/screens/SignIn.tsx";
 
 const { Area: Work } = work;
-const { Area: ManageAllRooms } = manageAllRooms;
-const { Area: ManageRuns } = manageRuns;
-const { Area: Members } = members;
 
 /** The page the login lands on when it does not finish (the API redirects there with `?error=`). */
 const SIGN_IN_PATH = "/sign-in";
@@ -52,9 +39,8 @@ const SIGN_IN_PATH = "/sign-in";
 function areaAt(pathname: string) {
   const path = pathname.replace(/\/$/, "");
   if (path === SIGN_IN_PATH || path === INVITE_PATH) return null;
-  if (path === ALL_ROOMS_PATH) return manageAllRooms;
-  if (runsRouteOf(path)) return manageRuns;
-  return isManagePath(path) ? members : work;
+  // #474: every other page is in Work's shell, Library's and Manage's too.
+  return work;
 }
 
 type State =
@@ -119,18 +105,8 @@ function Screens({
     setPath(PEOPLE_PATH);
   }, [path]);
 
-  // #457: a transition, so an area whose chunk is still on its way leaves the screen the person is on, sidebar and
-  // header, until it arrives, instead of the fallback of `App`.
-  useEffect(() => {
-    const onPopState = () => startTransition(() => setPath(window.location.pathname));
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  const go = useCallback((next: string) => {
-    window.history.pushState(null, "", next);
-    startTransition(() => setPath(next));
-  }, []);
+  // #474: the address Work opens at, and the invite, as the browser moves before Work is open; Work follows it then.
+  useEffect(() => followLocation((next) => startTransition(() => setPath(next))));
 
   const reading = useReadRetry(
     useCallback(
@@ -296,65 +272,6 @@ function Screens({
   }
 
   // #123: only Owners see Manage; a member at its address gets Work, as if it did not exist.
-  if (me.workspace.role === "owner" && path.replace(/\/$/, "") === ALL_ROOMS_PATH) {
-    return (
-      <ManageAllRooms
-        client={client}
-        realtime={realtime}
-        user={me.user}
-        workspace={me.workspace}
-        failureText={readFailureText}
-        onSignedOut={signedOut}
-        onSignOut={endSession}
-        onOpenWork={() => go("/")}
-        onOpenLibrary={() => go(AGENTS_PATH)}
-        onOpenMembers={() => go(PEOPLE_PATH)}
-        onOpenRuns={() => go(RUNS_PATH)}
-        onOpenRoom={(roomId) => go(roomPath(roomId))}
-      />
-    );
-  }
-  const runs = runsRouteOf(path);
-  if (me.workspace.role === "owner" && runs) {
-    return (
-      <ManageRuns
-        client={client}
-        realtime={realtime}
-        user={me.user}
-        workspace={me.workspace}
-        onSignedOut={signedOut}
-        onSignOut={endSession}
-        onOpenWork={() => go("/")}
-        onOpenLibrary={() => go(AGENTS_PATH)}
-        onOpenMembers={() => go(PEOPLE_PATH)}
-        onOpenAllRooms={() => go(ALL_ROOMS_PATH)}
-        openingRunId={runs.runId}
-        onOpeningClosed={() => go(RUNS_PATH)}
-      />
-    );
-  }
-  if (me.workspace.role === "owner" && isManagePath(path)) {
-    return (
-      <Members
-        client={client}
-        realtime={realtime}
-        user={me.user}
-        workspace={me.workspace}
-        failureText={readFailureText}
-        onSignedOut={signedOut}
-        onSignOut={endSession}
-        onOpenWork={() => go("/")}
-        onOpenLibrary={() => go(AGENTS_PATH)}
-        onOpenAllRooms={() => go(ALL_ROOMS_PATH)}
-        onOpenRuns={() => go(RUNS_PATH)}
-        onOwnAccessChanged={() => {
-          go("/");
-          void load();
-        }}
-      />
-    );
-  }
-
   return (
     <Work
       client={client}
@@ -368,8 +285,7 @@ function Screens({
       failureText={readFailureText}
       onSignedOut={signedOut}
       onSignOut={endSession}
-      onOpenManage={() => go(PEOPLE_PATH)}
-      onOpenRun={(runId) => go(runPath(runId))}
+      onSessionChanged={() => void load()}
     />
   );
 }
