@@ -623,6 +623,127 @@ const pageOf = (routes: Parameters<typeof renderApp>[0], tool: object = LINEAR) 
     `/library/tools/${LINEAR.id}`,
   );
 
+// fails if: a Tool connected by sign-in calls its account a token, says the shared one or each person's as the
+// other, counts people in the wrong number, or tells to Update list instead of Reconnect
+it.each([
+  ["shared", 0, "Shared · signed in on Oct 25. Agora renews the access on its own."],
+  ["personal", 1, "Personal · 1 person connected their own account. Agora renews each one on its own."],
+  ["personal", 2, "Personal · 2 people connected their own account. Agora renews each one on its own."],
+])("a Tool signed in with the %s account (%i connected) says so under Account", async (accountMode, count, text) => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+  pageOf({}, { ...LINEAR, authMethod: "oauth", accountMode, connectedAccounts: count });
+
+  expect(await screen.findByText("Account")).toBeVisible();
+  expect(screen.queryByText("Token")).toBeNull();
+  expect(screen.getByText(text)).toBeVisible();
+  expect(screen.getByText(/reaches agents only after Reconnect, and as Needs approval\.$/)).toBeVisible();
+});
+
+// fails if: a Tool connected with a token calls it an account, or tells to Reconnect instead of Update list
+it("a Tool connected with a token says so under Token", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
+  pageOf({});
+
+  expect(await screen.findByText("Token")).toBeVisible();
+  expect(screen.queryByText("Account")).toBeNull();
+  expect(screen.getByText("Saved on Oct 25. Agora never shows it again.")).toBeVisible();
+  expect(screen.getByText(/reaches agents only after Update list, and as Needs approval\.$/)).toBeVisible();
+});
+
+// fails if: choosing a Collection as the audience does not send it
+it("choosing a Collection as a Tool's audience sends it", async () => {
+  const { api } = pageOf(
+    {
+      [`PUT /api/library/tools/${LINEAR.id}/audience`]: { status: 200, body: LINEAR },
+    },
+    { ...LINEAR, audience: null },
+  );
+
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Audience: Workspace" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Product docs" }));
+
+  expect(await screen.findByRole("button", { name: "Audience: Product docs" })).toBeVisible();
+  expect(api.bodies).toEqual([{ audience: { collectionId: PRODUCT_DOCS.collectionId } }]);
+});
+
+const ATLAS_ID = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+const usersOf = (agents: Array<{ id: string; name: string; archived: boolean }>) => ({
+  [`/api/library/tools/${LINEAR.id}/agents`]: { status: 200, body: { agents } },
+});
+const openUsedBy = async (name: string) => {
+  fireEvent.mouseDown(await screen.findByRole("tab", { name }));
+  fireEvent.click(screen.getByRole("tab", { name }));
+};
+
+// fails if: a Tool's Used by does not name the agents that have it, archived ones marked, counts wrong, or an agent
+// does not open its page (#429)
+it("a Tool's Used by names the agents that have it, archived ones marked, and opens an agent's page", async () => {
+  pageOf({
+    ...usersOf([
+      { id: ATLAS_ID, name: "Atlas", archived: false },
+      { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2", name: "Old Atlas", archived: true },
+    ]),
+    [`/api/agents/${ATLAS_ID}`]: Promise.withResolvers<never>().promise,
+    [`/api/agents/${ATLAS_ID}/rooms`]: Promise.withResolvers<never>().promise,
+  });
+  expect(await screen.findByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("list", { name: "Operations" })).toBeVisible();
+
+  await openUsedBy("Used by · 2");
+  const list = screen.getByRole("list", { name: "Agents with this tool" });
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual(["Atlas", "Old AtlasArchived agent"]);
+  const atlas = within(list).getByRole("link", { name: "Atlas" });
+  expect(atlas).toHaveAttribute("href", `/library/agents/${ATLAS_ID}`);
+  expect(fireEvent.click(atlas)).toBe(false);
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/agents/${ATLAS_ID}`));
+});
+
+// fails if: a Tool no agent has shows an empty Used by, or a failed reading of it hides the page or cannot be retried
+it("a Tool no agent has says so in Used by, and a failed reading of it can be tried again", async () => {
+  pageOf({
+    [`/api/library/tools/${LINEAR.id}/agents`]: [
+      { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
+      { status: 200, body: { agents: [] } },
+    ],
+  });
+  expect(await screen.findByRole("heading", { level: 1, name: "Linear" })).toBeVisible();
+
+  await openUsedBy("Used by");
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.queryByText("Not used yet")).toBeNull();
+  fireEvent.click(retry);
+  expect(await screen.findByRole("tab", { name: "Used by · 0" })).toBeVisible();
+  expect(screen.getByText("Not used yet")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Agents with this tool" })).toBeNull();
+});
+
+// fails if: leaving a Tool's page leaves the reading of its Used by alive
+it("leaving a Tool's page cancels the reading of its Used by", async () => {
+  const { api } = pageOf({ [`/api/library/tools/${LINEAR.id}/agents`]: Promise.withResolvers<never>().promise });
+  await screen.findByRole("heading", { level: 1, name: "Linear" });
+  const index = api.requests.indexOf(`GET /api/library/tools/${LINEAR.id}/agents`);
+  expect(index).toBeGreaterThan(-1);
+
+  cleanup();
+  expect(api.signals[index]?.aborted).toBe(true);
+});
+
+// fails if: a session that ended while Used by was read does not sign the person out
+it("a Tool's Used by read without a session signs the person out", async () => {
+  pageOf({
+    [`/api/library/tools/${LINEAR.id}/agents`]: {
+      status: 401,
+      body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+    },
+  });
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
 // fails if: the Tool page omits another year from its metadata, saved token or operation update
 it.each([2025, 2027])("a Tool's page includes the year of a connection from %i", async (year) => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
@@ -797,6 +918,18 @@ it("Update list asks for the key again, marks the new operations New, and names 
   expect(document.body.innerHTML).not.toContain(TOKEN);
 });
 
+// fails if: an Update list that brings nothing new does not say so
+it("Update list with the same operations says the Tool offers no new ones", async () => {
+  pageOf({ [`POST /api/library/tools/${LINEAR.id}/token`]: { status: 200, body: LINEAR } });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
+  const dialog = await screen.findByRole("dialog", { name: "Update list" });
+  fireEvent.change(within(dialog).getByLabelText("API key"), { target: { value: TOKEN } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Update list" }));
+
+  expect(await screen.findByText("Linear offers no new operations.")).toBeVisible();
+});
+
 // fails if: Remove tool does not ask first, does not retire the Tool, or leaves the page on a Tool that is gone
 it("Remove tool asks first, retires the Tool and goes back to the list", async () => {
   const { api } = pageOf({
@@ -887,11 +1020,14 @@ it.each(["loaded", "failed"])("a Tool key change clears the previous %s result w
     onRemoved: () => undefined,
     navigate: () => undefined,
     returned: null,
+    onOpenAgent: () => undefined,
   };
   const view = render(<ToolPage {...props} toolId={LINEAR.id} />);
   if (previous === "loaded") await screen.findByRole("heading", { name: "Linear" });
   else await screen.findByRole("alert");
   view.rerender(<ToolPage {...props} toolId={DOCS_SEARCH.id} />);
+  // #429: its Used by is read for the Tool now shown too.
+  await waitFor(() => expect(api.requests).toContain(`GET /api/library/tools/${DOCS_SEARCH.id}/agents`));
   expect(screen.queryByRole("heading", { name: "Linear" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(view.container.querySelector('[data-slot="skeleton"]')).toBeVisible();

@@ -1,4 +1,5 @@
 import {
+  AgentResponse,
   CollectionResponse,
   fromPublicId,
   InviteSentResponse,
@@ -6,6 +7,7 @@ import {
   Problem,
   ToolListResponse,
   ToolResponse,
+  ToolUsersResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
 import { createMcpToolServer } from "@agora/domain";
@@ -256,11 +258,38 @@ const routesOf = (toolId: string) =>
     ["POST", "/library/tools", undefined],
     ["GET", "/library/tools", undefined],
     ["GET", `/library/tools/${toolId}`, undefined],
+    ["GET", `/library/tools/${toolId}/agents`, undefined],
     ["PUT", `/library/tools/${toolId}/audience`, { audience: null }],
     ["PUT", `/library/tools/${toolId}/operations`, { operations: [{ name: "list_issues", access: "read" }] }],
     ["POST", `/library/tools/${toolId}/token`, { token: TOKEN }],
     ["DELETE", `/library/tools/${toolId}`, undefined],
   ] as const;
+
+// fails if: a Tool's Used by does not name the agents whose current version has it, archived ones marked, or names
+// one that never had it (#429)
+it("an Owner reads which agents have the Tool", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const tool = await createdTool(app, owner.session, linear.url);
+  const agent = async (name: string, toolIds: string[]) => {
+    const body = { name, description: "", instructions: "Answer in one sentence.", model: "test-small", toolIds };
+    return expectJson(await send(app, owner.session, "POST", "/agents", body), 201, AgentResponse);
+  };
+  const atlas = await agent("Atlas", [tool.id]);
+  const old = await agent("Old Atlas", [tool.id]);
+  await agent("Without", []);
+  await send(app, owner.session, "POST", `/agents/${old.id}/archive`);
+
+  const used = await expectJson(
+    await app.request(`/library/tools/${tool.id}/agents`, { headers: owner.session }),
+    200,
+    ToolUsersResponse,
+  );
+  expect(used.agents).toEqual([
+    { id: atlas.id, name: "Atlas", archived: false },
+    { id: old.id, name: "Old Atlas", archived: true },
+  ]);
+});
 
 // fails if: a member of the workspace gets anything but 404 from a route of the Tools, or changes the Tool
 it("a member gets 404 from every route of the Tools, and the Tool stays as it was", async () => {

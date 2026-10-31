@@ -52,6 +52,7 @@ import {
   ToolCatalogResponse,
   ToolListResponse,
   ToolResponse,
+  ToolUsersResponse,
   WorkSearchResponse,
   WorkspaceResponse,
   WorkspaceRunResponse,
@@ -1242,6 +1243,14 @@ export const fetchTool = (client: ApiClient, toolId: string, signal?: AbortSigna
     200,
     ToolResponse,
     [400, 403, 404],
+  );
+
+/** #429: the agents that have the Tool, its Used by. */
+export const fetchToolUsers = (client: ApiClient, toolId: string, signal?: AbortSignal) =>
+  read(
+    () => client.library.tools[":toolId"].agents.$get({ param: { toolId } }, { init: { signal } }),
+    200,
+    ToolUsersResponse,
   );
 
 /**
