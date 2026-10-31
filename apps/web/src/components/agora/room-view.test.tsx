@@ -5,6 +5,7 @@ import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { wasRead, writes } from "@/testing/requests.ts";
+import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -55,7 +56,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
       key={room.id}
       client={client}
       realtime={live.realtime}
-      room={room}
+      room={roomAs(room, user.id)}
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
@@ -557,10 +558,10 @@ it("the start of the Room shows the group of its people and agents, beside Add p
   const group = screen.getByRole("button", { name: "2 people and 1 agent in this Room" });
   expect(screen.getByRole("button", { name: "Add people" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Add agent" })).toBeVisible();
-  expect(screen.queryByRole("complementary", { name: "Members" })).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "Room settings" })).toBeNull();
 
   fireEvent.click(group);
-  expect(screen.getByRole("complementary", { name: "Members" })).toBeVisible();
+  expect(screen.getByRole("complementary", { name: "Room settings" })).toBeVisible();
 });
 
 // fails if: a member who is not an admin is offered to add people or agents

@@ -126,6 +126,12 @@ export const RoomResponse = RoomSummary.extend({
   // #365: the Room's last seq, read with the person's membership; the web sends it back as `openedAtSeq` with what
   // they write in this opening. Absent from an API from before #365.
   lastSeq: z.number().int().min(0).optional(),
+  // #420: what the person may change in the Room, as the `policy` module decides; the web shows the controls by them.
+  // False in an answer of an API from before #420, while the web and the API are deployed apart.
+  canRename: z.boolean().default(false),
+  canManageMembers: z.boolean().default(false),
+  canManageAgents: z.boolean().default(false),
+  canManageCollections: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 

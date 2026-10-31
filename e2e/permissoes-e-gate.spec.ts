@@ -189,18 +189,18 @@ async function mentionAtlas(page: Page, request: string) {
   await expect(conversation(page).getByTestId("message-text").filter({ hasText: request })).toHaveCount(1);
 }
 
-/** The panel beside the conversation, opened when another one is in its place. */
-async function showPanel(page: Page, name: "Members" | "Collections") {
-  const panel = page.getByRole("complementary", { name });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name, exact: true }).click();
+/** Room settings beside the conversation, opened when it is closed. */
+async function showPanel(page: Page) {
+  const panel = page.getByRole("complementary", { name: "Room settings" });
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Room settings", exact: true }).click();
   await expect(panel).toBeVisible();
   return panel;
 }
 
 /** Opens the Room's Collections and the dialog that adds one, and ticks `name` in it. */
 async function chooseToAdd(page: Page, name: string) {
-  const panel = await showPanel(page, "Collections");
-  await panel.getByRole("button", { name: "Add collection" }).click();
+  const panel = await showPanel(page);
+  await panel.getByRole("button", { name: "Add Collection" }).click();
   const dialog = page.getByRole("dialog", { name: `Add Collections to ${ROOM}` });
   await tick(dialog.getByRole("checkbox", { name: new RegExp(name) }));
   await dialog.getByRole("button", { name: "Add 1 Collection" }).click();
@@ -261,7 +261,7 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
   // the API, is not offered to ask for it, or the request does not email the Owner (the LogMailer, without a provider,
   // says it did not send it)
   await test.step("1. the admin cannot add Igor, who lacks a Collection of the Room, and asks for his access", async () => {
-    await (await showPanel(julia.page, "Members")).getByRole("button", { name: "Add people" }).click();
+    await (await showPanel(julia.page)).getByRole("button", { name: "Add people" }).click();
     const dialog = julia.page.getByRole("dialog", { name: "Add people" });
     const igor = dialog
       .getByRole("listitem")
@@ -344,9 +344,9 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await expect(
       conversation(julia.page).getByText(`Bruno Martins lost access to ${SALES} and is suspended`),
     ).toBeVisible();
-    await expect(
-      (await showPanel(julia.page, "Members")).getByRole("listitem", { name: /Bruno Martins/ }),
-    ).toContainText("Suspended");
+    await expect((await showPanel(julia.page)).getByRole("listitem", { name: /Bruno Martins/ })).toContainText(
+      "Suspended",
+    );
 
     await send(julia.page, CANARY);
     // Bruno's page reads its list of Rooms again, after the canary was written: the read the person makes now.
@@ -414,7 +414,7 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     // The search, then the reply the model holds.
     await model.requestArrived(before + 2);
 
-    const panel = julia.page.getByRole("complementary", { name: "Collections" });
+    const panel = julia.page.getByRole("complementary", { name: "Room settings" });
     await panel.getByRole("button", { name: `Remove ${PEOPLE}` }).click();
     await julia.page
       .getByRole("alertdialog", { name: `Remove ${PEOPLE}?` })

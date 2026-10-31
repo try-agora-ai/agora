@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
 const person = (n: number, name: string) => ({ id: `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b${n}`, name });
@@ -32,7 +33,7 @@ async function renderRoom() {
         fetch: fakeApiFetch({ [EVENTS]: { status: 200, body: { events: [], lastSeq: 0 } } }).fetch,
       })}
       realtime={live.realtime}
-      room={ROOM}
+      room={roomAs(ROOM, ADA.id)}
       workspaceName="Acme"
       user={{ ...ADA, email: "ada@example.com" }}
       failureText={() => "Could not reach Agora."}
@@ -73,8 +74,8 @@ it("the header shows up to three other people present and how many more, never t
 // fails if: the Members panel does not mark who is present, the person included, or marks someone who is not
 it("the Members panel marks each person present, the person themself included", async () => {
   const source = await renderRoom();
-  fireEvent.click(screen.getByRole("button", { name: "Members" }));
-  const panel = screen.getByRole("complementary", { name: "Members" });
+  fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
+  const panel = screen.getByRole("complementary", { name: "Room settings" });
 
   act(() => source.emit("room.presence", { roomId: ROOM.id, present: [ADA.id, CY.id] }));
 

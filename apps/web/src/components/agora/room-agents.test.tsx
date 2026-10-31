@@ -5,6 +5,7 @@ import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { writes } from "@/testing/requests.ts";
+import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
@@ -59,7 +60,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA, agen
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
-      room={roomWith(agents)}
+      room={roomAs(roomWith(agents), user.id)}
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
@@ -71,8 +72,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA, agen
 }
 
 async function openMembers() {
-  fireEvent.click(await screen.findByRole("button", { name: "Members" }));
-  return screen.getByRole("complementary", { name: "Members" });
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  return screen.getByRole("complementary", { name: "Room settings" });
 }
 const agentsSection = (panel: HTMLElement) => within(panel).getByRole("region", { name: "Agents" });
 const agentRows = (section: HTMLElement) =>

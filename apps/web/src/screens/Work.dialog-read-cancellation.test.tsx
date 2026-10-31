@@ -10,7 +10,7 @@ it.each([
     paths: [`/api/rooms/${ROOM_A.id}/candidates`, `/api/rooms/${ROOM_A.id}/collections`],
     count: 6,
   },
-  { name: "Add collection", paths: [`/api/rooms/${ROOM_A.id}/collections/linkable`], count: 3 },
+  { name: "Add Collection", paths: [`/api/rooms/${ROOM_A.id}/collections/linkable`], count: 3 },
 ])("opening and closing $name three times leaves no candidate reading alive", async ({ name, paths, count }) => {
   const { api } = renderApp(
     {
@@ -25,13 +25,13 @@ it.each([
     `/rooms/${ROOM_A.id}`,
   );
   await screen.findByRole("button", { name: "Add agent" });
-  if (name === "Add collection") fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+  if (name === "Add Collection") fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
   const readings = () => api.signals.filter((_, index) => paths.some((path) => api.requests[index] === `GET ${path}`));
 
   for (let opening = 0; opening < 3; opening++) {
     fireEvent.click(screen.getByRole("button", { name }));
     const dialog = screen.getByRole("dialog", {
-      name: name === "Add collection" ? "Add Collections to Product launch" : name,
+      name: name === "Add Collection" ? "Add Collections to Product launch" : name,
     });
     expect(readings().at(-1)?.aborted).toBe(false);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

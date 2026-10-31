@@ -115,6 +115,11 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     members: [{ userId: expect.stringMatching(/^user_/), name: "Ada", role: "admin", status: "active" }],
     agents: [],
     lastSeq: 0,
+    // #420: the creator is the Room's admin, and the reading says what that lets them change.
+    canRename: true,
+    canManageMembers: true,
+    canManageAgents: true,
+    canManageCollections: true,
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({

@@ -370,16 +370,15 @@ test("an agent mention delivers one formatted cited answer to all three people",
       await tick(access.getByRole("checkbox", { name: new RegExp(name) }));
     await access.getByRole("button", { name: "Give access", exact: true }).click();
     await expect(access).toHaveCount(0);
-    await igor.page.getByRole("button", { name: "Collections", exact: true }).click();
-    await igor.page
-      .getByRole("complementary", { name: "Collections" })
-      .getByRole("button", { name: "Add collection" })
-      .click();
+    const settings = igor.page.getByRole("complementary", { name: "Room settings" });
+    if (!(await settings.isVisible()))
+      await igor.page.getByRole("button", { name: "Room settings", exact: true }).click();
+    await settings.getByRole("button", { name: "Add Collection" }).click();
     const collections = igor.page.getByRole("dialog", { name: /^Add Collections to/ });
     await tick(collections.getByRole("checkbox", { name: new RegExp(collection) }));
     await collections.getByRole("button", { name: "Add 1 Collection" }).click();
     await expect(collections).toHaveCount(0);
-    await igor.page.getByRole("button", { name: "Collections", exact: true }).click();
+    await igor.page.getByRole("button", { name: "Room settings", exact: true }).click();
     await helena.page.goto(path);
     await expect(composer(helena.page)).toBeVisible();
 

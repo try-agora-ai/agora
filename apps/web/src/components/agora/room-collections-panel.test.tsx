@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
 // #259: the Collections panel of a Room (design/242-room-collections): everyone sees the Collections the Room's agents
@@ -44,7 +45,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
-      room={ROOM}
+      room={roomAs(ROOM, user.id)}
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
@@ -56,8 +57,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
 }
 
 async function openCollections() {
-  fireEvent.click(await screen.findByRole("button", { name: "Collections" }));
-  return screen.findByRole("complementary", { name: "Collections" });
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  return screen.findByRole("complementary", { name: "Room settings" });
 }
 
 // fails if: a member is offered to add or remove a Collection, or does not see the ones the Room uses
@@ -69,7 +70,7 @@ it("a member sees the Room's Collections and who added each, without Add collect
   expect(await within(panel).findByText("Sales playbook")).toBeTruthy();
   expect(within(panel).getByText("Added by Ada Lovelace")).toBeTruthy();
   expect(within(panel).getByText("Only Room admins add and remove Collections.")).toBeTruthy();
-  expect(within(panel).queryByRole("button", { name: "Add collection" })).toBeNull();
+  expect(within(panel).queryByRole("button", { name: "Add Collection" })).toBeNull();
   expect(within(panel).queryByRole("button", { name: "Remove Sales playbook" })).toBeNull();
 });
 
@@ -93,7 +94,7 @@ it("the panel and Add Collections say where the items of each Collection come fr
 
   const panel = await openCollections();
   expect(await within(panel).findByText("Notion, Google Drive and Files · Added by Ada Lovelace")).toBeTruthy();
-  fireEvent.click(within(panel).getByRole("button", { name: "Add collection" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
   const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   const option = (name: string) =>
     within(dialog)
@@ -117,7 +118,7 @@ it("an admin adds a Collection: the dialog marks the one already in the Room, an
   });
 
   const panel = await openCollections();
-  fireEvent.click(within(panel).getByRole("button", { name: "Add collection" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
   const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   const inRoom = await within(dialog).findByRole("checkbox", { name: /Sales playbook/ });
   expect(inRoom).toHaveProperty("checked", true);
@@ -158,7 +159,7 @@ it("when the second of two Collections fails, the first is listed once, in the R
   });
 
   const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
   const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Marketing/ }));
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Onboarding/ }));
@@ -192,7 +193,7 @@ it("an admin who tries again after a lost answer resends the same eventId", asyn
   });
 
   const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
   const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
@@ -230,7 +231,7 @@ it("a chosen Collection linked meanwhile by another admin leaves the selection, 
   await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
   const source = api.live.latest();
   act(() => source.emit("ready", { rooms: [] }));
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
   const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Sales playbook/ }));
@@ -281,7 +282,7 @@ it("a Collection linked through the live stream after a lost answer, removed and
   await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
   const source = api.live.latest();
   act(() => source.emit("ready", { rooms: [] }));
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
   let dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
   fireEvent.click(within(dialog).getByRole("checkbox", { name: /Sales playbook/ }));
@@ -298,7 +299,7 @@ it("a Collection linked through the live stream after a lost answer, removed and
   const confirm = await screen.findByRole("alertdialog", { name: "Remove Onboarding?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(within(panel).queryByText("Onboarding")).toBeNull());
-  fireEvent.click(within(panel).getByRole("button", { name: "Add collection" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
   dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
@@ -334,7 +335,7 @@ it("an admin removes a Collection after confirming, and the line joins the conve
     "textContent",
     "Ada Lovelace removed the Collection Sales playbook",
   );
-  expect(await within(panel).findByText("No Collections yet")).toBeTruthy();
+  expect(await within(panel).findByText("No Collections yet.")).toBeTruthy();
 });
 
 // fails if: a removal whose answer was lost is tried again with a new eventId, so the API could remove it twice (ADR-0030)
@@ -365,17 +366,17 @@ it("an admin who confirms a removal again after a lost answer resends the same e
   expect(api.bodies[1]).toEqual(api.bodies[0]);
 });
 
-// fails if: an empty Room does not say so, differently for who may add and who may not
+// fails if: an empty Room does not say so, or offers to add to who may not
 it.each([
-  ["an admin", ADA, "No Collections yet", true],
-  ["a member", BEA, "No Collections in this Room", false],
-])("%s sees a Room without Collections as such", async (_who, user, title, canAdd) => {
+  ["an admin", ADA, true],
+  ["a member", BEA, false],
+])("%s sees a Room without Collections as such", async (_who, user, canAdd) => {
   renderRoom({ [COLLECTIONS]: { status: 200, body: { collections: [] } } }, user);
 
   const panel = await openCollections();
 
-  expect(await within(panel).findByRole("heading", { name: title })).toBeTruthy();
-  expect(within(panel).queryByRole("button", { name: "Add collection" }) !== null).toBe(canAdd);
+  expect(await within(panel).findByText("No Collections yet.")).toBeTruthy();
+  expect(within(panel).queryByRole("button", { name: "Add Collection" }) !== null).toBe(canAdd);
 });
 
 // fails if: an admin without access to any Collection gets an empty list to submit instead of being told why
@@ -386,7 +387,7 @@ it("an admin with access to no Collection is told to ask an Owner, with only Clo
   });
 
   const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
   const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
 
   expect(await within(dialog).findByText("You don't have access to any Collection")).toBeTruthy();
@@ -410,7 +411,7 @@ it("the panel and Add Collections say everyone in the Room needs access, not tha
       "Agents in this Room search these Collections when they answer. Only people with access to all of them can be in the Room.",
     ),
   ).toBeTruthy();
-  fireEvent.click(within(panel).getByRole("button", { name: "Add collection" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
   const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
 
   expect(
@@ -449,7 +450,7 @@ it("when members lack access, the refusal names the first five who lack it, +N m
     },
   });
   const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
   const adding = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(adding).findByRole("checkbox", { name: /Sales playbook/ }));
 
@@ -503,7 +504,7 @@ it("the refusal for one member says one member, with no +N more", async () => {
     },
   });
   const panel = await openCollections();
-  fireEvent.click(await within(panel).findByRole("button", { name: "Add collection" }));
+  fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
   const adding = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(adding).findByRole("checkbox", { name: /Sales playbook/ }));
   fireEvent.click(within(adding).getByRole("button", { name: "Add 1 Collection" }));

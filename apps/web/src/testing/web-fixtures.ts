@@ -23,8 +23,23 @@ export const ROOM_NEW = {
   createdAt: "2026-10-03T10:00:00.000Z",
 };
 export const ROOMS = { status: 200, body: { rooms: [ROOM_A, ROOM_B] } };
+/** The flags the API answers a Room's admin with (#420), for a fake reading of the Room. */
+export const ADMIN_FLAGS = {
+  canRename: true,
+  canManageMembers: true,
+  canManageAgents: true,
+  canManageCollections: true,
+};
 export const roomDetail = (room: typeof ROOM_A) => ({
   status: 200,
-  body: { ...room, members: [{ userId: USER.id, name: USER.name, role: "admin" }] },
+  body: { ...room, members: [{ userId: USER.id, name: USER.name, role: "admin" }], ...ADMIN_FLAGS },
 });
+/** The Room as the API reads it for `userId` (#420): the admin flags when the fixture makes them an active admin. */
+export const roomAs = <R extends { members: Array<{ userId: string; role: string; status?: string }> }>(
+  room: R,
+  userId: string,
+) =>
+  room.members.some((member) => member.userId === userId && member.role === "admin" && member.status !== "suspended")
+    ? { ...room, ...ADMIN_FLAGS }
+    : room;
 export const NO_EVENTS = { status: 200, body: { events: [], lastSeq: 0 } };

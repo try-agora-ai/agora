@@ -4,9 +4,10 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { roomAs } from "@/testing/web-fixtures.ts";
 import { RoomView } from "./room-view.tsx";
 
-// Renaming a Room (#115, item 4): an admin renames it from its header; every member follows the log.
+// Renaming a Room (#115, item 4): an admin renames it in place in Room settings (#420); every member follows the log.
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 const BEA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bea Souza", email: "bea@example.com" };
@@ -24,6 +25,7 @@ const ROOM = {
 const EVENTS = `/api/rooms/${ROOM_ID}/events`;
 const RENAME = `PATCH /api/rooms/${ROOM_ID}`;
 const EMPTY = { status: 200, body: { events: [], lastSeq: 0 } };
+const COLLECTIONS = `/api/rooms/${ROOM_ID}/collections`;
 const renamed = (seq: number, name: string) => ({
   seq,
   eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
@@ -34,14 +36,14 @@ const renamed = (seq: number, name: string) => ({
 });
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA) {
-  const api = fakeApiFetch(routes);
+  const api = fakeApiFetch({ [COLLECTIONS]: { status: 200, body: { collections: [] } }, ...routes });
   const live = fakeRealtime();
   const names: string[] = [];
   render(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
-      room={ROOM}
+      room={roomAs(ROOM, user.id)}
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
@@ -54,24 +56,25 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
 }
 
 async function renameTo(name: string) {
-  fireEvent.click(await screen.findByRole("button", { name: "Rename Room" }));
-  const dialog = await screen.findByRole("dialog", { name: "Rename room" });
-  const field = within(dialog).getByRole("textbox", { name: "Name" });
+  fireEvent.click(await screen.findByRole("button", { name: "General" }));
+  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Rename Room" }));
+  const field = within(panel).getByRole("textbox", { name: "Room name" });
   expect(field).toHaveValue("General");
   fireEvent.change(field, { target: { value: name } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-  return dialog;
+  fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+  return panel;
 }
 
 // fails if: an admin cannot rename the Room, the request is wrong, or the new name does not reach the header and list
-it("an admin renames the Room from its header, and the header, the conversation and the list follow", async () => {
+it("an admin renames the Room in Room settings, and the header, the conversation and the list follow", async () => {
   const api = renderRoom({ [EVENTS]: EMPTY, [RENAME]: { status: 201, body: renamed(1, "Acme team") } }, ADA);
 
   await renameTo("Acme team");
 
   expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Acme team");
   expect(screen.getByRole("note")).toHaveTextContent("Ada Lovelace renamed the Room to Acme team");
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Room name" })).toBeNull());
   expect(
     RenameRoomBody.array()
       .parse(api.bodies)
@@ -84,13 +87,14 @@ it("an admin renames the Room from its header, and the header, the conversation 
 it("a member who is not an admin does not see Rename Room", async () => {
   renderRoom({ [EVENTS]: EMPTY }, BEA);
 
-  await screen.findByText("This is the start of General");
+  fireEvent.click(await screen.findByRole("button", { name: "General" }));
 
-  expect(screen.queryByRole("button", { name: "Rename Room" })).toBeNull();
+  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  expect(within(panel).queryByRole("button", { name: "Rename Room" })).toBeNull();
 });
 
-// fails if: a refusal of the API closes the dialog or changes the name on screen
-it("a refused rename keeps the dialog open with the reason, and the name stays", async () => {
+// fails if: a refusal of the API closes the field or changes the name on screen
+it("a refused rename keeps the field open with the reason, and the name stays", async () => {
   renderRoom(
     {
       [EVENTS]: EMPTY,
@@ -108,11 +112,11 @@ it("a refused rename keeps the dialog open with the reason, and the name stays",
     ADA,
   );
 
-  const dialog = await renameTo("Acme team");
+  const panel = await renameTo("Acme team");
 
-  expect(await within(dialog).findByText("Only admins of the Room can rename it.")).toBeVisible();
-  // The open dialog hides the rest of the page from the accessibility tree.
-  expect(screen.getByRole("heading", { level: 1, hidden: true })).toHaveTextContent("General");
+  expect(await within(panel).findByText("Only admins of the Room can rename it.")).toBeVisible();
+  expect(within(panel).getByRole("textbox", { name: "Room name" })).toHaveValue("Acme team");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("General");
 });
 
 // fails if: a member does not see a rename made by someone else while the Room is open
@@ -129,10 +133,10 @@ it("a rename by an admin reaches a member with the Room open, without reloading"
   await waitFor(() => expect(names).toEqual(["Acme team"]));
 });
 
-/** Types `name` in the open rename dialog and saves it. */
-function saveIn(dialog: HTMLElement, name: string) {
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: name } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+/** Types `name` in the open rename field and saves it. */
+function saveIn(panel: HTMLElement, name: string) {
+  fireEvent.change(within(panel).getByRole("textbox", { name: "Room name" }), { target: { value: name } });
+  fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
 }
 
 // fails if: a retry of the same name after a lost answer goes with a new eventId, which could rename twice
@@ -144,9 +148,9 @@ it.each([new TypeError("Failed to fetch"), { status: 503, body: {} }])(
       ADA,
     );
 
-    const dialog = await renameTo("Acme team");
-    expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
-    saveIn(dialog, "Acme team");
+    const panel = await renameTo("Acme team");
+    expect(await within(panel).findByText("Could not reach Agora.")).toBeVisible();
+    saveIn(panel, "Acme team");
 
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Acme team");
     const [first, again] = RenameRoomBody.array().parse(api.bodies);
@@ -164,9 +168,9 @@ it("saving a different name after a lost answer sends it with a new eventId", as
     ADA,
   );
 
-  const dialog = await renameTo("First name");
-  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
-  saveIn(dialog, "Second name");
+  const panel = await renameTo("First name");
+  expect(await within(panel).findByText("Could not reach Agora.")).toBeVisible();
+  saveIn(panel, "Second name");
 
   expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Second name");
   const sent = RenameRoomBody.array().parse(api.bodies);

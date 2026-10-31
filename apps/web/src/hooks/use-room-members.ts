@@ -2,6 +2,7 @@ import type { AgentResponse, MeResponse, RoomCandidatesResponse, RoomEvent, Room
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { MemberAction } from "@/components/agora/member-row.tsx";
 import { useReadSignal } from "@/hooks/use-read-signal.ts";
+import type { RoomPermissions } from "@/hooks/use-room-permissions.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -24,7 +25,10 @@ export type Candidates = { people: RoomCandidatesResponse["people"]; requirement
 export type AddFailure = string | { missing: RoomCandidatesResponse["people"][number]["missingCollections"] };
 type Agent = RoomResponse["agents"][number];
 /** The Room as opened; one read before #17 has no agents, and one before #310 no member status. */
-type OpenedRoom = Omit<RoomResponse, "agents" | "members"> & { agents?: Agent[]; members: OpenedMember[] };
+type OpenedRoom = Omit<RoomResponse, "agents" | "members" | keyof RoomPermissions> & {
+  agents?: Agent[];
+  members: OpenedMember[];
+};
 /** A destructive change waiting for the person to confirm it. */
 type Confirming = { action: "remove" | "leave"; member: Member };
 
