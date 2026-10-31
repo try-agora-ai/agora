@@ -184,11 +184,7 @@ it.each([
   fireEvent.click(within(shown).getByRole("button", { name: button }));
 
   await waitFor(() => expect(within(shown).queryByRole("alert")).toBeNull());
-  expect(
-    within(shown)
-      .getAllByRole("button")
-      .map((each) => (each as HTMLButtonElement).disabled),
-  ).toEqual([true, true]);
+  for (const each of within(shown).getAllByRole("button")) expect(each).toBeDisabled();
   await act(async () => held.resolve({ status: 503, body: null }));
 });
 
@@ -283,8 +279,7 @@ it("a dismissal that did not go through is said, and trying again sends the same
   fireEvent.click(within(shown).getByRole("button", { name: "Dismiss" }));
 
   await waitFor(() => expect(api.bodies).toHaveLength(2));
-  const [first, second] = api.bodies as Array<{ eventId: string }>;
-  expect(second?.eventId).toBe(first?.eventId);
+  expect(api.bodies[1]).toEqual(api.bodies[0]);
   expect(within(shown).getByRole("alert")).toHaveTextContent("Couldn't dismiss the request. Try again.");
 });
 
