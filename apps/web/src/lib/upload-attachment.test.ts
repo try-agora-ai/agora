@@ -44,6 +44,7 @@ it("sends the file in the form's file part to the Room, and answers the attachme
 it.each([
   [413, { detail: "file: Send a file of at most 10 MB." }, "Send a file of at most 10 MB."],
   [415, { detail: "file: Send an image." }, "Send an image."],
+  [415, { detail: "Rename the file: then send it." }, "Rename the file: then send it."],
   [403, { detail: "Join the Room to write in it." }, "Join the Room to write in it."],
   [409, { detail: "This Room is archived." }, "This Room is archived."],
   [403, {}, "Forbidden"],

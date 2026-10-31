@@ -11,6 +11,7 @@ import { RoomView } from "./room-view.tsx";
 
 const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const MAYA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const PLAN = { id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1", name: "Plan.md", kind: "md", sizeBytes: 6 };
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () => void = () => undefined) {
@@ -28,7 +29,10 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () 
           id: ROOM_ID,
           name: "Product launch",
           createdAt: "2026-10-02T10:00:00.000Z",
-          members: [{ userId: ADA.id, name: ADA.name, role: "admin" }],
+          members: [
+            { userId: ADA.id, name: ADA.name, role: "admin" },
+            { userId: MAYA, name: "Maya Reis", role: "member" },
+          ],
           agents: [],
         },
         ADA.id,
@@ -175,4 +179,38 @@ it("a message without files is sent and shown without any", async () => {
   await waitFor(() => expect(api.requests).toContain(MESSAGES));
   expect(Object.keys(Object(api.bodies.at(-1))).sort()).toEqual(["eventId", "text"]);
   expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+});
+
+// fails if: a message refused without files or mentions breaks the composer instead of coming back
+it("a plain message the API refuses comes back to the composer", async () => {
+  renderRoom({
+    [MESSAGES]: {
+      status: 400,
+      body: {
+        type: "about:blank",
+        status: 400,
+        code: "validation_failed",
+        title: "Invalid",
+        detail: "text: Too long.",
+      },
+    },
+  });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  send("plain");
+
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("plain"));
+  expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+});
+
+// fails if: a message with a mention and no file is sent without its mention
+it("a message with a mention and no file is sent with the mention only", async () => {
+  const api = renderRoom({ [MESSAGES]: { status: 503, body: {} } });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  send("@Maya Reis hi");
+
+  await waitFor(() => expect(api.requests).toContain(MESSAGES));
+  const body = Object(api.bodies.at(-1));
+  expect([body.mentions, "attachments" in body]).toEqual([[{ type: "user", id: MAYA }], false]);
 });

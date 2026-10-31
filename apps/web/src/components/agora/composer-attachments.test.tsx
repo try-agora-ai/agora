@@ -242,6 +242,18 @@ it("a file removed while on its way does not come back", async () => {
   expect(chips()).not.toBeInTheDocument();
 });
 
+// fails if: a refusal of a file already removed is still said
+it("a refusal of a file removed while on its way says nothing", async () => {
+  const files = attachments();
+  renderComposer(files.onAttach);
+  choose(fileOf("Plan.md"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove Plan.md" }));
+  await files.answer({ ok: false, message: "Try again in a moment." });
+
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
 // fails if: dropping or pasting what is not a file is taken from the browser, so pasted text never reaches the message
 it("dropping or pasting without files is left to the browser; with files the composer takes it", () => {
   const files = attachments();
@@ -281,9 +293,12 @@ it("the file chooser stays out of the Tab order and is new after each choice", (
   const before = chooser();
 
   choose(fileOf("Plan.md"));
+  const second = chooser();
+  choose(fileOf("Notes.md"));
 
   expect(before).toHaveAttribute("tabindex", "-1");
-  expect(chooser()).not.toBe(before);
+  expect(second).not.toBe(before);
+  expect(chooser()).not.toBe(second);
 });
 
 // fails if: a message given back without files, or while files are already on it, changes the files
