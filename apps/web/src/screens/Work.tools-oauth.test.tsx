@@ -51,14 +51,16 @@ async function choose(name: string) {
   fireEvent.click(within(card).getByRole("button"));
 }
 
-// fails if: Add tool does not sign in by default, sends anything but the server asked for, or does not leave for it
-it("Add tool signs in at Linear by default: Continue to Linear asks the API and leaves for the server", async () => {
+// fails if: Add tool does not sign in by default, does not say it is opening the sign-in, sends anything but the server
+// asked for, or does not leave for it
+it("Add tool signs in at Linear by default: Set up connection asks the API and leaves for the server", async () => {
+  const started = Promise.withResolvers<{ status: number; body: unknown }>();
   const { api, visited } = renderApp(
     {
       ...BASE,
       "/api/library/tools": { status: 200, body: { tools: [] } },
       "/api/library/tools/catalog": CATALOG,
-      "POST /api/library/tools/oauth/start": START,
+      "POST /api/library/tools/oauth/start": started.promise,
     },
     "/library/tools",
   );
@@ -71,6 +73,9 @@ it("Add tool signs in at Linear by default: Continue to Linear asks the API and 
   expect(within(dialog).getByRole("button", { name: "Use a token instead" })).toBeVisible();
   expect(within(dialog).queryByLabelText("API key")).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "Set up connection" }));
+  expect(await within(dialog).findByRole("button", { name: "Opening the sign-in…" })).toBeDisabled();
+  expect(within(dialog).getByRole("status")).toHaveTextContent("Opening the sign-in of Linear…");
+  started.resolve(START);
 
   await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
   expect(api.bodies.at(-1)).toEqual({
