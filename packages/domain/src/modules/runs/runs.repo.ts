@@ -505,6 +505,10 @@ export type ToolCallRecord = {
   outcome: string;
 };
 
+// The database checks the kind (`run_tool_call_kind_check`); this only narrows its text.
+const isToolCallKind = (kind: string): kind is ToolCallRecord["kind"] =>
+  kind === "search" || kind === "operation" || kind === "wait";
+
 /** #667: records one tool call of a run, after it ended. */
 export async function insertToolCall(
   db: Db | Tx,
@@ -537,5 +541,5 @@ export async function listToolCalls(db: Db | Tx, auth: AuthContext, runIds: stri
     .from(runToolCall)
     .where(and(inWorkspace(runToolCall.workspaceId, auth), inArray(runToolCall.runId, runIds)))
     .orderBy(asc(runToolCall.position));
-  return rows.map((row) => ({ ...row, kind: row.kind as ToolCallRecord["kind"] }));
+  return rows.flatMap((row) => (isToolCallKind(row.kind) ? [{ ...row, kind: row.kind }] : []));
 }
