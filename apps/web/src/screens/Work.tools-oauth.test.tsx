@@ -70,8 +70,9 @@ it("Add tool signs in at Linear by default: Set up connection asks the API and l
 
   expect(within(dialog).getByRole("radio", { name: /^Shared account/ })).toBeChecked();
   expect(within(dialog).getByRole("radio", { name: /^Personal accounts/ })).not.toBeChecked();
-  expect(within(dialog).getByRole("button", { name: "Use a token instead" })).toBeVisible();
-  expect(within(dialog).queryByLabelText("API key")).toBeNull();
+  // #717: a server of the catalog connects by signing in alone.
+  expect(within(dialog).queryByRole("button", { name: "Use a token instead" })).toBeNull();
+  expect(within(dialog).queryByLabelText("Token")).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "Set up connection" }));
   expect(await within(dialog).findByRole("button", { name: "Opening the sign-in…" })).toBeDisabled();
   expect(within(dialog).getByRole("status")).toHaveTextContent("Opening the sign-in of Linear…");
@@ -242,9 +243,9 @@ it("the catalog's search says how many tools it shows, and when none matches", a
   expect(within(dialog).getByRole("status")).toHaveTextContent('No tool matches "zzz".');
 });
 
-// fails if: configuring a server does not offer the token instead of signing in and back, Cancel closes the whole
-// catalog instead of going back to it, or Add MCP server does not ask for the server's name and address (#708)
-it("configuring goes back to the catalog on Cancel, and switches between signing in and a token", async () => {
+// fails if: Cancel closes the whole catalog instead of going back to it, Add MCP server does not ask for the server's
+// name and address, or does not switch between signing in and a token (#708; #717: only Add MCP server has a token)
+it("configuring goes back to the catalog on Cancel, and Add MCP server switches between signing in and a token", async () => {
   renderApp(
     {
       ...BASE,
@@ -265,20 +266,7 @@ it("configuring goes back to the catalog on Cancel, and switches between signing
   fireEvent.click(within(configure).getByRole("radio", { name: /^Shared account/ }));
   expect(within(configure).getByRole("radio", { name: /^Personal accounts/ })).not.toBeChecked();
 
-  fireEvent.click(within(configure).getByRole("button", { name: "Use a token instead" }));
-  const key = within(configure).getByLabelText("API key");
-  expect(key).toHaveAttribute("type", "password");
-  expect(key).toHaveAttribute("placeholder", "Paste the API key");
-  expect(key).toHaveAccessibleDescription(
-    "Create it in Linear, signed in as a dedicated account. Agora keeps it in its vault and never shows it again.",
-  );
-  const account = within(configure).getByLabelText("Account");
-  expect(account).toHaveAttribute("placeholder", "agora-bot@acme.com");
-  expect(account).toHaveAccessibleDescription("Whose token it is. People see it, so they know who acts in Linear.");
-  expect(within(configure).queryByRole("radio")).toBeNull();
-  fireEvent.click(within(configure).getByRole("button", { name: "Sign in instead" }));
-  expect(within(configure).queryByLabelText("API key")).toBeNull();
-  expect(within(configure).getByRole("radio", { name: /^Shared account/ })).toBeChecked();
+  expect(within(configure).queryByRole("button", { name: "Use a token instead" })).toBeNull();
   fireEvent.click(within(configure).getByRole("button", { name: "Cancel" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Configure Linear" })).toBeNull());
@@ -288,6 +276,21 @@ it("configuring goes back to the catalog on Cancel, and switches between signing
   const custom = screen.getByRole("dialog", { name: "Add MCP server" });
   expect(within(custom).getByLabelText("Name")).toBeVisible();
   expect(within(custom).getByLabelText("Address")).toBeVisible();
+  fireEvent.change(within(custom).getByLabelText("Name"), { target: { value: "Docs" } });
+  fireEvent.click(within(custom).getByRole("button", { name: "Use a token instead" }));
+  const key = within(custom).getByLabelText("Token");
+  expect(key).toHaveAttribute("type", "password");
+  expect(key).toHaveAttribute("placeholder", "Paste the token");
+  expect(key).toHaveAccessibleDescription(
+    "Create it in Docs, signed in as a dedicated account. Agora keeps it in its vault and never shows it again.",
+  );
+  const account = within(custom).getByLabelText("Account");
+  expect(account).toHaveAttribute("placeholder", "agora-bot@acme.com");
+  expect(account).toHaveAccessibleDescription("Whose token it is. People see it, so they know who acts in Docs.");
+  expect(within(custom).queryByRole("radio")).toBeNull();
+  fireEvent.click(within(custom).getByRole("button", { name: "Sign in instead" }));
+  expect(within(custom).queryByLabelText("Token")).toBeNull();
+  expect(within(custom).getByRole("radio", { name: /^Shared account/ })).toBeChecked();
   fireEvent.click(within(custom).getByRole("button", { name: "Cancel" }));
 
   // Escape on the catalog closes Add tool.
@@ -363,8 +366,9 @@ it("a Reconnect in the catalog the API refuses says why, and the card can be cli
   expect(within(within(dialog).getByRole("listitem", { name: "Notion" })).getByRole("button")).toBeEnabled();
 });
 
-// fails if: a server without a sign-in Agora can use is not told apart, or points to a way the dialog does not have
-it("a server without a sign-in Agora can use says to use a token instead", async () => {
+// fails if: a server of the catalog without a sign-in Agora can use is not told apart, or points to a token its dialog
+// does not offer (#717: it points to Add MCP server)
+it("a server of the catalog without a sign-in Agora can use says to add it with Add MCP server", async () => {
   const { visited } = renderApp(
     {
       ...BASE,
@@ -382,10 +386,40 @@ it("a server without a sign-in Agora can use says to use a token instead", async
 
   expect(
     await within(screen.getByRole("dialog", { name: "Configure Linear" })).findByText(
-      "Linear doesn't offer a sign-in Agora can use. Choose Use a token instead, and paste one of the shared account.",
+      "Linear doesn't offer a sign-in Agora can use. Add it with Add MCP server and a token of the shared account.",
     ),
   ).toBeVisible();
   expect(visited).toEqual([]);
+});
+
+// fails if: a server added by its address without a sign-in Agora can use does not point to its token (#717)
+it("a server added by its address without a sign-in Agora can use says to use a token instead", async () => {
+  renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": CATALOG,
+      "POST /api/library/tools/oauth/start": {
+        status: 422,
+        body: { type: "about:blank", title: "No", status: 422, code: "tool_oauth_unavailable", detail: "No." },
+      },
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Add tools" })).getByRole("button", { name: "Add MCP server" }),
+  );
+  const custom = screen.getByRole("dialog", { name: "Add MCP server" });
+  fireEvent.change(within(custom).getByLabelText("Name"), { target: { value: "Docs" } });
+  fireEvent.change(within(custom).getByLabelText("Address"), { target: { value: "https://mcp.docs.acme.com/mcp" } });
+  fireEvent.click(within(custom).getByRole("button", { name: "Set up connection" }));
+
+  expect(
+    await within(custom).findByText(
+      "Docs doesn't offer a sign-in Agora can use. Choose Use a token instead, and paste one of the shared account.",
+    ),
+  ).toBeVisible();
 });
 
 // fails if: a Connected server of the catalog does not open its Tool
