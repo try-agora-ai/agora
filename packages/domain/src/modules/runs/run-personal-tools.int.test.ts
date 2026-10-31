@@ -7,7 +7,7 @@ import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools } from "../../testing/tools.ts";
 import { classifyToolOperations, completeToolOAuth, startOwnToolAccount, startToolOAuth } from "../library/index.ts";
-import { postMessage } from "../rooms/index.ts";
+import { listRoomEvents, postMessage } from "../rooms/index.ts";
 import { decideApproval } from "./decide-approval.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
@@ -157,6 +157,11 @@ it("only who asked for the run decides a write made with their own account", asy
   const byBea = await decide(member);
   const byAda = await decide(owner);
 
+  // #693: the request says whose own account it uses, for the Room to show the decision to them alone.
+  const log = await listRoomEvents(deps, owner, { roomId, limit: 100 });
+  if (!log.ok) throw new Error(log.error.code);
+  const requested = log.value.events.find((event) => event.type === "approval.requested");
+  expect(requested?.type === "approval.requested" && requested.payload.accountOwner).toBe(owner.userId);
   expect(byBea).toEqual({ ok: false, error: { code: "cannot_decide_approval" } });
   expect(byAda.ok && byAda.value.decision).toBe("approved");
 });
