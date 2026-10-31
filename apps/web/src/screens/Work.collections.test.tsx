@@ -26,11 +26,13 @@ it("Library lists Agents and Collections, and Collections opens the list at its 
     within(await screen.findByRole("navigation", { name: "Sidebar" })).getByRole("button", { name: "Library" }),
   );
   const library = within(sidebar()).getByRole("list", { name: "Library" });
+  // #425: the tree under Collections lists the Collections the person sees, on any page of Library.
+  await within(library).findByRole("link", { name: "Product docs" });
   expect(
     within(library)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Agents", "Collections"]);
+  ).toEqual(["Agents", "Collections", "Product docs"]);
   fireEvent.click(within(library).getByRole("link", { name: "Collections" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
@@ -51,7 +53,7 @@ it("a Collection of the list opens its page, and its address opens it again", as
     "/library/collections",
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "Product docs" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Open Product docs" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Product docs" })).toBeVisible();
   expect(window.location.pathname).toBe(`/library/collections/${DOCS.id}`);
 });
@@ -59,7 +61,12 @@ it("a Collection of the list opens its page, and its address opens it again", as
 // fails if: a member at the address of a Collection without access learns it exists
 it("a member at the address of a Collection without access reads Page not found", async () => {
   renderApp(
-    { "/api/me": AS_MEMBER, "/api/rooms": NO_ROOMS, [`/api/collections/${DOCS.id}`]: NOT_FOUND },
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": NO_ROOMS,
+      "/api/collections": { status: 200, body: { collections: [], canCreate: false } },
+      [`/api/collections/${DOCS.id}`]: NOT_FOUND,
+    },
     `/library/collections/${DOCS.id}`,
   );
 
@@ -69,8 +76,8 @@ it("a member at the address of a Collection without access reads Page not found"
   );
 });
 
-// fails if: New collection does not open the editor, at its own address
-it("an Owner's New collection opens the editor at its address", async () => {
+// fails if: Create Collection does not open the editor, at its own address
+it("an Owner's Create Collection opens the editor at its address", async () => {
   renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -81,7 +88,61 @@ it("an Owner's New collection opens the editor at its address", async () => {
     "/library/collections",
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "New collection" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create Collection" }));
   expect(await screen.findByRole("heading", { level: 1, name: "New collection" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/collections/new");
+});
+
+// fails if: the tree of Library leaves out a Collection the Owner sees, lists what is in one, or does not open it (#425)
+it("an Owner's tree lists every Collection, not their content, and opens one", async () => {
+  const board = { ...DOCS, id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c2", name: "Board materials" };
+  const docs = {
+    ...DOCS,
+    canManage: true,
+    items: [
+      {
+        dataSourceId: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a1",
+        nodeId: "roadmap",
+        title: "Roadmap",
+        nodeKind: "notion_page",
+      },
+    ],
+  };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
+      "/api/collections": {
+        status: 200,
+        body: { collections: [docs, { ...board, canManage: true }], canCreate: true },
+      },
+      [`/api/collections/${board.id}`]: { status: 200, body: { ...board, canManage: true } },
+      [`/api/collections/${board.id}/grants`]: { status: 200, body: { grants: [] } },
+      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
+    },
+    "/library/agents",
+  );
+
+  const tree = await within(await screen.findByRole("navigation", { name: "Sidebar" })).findByRole("list", {
+    name: "Collections",
+  });
+  expect(
+    within(tree)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Product docs", "Board materials"]);
+  expect(within(sidebar()).queryByText("Roadmap")).toBeNull();
+
+  fireEvent.click(within(tree).getByRole("link", { name: "Board materials" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Board materials" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/library/collections/${board.id}`);
+  expect(within(tree).getByRole("link", { name: "Board materials" })).toHaveAttribute("aria-current", "true");
+
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Collapse Collections" }));
+  expect(within(sidebar()).queryByRole("list", { name: "Collections" })).toBeNull();
+  expect(within(sidebar()).getByRole("button", { name: "Expand Collections" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
 });

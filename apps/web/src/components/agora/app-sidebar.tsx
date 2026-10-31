@@ -2,7 +2,7 @@ import type { MeResponse } from "@agora/contracts";
 import {
   Activity,
   Bot,
-  Layers,
+  Folder,
   Library,
   MessagesSquare,
   PanelsTopLeft,
@@ -34,6 +34,7 @@ import {
   TOOLS_PATH,
 } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
+import { CollectionNavigation } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
 import { RoomList } from "./room-list.tsx";
@@ -71,6 +72,11 @@ type RoomsArea = {
     onOpenConnections: () => void;
     onOpenCollections: () => void;
     onOpenTools: () => void;
+    /** The Collections the person sees, for the tree (#425); `null` before they are read. */
+    collections: Array<{ id: string; name: string }> | null;
+    /** The Collection open, if any. */
+    collectionId: string | null;
+    onOpenCollection: (collectionId: string) => void;
   };
 };
 
@@ -171,11 +177,17 @@ export function AppSidebar(props: Props) {
               />
               <Item
                 state={props.library.page === "collections" ? "active" : "default"}
-                icon={Layers}
+                icon={Folder}
                 label="Collections"
                 href={COLLECTIONS_PATH}
                 onOpen={props.library.onOpenCollections}
-              />
+              >
+                <CollectionNavigation
+                  collections={props.library.collections}
+                  selectedId={props.library.collectionId}
+                  onOpen={props.library.onOpenCollection}
+                />
+              </Item>
             </SidebarMenu>
             {workspace.role === "owner" && (
               <>

@@ -7,12 +7,14 @@ type Props = {
   /** The agent's avatar, or the icon of the resource. */
   icon: ReactNode;
   onOpen: () => void;
+  /** The cells of a list with columns, after the title (Sources, Access and Used by of a Collection). */
+  columns?: ReactNode;
   /** The row menu, when the person may change the item. */
   actions?: ReactNode;
 };
 
 /** Prototype: Library / LibraryRow (agora-design-system#8, #423), one item of a Library list; the row opens it. */
-export function LibraryRow({ title, description, icon, onOpen, actions }: Props) {
+export function LibraryRow({ title, description, icon, onOpen, columns, actions }: Props) {
   return (
     <li aria-label={title} className="flex min-w-0 items-center border-b border-border pr-3 hover:bg-muted">
       <button
@@ -30,6 +32,7 @@ export function LibraryRow({ title, description, icon, onOpen, actions }: Props)
             {description}
           </small>
         </span>
+        {columns}
         <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       </button>
       {actions}

@@ -127,7 +127,7 @@ it("Collections retries its failed reading", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(MESSAGE);
   const before = api.api.requests.length;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByRole("heading", { name: "No collections shared with you" });
+  await screen.findByRole("heading", { name: "No Collections yet" });
   expect(screen.queryByRole("alert")).toBeNull();
   expect(api.api.requests.slice(before)).toEqual(["GET /api/collections"]);
 });
@@ -254,7 +254,7 @@ it.each([
     "/api/collections",
     { collections: [], canCreate: false },
     "heading",
-    "No collections shared with you",
+    "No Collections yet",
   ],
   ["All rooms", "/manage/rooms", "/api/rooms/all", { rooms: [] }, "list", "Rooms of the workspace"],
 ] as const)(
@@ -286,13 +286,7 @@ it.each([
 // fails if: an old failed retry survives a new reading generation and replaces its recovered content
 it.each([
   ["Agents", "/api/agents", { agents: [], canCreate: true }, "button", "New agent"],
-  [
-    "Collections",
-    "/api/collections",
-    { collections: [], canCreate: false },
-    "heading",
-    "No collections shared with you",
-  ],
+  ["Collections", "/api/collections", { collections: [], canCreate: false }, "heading", "No Collections yet"],
   ["All rooms", "/api/rooms/all", { rooms: [] }, "list", "Rooms of the workspace"],
 ] as const)("%s retains a newer 200 when an older retry answers 503", async (area, endpoint, body, role, name) => {
   const old = Promise.withResolvers<{ status: number; body: unknown }>();

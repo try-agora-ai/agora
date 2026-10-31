@@ -22,6 +22,8 @@ type Props = {
   providerReturn: ProviderReturn | null;
   /** Opens another address of Work. */
   go: (path: string) => void;
+  /** What the list of Collections holds, for the tree of Library, which then has no reading of its own (#425). */
+  onCollectionsListed: (collections: Array<{ id: string; name: string }>) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -30,7 +32,16 @@ type Props = {
  * The page of Library the address names: Agents, Collections, Connections or Tools. #457: a chunk of its own, which
  * Work loads when the person enters Library.
  */
-export function LibraryArea({ route, user, workspace, navigate, providerReturn, go, ...common }: Props) {
+export function LibraryArea({
+  route,
+  user,
+  workspace,
+  navigate,
+  providerReturn,
+  go,
+  onCollectionsListed,
+  ...common
+}: Props) {
   // The `key`s remount the page and the editor when the address names another Collection, so nothing read for the one
   // before stays on screen.
   switch (route.kind) {
@@ -43,6 +54,7 @@ export function LibraryArea({ route, user, workspace, navigate, providerReturn, 
           onOpen={(id) => go(collectionPath(id))}
           onNew={() => go(`${COLLECTIONS_PATH}/new`)}
           onEdit={(id) => go(`${collectionPath(id)}/edit`)}
+          onListed={onCollectionsListed}
         />
       );
     case "new-collection":
