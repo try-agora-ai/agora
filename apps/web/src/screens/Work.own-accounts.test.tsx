@@ -89,16 +89,33 @@ it("a return that let a run go on says its agent goes on in its Room, with the w
   );
 });
 
-// fails if: a return points at a Room it could not read, or at an agent that is not in it
+// fails if: a return whose Room could not be read, or no longer has the agent, names them anyway or leads nowhere
 it.each([
   ["the Room cannot be read", { status: 404, body: null }],
   ["the agent is not in the Room", roomWith([{ agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a8e2", name: "Nova" }])],
-])("a return whose run goes on says only the account is connected when %s", async (_, room) => {
-  const { api } = renderApp({ ...BASE, "/api/me/tools": CONNECTED, [`/api/rooms/${ROOM_ID}`]: room }, resumedReturn);
+])("a return whose run goes on says it plainly when %s", async (_, room) => {
+  renderApp({ ...BASE, "/api/me/tools": CONNECTED, [`/api/rooms/${ROOM_ID}`]: room }, resumedReturn);
+
+  const note = await screen.findByText("The run goes on in its Room.");
+  expect(within(note.closest("p") ?? document.body).getByRole("link", { name: "Back to the Room" })).toHaveAttribute(
+    "href",
+    `/rooms/${ROOM_ID}`,
+  );
+});
+
+// fails if: the note shows before its Room is read
+it("a return whose run goes on says nothing of it until its Room is read", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    { ...BASE, "/api/me/tools": CONNECTED, [`/api/rooms/${ROOM_ID}`]: held.promise },
+    resumedReturn,
+  );
 
   expect(await screen.findByText("Your account on GitHub is connected.")).toBeVisible();
   await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_ID}`));
-  expect(screen.queryByText(/goes on in/)).toBeNull();
+  expect(screen.queryByText(/goes on/)).toBeNull();
+  held.resolve(roomWith([{ agentId: ATLAS, name: "Atlas" }]));
+  expect(await screen.findByText("Atlas goes on in launch-plan.")).toBeVisible();
 });
 
 // fails if: a return without a run that goes on reads a Room, or one that names half of it is taken whole
@@ -110,7 +127,7 @@ it.each([
   const { api } = renderApp({ ...BASE, "/api/me/tools": CONNECTED }, address);
 
   expect(await screen.findByText("Your account on GitHub is connected.")).toBeVisible();
-  expect(api.requests.filter((request) => request.includes(ROOM_ID))).toEqual([]);
+  expect(api.requests.filter((request) => request.startsWith("GET /api/rooms/"))).toEqual([]);
 });
 
 // fails if: Disconnect does not ask the API to retire the person's account, or the row still says Connected

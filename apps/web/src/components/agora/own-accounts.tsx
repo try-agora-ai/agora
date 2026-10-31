@@ -1,6 +1,6 @@
-import type { OwnToolAccountListResponse } from "@agora/contracts";
+import type { OwnToolAccountListResponse, RoomResponse } from "@agora/contracts";
 import { KeyRound, LogIn, Unplug } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
@@ -45,18 +45,11 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
   const [actionError, setActionError] = useState<string | null>(null);
   // The Tool whose Connect or Disconnect is on its way: the others wait, so one click does one thing.
   const [busy, setBusy] = useState<string | null>(null);
-  // #626 review (N1): the run that went on with the account just connected, by the names its Room gives.
+  // #626 review (N1): the run that went on with the account just connected, and its Room once read: `null` when it
+  // could not be.
   const resumed = toolReturn?.kind === "connected" ? toolReturn.resumed : undefined;
-  const [resumedIn, setResumedIn] = useState<{ roomId: string; room: string; agent: string } | null>(null);
-  useEffect(() => {
-    if (!resumed) return;
-    void fetchRoom(client, resumed.roomId).then((read) => {
-      // Nothing to point at when the Room cannot be read: the run goes on all the same.
-      if (!read.ok) return;
-      const agent = read.value.agents.find((each) => each.agentId === resumed.agentId);
-      if (agent) setResumedIn({ roomId: resumed.roomId, room: read.value.name, agent: agent.name });
-    });
-  }, [client, resumed]);
+  const resumedRoomId = resumed?.roomId;
+  const [resumedRoom, setResumedRoom] = useState<RoomResponse | null | undefined>(undefined);
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchOwnTools(client, signal), [client]),
@@ -64,6 +57,8 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
       if (result.ok) {
         setTools(result.value.tools);
         setLoadError(null);
+        if (resumedRoomId)
+          void fetchRoom(client, resumedRoomId).then((read) => setResumedRoom(read.ok ? read.value : null));
       } else if (result.failure === "unauthenticated") onSignedOut();
       else setLoadError(result.failure === "refused" ? result.message : failureText(result.failure));
     },
@@ -116,14 +111,7 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
       {banner}
       {toolReturn?.kind === "error" && <Notice>{toolReturnErrorText(toolReturn.code)}</Notice>}
       {returned && <Notice variant="info">{`Your account on ${returned.name} is connected.`}</Notice>}
-      {resumedIn && (
-        <p role="note" className="flex gap-2 rounded-md bg-accent p-3 text-13 leading-normal text-foreground">
-          <span className="min-w-0 flex-1">{`${resumedIn.agent} goes on in ${resumedIn.room}.`}</span>
-          <a href={roomPath(resumedIn.roomId)} className="shrink-0 font-medium underline-offset-4 hover:underline">
-            {`Back to ${resumedIn.room}`}
-          </a>
-        </p>
-      )}
+      {resumed && resumedRoom !== undefined && <ResumedNote resumed={resumed} room={resumedRoom} />}
       {actionError !== null && <Notice>{actionError}</Notice>}
       {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
       {tools === null && loadError === null && <Skeleton className="h-18" />}
@@ -196,5 +184,23 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * #626 review (N1): where the run that waited for the account goes on, with the way back to its Room; by the names
+ * the Room gives, or plainly when it could not be read or no longer has the agent.
+ */
+function ResumedNote({ resumed, room }: { resumed: { roomId: string; agentId: string }; room: RoomResponse | null }) {
+  const roomName = room?.name;
+  const named = new Map(room?.agents.map((agent) => [agent.agentId, `${agent.name} goes on in ${roomName}.`]));
+  const text = named.get(resumed.agentId);
+  return (
+    <p role="note" className="flex gap-2 rounded-md bg-accent p-3 text-13 leading-normal text-foreground">
+      <span className="min-w-0 flex-1">{text ?? "The run goes on in its Room."}</span>
+      <a href={roomPath(resumed.roomId)} className="shrink-0 font-medium underline-offset-4 hover:underline">
+        {text ? `Back to ${roomName}` : "Back to the Room"}
+      </a>
+    </p>
   );
 }
