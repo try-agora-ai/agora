@@ -82,6 +82,8 @@ it("a Room the person is suspended in is listed as No access, and opening it sho
   await expectNoAccess("Design team");
   expect(link).toHaveAttribute("aria-current", "page");
   expect(screen.queryByRole("note")).toBeNull();
+  // #471: no shell of the Room either: its name in No access is all there is.
+  expect(document.querySelector("[inert]")).toBeNull();
   expect(wasRead(api.requests, `/api/rooms/${ROOM_B.id}`)).toBe(false);
   expect(wasRead(api.requests, `/api/rooms/${ROOM_B.id}/events`)).toBe(false);
 });
@@ -1006,6 +1008,42 @@ it("the header and the composer stay when switching Rooms, while the Room is rea
   detail.resolve(roomDetail(ROOM_B));
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
   expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  // The shell goes with the reading, and nothing titles the page Work beside the Room.
+  expect(document.querySelector("[inert]")).toBeNull();
+  expect(screen.queryByRole("heading", { level: 1, name: "Work", hidden: true })).toBeNull();
+});
+
+// fails if: the shell of a Room the list does not know names it or offers its composer, or a Room not found says
+// anything about it (#471)
+it("the address of a Room the list does not know waits without a name nor a composer, then says it was not found", async () => {
+  const detail = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_NEW.id}`]: detail.promise,
+      [`/api/rooms/${ROOM_NEW.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_NEW.id}`,
+  );
+  await screen.findByRole("link", { name: "Design team" });
+
+  expect(document.querySelector("[inert] h1")?.textContent).toBe("");
+  expect(document.querySelector('[data-slot="composer"]')).toBeNull();
+  detail.resolve(NOT_FOUND);
+  expectRoomNotFound(await screen.findByRole("heading", { name: "Room not found" }));
+  expect(document.querySelector("[inert]")).toBeNull();
+});
+
+// fails if: a page of Library is titled Work too, beside its own title (#471)
+it("a page of Library has its own title alone", async () => {
+  renderApp(
+    { "/api/me": SIGNED_IN, "/api/rooms": ROOMS, "/api/library/tools": { status: 200, body: { tools: [] } } },
+    "/library/tools",
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
+  expect(screen.queryByRole("heading", { level: 1, name: "Work", hidden: true })).toBeNull();
 });
 
 // fails if: the wait for a Room is counted from when its conversation mounts instead of the click, or a quick one

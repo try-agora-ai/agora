@@ -535,8 +535,7 @@ export function Work({
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
-  const roomOpen = answered && room?.kind === "loaded" && !roomSuspended;
-  const reading = roomId !== null && !roomSuspended && !library && !answered;
+  const readingId = !roomSuspended && !answered ? roomId : null;
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
       New room
@@ -605,9 +604,9 @@ export function Work({
             ? `You no longer have access to ${lostWhileOpen.name}.`
             : ""}
         </p>
-        {reading && roomId !== null && (
+        {readingId !== null && (
           <RoomShell
-            key={roomId}
+            key={readingId}
             roomName={listedRoom?.name ?? ""}
             since={opened.current.at}
             member={listedRoom?.access === "member"}
@@ -621,7 +620,7 @@ export function Work({
             banner={banner}
           />
         )}
-        {roomOpen && room?.kind === "loaded" && (
+        {room?.kind === "loaded" && answered && !roomSuspended && (
           <RoomView
             key={`${room.room.id}:${roomReads}`}
             client={client}
@@ -679,7 +678,7 @@ export function Work({
             />
           </Suspense>
         )}
-        {!library && !roomSuspended && !reading && (room === null || notFound || room.kind === "failed") && (
+        {!library && !roomSuspended && readingId === null && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />
             {banner}
