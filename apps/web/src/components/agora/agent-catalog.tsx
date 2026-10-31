@@ -12,6 +12,7 @@ import {
   fetchAgents,
   restoreAgent,
 } from "@/lib/api.ts";
+import { listMemory, useRemembered } from "@/lib/list-memory.ts";
 import { AGENT_TABS, AgentList, type AgentTab } from "./agent-list.tsx";
 import { AgentProfile } from "./agent-profile.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -67,6 +68,9 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
   return `It stops answering mentions in ${listOf([...rooms.rooms.map((room) => room.name), ...others])}. ${keeps}`;
 }
 
+// #476: the catalog of agents as it showed last, at once on the next visit, while it is read again.
+const remembered = listMemory<Catalog>();
+
 /**
  * Library → Agents (#16), as the Library list of agora-design-system#8 draws it (#423, #424): the agents of the
  * workspace in two filters, Workspace and Archived, with search by name and description, and each agent's profile in a
@@ -74,7 +78,7 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
  * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
 export function AgentCatalog({ client, failureText, onSignedOut, banner, onNew, onEdit }: Props) {
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalog, setCatalog] = useRemembered(remembered);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>("Workspace");
   const [query, setQuery] = useState("");

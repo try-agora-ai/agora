@@ -4,7 +4,6 @@ import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { AuthPage } from "@/components/agora/auth-page.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { RenderBoundary } from "@/components/agora/render-boundary.tsx";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
@@ -177,7 +176,7 @@ function Screens({
     // Padding, not a margin: a margin collapses through the body, which moves when the screen replaces it (#457, CLS).
     return (
       <div className="p-6">
-        <Skeleton className="h-24" />
+        <AreaLoading className="h-24" />
       </div>
     );
   }
