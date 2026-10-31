@@ -308,3 +308,52 @@ it("a mention pasted over the closed one with the same first name opens the list
   press("Enter");
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@Julia Smith ");
 });
+
+// fails if: the mention button leaves the actions bar under the text, or loses its name or its place before Send
+it("the actions bar under the text holds Mention someone, and Send message stays apart at its end", () => {
+  renderComposer([JULIA]);
+  const actions = screen.getByRole("group", { name: "Message actions" });
+  expect(Array.from(actions.querySelectorAll("button"), (button) => button.getAttribute("aria-label"))).toEqual([
+    "Mention someone",
+  ]);
+  const send = screen.getByRole("button", { name: "Send message" });
+  expect(actions.contains(send)).toBe(false);
+  expect(actions.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    screen.getByRole("textbox", { name: "Message" }).compareDocumentPosition(actions) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+// fails if: the @ of the actions bar does not open the same list as a typed @, or keyboard focus leaves Message
+it("Mention someone opens the mention list by keyboard and keeps writing in Message", () => {
+  renderComposer([JULIA]);
+  const button = screen.getByRole("button", { name: "Mention someone" });
+  button.focus();
+  fireEvent.keyDown(button, { key: "Enter" });
+  fireEvent.click(button);
+  expect(mentionList()).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Julia Reis" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("@");
+});
+
+// fails if: an action shows only its icon, with no name for whoever reaches it by keyboard
+it("focusing an action shows its name beside it", async () => {
+  // jsdom has no ResizeObserver, which the tooltip's positioning asks for; nothing here depends on sizes.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = noop;
+      unobserve = noop;
+      disconnect = noop;
+    },
+  );
+  try {
+    renderComposer();
+    act(() => screen.getByRole("button", { name: "Mention someone" }).focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Mention someone");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
