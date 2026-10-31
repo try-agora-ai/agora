@@ -430,8 +430,8 @@ test("Add tool sits where the approved screens put it, at 1440 × 900, in each s
 });
 
 // fails if: Add Connection's catalog does not sit and measure as Add tools does at 1440 × 900, the same catalog dialog
-// (#738), or its Connect does not open over it and go back to it
-test("Add connections sits and measures as Add tools, and Connect opens over it", async ({ browser }, testInfo) => {
+// (#738). Its Connect over it, and Back, are the screen tests' (the demo before connected the providers here).
+test("Add connections sits and measures as Add tools", async ({ browser }, testInfo) => {
   const helena = await signedIn(browser, "Helena Prado");
   await helena.page.setViewportSize({ width: 1440, height: 900 });
   await openSidebarPage(helena.page, "Library", "Connections");
@@ -442,12 +442,5 @@ test("Add connections sits and measures as Add tools, and Connect opens over it"
   await expect(add.getByRole("listitem")).toHaveCount(3);
   expect(await settledBox(add)).toEqual({ top: 40, width: 760, height: 760 });
   await add.screenshot({ path: testInfo.outputPath("add-connections.png") });
-
-  await add.getByRole("listitem", { name: "Google Drive" }).getByRole("button").click();
-  const connect = helena.page.getByRole("dialog", { name: "Connect Google Drive" });
-  await expect(connect).toBeVisible();
-  await connect.getByRole("button", { name: "Back" }).click();
-  await expect(connect).toBeHidden();
-  await expect(add).toBeVisible();
   await helena.context.close();
 });
