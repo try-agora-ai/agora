@@ -114,7 +114,7 @@ export function Work({
   onOpenManage,
   onOpenRun,
 }: Props) {
-  const { providerReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
+  const { providerReturn, toolReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
   const [reopening, setReopening] = useState(() =>
     routeOf(landing).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
@@ -621,6 +621,7 @@ export function Work({
               onSignedOut={onSignedOut}
               navigate={navigate}
               providerReturn={providerReturn}
+              toolReturn={toolReturn}
               go={go}
               guardLeave={guardLeave}
               onTryAgent={tryAgent}

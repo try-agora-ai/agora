@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { ProviderReturn } from "@/lib/connections.ts";
 import { COLLECTIONS_PATH, collectionPath, editAgentPath, NEW_AGENT_PATH, type Route } from "@/lib/route.ts";
+import type { ToolReturn } from "@/lib/tools.ts";
 import { AgentBuilder } from "./agent-builder.tsx";
 import { AgentCatalog } from "./agent-catalog.tsx";
 import { CollectionEditor } from "./collection-editor.tsx";
@@ -21,6 +22,8 @@ type Props = {
   /** Leaves the web for a provider's authorization (#257). */
   navigate: (url: string) => void;
   providerReturn: ProviderReturn | null;
+  /** #622: what the return of a Tool's sign-in said. */
+  toolReturn: ToolReturn | null;
   /** Opens another address of Work. */
   go: (path: string) => void;
   /** #431: holds a move inside Work while a page has unsaved changes; `null` lets every move through. */
@@ -43,6 +46,7 @@ export function LibraryArea({
   workspace,
   navigate,
   providerReturn,
+  toolReturn,
   go,
   guardLeave,
   onTryAgent,
@@ -114,7 +118,7 @@ export function LibraryArea({
     default:
       return (
         connectionsPageOf({ ...common, route, role: workspace.role, user, navigate, providerReturn, go }) ??
-        toolsPageOf({ ...common, route, role: workspace.role, go })
+        toolsPageOf({ ...common, route, role: workspace.role, go, navigate, toolReturn })
       );
   }
 }

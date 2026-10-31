@@ -1,5 +1,5 @@
 import type { CollectionListResponse } from "@agora/contracts";
-import { ChevronLeft, CircleAlert, KeyRound, LockKeyhole, RefreshCw, Trash2, Unplug } from "lucide-react";
+import { ChevronLeft, CircleAlert, KeyRound, LockKeyhole, LogIn, RefreshCw, Trash2, Unplug } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,7 +15,16 @@ import {
 } from "@/lib/api.ts";
 import { andList, dayText } from "@/lib/connections.ts";
 import { formatDateTime } from "@/lib/date-format.ts";
-import { audienceEffectText, dateText, markOf, type Tool, tokenNameOf, toolConnectedText } from "@/lib/tools.ts";
+import {
+  audienceEffectText,
+  dateText,
+  goReconnectTool,
+  markOf,
+  type Tool,
+  tokenNameOf,
+  toolConnectedText,
+  toolReturnedText,
+} from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -35,6 +44,10 @@ type Props = {
   onBack: () => void;
   /** The Tool was retired: the page goes back to the list. */
   onRemoved: () => void;
+  /** #622: leaves the web for the sign-in at the Tool's server. */
+  navigate: (url: string) => void;
+  /** #622: the sign-in that came back here connected or reconnected this Tool. */
+  returned: "connected" | "reconnected" | null;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -62,7 +75,17 @@ function listChangeText(name: string, added: string[], removed: string[]): strin
  * token only as saved (never shown), the audience and every operation with its access, "Update list", "Replace token"
  * and "Remove tool". Each change goes to the API at once, and the page shows what it kept.
  */
-export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onRemoved, banner }: Props) {
+export function ToolPage({
+  client,
+  toolId,
+  failureText,
+  onSignedOut,
+  onBack,
+  onRemoved,
+  navigate,
+  returned,
+  banner,
+}: Props) {
   const [tool, setTool] = useState<Tool | "not-found" | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [collections, setCollections] = useState<CollectionListResponse["collections"]>([]);
@@ -72,6 +95,8 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
   // What the last token sent changed in the list: the new operations, marked New, and the notice.
   const [listChange, setListChange] = useState<{ added: string[]; text: string } | null>(null);
   const [removing, setRemoving] = useState(false);
+  // #622: why a Reconnect could not leave for the server's sign-in.
+  const [reconnectError, setReconnectError] = useState<string | null>(null);
   const [removal, setRemoval] = useState<{ submitting: boolean; error: string | null }>({
     submitting: false,
     error: null,
@@ -141,6 +166,11 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
     setDialog(null);
   }
 
+  /** #622: a Tool connected by sign-in is reconnected, and its list read again, by signing in at its server again. */
+  async function reconnect(current: Tool) {
+    setReconnectError(await goReconnectTool(client, current, { navigate, onSignedOut, failureText }));
+  }
+
   async function remove(current: Tool) {
     setRemoval({ submitting: true, error: null });
     const result = await retireTool(client, current.id);
@@ -188,6 +218,8 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
   const label = "w-36 shrink-0 text-sm leading-normal text-muted-foreground";
   // #405: the day the server refused the token, unknown for a refusal recorded before it was kept.
   const refusedAt = tool.needsReconnectingSince === null ? null : new Date(tool.needsReconnectingSince);
+  const signedIn = tool.authMethod === "oauth";
+  const refusedOn = refusedAt ? ` on ${dayText(refusedAt, new Date())}` : "";
 
   return (
     <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
@@ -207,18 +239,33 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
           </div>
           <p className="text-13 leading-5 text-muted-foreground">{toolConnectedText(tool)}</p>
         </div>
-        <Button variant={tool.needsReconnecting ? "default" : "outline"} onClick={() => setDialog("replace")}>
-          <KeyRound aria-hidden />
-          Replace token
-        </Button>
+        {signedIn ? (
+          <Button variant={tool.needsReconnecting ? "default" : "outline"} onClick={() => void reconnect(tool)}>
+            <LogIn aria-hidden />
+            Reconnect
+          </Button>
+        ) : (
+          <Button variant={tool.needsReconnecting ? "default" : "outline"} onClick={() => setDialog("replace")}>
+            <KeyRound aria-hidden />
+            Replace token
+          </Button>
+        )}
         <Button variant="outline" onClick={() => setRemoving(true)}>
           <Trash2 aria-hidden />
           Remove tool
         </Button>
       </header>
       {banner}
+      {returned !== null && !tool.needsReconnecting && (
+        <Notice variant="info">{toolReturnedText(tool, returned)}</Notice>
+      )}
+      {reconnectError !== null && <Notice>{reconnectError}</Notice>}
       {tool.needsReconnecting && (
-        <Notice>{`${tool.name} refused the ${tokenNameOf(tool.serverUrl)} of ${tool.account.name}${refusedAt ? ` on ${dayText(refusedAt, new Date())}` : ""}. Agents can't use ${tool.name} in any Room until an Owner replaces the token.`}</Notice>
+        <Notice>
+          {signedIn
+            ? `${tool.name} refused the shared account's sign-in${refusedOn}. Agents can't use ${tool.name} in any Room until an Owner reconnects it.`
+            : `${tool.name} refused the ${tokenNameOf(tool.serverUrl)} of ${tool.account.name}${refusedOn}. Agents can't use ${tool.name} in any Room until an Owner replaces the token.`}
+        </Notice>
       )}
       {listChange !== null && <Notice variant="info">{listChange.text}</Notice>}
       <dl className="flex shrink-0 flex-col gap-2 rounded-lg border border-border px-5 py-4">
@@ -227,7 +274,7 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
           <dd className="min-w-0 truncate text-sm leading-normal">{tool.serverUrl}</dd>
         </div>
         <div className="flex items-center">
-          <dt className={label}>Token</dt>
+          <dt className={label}>{signedIn ? "Account" : "Token"}</dt>
           <dd
             className={cn(
               "flex items-center gap-6 text-sm leading-normal",
@@ -242,7 +289,9 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
             ) : (
               <>
                 <LockKeyhole aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                {`Saved on ${dateText(new Date(tool.connectedAt))}. Agora never shows it again.`}
+                {signedIn
+                  ? `Shared · signed in on ${dateText(new Date(tool.connectedAt))}. Agora renews the access on its own.`
+                  : `Saved on ${dateText(new Date(tool.connectedAt))}. Agora never shows it again.`}
               </>
             )}
           </dd>
@@ -274,16 +323,19 @@ export function ToolPage({ client, toolId, failureText, onSignedOut, onBack, onR
               {`Operations · ${tool.operations.length}`}
             </h2>
             <p className="text-13 leading-5 text-muted-foreground">
-              {`Each one not marked Read waits for someone in the Room to approve the call. What ${tool.name} starts to offer reaches agents only after Update list, and as Needs approval.`}
+              {`Each one not marked Read waits for someone in the Room to approve the call. What ${tool.name} starts to offer reaches agents only after ${signedIn ? "Reconnect" : "Update list"}, and as Needs approval.`}
             </p>
           </div>
           <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
             {listChange === null ? `Updated ${formatDateTime(new Date(tool.connectedAt))}` : "Updated just now"}
           </span>
-          <Button variant="outline" onClick={() => setDialog("update")}>
-            <RefreshCw aria-hidden />
-            Update list
-          </Button>
+          {/* #622: a Tool connected by sign-in reads its list again when it is reconnected, in the header. */}
+          {!signedIn && (
+            <Button variant="outline" onClick={() => setDialog("update")}>
+              <RefreshCw aria-hidden />
+              Update list
+            </Button>
+          )}
         </div>
         {changeError !== null && (
           <p role="alert" className="text-13 leading-5 text-destructive">
