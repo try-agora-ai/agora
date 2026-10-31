@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { findToolAccountMode } from "../library/index.ts";
 import { announceAttention, appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
 import { hashOfArgs } from "./approval-args.ts";
 import { findApprovalOfPark, insertApproval } from "./approvals.repo.ts";
@@ -59,6 +60,8 @@ export async function requestApproval(
   }
   const approvalId = uuidv7(now);
   const expiresAt = new Date(now.getTime() + input.ttlMs);
+  // #693 (D2): a write with the own account of who asked, on a personal Tool, is theirs alone to decide; the Room says so.
+  const personal = (await findToolAccountMode(deps.db, auth, action.toolId)) === "personal";
   const facts = { roomVersion: 0 };
   const gate = async (tx: Tx): Promise<Result<void, { code: "permissions_changed" }>> => {
     const current = await findPermissionsVersion(tx, auth, run.roomId);
@@ -88,6 +91,7 @@ export async function requestApproval(
         operation: action.operation,
         args: action.args,
         expiresAt: expiresAt.toISOString(),
+        ...(personal ? { accountOwner: run.requestedBy } : {}),
       },
     },
     {

@@ -506,3 +506,19 @@ it("the approval card shows the public Tool account exactly as received", async 
     within(screen.getByRole("article", { name: "Atlas approval request" })).getByText("as agora-bot@acme.com"),
   ).toBe(account);
 });
+
+// fails if: a write with someone's own account offers Approve and Decline to another member, or hides them from its
+// owner (#693, D2, ADR-0078)
+it.each([
+  { name: "another member's", owner: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", decides: false },
+  { name: "the viewer's own", owner: ANA.id, decides: true },
+])("a write with $name account shows the decision only to its owner", async ({ owner, decides }) => {
+  const own = { ...requested, payload: { ...requested.payload, accountOwner: owner } };
+  setup({ routes: { [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events: [own], lastSeq: 1 } } } });
+  await screen.findByText("create_issue");
+  const card = screen.getByRole("article", { name: "Atlas approval request" });
+
+  expect(within(card).queryByRole("button", { name: "Approve" }) !== null).toBe(decides);
+  expect(within(card).queryByRole("button", { name: "Decline" }) !== null).toBe(decides);
+  expect(within(card).queryByText(/only they approve or decline it/) !== null).toBe(!decides);
+});

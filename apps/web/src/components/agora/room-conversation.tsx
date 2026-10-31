@@ -192,6 +192,7 @@ export function RoomConversation({
           agentName={agentName(event.author.id)}
           requesterName={names.get(event.payload.requestedBy) ?? "Unknown person"}
           viewer={viewer}
+          userId={user.id}
         />
       );
     if (event.type === "message.posted" && event.author.type === "agent") {
