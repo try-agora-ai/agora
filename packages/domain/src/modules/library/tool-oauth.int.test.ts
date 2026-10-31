@@ -145,4 +145,7 @@ it("a server whose authorization server is not the catalog client's issuer is re
   });
 
   expect(started).toEqual({ ok: false, error: { code: "tool_issuer_refused" } });
+  // #623: the operator learns of it by the catalog's entry, never by the address (ADR-0063).
+  const line = deps.logger.lines.find((candidate) => candidate.msg === "tool catalog client refused");
+  expect([line?.catalogEntry, JSON.stringify(line).includes(linear.host)]).toEqual(["unknown", false]);
 });

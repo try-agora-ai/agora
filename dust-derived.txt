@@ -7,3 +7,4 @@ apps/connectors/src/notion/render.ts connectors/src/connectors/notion/lib/notion
 apps/connectors/src/drive/file-types.ts connectors/src/connectors/google_drive/temporal/mime_types.ts connectors/src/connectors/google_drive/temporal/file/sync_one_file.ts
 apps/connectors/src/drive/read.ts connectors/src/connectors/google_drive/temporal/utils.ts connectors/src/connectors/google_drive/temporal/file/handle_google_drive_export.ts
 apps/connectors/src/drive/sheets.ts connectors/src/connectors/google_drive/temporal/spreadsheets.ts
+packages/domain/src/modules/library/tool-catalog.ts front/lib/actions/mcp_internal_actions/remote_servers.ts

@@ -31,6 +31,7 @@ import {
   NodeListResponse,
   Problem,
   type ProblemCode,
+  ReplyRunsResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
   RoomCreatedResponse,
@@ -46,6 +47,7 @@ import {
   SkillResponse,
   StartConnectionResponse,
   StopRunResponse,
+  ToolCatalogResponse,
   ToolListResponse,
   ToolResponse,
   WorkSearchResponse,
@@ -462,6 +464,18 @@ export const fetchCitationStates = (client: ApiClient, roomId: string, seqs: num
       ),
     200,
     CitationStatesResponse,
+  );
+
+/** #666: the run behind each agent's reply among `seqs`, for the header of the reply. */
+export const fetchReplyRuns = (client: ApiClient, roomId: string, seqs: number[], signal?: AbortSignal) =>
+  read(
+    () =>
+      client.rooms[":roomId"].replies.$get(
+        { param: { roomId }, query: { seqs: seqs.join(",") } },
+        { init: { signal } },
+      ),
+    200,
+    ReplyRunsResponse,
   );
 
 export const fetchRoomCollections = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
@@ -1126,6 +1140,15 @@ export const fetchConnectionDocuments = (
       ),
     200,
     ConnectionDocumentListResponse,
+    [403, 404],
+  );
+
+/** #623: the catalog "Add tool" opens with, with the Tool already installed on each server. */
+export const fetchToolCatalog = (client: ApiClient, signal?: AbortSignal) =>
+  decided(
+    () => client.library.tools.catalog.$get(undefined, { init: { signal } }),
+    200,
+    ToolCatalogResponse,
     [403, 404],
   );
 

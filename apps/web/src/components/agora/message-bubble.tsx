@@ -3,12 +3,14 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
 import type { CitedSource } from "@/lib/citations.ts";
+import { formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
 import { MessageMarkdown } from "./message-markdown.tsx";
 import { RenderBoundary } from "./render-boundary.tsx";
+import { RunSteps } from "./run-steps.tsx";
 
 /** Where a mention sits in the text of a message (#17). */
 type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
@@ -43,6 +45,8 @@ type Props = Variant & {
   agentVersion?: number | undefined;
   /** #435: "N sources", which opens the reply's sources in Room context. */
   onSources?: (() => void) | undefined;
+  /** #666: an agent's reply: when it was posted and, once read, its run's duration and steps. */
+  reply?: { at: string; run?: Parameters<typeof RunSteps>[0] | undefined };
 };
 
 /**
@@ -103,6 +107,7 @@ function MessageContent(props: Props) {
     citations = [],
     agentVersion,
     onSources,
+    reply,
   } = props;
   const agent = actor === "agent";
   // pen.dev: the agent's bubble overrides the initials of People / Avatar, Kind=Agent, to the foreground (#176).
@@ -142,19 +147,27 @@ function MessageContent(props: Props) {
           >
             {state === "mentionsYou" && <span className="sr-only">Mentions you</span>}
             {agent ? (
-              <p className="flex items-center gap-2 text-13 leading-5 font-medium">
-                {authorName}
-                <Badge variant="agent">Agent</Badge>
-                {/* agora-design-system, `message-version` (#435): the version that wrote it, not the agent's current. */}
-                {agentVersion !== undefined && (
-                  <span
-                    title={`The version of ${authorName} that wrote this reply`}
-                    className="text-xs font-normal text-muted-foreground"
-                  >
-                    v{agentVersion}
-                  </span>
-                )}
-              </p>
+              <div className="flex flex-col gap-0.5">
+                <p className="flex items-center gap-2 text-13 leading-5 font-medium">
+                  {authorName}
+                  <Badge variant="agent">Agent</Badge>
+                  {/* agora-design-system, `message-version` (#435): the version that wrote it, not the agent's current. */}
+                  {agentVersion !== undefined && (
+                    <span
+                      title={`The version of ${authorName} that wrote this reply`}
+                      className="text-xs font-normal text-muted-foreground"
+                    >
+                      v{agentVersion}
+                    </span>
+                  )}
+                  {reply && (
+                    <time dateTime={reply.at} className="text-xs leading-normal font-normal text-muted-foreground">
+                      {formatTime(new Date(reply.at))}
+                    </time>
+                  )}
+                </p>
+                {reply?.run && <RunSteps {...reply.run} />}
+              </div>
             ) : (
               <p className={cn("text-13 leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
             )}

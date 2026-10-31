@@ -101,6 +101,27 @@ export const ToolResponse = z.strictObject({
 });
 export type ToolResponse = z.infer<typeof ToolResponse>;
 
+/**
+ * #623: response of `GET /library/tools/catalog`, the remote MCP servers "Add tool" offers, in the catalog's order:
+ * whether each can be connected here (a server that registers no client needs the operator's), and the Tool already
+ * bound to its server, Connected or to Reconnect.
+ */
+export const ToolCatalogResponse = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      id: z.string(),
+      name: z.string(),
+      description: z.string(),
+      serverUrl: z.string(),
+      available: z.boolean(),
+      tool: z
+        .strictObject({ id: ToolId, needsReconnecting: z.boolean(), authMethod: z.enum(["api_key", "oauth"]) })
+        .nullable(),
+    }),
+  ),
+});
+export type ToolCatalogResponse = z.infer<typeof ToolCatalogResponse>;
+
 /** Response of `GET /library/tools`: the oldest first. */
 export const ToolListResponse = z.strictObject({ tools: z.array(ToolResponse) });
 export type ToolListResponse = z.infer<typeof ToolListResponse>;

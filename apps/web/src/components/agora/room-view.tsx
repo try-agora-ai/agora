@@ -2,6 +2,7 @@ import type { MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCitationStates } from "@/hooks/use-citation-states.ts";
+import { useReplyRuns } from "@/hooks/use-reply-runs.ts";
 import { useRoomCollections } from "@/hooks/use-room-collections.ts";
 import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
@@ -321,6 +322,7 @@ export function RoomView({
   // says the person may (#632).
   const attention = useRunsNeedingAttention({ client, roomId: room.id, userId: user.id, events: log.events });
   const citationStates = useCitationStates({ client, roomId: room.id, events: log.events });
+  const replyRuns = useReplyRuns({ client, roomId: room.id, events: log.events });
   const notices = attention.runs.map((run) => ({
     runId: run.runId,
     kind: run.status === "cancelled" ? ("stopped" as const) : ("not_responded" as const),
@@ -489,6 +491,9 @@ export function RoomView({
           onSignedOut={onSignedOut}
           viewer={active.some((member) => member.userId === user.id) ? "member" : "reader"}
           citationStates={citationStates}
+          replyRuns={replyRuns}
+          // #666: the run of a reply in Runs, for who the API says sees it, the Owners.
+          seeRun={(runId) => (onOpenRun ? { href: runPath(runId), open: () => onOpenRun(runId) } : undefined)}
           log={log}
           runs={runControls.runs}
           onRunAction={readOnly ? undefined : runControls.act}
