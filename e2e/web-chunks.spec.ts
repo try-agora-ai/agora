@@ -2,13 +2,13 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { openSidebarArea } from "./support/sidebar.ts";
 import { stackInfo } from "./support/stack.ts";
 
-// #457: the web as it ships is split by area (Work with the Room, Library, each page of Manage), and the Markdown
+// #457: the web as it ships is split by area (Work with the Room, Library, Manage; #474), and the Markdown
 // parser is a chunk of its own. What a person downloads and sees while those chunks are on their way, on the built web
 // the stack serves. Where a journey needs data the demo does not have (an agent's reply with links), the API is faked
 // at the browser's edge, the realtime connection included.
 
 /** The chunks of the areas and of the parser, as `vite build` names them. */
-const AREA_CHUNK = /\/assets\/(Work|library-area|Members|ManageRuns|ManageAllRooms|parse-markdown)-[\w-]+\.js$/;
+const AREA_CHUNK = /\/assets\/(Work|library-area|ManageArea|parse-markdown)-[\w-]+\.js$/;
 
 const USER = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace", email: "ada@example.com" };
 const WORKSPACE = { id: "workspace_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Acme", slug: "acme-1a2b3c" };
@@ -247,7 +247,7 @@ test("an Owner going to Manage before its chunk arrives keeps the sidebar and th
     // #647: Work without Rooms reads the agents, for "Create your first agent".
     "GET /api/agents": { status: 200, body: { agents: [], canCreate: true } },
   });
-  const release = await holdChunk(page, /\/assets\/Members-[\w-]+\.js$/);
+  const release = await holdChunk(page, /\/assets\/ManageArea-[\w-]+\.js$/);
   await page.goto("/");
   const sidebar = page.getByRole("navigation", { name: "Sidebar" });
   await expect(sidebar.getByRole("button", { name: "Manage" })).toBeVisible();

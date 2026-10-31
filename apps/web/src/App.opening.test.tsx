@@ -47,7 +47,9 @@ it("opening Manage never requests the remembered Room", async () => {
     "/manage/people",
   );
   await screen.findByRole("heading", { name: "People", level: 1 });
-  expect(api.requests).toEqual(["GET /api/me", "GET /api/members"]);
+  // #474: Manage is in Work's shell, which reads the list of Rooms; never the Room remembered.
+  expect(api.requests).toContain("GET /api/members");
+  expect(api.requests.filter((request) => request.startsWith(`GET /api/rooms/${ROOM_A.id}`))).toEqual([]);
 });
 
 // fails if: leaving Work only cancels reads started there, leaving the startup history alive under Manage.

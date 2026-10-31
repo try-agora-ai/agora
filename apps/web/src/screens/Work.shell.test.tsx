@@ -1,0 +1,57 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { NO_EVENTS, ROOM_A, ROOMS, renderApp, roomDetail, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
+
+// #474: one shell for Work, Library and Manage. Going from one area to another changes only what is beside the
+// sidebar: the list of Rooms, and the Room the person had open, stay in the shell.
+
+const ROUTES = {
+  "/api/me": SIGNED_IN,
+  "/api/rooms": ROOMS,
+  [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+  [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+  "/api/members": { status: 200, body: { members: [], invites: [] } },
+  "/api/rooms/all": { status: 200, body: { rooms: [] } },
+};
+const readsOf = (requests: string[], path: string) => requests.filter((request) => request === `GET ${path}`).length;
+
+// fails if: coming back from Manage to Work reads the list of Rooms again, or shows Work before the Room opened before
+it("going from a Room to Manage and back keeps the list of Rooms and opens the Room again, ready to write", async () => {
+  const { api } = renderApp(ROUTES, `/rooms/${ROOM_A.id}`);
+  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(readsOf(api.requests, "/api/rooms")).toBe(1);
+
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+
+  expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
+  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(screen.getByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
+  expect(readsOf(api.requests, "/api/rooms")).toBe(1);
+});
+
+// fails if: the browser's back and forward between Work, Library and Manage do not change the page, or read the list
+// of Rooms again
+it("back and forward move between Work, Library and Manage without reading the list of Rooms again", async () => {
+  const { api } = renderApp(
+    { ...ROUTES, "/api/agents": { status: 200, body: { agents: [], canCreate: true } } },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("textbox", { name: "Message" });
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
+
+  act(() => window.history.back());
+  expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  act(() => window.history.back());
+  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  act(() => window.history.forward());
+  expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+  act(() => window.history.forward());
+  expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  expect(readsOf(api.requests, "/api/rooms")).toBe(1);
+});

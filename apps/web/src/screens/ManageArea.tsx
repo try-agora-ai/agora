@@ -1,0 +1,74 @@
+import type { MeResponse } from "@agora/contracts";
+import type { ReactNode } from "react";
+import { AllRooms } from "@/components/agora/all-rooms.tsx";
+import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
+import type { ApiClient, ApiFailure } from "@/lib/api.ts";
+import { type ManagePage, RUNS_PATH, roomPath } from "@/lib/route.ts";
+import { Members } from "./Members.tsx";
+
+type Props = {
+  page: ManagePage;
+  client: ApiClient;
+  user: MeResponse["user"];
+  workspace: NonNullable<MeResponse["workspace"]>;
+  failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  onSignedOut: () => void;
+  /** The connection band, under the header (#121). */
+  banner?: ReactNode;
+  /** Moves within Work's shell, to a Room or back to Runs. */
+  go: (path: string) => void;
+  /** The person left the workspace or stopped being an Owner: who they are has to be read again. */
+  onOwnAccessChanged: () => void;
+};
+
+/**
+ * #474: Manage's pages (People, All rooms, Runs) in Work's shell, beside its sidebar, as Library's are. Only Owners
+ * reach it: Work decides by the session's role, and the API refuses the rest.
+ */
+export function ManageArea({
+  page,
+  client,
+  user,
+  workspace,
+  failureText,
+  onSignedOut,
+  banner,
+  go,
+  onOwnAccessChanged,
+}: Props) {
+  if (page.page === "people") {
+    return (
+      <Members
+        client={client}
+        user={user}
+        workspace={workspace}
+        failureText={failureText}
+        onSignedOut={onSignedOut}
+        banner={banner}
+        onOwnAccessChanged={onOwnAccessChanged}
+      />
+    );
+  }
+  if (page.page === "all-rooms") {
+    return (
+      <AllRooms
+        client={client}
+        workspaceName={workspace.name}
+        failureText={failureText}
+        onSignedOut={onSignedOut}
+        onOpenRoom={(roomId) => go(roomPath(roomId))}
+        banner={banner}
+      />
+    );
+  }
+  return (
+    <WorkspaceRuns
+      client={client}
+      workspaceName={workspace.name}
+      onSignedOut={onSignedOut}
+      banner={banner}
+      openingRunId={page.runId}
+      onOpeningClosed={() => go(RUNS_PATH)}
+    />
+  );
+}
