@@ -14,12 +14,15 @@ import { RoomView } from "@/components/agora/room-view.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
+import { WorkSearchField, WorkSearchResults } from "@/components/agora/work-search.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
+import { useWorkSearch } from "@/hooks/use-work-search.ts";
+import { useWorkShortcuts } from "@/hooks/use-work-shortcuts.ts";
 import type { ListedRoom } from "@/lib/api.ts";
 import {
   type ApiClient,
@@ -136,6 +139,10 @@ export function Work({
   // Here, not in the Room: outside one the band still shows the browser being offline. Another Room opens a new
   // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
   const connection = useConnectionBanner(realtime);
+  // #651: the search of Work and its shortcuts; C is New Room.
+  const search = useWorkSearch(client, onSignedOut);
+  const searchField = useRef<HTMLInputElement>(null);
+  useWorkShortcuts({ onSearch: () => searchField.current?.focus(), onNewRoom: () => setCreatingRoom(true) });
   const route = routeOf(path);
   const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
   useEffect(() => {
@@ -527,6 +534,19 @@ export function Work({
       )}
       <AppSidebar
         area={library ? "library" : "work"}
+        search={{
+          field: <WorkSearchField ref={searchField} value={search.query} onChange={search.setQuery} />,
+          results: search.active ? (
+            <WorkSearchResults
+              results={search.results}
+              query={search.query}
+              onOpenRoom={(id) => {
+                search.setQuery("");
+                openRoom(id);
+              }}
+            />
+          ) : null,
+        }}
         library={
           library
             ? {
