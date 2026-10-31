@@ -181,10 +181,10 @@ it("two files are each answered on their own, and removing one keeps the other",
 
   choose(fileOf("Plan.md"), fileOf("Notes.md"));
   const items = () => within(chips() ?? document.body).getAllByRole("listitem");
-  expect(items().map((item) => item.querySelector("svg.animate-spin") !== null)).toEqual([true, true]);
+  expect(items().map((item) => item.querySelector("[data-slot=attaching]") !== null)).toEqual([true, true]);
   await files.answer({ ok: true, attachment: PLAN });
   expect(items().map((item) => item.getAttribute("aria-busy"))).toEqual(["false", "true"]);
-  expect(items()[0]?.querySelector("svg.animate-spin")).toBeNull();
+  expect(items()[0]?.querySelector("[data-slot=attaching]")).toBeNull();
   await files.answer({ ok: true, attachment: NOTES });
   fireEvent.click(screen.getByRole("button", { name: "Remove Plan.md" }));
   fireEvent.change(message(), { target: { value: "Notes" } });

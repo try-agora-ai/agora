@@ -438,7 +438,9 @@ export function Composer({
           {files.map((file) => (
             <li key={file.key} aria-busy={file.attachment === null}>
               <Badge variant="secondary" className="max-w-full gap-1.5 break-all whitespace-normal">
-                {file.attachment === null && <Loader2 aria-hidden className="size-3 animate-spin" />}
+                {file.attachment === null && (
+                  <Loader2 aria-hidden data-slot="attaching" className="size-3 animate-spin" />
+                )}
                 {file.name}
                 <button
                   type="button"
