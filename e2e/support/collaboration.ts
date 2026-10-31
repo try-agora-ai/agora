@@ -121,10 +121,11 @@ export async function tick(checkbox: Locator) {
  */
 export async function syncedSource(page: Page, source: "Notion" | "Google Drive", root: string) {
   await page.goto("/library/connections");
-  const row = page.getByRole("listitem", { name: source, exact: true });
-  await expect(row.getByRole("button", { name: /^(Connect|Manage)$/ })).toBeVisible();
-  if (await row.getByRole("button", { name: "Connect", exact: true }).isVisible()) {
-    await row.getByRole("button", { name: "Connect", exact: true }).click();
+  // #426: the list shows only the Connections there are, and Files always: once Files shows, the list was read.
+  await expect(page.getByRole("listitem", { name: "Files", exact: true })).toBeVisible();
+  if ((await page.getByRole("listitem", { name: source, exact: true }).count()) === 0) {
+    await page.getByRole("button", { name: "Add Connection" }).click();
+    await page.getByRole("menuitem", { name: new RegExp(`^${source}`) }).click();
     await page
       .getByRole("dialog", { name: `Connect ${source}` })
       .getByRole("button", { name: `Continue to ${source === "Notion" ? "Notion" : "Google"}` })
