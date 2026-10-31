@@ -17,13 +17,34 @@ const STATES: Record<ApprovalState, string> = {
 /**
  * #666: the steps of a run as its reply's header lists them, from what the Room already holds: each action it asked
  * the Room to approve (#386), by Tool, operation and how it ended; each source its reply cites, once; and how many
- * steps it took. Nothing a Tool answered. The reads a run made with its Tools are not recorded yet (#667).
+ * steps it took; #667, before them, the calls the run made, as recorded. Nothing a Tool answered.
  */
+type ToolCall = {
+  kind: "search" | "operation" | "wait";
+  toolName: string | null;
+  operation: string | null;
+  outcome: string;
+};
+
+/**
+ * #667: a call of the run as a step: a search, a wait, or a Tool's operation, with how it ended when it did not end
+ * well. A write that asked for the Room's approval is left to the line of its approval.
+ */
+function callLine(call: ToolCall): string[] {
+  const how = call.outcome === "ok" || call.outcome === "found" ? "" : ` · ${call.outcome.replaceAll("_", " ")}`;
+  if (call.kind === "search")
+    return [`Searched the Library${call.outcome === "found" || call.outcome === "empty" ? "" : how}`];
+  if (call.kind === "wait") return [`Waited for another run${call.outcome === "answered" ? "" : how}`];
+  if (call.outcome === "needs_approval") return [];
+  return [`${call.toolName} · ${call.operation}${how}`];
+}
+
 export function runStepLines(
   runId: string,
   events: RoomEvent[],
   cited: Array<{ title: string }>,
   steps: number,
+  calls: ToolCall[] = [],
 ): string[] {
   const actions = events.flatMap((event) =>
     event.type === "approval.requested" && event.payload.runId === runId
@@ -31,5 +52,10 @@ export function runStepLines(
       : [],
   );
   const sources = [...new Set(cited.map((citation) => citation.title))].map((title) => `Searched ${title}`);
-  return [...actions, ...sources, ...(steps > 0 ? [`${steps} ${steps === 1 ? "step" : "steps"}`] : [])];
+  return [
+    ...calls.flatMap(callLine),
+    ...actions,
+    ...sources,
+    ...(steps > 0 ? [`${steps} ${steps === 1 ? "step" : "steps"}`] : []),
+  ];
 }

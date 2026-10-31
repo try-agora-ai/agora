@@ -48,7 +48,7 @@ it("gives each agent's reply its run, how long it took and its steps; a person's
 
   expect(read).toEqual({
     ok: true,
-    value: [{ seq: replySeq, runId, durationMs: 12_000, steps: 0, canSeeRun: true }],
+    value: [{ seq: replySeq, runId, durationMs: 12_000, steps: 0, canSeeRun: true, toolCalls: [] }],
   });
 });
 
