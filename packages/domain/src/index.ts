@@ -213,6 +213,7 @@ export {
 } from "./ports/agent-runtime.ts";
 export type { SourceRootList, SourceSync } from "./ports/library-sources.ts";
 export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";
+export { type LibraryService, ServiceUnavailableError } from "./ports/service-unavailable.ts";
 export type { ToolOperationsError } from "./ports/tool-operations.ts";
 export type { ToolServer, ToolServerOperation } from "./ports/tool-server.ts";
 export type { ToolTokens } from "./ports/tool-tokens.ts";

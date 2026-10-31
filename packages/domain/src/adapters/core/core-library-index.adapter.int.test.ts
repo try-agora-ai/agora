@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { afterEach, expect, it } from "vitest";
+import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 import { createCoreLibraryIndex } from "./core-library-index.ts";
 
 const TOKEN = "test-token-of-the-api-service-0000000000";
@@ -135,6 +136,37 @@ it("without the Core configured, every call rejects", async () => {
   expect(failure instanceof Error && failure.message).toBe(
     "The Core is not configured: set CORE_URL and CORE_API_TOKEN",
   );
+});
+
+/** An address where nothing listens: a port taken and let go. */
+async function closedPort() {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no port");
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return `http://127.0.0.1:${address.port}`;
+}
+
+// fails if: a Core that is down, unreachable or not configured reads as a bug of the API rather than the Core being
+// unavailable, which the API answers as such (#652)
+it("a Core that is not configured, unreachable or answers 503 rejects as the Core unavailable", async () => {
+  const core = await fakeCore({ "/v1/data-sources/list": problem(503, "unavailable") });
+  const indexes = [
+    createCoreLibraryIndex(undefined),
+    createCoreLibraryIndex({ url: await closedPort(), token: TOKEN }),
+    createCoreLibraryIndex({ url: core.url, token: TOKEN }),
+  ];
+
+  const failures = await Promise.all(
+    indexes.map((index) => index.listDataSources(WORKSPACE).catch((error: unknown) => error)),
+  );
+
+  expect(failures.map((failure) => failure instanceof ServiceUnavailableError && failure.service)).toEqual([
+    "core",
+    "core",
+    "core",
+  ]);
 });
 
 // fails if: the data source of a Connection is not asked for by the Connection's id, of kind `upload`, or the answer

@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { ConnectorsContract } from "@agora/contracts";
 import { afterEach, expect, it } from "vitest";
+import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 import { createConnectorsLibrarySources } from "./connectors-library-sources.ts";
 
 const TOKEN = "test-token-the-api-uses-on-connectors-00";
@@ -180,8 +181,43 @@ it("rejects every call when the Connectors are not configured", async () => {
   const listed = await sources.listFiles(WORKSPACE, CONNECTION).catch((error: unknown) => String(error));
 
   expect(listed).toBe(
-    "ConnectorsError: The Connectors are not configured: set CONNECTORS_URL and CONNECTORS_API_TOKEN",
+    "ServiceUnavailableError: The Connectors are not configured: set CONNECTORS_URL and CONNECTORS_API_TOKEN",
   );
+});
+
+// fails if: Connectors that are down or unreachable read as a bug of the API rather than the Connectors being
+// unavailable, which the API answers as such (#652)
+it("Connectors that are unreachable or answer 503 reject a file as the Connectors unavailable", async () => {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("no port");
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  const down = await fakeConnectors({
+    "POST /v1/files": { status: 503, body: { type: "about:blank", title: "Down", status: 503, code: "unavailable" } },
+  });
+  const file = {
+    workspaceId: WORKSPACE,
+    connectionId: CONNECTION,
+    dataSourceId: SOURCE,
+    name: "Canary.md",
+    kind: "md" as const,
+    content: new Uint8Array([1]),
+    uploadedBy: ANA,
+  };
+
+  const failures = await Promise.all(
+    [`http://127.0.0.1:${address.port}`, down.url].map((url) =>
+      createConnectorsLibrarySources({ url, token: TOKEN })
+        .storeFile(file)
+        .catch((error: unknown) => error),
+    ),
+  );
+
+  expect(failures.map((failure) => failure instanceof ServiceUnavailableError && failure.service)).toEqual([
+    "connectors",
+    "connectors",
+  ]);
 });
 
 const ROOT = "notion-0f3c1e2a-1111-4c1a-9a1e-000000000001";

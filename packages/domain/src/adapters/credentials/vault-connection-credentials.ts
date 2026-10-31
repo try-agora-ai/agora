@@ -1,6 +1,7 @@
 import { CredentialsContract, fromPublicId, toPublicId } from "@agora/contracts";
 import { err, ok } from "../../platform/result.ts";
 import type { ConnectionCredentials } from "../../ports/connection-credentials.ts";
+import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 
 // #247: the OAuth flow through the vault's internal HTTP API (ADR-0043), with the contract generated from its Rust
 // types. Only this file knows the vault's paths and its prefixed ids. The code travels in a request body and is never
@@ -31,7 +32,11 @@ export function createVaultConnectionCredentials(
   async function post<T>(path: string, body: unknown, schema: { parse(value: unknown): T }) {
     // The API starts without the vault, so the rest of it works where the vault is not up yet (#256).
     if (!options) {
-      throw new VaultError("The vault is not configured: set CREDENTIALS_URL and CREDENTIALS_API_TOKEN");
+      // #652: as the vault down, which the API answers as the Library unavailable.
+      throw new ServiceUnavailableError(
+        "credentials",
+        "The vault is not configured: set CREDENTIALS_URL and CREDENTIALS_API_TOKEN",
+      );
     }
     let response: Response;
     let json: unknown;
