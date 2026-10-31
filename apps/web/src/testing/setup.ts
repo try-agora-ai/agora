@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, vi } from "vitest";
+import { keepListsOf } from "@/lib/list-memory.ts";
 
 // #340: a findBy or waitFor on a screen waits for CPU, not for a timer or a chain of fake answers: React renders the
 // whole App and the query runs again on every DOM change. The longest wait of Manage.runs, Work.agents and
@@ -31,6 +32,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  // #476: each test opens its workspace with no list kept from the test before.
+  keepListsOf(null);
   // Work remembers the last Room opened in the browser, and where the tab went to authorize a Connection (#257); each
   // test starts as a first visit.
   window.localStorage.clear();

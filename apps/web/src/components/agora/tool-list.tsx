@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchTools } from "@/lib/api.ts";
+import { listMemory, useRemembered } from "@/lib/list-memory.ts";
 import {
   accountText,
   goReconnectTool,
@@ -37,6 +38,9 @@ type Props = {
   banner?: ReactNode;
 };
 
+// #476: the list of Tools as it showed last, at once on the next visit, while it is read again.
+const remembered = listMemory<Tool[]>();
+
 /** #427: the states a Tool of the list can be in, as the filters show them. */
 const FILTERS = ["All", "Active", "Needs reconnecting"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -53,7 +57,7 @@ const matches = (query: string, ...texts: string[]) => {
  * searched; the row opens the Tool, and one that needs reconnecting offers it beside. Only an Owner reaches it.
  */
 export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigate, returnError, banner }: Props) {
-  const [tools, setTools] = useState<Tool[] | null>(null);
+  const [tools, setTools] = useRemembered(remembered);
   const [loadError, setLoadError] = useState<string | null>(null);
   const now = new Date();
   const [adding, setAdding] = useState(false);

@@ -678,7 +678,7 @@ export function Work({
           />
         )}
         {library && (
-          <Suspense fallback={<AreaLoading className="m-7 h-13" />}>
+          <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
             <LibraryArea
               route={route}
               user={user}

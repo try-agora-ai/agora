@@ -15,6 +15,7 @@ import {
   revokeInvite,
   setAgentPermission,
 } from "@/lib/api.ts";
+import { listMemory, useRemembered } from "@/lib/list-memory.ts";
 
 export type Person = MemberResponse;
 export type Invite = MembersResponse["invites"][number];
@@ -36,12 +37,15 @@ type Options = {
   onOwnAccessChanged: () => void;
 };
 
+// #476: the people and the invites as they showed last, at once on the next visit, while it is read again.
+const remembered = listMemory<MembersResponse>();
+
 /**
  * The people and invites of the workspace, and the changes an Owner makes to them: the requests to the API and what
  * each answer does to the lists. The Members page only draws it.
  */
 export function useMembers({ client, user, workspace, failureText, onSignedOut, onOwnAccessChanged }: Options) {
-  const [members, setMembers] = useState<MembersResponse | null>(null);
+  const [members, setMembers] = useRemembered(remembered);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [resentAt, setResentAt] = useState<Record<string, number>>({});

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { RoomList } from "./room-list.tsx";
@@ -84,29 +84,43 @@ it('the keyboard reaches the "+" and then each Room, in the order of the list', 
 
 // fails if: Rooms=Empty hints at Rooms the person cannot see, or shows the error or the skeleton
 it('State=Empty says only "No Rooms yet"', () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const { container } = renderList({ rooms: [] });
 
   expect(screen.getByText("No Rooms yet")).toBeVisible();
   expect(screen.queryAllByRole("link")).toEqual([]);
   expect(screen.queryByRole("alert")).toBeNull();
+  // #476: not even once the second of the loading passed.
+  act(() => vi.advanceTimersByTime(1_000));
+  vi.useRealTimers();
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
 });
 
-// fails if: State=Loading shows no placeholder, or says the list is empty before it arrives
-it("State=Loading shows the skeleton of a row and no list yet", () => {
+// fails if: State=Loading shows no placeholder once a second passed, one before it (#476, the founder's rule of #111),
+// or says the list is empty before it arrives
+it("State=Loading shows nothing for a second, then the skeleton of a row, and no list yet", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const { container } = renderList({ rooms: null });
 
-  expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+  expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+  act(() => vi.advanceTimersByTime(1_000));
+  vi.useRealTimers();
+  // #706: a shape that says nothing, hidden from assistive technology.
+  expect(container.querySelector('[data-slot="skeleton"]')).toHaveAttribute("aria-hidden", "true");
   expect(screen.queryByRole("list", { name: "Rooms" })).toBeNull();
   expect(screen.queryByText("No Rooms yet")).toBeNull();
 });
 
 // fails if: State=Error is silent, or still shows the skeleton beside the message
 it("State=Error announces why the list could not load, without the skeleton", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const { container } = renderList({
     rooms: null,
     error: "Agora couldn't connect. Check your connection and try again.",
   });
+  // #476: not even once the second of the loading passed.
+  act(() => vi.advanceTimersByTime(1_000));
+  vi.useRealTimers();
 
   expect(screen.getByRole("alert")).toHaveTextContent("Agora couldn't connect. Check your connection and try again.");
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();

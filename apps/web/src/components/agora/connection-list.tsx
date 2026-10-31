@@ -24,6 +24,7 @@ import {
   type ProviderReturn,
   returnErrorText,
 } from "@/lib/connections.ts";
+import { listMemory, useRemembered } from "@/lib/list-memory.ts";
 import { ConnectDialog } from "./connect-dialog.tsx";
 import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
@@ -184,6 +185,9 @@ function FilesRow({ files: listed, onOpen }: { files: Files; onOpen: () => void 
   );
 }
 
+// #476: the list of Connections as it showed last, at once on the next visit, while it is read again.
+const remembered = listMemory<Connection[]>();
+
 /**
  * Library → Connections (#257), as the Library list of agora-design-system#8 draws it (#423, #426): each Connection
  * with how it stands, and Files, filtered by state and searched by name; a row opens the Connection. A provider not
@@ -199,7 +203,7 @@ export function ConnectionList({
   providerReturn,
   banner,
 }: Props) {
-  const [connections, setConnections] = useState<Connection[] | null>(null);
+  const [connections, setConnections] = useRemembered(remembered);
   // What the dialog of Connect or Reconnect is open for, from Add Connection.
   const [authorizing, setAuthorizing] = useState<
     { kind: "connect"; provider: Connection["kind"] } | { kind: "reconnect"; connection: Connection } | null

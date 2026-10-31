@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchSkills } from "@/lib/api.ts";
+import { listMemory, useRemembered } from "@/lib/list-memory.ts";
 import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
@@ -31,13 +32,16 @@ const matches = (skill: SkillResponse, query: string) => {
 /** "1 agent", "3 agents": the agents whose current version uses the Skill. */
 const usedByText = (skill: SkillResponse) => `${skill.usedBy.length} ${skill.usedBy.length === 1 ? "agent" : "agents"}`;
 
+// #476: the list of Skills as it showed last, at once on the next visit, while it is read again.
+const remembered = listMemory<SkillResponse[]>();
+
 /**
  * Prototype: Agora / SkillsLibrary (`skills-library.tsx`), the list of Library → Skills (#645) in the Library pattern,
  * with the Workspace and Archived tabs of Dust's "Manage skills" (journeys, dust/02). "Agora" skills and importing a
  * file are out of #645. Only an Owner reaches it.
  */
 export function SkillsLibrary({ client, failureText, onSignedOut, onOpen, banner }: Props) {
-  const [skills, setSkills] = useState<SkillResponse[] | null>(null);
+  const [skills, setSkills] = useRemembered(remembered);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<SkillTab>("Workspace");
   const [query, setQuery] = useState("");

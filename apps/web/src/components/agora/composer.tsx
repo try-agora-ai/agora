@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { MessageMentions } from "@/lib/api.ts";
 import {
   type Draft,
@@ -25,6 +26,7 @@ import {
   serializeDraft,
 } from "@/lib/mentions.ts";
 import { cn } from "@/lib/utils.ts";
+import { ComposerAction } from "./composer-action.tsx";
 import { Mention } from "./mention.tsx";
 import { MentionList } from "./mention-list.tsx";
 import { TypingLine } from "./typing-line.tsx";
@@ -347,16 +349,14 @@ export function Composer({
           />
         </div>
         <div className="flex h-9 items-center justify-between gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground"
-            aria-label="Mention someone"
-            onClick={openMention}
-          >
-            <AtSign className="size-5" />
-          </Button>
+          {/* #709: the actions on the draft, as in the prototype; each is reached by Tab and named in its tooltip. */}
+          <TooltipProvider>
+            <fieldset aria-label="Message actions" className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
+              <ComposerAction label="Mention someone" onClick={openMention}>
+                <AtSign className="size-5" />
+              </ComposerAction>
+            </fieldset>
+          </TooltipProvider>
           <Button type="submit" size="icon" className="size-9 rounded-[10px]" aria-label="Send message">
             <ArrowUp className="size-5" />
           </Button>

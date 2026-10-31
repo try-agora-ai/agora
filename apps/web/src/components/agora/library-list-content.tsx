@@ -33,7 +33,8 @@ export function LibraryListContent({ noun, error, pending, onRetry }: Props) {
   return <LibraryLoading noun={noun} />;
 }
 
-function LibraryLoading({ noun }: { noun: string }) {
+/** #476: a Library list while it is read: nothing for a second (#111), then the shape of its rows. */
+export function LibraryLoading({ noun }: { noun: string }) {
   const [since] = useState(() => Date.now());
   // #111/#476: a quick reading must not flash a skeleton.
   const slow = useAfter(since, SLOW_AREA_MS);

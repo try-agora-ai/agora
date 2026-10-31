@@ -46,6 +46,8 @@ it("signed in, shows who invited to which workspace, and Join workspace joins an
 
   expect(await screen.findByRole("heading", { name: "Acme" })).toBeVisible();
   expect(screen.getByText("Ana Souza invited you to join")).toBeVisible();
+  // #706: the invite is a screen of the chunk outside Work, in as the session was read: no skeleton on the way.
+  expect(document.querySelector('[data-slot="skeleton"]')).toBeNull();
   expect(screen.getByText("You'll join as").nextSibling).toHaveTextContent("Member");
   expect(screen.getByText("Signed in as").nextSibling).toHaveTextContent("ada@example.com");
   expect(screen.getByText("You're not part of Acme until you join.")).toBeVisible();

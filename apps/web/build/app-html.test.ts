@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { withoutEntryImage } from "./app-html.ts";
+import { outsideFiles, withOutsidePreload, withoutEntryImage } from "./app-html.ts";
 
 const built = `<!doctype html>
 <html lang="en">
@@ -42,4 +42,48 @@ it("the app document is the built page without the entry image's preload, and wi
 it("a page without exactly one image preload stops the build", () => {
   expect(() => withoutEntryImage("<html><head></head></html>")).toThrow("one image preload");
   expect(() => withoutEntryImage(`${built}${built}`)).toThrow("one image preload");
+});
+
+// fails if: the sign-in page's document does not preload the chunks of the screens outside Work, so they wait for the
+// entry to run, or loses anything of the page (#706)
+it("the sign-in page's document preloads the screens outside Work and what they import, before </head>", () => {
+  const page = withOutsidePreload(built, ["assets/outside-D5.js", "assets/button-D6.js"]);
+
+  expect(page).toContain('<link rel="modulepreload" crossorigin href="/assets/outside-D5.js">');
+  expect(page).toContain('<link rel="modulepreload" crossorigin href="/assets/button-D6.js">');
+  expect(page.indexOf("button-D6.js")).toBeLessThan(page.indexOf("</head>"));
+  expect(
+    page
+      .replace(/\s*<link rel="modulepreload" crossorigin href="\/assets\/(outside|button)-D\d\.js">/g, "")
+      .replace(/\s+/g, " "),
+  ).toBe(built.replace(/\s+/g, " "));
+  expect(() => withOutsidePreload("<html></html>", [])).toThrow("no </head>");
+});
+
+// fails if: the chunks preloaded miss one the screens outside Work import, take one they do not, or take again the
+// entry or what it imports, which the page already downloads (#706)
+it("the chunks of the screens outside Work are theirs and every chunk they import, once, but the entry's", () => {
+  const chunk = (fileName: string, facadeModuleId: string | null, imports: string[], isEntry = false) => ({
+    type: "chunk",
+    fileName,
+    facadeModuleId,
+    imports,
+    isEntry,
+  });
+  const bundle = {
+    "index.html": { type: "asset" },
+    entry: chunk("assets/index.js", "/app/src/main.tsx", ["assets/react.js"], true),
+    outside: chunk("assets/outside.js", "/app/src/screens/outside.tsx", [
+      "assets/button.js",
+      "assets/react.js",
+      "assets/index.js",
+    ]),
+    button: chunk("assets/button.js", null, ["assets/cn.js", "assets/react.js"]),
+    cn: chunk("assets/cn.js", null, []),
+    react: chunk("assets/react.js", null, []),
+    work: chunk("assets/Work.js", "/app/src/screens/Work.tsx", ["assets/button.js"]),
+  };
+
+  expect(outsideFiles(bundle)).toEqual(["assets/outside.js", "assets/button.js", "assets/cn.js"]);
+  expect(() => outsideFiles({ entry: bundle.entry })).toThrow("no chunk of the screens outside Work");
 });

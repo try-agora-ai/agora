@@ -6,7 +6,7 @@ import { createApiClient } from "./lib/api.ts";
 import { fakeRealtime } from "./testing/fake-event-source.ts";
 
 // fails if: a render exception outside the conversation removes the entire page
-it("a render exception outside the conversation shows the brand page with Reload", () => {
+it("a render exception outside the conversation shows the brand page with Reload", async () => {
   const logged = vi.fn();
   vi.stubGlobal("reportError", logged);
   const location = {
@@ -24,7 +24,8 @@ it("a render exception outside the conversation shows the brand page with Reload
     uncaught = error;
   }
   expect(uncaught).toBeUndefined();
-  expect(screen.queryByRole("button", { name: "Reload" })).toBeVisible();
+  // #706: the page of a failed render is a chunk of its own, already downloaded as the entry ran.
+  expect(await screen.findByRole("link", { name: "Reload" })).toHaveAttribute("href", window.location.href);
   expect(screen.getByRole("heading", { name: "Agora" })).toBeVisible();
   expect(logged.mock.calls).toEqual([[new Error("Agora render failed.")]]);
   vi.unstubAllGlobals();

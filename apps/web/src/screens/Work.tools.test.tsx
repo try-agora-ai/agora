@@ -149,6 +149,67 @@ it("the filters show only the Tools in the chosen state, and the search narrows 
   expect(shown()).toEqual(["Docs search"]);
 });
 
+// fails if: coming back to Tools waits for its list again, shows a skeleton while it is read again, or does not
+// read it again behind the list it shows (#476)
+it("coming back to Tools shows its list at once, and what is read again replaces it without a skeleton", async () => {
+  const again = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/tools": [{ status: 200, body: { tools: [LINEAR] } }, again.promise],
+      "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
+    },
+    "/library/tools",
+  );
+  await screen.findByRole("listitem", { name: "Linear" });
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Agents" }));
+  await screen.findByRole("heading", { level: 1, name: "Agents" });
+
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "Tools" }));
+
+  expect(screen.getByRole("listitem", { name: "Linear" })).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading Tools" })).toBeNull();
+  await act(async () => again.resolve({ status: 200, body: { tools: [LINEAR, DOCS_SEARCH] } }));
+  expect(await screen.findByRole("listitem", { name: "Docs search" })).toBeVisible();
+  expect(api.requests.filter((request) => request === "GET /api/library/tools")).toHaveLength(2);
+});
+
+// fails if: the list of Tools kept for a workspace shows in another, or after the person signed out (#476)
+it.each(["another workspace", "signing out"])("after %s, the Tools kept are not shown", async (after) => {
+  const seen = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/tools": { status: 200, body: { tools: [LINEAR] } },
+      "POST /api/auth/sign-out": { status: 200, body: {} },
+    },
+    "/library/tools",
+  );
+  await screen.findByRole("listitem", { name: "Linear" });
+  if (after === "signing out") {
+    fireEvent.keyDown(screen.getByRole("button", { name: "Ada Lovelace" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await screen.findByRole("button", { name: "Sign in with Google" });
+  }
+  seen.container.remove();
+  cleanup();
+
+  const workspace =
+    after === "signing out" ? WORKSPACE : { ...WORKSPACE, id: "workspace_0199e5c2-7f3a-7b4c-8d5e-0000000000b2" };
+  renderApp(
+    {
+      "/api/me": { status: 200, body: { user: USER, workspace: { ...workspace, role: "owner" } } },
+      "/api/rooms": NO_ROOMS,
+      "/api/library/tools": new Promise(() => undefined),
+    },
+    "/library/tools",
+  );
+
+  expect(await screen.findByRole("status", { name: "Loading Tools" })).toBeInTheDocument();
+  expect(screen.queryByRole("listitem", { name: "Linear" })).toBeNull();
+});
+
 // fails if: the empty list does not say so as the approved capture (#423), or offers Add tool twice
 it("an empty list says No Tools yet and offers Add tool", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/library/tools": NO_TOOLS }, "/library/tools");
