@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { cn } from "@/lib/utils.ts";
 
 type Destination = { href: string; open: () => void };
@@ -26,11 +26,14 @@ function completedText(ms: number): string {
  */
 export function RunSteps({ durationMs, steps, seeRun }: Props) {
   const [open, setOpen] = useState(false);
+  const stepsId = useId();
   return (
     <div className="flex flex-col gap-1">
       <button
         type="button"
         aria-expanded={open}
+        // #687: the list it shows, only while it is there.
+        aria-controls={open ? stepsId : undefined}
         onClick={() => setOpen((current) => !current)}
         className="flex items-center gap-0.5 self-start rounded-sm text-xs leading-normal text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
@@ -39,7 +42,11 @@ export function RunSteps({ durationMs, steps, seeRun }: Props) {
       </button>
       {open && (
         <div className="flex flex-col gap-1 border-l border-border pl-3">
-          <ul aria-label="Steps" className="flex flex-col gap-0.5 text-xs leading-normal text-muted-foreground">
+          <ul
+            id={stepsId}
+            aria-label="Steps"
+            className="flex flex-col gap-0.5 text-xs leading-normal text-muted-foreground"
+          >
             {steps.map((step) => (
               <li key={step}>{step}</li>
             ))}

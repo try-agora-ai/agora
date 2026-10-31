@@ -1,7 +1,7 @@
 import { LockKeyhole } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useEffect, useRef } from "react";
 import type { CitedSource } from "@/lib/citations.ts";
-import { SidePanelHeader, type SidePanelView } from "./side-panel-header.tsx";
+import { SidePanelHeader, type SidePanelView, tabPanelProps } from "./side-panel-header.tsx";
 import { SourceItem } from "./source-item.tsx";
 
 type Props = {
@@ -10,14 +10,31 @@ type Props = {
   reply: { agentName: string; citations: CitedSource[] } | null;
   onView: (view: SidePanelView) => void;
   onClose: () => void;
+  /**
+   * #687: the openings by "N sources" not yet answered; each one takes the focus to the sources, so a screen reader
+   * hears them, and is then given back with `onSourcesFocused`, so choosing this tab again does not move the focus.
+   */
+  sourcesOpened: number;
+  onSourcesFocused: () => void;
 };
+
+/** #687: the list of sources "N sources" controls (`aria-controls`); one side panel is on the page at a time. */
+export const ROOM_CONTEXT_SOURCES_ID = "room-context-sources";
 
 /**
  * agora-design-system, the Room context view of the side panel (workbench, `context-content`; #435): the sources of the
  * reply whose "N sources" opened it, each once, in the order of its numbers, a deleted one saying so. Why the reply
  * cited each is in its chips; this is the list. Skills, which the prototype lists beside, the product does not have.
  */
-export function RoomContext({ roomName, reply, onView, onClose }: Props) {
+export function RoomContext({ roomName, reply, onView, onClose, sourcesOpened, onSourcesFocused }: Props) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focused = useRef(onSourcesFocused);
+  focused.current = onSourcesFocused;
+  useEffect(() => {
+    if (sourcesOpened === 0) return;
+    heading.current?.focus();
+    focused.current();
+  }, [sourcesOpened]);
   function closeOnEscape(event: KeyboardEvent) {
     if (event.key === "Escape") onClose();
   }
@@ -27,32 +44,39 @@ export function RoomContext({ roomName, reply, onView, onClose }: Props) {
       onKeyDown={closeOnEscape}
       className="flex h-svh w-100 shrink-0 flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
-      <div className="sticky top-0 z-20 bg-muted">
+      <div className="sticky top-0 z-30 bg-muted">
         <SidePanelHeader view="context" onView={onView} onClose={onClose} />
-        <div className="flex flex-col gap-1 border-b border-border px-5 pt-4 pb-4">
-          <h2 className="min-w-0 font-serif text-2xl leading-display wrap-anywhere">{roomName}</h2>
-          <p className="text-muted-foreground">Shared context for this Room</p>
-        </div>
       </div>
-      {reply === null ? (
-        <p className="p-5 text-muted-foreground">Open the sources of an agent's reply to see them here.</p>
-      ) : (
-        <section aria-label="Sources" className="flex flex-col gap-3 p-5">
-          <div className="flex flex-col gap-1">
-            <h3 className="text-sm leading-normal font-semibold">Sources</h3>
-            <p className="text-muted-foreground">{`What ${reply.agentName}'s reply cites, in the order of its numbers.`}</p>
+      {/* #687: everything under the tabs is the tabpanel of this view. */}
+      <div {...tabPanelProps("context")} className="flex flex-1 flex-col">
+        <div className="sticky top-13 z-20 bg-muted">
+          <div className="flex flex-col gap-1 border-b border-border px-5 pt-4 pb-4">
+            <h2 className="min-w-0 font-serif text-2xl leading-display wrap-anywhere">{roomName}</h2>
+            <p className="text-muted-foreground">Shared context for this Room</p>
           </div>
-          <ol className="flex flex-col">
-            {reply.citations.map((cited) => (
-              <SourceItem key={cited.number} cited={cited} />
-            ))}
-          </ol>
-        </section>
-      )}
-      <p className="mt-auto flex gap-2 border-t border-border p-5 text-muted-foreground">
-        <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />
-        Agents answer only from what every member of the Room can read.
-      </p>
+        </div>
+        {reply === null ? (
+          <p className="p-5 text-muted-foreground">Open the sources of an agent's reply to see them here.</p>
+        ) : (
+          <section id={ROOM_CONTEXT_SOURCES_ID} aria-label="Sources" className="flex flex-col gap-3 p-5">
+            <div className="flex flex-col gap-1">
+              <h3 ref={heading} tabIndex={-1} className="text-sm leading-normal font-semibold outline-none">
+                Sources
+              </h3>
+              <p className="text-muted-foreground">{`What ${reply.agentName}'s reply cites, in the order of its numbers.`}</p>
+            </div>
+            <ol className="flex flex-col">
+              {reply.citations.map((cited) => (
+                <SourceItem key={cited.number} cited={cited} />
+              ))}
+            </ol>
+          </section>
+        )}
+        <p className="mt-auto flex gap-2 border-t border-border p-5 text-muted-foreground">
+          <LockKeyhole aria-hidden className="mt-0.5 size-4 shrink-0" />
+          Agents answer only from what every member of the Room can read.
+        </p>
+      </div>
     </aside>
   );
 }

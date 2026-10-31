@@ -36,7 +36,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FirstAgentButton } from "./first-agent-button.tsx";
 import { PeopleGroup } from "./people-group.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
-import { RoomContext } from "./room-context.tsx";
+import { ROOM_CONTEXT_SOURCES_ID, RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
 import type { SidePanelView } from "./side-panel-header.tsx";
@@ -123,6 +123,8 @@ export function RoomView({
   // #435: Room context, the other view of the same panel: the sources of the reply whose "N sources" opened it.
   const [contextOpen, setContextOpen] = useState(false);
   const [contextSeq, setContextSeq] = useState<number | null>(null);
+  // #687: an opening by "N sources" takes the focus to the sources in Room context, once.
+  const [sourcesOpened, setSourcesOpened] = useState(0);
   const showSettings = (section: SettingsSection, opener: Element | null = document.activeElement) => {
     // A click does not focus a button in every browser: the trigger comes with it when it can.
     if (settings === null && !contextOpen && opener instanceof HTMLElement) settingsOpener.current = opener;
@@ -508,7 +510,13 @@ export function RoomView({
           onSources={(seq) => {
             setContextSeq(seq);
             showContext();
+            setSourcesOpened((count) => count + 1);
           }}
+          sourcesShown={
+            settings === null && contextOpen && contextSeq !== null
+              ? { seq: contextSeq, controls: ROOM_CONTEXT_SOURCES_ID }
+              : null
+          }
           emptyPeople={
             <PeopleGroup
               who="room"
@@ -560,7 +568,14 @@ export function RoomView({
         )}
       </div>
       {settings === null && contextOpen && (
-        <RoomContext roomName={roomName} reply={contextReply} onView={showView} onClose={closeContext} />
+        <RoomContext
+          roomName={roomName}
+          reply={contextReply}
+          onView={showView}
+          onClose={closeContext}
+          sourcesOpened={sourcesOpened}
+          onSourcesFocused={() => setSourcesOpened(0)}
+        />
       )}
       {settings !== null && (
         <RoomSettings

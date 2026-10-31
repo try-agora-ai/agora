@@ -165,6 +165,12 @@ test("Vite warns at the versioned minified ceiling", (t) => {
     {},
   );
   symlinkSync(new URL("../apps/web/node_modules", import.meta.url).pathname, join(out, "node_modules"));
+  // #679: the configuration builds app.html with a plugin of its own, beside it.
+  mkdirSync(join(out, "build"));
+  writeFileSync(
+    join(out, "build/app-html.ts"),
+    readFileSync(new URL("../apps/web/build/app-html.ts", import.meta.url), "utf8"),
+  );
   const run = spawnSync(
     process.execPath,
     [
