@@ -21,6 +21,8 @@ const LINEAR = {
   needsReconnecting: false,
   needsReconnectingSince: null,
   authMethod: "oauth" as const,
+  accountMode: "shared",
+  connectedAccounts: 0,
   operations: [
     { name: "list_issues", description: null, inputSchema: { type: "object" }, access: "write", readOnlyHint: true },
   ],
@@ -66,7 +68,12 @@ it("Add tool signs in at Linear by default: Continue to Linear asks the API and 
   fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Linear" }));
 
   await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
-  expect(api.bodies.at(-1)).toEqual({ name: "Linear", serverUrl: "https://mcp.linear.app/mcp", audience: null });
+  expect(api.bodies.at(-1)).toEqual({
+    name: "Linear",
+    serverUrl: "https://mcp.linear.app/mcp",
+    audience: null,
+    accountMode: "shared",
+  });
 });
 
 // fails if: the refusal of a server signing in elsewhere than the catalog says is not shown, or blamed on the address

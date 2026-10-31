@@ -10,6 +10,7 @@ import { CollectionEditor } from "./collection-editor.tsx";
 import { CollectionList } from "./collection-list.tsx";
 import { CollectionPage } from "./collection-page.tsx";
 import { connectionsPageOf } from "./connections-area.tsx";
+import { OwnAccounts } from "./own-accounts.tsx";
 import { skillsPageOf } from "./skills-area.tsx";
 import { toolsPageOf } from "./tools-area.tsx";
 
@@ -116,6 +117,8 @@ export function LibraryArea({
           onRemoved={() => go(COLLECTIONS_PATH)}
         />
       );
+    case "accounts":
+      return <OwnAccounts {...common} navigate={navigate} toolReturn={toolReturn} />;
     default:
       return (
         connectionsPageOf({ ...common, route, role: workspace.role, user, navigate, providerReturn, go }) ??

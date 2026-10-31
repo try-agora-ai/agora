@@ -255,6 +255,12 @@ export const tool = pgTable(
      * server's OAuth, whose tokens only the vault holds and the Run Worker reads.
      */
     authMethod: text("auth_method").notNull().default("api_key"),
+    /**
+     * #624 (ADR-0078): whose account agents act as: the workspace's shared one, or each member's own, connected by them
+     * on the Connection's OAuth client. A personal Tool is connected by OAuth: the Owner's first connection keeps the
+     * client and lists the operations.
+     */
+    accountMode: text("account_mode").notNull().default("shared"),
   },
   (table) => [
     // The target of the composite foreign key of the operations.
@@ -281,6 +287,47 @@ export const tool = pgTable(
     check("tool_retired_at_check", sql`(${table.status} = 'retired') = (${table.retiredAt} is not null)`),
     check("tool_retired_by_check", sql`(${table.retiredAt} is null) = (${table.retiredBy} is null)`),
     check("tool_auth_method_check", sql`${table.authMethod} in ('api_key', 'oauth')`),
+    check("tool_account_mode_check", sql`${table.accountMode} in ('shared', 'personal')`),
+    check("tool_personal_oauth_check", sql`${table.accountMode} = 'shared' or ${table.authMethod} = 'oauth'`),
+  ],
+);
+
+/**
+ * #624 (ADR-0078): a member's own account on a personal Tool: the vault's credential, which holds the person in the
+ * associated data of its tokens, and when it was connected. Only ids: the account at the server is never kept. One in
+ * use per Tool and person; disconnecting, or the Tool retired, marks it removed (ADR-0024).
+ */
+export const toolAccount = pgTable(
+  "tool_account",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    /** The credential's id in the vault, bare (ADR-0013). */
+    credentialId: uuid("credential_id").notNull(),
+    // Set from deps.clock, not by the database default: tests control it.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "tool_account_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    foreignKey({
+      name: "tool_account_user_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    uniqueIndex("tool_account_tool_id_user_id_active_key")
+      .on(table.toolId, table.userId)
+      .where(sql`${table.status} = 'active'`),
+    index("tool_account_workspace_id_tool_id_idx").on(table.workspaceId, table.toolId),
+    check("tool_account_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("tool_account_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
 );
 
@@ -427,6 +474,8 @@ export type PendingTool = {
   name: string;
   serverUrl: string;
   audienceCollectionId: string | null;
+  /** #624: absent in a state kept before it, which made a shared Tool. */
+  accountMode?: "shared" | "personal";
 };
 
 export const oauthState = pgTable(
@@ -448,6 +497,8 @@ export const oauthState = pgTable(
      * Connection's id is chosen at the start, because the vault ties the pending authorization to it.
      */
     pendingTool: jsonb("pending_tool").$type<PendingTool>(),
+    /** #624: the flow connects the person's own account on the personal Tool `tool_id`, not the Tool's. */
+    ownAccount: boolean("own_account").notNull().default(false),
     // Set from deps.clock, not by the database default: tests control it.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -469,6 +520,7 @@ export const oauthState = pgTable(
       columns: [table.workspaceId, table.toolId],
       foreignColumns: [tool.workspaceId, tool.id],
     }),
+    check("oauth_state_own_account_check", sql`not ${table.ownAccount} or ${table.toolId} is not null`),
     check("oauth_state_provider_check", sql`${table.provider} in ('notion', 'google_drive', 'mcp')`),
     // A Tool's flow creates one Tool or reconnects one; a source's names neither.
     check(

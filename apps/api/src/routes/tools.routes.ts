@@ -64,6 +64,8 @@ const toToolDto = (tool: ToolView): ToolResponse => ({
   needsReconnecting: tool.needsReconnecting,
   needsReconnectingSince: tool.needsReconnectingSince?.toISOString() ?? null,
   authMethod: tool.authMethod,
+  accountMode: tool.accountMode,
+  connectedAccounts: tool.connectedAccounts,
   operations: tool.operations.map((operation) => ({
     name: operation.name,
     description: operation.description,
@@ -165,6 +167,10 @@ function oauthErrorCode(error: CompleteToolOAuthError): ToolOAuthErrorCode {
 const toolsPage = (deps: Deps, query: Record<string, string>) =>
   `${deps.webOrigin}/library/tools?${new URLSearchParams(query)}`;
 
+/** #624: the web's page of the person's own accounts. */
+const accountsPage = (deps: Deps, query: Record<string, string>) =>
+  `${deps.webOrigin}/accounts?${new URLSearchParams(query)}`;
+
 /**
  * The Tools an Owner binds to remote MCP servers with a shared account (#382, ADR-0063): create, list, read, change
  * the audience, classify the operations, give a new token ("Update list") and retire. The token comes in and goes to
@@ -193,6 +199,7 @@ export const toolRoutes = (deps: Deps) =>
         name: body.name,
         serverUrl: body.serverUrl,
         audienceCollectionId: audienceOf(body.audience),
+        ...(body.accountMode === undefined ? {} : { accountMode: body.accountMode }),
       });
       if (!result.ok) return toolProblem(c, result.error);
       const answer: StartConnectionResponse = { authorizationUrl: result.value.authorizationUrl };
@@ -205,7 +212,9 @@ export const toolRoutes = (deps: Deps) =>
       const query: Record<string, string> = !result.ok
         ? { error: oauthErrorCode(result.error) }
         : { [result.value.reconnected ? "reconnected" : "connected"]: toPublicId("tool", result.value.toolId) };
-      return c.redirect(toolsPage(deps, query), 302);
+      // #624: a person's own account comes back to their accounts, which a member can open; the Tools are the Owner's.
+      const own = result.ok ? result.value.ownAccount : result.error.ownAccount;
+      return c.redirect(own ? accountsPage(deps, query) : toolsPage(deps, query), 302);
     })
     .get("/", async (c) => {
       const result = await listTools(deps, c.get("auth"));
