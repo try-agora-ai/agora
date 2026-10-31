@@ -186,7 +186,7 @@ function FilesRow({ files: listed, onOpen }: { files: Files; onOpen: () => void 
 /**
  * Library → Connections (#257), as the Library list of agora-design-system#8 draws it (#423, #426): each Connection
  * with how it stands, and Files, filtered by state and searched by name; a row opens the Connection. A provider not
- * connected yet is added from Add Connection. Only an Owner reaches it.
+ * connected yet is added, and one that needs reconnecting reconnected, from Add Connection. Only an Owner reaches it.
  */
 export function ConnectionList({
   client,
@@ -199,8 +199,10 @@ export function ConnectionList({
   banner,
 }: Props) {
   const [connections, setConnections] = useState<Connection[] | null>(null);
-  // The provider the dialog of Connect is open for; Reconnect is on the Connection's page.
-  const [authorizing, setAuthorizing] = useState<Connection["kind"] | null>(null);
+  // What the dialog of Connect or Reconnect is open for, from Add Connection.
+  const [authorizing, setAuthorizing] = useState<
+    { kind: "connect"; provider: Connection["kind"] } | { kind: "reconnect"; connection: Connection } | null
+  >(null);
   const [filter, setFilter] = useState<Filter>("All");
   const [query, setQuery] = useState("");
   // Back from the provider with a new Connection, what it syncs is chosen first (design/240-library-connections, 2).
@@ -237,8 +239,8 @@ export function ConnectionList({
     (connections ?? []).filter((connection) =>
       visible(connectedById[connection.id] ?? true, PROVIDER_NAMES[connection.kind], connectedByText(connection)),
     ).length + Number(filesShown);
-  const isConnected = (kind: Connection["kind"]) =>
-    connections?.some((connection) => connection.kind === kind) ?? false;
+  // The provider's Connection, if any: a ready one is not added again; one that needs reconnecting is reconnected.
+  const existing = (kind: Connection["kind"]) => connections?.find((connection) => connection.kind === kind);
 
   const chosenConnection = connections?.find((connection) => connection.id === choosing);
   return (
@@ -256,17 +258,31 @@ export function ConnectionList({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
-                {(["notion", "google_drive"] as const).map((kind) => (
-                  <DropdownMenuItem
-                    key={kind}
-                    disabled={connections === null || isConnected(kind)}
-                    onSelect={() => setAuthorizing(kind)}
-                  >
-                    <ProviderMark provider={kind} size="small" />
-                    {PROVIDER_NAMES[kind]}
-                    {isConnected(kind) && <span className="ml-auto text-xs text-muted-foreground">Connected</span>}
-                  </DropdownMenuItem>
-                ))}
+                {(["notion", "google_drive"] as const).map((kind) => {
+                  const connection = existing(kind);
+                  const ready = connection !== undefined && (connectedById[connection.id] ?? true);
+                  return (
+                    <DropdownMenuItem
+                      key={kind}
+                      disabled={connections === null || ready}
+                      onSelect={() =>
+                        setAuthorizing(
+                          connection === undefined
+                            ? { kind: "connect", provider: kind }
+                            : { kind: "reconnect", connection },
+                        )
+                      }
+                    >
+                      <ProviderMark provider={kind} size="small" />
+                      {PROVIDER_NAMES[kind]}
+                      {connection !== undefined && (
+                        <span className="ml-auto text-xs text-muted-foreground">
+                          {ready ? "Connected" : "Reconnect"}
+                        </span>
+                      )}
+                    </DropdownMenuItem>
+                  );
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
           }
@@ -330,12 +346,18 @@ export function ConnectionList({
         />
       )}
       <ConnectDialog
-        target={authorizing === null ? null : { kind: "connect", provider: authorizing }}
+        target={authorizing}
         onClose={() => setAuthorizing(null)}
         onContinue={() =>
           authorizing === null
             ? Promise.resolve(null)
-            : goAuthorize(client, { provider: authorizing, connectionId: null }, { navigate, onSignedOut, failureText })
+            : goAuthorize(
+                client,
+                authorizing.kind === "connect"
+                  ? { provider: authorizing.provider, connectionId: null }
+                  : { provider: authorizing.connection.kind, connectionId: authorizing.connection.id },
+                { navigate, onSignedOut, failureText },
+              )
         }
       />
     </div>

@@ -1294,3 +1294,37 @@ it("the filters show only the Connections in the chosen state, with Files among 
   expect(await screen.findByRole("heading", { name: "No matching Connections" })).toBeVisible();
   expect(screen.getByText("0 Connections")).toBeVisible();
 });
+
+// fails if: Add Connection takes a Connection that needs reconnecting for a ready one, so it cannot be reconnected from
+// there, or lets a ready provider be connected a second time (#426, the prototype's SetupCatalog)
+it("Add Connection offers Reconnect for a Connection that needs it, and keeps a ready provider disabled", async () => {
+  const authorizationUrl = "https://oauth.fake.test/notion/authorize?state=s3";
+  const { api, visited } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION, DRIVE] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: NEEDS_RECONNECTING,
+      [`/api/library/connections/${DRIVE.id}/sync`]: syncOf({ status: "synced", documents: 42 }),
+      "/api/library/files": NO_FILES,
+      [`POST /api/library/connections/${NOTION.id}/reconnect`]: { status: 200, body: { authorizationUrl } },
+    },
+    "/library/connections",
+  );
+  await within(await screen.findByRole("listitem", { name: "Notion" })).findByText("Needs reconnecting");
+
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Add Connection" }), { button: 0, ctrlKey: false });
+  const drive = await screen.findByRole("menuitem", { name: /^Google Drive/ });
+  expect(drive).toHaveTextContent("Connected");
+  expect(drive).toHaveAttribute("aria-disabled", "true");
+  const notion = screen.getByRole("menuitem", { name: /^Notion/ });
+  expect(notion).toHaveTextContent("Reconnect");
+  expect(notion).not.toHaveAttribute("aria-disabled");
+  fireEvent.click(notion);
+
+  const dialog = await screen.findByRole("dialog", { name: "Reconnect Notion" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Notion" }));
+  await screen.findByText("Opening Notion…");
+  expect(api.requests).toContain(`POST /api/library/connections/${NOTION.id}/reconnect`);
+  expect(visited).toEqual([authorizationUrl]);
+});
