@@ -3,7 +3,8 @@
  * checks it again, with the same words.
  */
 const MAX_BYTES = 10 * 1024 * 1024;
-const TYPES = new Set([
+// The type is told by the name's last extension, in any case, as the API tells it.
+const TYPES = new Set<string | undefined>([
   "png",
   "jpg",
   "jpeg",
@@ -22,13 +23,12 @@ const TYPES = new Set([
 export const MAX_ATTACHMENTS = 5;
 
 /** What the file chooser offers. */
-export const ATTACHMENT_ACCEPT = [...TYPES].map((type) => `.${type}`).join(",");
+export const ATTACHMENT_ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.markdown,.csv,.docx,.pptx,.xlsx";
 
 /** Why this file cannot go with a message, or null when it can. */
 export function attachmentProblem(file: File): string | null {
   if (file.size > MAX_BYTES) return "Send a file of at most 10 MB.";
-  const extension = /\.([^.]+)$/.exec(file.name)?.[1]?.toLowerCase();
-  if (extension === undefined || !TYPES.has(extension)) {
+  if (!TYPES.has(/\.([^.]+)$/.exec(file.name.toLowerCase())?.[1])) {
     return "Send an image, a PDF, a text, Markdown or CSV file, or a Word, PowerPoint or Excel document.";
   }
   return null;
