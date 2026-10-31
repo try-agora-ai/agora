@@ -193,6 +193,48 @@ it("Load more brings the next page after the runs shown", async () => {
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
 });
 
+// fails if: a Load more that fails takes away the runs already shown, or gives no way to ask for the page again (#485)
+it("a Load more that fails keeps the runs shown, says so beside it and tries again", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([run(1)], NEXT),
+      [runsUrl({ before: NEXT })]: [{ status: 500, body: {} }, page([FAILED], null)],
+    },
+    "/manage/runs",
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load more runs.");
+  expect(rows()).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: the Room filter that could not read the Rooms offers only "All rooms" without a word, or cannot read
+// them again (#485)
+it("a Room filter whose reading fails says so and reads the Rooms again on Try again", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      "/api/rooms/all": [{ status: 500, body: {} }, FILTERS["/api/rooms/all"]],
+      [runsUrl()]: page([run(1)], null),
+    },
+    "/manage/runs",
+  );
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("The Room filter couldn't load.");
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(api.requests.filter((request) => request === "GET /api/rooms/all")).toHaveLength(2);
+  expect(api.requests.filter((request) => request === "GET /api/agents")).toHaveLength(1);
+});
+
 // fails if: a page of Load more that answers after a filter was chosen joins the runs of that filter or takes its total
 it("a page asked for before a filter changed does not join the filter's runs", async () => {
   let answerLate: (reply: { status: number; body: unknown }) => void = () => undefined;
