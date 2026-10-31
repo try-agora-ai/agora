@@ -1,7 +1,6 @@
-import { KeyRound, LogIn, Plus, Wrench } from "lucide-react";
+import { Building2, KeyRound, Layers, LogIn, Plus, Users } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchTools } from "@/lib/api.ts";
 import {
@@ -15,11 +14,15 @@ import {
   toolReturnErrorText,
 } from "@/lib/tools.ts";
 import { AddToolDialog } from "./add-tool-dialog.tsx";
-import { LoadError } from "./load-error.tsx";
+import { LibraryEmpty } from "./library-empty.tsx";
+import { LibraryFilters } from "./library-filters.tsx";
+import { LibraryHeading } from "./library-heading.tsx";
+import { LibraryListContent } from "./library-list-content.tsx";
+import { LibraryRow } from "./library-row.tsx";
+import { LibraryStatus } from "./library-status.tsx";
 import { Notice } from "./notice.tsx";
+import { ProviderMark } from "./provider-mark.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
-import { ToolRow } from "./tool-row.tsx";
-import { WorkEmptyState } from "./work-empty-state.tsx";
 
 type Props = {
   client: ApiClient;
@@ -34,9 +37,20 @@ type Props = {
   banner?: ReactNode;
 };
 
+/** #427: the states a Tool of the list can be in, as the filters show them. */
+const FILTERS = ["All", "Active", "Needs reconnecting"] as const;
+type Filter = (typeof FILTERS)[number];
+const shows = (filter: Filter, needsReconnecting: boolean) =>
+  filter === "All" || (filter === "Needs reconnecting") === needsReconnecting;
+const matches = (query: string, ...texts: string[]) => {
+  const needle = query.trim().toLowerCase();
+  return needle === "" || texts.some((text) => text.toLowerCase().includes(needle));
+};
+
 /**
- * Library → Tools (#390), as `tools.pen` draws it (design/379-tools): each Tool with who connected it, its audience,
- * how many of its operations only read and its state; or the empty state. Only an Owner reaches it.
+ * Library → Tools (#390), in the Library's list (agora-design-system#8, #423, #427): each Tool with who connected it,
+ * its audience, whose account agents act as, how many of its operations only read and its state, filtered by state and
+ * searched; the row opens the Tool, and one that needs reconnecting offers it beside. Only an Owner reaches it.
  */
 export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigate, returnError, banner }: Props) {
   const [tools, setTools] = useState<Tool[] | null>(null);
@@ -47,6 +61,8 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigat
   const [replacing, setReplacing] = useState<Tool | null>(null);
   // #622: why a Reconnect could not leave for the server's sign-in.
   const [reconnectError, setReconnectError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>("All");
+  const [query, setQuery] = useState("");
 
   async function reconnect(tool: Tool) {
     setReconnectError(await goReconnectTool(client, tool, { navigate, onSignedOut, failureText }));
@@ -70,70 +86,110 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigat
       Add tool
     </Button>
   );
+  const visible = (tool: Tool) =>
+    shows(filter, tool.needsReconnecting) &&
+    matches(query, tool.name, toolConnectedText(tool), tool.audience?.name ?? "Workspace", accountText(tool));
+  const listed = (tools ?? []).filter(visible);
   return (
-    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-      <header className="flex items-center gap-6">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="truncate text-lg leading-normal font-semibold">Tools</h1>
-          <p className="text-sm leading-normal text-muted-foreground">
-            Let agents read and act in other apps through an MCP server and a shared account. A tool works only in the
-            Rooms its audience allows, and every operation not marked Read waits for someone in the Room to approve it.
-          </p>
-        </div>
-        {tools !== null && tools.length > 0 && addTool}
-      </header>
-      {banner}
-      {returnError !== null && <Notice>{toolReturnErrorText(returnError)}</Notice>}
-      {reconnectError !== null && <Notice>{reconnectError}</Notice>}
-      {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
-      {tools === null && loadError === null && <Skeleton className="h-18" />}
-      {tools !== null && tools.length === 0 && (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-          <WorkEmptyState
-            icon={Wrench}
-            title="No tools yet"
-            description="Connect Linear or another MCP server with a shared account. Then choose who can use it, and which of its operations only read."
-          >
-            {addTool}
-          </WorkEmptyState>
-        </div>
-      )}
-      {tools !== null && tools.length > 0 && (
-        <ul aria-label="Tools" className="flex flex-col rounded-lg border border-border p-1">
-          {tools.map((tool) => (
-            <ToolRow
-              key={tool.id}
-              provider={markOf(tool.serverUrl)}
-              name={tool.name}
-              meta={toolConnectedText(tool)}
-              audience={tool.audience?.name ?? null}
-              account={accountText(tool)}
-              state={tool.needsReconnecting ? "needs-reconnecting" : "active"}
-              detail={tool.needsReconnecting ? refusedText(tool, now) : operationsText(tool)}
-              action={
-                tool.needsReconnecting && tool.authMethod === "oauth" ? (
-                  // #624: a personal Tool is reconnected from its page, which says what it does to everyone's accounts.
-                  <Button
-                    onClick={() => (tool.accountMode === "personal" ? onOpenTool(tool.id) : void reconnect(tool))}
-                  >
-                    <LogIn aria-hidden />
-                    Reconnect
-                  </Button>
-                ) : tool.needsReconnecting ? (
-                  <Button onClick={() => setReplacing(tool)}>
-                    <KeyRound aria-hidden />
-                    Replace token
-                  </Button>
-                ) : (
-                  <Button variant="outline" onClick={() => onOpenTool(tool.id)}>
-                    Manage
-                  </Button>
-                )
-              }
-            />
-          ))}
-        </ul>
-      )}
+    <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
+      <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
+        <LibraryHeading
+          title="Tools"
+          description="Connect an MCP server so agents can read and act in other apps."
+          action={addTool}
+        />
+        {banner}
+        {returnError !== null && <Notice>{toolReturnErrorText(returnError)}</Notice>}
+        {reconnectError !== null && <Notice>{reconnectError}</Notice>}
+        <LibraryFilters
+          values={FILTERS}
+          value={filter}
+          onChange={setFilter}
+          tabLabel="Tool states"
+          query={query}
+          onQuery={setQuery}
+          placeholder="Search Tools…"
+          searchLabel="Search Tools"
+        />
+        {tools === null || loadError !== null ? (
+          <LibraryListContent noun="Tools" error={loadError} pending={reading.pending} onRetry={reading.retry} />
+        ) : (
+          <div className="flex flex-col">
+            {listed.length > 0 ? (
+              <ul aria-label="Tools" className="flex flex-col border-t border-border">
+                {listed.map((tool) => (
+                  <LibraryRow
+                    key={tool.id}
+                    title={tool.name}
+                    description={toolConnectedText(tool)}
+                    icon={<ProviderMark provider={markOf(tool.serverUrl)} />}
+                    onOpen={() => onOpenTool(tool.id)}
+                    columns={
+                      <>
+                        <span className="flex w-36 shrink-0 items-center gap-2 text-13 leading-5">
+                          {tool.audience === null ? (
+                            <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          ) : (
+                            <Layers aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          )}
+                          <span className="min-w-0 flex-1 truncate">{tool.audience?.name ?? "Workspace"}</span>
+                        </span>
+                        {/* #622, #624: whose account agents act as; Personal says how many people connected theirs. */}{" "}
+                        <span className="flex w-28 shrink-0 items-center gap-2 text-13 leading-5">
+                          <Users aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          {accountText(tool)}
+                        </span>{" "}
+                        <span className="flex w-46 shrink-0 flex-col items-end gap-0.5 text-right text-xs leading-5 text-muted-foreground">
+                          <LibraryStatus tone={tool.needsReconnecting ? "attention" : "neutral"}>
+                            {tool.needsReconnecting ? "Needs reconnecting" : "Active"}
+                          </LibraryStatus>{" "}
+                          {/* "Read" and "Needs approval" are the epic #4's words; the refusal's day stays (#405). */}
+                          <span className="line-clamp-2 break-words">
+                            {tool.needsReconnecting ? refusedText(tool, now) : operationsText(tool)}
+                          </span>
+                        </span>
+                      </>
+                    }
+                    actions={
+                      tool.needsReconnecting && tool.authMethod === "oauth" ? (
+                        // #624: a personal Tool is reconnected from its page, which says what it does to everyone's accounts.
+                        <Button
+                          className="ml-2"
+                          onClick={() => (tool.accountMode === "personal" ? onOpenTool(tool.id) : void reconnect(tool))}
+                        >
+                          <LogIn aria-hidden />
+                          Reconnect
+                        </Button>
+                      ) : tool.needsReconnecting ? (
+                        <Button className="ml-2" onClick={() => setReplacing(tool)}>
+                          <KeyRound aria-hidden />
+                          Replace token
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                ))}
+              </ul>
+            ) : tools.length === 0 ? (
+              <LibraryEmpty title="No Tools yet" description="Nothing to show here yet." />
+            ) : query.trim() !== "" ? (
+              <LibraryEmpty title="No matching Tools" description="Try another name, account or audience.">
+                <Button variant="outline" onClick={() => setQuery("")}>
+                  Clear search
+                </Button>
+              </LibraryEmpty>
+            ) : (
+              <LibraryEmpty
+                title="No Tools in this view"
+                description="Choose All to see every Tool of the workspace."
+              />
+            )}
+            <p role="status" className="mt-4.5 text-right text-xs leading-4.5 text-muted-foreground">
+              {listed.length} {listed.length === 1 ? "Tool" : "Tools"}
+            </p>
+          </div>
+        )}
+      </div>
       {replacing !== null && (
         <ReplaceTokenDialog
           client={client}
