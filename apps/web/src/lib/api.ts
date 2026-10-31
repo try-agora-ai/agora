@@ -46,6 +46,7 @@ import {
   SkillResponse,
   StartConnectionResponse,
   StopRunResponse,
+  ToolCatalogResponse,
   ToolListResponse,
   ToolResponse,
   WorkSearchResponse,
@@ -1117,6 +1118,15 @@ export const fetchConnectionDocuments = (
   );
 
 /** Library → Tools (#390): the Tools of the workspace, the oldest first; only for Owners, and a 404 for anyone else. */
+/** #623: the catalog "Add tool" opens with, with the Tool already installed on each server. */
+export const fetchToolCatalog = (client: ApiClient, signal?: AbortSignal) =>
+  decided(
+    () => client.library.tools.catalog.$get(undefined, { init: { signal } }),
+    200,
+    ToolCatalogResponse,
+    [403, 404],
+  );
+
 export const fetchTools = (client: ApiClient, signal?: AbortSignal) =>
   decided(() => client.library.tools.$get(undefined, { init: { signal } }), 200, ToolListResponse, [403, 404]);
 

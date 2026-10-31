@@ -1,8 +1,12 @@
-import type { CollectionListResponse } from "@agora/contracts";
-import { useEffect, useState } from "react";
+import type { CollectionListResponse, ToolCatalogResponse } from "@agora/contracts";
+import { ChevronLeft, Search, Server } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
@@ -10,23 +14,25 @@ import {
   classifyToolOperations,
   createTool,
   fetchCollections,
+  fetchToolCatalog,
   retireTool,
   startToolOAuth,
 } from "@/lib/api.ts";
 import {
   ADDRESS_REFUSED_TEXT,
   audienceEffectText,
-  LINEAR,
+  goReconnectTool,
   serverRefusalOf,
   type Tool,
   unavailableText,
 } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
+import { Badge } from "./badge.tsx";
 import { FilterSelect } from "./filter-select.tsx";
 import { FormDialog } from "./form-dialog.tsx";
+import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { OperationRow } from "./operation-row.tsx";
-import { ServerOption } from "./server-option.tsx";
 
 type Props = {
   client: ApiClient;
@@ -37,7 +43,13 @@ type Props = {
   onClose: () => void;
   /** The Tool was added, with its audience and the operations marked Read. */
   onAdded: () => void;
+  /** #623: opens the page of a Tool the catalog shows as Connected. */
+  onOpenTool: (toolId: string) => void;
 };
+
+type CatalogItem = ToolCatalogResponse["items"][number];
+/** #623: a server of the catalog, or any other remote MCP server, by its address. */
+type Chosen = { kind: "catalog"; item: CatalogItem } | { kind: "custom" };
 
 type ConnectField = "name" | "serverUrl" | "token" | "accountName";
 /** #622: sign in at the server with the shared account (OAuth), or paste a token of it. */
@@ -51,24 +63,191 @@ const WORKSPACE = "workspace";
 
 const FIELD_CLASS = "h-10 px-3 text-sm leading-normal aria-invalid:ring-0 md:text-sm";
 
-// add.pen places each screen from the top, not centered: 88 with Linear chosen, 40 for the taller ones (another MCP
-// server, the second step). Below 900 high the dialog keeps its top and scrolls instead of leaving the screen.
-const AT_88 = "top-22 max-h-[calc(100dvh-7rem)] translate-y-0 overflow-y-auto";
+// Each step sits from the top, not centered, so the catalog's search does not move as the list filters; below 900 high
+// the dialog keeps its top and scrolls instead of leaving the screen.
 const AT_40 = "top-10 max-h-[calc(100dvh-5rem)] translate-y-0 overflow-y-auto";
 
+/** #623: the logo of a server of the catalog, copied from Dust (public/assets/providers/README.md); decorative. */
+function CatalogMark({ id }: { id: string | null }) {
+  if (id === null) {
+    return (
+      <span
+        aria-hidden
+        className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground"
+      >
+        <Server className="size-4" />
+      </span>
+    );
+  }
+  return <img src={`/assets/providers/${id}.svg`} alt="" className="size-8 shrink-0 rounded-md" />;
+}
+
 /**
- * "Add tool" (#390), as `add.pen` draws it (design/379-tools, decision 2 of the README: two steps). The first asks for
- * the server and the shared account; Connect has the API check the token and read the operations before it keeps
- * anything (ADR-0063), and the server's three refusals show here. The second asks for the audience and which operations
- * only read; every one starts Needs approval (P7). The Tool exists after Connect, for the whole workspace and with no
- * agent: leaving the second step removes it, so nobody keeps a Tool they did not finish setting up.
- *
- * #622 (ADR-0079, Dust's Add tools): the shared account signs in at the server by default, as Dust connects; the API
- * key stays as the other way. Signing in leaves the web, and the server's return lands on the Tool, which is set up on
- * its page.
+ * "Add tool" (#390). #623, as Dust's Add tools (ADR-0079, J4): first the catalog, with a search and each server with its
+ * logo, the ones installed Connected or to Reconnect, and the Custom MCP server. Then the server chosen is connected:
+ * by signing in at it with the shared account (#622), or, as before, with its token, which the API checks while it
+ * reads the operations before it keeps anything (ADR-0063); then the audience and which operations only read, every
+ * one starting Needs approval (P7). Leaving that last step removes the Tool, so nobody keeps one half set up. Signing
+ * in leaves the web, and the server's return lands on the Tool, which is set up on its page.
  */
-export function AddToolDialog({ client, navigate, failureText, onSignedOut, onClose, onAdded }: Props) {
-  const [server, setServer] = useState<"linear" | "other">("linear");
+export function AddToolDialog(props: Props) {
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  if (chosen === null) return <CatalogStep {...props} onChoose={setChosen} />;
+  return <ConnectStep {...props} chosen={chosen} onBack={() => setChosen(null)} />;
+}
+
+/** #623: the catalog, searched by name and description. */
+function CatalogStep({
+  client,
+  navigate,
+  failureText,
+  onSignedOut,
+  onClose,
+  onOpenTool,
+  onChoose,
+}: Props & { onChoose: (chosen: Chosen) => void }) {
+  const [items, setItems] = useState<CatalogItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [reconnectError, setReconnectError] = useState<string | null>(null);
+  const reading = useReadRetry(
+    useCallback((signal: AbortSignal) => fetchToolCatalog(client, signal), [client]),
+    (result) => {
+      if (result.ok) {
+        setItems(result.value.items);
+        setLoadError(null);
+      } else if (result.failure === "unauthenticated") onSignedOut();
+      else setLoadError(result.failure === "refused" ? result.message : failureText(result.failure));
+    },
+  );
+
+  const words = query.trim().toLowerCase();
+  const visible = (items ?? []).filter((item) => `${item.name} ${item.description}`.toLowerCase().includes(words));
+  const customVisible = "custom mcp server any remote".includes(words);
+
+  async function reconnect(item: CatalogItem, toolId: string) {
+    setReconnectError(
+      await goReconnectTool(client, { id: toolId, name: item.name }, { navigate, onSignedOut, failureText }),
+    );
+  }
+
+  const card = "flex min-h-18 w-full items-start gap-3 rounded-lg border border-border p-3 text-left";
+  return (
+    <FormDialog
+      open
+      onClose={onClose}
+      title="Add tool"
+      description="Connect an app your workspace uses. Agents act in it with a shared account, only in the Rooms you choose."
+      submitLabel="Close"
+      onSubmit={onClose}
+      submittingText=""
+      submitting={false}
+      dirty={false}
+      submitError={null}
+      closeOnly
+      size="medium"
+      className={AT_40}
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex h-10 items-center gap-2 rounded-lg border border-border px-3 text-muted-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
+          <Search aria-hidden className="size-4 shrink-0" />
+          <Input
+            type="search"
+            aria-label="Search tools"
+            placeholder="Search tools…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="h-9 min-w-0 border-0 bg-transparent p-0 text-sm text-foreground shadow-none focus-visible:ring-0 [&::-webkit-search-cancel-button]:appearance-none"
+          />
+        </div>
+        {reconnectError !== null && <Notice>{reconnectError}</Notice>}
+        {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
+        {items === null && loadError === null && <Skeleton className="h-40" />}
+        {items !== null && (
+          <ul aria-label="Catalog" className="grid max-h-96 grid-cols-2 gap-2 overflow-y-auto">
+            {visible.map((item) => {
+              const body = (
+                <>
+                  <CatalogMark id={item.id} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm leading-normal font-medium">{item.name}</span>
+                      {item.tool !== null && !item.tool.needsReconnecting && (
+                        <Badge variant="secondary">Connected</Badge>
+                      )}
+                      {item.tool?.needsReconnecting && <Badge variant="destructive">Reconnect</Badge>}
+                      {item.tool === null && !item.available && <Badge variant="secondary">Not set up</Badge>}
+                    </span>
+                    <span className="text-xs leading-normal text-muted-foreground">
+                      {item.tool === null && !item.available
+                        ? `Agora needs an app registered with ${item.name} first. Ask whoever runs Agora.`
+                        : item.description}
+                    </span>
+                  </span>
+                </>
+              );
+              const { tool } = item;
+              return (
+                <li key={item.id} aria-label={item.name}>
+                  {tool === null && !item.available ? (
+                    <div className={cn(card, "opacity-70")}>{body}</div>
+                  ) : (
+                    <button
+                      type="button"
+                      className={cn(
+                        card,
+                        "cursor-pointer hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
+                      )}
+                      onClick={() => {
+                        if (tool === null) onChoose({ kind: "catalog", item });
+                        else if (tool.needsReconnecting) void reconnect(item, tool.id);
+                        else onOpenTool(tool.id);
+                      }}
+                    >
+                      {body}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+            {customVisible && (
+              <li aria-label="Custom MCP server">
+                <button
+                  type="button"
+                  className={cn(card, "cursor-pointer hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50")}
+                  onClick={() => onChoose({ kind: "custom" })}
+                >
+                  <CatalogMark id={null} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-sm leading-normal font-medium">Custom MCP server</span>
+                    <span className="text-xs leading-normal text-muted-foreground">
+                      Any remote MCP server, by its https address.
+                    </span>
+                  </span>
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+        {items !== null && visible.length === 0 && !customVisible && (
+          <p className="text-sm leading-normal text-muted-foreground">{`No tool matches "${query.trim()}".`}</p>
+        )}
+      </div>
+    </FormDialog>
+  );
+}
+
+/** The server chosen, connected by signing in at it or with its token. */
+function ConnectStep({
+  client,
+  navigate,
+  failureText,
+  onSignedOut,
+  onClose,
+  onAdded,
+  chosen,
+  onBack,
+}: Props & { chosen: Chosen; onBack: () => void }) {
   const [method, setMethod] = useState<Method>("oauth");
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<ConnectField, string>>>({});
@@ -76,10 +255,11 @@ export function AddToolDialog({ client, navigate, failureText, onSignedOut, onCl
   const [submitting, setSubmitting] = useState(false);
   const [tool, setTool] = useState<Tool | null>(null);
 
-  const linear = server === "linear";
-  const name = linear ? LINEAR.name : draft.name.trim();
-  const serverUrl = linear ? LINEAR.serverUrl : draft.serverUrl.trim();
-  const tokenName = linear ? "API key" : "token";
+  const item = chosen.kind === "catalog" ? chosen.item : null;
+  const name = item ? item.name : draft.name.trim();
+  const serverUrl = item ? item.serverUrl : draft.serverUrl.trim();
+  // Linear calls its token an API key (design/379-tools, "Textos").
+  const tokenName = item?.id === "linear" ? "API key" : "token";
   const named = name === "" ? "the server" : name;
 
   function change(key: ConnectField, value: string) {
@@ -90,6 +270,12 @@ export function AddToolDialog({ client, navigate, failureText, onSignedOut, onCl
   function failed(failure: Exclude<ApiFailure, "unauthenticated"> | "unauthenticated") {
     if (failure === "unauthenticated") onSignedOut();
     else setSubmitError(failureText(failure));
+  }
+
+  /** The address refused: on its field for a server typed, above the actions for one of the catalog. */
+  function addressRefused() {
+    if (item) setSubmitError(ADDRESS_REFUSED_TEXT);
+    else setErrors({ serverUrl: ADDRESS_REFUSED_TEXT });
   }
 
   /** #622: the API keeps what was asked, the vault starts the sign-in, and the browser goes to the server. */
@@ -104,12 +290,10 @@ export function AddToolDialog({ client, navigate, failureText, onSignedOut, onCl
       case "tool_server_refused":
         // The address the guard refused names its field; the sign-in another server than the catalog's says why.
         if (!result.message.startsWith("serverUrl:")) return setSubmitError(result.message);
-        if (linear) setSubmitError(ADDRESS_REFUSED_TEXT);
-        else setErrors({ serverUrl: ADDRESS_REFUSED_TEXT });
-        return;
+        return addressRefused();
       case "tool_oauth_unavailable":
         setSubmitError(
-          `${named} doesn't offer a sign-in Agora can use. Choose API key, and paste a token of the shared account.`,
+          `${named} doesn't offer a sign-in Agora can use. Choose Paste a token, and paste one of the shared account.`,
         );
         return;
       case "provider_unavailable":
@@ -122,8 +306,8 @@ export function AddToolDialog({ client, navigate, failureText, onSignedOut, onCl
 
   async function connect() {
     const missing: Partial<Record<ConnectField, string>> = {};
-    if (!linear && draft.name.trim() === "") missing.name = "Enter a name.";
-    if (!linear && draft.serverUrl.trim() === "") missing.serverUrl = "Enter the address.";
+    if (!item && draft.name.trim() === "") missing.name = "Enter a name.";
+    if (!item && draft.serverUrl.trim() === "") missing.serverUrl = "Enter the address.";
     if (method === "oauth") {
       setErrors(missing);
       if (Object.keys(missing).length === 0) await signIn();
@@ -159,9 +343,7 @@ export function AddToolDialog({ client, navigate, failureText, onSignedOut, onCl
         });
         return;
       case "address":
-        if (linear) setSubmitError(ADDRESS_REFUSED_TEXT);
-        else setErrors({ serverUrl: ADDRESS_REFUSED_TEXT });
-        return;
+        return addressRefused();
       case "unavailable":
         setSubmitError(unavailableText(serverUrl));
         return;
@@ -212,13 +394,14 @@ export function AddToolDialog({ client, navigate, failureText, onSignedOut, onCl
       {hint(key, text)}
     </Field>
   );
+  const dedicated = `Use a dedicated account, like agora-bot@acme.com, not your own: agents act in ${named} as that account, and the tool keeps working when people leave.`;
 
   return (
     <FormDialog
       open
       onClose={onClose}
       title="Add tool"
-      description="Connect an MCP server with a shared account: sign in at the server, or paste a token. Agora checks it with the server before it saves anything."
+      description="Connect the server with a shared account: sign in at it, or paste a token. Agora checks it with the server before it saves anything."
       submitLabel={method === "oauth" ? `Continue to ${named}` : "Connect"}
       submittingLabel={method === "oauth" ? "Opening the sign-in…" : "Connecting…"}
       submittingText={
@@ -231,29 +414,28 @@ export function AddToolDialog({ client, navigate, failureText, onSignedOut, onCl
       dirty={Object.values(draft).some((value) => value !== "")}
       submitError={submitError}
       size="medium"
-      className={linear ? AT_88 : AT_40}
+      className={AT_40}
     >
       <div className="flex flex-col gap-4">
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-13 leading-4.25 font-medium">Server</legend>
-          <ServerOption
-            provider="linear"
-            name={LINEAR.name}
-            detail={LINEAR.serverUrl}
-            selected={linear}
-            onSelect={() => setServer("linear")}
-            disabled={submitting}
-          />
-          <ServerOption
-            provider="mcp_server"
-            name="Other MCP server"
-            detail="Any remote MCP server, by its https address"
-            selected={!linear}
-            onSelect={() => setServer("other")}
-            disabled={submitting}
-          />
-        </fieldset>
-        {!linear && (
+        <Button
+          type="button"
+          variant="link"
+          onClick={onBack}
+          disabled={submitting}
+          className="h-auto self-start p-0 text-13 text-muted-foreground"
+        >
+          <ChevronLeft aria-hidden />
+          All tools
+        </Button>
+        {item ? (
+          <div className="flex items-center gap-3 rounded-lg border border-border p-3">
+            <CatalogMark id={item.id} />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm leading-normal font-medium">{item.name}</span>
+              <span className="truncate text-xs leading-normal text-muted-foreground">{item.serverUrl}</span>
+            </span>
+          </div>
+        ) : (
           <div className="grid grid-cols-[11rem_1fr] gap-3">
             {field("name", "Name", {}, "What people see.")}
             {field("serverUrl", "Address", { type: "url" }, "The address of its remote MCP server.")}
@@ -269,37 +451,31 @@ export function AddToolDialog({ client, navigate, failureText, onSignedOut, onCl
                 Sign in
               </TabsTrigger>
               <TabsTrigger value="api_key" disabled={submitting} className="px-3">
-                API key
+                Paste a token
               </TabsTrigger>
             </TabsList>
+            <TabsContent value="oauth" className="mt-2.5">
+              <Notice variant="info">
+                {`Continue to ${named} and sign in with a dedicated account, like agora-bot@acme.com, not your own: agents act in ${named} as that account, and the tool keeps working when people leave. Agora keeps the access in its vault and renews it.`}
+              </Notice>
+            </TabsContent>
+            <TabsContent value="api_key" className="mt-2.5 flex flex-col gap-4">
+              {field(
+                "token",
+                tokenName === "API key" ? "API key" : "Token",
+                { type: "password", placeholder: `Paste the ${tokenName}` },
+                `Create it in ${named}, signed in as the dedicated account. Agora keeps it in its vault and never shows it again.`,
+              )}
+              <Notice variant="info">{dedicated}</Notice>
+              {field(
+                "accountName",
+                "Account",
+                { placeholder: "agora-bot@acme.com" },
+                `Whose token it is. People see it, so they know who acts in ${named}.`,
+              )}
+            </TabsContent>
           </Tabs>
         </div>
-        {method === "oauth" && (
-          <Notice variant="info">
-            {`Continue to ${named} and sign in with a dedicated account, like agora-bot@acme.com, not your own: agents act in ${named} as that account, and the tool keeps working when people leave. Agora keeps the access in its vault and renews it.`}
-          </Notice>
-        )}
-        {method === "api_key" &&
-          field(
-            "token",
-            linear ? "API key" : "Token",
-            { type: "password", placeholder: `Paste the ${tokenName}` },
-            linear
-              ? "Create it in Linear, signed in as the dedicated account. Agora keeps it in its vault and never shows it again."
-              : "Agora keeps it in its vault and never shows it again.",
-          )}
-        {method === "api_key" && (
-          <Notice variant="info">
-            {`Use a dedicated account, like agora-bot@acme.com, not your own: agents act in ${named} as that account, and the tool keeps working when people leave.`}
-          </Notice>
-        )}
-        {method === "api_key" &&
-          field(
-            "accountName",
-            "Account",
-            { placeholder: "agora-bot@acme.com" },
-            `Whose token it is. People see it, so they know who acts in ${named}.`,
-          )}
       </div>
     </FormDialog>
   );
@@ -313,7 +489,7 @@ function SetUpStep({
   onSignedOut,
   onClose,
   onAdded,
-}: Omit<Props, "onClose" | "navigate"> & { tool: Tool; onClose: () => void }) {
+}: Omit<Props, "onClose" | "navigate" | "onOpenTool"> & { tool: Tool; onClose: () => void }) {
   const [collections, setCollections] = useState<Collections>([]);
   const [audience, setAudience] = useState(WORKSPACE);
   // What the API kept, not what the dialog started with: a retry after a failure sends the audience only if it differs.

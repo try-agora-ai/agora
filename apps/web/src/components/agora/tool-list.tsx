@@ -148,6 +148,7 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigat
         <AddToolDialog
           client={client}
           navigate={navigate}
+          onOpenTool={onOpenTool}
           failureText={failureText}
           onSignedOut={onSignedOut}
           onClose={() => {

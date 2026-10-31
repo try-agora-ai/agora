@@ -108,7 +108,6 @@ export {
   startReconnection,
   startToolOAuth,
   startToolReconnection,
-  type ToolCatalogItem,
   type ToolView,
   toolAccountLabels,
   unlinkCollection,

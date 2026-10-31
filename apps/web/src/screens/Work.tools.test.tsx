@@ -232,14 +232,42 @@ const addDialog = () => screen.getByRole("dialog", { name: "Add tool" });
 const type = (label: string, value: string) =>
   fireEvent.change(within(addDialog()).getByLabelText(label), { target: { value } });
 
-/** Add tool, with the shared account given by an API key: the way before #622, now the second tab. */
-async function openAdd(routes: Parameters<typeof renderApp>[0]) {
+/** #623: the catalog "Add tool" opens with, Linear only. */
+const CATALOG = {
+  status: 200,
+  body: {
+    items: [
+      {
+        id: "linear",
+        name: "Linear",
+        description: "Project management and issue tracking.",
+        serverUrl: "https://mcp.linear.app/mcp",
+        available: true,
+        tool: null,
+      },
+    ],
+  },
+};
+
+/**
+ * Add tool, `server` chosen in the catalog (#623), with the shared account given by an API key: the way before #622,
+ * now the second tab.
+ */
+async function openAdd(routes: Parameters<typeof renderApp>[0], server = "Linear") {
   const rendered = renderApp(
-    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/collections": COLLECTIONS, ...routes },
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/collections": COLLECTIONS,
+      "/api/library/tools/catalog": CATALOG,
+      ...routes,
+    },
     "/library/tools",
   );
   fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
-  fireEvent.mouseDown(within(addDialog()).getByRole("tab", { name: "API key" }));
+  const card = await within(addDialog()).findByRole("listitem", { name: server });
+  fireEvent.click(within(card).getByRole("button"));
+  fireEvent.mouseDown(within(addDialog()).getByRole("tab", { name: "Paste a token" }));
   return rendered;
 }
 
@@ -254,7 +282,6 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
     [`PUT /api/library/tools/${LINEAR.id}/operations`]: { status: 200, body: LINEAR },
   });
 
-  expect(within(addDialog()).getByRole("radio", { name: /Linear/ })).toBeChecked();
   expect(within(addDialog()).getByText("https://mcp.linear.app/mcp")).toBeVisible();
   type("API key", TOKEN);
   type("Account", "agora-bot@acme.com");
@@ -309,12 +336,14 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
 // fails if: another MCP server is not sent by the name and address typed
 it("adding another MCP server sends the name and address typed, with its token", async () => {
   const docs = { ...DOCS_SEARCH, operations: [operation("search", "write", true)] };
-  const { api } = await openAdd({
-    "/api/library/tools": NO_TOOLS,
-    "POST /api/library/tools": { status: 201, body: docs },
-  });
+  const { api } = await openAdd(
+    {
+      "/api/library/tools": NO_TOOLS,
+      "POST /api/library/tools": { status: 201, body: docs },
+    },
+    "Custom MCP server",
+  );
 
-  fireEvent.click(within(addDialog()).getByRole("radio", { name: /Other MCP server/ }));
   type("Name", "Docs search");
   type("Address", "https://mcp.docs.acme.com/mcp");
   type("Token", TOKEN);
@@ -366,9 +395,11 @@ it.each([
 
 // fails if: an address the API refuses is not marked on the Address field
 it("an address the API refuses is marked on Address", async () => {
-  await openAdd({ "/api/library/tools": NO_TOOLS, "POST /api/library/tools": problem(422, "tool_server_refused") });
+  await openAdd(
+    { "/api/library/tools": NO_TOOLS, "POST /api/library/tools": problem(422, "tool_server_refused") },
+    "Custom MCP server",
+  );
 
-  fireEvent.click(within(addDialog()).getByRole("radio", { name: /Other MCP server/ }));
   type("Name", "Docs search");
   type("Address", "http://10.0.4.12:8080/mcp");
   type("Token", TOKEN);
