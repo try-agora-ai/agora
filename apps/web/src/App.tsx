@@ -29,6 +29,10 @@ import type { EmailLinkOutcome } from "@/screens/SignIn.tsx";
 // #706: the screens outside Work are a chunk of their own, out of the entry, downloaded as the entry runs, beside the
 // reading of the session, so the page to sign in does not wait for it.
 const outside = import("@/screens/outside.tsx");
+let arrived: Awaited<typeof outside> | null = null;
+void outside.then((module) => {
+  arrived = module;
+});
 /**
  * A screen of that chunk, waiting for it within a Suspense of its own: the one of `App` would hide the screens around
  * it and run their effects again when they show, reading the session once more.
@@ -36,6 +40,9 @@ const outside = import("@/screens/outside.tsx");
 function outsideScreen<P extends object>(pick: (module: Awaited<typeof outside>) => ComponentType<P>) {
   const Screen = lazy(() => outside.then((module) => ({ default: pick(module) })));
   return function OutsideScreen(props: P) {
+    // Once the chunk is in, drawn at once: a screen that suspends shows only after React's throttle of a fallback.
+    const Arrived = arrived && pick(arrived);
+    if (Arrived) return <Arrived {...props} />;
     return (
       <Suspense fallback={null}>
         <Screen {...props} />
