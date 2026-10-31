@@ -56,7 +56,7 @@ it("Area=Library labels every area and hides the Rooms from Work", () => {
 
 // fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization; #474, or
 // draws the Rooms of the shell it shares with Work, or marks or opens another page than the one chosen.
-it.each(["people", "all-rooms", "runs"] as const)(
+it.each(["members", "all-rooms", "runs"] as const)(
   "Manage on %s keeps People, All Rooms and Runs without Setup or Rooms, and opens each",
   (page) => {
     const opened: string[] = [];
@@ -64,12 +64,10 @@ it.each(["people", "all-rooms", "runs"] as const)(
       <SidebarProvider>
         <AppSidebar
           area="manage"
-          manage={{
-            page,
-            onOpenPeople: () => opened.push("people"),
-            onOpenAllRooms: () => opened.push("all-rooms"),
-            onOpenRuns: () => opened.push("runs"),
-          }}
+          page={page}
+          onOpenMembers={() => opened.push("members")}
+          onOpenAllRooms={() => opened.push("all-rooms")}
+          onOpenRuns={() => opened.push("runs")}
           user={user}
           workspace={workspace}
           rooms={rooms}
@@ -96,9 +94,9 @@ it.each(["people", "all-rooms", "runs"] as const)(
     ]);
     expect(
       links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.textContent),
-    ).toEqual([{ people: "People", "all-rooms": "All Rooms", runs: "Runs" }[page]]);
+    ).toEqual([{ members: "People", "all-rooms": "All Rooms", runs: "Runs" }[page]]);
     for (const link of links) link.click();
-    expect(opened).toEqual(["people", "all-rooms", "runs"]);
+    expect(opened).toEqual(["members", "all-rooms", "runs"]);
     expect(sidebar.queryByText("Setup")).toBeNull();
     expect(sidebar.queryByRole("list", { name: "Rooms" })).toBeNull();
     expect(sidebar.queryByText("Weekly sync")).toBeNull();

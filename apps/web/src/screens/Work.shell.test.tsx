@@ -75,3 +75,25 @@ it("a member at an address of Manage gets Work, with nothing of Manage read", as
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
   expect(api.requests.filter((request) => request.includes("/rooms/all") || request.includes("/members"))).toEqual([]);
 });
+
+// fails if: Manage's pages in the shell's sidebar do not lead to each other, or an address with a trailing slash is
+// not the page (#474)
+it("the sidebar of Manage leads from All rooms to People, and the address of All rooms may end with a slash", async () => {
+  renderApp(ROUTES, "/manage/rooms/");
+  expect(await screen.findByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();
+
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "People" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  expect(window.location.pathname).toBe("/manage/people");
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "All Rooms" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();
+  expect(window.location.pathname).toBe("/manage/rooms");
+});
+
+// fails if: a Room that fails to open in the shell says nothing, or gives no way to read it again
+it("a Room that fails to open says so under Work, with Try again", async () => {
+  renderApp({ ...ROUTES, [`/api/rooms/${ROOM_A.id}`]: { status: 503, body: {} } }, `/rooms/${ROOM_A.id}`);
+
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+});

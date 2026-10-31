@@ -161,13 +161,13 @@ function runsRouteOf(pathname: string): { runId: string | null } | null {
 export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");
 
 /** #474: the page of Manage an address is on, in Work's shell; `null` out of Manage. */
-export type ManagePage = { page: "people" } | { page: "all-rooms" } | { page: "runs"; runId: string | null };
+export type ManagePage = { page: "members" } | { page: "all-rooms" } | { page: "runs"; runId: string | null };
 
 export function managePageOf(pathname: string): ManagePage | null {
   if (pathname.replace(/\/$/, "") === ALL_ROOMS_PATH) return { page: "all-rooms" };
   const runs = runsRouteOf(pathname);
   if (runs) return { page: "runs", runId: runs.runId };
-  return isManagePath(pathname) ? { page: "people" } : null;
+  return isManagePath(pathname) ? { page: "members" } : null;
 }
 
 /** Where an invite link lands, with the token in the fragment (ADR-0026). */

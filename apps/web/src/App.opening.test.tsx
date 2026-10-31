@@ -52,6 +52,30 @@ it("opening Manage never requests the remembered Room", async () => {
   expect(api.requests.filter((request) => request.startsWith(`GET /api/rooms/${ROOM_A.id}`))).toEqual([]);
 });
 
+// fails if: coming back to Work does not start the Room remembered with the session, before Work reads its list
+// (#470), or a page of Library starts it though it opens no Room (#474)
+it.each([
+  ["/", true],
+  ["/library/agents", false],
+])("opening %s starts the remembered Room with the session: %s", async (path, starts) => {
+  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_A.id);
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    path,
+  );
+  await waitFor(() => expect(api.requests).toContain("GET /api/rooms"));
+
+  const room = api.requests.indexOf(`GET /api/rooms/${ROOM_A.id}`);
+  if (starts) expect(room).toBeLessThan(api.requests.indexOf("GET /api/rooms"));
+  else expect(room).toBe(-1);
+});
+
 // fails if: leaving Work only cancels reads started there, leaving the startup history alive under Manage.
 it("leaving Work cancels the initial history even while it is pending", async () => {
   const held = Promise.withResolvers<never>();

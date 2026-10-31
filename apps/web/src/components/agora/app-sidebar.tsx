@@ -59,11 +59,10 @@ type Common = {
 };
 
 /**
- * Rooms belong to Work; Library receives the same shell state but never draws the list (#416), and Manage neither:
- * #474, the three are one shell.
+ * Rooms belong to Work; Library receives the same shell state but never draws the list (#416), and #474 Manage
+ * neither, in the same shell.
  */
-type Props = Common & {
-  area: "work" | "library" | "manage";
+type RoomsArea = {
   /** `null` while the list loads; Rooms=Empty is an empty list. */
   rooms: ListedRoom[] | null;
   /** Message to show when the list could not be loaded. */
@@ -89,14 +88,18 @@ type Props = Common & {
     collectionId: string | null;
     onOpenCollection: (collectionId: string) => void;
   };
-  /** Manage's pages, for an Owner in Manage: People (#418), All rooms (#21) or Runs (#22). */
-  manage?: {
-    page: "people" | "all-rooms" | "runs";
-    onOpenPeople: () => void;
-    onOpenAllRooms: () => void;
-    onOpenRuns: () => void;
-  };
 };
+
+type ManageArea = {
+  area: "manage";
+  /** The page of Manage open: Members (#127), All rooms (#21) or Runs (#22). */
+  page: "members" | "all-rooms" | "runs";
+  onOpenMembers: () => void;
+  onOpenAllRooms: () => void;
+  onOpenRuns: () => void;
+};
+
+type Props = Common & RoomsArea & ({ area: "work" | "library" } | ManageArea);
 
 /** AppSidebar follows the approved #415 Workbench (agora-design-system, cb5e3cf); #416 keeps each area's content separate. */
 export function AppSidebar(props: Props) {
@@ -255,7 +258,7 @@ export function AppSidebar(props: Props) {
             onNewRoom={props.onNewRoom}
           />
         )}
-        {props.manage && (
+        {props.area === "manage" && (
           <SidebarGroup className="gap-1 p-0">
             <SidebarGroupLabel
               id="manage-label"
@@ -265,25 +268,25 @@ export function AppSidebar(props: Props) {
             </SidebarGroupLabel>
             <SidebarMenu aria-labelledby="manage-label" className="gap-1">
               <Item
-                state={props.manage.page === "people" ? "active" : "default"}
+                state={props.page === "members" ? "active" : "default"}
                 icon={Users}
                 label="People"
                 href={PEOPLE_PATH}
-                onOpen={props.manage.onOpenPeople}
+                onOpen={props.onOpenMembers}
               />
               <Item
-                state={props.manage.page === "all-rooms" ? "active" : "default"}
+                state={props.page === "all-rooms" ? "active" : "default"}
                 icon={MessagesSquare}
                 label="All Rooms"
                 href={ALL_ROOMS_PATH}
-                onOpen={props.manage.onOpenAllRooms}
+                onOpen={props.onOpenAllRooms}
               />
               <Item
-                state={props.manage.page === "runs" ? "active" : "default"}
+                state={props.page === "runs" ? "active" : "default"}
                 icon={Activity}
                 label="Runs"
                 href={RUNS_PATH}
-                onOpen={props.manage.onOpenRuns}
+                onOpen={props.onOpenRuns}
               />
             </SidebarMenu>
           </SidebarGroup>

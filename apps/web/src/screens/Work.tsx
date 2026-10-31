@@ -1,6 +1,6 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
-import { type CSSProperties, Suspense, startTransition, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
@@ -62,6 +62,7 @@ import {
   SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
+import { ManageArea } from "./ManageArea.tsx";
 
 // #457: Library is a chunk of its own, downloaded when the person enters it.
 const library = lazyArea("library", () =>
@@ -70,9 +71,6 @@ const library = lazyArea("library", () =>
 const { Area: LibraryArea } = library;
 /** Library in, as the screen tests render it. */
 export const preloadLibrary = library.preload;
-// #474: Manage too, in this shell, as Library is.
-const manage = lazyArea("manage", () => import("./ManageArea.tsx").then((module) => module.ManageArea));
-const { Area: ManageArea } = manage;
 
 // #457: the Markdown parser downloads as Work does, beside the reading of the Room, which waits for it.
 void loadMarkdown();
@@ -128,7 +126,8 @@ export function Work({
   const { providerReturn, toolReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
   const [reopening, setReopening] = useState(() =>
-    routeOf(landing).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
+    // #474: Manage's addresses read as home, and open no Room.
+    routeOf(landing).kind === "home" && managePageOf(landing) === null ? readLastRoom(user.id, workspace.id) : null,
   );
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -160,8 +159,7 @@ export function Work({
   const route = routeOf(path);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" ? managePageOf(path) : null;
-  const roomId =
-    managePage !== null ? null : route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
+  const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
   useEffect(() => {
     if (initialOpening && initialOpening.roomId !== roomId) initialOpening.controller.abort();
   }, [initialOpening, roomId]);
@@ -248,21 +246,15 @@ export function Work({
 
   const showPath = useCallback(
     (next: string) => {
-      const home = routeOf(next).kind === "home";
-      const move = () => {
-        setReopening(home ? readLastRoom(user.id, workspace.id) : null);
-        // #108, #470: home rechecks membership even when it points at the Room that is already open.
-        if (home) setRoomReads((reads) => reads + 1);
-        setPath(next);
-      };
-      // #457, #474: to Manage before its chunk is in, a transition, so the page the person is on stays, sidebar and
-      // header, until it arrives; all of the move in it, so nothing is read for the page left. Anywhere else, at once.
-      if (managePageOf(next) !== null && !manage.loaded()) startTransition(move);
-      else move();
+      const home = routeOf(next).kind === "home" && managePageOf(next) === null;
+      setReopening(home ? readLastRoom(user.id, workspace.id) : null);
+      // #108, #470: home rechecks membership even when it points at the Room that is already open.
+      if (home) setRoomReads((reads) => reads + 1);
+      setPath(next);
     },
     [user.id, workspace.id],
   );
-  useEffect(() => followLocation(showPath), [showPath]);
+  useEffect(() => followLocation(showPath));
 
   const listShown = useRef(false);
   const roomsReading = useReadRetry(
@@ -561,17 +553,15 @@ export function Work({
         <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>
       )}
       <AppSidebar
-        area={managePage !== null ? "manage" : library ? "library" : "work"}
-        manage={
-          managePage === null
-            ? undefined
-            : {
-                page: managePage.page,
-                onOpenPeople: () => go(PEOPLE_PATH),
-                onOpenAllRooms: () => go(ALL_ROOMS_PATH),
-                onOpenRuns: () => go(RUNS_PATH),
-              }
-        }
+        {...(managePage === null
+          ? { area: library ? ("library" as const) : ("work" as const) }
+          : {
+              area: "manage" as const,
+              page: managePage.page,
+              onOpenMembers: () => go(PEOPLE_PATH),
+              onOpenAllRooms: () => go(ALL_ROOMS_PATH),
+              onOpenRuns: () => go(RUNS_PATH),
+            })}
         search={{
           field: <WorkSearchField ref={searchField} value={search.query} onChange={search.setQuery} />,
           results: search.active ? (
@@ -700,8 +690,6 @@ export function Work({
             />
           </Suspense>
         )}
-        {/* #474: no Suspense of its own: going there before its chunk is in is a transition (`showPath`), which keeps
-            the page the person is on until it arrives; opening at its address waits on the fallback of `App`. */}
         {managePage !== null && (
           <ManageArea
             page={managePage}

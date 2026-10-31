@@ -36,7 +36,7 @@ export function ManageArea({
   go,
   onOwnAccessChanged,
 }: Props) {
-  if (page.page === "people") {
+  if (page.page === "members") {
     return (
       <Members
         client={client}
