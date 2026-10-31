@@ -364,7 +364,9 @@ export async function insertToolEntry(
   await tx.insert(auditEntry).values({ ...values, workspaceId: auth.workspaceId, actorId: auth.userId });
 }
 
-/** #382: the entries about the Tool, the oldest first, with who acted. */
+const TOOL_ENTRY_TYPES: ToolEntryType[] = ["tool.created", "tool.token_replaced", "tool.retired"];
+
+/** #382: the entries about the Tool, the oldest first, with who acted; #685, without those about personal accounts. */
 export async function listToolEntries(
   db: Db,
   auth: AuthContext,
@@ -374,7 +376,11 @@ export async function listToolEntries(
     .select({ type: auditEntry.type, actorId: auditEntry.actorId })
     .from(auditEntry)
     .where(
-      and(inWorkspace(auditEntry.workspaceId, auth), like(auditEntry.type, "tool.%"), eq(auditEntry.toolId, toolId)),
+      and(
+        inWorkspace(auditEntry.workspaceId, auth),
+        inArray(auditEntry.type, TOOL_ENTRY_TYPES),
+        eq(auditEntry.toolId, toolId),
+      ),
     )
     .orderBy(asc(auditEntry.createdAt), asc(auditEntry.id));
   return rows.map((row) => {
@@ -382,6 +388,63 @@ export async function listToolEntries(
       throw new Error("audit_entry has an entry about a Tool of an unknown type");
     }
     return { type: row.type, actorId: row.actorId };
+  });
+}
+
+/**
+ * #685 (ADR-0078): what happened to a person's own account on a personal Tool. Connected and disconnected by the person
+ * themself; withdrawn by the Owner who reconnected the Tool, about the person (`subjectId`) who lost it. Ids only:
+ * never the account at the server, its email, its token nor the vault's credential.
+ */
+export type ToolAccountEntryType = "tool.account_connected" | "tool.account_disconnected" | "tool.account_withdrawn";
+
+const TOOL_ACCOUNT_ENTRY_TYPES: ToolAccountEntryType[] = [
+  "tool.account_connected",
+  "tool.account_disconnected",
+  "tool.account_withdrawn",
+];
+
+/**
+ * #685: appends the entries about personal accounts on a Tool, by the caller, in the transaction that changed the
+ * accounts. A withdrawal names the person whose account it was; the others are the caller's own.
+ */
+export async function insertToolAccountEntries(
+  tx: Tx,
+  auth: AuthContext,
+  entries: Array<{ id: string; type: ToolAccountEntryType; toolId: string; subjectId: string | null; createdAt: Date }>,
+): Promise<void> {
+  if (entries.length === 0) return;
+  await tx
+    .insert(auditEntry)
+    .values(entries.map((entry) => ({ ...entry, workspaceId: auth.workspaceId, actorId: auth.userId })));
+}
+
+/** #685: the entries about the personal accounts on the Tool, the oldest first. */
+export async function listToolAccountEntries(
+  db: Db,
+  auth: AuthContext,
+  toolId: string,
+): Promise<Array<{ type: ToolAccountEntryType; actorId: string; subjectId: string | null; createdAt: Date }>> {
+  const rows = await db
+    .select({
+      type: auditEntry.type,
+      actorId: auditEntry.actorId,
+      subjectId: auditEntry.subjectId,
+      createdAt: auditEntry.createdAt,
+    })
+    .from(auditEntry)
+    .where(
+      and(
+        inWorkspace(auditEntry.workspaceId, auth),
+        inArray(auditEntry.type, TOOL_ACCOUNT_ENTRY_TYPES),
+        eq(auditEntry.toolId, toolId),
+      ),
+    )
+    .orderBy(asc(auditEntry.createdAt), asc(auditEntry.id));
+  return rows.map((row) => {
+    const type = TOOL_ACCOUNT_ENTRY_TYPES.find((known) => known === row.type);
+    if (type === undefined) throw new Error("audit_entry has an entry about an account of an unknown type");
+    return { type, actorId: row.actorId, subjectId: row.subjectId, createdAt: row.createdAt };
   });
 }
 

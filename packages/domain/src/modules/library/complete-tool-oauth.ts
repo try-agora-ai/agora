@@ -7,7 +7,7 @@ import type { ToolOperationsError } from "../../ports/tool-operations.ts";
 import type { ToolServerOperation } from "../../ports/tool-server.ts";
 import { holdActiveRole } from "../identity/index.ts";
 import { canManageTools } from "../policy/index.ts";
-import { insertToolEntry } from "../rooms/index.ts";
+import { insertToolAccountEntries, insertToolEntry } from "../rooms/index.ts";
 import type { ProviderReturn } from "./complete-connection.ts";
 import { consumeToolOAuthState } from "./connections.repo.ts";
 import { holdCollectionRecord } from "./library.repo.ts";
@@ -178,8 +178,19 @@ async function reconnect(
     if (!locked) return err({ code: "tool_not_found" as const });
     await setReconnectedToolCredential(tx, auth, locked.connectionId, { credentialId, now });
     // #624: retiring the workspace's credential to reconnect took the personal accounts with it in the vault (ADR-0077);
-    // each person connects theirs again.
-    await removeToolAccounts(tx, auth, locked.id, now);
+    // each person connects theirs again. #685: a withdrawal in the audit for each person who lost one.
+    const withdrawn = await removeToolAccounts(tx, auth, locked.id, now);
+    await insertToolAccountEntries(
+      tx,
+      auth,
+      withdrawn.map((subjectId) => ({
+        id: uuidv7(now),
+        type: "tool.account_withdrawn" as const,
+        toolId: locked.id,
+        subjectId,
+        createdAt: now,
+      })),
+    );
     // The account works again even when the list could not be read now: the operations stay as they were.
     const operations = listed.ok ? await syncToolOperations(tx, auth, locked.id, listed.value, now) : undefined;
     await insertToolEntry(tx, auth, {

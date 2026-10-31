@@ -203,7 +203,7 @@ export const auditEntry = pgTable(
     // No foreign key to collection: the library module writes these entries and imports this one, so this one cannot
     // import it back (noImportCycles). The entry is written in the transaction that locked the active Collection.
     collectionId: uuid("collection_id"),
-    /** The person the action was about: who received, lost or was asked access for. */
+    /** The person the action was about: who received, lost or was asked access for; #685, whose account was withdrawn. */
     subjectId: uuid("subject_id"),
     /**
      * #303: the `eventId` the admin sent with the request; a resend of it finds the entries and emails nobody again.
@@ -268,15 +268,17 @@ export const auditEntry = pgTable(
     ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'approval.approved', 'approval.declined', 'run.stopped')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'tool.account_connected', 'tool.account_disconnected', 'tool.account_withdrawn', 'approval.approved', 'approval.declined', 'run.stopped')`,
     ),
-    // Each type carries what it is about, and only that.
+    // Each type carries what it is about, and only that. #685: a withdrawal of a personal account names whose it was.
     check(
       "audit_entry_subject_check",
       sql`case when ${table.type} in ('access.granted', 'access.revoked')
         then ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null
         when ${table.type} = 'access.requested'
         then ${table.roomId} is not null and ${table.collectionId} is not null and ${table.subjectId} is not null
+        when ${table.type} = 'tool.account_withdrawn'
+        then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is not null
         when ${table.type} in ('connection.removed', 'file.removed') or ${table.type} like 'tool.%'
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is null
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,

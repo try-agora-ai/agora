@@ -104,8 +104,13 @@ export function WorkspaceRuns({
   const [decisions, setDecisions] = useState<RunDecisions>({ kind: "loading" });
   const [list, setList] = useState<Loaded>({ kind: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
+  // #485: a Load more that failed keeps the runs shown and says so beside the button, which asks for the page again.
+  const [moreFailed, setMoreFailed] = useState(false);
   const [rooms, setRooms] = useState<Array<{ value: string; name: string }>>([]);
   const [agents, setAgents] = useState<Array<{ value: string; name: string }>>([]);
+  // #485: the filters whose options could not be read, which say so; Try again reads only those again.
+  const [filtersFailed, setFiltersFailed] = useState({ rooms: false, agents: false });
+  const [filterReads, setFilterReads] = useState({ rooms: 0, agents: 0 });
   // The period's start is read once each time the period is chosen, so a page and the next share it.
   const range = useMemo(() => {
     const now = new Date();
@@ -123,19 +128,42 @@ export function WorkspaceRuns({
   );
 
   useEffect(() => {
+    void filterReads.rooms; // Try again counts up, and the room options are read again.
     const controller = new AbortController();
     let current = true;
     void fetchAllRooms(client, controller.signal).then((result) => {
-      if (current && result.ok) setRooms(result.value.rooms.map((room) => ({ value: room.id, name: room.name })));
-    });
-    void fetchAgents(client, controller.signal).then((result) => {
-      if (current && result.ok) setAgents(result.value.agents.map((agent) => ({ value: agent.id, name: agent.name })));
+      if (!current) return;
+      if (result.ok) setRooms(result.value.rooms.map((room) => ({ value: room.id, name: room.name })));
+      else if (result.failure === "unauthenticated") onSignedOut();
+      setFiltersFailed((was) => ({ ...was, rooms: !result.ok }));
     });
     return () => {
       controller.abort();
       current = false;
     };
-  }, [client]);
+  }, [client, filterReads.rooms, onSignedOut]);
+  useEffect(() => {
+    void filterReads.agents; // Try again counts up, and the agent options are read again.
+    const controller = new AbortController();
+    let current = true;
+    void fetchAgents(client, controller.signal).then((result) => {
+      if (!current) return;
+      if (result.ok) setAgents(result.value.agents.map((agent) => ({ value: agent.id, name: agent.name })));
+      else if (result.failure === "unauthenticated") onSignedOut();
+      setFiltersFailed((was) => ({ ...was, agents: !result.ok }));
+    });
+    return () => {
+      controller.abort();
+      current = false;
+    };
+  }, [client, filterReads.agents, onSignedOut]);
+
+  function readFiltersAgain() {
+    setFilterReads((was) => ({
+      rooms: was.rooms + (filtersFailed.rooms ? 1 : 0),
+      agents: was.agents + (filtersFailed.agents ? 1 : 0),
+    }));
+  }
 
   const readSignal = useReadSignal(client, query);
 
@@ -148,6 +176,7 @@ export function WorkspaceRuns({
         currentQuery.current = query;
         setList({ kind: "loading" });
         setLoadingMore(false);
+        setMoreFailed(false);
         return fetchWorkspaceRuns(client, query, signal);
       },
       [client, query],
@@ -194,6 +223,7 @@ export function WorkspaceRuns({
 
   async function loadMore(before: string) {
     setLoadingMore(true);
+    setMoreFailed(false);
     const result = await fetchWorkspaceRuns(client, { ...query, before }, readSignal());
     if (currentQuery.current !== query) return;
     setLoadingMore(false);
@@ -202,8 +232,17 @@ export function WorkspaceRuns({
         was.kind === "loaded" ? { ...result.value, kind: "loaded", runs: [...was.runs, ...result.value.runs] } : was,
       );
     } else if (result.failure === "unauthenticated") onSignedOut();
-    else setList({ kind: "failed", message: failureMessage(result.failure) });
+    else setMoreFailed(true);
   }
+
+  const failedFilters =
+    filtersFailed.rooms && filtersFailed.agents
+      ? "The Room and agent filters couldn't load."
+      : filtersFailed.rooms
+        ? "The Room filter couldn't load."
+        : filtersFailed.agents
+          ? "The agent filter couldn't load."
+          : null;
 
   const days = period === "today" ? formatDate(range.to) : `${formatDate(range.from)} – ${formatDate(range.to)}`;
 
@@ -241,6 +280,14 @@ export function WorkspaceRuns({
             options={[...DECISIONS]}
             onChange={setDecision}
           />
+          {failedFilters !== null && (
+            <p role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
+              {failedFilters}
+              <Button variant="outline" size="sm" onClick={readFiltersAgain}>
+                Try again
+              </Button>
+            </p>
+          )}
         </div>
         {list.kind === "loaded" && (
           <section aria-label="Estimated cost" className="flex flex-col items-end gap-0.5">
@@ -285,9 +332,14 @@ export function WorkspaceRuns({
         </div>
       )}
       {list.kind === "loaded" && list.next !== null && (
-        <div className="flex justify-center">
+        <div className="flex items-center justify-center gap-3">
+          {moreFailed && (
+            <p role="alert" className="text-sm text-muted-foreground">
+              Couldn't load more runs.
+            </p>
+          )}
           <Button variant="outline" disabled={loadingMore} onClick={() => list.next && void loadMore(list.next)}>
-            Load more
+            {moreFailed ? "Try again" : "Load more"}
           </Button>
         </div>
       )}
