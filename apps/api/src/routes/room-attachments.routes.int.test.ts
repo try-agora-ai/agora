@@ -311,8 +311,9 @@ it("a file named past 255 characters is refused, and one of 255 is kept", async 
   );
 
   expect(kept.status).toBe(201);
-  expect([refused.code, refused.detail]).toEqual([
+  expect([refused.code, refused.title, refused.detail]).toEqual([
     "validation_failed",
+    "Invalid request",
     "file: Use a file name of at most 255 characters.",
   ]);
 });
