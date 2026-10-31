@@ -358,6 +358,38 @@ it.each([
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
+// fails if: an interruption after the Tool was called does not tell the Room to check the service, or one before it
+// says it may have happened (#493)
+it.each([
+  [true, "Approved by Ana Souza at 2:02 PM · interrupted after it was called, so check whether it happened in Linear"],
+  [false, "Approved by Ana Souza at 2:02 PM · interrupted before it was called, so nothing was done in Linear"],
+])("an interruption whose Tool call is known (%s) says what to do about it", async (toolCalled, text) => {
+  vi.stubEnv("TZ", "UTC");
+  const { live } = setup();
+  await screen.findByText("create_issue");
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+  for (const event of [
+    {
+      ...envelope(2),
+      type: "approval.approved",
+      author: { type: "user", id: ANA.id },
+      payload: { approvalId: APPROVAL, runId: RUN },
+    },
+    {
+      ...envelope(3),
+      type: "action.finished",
+      author: { type: "system" },
+      payload: { approvalId: APPROVAL, runId: RUN, status: "interrupted", toolCalled },
+    },
+  ]) {
+    await act(async () => live.latest().emit("room.event", { roomId: ROOM, event }));
+  }
+
+  const card = screen.getByRole("article", { name: "Atlas approval request" });
+  expect(within(card).getByRole("status")).toHaveTextContent(text);
+  vi.unstubAllEnvs();
+});
+
 // fails if: an expiry from the stream needs a click or reload, or wrongly shows the personal late-approval note
 it("an expiry received live is shared without the personal late-approval note", async () => {
   vi.stubEnv("TZ", "UTC");

@@ -174,7 +174,11 @@ type ApprovalDecided<T extends ApprovalDecisionType> = { type: T; payload: { app
 
 /** #386: how an approved action ended; its state, never what the Tool answered. */
 export type ActionStatus = "executed" | "failed" | "interrupted" | "not_allowed";
-type ActionFinished = { type: "action.finished"; payload: { approvalId: string; runId: string; status: ActionStatus } };
+/** #493: `toolCalled`, on an interruption whose writer knows whether the Tool was called first. */
+type ActionFinished = {
+  type: "action.finished";
+  payload: { approvalId: string; runId: string; status: ActionStatus; toolCalled?: boolean | undefined };
+};
 
 /** #387: the request of a run a person stopped, no longer needed; `stoppedBy`, who stopped the run. */
 type ApprovalCancelled = {

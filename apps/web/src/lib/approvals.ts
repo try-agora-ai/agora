@@ -20,6 +20,8 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
   let decidedAt: string | undefined;
   let stoppedBy: string | undefined;
   let finishedAt: string | undefined;
+  // #493: on an interruption, whether the Tool was called first; absent when its writer did not know.
+  let toolCalled: boolean | undefined;
   for (const event of events) {
     if (event.seq <= request.seq) continue;
     if ("approvalId" in event.payload && event.payload.approvalId === request.payload.approvalId) {
@@ -42,6 +44,7 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
             { executed: "done", failed: "failed", interrupted: "interrupted", not_allowed: "notAllowed" } as const
           )[event.payload.status];
           finishedAt = event.createdAt;
+          toolCalled = event.payload.toolCalled;
           break;
       }
     }
@@ -57,5 +60,5 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
       }
     }
   }
-  return { state, decidedBy, decidedAt, finishedAt, stoppedBy };
+  return { state, decidedBy, decidedAt, finishedAt, stoppedBy, toolCalled };
 }

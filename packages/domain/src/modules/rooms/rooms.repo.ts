@@ -1009,6 +1009,7 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const approvalId = field("approvalId");
     const runId = field("runId");
     const status = field("status");
+    const called = field("toolCalled");
     if (
       typeof approvalId !== "string" ||
       typeof runId !== "string" ||
@@ -1016,7 +1017,9 @@ function toRoomEvent(row: EventRow): RoomEvent {
     ) {
       throw new Error("An action.finished event is incomplete");
     }
-    return { ...base, type: "action.finished", payload: { approvalId, runId, status } };
+    // #493: absent when not known, and before #493.
+    const toolCalled = called === true ? true : called === false ? false : undefined;
+    return { ...base, type: "action.finished", payload: { approvalId, runId, status, toolCalled } };
   }
   // The other types of the check constraint have no writer yet; each arrives with the issue that writes it.
   throw new Error(`room_event has a type this code does not read yet: ${row.type}`);

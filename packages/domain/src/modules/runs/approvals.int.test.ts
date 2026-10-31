@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { err } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { collectionInRoom } from "../../testing/library.ts";
@@ -569,4 +570,117 @@ it("an interruption queued behind the execution's start stands, though the Tool 
   expect(linear.calls).toEqual([{ operation: "create_issue", args: ISSUE }]);
   expect((await findApproval(deps.db, run.owner, run.approvalId))?.status).toBe("interrupted");
   expect(await finishedStatuses(deps, run.owner, run.roomId)).toEqual(["interrupted"]);
+});
+
+/** #493: whether each `action.finished` of the Room says the Tool was called before an interruption. */
+const toolCalledOf = async (deps: TestDeps, auth: AuthContext, roomId: string) => {
+  const log = await listRoomEvents(deps, auth, { roomId, limit: 100 });
+  if (!log.ok) throw new Error(log.error.code);
+  return log.value.events.flatMap((event) =>
+    event.type === "action.finished" ? [[event.payload.status, event.payload.toolCalled]] : [],
+  );
+};
+
+/** #493: an approved action, ready to be executed. */
+async function approved(deps: TestDeps, linear: FakeLinearMcpServer) {
+  const run = await pendingApproval(deps, linear);
+  expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
+  await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+  return run;
+}
+
+/** #493: the record of an interruption whose worker died before it told the Room. */
+const interruptedSilently = (deps: TestDeps, auth: AuthContext, approvalId: string, from: "approved" | "executing") =>
+  deps.db.transaction((tx) => transitionApproval(tx, auth, { approvalId, from, to: "interrupted" }));
+
+// fails if: an interruption of an action never begun says the Tool was called, or says nothing of it (#493)
+it("an interruption before the call tells the Room the Tool was not called", async () => {
+  const { deps, linear } = await withLinear();
+  const run = await approved(deps, linear);
+
+  await interruptAction(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+
+  expect(await toolCalledOf(deps, run.owner, run.roomId)).toEqual([["interrupted", false]]);
+  expect(linear.calls).toEqual([]);
+});
+
+// fails if: an interruption that comes while the Tool is called does not tell the Room the Tool was called (#493)
+it("an interruption during the call tells the Room the Tool was called", async () => {
+  const { deps, linear } = await withLinear();
+  const real = toolServerFor(linear);
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const held = {
+    ...deps,
+    toolServer: {
+      ...real,
+      callOperation: async (...call: Parameters<typeof real.callOperation>) => {
+        reached.resolve();
+        await release.promise;
+        return real.callOperation(...call);
+      },
+    },
+  };
+  const run = await approved(deps, linear);
+  const executing = executeAction(held, run.owner, {
+    runId: run.runId,
+    approvalId: run.approvalId,
+    permissionsVersion: run.permissionsVersion,
+  });
+  await reached.promise;
+
+  await interruptAction(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+  release.resolve();
+  await executing;
+
+  expect(await toolCalledOf(deps, run.owner, run.roomId)).toEqual([["interrupted", true]]);
+});
+
+// fails if: an execution that finds its action interrupted while it ran, the interruption's worker gone before it told
+// the Room, does not say whether its call reached the Tool (#493)
+it.each([
+  ["reached the Tool", true],
+  ["never reached it, the vault being down", false],
+])("an execution interrupted while its call %s tells the Room so", async (_, toolCalled) => {
+  const { deps, linear } = await withLinear();
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const held = {
+    ...deps,
+    toolTokens: {
+      readToolToken: async (...read: Parameters<typeof deps.toolTokens.readToolToken>) => {
+        reached.resolve();
+        await release.promise;
+        return toolCalled ? deps.toolTokens.readToolToken(...read) : err({ code: "vault_unavailable" as const });
+      },
+    },
+  };
+  const run = await approved(deps, linear);
+  const executing = executeAction(held, run.owner, {
+    runId: run.runId,
+    approvalId: run.approvalId,
+    permissionsVersion: run.permissionsVersion,
+  });
+  await reached.promise;
+
+  await interruptedSilently(deps, run.owner, run.approvalId, "executing");
+  release.resolve();
+  await executing;
+
+  expect(await toolCalledOf(deps, run.owner, run.roomId)).toEqual([["interrupted", toolCalled]]);
+});
+
+// fails if: an end told by whoever only finds it recorded claims to know whether the Tool was called (#493)
+it("an interruption told by an execution that only found it recorded does not say whether the Tool was called", async () => {
+  const { deps, linear } = await withLinear();
+  const run = await approved(deps, linear);
+  await interruptedSilently(deps, run.owner, run.approvalId, "approved");
+
+  await executeAction(deps, run.owner, {
+    runId: run.runId,
+    approvalId: run.approvalId,
+    permissionsVersion: run.permissionsVersion,
+  });
+
+  expect(await toolCalledOf(deps, run.owner, run.roomId)).toEqual([["interrupted", undefined]]);
 });
