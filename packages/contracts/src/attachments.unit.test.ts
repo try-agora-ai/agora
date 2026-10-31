@@ -152,9 +152,17 @@ it("a message may have no text when it has files, and needs text when it has non
 it.each([
   [{ kind: "text", text: "# Plan", cut: false }, true],
   [{ kind: "image", media_type: "image/png", data: "iVBORw==" }, true],
+  [{ kind: "image", media_type: "image/jpeg", data: "iVBORw==" }, true],
+  [{ kind: "image", media_type: "image/gif", data: "iVBORw==" }, true],
+  [{ kind: "image", media_type: "image/webp", data: "iVBORw==" }, true],
   [{ kind: "image", media_type: "image/svg+xml", data: "iVBORw==" }, false],
   [{ kind: "image", media_type: "image/png", data: "not base64!" }, false],
   [{ kind: "unreadable", reason: "unsupported_type" }, true],
+  [{ kind: "unreadable", reason: "not_text" }, true],
+  [{ kind: "unreadable", reason: "no_extractable_text" }, true],
+  [{ kind: "unreadable", reason: "file_unreadable" }, true],
+  [{ kind: "image", text: "x", cut: false }, false],
+  [{ kind: "text", reason: "not_text" }, false],
   [{ kind: "unreadable", reason: "unavailable" }, false],
   [{ kind: "text", text: "x", cut: false, name: "x" }, false],
 ])("%j is a content of an attachment: %s", (content, valid) => {

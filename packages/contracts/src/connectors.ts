@@ -257,7 +257,7 @@ const AttachmentUrlQuery = z.object({ workspace_id: CoreContract.WorkspaceId, ro
  * #709 (c2b): response of `GET /v1/attachments/{file_id}/content`, what an agent's run reads of an attachment: its text,
  * the image itself in base64, or why it cannot be read. Never logged.
  */
-const AttachmentContentResponse = z.discriminatedUnion("kind", [
+const AttachmentContentResponse = z.union([
   z.strictObject({ kind: z.literal("text"), text: z.string(), cut: z.boolean() }),
   z.strictObject({
     kind: z.literal("image"),
