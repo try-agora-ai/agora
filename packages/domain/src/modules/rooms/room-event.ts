@@ -1,3 +1,4 @@
+import type { AttachmentKind } from "@agora/contracts";
 /**
  * Who wrote an event: a person, an agent for the reply of its run (#19), or the system for a change of state nobody
  * typed (#18).
@@ -186,6 +187,9 @@ type ApprovalCancelled = {
   payload: { approvalId: string; runId: string; stoppedBy: string };
 };
 
+/** #709: a file a message went with: its id in the Connectors, and what the Room shows of it. */
+type MessageAttachmentRef = { id: string; name: string; kind: AttachmentKind; sizeBytes: number };
+
 /**
  * The events this code writes. A new type is added here in the pull request that first writes it. A message without
  * mentions has only its text, as every message before #17: the log's format only grows.
@@ -205,6 +209,8 @@ type RoomEventBody =
         citations?: MessageCitation[];
         requestedBy?: string;
         agentVersion?: number;
+        // #709: only a message sent with files has them, as the Room shows them; the file stays in the Connectors.
+        attachments?: MessageAttachmentRef[];
       };
     }
   | MemberChange

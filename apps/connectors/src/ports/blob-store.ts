@@ -9,7 +9,11 @@ export interface BlobStore {
   get(key: string): Promise<string | undefined>;
   /**
    * #250: an address anyone holding it downloads the object from, signed now for `expiresInSeconds`; the storage
-   * refuses it after that, or once anything in it changes.
+   * refuses it after that, or once anything in it changes. #709: `response`, the Content-Disposition and the
+   * Content-Type the storage answers with, signed with it.
    */
-  temporaryUrl(key: string, options: { now: Date; expiresInSeconds: number }): Promise<string>;
+  temporaryUrl(
+    key: string,
+    options: { now: Date; expiresInSeconds: number; response?: { disposition: string; contentType: string } },
+  ): Promise<string>;
 }

@@ -40,6 +40,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
   // text or token, and not sent.
   const mailer = config.resend ? createResendMailer(config.resend) : createLogMailer(logger);
   const identityOptions = { db, redis, clock: systemClock, logger, mailer, ...config.auth };
+  // #709: the Library's files and the attachments of the Rooms' messages are both kept by the Connectors.
+  const connectors = createConnectorsLibrarySources(config.connectors);
   return {
     db,
     redis,
@@ -50,7 +52,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     runLauncher: createTemporalRunLauncher(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.
     libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
-    librarySources: createConnectorsLibrarySources(config.connectors),
+    librarySources: connectors,
+    messageAttachments: connectors,
     libraryUpload: config.libraryUpload,
     connectionCredentials: createVaultConnectionCredentials(config.credentials),
     // #382: the Tools' MCP servers, `https` on public addresses only, but for the hosts development allows.

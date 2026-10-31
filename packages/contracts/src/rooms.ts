@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AttachmentKind } from "./attachments.ts";
 import {
   AgentId,
   ApprovalId,
@@ -270,18 +271,20 @@ function mentionProblem(message: {
 export const PostMessageBody = z
   .strictObject({
     eventId: EventId,
-    text: z
-      .string()
-      .trim()
-      .min(1, { error: "Write a message before sending it." })
-      .max(MESSAGE_MAX_LENGTH, { error: "Use at most 20,000 characters in a message." }),
+    text: z.string().trim().max(MESSAGE_MAX_LENGTH, { error: "Use at most 20,000 characters in a message." }),
     mentions: z.array(Mention).max(50).default([]),
     mentionSpans: z.array(MentionSpan).max(200).default([]),
+    // #709: the attachments sent before, by `POST /rooms/:roomId/attachments`, to this Room.
+    attachments: z.array(FileId).max(5, { error: "Attach at most 5 files to a message." }).optional(),
     // #365: the `lastSeq` of the reading of the Room in which the person wrote it. Suspended in the Room after it,
     // the message is refused (`suspended_since_opened`), even once they are back.
     openedAtSeq: z.number().int().min(0).optional(),
   })
   .superRefine((body, context) => {
+    // #709, founder's decision: a message of files only has no text, as in the Dust.
+    if (body.text === "" && !body.attachments?.length) {
+      context.addIssue({ code: "custom", path: ["text"], message: "Write a message before sending it." });
+    }
     const problem = mentionProblem(body);
     if (problem !== null) context.addIssue({ code: "custom", path: ["mentions"], message: problem });
   });
@@ -317,6 +320,21 @@ const Citation = z.discriminatedUnion("sourceKind", [
   z.strictObject({ ...citationOf("file"), fileId: FileId.nullable() }),
 ]);
 
+/** #709: the file of `GET /rooms/:roomId/attachments/:fileId`. */
+export const RoomAttachmentParam = z.strictObject({ roomId: RoomId, fileId: FileId });
+
+/** #709: form of `POST /rooms/:roomId/attachments`: the file, in the part named `file`; its type and size are checked by the API. */
+export const UploadAttachmentForm = z.object({ file: z.file() });
+
+/** #709: a file sent with a message, as the Room shows it: its name, type and size. It opens by its id. */
+export const AttachmentResponse = z.strictObject({
+  id: FileId,
+  name: z.string(),
+  kind: AttachmentKind,
+  sizeBytes: z.number().int().min(0),
+});
+export type AttachmentResponse = z.infer<typeof AttachmentResponse>;
+
 /**
  * A message of a person, or the reply of an agent's run (#19). Only a message that mentions someone has mentions
  * (#17); one without, and every one before, has only the text. Only an agent's reply has `replyToSeq`: the seq of the
@@ -339,6 +357,8 @@ const MessagePosted = z.strictObject({
     citations: z.array(Citation).optional(),
     // #435: the version of the agent that wrote the reply, as it was then; replies written before #435 have none.
     agentVersion: z.number().int().positive().optional(),
+    // #709: only a message sent with files has them.
+    attachments: z.array(AttachmentResponse).optional(),
   }),
   createdAt: z.iso.datetime(),
 });

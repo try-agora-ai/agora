@@ -29,6 +29,7 @@ type PostMessageError =
   | { code: "message_text_too_long" }
   | { code: "suspended_since_opened" }
   | { code: "room_archived" }
+  | { code: "attachment_not_found" }
   | { code: "mention_not_available"; mention: Mention };
 
 /**
@@ -67,7 +68,7 @@ async function unavailableMention(
  * the run of #18, which reads the stored mentions.
  */
 export async function postMessage(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "messageAttachments">,
   auth: AuthContext,
   input: {
     roomId: string;
@@ -75,6 +76,8 @@ export async function postMessage(
     text: string;
     mentions?: Mention[];
     mentionSpans?: MentionSpan[];
+    /** #709: files sent to the Room before, by `uploadAttachment`. */
+    attachments?: string[] | undefined;
     openedAtSeq?: number | undefined;
   },
   /**
@@ -89,7 +92,8 @@ export async function postMessage(
   },
 ): Promise<Result<{ event: RoomEvent; resent: boolean }, PostMessageError>> {
   const text = input.text.trim();
-  if (text === "") return err({ code: "message_text_required" });
+  // #709: a message of files only needs no text.
+  if (text === "" && !input.attachments?.length) return err({ code: "message_text_required" });
   if (text.length > MAX_TEXT_LENGTH) return err({ code: "message_text_too_long" });
   // The places of the mentions are in the text as trimmed; the contract already trims, so this is usually 0.
   const lead = input.text.length - input.text.trimStart().length;
@@ -118,6 +122,13 @@ export async function postMessage(
   };
   const allowed = await authorize(deps.db);
   if (!allowed.ok) return allowed;
+  // #709: read before the Room is locked, since the Connectors are another service; a file is never taken back.
+  const attachmentIds = [...new Set(input.attachments ?? [])];
+  const found = await deps.messageAttachments.findAttachments(auth.workspaceId, input.roomId, attachmentIds);
+  if (found.length !== attachmentIds.length) return err({ code: "attachment_not_found" });
+  const attachments = attachmentIds.flatMap((id) =>
+    found.filter((one) => one.id === id).map(({ name, kind, sizeBytes }) => ({ id, name, kind, sizeBytes })),
+  );
   const ids = { roomId: toPublicId("room", input.roomId), authorId: toPublicId("user", auth.userId) };
   let queuedSeqs: number[] = [];
   const outcome = await appendEvent<PostMessageError>(
@@ -129,7 +140,11 @@ export async function postMessage(
       type: "message.posted",
       author: { type: "user", id: auth.userId },
       // Without mentions, the payload is as it was before #17: the log's format only grows (skill arquitetura).
-      payload: mentions.length > 0 ? { text, mentions, mentionSpans } : { text },
+      payload: {
+        text,
+        ...(mentions.length > 0 && { mentions, mentionSpans }),
+        ...(attachments.length > 0 && { attachments }),
+      },
     },
     {
       authorize,

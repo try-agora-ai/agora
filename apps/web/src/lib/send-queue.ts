@@ -1,5 +1,5 @@
 import type { ProblemCode, RoomEvent } from "@agora/contracts";
-import type { MessageMentions, RefusedMention } from "./api.ts";
+import type { MessageParts, RefusedMention } from "./api.ts";
 
 /** What one attempt to send gave. `retry`: the network or the API failed; `stop`: trying again cannot help now. */
 export type SendAttempt =
@@ -27,11 +27,11 @@ export type Outgoing = {
   /** The seq the API stored it at, once `sent`. */
   seq?: number;
   /** Who it mentions and where (#17); a message without mentions has none. */
-  mentions?: MessageMentions;
+  mentions?: MessageParts;
 };
 
 type Options = {
-  send: (eventId: string, text: string, mentions?: MessageMentions) => Promise<SendAttempt>;
+  send: (eventId: string, text: string, mentions?: MessageParts) => Promise<SendAttempt>;
   onChange: (outgoing: Outgoing[]) => void;
   onSent: (event: RoomEvent) => void;
   onRefused: (
@@ -172,7 +172,7 @@ export function createSendQueue({ send, onChange, onSent, onRefused }: Options) 
 
   return {
     /** Queues a message and returns its `eventId`. Writing a new message also resumes the ones not sent before it. */
-    add(text: string, mentions?: MessageMentions): string {
+    add(text: string, mentions?: MessageParts): string {
       const eventId = crypto.randomUUID();
       const idle = headOf() === undefined;
       const message: Outgoing = { eventId, text, status: "sending", writtenAt: Date.now() };

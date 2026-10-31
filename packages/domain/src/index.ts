@@ -89,6 +89,7 @@ export {
   listSkills,
   listToolCatalog,
   listTools,
+  listToolUsers,
   openCitedFile,
   reconcileRoomAccess,
   refreshConnectionRoots,
@@ -116,6 +117,8 @@ export {
   uploadLibraryFile,
 } from "./modules/library/index.ts";
 export {
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_NAME_LENGTH,
   acceptInviteIntoDefaultRoom,
   addRoomAgent,
   addRoomMember,
@@ -138,6 +141,7 @@ export {
   type Mention,
   type MessageCitation,
   markRoomRead,
+  openAttachment,
   postMessage,
   type RoomDetail,
   type RoomEvent,
@@ -157,6 +161,7 @@ export {
   searchWork,
   signalTyping,
   startAgentStep,
+  uploadAttachment,
 } from "./modules/rooms/index.ts";
 export {
   type ActionResult,

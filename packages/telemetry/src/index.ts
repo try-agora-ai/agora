@@ -1,5 +1,6 @@
 export { recordAccessRequest } from "./access-request-metrics.ts";
 export { recordActionEnd, recordApprovalDecision } from "./approval-metrics.ts";
+export { recordAttachmentUpload } from "./attachment-metrics.ts";
 export { recordAttentionSent } from "./attention-metrics.ts";
 export { recordDriveCall, recordDriveCycleLag } from "./drive-metrics.ts";
 export { markGateDecision } from "./gate-metrics.ts";
