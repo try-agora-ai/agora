@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type {
   addRoomAgent,
   addRoomMember,
-  archiveRoom,
+  archiveRoomStoppingRuns,
   changeMemberRole,
   decideApproval,
   dismissRun,
@@ -268,7 +268,7 @@ export function renameRoomProblem(error: RenameRoomError): ProblemInput<400 | 40
   }
 }
 
-type ArchiveRoomError = Exclude<Awaited<ReturnType<typeof archiveRoom>>, { ok: true }>["error"];
+type ArchiveRoomError = Exclude<Awaited<ReturnType<typeof archiveRoomStoppingRuns>>, { ok: true }>["error"];
 type RestoreRoomError = Exclude<Awaited<ReturnType<typeof restoreRoom>>, { ok: true }>["error"];
 
 /** #439: archiving a Room, by an active admin of it or an Owner. */

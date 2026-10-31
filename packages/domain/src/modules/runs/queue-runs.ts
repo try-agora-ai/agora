@@ -10,10 +10,10 @@ import { canPostMessage } from "../policy/index.ts";
 import {
   appendEvent,
   appendEventIn,
+  authorizeAdding,
   type NewRoomEvent,
   type RoomNotFound,
   type RunStatus,
-  requireRoomAccess,
 } from "../rooms/index.ts";
 import { queuedEventId } from "./run-event-id.ts";
 import { findRun, insertQueuedRun } from "./runs.repo.ts";
@@ -35,7 +35,9 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
   };
   const steps = {
     // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
-    authorize: (tx: Tx) => requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId, canPostMessage),
+    // #440: nor while the Room is archived: an archive between the message and this queues nothing, so every run of an
+    // archived Room was stopped by its archive. A run comes into the Room as a person or an agent does (#439).
+    authorize: authorizeAdding(deps, auth, input.roomId, (facts) => canPostMessage(auth, facts)),
     change: async (tx: Tx) => {
       const agent = await findAgentRecord(tx, auth, agentId);
       if (!agent) return err({ code: "agent_not_found" as const });
@@ -79,7 +81,12 @@ export async function queueRuns(
   const queued: QueuedRun[] = [];
   for (const agentId of input.agentIds) {
     const { event: queuedEvent, steps } = queuedRun(deps, auth, input, agentId);
-    const outcome = await appendEvent<{ code: "agent_not_found" } | RoomNotFound>(deps, auth, queuedEvent, steps);
+    const outcome = await appendEvent<{ code: "agent_not_found" | "not_room_admin" | "room_archived" } | RoomNotFound>(
+      deps,
+      auth,
+      queuedEvent,
+      steps,
+    );
     // The event id comes from the run's own key (message and agent): another event cannot hold it.
     if (!outcome.ok && outcome.error.code === "event_id_conflict") throw new Error("A run's queued event id is taken");
     if (!outcome.ok) continue;
@@ -108,7 +115,9 @@ export async function queueRunsIn(
   const queued: Array<QueuedRun & { seq: number }> = [];
   for (const agentId of input.agentIds) {
     const { event: queuedEvent, steps } = queuedRun(deps, auth, input, agentId);
-    const outcome = await appendEventIn<{ code: "agent_not_found" } | RoomNotFound>(tx, deps, auth, queuedEvent, steps);
+    const outcome = await appendEventIn<
+      { code: "agent_not_found" | "not_room_admin" | "room_archived" } | RoomNotFound
+    >(tx, deps, auth, queuedEvent, steps);
     if (!outcome.ok && outcome.error.code === "event_id_conflict") throw new Error("A run's queued event id is taken");
     if (!outcome.ok) continue;
     const { event, resent } = outcome.value;

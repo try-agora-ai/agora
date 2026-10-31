@@ -148,6 +148,25 @@ export async function insertRetryRun(
   await tx.insert(run).values({ ...values, workspaceId: auth.workspaceId, requestedBy: auth.userId, status: "queued" });
 }
 
+/**
+ * #440: the Room's runs not finished yet, queued, working or waiting for an approval, the oldest first; read under the
+ * Room's lock by the archive that cancels them.
+ */
+export async function findOpenRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<RunRecord[]> {
+  const rows = await db
+    .select(runColumns)
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, auth),
+        eq(run.roomId, roomId),
+        inArray(run.status, ["queued", "working", "awaiting_approval"]),
+      ),
+    )
+    .orderBy(asc(run.createdAt), asc(run.id));
+  return rows.map(toRecord);
+}
+
 export async function findRun(db: Db | Tx, auth: AuthContext, runId: string): Promise<RunRecord | undefined> {
   const [row] = await db
     .select(runColumns)
