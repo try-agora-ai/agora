@@ -1,8 +1,7 @@
 import type { CollectionListResponse, ToolCatalogResponse } from "@agora/contracts";
-import { Plus, Search, Server, User, Users } from "lucide-react";
+import { Plus, Server, User, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,7 +27,7 @@ import {
 } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
-import { DialogCloseButton, DialogSurface } from "./dialog-surface.tsx";
+import { CatalogDialog } from "./catalog-dialog.tsx";
 import { FilterSelect } from "./filter-select.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
@@ -168,110 +167,96 @@ function CatalogStep({
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      {/* #708, as Dust's Add tools: wide, the search with Add MCP server beside it, and only the X to close. */}
-      <DialogSurface size="medium" className="top-10 max-h-[calc(100dvh-5rem)] translate-y-0 gap-0 p-0 sm:max-w-190">
-        <DialogHeader className="px-6 pt-6 pr-14">
-          <DialogTitle className="text-lg leading-5.5 font-semibold">Add tools</DialogTitle>
-          <DialogDescription className="sr-only">
-            Connect an app your workspace uses. Agents act in it only in the Rooms you choose.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex items-center gap-3 border-b border-border px-6 pt-4 pb-5">
-          <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border px-3 text-muted-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
-            <Search aria-hidden className="size-4 shrink-0" />
-            <Input
-              type="search"
-              aria-label="Search tools"
-              placeholder="Search tools…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="h-9 min-w-0 border-0 bg-transparent p-0 text-sm text-foreground shadow-none focus-visible:ring-0 [&::-webkit-search-cancel-button]:appearance-none"
-            />
-          </div>
-          {/* Any remote MCP server, by its address: the Custom MCP server of #623. */}
-          <Button type="button" variant="outline" className="h-10" onClick={() => onChoose("custom")}>
-            <Plus aria-hidden />
-            Add MCP server
-          </Button>
-        </div>
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-5">
-          {reconnectError !== null && <Notice>{reconnectError}</Notice>}
-          {notSetUp !== null && (
-            <Notice>{`${notSetUp.name} isn't set up for signing in yet. Ask whoever runs Agora to register it, or add it with Add MCP server and a token.`}</Notice>
-          )}
-          {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
-          {items === null && loadError === null && <Skeleton className="h-40" />}
-          {items !== null && (
-            <ul aria-label="Catalog" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {visible.map((item) => {
-                const { tool } = item;
-                const head = (
-                  <span className="flex w-full min-w-0 items-center gap-2">
-                    <CatalogMark id={item.id} />
-                    <span className="min-w-0 flex-1 truncate text-sm leading-normal font-medium">{item.name}</span>
-                    {tool !== null && !tool.needsReconnecting && <Badge variant="secondary">Connected</Badge>}
-                    {tool?.needsReconnecting && (
-                      <Badge variant="destructive">
-                        {/* #623: one connected with a token takes a new one on its page, as the list says. */}
-                        {tool.authMethod === "oauth" ? "Reconnect" : "Replace token"}
-                      </Badge>
-                    )}
-                    {tool === null && !item.available && <Badge variant="secondary">Not set up</Badge>}
-                  </span>
-                );
-                const description = (
-                  <span className="line-clamp-3 text-xs leading-normal text-muted-foreground">{item.description}</span>
-                );
-                return (
-                  <li key={item.id} aria-label={item.name}>
-                    {tool === null && !item.available ? (
-                      // #708: dimmed, with only its badge; why it is not set up shows on a click.
-                      <button
-                        type="button"
-                        className="flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border border-border p-3 text-left opacity-60 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-                        onClick={() => setNotSetUp(item)}
-                      >
-                        {head}
-                        {description}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={reconnecting !== null}
-                        aria-busy={reconnecting === item.id}
-                        className="flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border border-border p-3 text-left hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-70"
-                        onClick={() => {
-                          if (tool === null) onChoose(item);
-                          else if (tool.needsReconnecting && tool.authMethod === "oauth") void reconnect(item, tool.id);
-                          // Connected, or to reconnect with a new token: its page, with Replace token.
-                          else onOpenTool(tool.id);
-                        }}
-                      >
-                        {head}
-                        {description}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {/* #623: what the search leaves, said to a screen reader as it changes. */}
-          {items !== null &&
-            (visible.length === 0 ? (
-              <p role="status" className="text-sm leading-normal text-muted-foreground">
-                {`No tool matches "${query.trim()}".`}
-              </p>
-            ) : (
-              <p role="status" className="sr-only">
-                {shownText(visible.length)}
-              </p>
-            ))}
-        </div>
-        <DialogCloseButton />
-      </DialogSurface>
-    </Dialog>
+    // #708, as Dust's Add tools: wide, the search with Add MCP server beside it, and only the X to close; #717, one size.
+    <CatalogDialog
+      title="Add tools"
+      description="Connect an app your workspace uses. Agents act in it only in the Rooms you choose."
+      searchLabel="Search tools"
+      searchPlaceholder="Search tools…"
+      query={query}
+      onQueryChange={setQuery}
+      action={
+        // Any remote MCP server, by its address: the Custom MCP server of #623.
+        <Button type="button" variant="outline" className="h-10" onClick={() => onChoose("custom")}>
+          <Plus aria-hidden />
+          Add MCP server
+        </Button>
+      }
+      onClose={onClose}
+    >
+      {reconnectError !== null && <Notice>{reconnectError}</Notice>}
+      {notSetUp !== null && (
+        <Notice>{`${notSetUp.name} isn't set up for signing in yet. Ask whoever runs Agora to register it, or add it with Add MCP server and a token.`}</Notice>
+      )}
+      {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
+      {items === null && loadError === null && <Skeleton className="h-40" />}
+      {items !== null && (
+        <ul aria-label="Catalog" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {visible.map((item) => {
+            const { tool } = item;
+            const head = (
+              <span className="flex w-full min-w-0 items-center gap-2">
+                <CatalogMark id={item.id} />
+                <span className="min-w-0 flex-1 truncate text-sm leading-normal font-medium">{item.name}</span>
+                {tool !== null && !tool.needsReconnecting && <Badge variant="secondary">Connected</Badge>}
+                {tool?.needsReconnecting && (
+                  <Badge variant="destructive">
+                    {/* #623: one connected with a token takes a new one on its page, as the list says. */}
+                    {tool.authMethod === "oauth" ? "Reconnect" : "Replace token"}
+                  </Badge>
+                )}
+                {tool === null && !item.available && <Badge variant="secondary">Not set up</Badge>}
+              </span>
+            );
+            const description = (
+              <span className="line-clamp-3 text-xs leading-normal text-muted-foreground">{item.description}</span>
+            );
+            return (
+              <li key={item.id} aria-label={item.name}>
+                {tool === null && !item.available ? (
+                  // #708: dimmed, with only its badge; why it is not set up shows on a click.
+                  <button
+                    type="button"
+                    className="flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border border-border p-3 text-left opacity-80 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+                    onClick={() => setNotSetUp(item)}
+                  >
+                    {head}
+                    {description}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={reconnecting !== null}
+                    aria-busy={reconnecting === item.id}
+                    className="flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border border-border p-3 text-left hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-70"
+                    onClick={() => {
+                      if (tool === null) onChoose(item);
+                      else if (tool.needsReconnecting && tool.authMethod === "oauth") void reconnect(item, tool.id);
+                      // Connected, or to reconnect with a new token: its page, with Replace token.
+                      else onOpenTool(tool.id);
+                    }}
+                  >
+                    {head}
+                    {description}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {/* #623: what the search leaves, said to a screen reader as it changes. */}
+      {items !== null &&
+        (visible.length === 0 ? (
+          <p role="status" className="text-sm leading-normal text-muted-foreground">
+            {`No tool matches "${query.trim()}".`}
+          </p>
+        ) : (
+          <p role="status" className="sr-only">
+            {shownText(visible.length)}
+          </p>
+        ))}
+    </CatalogDialog>
   );
 }
 
@@ -285,7 +270,8 @@ function ConnectStep({
   onBack,
   onConnected,
 }: Omit<Props, "onClose" | "onAdded"> & { chosen: Chosen; onBack: () => void; onConnected: (tool: Tool) => void }) {
-  // #708: signing in by default; the token only by "Use a token instead".
+  // #708: signing in by default; #717: the token only by "Use a token instead" of Add MCP server, as a server of the
+  // catalog connects by signing in alone.
   const [byToken, setByToken] = useState(false);
   // #624 (ADR-0078): signed in, the account agents act as is the shared one, or each person's own.
   const [personal, setPersonal] = useState(false);
@@ -296,8 +282,6 @@ function ConnectStep({
   const item = chosen === "custom" ? null : chosen;
   const name = item ? item.name : draft.name.trim();
   const serverUrl = item ? item.serverUrl : draft.serverUrl.trim();
-  // Linear calls its token an API key (design/379-tools, "Textos").
-  const tokenName = item?.id === "linear" ? "API key" : "token";
   const named = name === "" ? "the server" : name;
 
   function change(key: ConnectField, value: string) {
@@ -336,7 +320,9 @@ function ConnectStep({
         return addressRefused();
       case "tool_oauth_unavailable":
         setSubmitError(
-          `${named} doesn't offer a sign-in Agora can use. Choose Use a token instead, and paste one of the shared account.`,
+          item
+            ? `${named} doesn't offer a sign-in Agora can use. Add it with Add MCP server and a token of the shared account.`
+            : `${named} doesn't offer a sign-in Agora can use. Choose Use a token instead, and paste one of the shared account.`,
         );
         return;
       case "provider_unavailable":
@@ -356,7 +342,7 @@ function ConnectStep({
       if (Object.keys(missing).length === 0) await signIn();
       return;
     }
-    if (draft.token.trim() === "") missing.token = `Paste the ${tokenName}.`;
+    if (draft.token.trim() === "") missing.token = "Paste the token.";
     if (draft.accountName.trim() === "") missing.accountName = "Enter the account.";
     setErrors(missing);
     if (Object.keys(missing).length > 0) return;
@@ -382,7 +368,7 @@ function ConnectStep({
         // A refused token is taken out of its field, not given back (design/379-tools, decision 4).
         setDraft((current) => ({ ...current, token: "" }));
         setErrors({
-          token: `${named} refused this ${tokenName}, so nothing was saved. Create a new one signed in as the dedicated account, and paste it here.`,
+          token: `${named} refused this token, so nothing was saved. Create a new one signed in as the dedicated account, and paste it here.`,
         });
         return;
       case "address":
@@ -434,9 +420,7 @@ function ConnectStep({
       submitLabel="Set up connection"
       submittingLabel={byToken ? "Connecting…" : "Opening the sign-in…"}
       submittingText={
-        byToken
-          ? `Checking the ${tokenName} and asking ${named} for its operations…`
-          : `Opening the sign-in of ${named}…`
+        byToken ? `Checking the token and asking ${named} for its operations…` : `Opening the sign-in of ${named}…`
       }
       onSubmit={connect}
       submitting={submitting}
@@ -491,22 +475,24 @@ function ConnectStep({
                 </span>
               </label>
             </fieldset>
-            <Button
-              type="button"
-              variant="link"
-              onClick={() => setByToken(true)}
-              disabled={submitting}
-              className="h-auto self-start p-0 text-13"
-            >
-              Use a token instead
-            </Button>
+            {item === null && (
+              <Button
+                type="button"
+                variant="link"
+                onClick={() => setByToken(true)}
+                disabled={submitting}
+                className="h-auto self-start p-0 text-13"
+              >
+                Use a token instead
+              </Button>
+            )}
           </>
         ) : (
           <>
             {field(
               "token",
-              tokenName === "API key" ? "API key" : "Token",
-              { type: "password", placeholder: `Paste the ${tokenName}` },
+              "Token",
+              { type: "password", placeholder: "Paste the token" },
               `Create it in ${named}, signed in as a dedicated account. Agora keeps it in its vault and never shows it again.`,
             )}
             {field(
