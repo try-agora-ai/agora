@@ -76,12 +76,19 @@ async function openMembers() {
   return screen.getByRole("complementary", { name: "Room settings" });
 }
 const agentsSection = (panel: HTMLElement) => within(panel).getByRole("region", { name: "Agents" });
+// What each row says, without its buttons (#635: About and Remove from Room sit in the row).
 const agentRows = (section: HTMLElement) =>
   within(section)
     .queryAllByRole("listitem")
-    .map((row) => row.textContent);
+    .map((row) =>
+      [...row.childNodes]
+        .filter((node) => node.nodeName !== "BUTTON")
+        .map((node) => node.textContent)
+        .join(""),
+    );
 
-// fails if: the panel leaves agents out, hides an archived one, or misses the Agent badge or the Archived mark
+// fails if: the panel leaves agents out, hides an archived one, or misses the Agent badge or the Archived mark (#419:
+// an archived agent shows Archived in place of Agent)
 it("the panel lists the Room's agents with the Agent badge, an archived one marked Archived", async () => {
   renderRoom({ [EVENTS]: page([], 0) }, ADA, [
     { agentId: ATLAS, name: "Atlas", archived: false },
@@ -90,7 +97,7 @@ it("the panel lists the Room's agents with the Agent badge, an archived one mark
 
   const section = agentsSection(await openMembers());
 
-  expect(agentRows(section)).toEqual(["ATAtlasAgent", "NONovaAgentArchived"]);
+  expect(agentRows(section)).toEqual(["ATAtlasAgent", "NONovaArchived"]);
   expect(within(section).getByRole("button", { name: "Add agent" })).toBeEnabled();
 });
 
@@ -101,7 +108,7 @@ it("an ordinary member sees the agents without Add agent or actions", async () =
   const section = agentsSection(await openMembers());
 
   expect(within(section).queryByRole("button", { name: "Add agent" })).toBeNull();
-  expect(within(section).queryByRole("button", { name: /Actions for/ })).toBeNull();
+  expect(within(section).queryByRole("button", { name: /^Remove .* from Room$/ })).toBeNull();
 });
 
 // fails if: a Room with no agents shows an empty section without the hint
@@ -162,8 +169,7 @@ it("Remove from Room asks first, then takes the agent out, with a line for every
   );
   const section = agentsSection(await openMembers());
 
-  fireEvent.keyDown(within(section).getByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name: /Remove from Room/ }));
+  fireEvent.click(within(section).getByRole("button", { name: "Remove Atlas from Room" }));
   // pen.dev: Room / Members / Remove an agent.
   const alert = await screen.findByRole("alertdialog", { name: "Remove Atlas from Product launch?" });
   expect(alert).toHaveTextContent(
@@ -188,8 +194,7 @@ it("a removal that failed keeps the confirmation open with the reason", async ()
     [{ agentId: ATLAS, name: "Atlas", archived: false }],
   );
   const section = agentsSection(await openMembers());
-  fireEvent.keyDown(within(section).getByRole("button", { name: "Actions for Atlas" }), { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name: /Remove from Room/ }));
+  fireEvent.click(within(section).getByRole("button", { name: "Remove Atlas from Room" }));
 
   const alert = await screen.findByRole("alertdialog", { name: "Remove Atlas from Product launch?" });
   fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));

@@ -1,3 +1,4 @@
+import { listOf } from "@/lib/collections.ts";
 import { Avatar } from "./avatar.tsx";
 
 type Person = { userId: string; name: string };
@@ -8,6 +9,8 @@ type Props =
       /** pen.dev: Who=Online. Who else has the Room open (#15), never the person themself; empty shows nothing. */
       who: "online";
       people: Person[];
+      /** #635: the faces open Room settings at People, as the approved screen does (#419). */
+      onOpen?: (trigger: HTMLElement) => void;
     }
   | {
       /** pen.dev: Who=Room. Everyone in the Room, as a button that opens the Members panel (#14). */
@@ -31,9 +34,29 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
  */
 export function PeopleGroup(props: Props) {
   if (props.who === "online") {
-    const { people } = props;
+    const { people, onOpen } = props;
     if (people.length === 0) return null;
     const more = people.length - MOST_FACES.online;
+    if (onOpen)
+      return (
+        <button
+          type="button"
+          aria-label={`View members: ${listOf(people.map(({ name }) => name))} online`}
+          onClick={(event) => onOpen(event.currentTarget)}
+          className="flex items-center gap-1 rounded-full p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {people.slice(0, MOST_FACES.online).map(({ userId, name }) => (
+            <span key={userId} title={name}>
+              <Avatar kind="person" name={name} presence="online" />
+            </span>
+          ))}
+          {more > 0 && (
+            <span title={`${more} more online`} className={MORE_CLASS}>
+              +{more}
+            </span>
+          )}
+        </button>
+      );
     return (
       <ul aria-label="Online" className="flex items-center gap-1">
         {people.slice(0, MOST_FACES.online).map(({ userId, name }) => (

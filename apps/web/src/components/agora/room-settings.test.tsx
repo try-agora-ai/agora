@@ -179,3 +179,77 @@ it("Esc in the Room name field cancels the rename and keeps the panel open where
   expect(screen.getByRole("complementary", { name: "Room settings" })).toBe(settings);
   expect(within(settings).getByRole("button", { name: "Collections" })).toHaveAttribute("aria-current", "location");
 });
+
+// #635: what the approved screen (#419) has and #420 left out.
+const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+const SALES = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+
+function renderFull(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_FLAGS>) {
+  const api = fakeApiFetch({
+    [EVENTS]: { status: 200, body: { events: [], lastSeq: 0 } },
+    [COLLECTIONS]: {
+      status: 200,
+      body: {
+        collections: [{ id: SALES, name: "Sales playbook", linkedBy: ADA.id, linkedAt: "2026-10-02T10:00:00.000Z" }],
+      },
+    },
+  });
+  const live = fakeRealtime();
+  render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={live.realtime}
+      room={{ ...ROOM, agents: [{ agentId: ATLAS, name: "Atlas", archived: false }], ...flags }}
+      workspaceName="Acme"
+      user={user}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onRemoved={() => undefined}
+      onOpenAgents={() => undefined}
+    />,
+  );
+  return live;
+}
+
+// fails if: the faces of who is online do not open Room settings, or open it somewhere else than People
+it("the online faces in the header open Room settings at People, also from another section", async () => {
+  const live = renderFull(ADA, NO_FLAGS);
+  await screen.findByRole("button", { name: "Room settings" });
+  const source = live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  act(() => source.emit("room.presence", { roomId: ROOM_ID, present: [ADA.id, BEA.id] }));
+
+  fireEvent.click(await screen.findByRole("button", { name: "View members: Bea Souza online" }));
+  const settings = await panel();
+  const nav = within(settings).getByRole("navigation", { name: "Room settings sections" });
+  expect(within(nav).getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "location");
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Agents" }));
+  fireEvent.click(screen.getByRole("button", { name: "View members: Bea Souza online" }));
+  expect(within(nav).getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "location");
+});
+
+// fails if: an agent or a Collection row lacks its information, or offers Remove from Room without the flag
+it.each([
+  [
+    "an admin with the flags",
+    ADA,
+    ALL_FLAGS,
+    ["About Atlas", "Remove Atlas from Room", "Remove Sales playbook from Room"],
+  ],
+  ["a member without them", BEA, NO_FLAGS, ["About Atlas"]],
+])("%s sees each agent's About and, only with the flag, Remove from Room", async (_who, user, flags, expected) => {
+  renderFull(user, flags);
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  const settings = await panel();
+  const agents = within(settings).getByRole("region", { name: "Agents" });
+  const collections = within(settings).getByRole("region", { name: "Collections" });
+  await within(collections).findByText("Sales playbook");
+
+  expect(within(collections).getByText("Added by Ada Lovelace")).toBeVisible();
+  expect(
+    [...within(agents).queryAllByRole("button"), ...within(collections).queryAllByRole("button")]
+      .map((button) => button.getAttribute("aria-label"))
+      .filter((name) => name !== null && /^(About|Remove)/.test(name)),
+  ).toEqual(expected);
+});

@@ -588,6 +588,7 @@ export function Work({
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
             onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
             onCreateAgent={() => go(NEW_AGENT_PATH)}
+            onOpenAgents={() => go(AGENTS_PATH)}
             initialMention={
               trying?.roomId === room.room.id && !trying.failed ? { type: "agent", ...trying.agent } : undefined
             }
