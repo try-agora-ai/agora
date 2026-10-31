@@ -45,6 +45,11 @@ export async function fakeApi(page, rtt, signedIn = true) {
       const candidates = events.filter((event) => event.seq < before && event.seq > after);
       body = { events: candidates.slice(-50), lastSeq: state.lastSeq };
     } else if (path.endsWith("/runs/attention")) body = { runs: [] };
+    // Read since the script was written: the runs behind the agents' replies (#666), and the Collections and the Tools
+    // of Room settings (#420, #422). The fixtures have none.
+    else if (path.endsWith("/replies")) body = { replies: [] };
+    else if (path.endsWith("/collections")) body = { collections: [] };
+    else if (path.endsWith("/tools")) body = { tools: [], canManageTools: false };
     else if (path.endsWith("/read") && request.method() === "POST") {
       state.reads++;
       status = 204;

@@ -146,15 +146,16 @@ export async function measureSample(browser, url, profileName, signal) {
     await page.evaluate(() => {
       window.measure.interactions = [];
     });
-    await page.getByRole("button", { name: "Members", exact: true }).click();
-    await page.getByRole("complementary", { name: "Members" }).waitFor();
+    // #420: the Members panel became Room settings; the row keeps its name, so runs stay comparable.
+    await page.getByRole("button", { name: "Room settings", exact: true }).click();
+    await page.getByRole("complementary", { name: "Room settings" }).waitFor();
     await frame(page);
     save(
       "INP Members (500, single interaction)",
       await page.evaluate(() => Math.max(16, ...window.measure.interactions)),
       "<= 200",
     );
-    await page.getByRole("button", { name: "Close members" }).click();
+    await page.getByRole("button", { name: "Close Room settings" }).click();
     api.lastSeq = 600;
     const sourceCount = await page.evaluate(() => {
       window.measure.lastSeq = 600;
