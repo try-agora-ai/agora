@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::fake_authorization_server::{FakeAuthorizationServer, Options};
+use common::fake_authorization_server::{FakeAuthorizationServer, MetadataAt, Options};
 use common::{API, RUN_WORKER, TestVault, connection, workspace};
 use serde_json::{Value, json};
 
@@ -96,7 +96,7 @@ async fn a_client_of_the_catalog_is_used_without_registering_one() {
     let mut request = body(&workspace(), &server.server_url(), "state-1");
     request["client"] = json!({
         "client_id": "catalog-client", "client_secret": "catalog-secret",
-        "token_endpoint_auth_method": "client_secret_post",
+        "token_endpoint_auth_method": "client_secret_post", "issuer": server.url,
     });
 
     let query = address(&vault, &request).await;
@@ -266,4 +266,27 @@ async fn a_state_used_again_in_the_workspace_is_refused() {
 
     assert_eq!((status, answer["code"].clone()), (400, json!("invalid_request")));
     address(&vault, &body(&workspace(), &server.server_url(), "state-1")).await;
+}
+
+// fails if: the discovery ignores the metadata the server's 401 names, or stops at a 401, 403 or 405 at the address
+// with the path instead of trying the root (RFC 9728)
+#[tokio::test]
+async fn the_discovery_follows_the_server_s_hint_and_falls_back_to_the_root() {
+    for metadata_at in [
+        MetadataAt::Header,
+        MetadataAt::RootAfter(401),
+        MetadataAt::RootAfter(403),
+        MetadataAt::RootAfter(405),
+    ] {
+        let server = FakeAuthorizationServer::start(Options {
+            metadata_at,
+            ..Options::default()
+        })
+        .await;
+        let vault = TestVault::start_for_mcp(vec![server.host()]).await;
+
+        let query = address(&vault, &body(&workspace(), &server.server_url(), "s")).await;
+
+        assert_eq!(param(&query, "resource"), server.server_url());
+    }
 }

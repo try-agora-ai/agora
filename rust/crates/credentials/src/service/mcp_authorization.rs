@@ -36,7 +36,16 @@ impl Vault {
                 "a field is longer than {MAX_FIELD_BYTES} bytes"
             )));
         }
+        mcp_store::delete_expired_authorizations(&self.pool, request.workspace_id).await?;
         let discovered = self.mcp_oauth.discover(&request.server_url).await?;
+        // #628: a hostile server could name the issuer of another Tool's catalog client to be authorized with it.
+        if let Some(client) = &request.client
+            && client.issuer.trim_end_matches('/') != discovered.issuer.trim_end_matches('/')
+        {
+            return Err(VaultError::InvalidRequest(
+                "the server's authorization server is not the catalog client's issuer".to_string(),
+            ));
+        }
         let key = ClientKey {
             workspace: request.workspace_id,
             issuer: &discovered.issuer,
@@ -84,6 +93,7 @@ impl Vault {
                 resource: &discovered.resource,
                 scope,
                 redirect_uri: &request.redirect_uri,
+                token_endpoint: &discovered.token_endpoint,
             },
         )
         .await?;
@@ -107,7 +117,8 @@ impl Vault {
     }
 
     /// Keeps `registered` as the client of `key`, under the key's lock, and returns its row's id and `client_id`. A
-    /// catalog client replaces the one kept; a registration that lost the race to another is dropped for it.
+    /// catalog client with another id replaces the one in use by a new row (#628), so the authorizations started with
+    /// the old one still exchange with it; a registration that lost the race to another is dropped for it.
     async fn keep_client(
         &self,
         key: &ClientKey<'_>,
@@ -118,12 +129,15 @@ impl Vault {
         let mut tx = self.pool.begin().await?;
         mcp_store::lock_client(&mut *tx, key).await?;
         let existing = mcp_store::find_client(&mut *tx, key).await?;
-        if let (Some(row), false) = (&existing, catalog) {
-            let kept = (row.id, row.client_id.clone());
-            tx.commit().await?;
-            return Ok(kept);
+        if let Some(row) = &existing {
+            if !catalog || row.client_id == registered.client_id {
+                let kept = (row.id, row.client_id.clone());
+                tx.commit().await?;
+                return Ok(kept);
+            }
+            mcp_store::replace_client(&mut *tx, key.workspace, row.id).await?;
         }
-        let id = existing.map_or_else(Uuid::now_v7, |row| row.id);
+        let id = Uuid::now_v7();
         let client_secret = registered
             .client_secret
             .as_ref()

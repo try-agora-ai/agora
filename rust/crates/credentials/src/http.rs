@@ -75,6 +75,7 @@ pub fn router(vault: Arc<Vault>, callers: Vec<Caller>) -> Router {
         .route("/v1/oauth/connect", post(connect))
         .route("/v1/oauth/reconnect", post(reconnect))
         .route("/v1/mcp/authorization-url", post(mcp_authorization_url))
+        .route("/v1/mcp/connect", post(mcp_connect))
         // At the edge of the sub-router, so a new route cannot be left public by mistake.
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -206,6 +207,12 @@ impl From<VaultError> for ApiError {
                 ErrorCode::ServerAddressRefused,
                 "The server's address is refused",
                 Some("the server and the addresses its metadata names are public https addresses".to_string()),
+            ),
+            VaultError::AuthorizationNotFound => Self::new(
+                StatusCode::NOT_FOUND,
+                ErrorCode::AuthorizationNotFound,
+                "Authorization not found",
+                Some("start the authorization again".to_string()),
             ),
             VaultError::RegistrationUnavailable => Self::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -369,6 +376,13 @@ async fn mcp_authorization_url(
             StatusCode::OK,
             state.vault.mcp_authorization_url(parse(&body)?).await?,
         ))
+    })
+    .await
+}
+
+async fn mcp_connect(State(state): State<AppState>, Extension(service): Extension<Service>, body: Bytes) -> Response {
+    operate(&state, service, Operation::McpConnect, async {
+        Ok(ok(StatusCode::CREATED, state.vault.mcp_connect(parse(&body)?).await?))
     })
     .await
 }

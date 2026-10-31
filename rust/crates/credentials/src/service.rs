@@ -23,6 +23,7 @@ use crate::oauth::{OAuth, OAuthError};
 use crate::store::{self, CredentialRow, NewCredential, SealedTokens, StoreError};
 
 mod mcp_authorization;
+mod mcp_connection;
 mod oauth_flow;
 mod renewal;
 
@@ -57,6 +58,8 @@ pub enum VaultError {
     AddressRefused,
     /// #621: the authorization server registers no client, and the catalog gave none.
     RegistrationUnavailable,
+    /// #628: no authorization of the workspace has the state, for the Connection, still in time.
+    AuthorizationNotFound,
 }
 
 impl fmt::Display for VaultError {
@@ -77,6 +80,7 @@ impl fmt::Display for VaultError {
             Self::Forbidden => write!(f, "the caller may not read this provider's tokens"),
             Self::AddressRefused => write!(f, "the server's address is refused"),
             Self::RegistrationUnavailable => write!(f, "the authorization server registers no client"),
+            Self::AuthorizationNotFound => write!(f, "authorization not found"),
         }
     }
 }
@@ -163,6 +167,7 @@ impl Vault {
                 provider: request.provider,
                 tokens,
                 account: &request.account,
+                oauth: None,
             },
         )
         .await?;
@@ -272,7 +277,7 @@ impl Vault {
         )
         .await?;
         match replaced {
-            store::Replaced::Done(row) => Ok(metadata(row)),
+            store::Replaced::Done(row) => Ok(metadata(*row)),
             store::Replaced::Superseded(grant) => Err(VaultError::Superseded(grant)),
             store::Replaced::Gone => Err(VaultError::NotFound),
         }
