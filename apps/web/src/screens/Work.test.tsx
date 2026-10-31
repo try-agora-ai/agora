@@ -1003,8 +1003,9 @@ it("the header and the composer stay when switching Rooms, while the Room is rea
 
   // On screen in their places, but out of reach until the Room is read.
   expect(screen.getByRole("heading", { level: 1, name: "Design team", hidden: true })).toBeVisible();
-  expect(document.querySelector('[data-slot="composer"]')).toBeVisible();
+  expect(document.querySelector('[data-slot="composer"]')).toHaveTextContent("Message Design team…");
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Room settings", hidden: true })).toHaveAttribute("aria-expanded", "false");
   detail.resolve(roomDetail(ROOM_B));
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
   expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
@@ -1064,11 +1065,15 @@ it("switching Rooms shows the message skeleton one second after the click, and n
     `/rooms/${ROOM_A.id}`,
   );
   expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  // Long after the page opened, so only a second counted from the click passes the test.
+  await act(() => vi.advanceTimersByTimeAsync(2_000));
 
   fireEvent.click(screen.getByRole("link", { name: "Design team" }));
-  await act(() => vi.advanceTimersByTimeAsync(600));
-  expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(300));
   detail.resolve(roomDetail(ROOM_B));
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(500));
 
   expect(screen.getByRole("status", { name: "Loading messages" })).toBeInTheDocument();

@@ -161,8 +161,9 @@ export function Work({
   const listedRoom = roomId === null ? undefined : rooms?.find((listed) => listed.id === roomId);
   // #471: when the address came to name this Room, so the skeleton's second (#111) is counted from the click, not from
   // when the Room's conversation mounts.
-  const opened = useRef({ roomId, at: Date.now() });
-  if (opened.current.roomId !== roomId) opened.current = { roomId, at: Date.now() };
+  const opened = useRef<{ roomId: string | null; at: number } | null>(null);
+  if (opened.current?.roomId !== roomId) opened.current = { roomId, at: Date.now() };
+  const openedAt = opened.current.at;
   const roomSuspended =
     listedRoom === undefined ? roomId !== null && lostWhileOpen?.roomId === roomId : listedRoom.access === "suspended";
 
@@ -608,7 +609,7 @@ export function Work({
           <RoomShell
             key={readingId}
             roomName={listedRoom?.name ?? ""}
-            since={opened.current.at}
+            since={openedAt}
             member={listedRoom?.access === "member"}
             banner={banner}
           />
@@ -627,7 +628,7 @@ export function Work({
             realtime={realtime}
             room={room.room}
             initialHistory={room.history}
-            openedAt={opened.current.at}
+            openedAt={openedAt}
             workspaceName={workspace.name}
             user={user}
             failureText={failureText}
@@ -678,7 +679,7 @@ export function Work({
             />
           </Suspense>
         )}
-        {!library && !roomSuspended && readingId === null && (room === null || notFound || room.kind === "failed") && (
+        {!library && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />
             {banner}
