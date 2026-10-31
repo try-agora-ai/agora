@@ -500,11 +500,11 @@ export const unlinkRoomCollection = (
     client.rooms[":roomId"].collections[":collectionId"].$delete({ param: { roomId, collectionId }, json: body }),
   );
 
-/** Manage → All rooms (#21): every Room of the workspace. `refused` for anyone who is not an Owner. */
 /** #651: the search of Work, in the Rooms the person reads. */
 export const fetchWorkSearch = (client: ApiClient, q: string, signal?: AbortSignal) =>
   read(() => client.rooms.search.$get({ query: { q } }, { init: { signal } }), 200, WorkSearchResponse);
 
+/** Manage → All rooms (#21): every Room of the workspace. `refused` for anyone who is not an Owner. */
 export async function fetchAllRooms(
   client: ApiClient,
   signal?: AbortSignal,

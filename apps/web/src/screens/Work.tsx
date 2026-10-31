@@ -143,7 +143,13 @@ export function Work({
   // #651: the search of Work and its shortcuts; C is New Room.
   const search = useWorkSearch(client, onSignedOut);
   const searchField = useRef<HTMLInputElement>(null);
-  useWorkShortcuts({ onSearch: () => searchField.current?.focus(), onNewRoom: () => setCreatingRoom(true) });
+  useWorkShortcuts({
+    onSearch: () => {
+      searchField.current?.focus();
+      return searchField.current !== null;
+    },
+    onNewRoom: () => setCreatingRoom(true),
+  });
   const route = routeOf(path);
   const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
   useEffect(() => {
