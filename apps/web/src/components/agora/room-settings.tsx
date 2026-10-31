@@ -105,7 +105,10 @@ export function RoomSettings(props: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => sections.current[section]?.scrollIntoView({ block: "start" }), [section]);
+  useEffect(() => {
+    // Not returned: in Chrome scrollIntoView answers a Promise, which React would take for the clean-up.
+    void sections.current[section]?.scrollIntoView({ block: "start" });
+  }, [section]);
 
   const self = members.find((member) => member.userId === userId && member.status === "active");
   // #3, P8: a suspended admin cannot take over, and the API counts only the active ones.
