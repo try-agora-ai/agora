@@ -1,4 +1,4 @@
-import { ChevronLeft, FileQuestion, ListChecks, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronLeft, ListChecks, RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,12 +28,12 @@ import {
 } from "@/lib/connections.ts";
 import { ConnectDialog } from "./connect-dialog.tsx";
 import { ConnectionDocuments } from "./connection-documents.tsx";
+import { LibraryNotFound } from "./library-not-found.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 import { RemoveSourceDialog, removalOutcomeOf } from "./remove-source-dialog.tsx";
 import { SyncSelectionDialog } from "./sync-selection-dialog.tsx";
 import { SyncSummary } from "./sync-summary.tsx";
-import { WorkEmptyState } from "./work-empty-state.tsx";
 
 type Props = {
   client: ApiClient;
@@ -48,21 +48,6 @@ type Props = {
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
-
-/** "Page not found", as for an address of nothing: a Connection that is gone looks like one that never was. */
-export function ConnectionNotFound({ action }: { action: ReactNode }) {
-  return (
-    <div className="flex h-svh flex-col items-center justify-center px-7">
-      <WorkEmptyState
-        icon={FileQuestion}
-        title="Page not found"
-        description="Check the address, or go back to Library."
-      >
-        {action}
-      </WorkEmptyState>
-    </div>
-  );
-}
 
 /**
  * The page of a Connection to Notion or Google Drive (#257), as `status.pen` draws it (design/240-library-connections,
@@ -110,12 +95,9 @@ export function ConnectionPage({
     return outcome ?? { kind: "removed" as const };
   }
 
-  const back = (
-    <Button variant="outline" onClick={onBack}>
-      Go to Connections
-    </Button>
-  );
-  if (connection === "not-found" || failure === "not-found") return <ConnectionNotFound action={back} />;
+  if (connection === "not-found" || failure === "not-found") {
+    return <LibraryNotFound destination="Connections" onBack={onBack} />;
+  }
 
   const provider = connection === null ? null : PROVIDER_NAMES[connection.kind];
   const now = new Date();

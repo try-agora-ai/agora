@@ -12,6 +12,7 @@ export type Route =
   | { kind: "agents" }
   | { kind: "new-agent" }
   | { kind: "edit-agent"; agentId: string }
+  | { kind: "agent"; agentId: string }
   | { kind: "collections" }
   | { kind: "new-collection" }
   | { kind: "collection"; collectionId: string }
@@ -45,6 +46,7 @@ const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
 const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
 const SKILL_PATH = /^\/library\/skills\/([^/]+)\/?$/;
 const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
+const AGENT_PATH = /^\/library\/agents\/([^/]+)\/?$/;
 
 export function routeOf(pathname: string): Route {
   if (isManagePath(pathname)) return { kind: "manage" };
@@ -54,6 +56,9 @@ export function routeOf(pathname: string): Route {
   const editAgent = EDIT_AGENT_PATH.exec(pathname);
   // An id that is not one reads as an agent that does not exist, as the API answers it.
   if (editAgent?.[1]) return { kind: "edit-agent", agentId: safeDecode(editAgent[1]) ?? editAgent[1] };
+  // #429: an agent's page, Info and Used by.
+  const agent = AGENT_PATH.exec(pathname);
+  if (agent?.[1]) return { kind: "agent", agentId: safeDecode(agent[1]) ?? agent[1] };
   if (path === COLLECTIONS_PATH) return { kind: "collections" };
   if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
@@ -95,6 +100,7 @@ export function libraryPageOf(
     case "agents":
     case "new-agent":
     case "edit-agent":
+    case "agent":
       return "agents";
     case "collections":
     case "new-collection":
@@ -122,6 +128,8 @@ export function libraryPageOf(
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
 
 export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${encodeURIComponent(collectionId)}`;
+
+export const agentPath = (agentId: string) => `${AGENTS_PATH}/${encodeURIComponent(agentId)}`;
 
 export const editAgentPath = (agentId: string) => `${AGENTS_PATH}/${encodeURIComponent(agentId)}/edit`;
 

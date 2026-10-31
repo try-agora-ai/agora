@@ -851,7 +851,19 @@ export const restoreAgent = (client: ApiClient, agentId: string, name?: string) 
     200,
   );
 
-/** The Rooms the agent is in that the person sees, and how many others: the confirmation of archiving it (#17). */
+/** #429: one agent, for its page; one of another workspace, or none, is refused as not found. */
+export const fetchAgent = (client: ApiClient, agentId: string, signal?: AbortSignal) =>
+  decided(
+    () => client.agents[":agentId"].$get({ param: { agentId } }, { init: { signal } }),
+    200,
+    AgentResponse,
+    [400, 404],
+  );
+
+/**
+ * The Rooms the agent is in that the person sees, and how many others: the confirmation of archiving it (#17) and the
+ * agent's Used by (#429).
+ */
 export const fetchAgentRooms = (client: ApiClient, agentId: string, signal?: AbortSignal) =>
   read(
     () => client.agents[":agentId"].rooms.$get({ param: { agentId } }, { init: { signal } }),

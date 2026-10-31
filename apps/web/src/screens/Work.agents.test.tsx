@@ -1,7 +1,18 @@
 import type { AgentResponse } from "@agora/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
+import {
+  NO_EVENTS,
+  NO_ROOMS,
+  ROOM_A,
+  ROOMS,
+  renderApp,
+  roomDetail,
+  SIGNED_IN,
+  sidebar,
+  USER,
+  WORKSPACE,
+} from "../testing/render-app.tsx";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -143,22 +154,92 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   ]);
 });
 
-// fails if: the card leaves out the model, the version or who created and last edited the agent
-it("opening an agent shows its card: badge, description, model, version, creator and last editor", async () => {
+// fails if: an agent of the catalog opens anywhere but its own address, or its page is not the agent's (#429)
+it("opening an agent goes to its page, at its own address, with Info and Used by", async () => {
+  window.history.replaceState(null, "", "/library/agents");
   renderApp(
-    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/agents": catalog([ATLAS]), "/api/agents/models": MODELS },
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([ATLAS]),
+      "/api/agents/models": MODELS,
+      [`/api/agents/${ATLAS.id}`]: { status: 200, body: ATLAS },
+      [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    },
     "/library/agents",
   );
 
   fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
 
-  const card = await screen.findByRole("dialog", { name: "Atlas" });
-  expect(within(card).getByText("Agent")).toBeVisible();
-  expect(within(card).getByText("Summarizes the Room")).toBeVisible();
-  expect(within(card).getByText("GPT-5")).toBeVisible();
-  expect(within(card).getByText("Version 3")).toBeVisible();
-  expect(within(card).getByText("Ada Lovelace")).toBeVisible();
-  expect(within(card).getByText("Grace Hopper")).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Atlas" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/library/agents/${ATLAS.id}`);
+  expect(screen.getByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "Used by · 0" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+// fails if: the agent's page does not lead back to Agents, to its editor or to a Room of Used by
+it("the agent's page leads back to Agents, to its editor, and to a Room it is in; the catalog's Edit to the editor", async () => {
+  const used = { rooms: [{ id: ROOM_A.id, name: ROOM_A.name }], otherRooms: 0 };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      "/api/agents": catalog([ATLAS]),
+      "/api/agents/models": MODELS,
+      "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
+      [`/api/agents/${ATLAS.id}`]: { status: 200, body: ATLAS },
+      [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: used },
+    },
+    `/library/agents/${ATLAS.id}`,
+  );
+  const page = async () => {
+    window.history.replaceState(null, "", `/library/agents/${ATLAS.id}`);
+    fireEvent.popState(window);
+    return screen.findByRole("heading", { level: 1, name: "Atlas" });
+  };
+
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "All agents" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  await screen.findByRole("list", { name: "Workspace agents" });
+  // The catalog's own Edit, in the row's menu, leads to the same editor.
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Actions for Atlas" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/agents/${ATLAS.id}/edit`));
+
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/agents/${ATLAS.id}/edit`));
+
+  await page();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 1" }));
+  fireEvent.click(screen.getByRole("link", { name: ROOM_A.name }));
+  await waitFor(() => expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`));
+});
+
+// fails if: the address of an agent the API does not find, as one of another workspace, shows anything but Page not
+// found
+it("the address of an agent of another workspace reads Page not found", async () => {
+  const notFound = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [`/api/agents/${ATLAS.id}`]: notFound,
+      [`/api/agents/${ATLAS.id}/rooms`]: notFound,
+    },
+    `/library/agents/${ATLAS.id}`,
+  );
+
+  expect(await screen.findByText("Page not found")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Go to Agents" })).toBeVisible();
 });
 
 // fails if: archiving does not ask first, or the agent stays in the Workspace tab
