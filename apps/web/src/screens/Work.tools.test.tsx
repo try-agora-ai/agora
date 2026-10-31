@@ -432,6 +432,22 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
   expect(document.body.innerHTML).not.toContain(TOKEN);
 });
 
+// fails if: while the token is checked, the dialog does not say so, or says it is opening a sign-in (#708)
+it("while Set up connection checks the token, the dialog says Connecting and what it checks", async () => {
+  await openAdd({
+    "/api/library/tools": NO_TOOLS,
+    "POST /api/library/tools": Promise.withResolvers<never>().promise,
+  });
+  type("API key", TOKEN);
+  type("Account", "agora-bot@acme.com");
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
+
+  expect(await within(addDialog()).findByRole("button", { name: "Connecting…" })).toBeDisabled();
+  expect(within(addDialog()).getByRole("status")).toHaveTextContent(
+    "Checking the API key and asking Linear for its operations…",
+  );
+});
+
 // fails if: another MCP server is not sent by the name and address typed
 it("adding another MCP server sends the name and address typed, with its token", async () => {
   const docs = { ...DOCS_SEARCH, operations: [operation("search", "write", true)] };

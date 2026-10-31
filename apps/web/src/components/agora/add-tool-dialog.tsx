@@ -50,7 +50,8 @@ type Props = {
 
 type CatalogItem = ToolCatalogResponse["items"][number];
 /** #623: a server of the catalog, or any other remote MCP server, by its address. */
-type Chosen = { kind: "catalog"; item: CatalogItem } | { kind: "custom" };
+/** A server of the catalog, or "custom": any other, by its address. */
+type Chosen = CatalogItem | "custom";
 
 type ConnectField = "name" | "serverUrl" | "token" | "accountName";
 /** #622: sign in at the server with the shared account (OAuth), or paste a token of it. */
@@ -189,7 +190,7 @@ function CatalogStep({
             />
           </div>
           {/* Any remote MCP server, by its address: the Custom MCP server of #623. */}
-          <Button type="button" variant="outline" className="h-10" onClick={() => onChoose({ kind: "custom" })}>
+          <Button type="button" variant="outline" className="h-10" onClick={() => onChoose("custom")}>
             <Plus aria-hidden />
             Add MCP server
           </Button>
@@ -241,7 +242,7 @@ function CatalogStep({
                         aria-busy={reconnecting === item.id}
                         className="flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border border-border p-3 text-left hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-70"
                         onClick={() => {
-                          if (tool === null) onChoose({ kind: "catalog", item });
+                          if (tool === null) onChoose(item);
                           else if (tool.needsReconnecting && tool.authMethod === "oauth") void reconnect(item, tool.id);
                           // Connected, or to reconnect with a new token: its page, with Replace token.
                           else onOpenTool(tool.id);
@@ -292,7 +293,7 @@ function ConnectStep({
   const [errors, setErrors] = useState<Partial<Record<ConnectField, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const item = chosen.kind === "custom" ? null : chosen.item;
+  const item = chosen === "custom" ? null : chosen;
   const name = item ? item.name : draft.name.trim();
   const serverUrl = item ? item.serverUrl : draft.serverUrl.trim();
   // Linear calls its token an API key (design/379-tools, "Textos").

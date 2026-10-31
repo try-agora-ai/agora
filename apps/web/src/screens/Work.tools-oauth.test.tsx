@@ -317,7 +317,9 @@ it("the catalog shows a skeleton while it is read, says when it failed, and Try 
     body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" },
   });
 
-  fireEvent.click(await within(dialog).findByRole("button", { name: "Try again" }));
+  const retry = await within(dialog).findByRole("button", { name: "Try again" });
+  expect(skeleton()).toBeNull();
+  fireEvent.click(retry);
   expect(await within(dialog).findByRole("listitem", { name: "Linear" })).toBeVisible();
   expect(skeleton()).toBeNull();
   expect(within(dialog).queryByRole("button", { name: "Try again" })).toBeNull();
