@@ -729,6 +729,8 @@ export const AllRoomsResponse = z.strictObject({
       isMember: z.boolean(),
       // #439: false in an answer of an API from before #439.
       archived: z.boolean().default(false),
+      // #711: the workspace's default Room, which is never archived; false in an answer of an API from before #711.
+      isDefault: z.boolean().default(false),
     }),
   ),
 });

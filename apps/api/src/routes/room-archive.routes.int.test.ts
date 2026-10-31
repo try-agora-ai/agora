@@ -196,10 +196,11 @@ it("an Owner who is not in the Room archives it, and All rooms says it is archiv
     author: { type: "user", id: olga.userId },
   });
   const all = await expectJson(await app.request("/rooms/all", { headers: session }), 200, AllRoomsResponse);
-  expect(all.rooms.map((room) => ({ name: room.name, archived: room.archived }))).toEqual(
+  // #711: and which one is the General, which is never archived.
+  expect(all.rooms.map((room) => ({ name: room.name, archived: room.archived, isDefault: room.isDefault }))).toEqual(
     expect.arrayContaining([
-      { name: "Launch", archived: true },
-      { name: "General", archived: false },
+      { name: "Launch", archived: true, isDefault: false },
+      { name: "General", archived: false, isDefault: true },
     ]),
   );
 });

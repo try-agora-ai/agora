@@ -126,6 +126,7 @@ export const roomRoutes = (deps: Deps) =>
           memberCount: room.memberCount,
           isMember: room.isMember,
           archived: room.archived,
+          isDefault: room.isDefault,
         })),
       };
       return c.json(body, 200);

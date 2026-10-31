@@ -1242,13 +1242,14 @@ export async function listMessagesUpTo(
 export async function listRoomsOfWorkspace(
   db: Db,
   auth: AuthContext,
-): Promise<Array<RoomView & { archived: boolean }>> {
+): Promise<Array<RoomView & { archived: boolean; isDefault: boolean }>> {
   return db
     .select({
       id: room.id,
       name: room.name,
       createdAt: room.createdAt,
       archived: sql<boolean>`${room.archivedAt} is not null`,
+      isDefault: room.isDefault,
     })
     .from(room)
     .where(inWorkspace(room.workspaceId, auth))
