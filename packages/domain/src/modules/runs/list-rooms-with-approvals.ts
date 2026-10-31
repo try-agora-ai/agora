@@ -12,11 +12,15 @@ type WorkRoom = RoomView & { mentioned: boolean; suspended: boolean; pendingAppr
  * because the approvals are this module's, and it reads `rooms`. A Room the person is suspended in counts none:
  * nothing of it reaches them (#304).
  */
-export async function listRoomsWithApprovals(deps: Pick<Deps, "db">, auth: AuthContext): Promise<WorkRoom[]> {
+export async function listRoomsWithApprovals(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  options: { archived?: boolean } = {},
+): Promise<WorkRoom[]> {
   // ADR-0070: participation and activity must describe the same snapshot, including a concurrent suspension.
   return deps.db.transaction(
     async (tx) => {
-      const rooms = await listRooms({ db: tx }, auth);
+      const rooms = await listRooms({ db: tx }, auth, options);
       const active = rooms.filter((room) => !room.suspended).map((room) => room.id);
       const pending = await countPendingApprovals(tx, auth, active);
       const working = await findWorkingRoomIds(tx, auth, active);

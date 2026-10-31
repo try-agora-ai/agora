@@ -179,9 +179,9 @@ export type ListedRoom = {
   access: "member" | "suspended";
 };
 
-/** The Rooms the person is a member of, active or suspended (#304), the most recent activity first. */
+/** The Rooms the person is a member of, active or suspended (#304), the most recent activity first; #439, not archived. */
 export async function fetchRooms(client: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ rooms: ListedRoom[] }>> {
-  const result = await read(() => client.rooms.$get(undefined, { init: { signal } }), 200, RoomListResponse);
+  const result = await read(() => client.rooms.$get({ query: {} }, { init: { signal } }), 200, RoomListResponse);
   if (!result.ok) return result;
   const rooms = result.value.rooms.map((room) => ({
     id: room.id,

@@ -2,6 +2,7 @@ export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.t
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { appendEvent, appendEventIn } from "./append-event.ts";
+export { archiveRoom, restoreRoom } from "./archive-room.ts";
 export {
   findAccessRequest,
   findRunStopEntry,

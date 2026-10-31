@@ -7,8 +7,10 @@ import {
   MarkRoomReadBody,
   PostMessageBody,
   RenameRoomBody,
+  RoomArchiveBody,
   RoomEventsQuery,
   type RoomEventsResponse,
+  RoomListQuery,
   type RoomListResponse,
   RoomParam,
   toPublicId,
@@ -16,6 +18,7 @@ import {
   type WorkSearchResponse,
 } from "@agora/contracts";
 import {
+  archiveRoom,
   createRoom,
   type Deps,
   getRoom,
@@ -26,6 +29,7 @@ import {
   markRoomRead,
   postMessageAndRequestRuns,
   renameRoom,
+  restoreRoom,
   searchWork,
   toolAccountLabels,
 } from "@agora/domain";
@@ -41,7 +45,15 @@ import { roomMemberRoutes } from "./room-members.routes.ts";
 import { roomRunRoutes } from "./room-runs.routes.ts";
 import { roomToolRoutes } from "./room-tools.routes.ts";
 import { fromMentionDto, toMentionDto, toRoomDto, toRoomEventDto, toRoomSummaryDto } from "./rooms.dto.ts";
-import { assertNever, EVENT_ID_CONFLICT, NOT_FOUND, renameRoomProblem } from "./rooms.problems.ts";
+import {
+  archiveRoomProblem,
+  assertNever,
+  EVENT_ID_CONFLICT,
+  NOT_FOUND,
+  ROOM_ARCHIVED,
+  renameRoomProblem,
+  restoreRoomProblem,
+} from "./rooms.problems.ts";
 
 /** A member of the workspace knows Rooms exist: 403, as for Members (#10), not 404. */
 const OWNERS_ONLY = {
@@ -82,8 +94,11 @@ export const roomRoutes = (deps: Deps) =>
       }
       return c.json(toRoomSummaryDto(result.value), 201);
     })
-    .get("/", async (c) => {
-      const rooms = await listRoomsWithApprovals(deps, c.get("auth"));
+    // #439: the active Rooms, or with ?archived=true the archived ones, the person's Archived list.
+    .get("/", validate("query", RoomListQuery), async (c) => {
+      const rooms = await listRoomsWithApprovals(deps, c.get("auth"), {
+        archived: c.req.valid("query").archived === "true",
+      });
       const body: RoomListResponse = {
         // #304: a Room the person is suspended in shows only its name (P5).
         rooms: rooms.map((room) =>
@@ -110,6 +125,7 @@ export const roomRoutes = (deps: Deps) =>
           admins: room.admins.map((admin) => ({ userId: toPublicId("user", admin.userId), name: admin.name })),
           memberCount: room.memberCount,
           isMember: room.isMember,
+          archived: room.archived,
         })),
       };
       return c.json(body, 200);
@@ -166,6 +182,23 @@ export const roomRoutes = (deps: Deps) =>
         ...c.req.valid("json"),
       });
       if (!result.ok) return problem(c, renameRoomProblem(result.error));
+      return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+    })
+    // #439: an active admin, or an Owner, archives the Room; an active admin restores it. Each answers its event.
+    .post("/:roomId/archive", validate("param", RoomParam), validate("json", RoomArchiveBody), async (c) => {
+      const result = await archiveRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        ...c.req.valid("json"),
+      });
+      if (!result.ok) return problem(c, archiveRoomProblem(result.error));
+      return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
+    })
+    .post("/:roomId/restore", validate("param", RoomParam), validate("json", RoomArchiveBody), async (c) => {
+      const result = await restoreRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        ...c.req.valid("json"),
+      });
+      if (!result.ok) return problem(c, restoreRoomProblem(result.error));
       return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
     })
     .post("/:roomId/messages", validate("param", RoomParam), validate("json", PostMessageBody), async (c) => {
@@ -246,6 +279,8 @@ export const roomRoutes = (deps: Deps) =>
             });
           case "event_id_conflict":
             return problem(c, EVENT_ID_CONFLICT);
+          case "room_archived":
+            return problem(c, ROOM_ARCHIVED);
           default:
             return assertNever(result.error);
         }
