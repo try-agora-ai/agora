@@ -918,6 +918,18 @@ it("Update list asks for the key again, marks the new operations New, and names 
   expect(document.body.innerHTML).not.toContain(TOKEN);
 });
 
+// fails if: an Update list that brings nothing new does not say so
+it("Update list with the same operations says the Tool offers no new ones", async () => {
+  pageOf({ [`POST /api/library/tools/${LINEAR.id}/token`]: { status: 200, body: LINEAR } });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Update list" }));
+  const dialog = await screen.findByRole("dialog", { name: "Update list" });
+  fireEvent.change(within(dialog).getByLabelText("API key"), { target: { value: TOKEN } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Update list" }));
+
+  expect(await screen.findByText("Linear offers no new operations.")).toBeVisible();
+});
+
 // fails if: Remove tool does not ask first, does not retire the Tool, or leaves the page on a Tool that is gone
 it("Remove tool asks first, retires the Tool and goes back to the list", async () => {
   const { api } = pageOf({
