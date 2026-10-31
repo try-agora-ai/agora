@@ -110,7 +110,7 @@ it("Tools retries only its failed reading", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(MESSAGE);
   const before = api.api.requests.length;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByRole("heading", { name: "No tools yet" });
+  await screen.findByRole("heading", { name: "No Tools yet" });
   expect(screen.queryByRole("alert")).toBeNull();
   expect(api.api.requests.slice(before)).toEqual(["GET /api/library/tools"]);
 });
