@@ -504,7 +504,6 @@ it("a request its connection cannot approve is logged, and the run is not told",
 it("connected, the read is not done once the Tool's server dropped it", async () => {
   const { deps, toolServer, owner, member, roomId, agentId, toolId } = await setUp();
   const { runId, approvalId } = await askedForAccount(deps, member, roomId, agentId);
-  await connects(deps, member, toolId);
   toolServer.serve(SERVER, "shared-token", [operation("create_issue", false)]);
   toolServer.alsoTakes(SERVER, "bea-token");
   const started = await startToolReconnection(deps, owner, { toolId });
@@ -514,6 +513,7 @@ it("connected, the read is not done once the Tool's server dropped it", async ()
     owner,
     deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "shared-token"),
   );
+  await connects(deps, member, toolId);
   const begun = await beginGeneration(deps, member, { runId });
   if (!begun.ok) throw new Error(begun.error.code);
 
