@@ -59,3 +59,25 @@ it.each([
     expect(within(sidebar()).queryByText("Setup")).toBeNull();
   },
 );
+
+// fails if: a member at an address of Setup reads a "Page not found" whose sentence and button name different places,
+// or Go to Agents does not lead there (#429, audit finding 12)
+it.each(["/library/connections", "/library/tools", "/library/skills"])(
+  "a member at %s reads Page not found, and Go to Agents leads to Agents",
+  async (path) => {
+    window.history.replaceState(null, "", path);
+    renderApp(
+      {
+        "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } },
+        "/api/rooms": ROOMS,
+        "/api/agents": { status: 200, body: { agents: [], canCreate: false } },
+      },
+      path,
+    );
+
+    expect(await screen.findByText("Check the address, or go back to Agents.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Go to Agents" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+    expect(window.location.pathname).toBe("/library/agents");
+  },
+);

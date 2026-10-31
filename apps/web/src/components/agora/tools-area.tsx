@@ -1,10 +1,9 @@
 import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { AGENTS_PATH, type Route, TOOLS_PATH, toolPath } from "@/lib/route.ts";
 import type { ToolReturn } from "@/lib/tools.ts";
-import { ConnectionNotFound } from "./connection-page.tsx";
+import { LibraryNotFound } from "./library-not-found.tsx";
 import { ToolList } from "./tool-list.tsx";
 import { ToolPage } from "./tool-page.tsx";
 
@@ -30,12 +29,7 @@ type Props = {
  */
 export function toolsPageOf({ route, role, go, toolReturn, ...common }: Props): ReactNode {
   if (route.kind !== "tools" && route.kind !== "tool") return null;
-  const toAgents = (
-    <Button variant="outline" onClick={() => go(AGENTS_PATH)}>
-      Go to Agents
-    </Button>
-  );
-  if (role !== "owner") return <ConnectionNotFound action={toAgents} />;
+  if (role !== "owner") return <LibraryNotFound destination="Agents" onBack={() => go(AGENTS_PATH)} />;
   if (route.kind === "tools") {
     const refused = toolReturn?.kind === "error" ? toolReturn.code : null;
     return <ToolList {...common} returnError={refused} onOpenTool={(id) => go(toolPath(id))} />;
