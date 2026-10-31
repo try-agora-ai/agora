@@ -362,8 +362,9 @@ it("a request for an account reads as one in the Room's log and in the Owner's R
     log.events.flatMap((event) => (event.type === "approval.requested" ? [event.payload.needsAccount] : [])),
   ).toEqual([undefined, true]);
   const runs = await expectJson(await app.request("/runs", { headers: session }), 200, WorkspaceRunsResponse);
-  expect(runs.runs.map((each) => [each.status, each.waitingForAccount])).toEqual([
-    ["awaiting_approval", true],
-    ["awaiting_approval", false],
+  // Both asked at the same instant: their order is not the point.
+  expect(runs.runs.map((each) => `${each.status}:${each.waitingForAccount}`).sort()).toEqual([
+    "awaiting_approval:false",
+    "awaiting_approval:true",
   ]);
 });
