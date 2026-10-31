@@ -30,7 +30,7 @@ export type WithAgentSkills = { agentSkills: AgentSkills };
 /**
  * The Skills a new version of an agent is written with, sorted. `requested` left out keeps the ones of the version it
  * follows (`current`). Given, each one must be an active Skill of the caller's workspace or one `current` already has:
- * an archived Skill leaves the choices but keeps working for the agents that have it (ADR-0079). Otherwise the save is
+ * an archived Skill leaves the choices but keeps working for the agents that have it (ADR-0080). Otherwise the save is
  * refused whole (`skill_not_found`).
  */
 export async function versionSkills(

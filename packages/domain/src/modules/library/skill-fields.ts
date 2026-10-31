@@ -10,7 +10,7 @@ export type SkillResourceError = { code: "collection_not_found" } | { code: "too
 /**
  * #644: the fields a Skill version is written with, its resources sorted and each once. Every Collection must be an
  * active one of the caller's workspace and every Tool an active Tool of it, or the save is refused whole, without
- * telling whether the id is of another workspace. Choosing one grants nothing: the Room decides (ADR-0079).
+ * telling whether the id is of another workspace. Choosing one grants nothing: the Room decides (ADR-0080).
  */
 export async function checkSkillFields(
   tx: Tx,

@@ -139,7 +139,7 @@ async function toolAllowed(
 ): Promise<RoomTool | undefined> {
   if ((await findPermissionsVersion(tx, auth, run.roomId)) !== permissionsVersion) return undefined;
   if (!(await runMayAnswer({ db: tx, logger: deps.logger }, auth, run)).ok) return undefined;
-  // #644: the Tools of the version and of its Skills, as the run was offered them (ADR-0079).
+  // #644: the Tools of the version and of its Skills, as the run was offered them (ADR-0080).
   const agentToolIds = await runToolIds(tx, auth, run.agentVersionId);
   const tool = (await listRoomTools(tx, auth, run.roomId, agentToolIds)).find((each) => each.id === approval.toolId);
   const operation = tool?.operations.find((each) => each.name === approval.operation);

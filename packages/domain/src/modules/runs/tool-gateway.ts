@@ -67,7 +67,7 @@ export async function runTools(
   auth: AuthContext,
   input: RunToolsInput,
 ): Promise<RunTools> {
-  // #644: with the Tools of the version's Skills (ADR-0079); the Room still decides which apply.
+  // #644: with the Tools of the version's Skills (ADR-0080); the Room still decides which apply.
   const agentToolIds = await runToolIds(deps.db, auth, input.agentVersionId);
   const scope = await readRoomSearchScope(deps, auth, input.roomId, agentToolIds);
   // The run points at its Room by a foreign key, and Rooms are never deleted (ADR-0024).

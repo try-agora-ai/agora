@@ -23,7 +23,7 @@ export type AgentView = {
   canManage: boolean;
   /** #384: the active Tools of its current version, by name; one retired since is no longer shown. */
   tools: Array<{ id: string; name: string }>;
-  /** #644: the Skills of its current version, by name; an archived one still works for it (ADR-0079). */
+  /** #644: the Skills of its current version, by name; an archived one still works for it (ADR-0080). */
   skills: Array<{ id: string; name: string; archived: boolean }>;
 };
 

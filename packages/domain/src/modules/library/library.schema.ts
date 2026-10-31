@@ -449,7 +449,7 @@ export const oauthState = pgTable(
 
 /**
  * A Skill (glossary, #644): a package of instructions and resources an Owner writes once and agents use. `name` is the
- * current version's. Archiving marks the row and keeps it (ADR-0024): the agents that have it keep using it (ADR-0079).
+ * current version's. Archiving marks the row and keeps it (ADR-0024): the agents that have it keep using it (ADR-0080).
  */
 export const skill = pgTable(
   "skill",
@@ -525,7 +525,7 @@ export const skillVersion = pgTable(
   ],
 );
 
-/** A Collection a Skill version brings. It grants nothing: a run cites it only in a Room that uses it (ADR-0079). */
+/** A Collection a Skill version brings. It grants nothing: a run cites it only in a Room that uses it (ADR-0080). */
 export const skillVersionCollection = pgTable(
   "skill_version_collection",
   {
@@ -589,7 +589,7 @@ export const skillVersionTool = pgTable(
 
 /**
  * #644: a Skill an agent version uses, as `agent_version_tool` (ADR-0064) and for the same reason in the Library. It
- * points at the Skill, not at one of its versions: a run reads the Skill's current version (ADR-0079). Insert only.
+ * points at the Skill, not at one of its versions: a run reads the Skill's current version (ADR-0080). Insert only.
  */
 export const agentVersionSkill = pgTable(
   "agent_version_skill",

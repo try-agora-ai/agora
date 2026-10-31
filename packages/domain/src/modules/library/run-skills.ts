@@ -9,7 +9,7 @@ import { listVersionToolIds } from "./tools.repo.ts";
 export type RunSkill = { name: string; whenToUse: string; instructions: string; collectionNames: string[] };
 
 /**
- * #644 (ADR-0079): the Skills of the agent version `agentVersionId`, each as it is now, archived ones included: the
+ * #644 (ADR-0080): the Skills of the agent version `agentVersionId`, each as it is now, archived ones included: the
  * agents that have one keep using it. Of its Collections, only the ones the Room `roomId` uses are named; the others
  * grant nothing there, as the search reaches only the Room's (ADR-0059).
  */
@@ -37,7 +37,7 @@ export async function listRunSkills(
 
 /**
  * #644: the Tools a run of the agent version may ask for: the version's own and those of its Skills as they are now
- * (ADR-0079). Choosing one grants nothing: the Room decides which apply (ADR-0064).
+ * (ADR-0080). Choosing one grants nothing: the Room decides which apply (ADR-0064).
  */
 export async function runToolIds(db: Db | Tx, auth: AuthContext, agentVersionId: string): Promise<string[]> {
   const own = (await listVersionToolIds(db, auth, [agentVersionId])).get(agentVersionId) ?? [];

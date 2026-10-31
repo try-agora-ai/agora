@@ -80,7 +80,7 @@ export const AgentResponse = z.strictObject({
   canManage: z.boolean(),
   /** #384: the active Tools of the current version, by name. Choosing one grants nothing: the Room decides. */
   tools: z.array(z.strictObject({ id: ToolId, name: z.string() })),
-  /** #644: the Skills of the current version, by name; an archived one still works for the agent (ADR-0079). */
+  /** #644: the Skills of the current version, by name; an archived one still works for the agent (ADR-0080). */
   skills: z.array(z.strictObject({ id: SkillId, name: z.string(), archived: z.boolean() })),
 });
 export type AgentResponse = z.infer<typeof AgentResponse>;

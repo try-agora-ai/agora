@@ -1,4 +1,4 @@
-# ADR-0079: A Skill é entidade do módulo `library`, com versões imutáveis; a agent version liga a Skill, e o run lê a versão atual dela e soma os recursos dela aos do agent, filtrados pela Room
+# ADR-0080: A Skill é entidade do módulo `library`, com versões imutáveis; a agent version liga a Skill, e o run lê a versão atual dela e soma os recursos dela aos do agent, filtrados pela Room
 
 Status: proposta
 Data: 2026-10-31

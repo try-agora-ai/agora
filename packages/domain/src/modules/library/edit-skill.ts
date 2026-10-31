@@ -25,7 +25,7 @@ type EditSkillError =
 
 /**
  * An Owner saves a Skill's fields (#644): a change writes a new version and points the Skill at it, in one transaction;
- * the earlier versions stay as they were. The next runs of the agents that use it read the new one (ADR-0079). Saving
+ * the earlier versions stay as they were. The next runs of the agents that use it read the new one (ADR-0080). Saving
  * without a change writes nothing. Anyone else is answered as for a Skill that does not exist.
  */
 export async function editSkill(

@@ -9,7 +9,7 @@ import { findSkillRecord, lockSkillRecord, setSkillArchived } from "./skills.rep
 
 /**
  * An Owner archives a Skill (#644): the row is marked and kept (ADR-0024). It leaves the choices of the agents' editor;
- * the agents that have it keep using it (ADR-0079). Archiving one already archived changes nothing.
+ * the agents that have it keep using it (ADR-0080). Archiving one already archived changes nothing.
  */
 export async function archiveSkill(
   deps: Pick<Deps, "db" | "clock" | "logger">,
