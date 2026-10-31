@@ -371,38 +371,38 @@ test("the six steps of the Library demo", async ({ browser }) => {
 const settledBox = (dialog: Locator) =>
   dialog.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
-    const { top, height } = element.getBoundingClientRect();
-    return { top: Math.round(top), height: Math.round(height) };
+    const { top, height, width } = element.getBoundingClientRect();
+    return { top: Math.round(top), height: Math.round(height), width: Math.round(width) };
   });
 
-// fails if: Add tool sits where the approved screens do not put it at 1440 × 900 (#623: every step from y 40, not
-// centered, so the catalog's search does not move as its list filters; or taller from the spacing of its fields)
-test("Add tool sits where the approved screens put it, at 1440 × 900, in both steps", async ({ browser }) => {
+// fails if: Add tool sits where the approved screens do not put it at 1440 × 900 (#623: the catalog from y 40, not
+// centered, so its search does not move as its list filters; #708: as wide as Dust's Add tools, with the server
+// configured in a dialog over it), or the setup of the operations moves from y 40
+test("Add tool sits where the approved screens put it, at 1440 × 900, in each step", async ({ browser }) => {
   const helena = await signedIn(browser, "Helena Prado");
   await helena.page.setViewportSize({ width: 1440, height: 900 });
   await openSidebarPage(helena.page, "Library", "Tools");
   await expect(helena.page.getByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   await helena.page.getByRole("button", { name: "Add tool" }).first().click();
 
-  // Add tool · Catalog (#623): y 40 to 697.
-  const add = helena.page.getByRole("dialog", { name: "Add tool" });
+  // Add tools · Catalog (#708): from y 40, 760 wide.
+  const add = helena.page.getByRole("dialog", { name: "Add tools" });
   const catalog = await settledBox(add);
   expect(catalog.top).toBe(40);
-  expect(Math.abs(catalog.height - 657)).toBeLessThanOrEqual(2);
+  expect(catalog.width).toBe(760);
 
-  // Add tool · Custom MCP server with a token (#623, in place of Other MCP server): from y 40, as it is taller. The
-  // fake Linear of the stack is a custom server: the catalog's Linear signs in only with an app registered.
-  await add.getByRole("listitem", { name: "Custom MCP server", exact: true }).getByRole("button").click();
-  await add.getByRole("tab", { name: "Paste a token", exact: true }).click();
-  await expect(add.getByRole("tab", { name: "Paste a token", exact: true })).toHaveAttribute("aria-selected", "true");
-  await add.getByRole("textbox", { name: "Token", exact: true }).fill(stackInfo().toolServer.token);
-  await add.getByRole("textbox", { name: "Account", exact: true }).fill("agora-bot@acme.com");
-  expect((await settledBox(add)).top).toBe(40);
+  // Add MCP server, with a token, over the catalog (#708). The fake Linear of the stack is a custom server: the
+  // catalog's Linear signs in only with an app registered.
+  await add.getByRole("button", { name: "Add MCP server", exact: true }).click();
+  const configure = helena.page.getByRole("dialog", { name: "Add MCP server" });
+  await configure.getByRole("button", { name: "Use a token instead", exact: true }).click();
+  await configure.getByRole("textbox", { name: "Name", exact: true }).fill("Linear");
+  await configure.getByRole("textbox", { name: "Address", exact: true }).fill(stackInfo().toolServer.url);
+  await configure.getByRole("textbox", { name: "Token", exact: true }).fill(stackInfo().toolServer.token);
+  await configure.getByRole("textbox", { name: "Account", exact: true }).fill("agora-bot@acme.com");
+  await configure.getByRole("button", { name: "Set up connection" }).click();
 
   // Add tool · Operations: from y 40.
-  await add.getByRole("textbox", { name: "Name", exact: true }).fill("Linear");
-  await add.getByRole("textbox", { name: "Address", exact: true }).fill(stackInfo().toolServer.url);
-  await add.getByRole("button", { name: "Connect" }).click();
   const setUp = helena.page.getByRole("dialog", { name: "Set up Linear" });
   await expect(setUp).toBeVisible();
   expect((await settledBox(setUp)).top).toBe(40);

@@ -44,8 +44,10 @@ const CATALOG = { status: 200, body: { items: [LINEAR_ENTRY] } };
 
 /** Add tool, and `name` chosen in its catalog. */
 async function choose(name: string) {
-  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
-  const card = await within(screen.getByRole("dialog", { name: "Add tool" })).findByRole("listitem", { name });
+  if (screen.queryByRole("dialog", { name: "Add tools" }) === null) {
+    fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  }
+  const card = await within(screen.getByRole("dialog", { name: "Add tools" })).findByRole("listitem", { name });
   fireEvent.click(within(card).getByRole("button"));
 }
 
@@ -61,11 +63,14 @@ it("Add tool signs in at Linear by default: Continue to Linear asks the API and 
     "/library/tools",
   );
   await choose("Linear");
-  const dialog = screen.getByRole("dialog", { name: "Add tool" });
+  // #708: configured in a dialog of its own, as Dust's: signing in with the shared account by default.
+  const dialog = screen.getByRole("dialog", { name: "Configure Linear" });
 
-  expect(within(dialog).getByRole("tab", { name: "Sign in" })).toHaveAttribute("aria-selected", "true");
+  expect(within(dialog).getByRole("radio", { name: /^Shared account/ })).toBeChecked();
+  expect(within(dialog).getByRole("radio", { name: /^Personal accounts/ })).not.toBeChecked();
+  expect(within(dialog).getByRole("button", { name: "Use a token instead" })).toBeVisible();
   expect(within(dialog).queryByLabelText("API key")).toBeNull();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Linear" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Set up connection" }));
 
   await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
   expect(api.bodies.at(-1)).toEqual({
@@ -93,9 +98,9 @@ it("a server whose sign-in is not the catalog's says so in the dialog, and nothi
     "/library/tools",
   );
   await choose("Linear");
-  fireEvent.click(screen.getByRole("button", { name: "Continue to Linear" }));
+  fireEvent.click(screen.getByRole("button", { name: "Set up connection" }));
 
-  expect(await within(screen.getByRole("dialog", { name: "Add tool" })).findByText(detail)).toBeVisible();
+  expect(await within(screen.getByRole("dialog", { name: "Configure Linear" })).findByText(detail)).toBeVisible();
   expect(visited).toEqual([]);
 });
 
@@ -183,13 +188,19 @@ it("the catalog shows Connected, Reconnect and Not set up, and its search filter
     "/library/tools",
   );
   fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
-  const dialog = screen.getByRole("dialog", { name: "Add tool" });
+  const dialog = screen.getByRole("dialog", { name: "Add tools" });
   const card = async (name: string) => within(dialog).findByRole("listitem", { name });
 
   expect(within(await card("Linear")).getByText("Connected")).toBeVisible();
   expect(within(await card("Notion")).getByText("Reconnect")).toBeVisible();
   expect(within(await card("GitHub")).getByText("Not set up")).toBeVisible();
-  expect(within(await card("GitHub")).queryByRole("button")).toBeNull();
+  // #708: only the badge on the card; why shows on a click, which opens nothing to configure.
+  expect(within(dialog).queryByText(/isn't set up for signing in/)).toBeNull();
+  fireEvent.click(within(await card("GitHub")).getByRole("button"));
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(
+    "GitHub isn't set up for signing in yet. Ask whoever runs Agora to register it, or add it with Add MCP server and a token.",
+  );
+  expect(screen.queryByRole("dialog", { name: "Configure GitHub" })).toBeNull();
   fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search tools" }), {
     target: { value: "canva THINGS" },
   });
@@ -198,6 +209,65 @@ it("the catalog shows Connected, Reconnect and Not set up, and its search filter
       .getAllByRole("listitem")
       .map((each) => each.getAttribute("aria-label")),
   ).toEqual(["Canva"]);
+});
+
+// fails if: the search does not say how many tools it leaves, or nothing when none matches (#623, #708)
+it("the catalog's search says how many tools it shows, and when none matches", async () => {
+  renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": {
+        status: 200,
+        body: { items: [entry("linear", "Linear"), entry("canva", "Canva")] },
+      },
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const dialog = screen.getByRole("dialog", { name: "Add tools" });
+  expect(await within(dialog).findByRole("status")).toHaveTextContent("2 tools");
+  const search = within(dialog).getByRole("searchbox", { name: "Search tools" });
+
+  fireEvent.change(search, { target: { value: "canva" } });
+  expect(within(dialog).getByRole("status")).toHaveTextContent("1 tool");
+  fireEvent.change(search, { target: { value: " zzz " } });
+  expect(within(dialog).getByRole("status")).toHaveTextContent('No tool matches "zzz".');
+});
+
+// fails if: configuring a server does not offer the token instead of signing in and back, Cancel closes the whole
+// catalog instead of going back to it, or Add MCP server does not ask for the server's name and address (#708)
+it("configuring goes back to the catalog on Cancel, and switches between signing in and a token", async () => {
+  renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": CATALOG,
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  fireEvent.change(within(screen.getByRole("dialog", { name: "Add tools" })).getByRole("searchbox"), {
+    target: { value: "lin" },
+  });
+  await choose("Linear");
+  const configure = screen.getByRole("dialog", { name: "Configure Linear" });
+
+  fireEvent.click(within(configure).getByRole("button", { name: "Use a token instead" }));
+  expect(within(configure).getByLabelText("API key")).toBeVisible();
+  expect(within(configure).queryByRole("radio")).toBeNull();
+  fireEvent.click(within(configure).getByRole("button", { name: "Sign in instead" }));
+  expect(within(configure).queryByLabelText("API key")).toBeNull();
+  expect(within(configure).getByRole("radio", { name: /^Shared account/ })).toBeChecked();
+  fireEvent.click(within(configure).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Configure Linear" })).toBeNull());
+  const catalog = screen.getByRole("dialog", { name: "Add tools" });
+  expect(within(catalog).getByRole("searchbox")).toHaveValue("lin");
+  fireEvent.click(within(catalog).getByRole("button", { name: "Add MCP server" }));
+  const custom = screen.getByRole("dialog", { name: "Add MCP server" });
+  expect(within(custom).getByLabelText("Name")).toBeVisible();
+  expect(within(custom).getByLabelText("Address")).toBeVisible();
 });
 
 // fails if: a Connected server of the catalog does not open its Tool
@@ -256,7 +326,7 @@ it("a server whose Tool was connected with a token says Replace token and opens 
     "/library/tools",
   );
   fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
-  const card = await within(screen.getByRole("dialog", { name: "Add tool" })).findByRole("listitem", {
+  const card = await within(screen.getByRole("dialog", { name: "Add tools" })).findByRole("listitem", {
     name: "Linear",
   });
 
@@ -282,7 +352,7 @@ it("Reconnect in the catalog waits for its sign-in: a second click starts no sec
     "/library/tools",
   );
   fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
-  const card = await within(screen.getByRole("dialog", { name: "Add tool" })).findByRole("listitem", {
+  const card = await within(screen.getByRole("dialog", { name: "Add tools" })).findByRole("listitem", {
     name: "Notion",
   });
 

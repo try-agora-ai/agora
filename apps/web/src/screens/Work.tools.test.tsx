@@ -324,7 +324,8 @@ const CONNECTED = {
   operations: LINEAR.operations.map((each) => ({ ...each, access: "write" })),
 };
 
-const addDialog = () => screen.getByRole("dialog", { name: "Add tool" });
+// #708: the server chosen is configured in a dialog of its own, over the catalog ("Add tools").
+const addDialog = () => screen.getByRole("dialog", { name: /^(Configure .+|Add MCP server)$/ });
 const type = (label: string, value: string) =>
   fireEvent.change(within(addDialog()).getByLabelText(label), { target: { value } });
 
@@ -361,9 +362,10 @@ async function openAdd(routes: Parameters<typeof renderApp>[0], server = "Linear
     "/library/tools",
   );
   fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
-  const card = await within(addDialog()).findByRole("listitem", { name: server });
-  fireEvent.click(within(card).getByRole("button"));
-  fireEvent.mouseDown(within(addDialog()).getByRole("tab", { name: "Paste a token" }));
+  const catalog = screen.getByRole("dialog", { name: "Add tools" });
+  if (server === "Add MCP server") fireEvent.click(within(catalog).getByRole("button", { name: server }));
+  else fireEvent.click(within(await within(catalog).findByRole("listitem", { name: server })).getByRole("button"));
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Use a token instead" }));
   return rendered;
 }
 
@@ -378,12 +380,11 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
     [`PUT /api/library/tools/${LINEAR.id}/operations`]: { status: 200, body: LINEAR },
   });
 
-  // #623: the server chosen in the catalog heads the connection, with its address.
-  expect(within(addDialog()).getByText("Linear", { exact: true })).toBeVisible();
-  expect(within(addDialog()).getByText("https://mcp.linear.app/mcp")).toBeVisible();
+  // #623, #708: the server chosen in the catalog names the dialog that configures it.
+  expect(addDialog()).toHaveAccessibleName("Configure Linear");
   type("API key", TOKEN);
   type("Account", "agora-bot@acme.com");
-  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
   const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
   expect(
@@ -439,14 +440,14 @@ it("adding another MCP server sends the name and address typed, with its token",
       "/api/library/tools": NO_TOOLS,
       "POST /api/library/tools": { status: 201, body: docs },
     },
-    "Custom MCP server",
+    "Add MCP server",
   );
 
   type("Name", "Docs search");
   type("Address", "https://mcp.docs.acme.com/mcp");
   type("Token", TOKEN);
   type("Account", "docs-bot@acme.com");
-  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
   expect(await screen.findByRole("dialog", { name: "Set up Docs search" })).toBeVisible();
   expect(api.bodies).toEqual([
@@ -484,7 +485,7 @@ it.each([
 
   type("API key", TOKEN);
   type("Account", "agora-bot@acme.com");
-  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
   expect(await within(addDialog()).findByText(text)).toBeVisible();
   expect(within(addDialog()).getByLabelText("API key")).toHaveValue(field === "API key" ? "" : TOKEN);
@@ -495,14 +496,14 @@ it.each([
 it("an address the API refuses is marked on Address", async () => {
   await openAdd(
     { "/api/library/tools": NO_TOOLS, "POST /api/library/tools": problem(422, "tool_server_refused") },
-    "Custom MCP server",
+    "Add MCP server",
   );
 
   type("Name", "Docs search");
   type("Address", "http://10.0.4.12:8080/mcp");
   type("Token", TOKEN);
   type("Account", "docs-bot@acme.com");
-  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
   const address = within(addDialog()).getByLabelText("Address");
   await waitFor(() => expect(address).toHaveAttribute("aria-invalid", "true"));
@@ -518,7 +519,7 @@ it("Cancel on the second step removes the Tool Connect created", async () => {
   });
   type("API key", TOKEN);
   type("Account", "agora-bot@acme.com");
-  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
   const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
   fireEvent.click(within(setUp).getByRole("button", { name: "Cancel" }));
@@ -544,7 +545,7 @@ it("a retry after a failed Add tool sends Workspace when the audience was saved 
   });
   type("API key", TOKEN);
   type("Account", "agora-bot@acme.com");
-  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
   const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
   const audience = async (from: string, to: string) => {
@@ -882,7 +883,7 @@ it("leaving Tool setup cancels its audience reading", async () => {
   });
   type("API key", TOKEN);
   type("Account", "agora-bot@acme.com");
-  fireEvent.click(within(addDialog()).getByRole("button", { name: "Connect" }));
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
   await screen.findByRole("dialog", { name: "Set up Linear" });
   const index = api.requests.indexOf("GET /api/collections");
   expect(index).toBeGreaterThan(-1);
