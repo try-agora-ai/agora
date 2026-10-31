@@ -2,11 +2,10 @@ import { expect, it } from "vitest";
 import { recordAttachmentUpload } from "./attachment-metrics.ts";
 import { recordMetricsInMemory } from "./testing/metrics.ts";
 
-// Before anything is counted: the count is bound to the provider of its first use.
-const metricOf = recordMetricsInMemory();
-
 // fails if: a file sent with a message is not counted by its outcome, or the count carries anything else (ADR-0014)
 it("each file sent with a message is counted by its outcome, and by nothing else", async () => {
+  // Before anything is counted: the count is bound to the provider of its first use.
+  const metricOf = recordMetricsInMemory();
   recordAttachmentUpload("accepted");
   recordAttachmentUpload("accepted");
   recordAttachmentUpload("file_too_large");
