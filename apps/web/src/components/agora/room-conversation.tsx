@@ -1,4 +1,4 @@
-import type { MeResponse, RoomEvent } from "@agora/contracts";
+import type { AttachmentResponse, MeResponse, RoomEvent } from "@agora/contracts";
 import { ArrowDown, Hash } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -69,6 +69,15 @@ export const CONVERSATION_ID = "conversation";
  * lines of the log, what this person is still sending, and the agents working (#19), after the last message or pinned
  * above the composer while the conversation is scrolled up.
  */
+
+/** #709: each file of a message with the address that opens it, through the API, for whoever reads the Room. */
+function attachmentLinks(roomId: string, attachments: AttachmentResponse[] | undefined) {
+  return attachments?.map((attachment) => ({
+    ...attachment,
+    href: `/api/rooms/${roomId}/attachments/${attachment.id}`,
+  }));
+}
+
 export function RoomConversation({
   log,
   client,
@@ -301,6 +310,7 @@ export function RoomConversation({
           authorName={names.get(event.author.id) ?? "Unknown person"}
           text={event.payload.text}
           mentionSpans={event.payload.mentionSpans}
+          attachments={attachmentLinks(roomId, event.payload.attachments)}
           nameOf={nameOf}
           runLabel={(agentId) => {
             const run = [...runs.values()].find(
@@ -413,6 +423,7 @@ export function RoomConversation({
               authorName={user.name}
               text={message.text}
               mentionSpans={message.mentions?.mentionSpans}
+              attachments={attachmentLinks(roomId, message.mentions?.attachments)}
               nameOf={nameOf}
             />
           </Fragment>

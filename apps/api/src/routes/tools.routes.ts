@@ -12,6 +12,7 @@ import {
   type ToolOAuthErrorCode,
   ToolParam,
   type ToolResponse,
+  type ToolUsersResponse,
   toPublicId,
 } from "@agora/contracts";
 import {
@@ -25,6 +26,7 @@ import {
   getTool,
   listToolCatalog,
   listTools,
+  listToolUsers,
   replaceToolToken,
   retireTool,
   startToolOAuth,
@@ -256,6 +258,19 @@ export const toolRoutes = (deps: Deps) =>
       const result = await getTool(deps, c.get("auth"), { toolId: toolIdOf(c.req.valid("param")) });
       if (!result.ok) return toolProblem(c, result.error);
       return c.json(toToolDto(result.value), 200);
+    })
+    // #429: the Tool's "Used by".
+    .get("/:toolId/agents", validate("param", ToolParam), async (c) => {
+      const result = await listToolUsers(deps, c.get("auth"), toolIdOf(c.req.valid("param")));
+      if (!result.ok) return toolProblem(c, result.error);
+      const body: ToolUsersResponse = {
+        agents: result.value.map((agent) => ({
+          id: toPublicId("agent", agent.id),
+          name: agent.name,
+          archived: agent.archived,
+        })),
+      };
+      return c.json(body, 200);
     })
     .put("/:toolId/audience", validate("param", ToolParam), validate("json", ChangeToolAudienceBody), async (c) => {
       const result = await changeToolAudience(deps, c.get("auth"), {
