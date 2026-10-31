@@ -10,7 +10,7 @@ import { canPostMessage } from "../policy/index.ts";
 import {
   appendEvent,
   appendEventIn,
-  authorizeAdding,
+  authorizeInOpenRoom,
   type NewRoomEvent,
   type RoomNotFound,
   type RunStatus,
@@ -37,7 +37,7 @@ function queuedRun(deps: Pick<Deps, "clock" | "logger">, auth: AuthContext, inpu
     // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
     // #440: nor while the Room is archived: an archive between the message and this queues nothing, so every run of an
     // archived Room was stopped by its archive. A run comes into the Room as a person or an agent does (#439).
-    authorize: authorizeAdding(deps, auth, input.roomId, (facts) => canPostMessage(auth, facts)),
+    authorize: authorizeInOpenRoom(deps, auth, input.roomId, (facts) => canPostMessage(auth, facts)),
     change: async (tx: Tx) => {
       const agent = await findAgentRecord(tx, auth, agentId);
       if (!agent) return err({ code: "agent_not_found" as const });

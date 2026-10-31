@@ -1,6 +1,7 @@
 import type { WorkSearchResponse } from "@agora/contracts";
 import { Hash, MessageSquare, Search, X } from "lucide-react";
 import type { Ref } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Shortcut, searchKeys } from "./shortcut.tsx";
 
 const RESULT_CLASS =
@@ -96,6 +97,8 @@ export function WorkSearchResults({
             <button key={room.id} type="button" className={RESULT_CLASS} onClick={() => onOpenRoom(room.id)}>
               <Hash aria-hidden />
               <span className="min-w-0 font-medium break-words">{room.name}</span>
+              {/* #711: an archived Room opens read-only; the badge says so before. */}
+              {room.archived && <Badge variant="outline">Archived</Badge>}
             </button>
           ))}
         </section>
@@ -114,7 +117,10 @@ export function WorkSearchResults({
             >
               <MessageSquare aria-hidden />
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-medium break-words">{message.roomName}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="font-medium break-words">{message.roomName}</span>
+                  {message.roomArchived && <Badge variant="outline">Archived</Badge>}
+                </span>
                 <span className="text-11 leading-4 text-sidebar-foreground/64"> {message.author.name}</span>
                 <span className="line-clamp-2 text-xs leading-normal break-words"> {message.snippet}</span>
               </span>

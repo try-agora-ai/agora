@@ -8,7 +8,7 @@ import { canJoin, canManageMembers } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
 import type { EntryAccess } from "./entry-access.ts";
 import {
-  authorizeAdding,
+  authorizeInOpenRoom,
   logMemberChange,
   type MemberChangeRefusal,
   type MemberChangeResult,
@@ -67,7 +67,7 @@ export async function addRoomMember(
       before: async (tx) => {
         inWorkspace = await holdActiveMembership(tx, auth, input.userId);
       },
-      authorize: authorizeAdding(deps, auth, input.roomId, (facts) => canManageMembers(auth, facts)),
+      authorize: authorizeInOpenRoom(deps, auth, input.roomId, (facts) => canManageMembers(auth, facts)),
       change: async (tx) => {
         const facts = await entry.hold(tx, auth, { roomId: input.roomId, userId: input.userId });
         const decision = canJoin(

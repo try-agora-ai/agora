@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PostMessageBody, RoomEvent } from "./rooms.ts";
+import { AllRoomsResponse, PostMessageBody, RoomEvent, WorkSearchResponse } from "./rooms.ts";
 
 const eventId = "0199e5c2-7f3a-7b4c-8d5e-000000000001";
 const atlas = "agent_0199e5c2-7f3a-7b4c-8d5e-0000000000a1";
@@ -305,4 +305,47 @@ it.each([
     },
   };
   expect(RoomEvent.safeParse(event).success).toBe(accepted);
+});
+
+describe("the archive in All rooms and in the search of Work (#711)", () => {
+  const roomId = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+  const message = {
+    roomId,
+    roomName: "Launch",
+    seq: 3,
+    author: { type: "user", id: maya, name: "Maya" },
+    createdAt: "2026-10-31T10:00:00.000Z",
+    snippet: "The mango plan",
+  };
+  const listed = {
+    id: roomId,
+    name: "Launch",
+    createdAt: "2026-10-31T10:00:00.000Z",
+    admins: [],
+    memberCount: 1,
+    isMember: true,
+  };
+
+  // fails if: an answer of an API from before #711 is refused, or reads its Rooms as archived or as the General
+  it("an answer without the new fields reads as Rooms neither archived nor the General", () => {
+    const search = WorkSearchResponse.parse({ rooms: [{ id: roomId, name: "Launch" }], messages: [message] });
+    const all = AllRoomsResponse.parse({ rooms: [listed] });
+
+    expect(search.rooms).toEqual([{ id: roomId, name: "Launch", archived: false }]);
+    expect(search.messages.map((each) => each.roomArchived)).toEqual([false]);
+    expect(all.rooms.map((room) => [room.archived, room.isDefault])).toEqual([[false, false]]);
+  });
+
+  // fails if: the fields an API of #711 answers are lost
+  it("an answer with the new fields keeps them", () => {
+    const search = WorkSearchResponse.parse({
+      rooms: [{ id: roomId, name: "Launch", archived: true }],
+      messages: [{ ...message, roomArchived: true }],
+    });
+    const all = AllRoomsResponse.parse({ rooms: [{ ...listed, isDefault: true }] });
+
+    expect(search.rooms.map((room) => room.archived)).toEqual([true]);
+    expect(search.messages.map((each) => each.roomArchived)).toEqual([true]);
+    expect(all.rooms.map((room) => room.isDefault)).toEqual([true]);
+  });
 });

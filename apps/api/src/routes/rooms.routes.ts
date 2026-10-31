@@ -126,6 +126,7 @@ export const roomRoutes = (deps: Deps) =>
           memberCount: room.memberCount,
           isMember: room.isMember,
           archived: room.archived,
+          isDefault: room.isDefault,
         })),
       };
       return c.json(body, 200);
@@ -135,10 +136,15 @@ export const roomRoutes = (deps: Deps) =>
       const found = await searchWork(deps, c.get("auth"), { query: c.req.valid("query").q });
       recordWorkSearch(found.rooms.length + found.messages.length > 0);
       const body: WorkSearchResponse = {
-        rooms: found.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
+        rooms: found.rooms.map((room) => ({
+          id: toPublicId("room", room.id),
+          name: room.name,
+          archived: room.archived,
+        })),
         messages: found.messages.map((message) => ({
           roomId: toPublicId("room", message.roomId),
           roomName: message.roomName,
+          roomArchived: message.roomArchived,
           seq: message.seq,
           author:
             message.author.type === "user"

@@ -196,10 +196,11 @@ it("an Owner who is not in the Room archives it, and All rooms says it is archiv
     author: { type: "user", id: olga.userId },
   });
   const all = await expectJson(await app.request("/rooms/all", { headers: session }), 200, AllRoomsResponse);
-  expect(all.rooms.map((room) => ({ name: room.name, archived: room.archived }))).toEqual(
+  // #711: and which one is the General, which is never archived.
+  expect(all.rooms.map((room) => ({ name: room.name, archived: room.archived, isDefault: room.isDefault }))).toEqual(
     expect.arrayContaining([
-      { name: "Launch", archived: true },
-      { name: "General", archived: false },
+      { name: "Launch", archived: true, isDefault: false },
+      { name: "General", archived: false, isDefault: true },
     ]),
   );
 });
@@ -281,6 +282,33 @@ it("an archived Room refuses every write with room_archived, and is still read",
     name: "Launch",
     archived: true,
   });
+});
+
+// fails if: an archived Room lets its people, roles, agents or Collections change, or keeps a member from leaving it
+// (#711)
+it("an archived Room refuses managing its people, agents and Collections, and a member still leaves it", async () => {
+  const s = await scenario();
+  const { app, session, roomId } = s;
+  expect((await archive(app, session, roomId)).status).toBe(201);
+  const send = (who: Headers, method: "DELETE" | "PATCH", path: string, body: object = {}) =>
+    app.request(path, { method, headers: json(who), body: JSON.stringify({ eventId: nextEventId(), ...body }) });
+
+  const changes: Array<[string, Response | Promise<Response>]> = [
+    ["remove a member", send(session, "DELETE", `/rooms/${roomId}/members/${s.bea.userId}`)],
+    ["change a role", send(session, "PATCH", `/rooms/${roomId}/members/${s.bea.userId}`, { role: "admin" })],
+    ["remove an agent", send(session, "DELETE", `/rooms/${roomId}/agents/${s.atlasId}`)],
+    ["unlink a Collection", send(session, "DELETE", `/rooms/${roomId}/collections/${s.collectionId}`)],
+  ];
+  const codes: Record<string, unknown> = {};
+  for (const [name, request] of changes) {
+    const answer = await request;
+    codes[name] = `${answer.status} ${Problem.parse(await answer.json()).code}`;
+  }
+
+  expect(codes).toEqual(Object.fromEntries(changes.map(([name]) => [name, "409 room_archived"])));
+  const left = await send(s.bea.session, "DELETE", `/rooms/${roomId}/members/${s.bea.userId}`);
+  expect((await expectJson(left, 201, RoomEvent)).type).toBe("member.removed");
+  expect(await roomsOf(app, s.bea.session, "?archived=true")).toEqual([]);
 });
 
 // fails if: the archived Room stays in its members' list, is not in their Archived one, or restoring is not the

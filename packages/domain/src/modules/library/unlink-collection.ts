@@ -13,7 +13,7 @@ import { markRoomCollectionRemoved } from "./room-collections.repo.ts";
 
 type UnlinkCollectionError = Extract<
   RoomCollectionRefusal,
-  { code: "room_not_found" | "not_room_admin" | "collection_not_in_room" | "event_id_conflict" }
+  { code: "room_not_found" | "not_room_admin" | "room_archived" | "collection_not_in_room" | "event_id_conflict" }
 >;
 
 /**
@@ -48,7 +48,9 @@ export async function unlinkCollection(
       authorize: async (tx) => {
         const room = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
         if (!room.ok) return room;
-        return canManageRoomCollections(room.value) ? ok(undefined) : err({ code: "not_room_admin" });
+        if (!canManageRoomCollections(room.value)) return err({ code: "not_room_admin" });
+        // #711: an archived Room keeps its Collections until it is restored.
+        return room.value.archived ? err({ code: "room_archived" }) : ok(undefined);
       },
       change: async (tx) => {
         // After the Room's row (ADR-0026, order of locks); a rename in progress finishes first.

@@ -20,7 +20,8 @@ const room = (n: number, name: string, extra: object) => ({
 const OLD = room(1, "Old launch", { isMember: false, archived: true });
 const DESIGN = room(2, "Design team", { isMember: true });
 const OPS = room(3, "Ops", { isMember: false });
-const ALL = { status: 200, body: { rooms: [OLD, DESIGN, OPS] } };
+const GENERAL = room(4, "General", { isMember: true, isDefault: true });
+const ALL = { status: 200, body: { rooms: [OLD, DESIGN, OPS, GENERAL] } };
 const ARCHIVED = {
   status: 201,
   body: {
@@ -67,8 +68,9 @@ async function ask(name: string) {
   return screen.findByRole("alertdialog", { name: `Archive ${name}?` });
 }
 
-// fails if: an archived Room has no badge, offers to be archived again, or the others lose their menu
-it("an archived Room has the Archived badge and no menu; the others have Archive in theirs", async () => {
+// fails if: an archived Room has no badge, offers to be archived again, the General offers Archive (#711), or the
+// others lose their menu
+it("an archived Room and the General have no menu; the others have Archive in theirs", async () => {
   renderAllRooms({});
 
   await screen.findByRole("list", { name: "Rooms of the workspace" });
@@ -76,8 +78,10 @@ it("an archived Room has the Archived badge and no menu; the others have Archive
     "Old launchArchivedAda Lovelace, Bea Souza2",
     "Design teamMemberAda Lovelace, Bea Souza3",
     "OpsAda Lovelace, Bea Souza4",
+    "GeneralMemberAda Lovelace, Bea Souza5",
   ]);
   expect(screen.queryByRole("button", { name: "Actions for Old launch" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Actions for General" })).toBeNull();
   expect(screen.getByRole("button", { name: "Actions for Ops" })).toBeEnabled();
 });
 

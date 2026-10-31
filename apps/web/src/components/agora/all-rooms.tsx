@@ -172,7 +172,8 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                           <span>{room.memberCount}</span>
                           <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
                         </a>
-                        {!room.archived && (
+                        {/* #711: neither an archived Room nor the General is archived. */}
+                        {!room.archived && !room.isDefault && (
                           <RowMenu
                             label={room.name}
                             open={menu === room.id}

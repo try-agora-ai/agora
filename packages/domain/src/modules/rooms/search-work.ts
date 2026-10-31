@@ -6,10 +6,12 @@ import { canReadRoom } from "../policy/index.ts";
 import { searchMessagesOfCaller, searchRoomsOfCaller } from "./rooms.repo.ts";
 
 export type WorkSearch = {
-  rooms: Array<{ id: string; name: string }>;
+  /** #711: an archived Room is found as any other, and says it is archived. */
+  rooms: Array<{ id: string; name: string; archived: boolean }>;
   messages: Array<{
     roomId: string;
     roomName: string;
+    roomArchived: boolean;
     seq: number;
     author: { type: "user" | "agent"; id: string; name: string };
     createdAt: Date;
@@ -54,10 +56,11 @@ export async function searchWork(deps: { db: Db }, auth: AuthContext, input: { q
     findAgentSummaries(deps.db, auth, authorIds("agent")),
   ]);
   return {
-    rooms: read(rooms).map((listed) => ({ id: listed.id, name: listed.name })),
+    rooms: read(rooms).map((listed) => ({ id: listed.id, name: listed.name, archived: listed.archived })),
     messages: readable.map((message) => ({
       roomId: message.roomId,
       roomName: message.roomName,
+      roomArchived: message.roomArchived,
       seq: message.seq,
       author: {
         ...message.author,

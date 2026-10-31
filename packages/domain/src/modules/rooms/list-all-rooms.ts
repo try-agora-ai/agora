@@ -8,6 +8,8 @@ import { listMembersOfWorkspaceRooms, listRoomsOfWorkspace, type RoomView } from
 export type RoomOfWorkspace = RoomView & {
   /** #439: archived, read-only and out of its members' lists. */
   archived: boolean;
+  /** #711: the workspace's default Room, which is never archived. */
+  isDefault: boolean;
   admins: Array<{ userId: string; name: string }>;
   memberCount: number;
   /** Whether the Owner looking is an active member of it. */

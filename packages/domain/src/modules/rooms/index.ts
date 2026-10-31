@@ -44,7 +44,7 @@ export { listRoomEvents } from "./list-room-events.ts";
 export { listRooms } from "./list-rooms.ts";
 export { markRoomRead } from "./mark-room-read.ts";
 export { announceMemberAccessChanges, changeMemberAccessIn, type MemberAccessChange } from "./member-access.ts";
-export { authorizeAdding } from "./member-change.ts";
+export { authorizeInOpenRoom } from "./member-change.ts";
 export { openRoomForReading } from "./owner-opening.ts";
 export { type AgentRequestRefusal, postMessage } from "./post-message.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
