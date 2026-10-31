@@ -22,7 +22,8 @@ export type Route =
   | { kind: "tools" }
   | { kind: "tool"; toolId: string }
   | { kind: "skills" }
-  | { kind: "skill"; skillId: string };
+  | { kind: "skill"; skillId: string }
+  | { kind: "accounts" };
 
 export const AGENTS_PATH = "/library/agents";
 /** #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads. */
@@ -31,6 +32,8 @@ export const COLLECTIONS_PATH = "/library/collections";
 export const CONNECTIONS_PATH = "/library/connections";
 export const TOOLS_PATH = "/library/tools";
 export const SKILLS_PATH = "/library/skills";
+/** #624: the person's own accounts on the personal Tools; any person of the workspace opens it. */
+export const ACCOUNTS_PATH = "/accounts";
 // Files is a Connection of the list (design/240-library-connections, decision 2), at an address of its own.
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
@@ -53,6 +56,7 @@ export function routeOf(pathname: string): Route {
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
   if (path === TOOLS_PATH) return { kind: "tools" };
   if (path === SKILLS_PATH) return { kind: "skills" };
+  if (path === ACCOUNTS_PATH) return { kind: "accounts" };
   const skill = SKILL_PATH.exec(pathname);
   // An id that is not one reads as a Skill that does not exist, as the API answers it.
   if (skill?.[1]) return { kind: "skill", skillId: safeDecode(skill[1]) ?? skill[1] };
@@ -81,7 +85,9 @@ export function routeOf(pathname: string): Route {
 }
 
 /** The page of Library a route is on, or `null` out of Library; read from the address alone, before Library loads. */
-export function libraryPageOf(route: Route): "agents" | "collections" | "connections" | "tools" | "skills" | null {
+export function libraryPageOf(
+  route: Route,
+): "agents" | "collections" | "connections" | "tools" | "skills" | "accounts" | null {
   switch (route.kind) {
     case "agents":
     case "new-agent":
@@ -102,6 +108,9 @@ export function libraryPageOf(route: Route): "agents" | "collections" | "connect
     case "skills":
     case "skill":
       return "skills";
+    // #624: a page of Library's area, which no item of its navigation names.
+    case "accounts":
+      return "accounts";
     default:
       return null;
   }

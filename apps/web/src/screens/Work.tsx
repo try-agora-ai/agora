@@ -43,6 +43,7 @@ import type { Realtime } from "@/lib/realtime.ts";
 import { withRoomMention } from "@/lib/room-mentions.ts";
 import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
 import {
+  ACCOUNTS_PATH,
   AGENTS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
@@ -571,6 +572,7 @@ export function Work({
             : undefined
         }
         onOpenManage={onOpenManage}
+        onOpenAccounts={() => go(ACCOUNTS_PATH)}
         user={user}
         workspace={workspace}
         rooms={rooms}

@@ -290,7 +290,10 @@ export function ToolPage({
               <>
                 <LockKeyhole aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                 {signedIn
-                  ? `Shared · signed in on ${dateText(new Date(tool.connectedAt))}. Agora renews the access on its own.`
+                  ? tool.accountMode === "personal"
+                    ? // #624: how many, never who (ADR-0078).
+                      `Personal · ${tool.connectedAccounts} ${tool.connectedAccounts === 1 ? "person" : "people"} connected their own account. Agora renews each one on its own.`
+                    : `Shared · signed in on ${dateText(new Date(tool.connectedAt))}. Agora renews the access on its own.`
                   : `Saved on ${dateText(new Date(tool.connectedAt))}. Agora never shows it again.`}
               </>
             )}

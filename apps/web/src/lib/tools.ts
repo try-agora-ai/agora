@@ -163,3 +163,7 @@ export async function goReconnectTool(
   }
   return `${tool.name} couldn't be reached. Try again in a few minutes.`;
 }
+
+/** #624: "Shared", or "Personal · 3" with how many people connected their own account; never who. */
+export const accountText = (tool: Tool) =>
+  tool.accountMode === "personal" ? `Personal · ${tool.connectedAccounts}` : "Shared";

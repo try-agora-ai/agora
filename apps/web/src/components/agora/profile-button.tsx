@@ -1,4 +1,4 @@
-import { ChevronsUpDown, LogOut } from "lucide-react";
+import { ChevronsUpDown, KeyRound, LogOut } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -16,6 +16,8 @@ type Props = {
   email: string;
   onSignOut: () => void;
   signingOut: boolean;
+  /** #624: opens My accounts. */
+  onOpenAccounts?: () => void;
 };
 
 /**
@@ -23,7 +25,7 @@ type Props = {
  * opens (design/180-profile-menu/, a proposal pending the founder). State=Open is Radix's `aria-expanded`, not a prop.
  * No workspace switching: the founder left it out of epic 1 (#171, #180).
  */
-export function ProfileButton({ name, email, onSignOut, signingOut }: Props) {
+export function ProfileButton({ name, email, onSignOut, signingOut, onOpenAccounts }: Props) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={signingOut}>
@@ -45,6 +47,7 @@ export function ProfileButton({ name, email, onSignOut, signingOut }: Props) {
           <span className="truncate text-xs leading-normal font-normal text-muted-foreground">{email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {onOpenAccounts && <MenuItem icon={KeyRound} label="My accounts" onSelect={onOpenAccounts} />}
         <MenuItem icon={LogOut} label="Sign out" onSelect={onSignOut} />
       </DropdownMenuContent>
     </DropdownMenu>

@@ -281,6 +281,8 @@ function ConnectStep({
   onBack,
 }: Props & { chosen: Chosen; onBack: () => void }) {
   const [method, setMethod] = useState<Method>("oauth");
+  // #624 (ADR-0078): signed in, the account agents act as is the shared one, or each person's own.
+  const [personal, setPersonal] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<ConnectField, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -314,7 +316,12 @@ function ConnectStep({
   async function signIn() {
     setSubmitting(true);
     setSubmitError(null);
-    const result = await startToolOAuth(client, { name, serverUrl, audience: null });
+    const result = await startToolOAuth(client, {
+      name,
+      serverUrl,
+      audience: null,
+      accountMode: personal ? "personal" : "shared",
+    });
     if (result.ok) return navigate(result.value.authorizationUrl);
     setSubmitting(false);
     if (result.failure !== "refused") return failed(result.failure);
@@ -486,9 +493,35 @@ function ConnectStep({
                 Paste a token
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="oauth" className="mt-2.5">
+            <TabsContent value="oauth" className="mt-2.5 flex flex-col gap-3">
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1 text-13 leading-4.25 font-medium">Agents act as</legend>
+                {(
+                  [
+                    [false, "The shared account", "One account of the workspace, for everyone."],
+                    [true, "Each person's own account", "Each person connects theirs in My accounts."],
+                  ] as const
+                ).map(([value, label, detail]) => (
+                  <label key={label} className="flex cursor-pointer items-start gap-2 text-sm leading-normal">
+                    <input
+                      type="radio"
+                      name="tool-account-mode"
+                      checked={personal === value}
+                      onChange={() => setPersonal(value)}
+                      disabled={submitting}
+                      className="mt-1"
+                    />
+                    <span className="flex flex-col">
+                      <span className="font-medium">{label}</span>
+                      <span className="text-xs text-muted-foreground">{detail}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
               <Notice variant="info">
-                {`Continue to ${named} and sign in with a dedicated account, like agora-bot@acme.com, not your own: agents act in ${named} as that account, and the tool keeps working when people leave. Agora keeps the access in its vault and renews it.`}
+                {personal
+                  ? `Continue to ${named} and sign in once, so Agora can list what it offers. Then each person connects their own account, and agents act in ${named} as whoever asked them; what they read shows in the Room.`
+                  : `Continue to ${named} and sign in with a dedicated account, like agora-bot@acme.com, not your own: agents act in ${named} as that account, and the tool keeps working when people leave. Agora keeps the access in its vault and renews it.`}
               </Notice>
             </TabsContent>
             <TabsContent value="api_key" className="mt-2.5 flex flex-col gap-4">

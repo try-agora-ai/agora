@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { forgetAttempt, type ProviderReturn, providerReturnOf, readAttempt } from "@/lib/connections.ts";
-import { CONNECTIONS_PATH, connectionPath, routeOf, TOOLS_PATH, toolPath } from "@/lib/route.ts";
+import { ACCOUNTS_PATH, CONNECTIONS_PATH, connectionPath, routeOf, TOOLS_PATH, toolPath } from "@/lib/route.ts";
 import { type ToolReturn, toolReturnOf } from "@/lib/tools.ts";
 
 /** Where the provider's return lands: a reconnection on its Connection, anything else on the list. */
@@ -37,12 +37,15 @@ export function useProviderReturn(initialPath: string, initialSearch: string): P
   const [opened] = useState(() => {
     const kind = routeOf(initialPath).kind;
     const providerReturn = kind === "connections" ? providerReturnOf(initialSearch, readAttempt()) : null;
-    const toolReturn = kind === "tools" ? toolReturnOf(initialSearch) : null;
+    const toolReturn = kind === "tools" || kind === "accounts" ? toolReturnOf(initialSearch) : null;
+    // #624: a person's own account comes back to My accounts, and stays there.
     const landing =
       providerReturn !== null
         ? landingOf(providerReturn)
         : toolReturn !== null
-          ? toolLandingOf(toolReturn)
+          ? kind === "accounts"
+            ? ACCOUNTS_PATH
+            : toolLandingOf(toolReturn)
           : initialPath;
     return { providerReturn, toolReturn, landing };
   });
