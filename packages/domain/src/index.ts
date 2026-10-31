@@ -200,7 +200,6 @@ export {
   type AgentTool,
   type AgentTranscript,
 } from "./ports/agent-runtime.ts";
-export type { CatalogClient } from "./ports/connection-credentials.ts";
 export type { SourceRootList, SourceSync } from "./ports/library-sources.ts";
 export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";
 export type { ToolOperationsError } from "./ports/tool-operations.ts";

@@ -207,7 +207,7 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
   }
 
   /** #642: the Owner authorizes at the MCP server's authorization server, which will grant `token`. */
-  approveMcp(authorizationUrl: string, token: string): ProviderReturn {
+  approveMcp(authorizationUrl: string, token: string): { state: string; code: string } {
     const state = new URL(authorizationUrl).searchParams.get("state") ?? "";
     const code = `code-${uuidv7(new Date())}`;
     this.mcpCodes.set(code, { state, token });
