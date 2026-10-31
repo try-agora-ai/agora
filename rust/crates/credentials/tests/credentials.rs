@@ -297,6 +297,7 @@ async fn the_reconnection_stores_its_new_refresh_token() {
     let context = Context {
         workspace: WorkspaceId::parse(&ws).unwrap(),
         connection: ConnectionId::parse(&conn).unwrap(),
+        person: None,
         field: Field::RefreshToken,
     };
     let opened = Cipher::from_environment_key(&KEY).open(1, &sealed, &context);

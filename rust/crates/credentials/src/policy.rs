@@ -44,6 +44,8 @@ pub enum Operation {
     McpAuthorizationUrl,
     /// #628: the exchange of its code for the Connection's credential.
     McpConnect,
+    /// #673: a member's own authorization at a Tool's server.
+    McpPersonalAuthorizationUrl,
 }
 
 impl Operation {
@@ -60,6 +62,7 @@ impl Operation {
             Self::Invalidate => "invalidate",
             Self::McpAuthorizationUrl => "mcp_authorization_url",
             Self::McpConnect => "mcp_connect",
+            Self::McpPersonalAuthorizationUrl => "mcp_personal_authorization_url",
         }
     }
 }
@@ -81,6 +84,7 @@ pub fn can(service: Service, operation: Operation) -> bool {
                 | Operation::Invalidate
                 | Operation::McpAuthorizationUrl
                 | Operation::McpConnect
+                | Operation::McpPersonalAuthorizationUrl
         ) | (Service::Connectors | Service::RunWorker, Operation::ReadAccessToken)
     )
 }
@@ -117,6 +121,9 @@ mod tests {
             (Service::Api, Operation::McpConnect, true),
             (Service::Connectors, Operation::McpConnect, false),
             (Service::RunWorker, Operation::McpConnect, false),
+            (Service::Api, Operation::McpPersonalAuthorizationUrl, true),
+            (Service::Connectors, Operation::McpPersonalAuthorizationUrl, false),
+            (Service::RunWorker, Operation::McpPersonalAuthorizationUrl, false),
             (Service::Connectors, Operation::Reconnect, false),
             (Service::Connectors, Operation::Invalidate, false),
             (Service::Connectors, Operation::AuthorizationUrl, false),

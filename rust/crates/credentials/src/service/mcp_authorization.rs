@@ -8,10 +8,13 @@ use uuid::Uuid;
 use super::oauth_flow::check_redirect;
 use super::{MAX_FIELD_BYTES, Vault, VaultError};
 use crate::cipher::{Context, Field};
-use crate::contract::{AuthorizationUrlResponse, McpAuthorizationUrlRequest, Secret};
+use crate::contract::{
+    AuthorizationUrlResponse, McpAuthorizationUrlRequest, McpPersonalAuthorizationUrlRequest, Secret,
+};
 use crate::ids::{ConnectionId, WorkspaceId};
 use crate::mcp_oauth::{self, Authorization, Discovered, McpOAuthError, Registered};
 use crate::mcp_store::{self, ClientKey, NewAuthorization, NewClient};
+use crate::store;
 
 impl From<McpOAuthError> for VaultError {
     fn from(error: McpOAuthError) -> Self {
@@ -78,6 +81,7 @@ impl Vault {
         let context = Context {
             workspace: request.workspace_id,
             connection: request.connection_id,
+            person: None,
             field: Field::CodeVerifier,
         };
         let code_verifier = self
@@ -99,6 +103,7 @@ impl Vault {
                 scope,
                 redirect_uri: &request.redirect_uri,
                 token_endpoint: &discovered.token_endpoint,
+                person: None,
             },
         )
         .await?;
@@ -116,6 +121,82 @@ impl Vault {
                 challenge: &pkce.challenge,
                 resource: &discovered.resource,
                 scope,
+            },
+        )?;
+        Ok(AuthorizationUrlResponse { authorization_url })
+    }
+
+    /// #673 (ADR-0077, D3): a member's own authorization at a Tool's server, with the client, the resource and the scope
+    /// of the workspace's connection of the same Connection, and a new PKCE verifier sealed for this person. It never
+    /// discovers nor registers: a Connection without the workspace's OAuth connection (a Tool of API key, or none yet) is
+    /// not found. The return address is the client's, as the authorization server knows it.
+    pub async fn mcp_personal_authorization_url(
+        &self,
+        request: McpPersonalAuthorizationUrlRequest,
+    ) -> Result<AuthorizationUrlResponse, VaultError> {
+        check_redirect(&request.redirect_uri)?;
+        if request.state.expose().len() > MAX_FIELD_BYTES {
+            return Err(VaultError::InvalidRequest(format!(
+                "a field is longer than {MAX_FIELD_BYTES} bytes"
+            )));
+        }
+        let workspace = request.workspace_id;
+        mcp_store::delete_expired_authorizations(&self.pool, workspace).await?;
+        let shared = store::find_credential_of_connection(&self.pool, workspace, request.connection_id)
+            .await?
+            .ok_or(VaultError::NotFound)?;
+        let grant = shared.oauth.ok_or(VaultError::NotFound)?;
+        let client = mcp_store::find_client_endpoints(&self.pool, workspace, grant.client)
+            .await?
+            .ok_or(VaultError::NotFound)?;
+        if client.redirect_uri != request.redirect_uri {
+            return Err(VaultError::InvalidRequest(
+                "redirect_uri is not the one the client was registered with".to_string(),
+            ));
+        }
+        let pkce = mcp_oauth::pkce();
+        let context = Context {
+            workspace,
+            connection: request.connection_id,
+            person: Some(request.user_id),
+            field: Field::CodeVerifier,
+        };
+        let code_verifier = self
+            .cipher
+            .seal(pkce.verifier.expose(), &context)
+            .map_err(VaultError::Seal)?;
+        let state_sha256 = Sha256::digest(request.state.expose().as_bytes());
+        let inserted = mcp_store::insert_authorization(
+            &self.pool,
+            NewAuthorization {
+                workspace,
+                connection: request.connection_id,
+                client: grant.client,
+                state_sha256: &state_sha256,
+                code_verifier,
+                key_version: self.cipher.version(),
+                resource: &grant.resource,
+                scope: shared.scope.as_deref(),
+                redirect_uri: &request.redirect_uri,
+                token_endpoint: &grant.token_endpoint,
+                person: Some(request.user_id.uuid()),
+            },
+        )
+        .await?;
+        if !inserted {
+            return Err(VaultError::InvalidRequest(
+                "the state is already used by another authorization".to_string(),
+            ));
+        }
+        let authorization_url = mcp_oauth::authorization_url(
+            &client.authorization_endpoint,
+            &Authorization {
+                client_id: &client.client_id,
+                redirect_uri: &request.redirect_uri,
+                state: request.state.expose(),
+                challenge: &pkce.challenge,
+                resource: &grant.resource,
+                scope: shared.scope.as_deref(),
             },
         )?;
         Ok(AuthorizationUrlResponse { authorization_url })
@@ -185,6 +266,7 @@ impl Vault {
         let context = Context {
             workspace,
             connection: ConnectionId::from_uuid(client),
+            person: None,
             field: Field::ClientSecret,
         };
         let sealed = self.cipher.seal(secret.expose(), &context).map_err(VaultError::Seal)?;
