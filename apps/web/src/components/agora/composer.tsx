@@ -190,6 +190,8 @@ export function Composer({
   // The files as of the last change, for several files chosen, dropped or pasted before the next render.
   const filesNow = useRef<DraftFile[]>([]);
   const chooser = useRef<HTMLInputElement>(null);
+  // A new file input after each choice, so the same file can be chosen again once it was removed.
+  const [chooserFresh, setChooserFresh] = useState(false);
 
   const query = mentionQuery(draft, caret);
   const listOpen = query !== null && query.at !== dismissedAt;
@@ -280,8 +282,7 @@ export function Composer({
   }
 
   /** #709: each file goes to the Room at once, and shows as a chip until the message is sent or it is removed. */
-  function attach(chosen: File[]) {
-    if (!onAttach) return;
+  function attach(send: ComposerAttach, chosen: File[]) {
     for (const [index, file] of chosen.entries()) {
       if (filesNow.current.length >= MAX_ATTACHMENTS) {
         setRefusal(TOO_MANY_FILES_TEXT);
@@ -294,7 +295,7 @@ export function Composer({
       }
       const key = `${Date.now()}-${index}-${file.name}`;
       updateFiles([...filesNow.current, { key, name: file.name, attachment: null }]);
-      void onAttach(file).then((result) => {
+      void send(file).then((result) => {
         const others = filesNow.current.filter((each) => each.key !== key);
         // Removed while it was on its way: it is not part of the message anymore.
         if (others.length === filesNow.current.length) return;
@@ -313,20 +314,24 @@ export function Composer({
   function onDrop(event: DragEvent<HTMLFormElement>) {
     if (!onAttach || event.dataTransfer.files.length === 0) return;
     event.preventDefault();
-    attach(Array.from(event.dataTransfer.files));
+    attach(onAttach, Array.from(event.dataTransfer.files));
   }
 
   function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     if (!onAttach || event.clipboardData.files.length === 0) return;
     event.preventDefault();
-    attach(Array.from(event.clipboardData.files));
+    attach(onAttach, Array.from(event.clipboardData.files));
   }
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (files.some((file) => file.attachment === null)) {
-      setRefusal(ATTACHING_TEXT);
-      return;
+    const attachments: AttachmentResponse[] = [];
+    for (const file of files) {
+      if (file.attachment === null) {
+        setRefusal(ATTACHING_TEXT);
+        return;
+      }
+      attachments.push(file.attachment);
     }
     const refused = refusalOf(draft.text);
     setRefusal(refused);
@@ -336,7 +341,6 @@ export function Composer({
     dictation.stop();
     change(emptyDraft, 0);
     setRefusal(null);
-    const attachments = files.flatMap((file) => file.attachment ?? []);
     updateFiles([]);
     onSend(text, { mentions, mentionSpans, ...(attachments.length > 0 && { attachments }) });
   }
@@ -497,6 +501,7 @@ export function Composer({
               {onAttach && (
                 <>
                   <input
+                    key={String(chooserFresh)}
                     ref={chooser}
                     type="file"
                     multiple
@@ -505,9 +510,8 @@ export function Composer({
                     tabIndex={-1}
                     className="sr-only"
                     onChange={(event) => {
-                      attach(Array.from(event.target.files ?? []));
-                      // The same file can be chosen again after it was removed.
-                      event.target.value = "";
+                      attach(onAttach, Array.from(event.target.files ?? []));
+                      setChooserFresh((fresh) => !fresh);
                     }}
                   />
                   <ComposerAction label="Attach files" onClick={() => chooser.current?.click()}>

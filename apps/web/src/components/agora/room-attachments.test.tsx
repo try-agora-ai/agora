@@ -1,6 +1,6 @@
 import { PostMessageBody } from "@agora/contracts";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -13,7 +13,7 @@ const ADA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovela
 const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const PLAN = { id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1", name: "Plan.md", kind: "md", sizeBytes: 6 };
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () => void = () => undefined) {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
     ...routes,
@@ -36,7 +36,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
       workspaceName="Acme"
       user={ADA}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
+      onSignedOut={onSignedOut}
       onRemoved={() => undefined}
     />,
   );
@@ -90,4 +90,89 @@ it("a file the API refuses says why, as the API said it", async () => {
   choose(new File(["x"], "Plan.md"));
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Plan.md was not attached. Send a file of at most 10 MB.");
+});
+
+const EVENTS = `/api/rooms/${ROOM_ID}/events`;
+const MESSAGES = `POST /api/rooms/${ROOM_ID}/messages`;
+const ATTACHMENTS = `POST /api/rooms/${ROOM_ID}/attachments`;
+const send = (text: string) => {
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+};
+
+// fails if: a file that did not reach the API is not said, or a lost session does not sign the person out
+it("a file that does not reach the API asks to try again, and a lost session signs out", async () => {
+  const onSignedOut = vi.fn();
+  renderRoom(
+    {
+      [ATTACHMENTS]: [
+        new TypeError("offline"),
+        { status: 401, body: { type: "about:blank", status: 401, code: "unauthenticated", title: "Sign in" } },
+      ],
+    },
+    onSignedOut,
+  );
+  await screen.findByRole("textbox", { name: "Message" });
+
+  choose(new File(["x"], "Plan.md"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Plan.md was not attached. Try again in a moment.");
+  expect(onSignedOut).not.toHaveBeenCalled();
+  choose(new File(["x"], "Notes.md"));
+
+  await waitFor(() => expect(onSignedOut).toHaveBeenCalledOnce());
+});
+
+// fails if: a message the API refuses comes back without its files
+it("a message the API refuses comes back to the composer with its files", async () => {
+  renderRoom({
+    [ATTACHMENTS]: { status: 201, body: PLAN },
+    [MESSAGES]: {
+      status: 400,
+      body: {
+        type: "about:blank",
+        status: 400,
+        code: "validation_failed",
+        title: "Invalid",
+        detail: "text: Too long.",
+      },
+    },
+  });
+  await screen.findByRole("textbox", { name: "Message" });
+  choose(new File(["# Plan"], "Plan.md"));
+  await waitFor(() => expect(screen.getByRole("listitem")).toHaveAttribute("aria-busy", "false"));
+
+  send("See the plan");
+
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("See the plan"));
+  expect(screen.getByRole("list", { name: "Attachments" })).toHaveTextContent("Plan.md");
+});
+
+// fails if: a message without files or mentions is sent with empty lists, or a message of the log without files breaks
+it("a message without files is sent and shown without any", async () => {
+  const api = renderRoom({
+    [EVENTS]: {
+      status: 200,
+      body: {
+        events: [
+          {
+            seq: 1,
+            eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+            type: "message.posted",
+            author: { type: "user", id: ADA.id },
+            payload: { text: "Earlier" },
+            createdAt: "2026-10-02T10:00:00.000Z",
+          },
+        ],
+        lastSeq: 1,
+      },
+    },
+    [MESSAGES]: { status: 503, body: {} },
+  });
+  expect(await screen.findByText("Earlier")).toBeInTheDocument();
+
+  send("plain");
+
+  await waitFor(() => expect(api.requests).toContain(MESSAGES));
+  expect(Object.keys(Object(api.bodies.at(-1))).sort()).toEqual(["eventId", "text"]);
+  expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
 });

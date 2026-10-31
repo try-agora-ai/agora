@@ -192,3 +192,126 @@ it("a message the API gives back keeps its files", async () => {
 
   expect(within(chips() ?? document.body).getByRole("listitem")).toHaveTextContent("Plan.md");
 });
+
+const NOTES: AttachmentResponse = { ...PLAN, id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2", name: "Notes.md" };
+
+// fails if: one file's answer lands on another, a refusal takes both, or removing one takes the other
+it("two files are each answered on their own, and removing one keeps the other", async () => {
+  const files = attachments();
+  const onSend = renderComposer(files.onAttach);
+  expect(chips()).not.toBeInTheDocument();
+
+  choose(fileOf("Plan.md"), fileOf("Notes.md"));
+  const items = () => within(chips() ?? document.body).getAllByRole("listitem");
+  expect(items().map((item) => item.querySelector("svg.animate-spin") !== null)).toEqual([true, true]);
+  await files.answer({ ok: true, attachment: PLAN });
+  expect(items().map((item) => item.getAttribute("aria-busy"))).toEqual(["false", "true"]);
+  expect(items()[0]?.querySelector("svg.animate-spin")).toBeNull();
+  await files.answer({ ok: true, attachment: NOTES });
+  fireEvent.click(screen.getByRole("button", { name: "Remove Plan.md" }));
+  fireEvent.change(message(), { target: { value: "Notes" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+  expect(onSend).toHaveBeenCalledWith("Notes", { mentions: [], mentionSpans: [], attachments: [NOTES] });
+});
+
+// fails if: a refusal of one of two files takes the other off the message
+it("a refusal of one of two files keeps the other", async () => {
+  const files = attachments();
+  renderComposer(files.onAttach);
+
+  choose(fileOf("Plan.md"), fileOf("Notes.md"));
+  await files.answer({ ok: false, message: "Try again in a moment." });
+
+  expect(
+    within(chips() ?? document.body)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Notes.md"]);
+});
+
+// fails if: a file removed while on its way comes back when the Room answers
+it("a file removed while on its way does not come back", async () => {
+  const files = attachments();
+  renderComposer(files.onAttach);
+  choose(fileOf("Plan.md"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove Plan.md" }));
+  await files.answer({ ok: true, attachment: PLAN });
+
+  expect(chips()).not.toBeInTheDocument();
+});
+
+// fails if: dropping or pasting what is not a file is taken from the browser, so pasted text never reaches the message
+it("dropping or pasting without files is left to the browser; with files the composer takes it", () => {
+  const files = attachments();
+  renderComposer(files.onAttach);
+  const form = message().closest("form") ?? document.body;
+
+  expect(fireEvent.dragOver(form)).toBe(false);
+  expect(fireEvent.drop(form, { dataTransfer: { files: [] } })).toBe(true);
+  expect(fireEvent.paste(message(), { clipboardData: { files: [] } })).toBe(true);
+  expect(fireEvent.drop(form, { dataTransfer: { files: [fileOf("a.md")] } })).toBe(false);
+  expect(fireEvent.paste(message(), { clipboardData: { files: [fileOf("b.md")] } })).toBe(false);
+});
+
+// fails if: a composer that cannot attach offers the clip, or takes a dropped or pasted file
+it("without attaching, there is no clip and dropped or pasted files are left to the browser", () => {
+  render(
+    <Composer
+      roomName="launch-plan"
+      onSend={vi.fn()}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[]}
+      onViewMembers={noop}
+    />,
+  );
+  const form = message().closest("form") ?? document.body;
+
+  expect(screen.queryByRole("button", { name: "Attach files" })).not.toBeInTheDocument();
+  expect(fireEvent.dragOver(form)).toBe(true);
+  expect(fireEvent.drop(form, { dataTransfer: { files: [fileOf("a.md")] } })).toBe(true);
+  expect(fireEvent.paste(message(), { clipboardData: { files: [fileOf("b.md")] } })).toBe(true);
+});
+
+// fails if: the hidden chooser is reached by Tab, or the same file cannot be chosen again after a choice
+it("the file chooser stays out of the Tab order and is new after each choice", () => {
+  renderComposer(attachments().onAttach);
+  const before = chooser();
+
+  choose(fileOf("Plan.md"));
+
+  expect(before).toHaveAttribute("tabindex", "-1");
+  expect(chooser()).not.toBe(before);
+});
+
+// fails if: a message given back without files, or while files are already on it, changes the files
+it("a message given back without files keeps none, and does not replace files already attached", async () => {
+  const files = attachments();
+  const ref = createRef<ComposerHandle>();
+  render(
+    <Composer
+      ref={ref}
+      roomName="launch-plan"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[]}
+      onViewMembers={noop}
+      onAttach={files.onAttach}
+    />,
+  );
+
+  act(() => ref.current?.giveBack("hi", "Try again."));
+  expect(chips()).not.toBeInTheDocument();
+  expect(message()).toHaveValue("hi");
+  choose(fileOf("Notes.md"));
+  act(() => ref.current?.giveBack("again", "Try again.", [], undefined, [PLAN]));
+
+  expect(
+    within(chips() ?? document.body)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Notes.md"]);
+});

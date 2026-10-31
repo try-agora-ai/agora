@@ -134,3 +134,10 @@ it("a message's files show under its text, each a link that opens it", () => {
     ["Board.png", "/api/rooms/room_1/attachments/file_2", "_blank"],
   ]);
 });
+
+// fails if: a message without files shows an empty list of attachments
+it("a message without files shows no list of attachments", () => {
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea Souza" text="Hi." />);
+
+  expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+});
