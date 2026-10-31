@@ -1,21 +1,21 @@
 import { metrics } from "@opentelemetry/api";
-import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
-
-class MemoryReader extends MetricReader {
-  protected override onForceFlush(): Promise<void> {
-    return Promise.resolve();
-  }
-  protected override onShutdown(): Promise<void> {
-    return Promise.resolve();
-  }
-}
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+} from "@opentelemetry/sdk-metrics";
 
 /**
  * #709 review: the metrics the process records, kept in memory for a test that reads them, as the collector would get
  * them. Call it before anything is recorded: a counter is bound to the provider of its first use.
  */
 export function recordMetricsInMemory() {
-  const reader = new MemoryReader();
+  // Read on demand by `collect`; its own export, an hour apart, never comes in a test.
+  const reader = new PeriodicExportingMetricReader({
+    exporter: new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE),
+    exportIntervalMillis: 3_600_000,
+  });
   metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
   /** The metric `name` as recorded: its meter, unit, description and points, each by attributes and value. */
   return async (name: string) => {
