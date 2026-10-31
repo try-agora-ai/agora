@@ -557,14 +557,17 @@ it("each line says whether the reader may dismiss it and try it again: who asked
   const byMember = await attentionOf(app, beaSession, roomId);
   const byOutsider = await app.request(`/rooms/${roomId}/runs/attention`, { headers: linus });
 
-  expect(byAdmin.map(({ runId, canDismiss, canRetry }) => ({ runId, canDismiss, canRetry }))).toEqual([
-    { runId: adaRun, canDismiss: true, canRetry: true },
-    { runId: beaRun, canDismiss: true, canRetry: true },
-  ]);
-  expect(byMember.map(({ runId, canDismiss, canRetry }) => ({ runId, canDismiss, canRetry }))).toEqual([
-    { runId: adaRun, canDismiss: false, canRetry: false },
-    { runId: beaRun, canDismiss: true, canRetry: true },
-  ]);
+  // Both runs are asked for in the same millisecond of the test clock, so their order is not the point here.
+  const actionsOf = (runs: RunsNeedingAttentionResponse["runs"]) =>
+    Object.fromEntries(runs.map(({ runId, canDismiss, canRetry }) => [runId, { canDismiss, canRetry }]));
+  expect(actionsOf(byAdmin)).toEqual({
+    [adaRun]: { canDismiss: true, canRetry: true },
+    [beaRun]: { canDismiss: true, canRetry: true },
+  });
+  expect(actionsOf(byMember)).toEqual({
+    [adaRun]: { canDismiss: false, canRetry: false },
+    [beaRun]: { canDismiss: true, canRetry: true },
+  });
   expect((await expectJson(byOutsider, 404, Problem)).code).toBe("not_found");
 });
 
