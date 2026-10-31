@@ -466,7 +466,7 @@ it("a Connection that needs reconnecting offers Reconnect, and a Notion account 
   const row = await screen.findByRole("listitem", { name: "Notion" });
   expect(await within(row).findByText("Needs reconnecting")).toBeVisible();
   expect(within(row).getByText("Since Oct 16 · nothing new syncs")).toBeVisible();
-  fireEvent.click(within(row).getByRole("button", { name: "Open Notion" }));
+  fireEvent.click(within(row).getByRole("button", { name: "Notion" }));
   fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
   const dialog = await screen.findByRole("dialog", { name: "Reconnect Notion" });
   expect(dialog).toHaveTextContent("Sign in with an account of Acme HQ, the Notion workspace this Connection syncs.");
@@ -497,6 +497,33 @@ it("a Connection that needs reconnecting offers Reconnect, and a Notion account 
     "agora-admin@globex.com is in the Notion workspace Globex, not Acme HQ, so the Connection wasn't changed. Reconnect with an account of Acme HQ.",
   ]);
   expect(screen.getByRole("button", { name: "Reconnect" })).toBeVisible();
+});
+
+// fails if: a screen reader hears only the provider of a Connection that needs reconnecting, not its state (#637)
+it("a screen reader hears a Connection's row by its name, described by who connected it and that it needs reconnecting", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: NEEDS_RECONNECTING,
+      "/api/library/files": NO_FILES,
+    },
+    "/library/connections",
+  );
+
+  const row = await screen.findByRole("listitem", { name: "Notion" });
+  await within(row).findByText("Needs reconnecting");
+  const open = within(row).getAllByRole("button")[0];
+  expect(open).toHaveAccessibleName("Notion");
+  expect(open).toHaveAccessibleDescription(
+    "Connected by Ana Lima on Oct 3 · agora-admin@acme.com Needs reconnecting Since Oct 16 · nothing new syncs",
+  );
+  const files = within(screen.getByRole("listitem", { name: "Files" })).getAllByRole("button")[0];
+  expect(files).toHaveAccessibleName("Files");
+  expect(files).toHaveAccessibleDescription(
+    "Workspace uploads · PDF, DOCX, PPTX, TXT, MD, CSV · 50 MB per file Workspace Connection",
+  );
 });
 
 const SERVER_ERROR = {

@@ -125,6 +125,20 @@ it("removing a Collection in use without the number of Rooms says it is in Rooms
   expect(names()).toEqual(["Product docs", "Board materials"]);
 });
 
+// fails if: the row's name hides its columns from a screen reader, or says more than the Collection's name (#637)
+it("a screen reader hears each Collection's row by its name, described by its Connections and columns", async () => {
+  renderList({ "/api/collections": { status: 200, body: { collections: [PRODUCT_DOCS, BOARD], canCreate: true } } });
+
+  const row = await screen.findByRole("listitem", { name: "Board materials" });
+  const open = within(row).getAllByRole("button")[0];
+  expect(open).toHaveAccessibleName("Board materials");
+  await waitFor(() =>
+    expect(open).toHaveAccessibleDescription(
+      "From Google Drive Sources: 1 folder Access: Only Owners Used by: Not used yet",
+    ),
+  );
+});
+
 // fails if: a member gets "New collection" or a row menu, or the screen asks for what only Owners read (#258)
 it("a member sees only the Collections the API gives them, without actions", async () => {
   const shared = { ...PRODUCT_DOCS, canManage: false };

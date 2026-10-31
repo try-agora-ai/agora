@@ -1,6 +1,6 @@
 import type { CollectionListResponse, DataSourceListResponse } from "@agora/contracts";
 import { Folder } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { connectionsOf, countOf } from "@/lib/collections.ts";
 import { LibraryRow } from "./library-row.tsx";
@@ -56,11 +56,14 @@ export function CollectionCatalogItem({ collection, dataSources, onOpen, onEdit,
       onOpen={onOpen}
       columns={
         <span className={`${COLLECTION_COLUMNS} text-xs leading-5 text-muted-foreground`}>
+          {/* #637: the spaces between the cells and after each label keep the words apart in the row's description;
+          the grid and the start of a line do not lay them out. */}
           {cells.map(([label, text]) => (
-            <span key={label} className="truncate">
-              {text !== "" && <span className="sr-only">{label}: </span>}
-              {text}
-            </span>
+            <Fragment key={label}>
+              <span className="truncate">
+                {text !== "" && <span className="sr-only">{label}:</span>} {text}
+              </span>{" "}
+            </Fragment>
           ))}
         </span>
       }
