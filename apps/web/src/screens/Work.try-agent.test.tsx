@@ -19,6 +19,7 @@ const SCOUT: AgentResponse = {
   editedBy: ADA,
   canManage: true,
   tools: [],
+  skills: [],
 };
 const TEST_ROOM = {
   id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c7",

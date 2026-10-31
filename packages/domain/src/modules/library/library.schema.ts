@@ -5,7 +5,9 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
+  type PgTableExtraConfigValue,
   pgTable,
   text,
   timestamp,
@@ -473,5 +475,180 @@ export const oauthState = pgTable(
       "oauth_state_tool_check",
       sql`case when ${table.provider} = 'mcp' then (${table.toolId} is null) <> (${table.pendingTool} is null) else ${table.toolId} is null and ${table.pendingTool} is null end`,
     ),
+  ],
+);
+
+/**
+ * A Skill (glossary, #644): a package of instructions and resources an Owner writes once and agents use. `name` is the
+ * current version's. Archiving marks the row and keeps it (ADR-0024): the agents that have it keep using it (ADR-0080).
+ */
+export const skill = pgTable(
+  "skill",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // Written in the same transaction as the version it points to: the foreign key below is checked at commit
+    // (DEFERRABLE INITIALLY DEFERRED in migration 0039), because the Skill and its first version point at each other.
+    currentVersionId: uuid("current_version_id").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  // Typed: the Skill and its versions reference each other, and inferring the type would go around in a circle.
+  (table): PgTableExtraConfigValue[] => [
+    unique("skill_workspace_id_id_key").on(table.workspaceId, table.id),
+    foreignKey({
+      name: "skill_created_by_fk",
+      columns: [table.workspaceId, table.createdBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "skill_current_version_fk",
+      columns: [table.id, table.currentVersionId],
+      foreignColumns: [skillVersion.skillId, skillVersion.id],
+    }),
+    // The editor picks a Skill by its name; an archived one does not hold it.
+    uniqueIndex("skill_workspace_id_name_active_key")
+      .on(table.workspaceId, sql`lower(${table.name})`)
+      .where(sql`${table.status} = 'active'`),
+    check("skill_status_check", sql`${table.status} in ('active', 'archived')`),
+    check("skill_archived_at_check", sql`(${table.status} = 'archived') = (${table.archivedAt} is not null)`),
+  ],
+);
+
+/**
+ * One saved configuration of a Skill. Insert only, with its Collections and Tools: a trigger in migration 0039
+ * refuses any update or delete, so what a Skill said at a time can always be told.
+ */
+export const skillVersion = pgTable(
+  "skill_version",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    skillId: uuid("skill_id").notNull(),
+    number: integer("number").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    whenToUse: text("when_to_use").notNull(),
+    instructions: text("instructions").notNull(),
+    createdBy: uuid("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table): PgTableExtraConfigValue[] => [
+    foreignKey({
+      name: "skill_version_skill_fk",
+      columns: [table.workspaceId, table.skillId],
+      foreignColumns: [skill.workspaceId, skill.id],
+    }),
+    foreignKey({
+      name: "skill_version_created_by_fk",
+      columns: [table.workspaceId, table.createdBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    // Two edits at the same time cannot both become version n + 1.
+    uniqueIndex("skill_version_skill_id_number_key").on(table.skillId, table.number),
+    unique("skill_version_skill_id_id_key").on(table.skillId, table.id),
+    check("skill_version_number_check", sql`${table.number} > 0`),
+  ],
+);
+
+/** A Collection a Skill version brings. It grants nothing: a run cites it only in a Room that uses it (ADR-0080). */
+export const skillVersionCollection = pgTable(
+  "skill_version_collection",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    skillId: uuid("skill_id").notNull(),
+    skillVersionId: uuid("skill_version_id").notNull(),
+    collectionId: uuid("collection_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "skill_version_collection_skill_fk",
+      columns: [table.workspaceId, table.skillId],
+      foreignColumns: [skill.workspaceId, skill.id],
+    }),
+    foreignKey({
+      name: "skill_version_collection_version_fk",
+      columns: [table.skillId, table.skillVersionId],
+      foreignColumns: [skillVersion.skillId, skillVersion.id],
+    }),
+    foreignKey({
+      name: "skill_version_collection_collection_fk",
+      columns: [table.workspaceId, table.collectionId],
+      foreignColumns: [collection.workspaceId, collection.id],
+    }),
+    uniqueIndex("skill_version_collection_version_id_collection_id_key").on(table.skillVersionId, table.collectionId),
+  ],
+);
+
+/** A Tool a Skill version brings. It grants nothing: a run gets it only where the Room allows it (ADR-0064). */
+export const skillVersionTool = pgTable(
+  "skill_version_tool",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    skillId: uuid("skill_id").notNull(),
+    skillVersionId: uuid("skill_version_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "skill_version_tool_skill_fk",
+      columns: [table.workspaceId, table.skillId],
+      foreignColumns: [skill.workspaceId, skill.id],
+    }),
+    foreignKey({
+      name: "skill_version_tool_version_fk",
+      columns: [table.skillId, table.skillVersionId],
+      foreignColumns: [skillVersion.skillId, skillVersion.id],
+    }),
+    foreignKey({
+      name: "skill_version_tool_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    uniqueIndex("skill_version_tool_version_id_tool_id_key").on(table.skillVersionId, table.toolId),
+  ],
+);
+
+/**
+ * #644: a Skill an agent version uses, as `agent_version_tool` (ADR-0064) and for the same reason in the Library. It
+ * points at the Skill, not at one of its versions: a run reads the Skill's current version (ADR-0080). Insert only.
+ */
+export const agentVersionSkill = pgTable(
+  "agent_version_skill",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    agentVersionId: uuid("agent_version_id").notNull(),
+    skillId: uuid("skill_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "agent_version_skill_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "agent_version_skill_version_fk",
+      columns: [table.agentId, table.agentVersionId],
+      foreignColumns: [agentVersion.agentId, agentVersion.id],
+    }),
+    foreignKey({
+      name: "agent_version_skill_skill_fk",
+      columns: [table.workspaceId, table.skillId],
+      foreignColumns: [skill.workspaceId, skill.id],
+    }),
+    uniqueIndex("agent_version_skill_agent_version_id_skill_id_key").on(table.agentVersionId, table.skillId),
+    index("agent_version_skill_workspace_id_skill_id_idx").on(table.workspaceId, table.skillId),
   ],
 );

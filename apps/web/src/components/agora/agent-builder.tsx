@@ -64,8 +64,9 @@ type Props = Common & {
   agentId: string | null;
 };
 
-// The text fields; the Tools are picked in their own section (#390).
-type AgentField = Exclude<keyof AgentBody, "toolIds">;
+// The text fields; the Tools are picked in their own section (#390). #644: the Skills are picked in #645; left out,
+// the API keeps the agent's.
+type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds">;
 type Draft = Record<AgentField, string>;
 
 const FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model"];

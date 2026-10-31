@@ -18,6 +18,7 @@ const ATLAS: AgentResponse = {
   editedBy: { id: USER.id, name: USER.name },
   canManage: true,
   tools: [],
+  skills: [],
 };
 const MODELS = { status: 200, body: { models: [{ id: "gpt-5", name: "GPT-5", provider: "openai" }] } };
 const NO_TOOLS = { status: 200, body: { tools: [] } };

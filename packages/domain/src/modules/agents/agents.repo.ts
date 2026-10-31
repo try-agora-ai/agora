@@ -37,6 +37,8 @@ export type AgentFields = {
    * the agent has; an empty list takes them all away. Written by `AgentTools`, not with the version's row.
    */
   toolIds?: string[] | undefined;
+  /** #644: the Skills the agent uses, kept the same way as its Tools; written by `AgentSkills`. */
+  skillIds?: string[] | undefined;
 };
 
 const asStatus = (status: string): AgentStatus => {
