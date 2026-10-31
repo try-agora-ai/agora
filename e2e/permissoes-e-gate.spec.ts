@@ -138,7 +138,7 @@ async function tick(checkbox: Locator) {
 async function createCollection(page: Page, name: string, source: "Notion" | "Google Drive", root: string) {
   await openSidebarPage(page, "Library", "Collections");
   await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
-  await page.getByRole("button", { name: "New collection" }).click();
+  await page.getByRole("button", { name: "Create Collection", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New collection" })).toBeVisible();
   await page.getByRole("button", { name: `Expand ${source}` }).click();
   await tick(page.getByRole("checkbox", { name: root }));

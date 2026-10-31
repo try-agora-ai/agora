@@ -357,7 +357,7 @@ test("an agent mention delivers one formatted cited answer to all three people",
 
     await syncedSource(helena.page, "Notion", "Handbook");
     await helena.page.goto("/library/collections");
-    await helena.page.getByRole("button", { name: "New collection", exact: true }).click();
+    await helena.page.getByRole("button", { name: "Create Collection", exact: true }).click();
     await helena.page.getByRole("button", { name: "Expand Notion" }).click();
     await tick(helena.page.getByRole("checkbox", { name: "Handbook", exact: true }));
     const collection = `Handbook ${crypto.randomUUID().slice(0, 8)}`;
