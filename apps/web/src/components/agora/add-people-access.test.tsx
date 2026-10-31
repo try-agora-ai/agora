@@ -90,13 +90,13 @@ async function openAddPeople() {
   fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
   const panel = screen.getByRole("complementary", { name: "Room settings" });
   fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add people" });
-  await within(dialog).findByRole("checkbox", { name: /Diego Rocha/ });
-  return dialog;
+  const step = within(panel).getByRole("region", { name: "Add people to launch-plan" });
+  await within(step).findByRole("checkbox", { name: /Diego Rocha/ });
+  return step;
 }
 
-function rowOf(dialog: HTMLElement, name: string): HTMLElement {
-  const row = within(dialog)
+function rowOf(step: HTMLElement, name: string): HTMLElement {
+  const row = within(step)
     .getByRole("checkbox", { name: new RegExp(name) })
     .closest("li");
   if (row === null) throw new Error(`No row for ${name}`);
@@ -107,28 +107,28 @@ function rowOf(dialog: HTMLElement, name: string): HTMLElement {
 it("who lacks a Collection of the Room is listed turned off, with the Collections they lack and Request access", async () => {
   renderRoom({ [CANDIDATES]: CANDIDATE_LIST, [COLLECTIONS]: ROOM_COLLECTIONS });
 
-  const dialog = await openAddPeople();
+  const step = await openAddPeople();
 
   expect(
-    await within(dialog).findByText(
+    await within(step).findByText(
       "launch-plan uses Product docs and Sales playbook. Only people with access to both can join.",
     ),
   ).toBeVisible();
-  expect(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ })).toBeEnabled();
-  expect(within(dialog).getByRole("checkbox", { name: /Bruno Lima/ })).toBeDisabled();
-  expect(within(rowOf(dialog, "Bruno Lima")).getByText("No access to Sales playbook")).toBeVisible();
-  expect(within(rowOf(dialog, "Hugo Martins")).getByText("No access to Product docs and Sales playbook")).toBeVisible();
-  expect(within(rowOf(dialog, "Diego Rocha")).queryByRole("button", { name: "Request access" })).toBeNull();
-  expect(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
+  expect(within(step).getByRole("checkbox", { name: /Diego Rocha/ })).toBeEnabled();
+  expect(within(step).getByRole("checkbox", { name: /Bruno Lima/ })).toBeDisabled();
+  expect(within(rowOf(step, "Bruno Lima")).getByText("No access to Sales playbook")).toBeVisible();
+  expect(within(rowOf(step, "Hugo Martins")).getByText("No access to Product docs and Sales playbook")).toBeVisible();
+  expect(within(rowOf(step, "Diego Rocha")).queryByRole("button", { name: "Request access" })).toBeNull();
+  expect(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
 });
 
 // fails if: the people list omits a candidate or truncates the missing-access explanation beside its action
 it("the list includes every candidate and the full missing-access explanation", async () => {
   renderRoom({ [CANDIDATES]: CANDIDATE_LIST, [COLLECTIONS]: ROOM_COLLECTIONS });
-  const dialog = await openAddPeople();
+  const step = await openAddPeople();
 
-  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(4);
-  const hugo = rowOf(dialog, "Hugo Martins");
+  expect(within(step).getAllByRole("checkbox")).toHaveLength(4);
+  const hugo = rowOf(step, "Hugo Martins");
   expect(within(hugo).getByRole("checkbox", { name: /Hugo Martins/ })).toBeDisabled();
   expect(within(hugo).getByRole("button", { name: "Request access" })).toBeEnabled();
   const explanation = within(hugo).getByText("No access to Product docs and Sales playbook");
@@ -138,25 +138,25 @@ it("the list includes every candidate and the full missing-access explanation", 
   expect(getComputedStyle(explanation).textOverflow).not.toBe("ellipsis");
 });
 
-// fails if: Request access does not ask the API for that person, or the dialog does not confirm the email went out
-it("Request access emails the Owners: the row reads Requested and the dialog says what happens next", async () => {
+// fails if: Request access does not ask the API for that person, or the step does not confirm the email went out
+it("Request access emails the Owners: the row reads Requested and the step says what happens next", async () => {
   const api = renderRoom({
     [CANDIDATES]: CANDIDATE_LIST,
     [COLLECTIONS]: ROOM_COLLECTIONS,
     [ACCESS_REQUESTS]: { status: 201, body: { collections: [SALES] } },
   });
-  const dialog = await openAddPeople();
+  const step = await openAddPeople();
 
-  fireEvent.click(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+  fireEvent.click(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" }));
 
   expect(
-    await within(dialog).findByText(
+    await within(step).findByText(
       "We emailed the Owners. Bruno Lima can join once they have access to Sales playbook.",
     ),
   ).toBeVisible();
-  expect(within(rowOf(dialog, "Bruno Lima")).getByText("Requested")).toBeVisible();
-  expect(within(rowOf(dialog, "Bruno Lima")).queryByRole("button", { name: "Request access" })).toBeNull();
-  expect(within(rowOf(dialog, "Hugo Martins")).getByRole("button", { name: "Request access" })).toBeEnabled();
+  expect(within(rowOf(step, "Bruno Lima")).getByText("Requested")).toBeVisible();
+  expect(within(rowOf(step, "Bruno Lima")).queryByRole("button", { name: "Request access" })).toBeNull();
+  expect(within(rowOf(step, "Hugo Martins")).getByRole("button", { name: "Request access" })).toBeEnabled();
   expect(
     RequestAccessBody.array()
       .parse(api.bodies)
@@ -171,13 +171,13 @@ it("trying Request access again after a lost answer resends the same eventId", a
     [COLLECTIONS]: ROOM_COLLECTIONS,
     [ACCESS_REQUESTS]: [new Error("connection lost"), { status: 200, body: { collections: [SALES] } }],
   });
-  const dialog = await openAddPeople();
+  const step = await openAddPeople();
 
-  fireEvent.click(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" }));
-  expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
-  fireEvent.click(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+  fireEvent.click(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+  expect(await within(step).findByText("Could not reach Agora.")).toBeVisible();
+  fireEvent.click(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" }));
 
-  expect(await within(rowOf(dialog, "Bruno Lima")).findByText("Requested")).toBeVisible();
+  expect(await within(rowOf(step, "Bruno Lima")).findByText("Requested")).toBeVisible();
   const [first, second] = RequestAccessBody.array().parse(api.bodies);
   expect(second?.eventId).toBe(first?.eventId);
 });
@@ -198,12 +198,12 @@ it("a refused request says why, and the row keeps Request access", async () => {
       },
     },
   });
-  const dialog = await openAddPeople();
+  const step = await openAddPeople();
 
-  fireEvent.click(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" }));
+  fireEvent.click(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" }));
 
-  expect(await within(dialog).findByText("This person can already read every Collection the Room uses.")).toBeVisible();
-  expect(within(rowOf(dialog, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
+  expect(await within(step).findByText("This person can already read every Collection the Room uses.")).toBeVisible();
+  expect(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
 });
 
 // fails if: losing access after being chosen reads as a generic error, or the person can still be chosen and sent
@@ -226,20 +226,20 @@ it("someone who lost access after being chosen is named with the Collection, tur
       },
     ],
   });
-  const dialog = await openAddPeople();
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ }));
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Elisa Prado/ }));
+  const step = await openAddPeople();
+  fireEvent.click(within(step).getByRole("checkbox", { name: /Diego Rocha/ }));
+  fireEvent.click(within(step).getByRole("checkbox", { name: /Elisa Prado/ }));
 
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 2 members" }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 2 members" }));
 
   expect(
-    await within(dialog).findByText("Elisa Prado lost access to Sales playbook, so they weren't added."),
+    await within(step).findByText("Elisa Prado lost access to Sales playbook, so they weren't added."),
   ).toBeVisible();
-  expect(within(dialog).getByRole("checkbox", { name: /Elisa Prado/ })).toBeDisabled();
-  expect(within(dialog).getByRole("checkbox", { name: /Elisa Prado/ })).not.toBeChecked();
-  expect(within(rowOf(dialog, "Elisa Prado")).getByText("No access to Sales playbook")).toBeVisible();
-  expect(within(rowOf(dialog, "Elisa Prado")).getByRole("button", { name: "Request access" })).toBeEnabled();
-  expect(within(dialog).getByRole("button", { name: "Add members" })).toBeDisabled();
+  expect(within(step).getByRole("checkbox", { name: /Elisa Prado/ })).toBeDisabled();
+  expect(within(step).getByRole("checkbox", { name: /Elisa Prado/ })).not.toBeChecked();
+  expect(within(rowOf(step, "Elisa Prado")).getByText("No access to Sales playbook")).toBeVisible();
+  expect(within(rowOf(step, "Elisa Prado")).getByRole("button", { name: "Request access" })).toBeEnabled();
+  expect(within(step).getByRole("button", { name: "Add members" })).toBeDisabled();
   await waitFor(() =>
     expect(
       AddRoomMemberBody.array()
@@ -256,8 +256,8 @@ it("a Room without Collections states no requirement, and everyone can be chosen
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
   });
 
-  const dialog = await openAddPeople();
+  const step = await openAddPeople();
 
-  await waitFor(() => expect(within(dialog).queryByText(/Only people with access/)).toBeNull());
-  expect(within(dialog).getByRole("checkbox", { name: /Diego Rocha/ })).toBeEnabled();
+  await waitFor(() => expect(within(step).queryByText(/Only people with access/)).toBeNull());
+  expect(within(step).getByRole("checkbox", { name: /Diego Rocha/ })).toBeEnabled();
 });

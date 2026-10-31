@@ -197,11 +197,11 @@ async function showPanel(page: Page) {
   return panel;
 }
 
-/** Opens the Room's Collections and the dialog that adds one, and ticks `name` in it. */
+/** Opens the Room's Collections and the step that adds one, ticks `name` in it and adds it. */
 async function chooseToAdd(page: Page, name: string) {
   const panel = await showPanel(page);
   await panel.getByRole("button", { name: "Add Collection" }).click();
-  const dialog = page.getByRole("dialog", { name: `Add Collections to ${ROOM}` });
+  const dialog = panel.getByRole("region", { name: `Add Collections to ${ROOM}` });
   await tick(dialog.getByRole("checkbox", { name: new RegExp(name) }));
   await dialog.getByRole("button", { name: "Add 1 Collection" }).click();
   return dialog;
@@ -262,7 +262,7 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
   // says it did not send it)
   await test.step("1. the admin cannot add Igor, who lacks a Collection of the Room, and asks for his access", async () => {
     await (await showPanel(julia.page)).getByRole("button", { name: "Add people" }).click();
-    const dialog = julia.page.getByRole("dialog", { name: "Add people" });
+    const dialog = julia.page.getByRole("region", { name: /^Add people to / });
     const igor = dialog
       .getByRole("listitem")
       .filter({ has: julia.page.getByRole("checkbox", { name: /Igor Santos/ }) });
@@ -270,7 +270,7 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await expect(igor.getByText(`No access to ${SALES}`)).toBeVisible();
     await igor.getByRole("button", { name: "Request access" }).click();
     await expect(igor.getByText("Requested")).toBeVisible();
-    await julia.page.keyboard.press("Escape");
+    await dialog.getByRole("button", { name: "Back" }).click();
     await expect(dialog).toHaveCount(0);
 
     // The screen only shows the refusal: the API itself refuses the entry, whoever sends it.
@@ -299,12 +299,11 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
   // fails if: the link of a Collection a member lacks goes through, or the refusal does not name who lacks it
   await test.step("2. the admin cannot link a Collection that Bruno lacks, and sees his name", async () => {
     const dialog = await chooseToAdd(julia.page, PEOPLE);
-    const refused = julia.page.getByRole("dialog", { name: `Can't add ${PEOPLE}` });
+    const refused = dialog.getByRole("alert").filter({ hasText: `Can't add ${PEOPLE}` });
     await expect(refused).toBeVisible();
+    await expect(refused.getByRole("listitem")).toHaveText(["Bruno Martins"]);
+    await dialog.getByRole("button", { name: "Back" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(refused.getByRole("listitem")).toHaveText(["BMBruno Martins"]);
-    await refused.getByRole("button", { name: "Close" }).first().click();
-    await expect(refused).toHaveCount(0);
     await expect(conversation(julia.page).getByText(`Julia Reis added the Collection ${PEOPLE}`)).toHaveCount(0);
   });
 

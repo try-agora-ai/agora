@@ -34,7 +34,7 @@ async function members(page: Page) {
 
 async function addPerson(page: Page, email: string) {
   await (await members(page)).getByRole("button", { name: "Add people" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add people" });
+  const dialog = page.getByRole("region", { name: /^Add people to / });
   await dialog.getByText(email, { exact: true }).click();
   await withMemberAddDiagnostics(
     page,
@@ -332,13 +332,13 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     const path = await createRoom(admin.page, "Suspension");
     await addPerson(admin.page, "julia@northwind.test");
     await (await members(admin.page)).getByRole("button", { name: "Add Collection", exact: true }).click();
-    const collections = admin.page.getByRole("dialog", { name: "Add Collections to Suspension", exact: true });
+    const collections = admin.page.getByRole("region", { name: "Add Collections to Suspension", exact: true });
     await tick(collections.getByRole("checkbox", { name: new RegExp(name) }));
     await collections.getByRole("button", { name: "Add 1 Collection", exact: true }).click();
     await expect(collections).toHaveCount(0);
 
     await (await members(admin.page)).getByRole("button", { name: "Add people", exact: true }).click();
-    const people = admin.page.getByRole("dialog", { name: "Add people", exact: true });
+    const people = admin.page.getByRole("region", { name: /^Add people to / });
     const blocked = people
       .getByRole("listitem")
       .filter({ has: admin.page.getByRole("checkbox", { name: /Bruno Martins/ }) });
@@ -348,12 +348,13 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     await admin.page.keyboard.press("Enter");
     await expect(blocked.getByText("Requested", { exact: true })).toBeVisible();
     await expect(people.getByText(/^We emailed the Owners\./)).toBeVisible();
-    await admin.page.keyboard.press("Escape");
+    await people.getByRole("button", { name: "Back" }).click();
+    await expect(people).toHaveCount(0);
 
     worker = await startRunWorker(await model.start());
     model.willAnswer({ kind: "reply", text: "The agent's held reply", after: reply.promise });
     await (await members(admin.page)).getByRole("button", { name: "Add agent", exact: true }).click();
-    const agents = admin.page.getByRole("dialog", { name: "Add agent", exact: true });
+    const agents = admin.page.getByRole("region", { name: /^Add agents to / });
     await agents.getByText("Summarizes what the Room agreed on.", { exact: true }).click();
     await agents.getByRole("button", { name: "Add 1 agent", exact: true }).click();
     await expect(agents).toHaveCount(0);
@@ -438,7 +439,7 @@ test("two people create and join a shared Room using only the keyboard controls"
       .getByRole("button", { name: "Add people", exact: true }),
   );
   await admin.page.keyboard.press("Enter");
-  const people = admin.page.getByRole("dialog", { name: "Add people", exact: true });
+  const people = admin.page.getByRole("region", { name: /^Add people to / });
   const checkbox = people.getByRole("checkbox", { name: /Julia Reis/ });
   await expect(checkbox).toBeVisible();
   await tabTo(admin.page, checkbox);

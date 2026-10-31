@@ -95,19 +95,17 @@ it("the panel and Add Collections say where the items of each Collection come fr
   const panel = await openCollections();
   expect(await within(panel).findByText("Notion, Google Drive and Files · Added by Ada Lovelace")).toBeTruthy();
   fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
   const option = (name: string) =>
-    within(dialog)
+    within(step)
       .getByRole("checkbox", { name: new RegExp(name) })
       .closest("label");
-  await within(dialog).findByRole("checkbox", { name: /Onboarding/ });
-  expect(within(option("Onboarding") ?? dialog).getByText("From Google Drive and Files · 3 items")).toBeTruthy();
-  // The Room's list says where a Collection in the Room comes from, not how many items it has.
-  expect(within(option("Sales playbook") ?? dialog).getByText("From Notion, Google Drive and Files")).toBeTruthy();
+  await within(step).findByRole("checkbox", { name: /Onboarding/ });
+  expect(within(option("Onboarding") ?? step).getByText("From Google Drive and Files · 3 items")).toBeTruthy();
 });
 
 // fails if: the admin cannot add a Collection, is offered one the Room already uses, or the line does not show
-it("an admin adds a Collection: the dialog marks the one already in the Room, and the line joins the conversation", async () => {
+it("an admin adds a Collection: the step leaves out the one already in the Room, and the line joins the conversation", async () => {
   const api = renderRoom({
     [COLLECTIONS]: [
       { status: 200, body: { collections: [linked(SALES, "Sales playbook")] } },
@@ -119,24 +117,22 @@ it("an admin adds a Collection: the dialog marks the one already in the Room, an
 
   const panel = await openCollections();
   fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
-  const inRoom = await within(dialog).findByRole("checkbox", { name: /Sales playbook/ });
-  expect(inRoom).toHaveProperty("checked", true);
-  expect(inRoom).toHaveProperty("disabled", true);
-  expect(within(dialog).getByText("In this Room")).toBeTruthy();
-
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
+  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
+  expect(within(step).queryByRole("checkbox", { name: /Sales playbook/ })).toBeNull();
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
 
   expect(await screen.findByRole("note")).toHaveProperty("textContent", "Ada Lovelace added the Collection Onboarding");
   expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: ONBOARDING }]);
   expect(await within(panel).findByText("Onboarding")).toBeTruthy();
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() =>
+    expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
+  );
 });
 
-// fails if: after the first of two Collections is linked and the second fails, the first shows twice or can be chosen
-// again instead of being listed as in the Room
-it("when the second of two Collections fails, the first is listed once, in the Room, and only the second is left to add", async () => {
+// fails if: after the first of two Collections is linked and the second fails, the first can be chosen again or is
+// still counted
+it("when the second of two Collections fails, the first leaves the step, and only the second is left to add", async () => {
   const MARKETING = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3";
   const api = renderRoom({
     [COLLECTIONS]: [
@@ -160,18 +156,15 @@ it("when the second of two Collections fails, the first is listed once, in the R
 
   const panel = await openCollections();
   fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Marketing/ }));
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 2 Collections" }));
+  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(step).findByRole("checkbox", { name: /Marketing/ }));
+  fireEvent.click(within(step).getByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 2 Collections" }));
 
-  expect(await within(dialog).findByText("Could not reach Agora.")).toBeTruthy();
+  expect(await within(step).findByText("Could not reach Agora.")).toBeTruthy();
   await within(panel).findByText("Marketing");
-  const marketing = within(dialog).getAllByRole("checkbox", { name: /Marketing/ });
-  expect(marketing).toHaveLength(1);
-  expect(marketing[0]).toHaveProperty("disabled", true);
-  expect(within(dialog).getByText("In this Room")).toBeTruthy();
-  expect(within(dialog).getByRole("button", { name: "Add 1 Collection" })).toBeTruthy();
+  await waitFor(() => expect(within(step).queryByRole("checkbox", { name: /Marketing/ })).toBeNull());
+  expect(within(step).getByRole("button", { name: "Add 1 Collection" })).toBeTruthy();
   expect(api.bodies).toEqual([
     { eventId: expect.any(String), collectionId: MARKETING },
     { eventId: expect.any(String), collectionId: ONBOARDING },
@@ -194,11 +187,11 @@ it("an admin who tries again after a lost answer resends the same eventId", asyn
 
   const panel = await openCollections();
   fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
-  expect(await within(dialog).findByText("Could not reach Agora.")).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
+  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
+  expect(await within(step).findByText("Could not reach Agora.")).toBeTruthy();
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
 
   expect(await screen.findByRole("note")).toHaveProperty("textContent", "Ada Lovelace added the Collection Onboarding");
   expect(api.bodies).toHaveLength(2);
@@ -232,18 +225,20 @@ it("a chosen Collection linked meanwhile by another admin leaves the selection, 
   const source = api.live.latest();
   act(() => source.emit("ready", { rooms: [] }));
   fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Sales playbook/ }));
-  expect(within(dialog).getByRole("button", { name: "Add 2 Collections" })).toBeTruthy();
+  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(step).getByRole("checkbox", { name: /Sales playbook/ }));
+  expect(within(step).getByRole("button", { name: "Add 2 Collections" })).toBeTruthy();
 
   act(() =>
     source.emit("room.event", { roomId: ROOM_ID, event: change(1, "collection.added", ONBOARDING, "Onboarding") }, "1"),
   );
 
-  expect(await within(dialog).findByText("In this Room")).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(within(step).queryByRole("checkbox", { name: /Onboarding/ })).toBeNull());
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
+  await waitFor(() =>
+    expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
+  );
   expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: SALES }]);
 });
 
@@ -283,27 +278,31 @@ it("a Collection linked through the live stream after a lost answer, removed and
   const source = api.live.latest();
   act(() => source.emit("ready", { rooms: [] }));
   fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  let dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Sales playbook/ }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 2 Collections" }));
-  expect(await within(dialog).findByText("Could not reach Agora.")).toBeTruthy();
+  let step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(step).getByRole("checkbox", { name: /Sales playbook/ }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 2 Collections" }));
+  expect(await within(step).findByText("Could not reach Agora.")).toBeTruthy();
   act(() =>
     source.emit("room.event", { roomId: ROOM_ID, event: change(1, "collection.added", ONBOARDING, "Onboarding") }, "1"),
   );
-  expect(await within(dialog).findByText("In this Room")).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(within(step).queryByRole("checkbox", { name: /Onboarding/ })).toBeNull());
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
+  await waitFor(() =>
+    expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
+  );
 
   fireEvent.click(await within(panel).findByRole("button", { name: "Remove Onboarding" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Remove Onboarding?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(within(panel).queryByText("Onboarding")).toBeNull());
   fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
-  dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
-  fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Onboarding/ }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 Collection" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
+  fireEvent.click(await within(step).findByRole("checkbox", { name: /Onboarding/ }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 Collection" }));
+  await waitFor(() =>
+    expect(within(panel).queryByRole("region", { name: "Add Collections to Launch plan" })).toBeNull(),
+  );
 
   expect(await within(panel).findByText("Onboarding")).toBeTruthy();
   expect(api.bodies).toEqual([
@@ -380,7 +379,7 @@ it.each([
 });
 
 // fails if: an admin without access to any Collection gets an empty list to submit instead of being told why
-it("an admin with access to no Collection is told to ask an Owner, with only Close", async () => {
+it("an admin with access to no Collection is told an Owner gives access, with nothing to add", async () => {
   renderRoom({
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
     [LINKABLE]: { status: 200, body: { collections: [] } },
@@ -388,14 +387,12 @@ it("an admin with access to no Collection is told to ask an Owner, with only Clo
 
   const panel = await openCollections();
   fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
 
-  expect(await within(dialog).findByText("You don't have access to any Collection")).toBeTruthy();
   expect(
-    within(dialog)
-      .getAllByRole("button")
-      .map((button) => button.textContent),
-  ).toEqual(["Close", "Close"]);
+    await within(step).findByText("No Collections available to add. An Owner gives access in Library → Collections."),
+  ).toBeTruthy();
+  expect(within(step).getByRole("button", { name: "Add Collections" })).toBeDisabled();
 });
 
 // fails if: the panel or Add Collections still say everyone reads the answers, the leak accepted until epic 3 (D14)
@@ -412,17 +409,18 @@ it("the panel and Add Collections say everyone in the Room needs access, not tha
     ),
   ).toBeTruthy();
   fireEvent.click(within(panel).getByRole("button", { name: "Add Collection" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  const step = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
 
   expect(
-    within(dialog).getByText(
-      "Agents in Launch plan will search what you add. Everyone in the Room needs access to it.",
+    within(step).getByText(
+      "Every active member must have access. Suspended members do not count when adding a Collection.",
     ),
   ).toBeTruthy();
 });
 
-// fails if: the refusal reads as a generic error, names the wrong people or more than five, or offers to add anyway
-it("when members lack access, the refusal names the first five who lack it, +N more, and offers only Close", async () => {
+// fails if: the refusal reads as a generic error or opens a dialog, names the wrong people or more than five, or
+// leaves the Collection chosen to send again
+it("when members lack access, the step names the first five who lack it, +N more, and adds nothing", async () => {
   const people = ["Bruno Lima", "Elisa Prado", "Fábio Nunes", "Gabriela Reis", "Hugo Martins", "Iris Melo", "João Paz"];
   const ids = people.map((_, i) => `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a4${i.toString().padStart(2, "0")}`);
   const joined = people.map((name, i) => ({
@@ -451,43 +449,33 @@ it("when members lack access, the refusal names the first five who lack it, +N m
   });
   const panel = await openCollections();
   fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const adding = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  const adding = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(adding).findByRole("checkbox", { name: /Sales playbook/ }));
 
   fireEvent.click(within(adding).getByRole("button", { name: "Add 1 Collection" }));
 
-  const refused = await screen.findByRole("dialog", { name: "Can't add Sales playbook" });
-  expect(
-    within(refused).getByText(
-      "Everyone in Launch plan needs access to a Collection before agents here can search it. 7 members don't have access to Sales playbook.",
-    ),
-  ).toBeTruthy();
+  const refused = await within(adding).findByRole("alert");
+  expect(within(refused).getByText("Can't add Sales playbook")).toBeVisible();
+  expect(within(refused).getByText("These people need access:")).toBeVisible();
   expect(
     within(refused)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["BLBruno Lima", "EPElisa Prado", "FNFábio Nunes", "GRGabriela Reis", "HMHugo Martins"]);
+  ).toEqual(["Bruno Lima", "Elisa Prado", "Fábio Nunes", "Gabriela Reis", "Hugo Martins"]);
   expect(within(refused).getByText("+2 more")).toBeTruthy();
   expect(
     within(refused).getByText(
       "Ask an Owner to give them access in Library → Collections, then add Sales playbook again.",
     ),
   ).toBeVisible();
-  expect(
-    within(refused)
-      .getAllByRole("button")
-      .map((button) => button.textContent),
-  ).toEqual(["Close", "Close"]);
-  expect(screen.queryByRole("dialog", { name: "Add Collections to Launch plan" })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(within(adding).getByRole("checkbox", { name: /Sales playbook/ })).not.toBeChecked();
+  expect(within(adding).getByRole("button", { name: "Add Collections" })).toBeDisabled();
   expect(api.bodies).toEqual([{ eventId: expect.any(String), collectionId: SALES }]);
-
-  const [close] = within(refused).getAllByRole("button", { name: "Close" });
-  if (close) fireEvent.click(close);
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-// fails if: a single member who lacks access is counted as "members", or a "+0 more" shows
-it("the refusal for one member says one member, with no +N more", async () => {
+// fails if: a single member who lacks access is not named, or a "+0 more" shows
+it("the refusal for one member names them, with no +N more", async () => {
   renderRoom({
     [COLLECTIONS]: { status: 200, body: { collections: [] } },
     [LINKABLE]: { status: 200, body: { collections: [{ id: SALES, name: "Sales playbook" }] } },
@@ -505,20 +493,15 @@ it("the refusal for one member says one member, with no +N more", async () => {
   });
   const panel = await openCollections();
   fireEvent.click(await within(panel).findByRole("button", { name: "Add Collection" }));
-  const adding = await screen.findByRole("dialog", { name: "Add Collections to Launch plan" });
+  const adding = within(panel).getByRole("region", { name: "Add Collections to Launch plan" });
   fireEvent.click(await within(adding).findByRole("checkbox", { name: /Sales playbook/ }));
   fireEvent.click(within(adding).getByRole("button", { name: "Add 1 Collection" }));
 
-  const refused = await screen.findByRole("dialog", { name: "Can't add Sales playbook" });
-  expect(
-    within(refused).getByText(
-      "Everyone in Launch plan needs access to a Collection before agents here can search it. 1 member doesn't have access to Sales playbook.",
-    ),
-  ).toBeTruthy();
+  const refused = await within(adding).findByRole("alert");
   expect(
     within(refused)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["BSBea Souza"]);
+  ).toEqual(["Bea Souza"]);
   expect(within(refused).queryByText(/more$/)).toBeNull();
 });

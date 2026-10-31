@@ -140,7 +140,7 @@ it("a member sees the list without Add people or admin actions, and only Leave R
   expect(openActions(panel, "Bea Souza (you)")).toEqual(["Leave Room"]);
 });
 
-// fails if: the dialog offers the wrong people, the search does not filter, or the chosen people are not added
+// fails if: the step offers the wrong people, the search does not filter, or the chosen people are not added
 it("Add people lists the workspace's people outside the Room, filters by name or email, and adds the chosen ones", async () => {
   const api = renderRoom({
     [EVENTS]: EMPTY,
@@ -161,21 +161,21 @@ it("Add people lists the workspace's people outside the Room, filters by name or
   const panel = await openMembers();
 
   fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add people" });
-  expect(within(dialog).getByText("PEOPLE IN ACME WORKSPACE")).toBeVisible();
-  await within(dialog).findByRole("checkbox", { name: /Cy Prado/ });
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Search" }), { target: { value: "dan@" } });
+  const step = within(panel).getByRole("region", { name: /^Add people to / });
+  expect(within(step).getByText("People in Acme workspace")).toBeVisible();
+  await within(step).findByRole("checkbox", { name: /Cy Prado/ });
+  fireEvent.change(within(step).getByRole("searchbox", { name: "Search people" }), { target: { value: "dan@" } });
   expect(
-    within(dialog)
+    within(step)
       .getAllByRole("checkbox")
       .map((option) => option.closest("label")?.textContent),
   ).toEqual(["DRDan Reisdan@example.com"]);
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Dan Reis/ }));
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Search" }), { target: { value: "" } });
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Cy Prado/ }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 2 members" }));
+  fireEvent.click(within(step).getByRole("checkbox", { name: /Dan Reis/ }));
+  fireEvent.change(within(step).getByRole("searchbox", { name: "Search people" }), { target: { value: "" } });
+  fireEvent.click(within(step).getByRole("checkbox", { name: /Cy Prado/ }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 2 members" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add people" })).toBeNull());
+  await waitFor(() => expect(within(panel).queryByRole("region", { name: /^Add people to / })).toBeNull());
   expect(
     AddRoomMemberBody.array()
       .parse(api.bodies)
@@ -453,7 +453,7 @@ it("a promotion then a demotion leave the person a member, whatever order the AP
 
 // fails if: trying again sends another eventId, so an add whose answer was lost after the commit cannot be recovered
 it.each([new Error("connection lost"), { status: 503, body: {} }])(
-  "trying again after a lost answer sends the same eventId, and the stored add closes the dialog (%j)",
+  "trying again after a lost answer sends the same eventId, and the stored add goes back to People (%j)",
   async (failure) => {
     const CY = { id: CY_ID, name: "Cy Prado" };
     const api = renderRoom({
@@ -467,14 +467,14 @@ it.each([new Error("connection lost"), { status: 503, body: {} }])(
     });
     const panel = await openMembers();
     fireEvent.click(within(panel).getByRole("button", { name: "Add people" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add people" });
-    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Cy Prado/ }));
+    const step = within(panel).getByRole("region", { name: /^Add people to / });
+    fireEvent.click(await within(step).findByRole("checkbox", { name: /Cy Prado/ }));
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
-    expect(await within(dialog).findByText("Could not reach Agora.")).toBeVisible();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 member" }));
+    fireEvent.click(within(step).getByRole("button", { name: "Add 1 member" }));
+    expect(await within(step).findByText("Could not reach Agora.")).toBeVisible();
+    fireEvent.click(within(step).getByRole("button", { name: "Add 1 member" }));
 
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add people" })).toBeNull());
+    await waitFor(() => expect(within(panel).queryByRole("region", { name: /^Add people to / })).toBeNull());
     const [first, second] = AddRoomMemberBody.array().parse(api.bodies);
     expect(second?.eventId).toBe(first?.eventId);
     expect(rows(panel)).toEqual(["ALAda Lovelace (you)Admin", "BSBea SouzaMember", "CPCy PradoMember"]);

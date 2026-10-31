@@ -19,13 +19,14 @@ import {
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter, type OpenedMember } from "@/lib/room-members.ts";
-import { type SettingsSection, settingsSectionOf, showSettingsSection } from "@/lib/room-settings.ts";
+import {
+  type SettingsSection,
+  type SettingsStep,
+  settingsSectionOf,
+  showSettingsSection,
+} from "@/lib/room-settings.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
-import { AddAgentDialog } from "./add-agent-dialog.tsx";
-import { AddCollectionsDialog } from "./add-collections-dialog.tsx";
-import { AddPeopleDialog } from "./add-people-dialog.tsx";
-import { CollectionRefusedDialog } from "./collection-refused-dialog.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { PeopleGroup } from "./people-group.tsx";
@@ -89,6 +90,12 @@ export function RoomView({
   const [settings, setSettings] = useState<SettingsSection | null>(() => settingsSectionOf(window.location.search));
   const settingsOpener = useRef<HTMLElement | null>(null);
   const settingsGear = useRef<HTMLButtonElement>(null);
+  // #421: adding people, agents or Collections is a step inside the panel, not a dialog over it.
+  const [step, setStep] = useState<SettingsStep | null>(null);
+  const showStep = (opened: SettingsStep, opener: Element | null) => {
+    showSettings(opened, opener);
+    setStep(opened);
+  };
   const showSettings = (section: SettingsSection, opener: Element | null = document.activeElement) => {
     // A click does not focus a button in every browser: the trigger comes with it when it can.
     if (settings === null && opener instanceof HTMLElement) settingsOpener.current = opener;
@@ -97,6 +104,7 @@ export function RoomView({
   };
   const closeSettings = () => {
     setSettings(null);
+    setStep(null);
     showSettingsSection(null);
     // Opened by the address, nothing opened it here: the gear takes the focus.
     const opener = settingsOpener.current;
@@ -107,11 +115,6 @@ export function RoomView({
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
   // stored event back; another name is another rename, with an eventId of its own.
   const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
-  const [addingPeople, setAddingPeople] = useState(false);
-  const [addingAgents, setAddingAgents] = useState(false);
-  const [addingCollections, setAddingCollections] = useState(false);
-  // #309: the Collection refused because members lack access to it, for the dialog that names them.
-  const [collectionRefusal, setCollectionRefusal] = useState<{ name: string; userIds: string[] } | null>(null);
   const composer = useRef<ComposerHandle>(null);
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
   // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
@@ -182,7 +185,7 @@ export function RoomView({
   const collections = useRoomCollections({
     client,
     roomId: room.id,
-    open: settings !== null || addingCollections,
+    open: settings !== null,
     log,
     failureText,
     onSignedOut,
@@ -425,12 +428,12 @@ export function RoomView({
           emptyActions={
             <>
               {permissions.canManageMembers && (
-                <Button variant="outline" onClick={() => setAddingPeople(true)}>
+                <Button variant="outline" onClick={(event) => showStep("people", event.currentTarget)}>
                   Add people
                 </Button>
               )}
               {permissions.canManageAgents && (
-                <Button variant="outline" onClick={() => setAddingAgents(true)}>
+                <Button variant="outline" onClick={(event) => showStep("agents", event.currentTarget)}>
                   Add agent
                 </Button>
               )}
@@ -468,22 +471,35 @@ export function RoomView({
           section={settings}
           onSection={(section) => showSettings(section)}
           onClose={closeSettings}
+          step={step}
+          onStep={setStep}
+          adding={{
+            workspaceName,
+            loadPeople: people.loadCandidates,
+            onAddPerson: people.addPerson,
+            onRequestAccess: people.requestAccess,
+            loadAgents: people.loadAgentCandidates,
+            agentsInRoom: people.agents.map((agent) => agent.agentId),
+            onAddAgent: people.addAgent,
+            loadCollections: collections.loadLinkable,
+            collectionsInRoom: (collections.collections ?? []).map((collection) => collection.id),
+            onAddCollection: collections.link,
+            // The API names members by id; the Room's members, as the log has them, give their names.
+            memberName: (userId) => people.members.find((member) => member.userId === userId)?.name ?? "A member",
+          }}
           permissions={permissions}
           userId={user.id}
           members={people.members}
           present={present}
           busy={people.busy}
           error={people.memberError}
-          onAddPeople={() => setAddingPeople(true)}
           onAction={(action, member) => void people.act(action, member)}
           agents={people.agents}
           busyAgent={people.busyAgent}
-          onAddAgent={() => setAddingAgents(true)}
           onRemoveAgent={people.removeAgent}
           collections={collections.collections}
           collectionsError={collections.loadError}
           nameOf={(userId) => names.get(userId) ?? "Someone"}
-          onAddCollection={() => setAddingCollections(true)}
           onRemoveCollection={collections.remove}
           onRename={rename}
           onJoin={readOnly ? () => void join() : undefined}
@@ -501,45 +517,6 @@ export function RoomView({
         onConfirm={runControls.confirm}
         submitting={runControls.busy}
         submitError={runControls.error}
-      />
-      <AddAgentDialog
-        open={addingAgents}
-        onClose={() => setAddingAgents(false)}
-        roomName={roomName}
-        loadCandidates={people.loadAgentCandidates}
-        onAdd={people.addAgent}
-      />
-      <AddPeopleDialog
-        open={addingPeople}
-        onClose={() => setAddingPeople(false)}
-        roomName={roomName}
-        workspaceName={workspaceName}
-        loadCandidates={people.loadCandidates}
-        onAdd={people.addPerson}
-        onRequestAccess={people.requestAccess}
-      />
-      <AddCollectionsDialog
-        open={addingCollections}
-        onClose={() => setAddingCollections(false)}
-        roomName={roomName}
-        linked={collections.collections ?? []}
-        loadLinkable={collections.loadLinkable}
-        onAdd={collections.link}
-        onRefused={setCollectionRefusal}
-      />
-      <CollectionRefusedDialog
-        refusal={
-          collectionRefusal && {
-            name: collectionRefusal.name,
-            // The API names members by id; the Room's members, as the log has them, give their names.
-            members: collectionRefusal.userIds.map((userId) => ({
-              userId,
-              name: people.members.find((member) => member.userId === userId)?.name ?? "A member",
-            })),
-          }
-        }
-        roomName={roomName}
-        onClose={() => setCollectionRefusal(null)}
       />
       <ConfirmDialog
         open={collections.removing !== null}
