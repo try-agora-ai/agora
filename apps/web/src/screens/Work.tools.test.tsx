@@ -35,7 +35,6 @@ const LINEAR = {
   connectedAt: "2026-10-25T13:14:00.000Z",
   needsReconnecting: false,
   needsReconnectingSince: null,
-  authMethod: "api_key" as const,
   operations: [
     operation("create_issue", "write", false, "Create a new issue in a team."),
     operation("get_issue", "read", true, "Get an issue with its description, state and comments."),
@@ -53,7 +52,6 @@ const DOCS_SEARCH = {
   connectedAt: "2026-10-22T10:00:00.000Z",
   needsReconnecting: false,
   needsReconnectingSince: null,
-  authMethod: "api_key" as const,
   operations: [operation("search", "read", true)],
 };
 // #405: the day the server refused Linear's token, a day before the screens are seen.
