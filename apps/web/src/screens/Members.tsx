@@ -93,53 +93,48 @@ export function Members({
         signOutError={signOutError}
       />
       <main className="min-w-0 flex-1 bg-background">
-        <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
-          <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
-            <LibraryHeading
-              title="People"
-              description={`People in ${workspace.name} and the invites waiting for an answer.`}
-              action={
-                <Button onClick={() => setInviting(true)} disabled={members === null}>
-                  <UserPlus aria-hidden />
-                  Invite people
-                </Button>
-              }
-            />
-            {/* #121: under the header of every area, in the page flow. */}
-            {connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
-            {members !== null && error !== null && <Notice>{error}</Notice>}
-            <LibraryFilters query={query} onQuery={setQuery} placeholder="Search people…" searchLabel="Search people" />
-            {members === null ? (
-              <LibraryListContent
-                noun="people"
-                error={error}
-                pending={list.pending}
-                onRetry={() => void list.reload()}
+        {/* #433: the top, the side and the width of Library's pages: 920 px in the middle, 28 px apart. */}
+        <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(1.75rem,calc((100%-57.5rem)/2))] pt-12 pb-8">
+          <LibraryHeading
+            title="People"
+            description={`People in ${workspace.name} and the invites waiting for an answer.`}
+            action={
+              <Button onClick={() => setInviting(true)} disabled={members === null}>
+                <UserPlus aria-hidden />
+                Invite people
+              </Button>
+            }
+          />
+          {/* #121: under the header of every area, in the page flow. */}
+          {connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
+          {members !== null && error !== null && <Notice>{error}</Notice>}
+          <LibraryFilters query={query} onQuery={setQuery} placeholder="Search people…" searchLabel="Search people" />
+          {members === null && (
+            <LibraryListContent noun="people" error={error} pending={list.pending} onRetry={list.reload} />
+          )}
+          {members !== null && (
+            <>
+              <PeopleList
+                people={members.members}
+                shown={(person) => matches(person.name, person.email)}
+                userId={user.id}
+                workspaceName={workspace.name}
+                busy={list.busy}
+                onAsk={list.ask}
+                onAllowAgents={(person, allowed) => void list.allowAgents(person, allowed)}
               />
-            ) : (
-              <>
-                <PeopleList
-                  people={members.members}
-                  shown={(person) => matches(person.name, person.email)}
-                  userId={user.id}
-                  workspaceName={workspace.name}
+              {members.invites.some((invite) => matches(invite.email)) && (
+                <PendingInvites
+                  invites={members.invites.filter((invite) => matches(invite.email))}
+                  resentAt={list.resentAt}
+                  userName={user.name}
                   busy={list.busy}
+                  onResend={(invite) => void list.resend(invite)}
                   onAsk={list.ask}
-                  onAllowAgents={(person, allowed) => void list.allowAgents(person, allowed)}
                 />
-                {members.invites.some((invite) => matches(invite.email)) && (
-                  <PendingInvites
-                    invites={members.invites.filter((invite) => matches(invite.email))}
-                    resentAt={list.resentAt}
-                    userName={user.name}
-                    busy={list.busy}
-                    onResend={(invite) => void list.resend(invite)}
-                    onAsk={list.ask}
-                  />
-                )}
-              </>
-            )}
-          </div>
+              )}
+            </>
+          )}
         </div>
       </main>
       {members !== null && (

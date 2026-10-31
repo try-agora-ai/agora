@@ -498,12 +498,16 @@ it("Join Room retries a 503 with the same eventId", async () => {
 // fails if: Access log has no recovery action or retry rereads the Rooms list
 // fails if: All rooms that fails to load does not say so as Library's lists do, with Try again (#433, #452)
 it("All rooms that fails to load says Couldn’t load Rooms, and Try again reads it again", async () => {
-  renderApp({ "/api/me": SIGNED_IN, "/api/rooms/all": [{ status: 503, body: {} }, ALL_ROOMS] }, "/manage/rooms");
+  const first = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms/all": [first.promise, ALL_ROOMS] }, "/manage/rooms");
+  expect(await screen.findByRole("status", { name: "Loading Rooms" })).toBeInTheDocument();
+  first.resolve({ status: 503, body: {} });
 
   expect(await screen.findByRole("heading", { name: "Couldn’t load Rooms" })).toBeVisible();
   expect(screen.getByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("list", { name: "Rooms of the workspace" })).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading Rooms" })).toBeNull();
 });
 
 it("Access log retries only its failed reading", async () => {

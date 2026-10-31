@@ -53,7 +53,7 @@ function Section({
 type PeopleProps = {
   people: Person[];
   /** #433: who the search shows; the rules (the last Owner) still count everyone. */
-  shown?: (person: Person) => boolean;
+  shown: (person: Person) => boolean;
   /** The signed-in person, whose row says "(you)" and offers Leave workspace. */
   userId: string;
   workspaceName: string;
@@ -64,15 +64,7 @@ type PeopleProps = {
 };
 
 /** The people of the workspace, each with the menu of what an Owner may do to them. */
-export function PeopleList({
-  people,
-  shown = () => true,
-  userId,
-  workspaceName,
-  busy,
-  onAsk,
-  onAllowAgents,
-}: PeopleProps) {
+export function PeopleList({ people, shown, userId, workspaceName, busy, onAsk, onAllowAgents }: PeopleProps) {
   const lastOwner = people.filter((person) => person.role === "owner").length <= 1;
 
   function menu(person: Person) {

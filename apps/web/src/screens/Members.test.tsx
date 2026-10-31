@@ -89,13 +89,14 @@ it("searching People narrows the people to the name or email typed, and the invi
   renderApp({ "/api/me": SIGNED_IN, [MEMBERS]: ACME }, PATH);
   await peopleList();
 
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: "bruno" } });
+  // A part of the name alone, with spaces and capitals as typed.
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: " ROCHA " } });
 
   expect(
     within(await peopleList())
       .getAllByRole("listitem")
       .map((row) => row.getAttribute("aria-label")),
-  ).toEqual(["Bruno Lima"]);
+  ).toEqual(["Diego Rocha"]);
   expect(screen.queryByRole("list", { name: "Pending invites" })).toBeNull();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: "partner.com" } });
   expect(

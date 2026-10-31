@@ -9,7 +9,7 @@ import { formatDate, formatTime } from "@/lib/date-format.ts";
 import { roomPath } from "@/lib/route.ts";
 import { Avatar } from "./avatar.tsx";
 import { FilterSelect } from "./filter-select.tsx";
-import { LibraryFilters } from "./library-filters.tsx";
+import { LibraryFilterRow } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
 
@@ -90,124 +90,122 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
   ];
 
   return (
-    <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
-      <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
-        <LibraryHeading
-          title="All rooms"
-          description={`Every Room in ${workspaceName}. Opening a Room you're not in is recorded in the Access log.`}
-        />
-        {banner}
-        {rooms.kind === "failed" ? (
-          <LibraryListContent noun="Rooms" error={rooms.message} pending={reading.pending} onRetry={reading.retry} />
-        ) : (
-          <Tabs value={tab} onValueChange={(value) => setTab(value === "access-log" ? "access-log" : "rooms")}>
-            <TabsList>
-              <TabsTrigger value="rooms">Rooms</TabsTrigger>
-              <TabsTrigger value="access-log">Access log</TabsTrigger>
-            </TabsList>
-            <TabsContent value="rooms" className="flex flex-col gap-3 pt-4">
-              <h2 className="flex gap-2 text-sm font-semibold">
-                Rooms
-                {rooms.kind === "loaded" && (
-                  <span className="font-normal text-muted-foreground">{rooms.value.length}</span>
-                )}
-              </h2>
-              {rooms.kind === "loading" && (
-                <LibraryListContent noun="Rooms" error={null} pending={false} onRetry={() => undefined} />
-              )}
+    // #433: the top, the side and the width of Library's pages (agent-catalog.tsx): 920 px in the middle, 28 px apart.
+    <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(1.75rem,calc((100%-57.5rem)/2))] pt-12 pb-8">
+      <LibraryHeading
+        title="All rooms"
+        description={`Every Room in ${workspaceName}. Opening a Room you're not in is recorded in the Access log.`}
+      />
+      {banner}
+      {rooms.kind === "failed" ? (
+        <LibraryListContent noun="Rooms" error={rooms.message} pending={reading.pending} onRetry={reading.retry} />
+      ) : (
+        <Tabs value={tab} onValueChange={(value) => setTab(value === "access-log" ? "access-log" : "rooms")}>
+          <TabsList>
+            <TabsTrigger value="rooms">Rooms</TabsTrigger>
+            <TabsTrigger value="access-log">Access log</TabsTrigger>
+          </TabsList>
+          <TabsContent value="rooms" className="flex flex-col gap-3 pt-4">
+            <h2 className="flex gap-2 text-sm font-semibold">
+              Rooms
               {rooms.kind === "loaded" && (
-                <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
-                  <div aria-hidden className={`${COLUMNS_ROOMS} h-9 text-xs text-muted-foreground`}>
-                    <span>Room</span>
-                    <span>Admins</span>
-                    <span>Members</span>
-                  </div>
-                  <ul aria-label="Rooms of the workspace" className="flex flex-col px-1">
-                    {rooms.value.map((room) => (
-                      <li key={room.id}>
-                        <a
-                          href={roomPath(room.id)}
-                          onClick={open(room.id)}
-                          // #433: the one state of a Library row: muted/50 on hover, the ring on focus.
-                          className={`${COLUMNS_ROOMS} h-11 rounded-md text-13 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring`}
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                            <span className="truncate font-medium">{room.name}</span>
-                            {room.isMember && <Badge variant="secondary">Member</Badge>}
-                          </span>
-                          <span className="truncate">{room.admins.map((admin) => admin.name).join(", ")}</span>
-                          <span>{room.memberCount}</span>
-                          <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
+                <span className="font-normal text-muted-foreground">{rooms.value.length}</span>
+              )}
+            </h2>
+            {rooms.kind === "loading" && (
+              <LibraryListContent noun="Rooms" error={null} pending={reading.pending} onRetry={reading.retry} />
+            )}
+            {rooms.kind === "loaded" && (
+              <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
+                <div aria-hidden className={`${COLUMNS_ROOMS} h-9 text-xs text-muted-foreground`}>
+                  <span>Room</span>
+                  <span>Admins</span>
+                  <span>Members</span>
                 </div>
-              )}
-            </TabsContent>
-            <TabsContent value="access-log" className="flex flex-col gap-3 pt-4">
-              <LibraryFilters>
-                <FilterSelect
-                  label="Room"
-                  value={filter.roomId ?? ALL}
-                  options={roomOptions}
-                  onChange={(value) => setFilter((was) => ({ ...was, roomId: value === ALL ? undefined : value }))}
-                />
-                <FilterSelect
-                  label="Owner"
-                  value={filter.userId ?? ALL}
-                  options={[{ value: ALL, name: "All Owners" }, ...owners]}
-                  onChange={(value) => setFilter((was) => ({ ...was, userId: value === ALL ? undefined : value }))}
-                />
-              </LibraryFilters>
-              {(log === null || log.kind !== "loaded") && (
-                <LibraryListContent
-                  noun="the Access log"
-                  error={log?.kind === "failed" ? log.message : null}
-                  pending={logReading.pending}
-                  onRetry={logReading.retry}
-                />
-              )}
-              {log?.kind === "loaded" && log.value.length === 0 && (
-                <div className="flex flex-col items-center gap-2 rounded-xl border border-border py-12 text-sm text-muted-foreground">
-                  <Eye aria-hidden className="size-5" />
-                  No Owner has opened a Room they're not in yet.
-                </div>
-              )}
-              {log?.kind === "loaded" && log.value.length > 0 && (
-                <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
-                  <div aria-hidden className={`${COLUMNS_LOG} h-9 text-xs text-muted-foreground`}>
-                    <span>Owner</span>
-                    <span>Room</span>
-                    <span>Opened</span>
-                  </div>
-                  <ul aria-label="Access log" className="flex flex-col px-1">
-                    {log.value.map((entry) => (
-                      <li
-                        key={`${entry.userId}:${entry.roomId}:${entry.openedAt}`}
-                        className={`${COLUMNS_LOG} h-14 text-13`}
+                <ul aria-label="Rooms of the workspace" className="flex flex-col px-1">
+                  {rooms.value.map((room) => (
+                    <li key={room.id}>
+                      <a
+                        href={roomPath(room.id)}
+                        onClick={open(room.id)}
+                        className={`${COLUMNS_ROOMS} h-11 rounded-md text-13 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring`}
                       >
                         <span className="flex min-w-0 items-center gap-2">
-                          <Avatar kind="person" name={entry.ownerName} />
-                          <span className="truncate font-medium">{entry.ownerName}</span>
-                        </span>
-                        <span className="flex min-w-0 items-center gap-2">
                           <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                          <span className="truncate">{entry.roomName}</span>
+                          <span className="truncate font-medium">{room.name}</span>
+                          {room.isMember && <Badge variant="secondary">Member</Badge>}
                         </span>
-                        <time dateTime={entry.openedAt} className="text-muted-foreground">
-                          {openedAt(entry.openedAt)}
-                        </time>
-                      </li>
-                    ))}
-                  </ul>
+                        <span className="truncate">{room.admins.map((admin) => admin.name).join(", ")}</span>
+                        <span>{room.memberCount}</span>
+                        <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </TabsContent>
+          <TabsContent value="access-log" className="flex flex-col gap-3 pt-4">
+            <LibraryFilterRow>
+              <FilterSelect
+                label="Room"
+                value={filter.roomId ?? ALL}
+                options={roomOptions}
+                onChange={(value) => setFilter((was) => ({ ...was, roomId: value === ALL ? undefined : value }))}
+              />
+              <FilterSelect
+                label="Owner"
+                value={filter.userId ?? ALL}
+                options={[{ value: ALL, name: "All Owners" }, ...owners]}
+                onChange={(value) => setFilter((was) => ({ ...was, userId: value === ALL ? undefined : value }))}
+              />
+            </LibraryFilterRow>
+            {log?.kind !== "loaded" && (
+              <LibraryListContent
+                noun="the Access log"
+                error={log?.kind === "failed" ? log.message : null}
+                pending={logReading.pending}
+                onRetry={logReading.retry}
+              />
+            )}
+            {log?.kind === "loaded" && log.value.length === 0 && (
+              <div className="flex flex-col items-center gap-2 rounded-xl border border-border py-12 text-sm text-muted-foreground">
+                <Eye aria-hidden className="size-5" />
+                No Owner has opened a Room they're not in yet.
+              </div>
+            )}
+            {log?.kind === "loaded" && log.value.length > 0 && (
+              <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
+                <div aria-hidden className={`${COLUMNS_LOG} h-9 text-xs text-muted-foreground`}>
+                  <span>Owner</span>
+                  <span>Room</span>
+                  <span>Opened</span>
                 </div>
-              )}
-            </TabsContent>
-          </Tabs>
-        )}
-      </div>
+                <ul aria-label="Access log" className="flex flex-col px-1">
+                  {log.value.map((entry) => (
+                    <li
+                      key={`${entry.userId}:${entry.roomId}:${entry.openedAt}`}
+                      className={`${COLUMNS_LOG} h-14 text-13`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Avatar kind="person" name={entry.ownerName} />
+                        <span className="truncate font-medium">{entry.ownerName}</span>
+                      </span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="truncate">{entry.roomName}</span>
+                      </span>
+                      <time dateTime={entry.openedAt} className="text-muted-foreground">
+                        {openedAt(entry.openedAt)}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      )}
     </div>
   );
 }

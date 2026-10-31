@@ -15,7 +15,7 @@ import {
 import { formatDate } from "@/lib/date-format.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import { FilterSelect } from "./filter-select.tsx";
-import { LibraryFilters } from "./library-filters.tsx";
+import { LibraryFilterRow } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
 import { type RunDecisions, RunDetail } from "./run-detail.tsx";
@@ -255,42 +255,40 @@ export function WorkspaceRuns({
         description={`Every run of an agent in ${workspaceName}: who asked for it, what it cost and what the gate and the checker decided about its answer. Costs are estimates, from the tokens the model's provider reports and the model's prices.`}
       />
       {banner}
-      <div className="flex items-end gap-4">
-        <div className="flex-1">
-          <LibraryFilters>
-            <FilterSelect label="Period" width="w-38" value={period} options={PERIODS} onChange={setPeriod} />
-            <FilterSelect
-              label="Room"
-              width="w-38"
-              value={roomId}
-              options={[{ value: ALL, name: "All rooms" }, ...rooms]}
-              onChange={setRoomId}
-            />
-            <FilterSelect
-              label="Agent"
-              width="w-38"
-              value={agentId}
-              options={[{ value: ALL, name: "All agents" }, ...agents]}
-              onChange={setAgentId}
-            />
-            <FilterSelect label="State" width="w-38" value={status} options={STATES} onChange={setStatus} />
-            <FilterSelect
-              label="Decision"
-              width="w-42"
-              value={decision}
-              options={[...DECISIONS]}
-              onChange={setDecision}
-            />
-            {failedFilters !== null && (
-              <p role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
-                {failedFilters}
-                <Button variant="outline" size="sm" onClick={readFiltersAgain}>
-                  Try again
-                </Button>
-              </p>
-            )}
-          </LibraryFilters>
-        </div>
+      <div className="flex items-end justify-between gap-4">
+        <LibraryFilterRow>
+          <FilterSelect label="Period" width="w-38" value={period} options={PERIODS} onChange={setPeriod} />
+          <FilterSelect
+            label="Room"
+            width="w-38"
+            value={roomId}
+            options={[{ value: ALL, name: "All rooms" }, ...rooms]}
+            onChange={setRoomId}
+          />
+          <FilterSelect
+            label="Agent"
+            width="w-38"
+            value={agentId}
+            options={[{ value: ALL, name: "All agents" }, ...agents]}
+            onChange={setAgentId}
+          />
+          <FilterSelect label="State" width="w-38" value={status} options={STATES} onChange={setStatus} />
+          <FilterSelect
+            label="Decision"
+            width="w-42"
+            value={decision}
+            options={[...DECISIONS]}
+            onChange={setDecision}
+          />
+          {failedFilters !== null && (
+            <p role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
+              {failedFilters}
+              <Button variant="outline" size="sm" onClick={readFiltersAgain}>
+                Try again
+              </Button>
+            </p>
+          )}
+        </LibraryFilterRow>
         {list.kind === "loaded" && (
           <section aria-label="Estimated cost" className="flex flex-col items-end gap-0.5">
             <span className="text-xs font-medium text-muted-foreground">Estimated cost</span>
