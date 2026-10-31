@@ -5,27 +5,36 @@ import { Mention } from "./mention.tsx";
 
 // pen.dev: Conversation / Mention in design/spike-pen/agora.lib.pen; each test is one of its variants.
 
-// fails if: in a message, an agent's mention loses its mention kind or the Agent badge after it
-it("Kind=Agent, Place=Message identifies the mention and puts the Agent badge after it", () => {
+// fails if: in a message, an agent's mention loses its mention kind or the agent's tint, or a badge breaks the sentence
+// (#482)
+it("Kind=Agent, Place=Message identifies the mention in the agent's tint, without a badge", () => {
+  applyAppStyles();
   render(
     <Mention kind="agent" place="message">
       @Atlas
     </Mention>,
   );
 
-  expect(screen.getByText("@Atlas")).toHaveAttribute("data-mention", "agent");
-  expect(screen.getByText("Agent")).toBeInTheDocument();
+  const mention = screen.getByText("@Atlas");
+  expect(mention).toHaveAttribute("data-mention", "agent");
+  expect(getComputedStyle(mention).backgroundColor).toBe("var(--agent-tint)");
+  expect(getComputedStyle(mention).color).toBe("var(--primary)");
+  expect(screen.queryByText("Agent")).toBeNull();
 });
 
-// fails if: in a message, a person's mention loses its mention kind or gets the Agent badge
-it("Kind=Person, Place=Message identifies the mention, without a badge", () => {
+// fails if: in a message, a person's mention loses its mention kind or the accent, or gets the Agent badge
+it("Kind=Person, Place=Message identifies the mention in the accent, without a badge", () => {
+  applyAppStyles();
   render(
     <Mention kind="person" place="message">
       @Ana Souza
     </Mention>,
   );
 
-  expect(screen.getByText("@Ana Souza")).toHaveAttribute("data-mention", "user");
+  const mention = screen.getByText("@Ana Souza");
+  expect(mention).toHaveAttribute("data-mention", "user");
+  expect(getComputedStyle(mention).backgroundColor).toBe("var(--accent)");
+  expect(getComputedStyle(mention).color).toBe("var(--accent-foreground)");
   expect(screen.queryByText("Agent")).toBeNull();
 });
 

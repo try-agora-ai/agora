@@ -511,8 +511,8 @@ it("a person's message with a mention stays as written, with the mention highlig
 
   const text = replyText();
   expect(text.tagName).toBe("P");
-  // The Agent badge follows an agent's mention (pen.dev: Conversation / Mention, Place=Message).
-  expect(text.textContent).toBe("@Atlas v2Agent is **this** ready?\n- [link](https://example.com)");
+  // #482: no badge breaks the sentence after an agent's mention; its tint tells it apart.
+  expect(text.textContent).toBe("@Atlas v2 is **this** ready?\n- [link](https://example.com)");
   expect(text.querySelector("strong, ul, a")).toBeNull();
   expect(within(text).getByText("@Atlas v2")).toHaveAttribute("data-mention", "agent");
 });

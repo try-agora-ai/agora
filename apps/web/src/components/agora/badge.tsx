@@ -21,7 +21,11 @@ type Props = {
 /** pen.dev: Controls / Badge (Variant=Secondary|Outline|Accent|Destructive|Agent), a short state next to a row. */
 export function Badge({ variant, icon: Icon, children }: Props) {
   return (
-    <BadgePrimitive className={cn("h-5.5 rounded-full px-2 text-xs leading-normal font-medium", LOOK[variant])}>
+    // #482: the variant as a state attribute, so a test tells the badges apart without reading their classes.
+    <BadgePrimitive
+      data-variant={variant}
+      className={cn("h-5.5 rounded-full px-2 text-xs leading-normal font-medium", LOOK[variant])}
+    >
       {Icon && <Icon aria-hidden />}
       {children}
     </BadgePrimitive>
