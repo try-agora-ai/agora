@@ -33,6 +33,7 @@ A Room tem 500 mensagens determinísticas, uma em cada três de agent, com títu
 | Rajada e `POST /read` | Após derrubar a conexão e receber `ready` na substituta, envia 100 eventos, um por task do navegador, até a mensagem 600 e dois frames depois; a contagem de reads inclui mais 2,5 s para debounce, fora da duração da rajada |
 | Abrir pela barra | Clique na Room na sidebar até cabeçalho, última mensagem e dois frames; CPU 1× e 150 ms por ida, nos dois viewports. Em mobile, abrir a sidebar precede o relógio |
 | Abrir pelo link | Navegação fria até a última mensagem e dois frames, CPU 1× e 150 ms por ida; inclui assets e API |
+| Entry image on Room link | kB da `agora-landscape` (soma do corpo codificado das resources) baixados na mesma abertura pelo link; meta 0, porque só a entrada e o convite pedem a imagem (#679) |
 | JS da entrada | Soma das resources `.js` realmente baixadas para a entrada, sem compressão e gzip; a coluna de transferência mostra o corpo codificado recebido. O gzip é calculado também em `--plain` |
 | Maior chunk | Maior arquivo `.js` minificado de todo o build, com a meta de 500 KB; o maior gzip é referência adicional |
 | Foco / axe | A tabela aponta para o e2e; não são medidas de performance e não são executados neste roteiro (#554) |

@@ -30,7 +30,7 @@ test("the web builds in production mode beside a root .env with NODE_ENV=develop
   ]) {
     copyFileSync(join(web, file), join(copy, file));
   }
-  for (const dir of ["src", "public", "node_modules"]) symlinkSync(join(web, dir), join(copy, dir));
+  for (const dir of ["src", "build", "public", "node_modules"]) symlinkSync(join(web, dir), join(copy, dir));
   const { NODE_ENV: _, ...env } = process.env;
 
   const build = spawnSync(process.execPath, [join(copy, "node_modules/vite/bin/vite.js"), "build"], {

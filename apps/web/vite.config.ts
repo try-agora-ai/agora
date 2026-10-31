@@ -4,6 +4,7 @@ import { parseEnv } from "node:util";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { appHtml } from "./build/app-html.ts";
 
 const bundleBudget = JSON.parse(readFileSync(new URL("./bundle-budget.json", import.meta.url), "utf8"));
 
@@ -19,7 +20,7 @@ export default defineConfig(() => {
   const webPort = Number(process.env.WEB_PORT ?? rootEnv.WEB_PORT ?? 5173);
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), appHtml()],
     build: { chunkSizeWarningLimit: bundleBudget.chunkBytes / 1000 },
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
@@ -45,7 +46,7 @@ export default defineConfig(() => {
       environment: "jsdom",
       // Only tests that opt into applyAppStyles load CSS; declarations come from the application's Tailwind build.
       css: { include: /index\.css/ },
-      include: ["src/**/*.test.{ts,tsx}"],
+      include: ["src/**/*.test.{ts,tsx}", "build/**/*.test.ts"],
       setupFiles: ["./src/testing/setup.ts"],
       // Every jsdom test is CPU-bound, and the default (one worker per core but one) left no core for the other
       // worktrees testing on the same machine: under their load a Room took over the 1 s of a findBy to render.

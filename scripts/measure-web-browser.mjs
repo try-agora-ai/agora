@@ -207,6 +207,15 @@ export async function measureSample(browser, url, profileName, signal) {
     await lastMessage(page).waitFor();
     await frame(page);
     save("Open Room via link (150 ms, CPU 1x)", await clock(page), "<= 1100");
+    // #679: the entry's landscape is the sign-in page's alone; a Room's link that downloads it shares the bandwidth
+    // with the entry's JS.
+    const image = await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .filter((resource) => new URL(resource.name).pathname.includes("agora-landscape"))
+        .reduce((total, resource) => total + resource.encodedBodySize, 0),
+    );
+    save("Entry image on Room link", image / 1000, "0", "kB");
   });
   return values;
 }
