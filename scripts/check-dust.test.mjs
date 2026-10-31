@@ -11,6 +11,12 @@ const NOTICE = [
   "// Copyright (c) 2022 Stanislas Polu. MIT License: see LICENSE-DUST next to Cargo.toml.",
   "",
 ].join("\n");
+const TS_NOTICE = [
+  "// Derived from the Dust front: front/lib/api/oauth/providers/mcp.ts (setupUri), commit",
+  "// d875b06d0000000000000000000000000000000a. Copyright (c) 2022 Stanislas Polu. MIT License: see LICENSE-DUST next to",
+  "// package.json.",
+  "",
+].join("\n");
 const LICENSE = "Copyright (c) 2022 Stanislas Polu\n\nPermission is hereby granted, free of charge, to any person…\n";
 
 /** A repository with the given files, relative to its root. */
@@ -28,6 +34,10 @@ const valid = {
   "rust/crates/core/LICENSE-DUST": LICENSE,
   "rust/crates/core/src/split.rs": `${NOTICE}pub fn split() {}\n`,
   "rust/crates/core/src/lib.rs": "mod split;\n",
+  "dust-derived.txt": "# header\npackages/domain/src/adapters/mcp/oauth.ts front/lib/api/oauth/providers/mcp.ts\n",
+  "packages/domain/package.json": "{}\n",
+  "packages/domain/LICENSE-DUST": LICENSE,
+  "packages/domain/src/adapters/mcp/oauth.ts": `${TS_NOTICE}export const oauth = 1;\n`,
 };
 
 // fails if: the check refuses a repository where every derived file carries its notice
@@ -61,6 +71,36 @@ test("a file with the notice that is not listed fails", (t) => {
   t.after(() => rmSync(root, { recursive: true }));
   assert.deepEqual(findDustProblems(root), [
     "rust/crates/core/src/index.rs says it is derived from Dust but is not listed in rust/dust-derived.txt.",
+  ]);
+});
+
+// fails if: a TypeScript file copied from Dust loses its notice and the check, which only read Rust, stays green
+test("a listed TypeScript file without the notice fails", (t) => {
+  const root = repository({ ...valid, "packages/domain/src/adapters/mcp/oauth.ts": "export const oauth = 1;\n" });
+  t.after(() => rmSync(root, { recursive: true }));
+  assert.equal(findDustProblems(root).length, 1);
+  assert.match(
+    findDustProblems(root)[0],
+    /packages\/domain\/src\/adapters\/mcp\/oauth\.ts is derived from Dust and must start/,
+  );
+});
+
+// fails if: the package of a derived TypeScript file can lose its copy of Dust's license
+test("a package without LICENSE-DUST fails", (t) => {
+  const { "packages/domain/LICENSE-DUST": _, ...files } = valid;
+  const root = repository(files);
+  t.after(() => rmSync(root, { recursive: true }));
+  assert.deepEqual(findDustProblems(root), [
+    "packages/domain/LICENSE-DUST must hold Dust's MIT license, copyright notice included.",
+  ]);
+});
+
+// fails if: a TypeScript file that says it comes from Dust is left out of the list
+test("a TypeScript file with the notice that is not listed fails", (t) => {
+  const root = repository({ ...valid, "apps/api/src/pkce.ts": `${TS_NOTICE}export const pkce = 1;\n` });
+  t.after(() => rmSync(root, { recursive: true }));
+  assert.deepEqual(findDustProblems(root), [
+    "apps/api/src/pkce.ts says it is derived from Dust but is not listed in dust-derived.txt.",
   ]);
 });
 
