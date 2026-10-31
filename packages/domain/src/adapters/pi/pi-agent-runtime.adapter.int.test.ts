@@ -502,6 +502,9 @@ describe("the pi agent runtime", () => {
     await runtime.reply({ ...input({ model: "o3-mini" }), images });
 
     const [sees, blind] = fake.requests.map((request) => JSON.stringify(request.body));
+    const lastInput = (index: number) => JSON.stringify(Object(fake.requests[index]?.body).input?.at(-1));
+    expect(lastInput(0)).toContain("data:image/png;base64,iVBORw==");
+    expect(lastInput(1)).toContain("[Board.png is an image; this model cannot see images]");
     expect(sees).toContain("data:image/png;base64,iVBORw==");
     expect(sees).not.toContain("cannot see images");
     expect(blind).not.toContain("iVBORw==");
@@ -513,7 +516,7 @@ describe("the pi agent runtime", () => {
     const runtime = await startRuntime();
     fake.willAnswer({ kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } });
 
-    await runtime.reply({ ...input(), images: [] });
+    await runtime.reply(input());
 
     const body = JSON.stringify(fake.requests.at(-1)?.body);
     expect(body).not.toContain("input_image");

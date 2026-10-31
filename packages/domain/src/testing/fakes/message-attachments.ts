@@ -1,25 +1,7 @@
 import { uuidv7 } from "../../platform/ids.ts";
 import type { AttachmentContent, MessageAttachment, MessageAttachments } from "../../ports/message-attachments.ts";
 
-type Kept = MessageAttachment & { roomId: string; content: AttachmentContent };
-
-const IMAGES = new Map<string, "image/png" | "image/jpeg" | "image/gif" | "image/webp">([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["gif", "image/gif"],
-  ["webp", "image/webp"],
-]);
-
-/**
- * #709 (c2b): what the Connectors would read of a file, without the Core: an image as itself, a spreadsheet as not read,
- * any other file's bytes as its text.
- */
-function contentOf(kind: MessageAttachment["kind"], content: Uint8Array): AttachmentContent {
-  if (kind === "xlsx") return { kind: "unreadable", reason: "unsupported_type" };
-  const mediaType = IMAGES.get(kind);
-  if (mediaType) return { kind: "image", mediaType, data: Buffer.from(content).toString("base64") };
-  return { kind: "text", text: new TextDecoder().decode(content), cut: false };
-}
+type Kept = MessageAttachment & { roomId: string };
 
 /**
  * #709: the Connectors' attachments in memory, by id. Each belongs to one Room; a Room's id is unique across the
@@ -36,11 +18,9 @@ export class FakeMessageAttachments implements MessageAttachments {
       sizeBytes: input.content.byteLength,
       uploadedBy: input.uploadedBy,
     };
-    this.kept.set(attachment.id, {
-      ...attachment,
-      roomId: input.roomId,
-      content: contentOf(input.kind, input.content),
-    });
+    this.kept.set(attachment.id, { ...attachment, roomId: input.roomId });
+    // #709 (c2b): what the Connectors read of it, as text unless a test says otherwise (`willRead`).
+    this.contents.set(attachment.id, { kind: "text", text: new TextDecoder().decode(input.content), cut: false });
     return attachment;
   }
 
@@ -59,18 +39,16 @@ export class FakeMessageAttachments implements MessageAttachments {
 
   /** The ids whose content a run read, in order. */
   readonly contentsRead: string[] = [];
+  private readonly contents = new Map<string, AttachmentContent | undefined>();
 
-  async attachmentContent(_workspaceId: string, roomId: string, id: string): Promise<AttachmentContent | undefined> {
-    const kept = this.inRoom(roomId, id);
-    if (kept) this.contentsRead.push(id);
-    return kept?.content;
+  async attachmentContent(_workspaceId: string, _roomId: string, id: string): Promise<AttachmentContent | undefined> {
+    this.contentsRead.push(id);
+    return this.contents.get(id);
   }
 
-  /** What the Connectors answer for `id` from now on: a cut text, a file they could not read now. */
-  willRead(id: string, content: AttachmentContent): void {
-    const kept = this.kept.get(id);
-    if (!kept) throw new Error("FakeMessageAttachments: no such attachment");
-    this.kept.set(id, { ...kept, content });
+  /** What the Connectors answer for `id` from now on: an image, a file they cannot read, none at all. */
+  willRead(id: string, content: AttachmentContent | undefined): void {
+    this.contents.set(id, content);
   }
 
   private inRoom(roomId: string, id: string): Kept | undefined {

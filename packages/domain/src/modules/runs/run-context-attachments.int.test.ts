@@ -50,11 +50,13 @@ async function runWithFiles(deps: TestDeps, files: Array<[string, Uint8Array]>, 
 // goes unsaid
 it("the request's files go with it: the text of each, its images for the runtime, a line for one not read", async () => {
   const deps = makeTestDeps();
-  const { owner, runId } = await runWithFiles(deps, [
+  const { owner, runId, ids } = await runWithFiles(deps, [
     ["Plan.md", text("# Plan\nFriday.")],
     ["Board.png", PNG],
     ["Model.xlsx", text("x")],
   ]);
+  deps.messageAttachments.willRead(ids[1] ?? "", { kind: "image", mediaType: "image/png", data: "iVBORw==" });
+  deps.messageAttachments.willRead(ids[2] ?? "", { kind: "unreadable", reason: "unsupported_type" });
 
   const context = await buildRunContext(deps, owner, { runId, contextTokens: LARGE_BUDGET });
 
@@ -69,6 +71,11 @@ it("the request's files go with it: the text of each, its images for the runtime
     ].join("\n"),
   ]);
   expect(context.value.images).toEqual([{ name: "Board.png", mediaType: "image/png", data: "iVBORw==" }]);
+  expect(deps.logger.lines.find((line) => line.msg === "run attachments read")).toMatchObject({
+    texts: 1,
+    images: 1,
+    unreadable: 1,
+  });
 });
 
 // fails if: an older message's files are read for the run, or are not named at all
@@ -76,7 +83,13 @@ it("an older message's files are named, not read", async () => {
   const deps = makeTestDeps();
   const scene = await roomWithAgent(deps, ada, "we ship on Friday");
   const older = await attach(deps, scene.owner, scene.roomId, "Old.md", text("old"));
-  await postMessage(deps, scene.owner, { roomId: scene.roomId, eventId: randomUUID(), text: "", attachments: [older] });
+  const notes = await attach(deps, scene.owner, scene.roomId, "Notes.md", text("notes"));
+  await postMessage(deps, scene.owner, {
+    roomId: scene.roomId,
+    eventId: randomUUID(),
+    text: "",
+    attachments: [older, notes],
+  });
   const words = "@Atlas sum it up";
   const request = await postMessage(deps, scene.owner, {
     roomId: scene.roomId,
@@ -95,25 +108,33 @@ it("an older message's files are named, not read", async () => {
 
   expect(context.ok && context.value.messages).toEqual([
     `${AT}we ship on Friday`,
-    `${AT} [Attached: Old.md]`,
+    `${AT} [Attached: Old.md, Notes.md]`,
     `${AT}@Atlas sum it up`,
   ]);
   expect(context.ok && "images" in context.value).toBe(false);
   expect(deps.messageAttachments.contentsRead).toEqual([]);
+  expect(deps.logger.lines.filter((line) => line.msg === "run attachments read")).toEqual([]);
 });
 
 // fails if: a file's text spends more than what the budget leaves after the request, or its cut is not said
 it("a file's text is cut to what the budget leaves after the request, and says it was cut", async () => {
   const deps = makeTestDeps();
-  const { owner, runId } = await runWithFiles(deps, [["Long.txt", text("a".repeat(4_000))]]);
+  const { owner, runId } = await runWithFiles(deps, [
+    ["Long.txt", text("a".repeat(4_000))],
+    ["More.txt", text("b".repeat(4_000))],
+  ]);
   const whole = await buildRunContext(deps, owner, { runId, contextTokens: LARGE_BUDGET });
   if (!whole.ok) throw new Error(whole.error.code);
   const sectionAndRequest = whole.value.contextSectionTokens + Math.ceil(`${AT}@Atlas read these`.length / 4);
 
-  const cut = await buildRunContext(deps, owner, { runId, contextTokens: sectionAndRequest + 100 });
+  const cut = await buildRunContext(deps, owner, { runId, contextTokens: sectionAndRequest + 1_100 });
 
   expect(cut.ok && cut.value.messages).toEqual([
-    `${AT}@Atlas read these\n<attachment name="Long.txt" cut="true">\n${"a".repeat(400)}\n</attachment>`,
+    [
+      `${AT}@Atlas read these`,
+      `<attachment name="Long.txt">\n${"a".repeat(4_000)}\n</attachment>`,
+      `<attachment name="More.txt" cut="true">\n${"b".repeat(400)}\n</attachment>`,
+    ].join("\n"),
   ]);
 });
 
@@ -133,13 +154,21 @@ it("a file the Connectors cut at their ceiling says it was cut", async () => {
 // fails if: a file that could not be read now (the Connectors or the Core down) stops the run, or goes unsaid
 it("a file that cannot be read now is said so, and the run goes on", async () => {
   const deps = makeTestDeps();
-  const { owner, runId, ids } = await runWithFiles(deps, [["Deck.pdf", text("x")]]);
+  const { owner, runId, ids } = await runWithFiles(deps, [
+    ["Deck.pdf", text("x")],
+    ["Gone.md", text("y")],
+  ]);
   deps.messageAttachments.willRead(ids[0] ?? "", { kind: "unreadable", reason: "unavailable" });
+  deps.messageAttachments.willRead(ids[1] ?? "", undefined);
 
   const context = await buildRunContext(deps, owner, { runId, contextTokens: LARGE_BUDGET });
 
   expect(context.ok && context.value.messages.at(-1)).toBe(
-    `${AT}@Atlas read these\n<attachment name="Deck.pdf" unreadable="unavailable" />`,
+    [
+      `${AT}@Atlas read these`,
+      '<attachment name="Deck.pdf" unreadable="unavailable" />',
+      '<attachment name="Gone.md" unreadable="unavailable" />',
+    ].join("\n"),
   );
 });
 
@@ -147,10 +176,11 @@ it("a file that cannot be read now is said so, and the run goes on", async () =>
 it("the run logs how many files it read, by kind, and never their names nor text", async () => {
   const deps = makeTestDeps();
   const canary = "zqcanaryxv";
-  const { owner, runId } = await runWithFiles(deps, [
+  const { owner, runId, ids } = await runWithFiles(deps, [
     [`${canary}.md`, text(`${canary} text`)],
     [`${canary}.png`, PNG],
   ]);
+  deps.messageAttachments.willRead(ids[1] ?? "", { kind: "image", mediaType: "image/png", data: "iVBORw==" });
 
   await buildRunContext(deps, owner, { runId, contextTokens: LARGE_BUDGET });
 

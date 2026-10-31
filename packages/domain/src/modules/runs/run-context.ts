@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import type { AttachmentContent } from "../../ports/message-attachments.ts";
 import { findAgentSummaries, findAgentVersionById } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { listRunSkills, type RunSkill } from "../library/index.ts";
@@ -216,6 +217,9 @@ export async function buildRunContext(
   });
 }
 
+/** #709 (c2b): a file the Connectors no longer have reads as one they cannot give now. */
+const UNAVAILABLE: AttachmentContent = { kind: "unreadable", reason: "unavailable" };
+
 /**
  * #709 (c2b): the request's files, read at the time of the run: each text in its tag, cut to `budget` tokens in all and
  * said so, each image for the runtime with a tag that says it was sent, and one that could not be read with why. The
@@ -234,10 +238,8 @@ async function requestFiles(
   let unreadable = 0;
   for (const file of message.attachments) {
     const name = JSON.stringify(file.name);
-    const content = (await deps.messageAttachments.attachmentContent(auth.workspaceId, run.roomId, file.id)) ?? {
-      kind: "unreadable" as const,
-      reason: "unavailable" as const,
-    };
+    const content =
+      (await deps.messageAttachments.attachmentContent(auth.workspaceId, run.roomId, file.id)) ?? UNAVAILABLE;
     if (content.kind === "image") {
       images.push({ name: file.name, mediaType: content.mediaType, data: content.data });
       blocks.push(`<attachment name=${name} image="sent with this message" />`);
