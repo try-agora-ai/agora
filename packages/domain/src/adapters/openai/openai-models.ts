@@ -8,11 +8,18 @@ const MODELS: SupportedModel[] = [
   { id: "gpt-4.1", name: "GPT-4.1", provider: "openai" },
 ];
 
-/** OpenAI's models that agents may use. */
-export function createOpenAiModels(): ModelProvider {
+/**
+ * OpenAI's models that agents may use. #646: `enabled` narrows them to those the environment's key is allowed to call,
+ * so the form never offers a model every run of would fail; left out, all of them. An id outside the list is a mistake
+ * of the configuration and stops the start.
+ */
+export function createOpenAiModels(enabled?: readonly string[]): ModelProvider {
+  const unknown = enabled?.filter((id) => !MODELS.some((model) => model.id === id)) ?? [];
+  if (unknown.length > 0) throw new Error(`Unknown OpenAI models: ${unknown.join(", ")}`);
+  const offered = enabled ? MODELS.filter((model) => enabled.includes(model.id)) : MODELS;
   return {
     async listModels() {
-      return MODELS.map((model) => ({ ...model }));
+      return offered.map((model) => ({ ...model }));
     },
   };
 }

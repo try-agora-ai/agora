@@ -171,3 +171,25 @@ it("closing without changes does not ask", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
+
+// fails if: an agent on a model the environment no longer offers is saved with it, or the form does not say why (#646)
+it("an agent on a model no longer offered says so and saves only once another is chosen", async () => {
+  const { saved } = renderDialog({ ...ATLAS, model: { id: "gpt-4.1", name: "gpt-4.1" } });
+  const warning = "gpt-4.1 isn't available in this workspace anymore. Choose another model.";
+  expect(field("Model")).toHaveValue("gpt-4.1");
+  expect(screen.getByRole("option", { name: "gpt-4.1 (unavailable)" })).toBeDisabled();
+  expect(screen.getByText(warning)).toBeVisible();
+
+  fireEvent.click(within(dialog("Edit agent")).getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(warning);
+  expect(saved).toEqual([]);
+
+  fireEvent.change(field("Model"), { target: { value: "gpt-5-mini" } });
+  expect(screen.queryByText(warning)).toBeNull();
+  fireEvent.click(within(dialog("Edit agent")).getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(saved).toEqual([
+    { name: "Atlas", description: "Summarizes the Room", instructions: "Be brief.", model: "gpt-5-mini" },
+  ]);
+});
