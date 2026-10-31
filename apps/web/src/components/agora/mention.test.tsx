@@ -19,6 +19,8 @@ it("Kind=Agent, Place=Message identifies the mention in the agent's tint, withou
   expect(mention).toHaveAttribute("data-mention", "agent");
   expect(getComputedStyle(mention).backgroundColor).toBe("var(--agent-tint)");
   expect(getComputedStyle(mention).color).toBe("var(--primary)");
+  expect(getComputedStyle(mention).fontWeight).toBe("var(--font-weight-medium)");
+  expect(getComputedStyle(mention).borderRadius).toBe("calc(var(--radius) * 0.6)");
   expect(screen.queryByText("Agent")).toBeNull();
 });
 

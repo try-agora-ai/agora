@@ -39,7 +39,16 @@ it("the Agent badge of a reply, of a row of the Room's agents and of the mention
   const option = screen.getAllByText("Agent").find((badge) => badge !== reply && badge !== row);
   if (!option) throw new Error("the mention option has no Agent badge");
 
-  expect(look(reply).variant).toBe("agent");
+  // The prototype's badge: the agent's tint, the primary text, 20 px high, with the small radius and size of the badges.
+  expect(look(reply)).toEqual({
+    variant: "agent",
+    background: "var(--agent-tint)",
+    color: "var(--primary)",
+    height: "calc(var(--spacing) * 5)",
+    radius: "calc(var(--radius) * 0.6)",
+    fontSize: "var(--text-xs)",
+    fontWeight: "var(--font-weight-normal)",
+  });
   expect(look(row)).toEqual(look(reply));
   expect(look(option)).toEqual(look(reply));
 });
