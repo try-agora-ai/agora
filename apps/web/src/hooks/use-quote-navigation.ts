@@ -17,7 +17,7 @@ type Options = {
 // How long a request reached from a reply's quote stays marked (#19).
 const HIGHLIGHT_MS = 1_500;
 // No way to a request under way: a scroll that ends is the person's.
-const ARRIVED = () => undefined;
+const ARRIVED: () => void = () => undefined;
 
 /**
  * #19: what each reply quotes, and the way from a quote to its request. A request older than the loaded history is
