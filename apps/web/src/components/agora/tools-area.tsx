@@ -1,7 +1,7 @@
 import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
-import { AGENTS_PATH, type Route, TOOLS_PATH, toolPath } from "@/lib/route.ts";
+import { AGENTS_PATH, agentPath, type Route, TOOLS_PATH, toolPath } from "@/lib/route.ts";
 import type { ToolReturn } from "@/lib/tools.ts";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { ToolList } from "./tool-list.tsx";
@@ -44,6 +44,7 @@ export function toolsPageOf({ route, role, go, toolReturn, ...common }: Props): 
       returned={returned ? toolReturn.kind : null}
       onBack={() => go(TOOLS_PATH)}
       onRemoved={() => go(TOOLS_PATH)}
+      onOpenAgent={(agentId) => go(agentPath(agentId))}
     />
   );
 }

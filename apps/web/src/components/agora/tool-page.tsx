@@ -3,6 +3,7 @@ import { ChevronLeft, CircleAlert, KeyRound, LockKeyhole, LogIn, RefreshCw, Tras
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
@@ -25,7 +26,6 @@ import {
   toolConnectedText,
   toolReturnedText,
 } from "@/lib/tools.ts";
-import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FilterSelect } from "./filter-select.tsx";
@@ -35,6 +35,7 @@ import { Notice } from "./notice.tsx";
 import { OperationRow } from "./operation-row.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
+import { ToolUsedBy, useToolUsers } from "./tool-used-by.tsx";
 
 type Props = {
   client: ApiClient;
@@ -48,6 +49,8 @@ type Props = {
   navigate: (url: string) => void;
   /** #622: the sign-in that came back here connected or reconnected this Tool. */
   returned: "connected" | "reconnected" | null;
+  /** #429: opens an agent of Used by. */
+  onOpenAgent: (agentId: string) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -84,6 +87,7 @@ export function ToolPage({
   onRemoved,
   navigate,
   returned,
+  onOpenAgent,
   banner,
 }: Props) {
   const [tool, setTool] = useState<Tool | "not-found" | null>(null);
@@ -104,6 +108,7 @@ export function ToolPage({
     error: null,
   });
 
+  const users = useToolUsers(client, toolId, failureText, onSignedOut);
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchTool(client, toolId, signal), [client, toolId]),
     (read) => {
@@ -265,103 +270,119 @@ export function ToolPage({
         </Notice>
       )}
       {listChange !== null && <Notice variant="info">{listChange.text}</Notice>}
-      <dl className="flex shrink-0 flex-col gap-2 rounded-lg border border-border px-5 py-4">
-        <div className="flex items-center">
-          <dt className={label}>Address</dt>
-          <dd className="min-w-0 truncate text-sm leading-normal">{tool.serverUrl}</dd>
-        </div>
-        <div className="flex items-center">
-          <dt className={label}>{signedIn ? "Account" : "Token"}</dt>
-          <dd
-            className={cn(
-              "flex items-center gap-6 text-sm leading-normal",
-              tool.needsReconnecting && "text-destructive",
+      <Tabs defaultValue="info" className="flex min-h-0 flex-1 flex-col gap-5">
+        <TabsList aria-label="Tool details" className="h-10">
+          <TabsTrigger value="info" className="px-3 text-muted-foreground">
+            Info
+          </TabsTrigger>
+          <TabsTrigger value="used-by" className="px-3 text-muted-foreground">
+            {users.agents === null ? "Used by" : `Used by · ${users.agents.length}`}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="info" className="flex min-h-0 flex-1 flex-col gap-5">
+          <dl className="flex shrink-0 flex-col gap-2 rounded-lg border border-border px-5 py-4">
+            <div className="flex items-center">
+              <dt className={label}>Address</dt>
+              <dd className="min-w-0 truncate text-sm leading-normal">{tool.serverUrl}</dd>
+            </div>
+            <div className="flex items-center">
+              <dt className={label}>{signedIn ? "Account" : "Token"}</dt>
+              <dd
+                // A refused token or sign-in reads in the destructive color.
+                data-refused={tool.needsReconnecting}
+                className="flex items-center gap-6 text-sm leading-normal data-[refused=true]:text-destructive"
+              >
+                {tool.needsReconnecting ? (
+                  <>
+                    <CircleAlert aria-hidden className="size-4 shrink-0" />
+                    {`Refused by ${tool.name}${refusedAt ? ` on ${dateText(refusedAt)}` : ""}`}
+                  </>
+                ) : (
+                  <>
+                    <LockKeyhole aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    {signedIn
+                      ? tool.accountMode === "personal"
+                        ? // #624: how many, never who (ADR-0078).
+                          `Personal · ${tool.connectedAccounts} ${tool.connectedAccounts === 1 ? "person" : "people"} connected their own account. Agora renews each one on its own.`
+                        : `Shared · signed in on ${dateText(new Date(tool.connectedAt))}. Agora renews the access on its own.`
+                      : `Saved on ${dateText(new Date(tool.connectedAt))}. Agora never shows it again.`}
+                  </>
+                )}
+              </dd>
+            </div>
+            <div className="flex items-center">
+              <dt className={label}>Audience</dt>
+              <dd className="flex min-w-0 items-center gap-6">
+                <FilterSelect
+                  label="Audience"
+                  width="w-60"
+                  separateFirst
+                  disabled={changing}
+                  value={chosen}
+                  options={options}
+                  onChange={(value) =>
+                    void change(
+                      changeToolAudience(client, tool.id, value === WORKSPACE ? null : { collectionId: value }),
+                    )
+                  }
+                />
+                <span className="text-sm leading-normal text-muted-foreground">
+                  {audienceEffectText(tool.name, tool.audience)}
+                </span>
+              </dd>
+            </div>
+          </dl>
+          <section aria-labelledby="tool-operations" className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="flex items-start gap-6">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <h2 id="tool-operations" className="text-sm leading-normal font-semibold">
+                  {`Operations · ${tool.operations.length}`}
+                </h2>
+                <p className="text-13 leading-5 text-muted-foreground">
+                  {`Each one not marked Read waits for someone in the Room to approve the call. What ${tool.name} starts to offer reaches agents only after ${signedIn ? "Reconnect" : "Update list"}, and as Needs approval.`}
+                </p>
+              </div>
+              <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
+                {listChange === null ? `Updated ${formatDateTime(new Date(tool.connectedAt))}` : "Updated just now"}
+              </span>
+              {/* #622: a Tool connected by sign-in reads its list again when it is reconnected, in the header. */}
+              {!signedIn && (
+                <Button variant="outline" onClick={() => setDialog("update")}>
+                  <RefreshCw aria-hidden />
+                  Update list
+                </Button>
+              )}
+            </div>
+            {changeError !== null && (
+              <p role="alert" className="text-13 leading-5 text-destructive">
+                {changeError}
+              </p>
             )}
-          >
-            {tool.needsReconnecting ? (
-              <>
-                <CircleAlert aria-hidden className="size-4 shrink-0" />
-                {`Refused by ${tool.name}${refusedAt ? ` on ${dateText(refusedAt)}` : ""}`}
-              </>
-            ) : (
-              <>
-                <LockKeyhole aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                {signedIn
-                  ? tool.accountMode === "personal"
-                    ? // #624: how many, never who (ADR-0078).
-                      `Personal · ${tool.connectedAccounts} ${tool.connectedAccounts === 1 ? "person" : "people"} connected their own account. Agora renews each one on its own.`
-                    : `Shared · signed in on ${dateText(new Date(tool.connectedAt))}. Agora renews the access on its own.`
-                  : `Saved on ${dateText(new Date(tool.connectedAt))}. Agora never shows it again.`}
-              </>
-            )}
-          </dd>
-        </div>
-        <div className="flex items-center">
-          <dt className={label}>Audience</dt>
-          <dd className="flex min-w-0 items-center gap-6">
-            <FilterSelect
-              label="Audience"
-              width="w-60"
-              separateFirst
-              disabled={changing}
-              value={chosen}
-              options={options}
-              onChange={(value) =>
-                void change(changeToolAudience(client, tool.id, value === WORKSPACE ? null : { collectionId: value }))
-              }
-            />
-            <span className="text-sm leading-normal text-muted-foreground">
-              {audienceEffectText(tool.name, tool.audience)}
-            </span>
-          </dd>
-        </div>
-      </dl>
-      <section aria-labelledby="tool-operations" className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="flex items-start gap-6">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h2 id="tool-operations" className="text-sm leading-normal font-semibold">
-              {`Operations · ${tool.operations.length}`}
-            </h2>
-            <p className="text-13 leading-5 text-muted-foreground">
-              {`Each one not marked Read waits for someone in the Room to approve the call. What ${tool.name} starts to offer reaches agents only after ${signedIn ? "Reconnect" : "Update list"}, and as Needs approval.`}
-            </p>
-          </div>
-          <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
-            {listChange === null ? `Updated ${formatDateTime(new Date(tool.connectedAt))}` : "Updated just now"}
-          </span>
-          {/* #622: a Tool connected by sign-in reads its list again when it is reconnected, in the header. */}
-          {!signedIn && (
-            <Button variant="outline" onClick={() => setDialog("update")}>
-              <RefreshCw aria-hidden />
-              Update list
-            </Button>
-          )}
-        </div>
-        {changeError !== null && (
-          <p role="alert" className="text-13 leading-5 text-destructive">
-            {changeError}
-          </p>
-        )}
-        <ul
-          aria-label="Operations"
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border border-border p-1"
-        >
-          {operations.map((operation) => (
-            <OperationRow
-              key={operation.name}
-              name={operation.name}
-              description={operation.description}
-              access={operation.access}
-              readOnlyHint={operation.readOnlyHint}
-              isNew={added.has(operation.name)}
-              disabled={changing}
-              onChange={(access) =>
-                void change(classifyToolOperations(client, tool.id, [{ name: operation.name, access }]))
-              }
-            />
-          ))}
-        </ul>
-      </section>
+            <ul
+              aria-label="Operations"
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg border border-border p-1"
+            >
+              {operations.map((operation) => (
+                <OperationRow
+                  key={operation.name}
+                  name={operation.name}
+                  description={operation.description}
+                  access={operation.access}
+                  readOnlyHint={operation.readOnlyHint}
+                  isNew={added.has(operation.name)}
+                  disabled={changing}
+                  onChange={(access) =>
+                    void change(classifyToolOperations(client, tool.id, [{ name: operation.name, access }]))
+                  }
+                />
+              ))}
+            </ul>
+          </section>
+        </TabsContent>
+        <TabsContent value="used-by">
+          <ToolUsedBy users={users} onOpenAgent={onOpenAgent} />
+        </TabsContent>
+      </Tabs>
       {dialog !== null && (
         <ReplaceTokenDialog
           client={client}
