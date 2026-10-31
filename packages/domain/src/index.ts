@@ -119,7 +119,6 @@ export {
   acceptInviteIntoDefaultRoom,
   addRoomAgent,
   addRoomMember,
-  archiveRoom,
   changeMemberRole,
   createRoom,
   createRoomReaders,
@@ -162,6 +161,7 @@ export {
 export {
   type ActionResult,
   afterWork,
+  archiveRoomStoppingRuns,
   beginGeneration,
   changeRunState,
   checkRunReply,

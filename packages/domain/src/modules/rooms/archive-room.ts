@@ -8,7 +8,7 @@ import { canArchiveRoom, canRestoreRoom } from "../policy/index.ts";
 import { appendEventIn, type EventIdConflict } from "./append-event.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { announceRoomEvent } from "./room-channel.ts";
-import type { RoomEvent } from "./room-event.ts";
+import type { ArchiveCancelled, RoomEvent } from "./room-event.ts";
 import { setRoomArchived } from "./rooms.repo.ts";
 
 type ArchiveRoomError =
@@ -41,8 +41,14 @@ export async function archiveRoom(
   deps: ArchiveDeps,
   auth: AuthContext,
   input: { roomId: string; eventId: string },
+  /**
+   * #440: what the archive cancels, in its transaction under the Room's lock, after the Room took its archived state;
+   * how many runs and approvals, for the line of the archive. The `runs` module passes it: it owns the runs.
+   */
+  cancel?: (tx: Tx, now: Date) => Promise<ArchiveCancelled>,
 ): Promise<Result<Outcome, ArchiveRoomError>> {
   const now = deps.clock.now();
+  const payload: { cancelled?: ArchiveCancelled } = {};
   const outcome = await deps.db.transaction((tx) =>
     appendEventIn<ArchiveRoomError>(
       tx,
@@ -53,7 +59,8 @@ export async function archiveRoom(
         eventId: input.eventId,
         type: "room.archived",
         author: { type: "user", id: auth.userId },
-        payload: {},
+        // Filled in `change`, under the Room's lock, before the event is written.
+        payload,
       },
       {
         authorize: async (tx) => {
@@ -62,8 +69,11 @@ export async function archiveRoom(
           if (canArchiveRoom(auth, facts.value)) return ok(undefined);
           return err({ code: facts.value.isDefault ? "default_room_not_archivable" : "not_room_admin" });
         },
-        change: async (tx) =>
-          (await setRoomArchived(tx, auth, input.roomId, now)) ? ok(undefined) : err({ code: "room_archived" }),
+        change: async (tx) => {
+          if (!(await setRoomArchived(tx, auth, input.roomId, now))) return err({ code: "room_archived" });
+          if (cancel) payload.cancelled = await cancel(tx, now);
+          return ok(undefined);
+        },
       },
     ),
   );

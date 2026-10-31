@@ -83,6 +83,61 @@ async function openActions(row: HTMLElement, name: string) {
 }
 const choose = (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${item}`) }));
 
+// fails if: People has no search as Library's lists do, or it does not narrow the people to the name or email typed
+// and the invites to the email typed (#433)
+it("searching People narrows the people to the name or email typed, and the invites to the email", async () => {
+  renderApp({ "/api/me": SIGNED_IN, [MEMBERS]: ACME }, PATH);
+  await peopleList();
+
+  // A part of the name alone, with spaces and capitals as typed.
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: " ROCHA " } });
+
+  expect(
+    within(await peopleList())
+      .getAllByRole("listitem")
+      .map((row) => row.getAttribute("aria-label")),
+  ).toEqual(["Diego Rocha"]);
+  expect(screen.queryByRole("list", { name: "Pending invites" })).toBeNull();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: "partner.com" } });
+  expect(
+    within(screen.getByRole("list", { name: "Pending invites" }))
+      .getAllByRole("listitem")
+      .map((row) => row.getAttribute("aria-label")),
+  ).toEqual(["gabriela@partner.com"]);
+});
+
+// fails if: People's list that fails to load does not say so as Library's lists do, with Try again (#433, #452)
+it("People that fails to load says Couldn’t load people, and Try again reads it again", async () => {
+  renderApp({ "/api/me": SIGNED_IN, [MEMBERS]: [{ status: 503, body: {} }, ACME] }, PATH);
+
+  expect(await screen.findByRole("heading", { name: "Couldn’t load people" })).toBeVisible();
+  // Said once, in the list's place, not again above it.
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Invite people" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await peopleList()).toBeVisible();
+  expect(screen.getByRole("button", { name: "Invite people" })).toBeEnabled();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: a change from the menu that fails says nothing above the lists, or takes the lists away (#433)
+it("a change from the menu that fails says why above the lists, which stay", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      [MEMBERS]: ACME,
+      [`PUT ${MEMBERS}/${DIEGO}/agent-permission`]: { status: 503, body: {} },
+    },
+    PATH,
+  );
+
+  await openActions(await rowOf("Diego Rocha"), "Diego Rocha");
+  choose("Allow creating agents");
+
+  expect(await screen.findByRole("alert")).not.toHaveTextContent("Couldn’t load people");
+  expect(await peopleList()).toBeVisible();
+});
+
 // fails if: an Owner cannot reach People from Work, or the page misses a person, a role, the agents badge or an invite
 it("an Owner opens Manage from Work and sees the people, their roles, who creates agents and the pending invites", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME });

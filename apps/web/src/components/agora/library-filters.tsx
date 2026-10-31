@@ -1,4 +1,5 @@
 import { Search, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -72,4 +73,12 @@ export function LibraryFilters<Value extends string>({
       </div>
     </div>
   );
+}
+
+/**
+ * #433: the selects of a list filtered by more than one thing (Runs, the Access log), in the place of the tabs and
+ * the search, for a list read a page at a time that a search over the pages read would mislead.
+ */
+export function LibraryFilterRow({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-2">{children}</div>;
 }

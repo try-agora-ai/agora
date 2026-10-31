@@ -194,6 +194,20 @@ it("a cancelled run shows Cancelled and why, and the state filter asks for the c
   expect(screen.getByRole("button", { name: "State: Cancelled" })).toBeVisible();
 });
 
+// fails if: Runs that fails to load does not say so as Library's lists do, with Try again (#433, #452)
+it("Runs that fails to load says Couldn’t load runs, and Try again reads it again", async () => {
+  renderApp(
+    { "/api/me": SIGNED_IN, ...FILTERS, [runsUrl()]: [{ status: 500, body: {} }, page([run(1)], null)] },
+    "/manage/runs",
+  );
+
+  expect(await screen.findByRole("heading", { name: "Couldn’t load runs" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(rows()).toHaveLength(1));
+  expect(screen.queryByRole("status", { name: "Loading runs" })).toBeNull();
+  expect(screen.getByText(/^Every run of an agent in Acme: who asked for it/)).toBeVisible();
+});
+
 // fails if: Load more does not ask for the page after the last one shown, or replaces the runs already shown
 it("Load more brings the next page after the runs shown", async () => {
   renderApp(
@@ -400,7 +414,8 @@ it.each<{ label: string; choice: string; query: Record<string, string> }>([
   await waitFor(() => expect(api.requests).toContain(`GET ${runsUrl(query)}`));
   expect(screen.queryByRole("list", { name: "Runs" })).toBeNull();
   expect(screen.queryByText("38 runs · Oct 9 – Oct 16")).toBeNull();
-  expect(document.querySelector('[data-slot="skeleton"]')).toBeVisible();
+  // #433: the Library's loading, which shows its skeleton only once the reading is slow (#111).
+  expect(screen.getByRole("status", { name: "Loading runs" })).toBeInTheDocument();
   await act(async () => held.resolve(page([FAILED], null)));
   await screen.findByRole("list", { name: "Runs" });
 });

@@ -496,6 +496,20 @@ it("Join Room retries a 503 with the same eventId", async () => {
 });
 
 // fails if: Access log has no recovery action or retry rereads the Rooms list
+// fails if: All rooms that fails to load does not say so as Library's lists do, with Try again (#433, #452)
+it("All rooms that fails to load says Couldn’t load Rooms, and Try again reads it again", async () => {
+  const first = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms/all": [first.promise, ALL_ROOMS] }, "/manage/rooms");
+  expect(await screen.findByRole("status", { name: "Loading Rooms" })).toBeInTheDocument();
+  first.resolve({ status: 503, body: {} });
+
+  expect(await screen.findByRole("heading", { name: "Couldn’t load Rooms" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("list", { name: "Rooms of the workspace" })).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading Rooms" })).toBeNull();
+});
+
 it("Access log retries only its failed reading", async () => {
   const api = renderApp(
     {
@@ -511,6 +525,7 @@ it("Access log retries only its failed reading", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("list", { name: "Access log" });
   expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("status", { name: "Loading the Access log" })).toBeNull();
   expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms/access-log"]);
 });
 
@@ -536,7 +551,10 @@ it.each([
   fireEvent.click(await screen.findByRole("menuitemradio", { name: choice }));
   await waitFor(() => expect(api.requests).toContain(`GET ${filtered}`));
   expect(screen.queryByRole("list", { name: "Access log" })).toBeNull();
-  expect(screen.getByRole("tabpanel").querySelector('[data-slot="skeleton"]')).toBeVisible();
+  // #433: the Library's loading, which shows its skeleton only once the reading is slow (#111).
+  expect(
+    within(screen.getByRole("tabpanel")).getByRole("status", { name: "Loading the Access log" }),
+  ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   await act(async () => held.resolve({ status: 503, body: {} }));
   await screen.findByRole("alert");
@@ -565,7 +583,10 @@ it("Access log clears an old error before reading the new filter", async () => {
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Product launch" }));
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  expect(screen.getByRole("tabpanel").querySelector('[data-slot="skeleton"]')).toBeVisible();
+  // #433: the Library's loading, which shows its skeleton only once the reading is slow (#111).
+  expect(
+    within(screen.getByRole("tabpanel")).getByRole("status", { name: "Loading the Access log" }),
+  ).toBeInTheDocument();
   await act(async () => held.resolve(LOG));
   await screen.findByRole("list", { name: "Access log" });
 });

@@ -136,8 +136,11 @@ export async function stopRun(
   return ok(stopped);
 }
 
-/** The `run.state_changed` of a run removed from the queue, by the system, once per run whoever repeats it. */
-function removedEvent(run: RunRecord, auth: AuthContext) {
+/**
+ * The `run.state_changed` of a run removed from the queue, by the system, once per run whoever repeats it. #440: also
+ * of one an archive of the Room removed, by who archived it.
+ */
+export function removedEvent(run: RunRecord, auth: AuthContext) {
   return {
     roomId: run.roomId,
     eventId: stateEventId(run.id, "cancelled"),

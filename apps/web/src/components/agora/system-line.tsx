@@ -19,6 +19,16 @@ import {
   UserX,
 } from "lucide-react";
 
+/** #440: what an archive cancelled, after its line: "· 1 run and 1 approval canceled"; nothing when it cancelled none. */
+function cancelledText(cancelled: { runs: number; approvals: number } | undefined): string {
+  if (!cancelled) return "";
+  const parts = [
+    cancelled.runs > 0 ? `${cancelled.runs} ${cancelled.runs === 1 ? "run" : "runs"}` : null,
+    cancelled.approvals > 0 ? `${cancelled.approvals} ${cancelled.approvals === 1 ? "approval" : "approvals"}` : null,
+  ].filter((part) => part !== null);
+  return parts.length === 0 ? "" : ` · ${parts.join(" and ")} canceled`;
+}
+
 type SystemEvent = Exclude<RoomEvent, { type: "message.posted" | "run.dismissed" | ApprovalLine }>;
 
 /**
@@ -62,7 +72,9 @@ function lineOf(
     return null;
   }
   // #439: who archived or restored the Room; the banner and Restore of the archived Room are #441's.
-  if (event.type === "room.archived") return { icon: Archive, text: `${authorName} archived the Room` };
+  if (event.type === "room.archived") {
+    return { icon: Archive, text: `${authorName} archived the Room${cancelledText(event.payload.cancelled)}` };
+  }
   if (event.type === "room.restored") return { icon: ArchiveRestore, text: `${authorName} restored the Room` };
   if (event.type === "room.renamed") {
     return { icon: Pencil, text: `${authorName} renamed the Room to ${event.payload.name}` };

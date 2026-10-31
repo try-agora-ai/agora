@@ -10,6 +10,7 @@ import {
   announceRunEndTo,
   appendEvent,
   findPermissionsVersion,
+  isRoomArchived,
   stopAgentWriting,
 } from "../rooms/index.ts";
 import { checkBeforePost, type RedoReason } from "./check-before-post.ts";
@@ -99,7 +100,8 @@ export async function postRunReply(
       return ok(undefined);
     };
     const posted = await appendEvent<
-      PostRunReplyError | { code: "requester_lost_access" | "agent_not_in_room" | "held" | "run_stopped" }
+      | PostRunReplyError
+      | { code: "requester_lost_access" | "agent_not_in_room" | "held" | "run_stopped" | "room_archived" }
     >(
       deps,
       auth,
@@ -125,6 +127,9 @@ export async function postRunReply(
         // the whole post or already gone. #387: so is a stop, which posts nothing of the reply.
         authorize: async (tx) => {
           if (await isRunStopped(tx, auth, run.id)) return err({ code: "run_stopped" });
+          // #440: the archive stops every run of the Room under this lock, so the stop above answers first; a run of a
+          // Room archived without it (#439) still posts nothing there.
+          if (await isRoomArchived(tx, auth, run.roomId)) return err({ code: "room_archived" });
           const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
           return allowed.ok ? gate(tx) : allowed;
         },
@@ -163,6 +168,9 @@ export async function postRunReply(
         // #387: a person stopped the run, and its workflow did not hear it before the post.
         case "run_stopped":
           return endStoppedRun(deps, auth, { runId: run.id });
+        // #440: nobody stopped it, and the archived Room takes nothing: it ends with nothing posted.
+        case "room_archived":
+          return endRun(deps, auth, run, "nothing_posted");
         // #308: only a citation outside the Room holds a reply, in a run its workflow cannot redo.
         case "held":
           return endRun(deps, auth, run, "held", "citation_outside_room");
