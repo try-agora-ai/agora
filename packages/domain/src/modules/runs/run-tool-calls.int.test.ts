@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -133,4 +134,54 @@ it("the calls of a run stay in its workspace", async () => {
   const other = await roomWithAgent(deps, bob);
 
   expect(await callsOf(deps, other.owner, roomId, replySeq)).toBe("room_not_found");
+});
+
+// fails if: a database error while recording a call changes the run: the tool answers "The tool failed." or the run
+// stops, instead of the Tool's result reaching the model (the record is only for the steps)
+it("a call whose record fails still gives the model the Tool's result, and only ids are logged", async () => {
+  const { deps, linear } = await withLinear();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas what is open?");
+  await giveAtlasTools(deps, owner, agentId, [
+    await linearTool(deps, owner, linear, { token: TOKEN, read: ["list_issues"] }),
+  ]);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("no run was queued");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  // The test's own database refuses every record of a call, as a database error would.
+  await deps.db.execute(sql`
+    create function refuse_tool_call() returns trigger language plpgsql as $$
+    begin raise exception 'refused for the test'; end $$;
+    create trigger refuse_tool_call before insert on run_tool_call for each row execute function refuse_tool_call();
+  `);
+  try {
+    const runtime = new FakeAgentRuntime().willCallTool("linear__list_issues", { team: "ENG" }, (output) => output);
+    const generated = await generateRunReply({ ...deps, agentRuntime: runtime }, owner, {
+      runId: run.runId,
+      contextTokens: 1000,
+      runWait: { pollMs: 2_000, maxMs: 600_000 },
+      searchTopK: { fallback: 8, byModel: {} },
+      signal: new AbortController().signal,
+      limits: LIMITS,
+      spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
+      onSpent: () => undefined,
+      unknownUsageCalls: 0,
+      onProgress: () => undefined,
+    });
+
+    expect(generated.ok && generated.value.kind === "finished" && generated.value.text).toBe(
+      '<tool_result source="tool" tool="Linear" operation="list_issues" audience="Workspace">\n' +
+        '[{"id":"ENG-1","title":"Checkout fails on Safari"}]\n' +
+        "</tool_result>",
+    );
+    expect(deps.logger.lines.filter((line) => line.msg === "run tool call not recorded")).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        runId: `run_${run.runId}`,
+        kind: "operation",
+        errorName: "DrizzleQueryError",
+      }),
+    ]);
+  } finally {
+    await deps.db.execute(sql`drop trigger refuse_tool_call on run_tool_call; drop function refuse_tool_call();`);
+  }
 });
