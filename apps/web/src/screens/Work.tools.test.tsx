@@ -132,10 +132,9 @@ it("the filters show only the Tools in the chosen state, and the search narrows 
       .queryAllByRole("listitem")
       .map((row) => row.getAttribute("aria-label"));
   await screen.findByRole("listitem", { name: "Linear" });
-  const states = screen.getByRole("tablist", { name: "Tool states" });
+  const states = screen.getByRole("group", { name: "Tool states" });
   const choose = (name: string) => {
-    fireEvent.mouseDown(within(states).getByRole("tab", { name }));
-    fireEvent.click(within(states).getByRole("tab", { name }));
+    fireEvent.click(within(states).getByRole("button", { name }));
   };
 
   choose("Needs reconnecting");

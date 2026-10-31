@@ -57,8 +57,7 @@ it("lists the Workspace and Archived skills, with how many agents use each, and 
   fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), { target: { value: "nothing" } });
   expect(screen.getByRole("heading", { name: "No matching skills" })).toBeInTheDocument();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), { target: { value: "" } });
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archived" }));
   await waitFor(() => expect(rows("Archived skills")).toEqual(["Old notes"]));
 });
 

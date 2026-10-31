@@ -60,7 +60,11 @@ it("Library opens Agents with only the Workspace and Archived tabs, each agent w
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/agents");
   // The heading shows at once and the tabs only with the catalog: waiting for the heading alone failed under load (#187).
-  expect((await screen.findAllByRole("tab")).map((tab) => tab.textContent)).toEqual(["Workspace", "Archived"]);
+  expect(
+    within(await screen.findByRole("group", { name: "Agent catalogs" }))
+      .getAllByRole("button")
+      .map((filter) => filter.textContent),
+  ).toEqual(["Workspace", "Archived"]);
   const atlas = await screen.findByRole("listitem", { name: "Atlas" });
   expect(within(atlas).getByText("Summarizes the Room")).toBeVisible();
   expect(screen.queryByRole("listitem", { name: "Old Atlas" })).toBeNull();
@@ -184,7 +188,7 @@ it("Archive asks first, then moves the agent to the Archived tab", async () => {
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(screen.queryByRole("listitem", { name: "Atlas" })).toBeNull();
   expect(api.requests).toContain(`POST /api/agents/${ATLAS.id}/archive`);
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archived" }));
   const archived = await screen.findByRole("listitem", { name: "Atlas" });
   fireEvent.pointerDown(within(archived).getByRole("button", { name: "Actions for Atlas" }), {
     button: 0,
@@ -208,7 +212,7 @@ it("restoring an agent whose name was taken asks for a new name", async () => {
     },
     "/library/agents",
   );
-  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Archived" }));
 
   fireEvent.pointerDown(
     within(await screen.findByRole("listitem", { name: "Old Atlas" })).getByRole("button", {
@@ -223,7 +227,7 @@ it("restoring an agent whose name was taken asks for a new name", async () => {
 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose a new name" })).toBeNull());
   expect(api.bodies).toEqual([{}, { name: "Atlas Classic" }]);
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Workspace" }));
+  fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
   expect(await screen.findByRole("listitem", { name: "Atlas Classic" })).toBeVisible();
 });
 

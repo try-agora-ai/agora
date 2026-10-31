@@ -2,16 +2,18 @@ import { Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-/** The filter tabs; a list without filters (Collections) has only the search. */
+/**
+ * The filters; a list without filters (Collections) has only the search. Drawn as tabs, they are pressed buttons: they
+ * narrow one list, and control no panel of their own (#479).
+ */
 type FilterTabs<Value extends string> =
   | {
       /** The filters, as the tabs show them. */
       values: readonly Value[];
       value: Value;
       onChange: (value: Value) => void;
-      /** Names the tabs for a screen reader ("Agent catalogs"). */
+      /** Names the group of filters for a screen reader ("Agent catalogs"). */
       tabLabel: string;
     }
   | { values?: never; value?: never; onChange?: never; tabLabel?: never };
@@ -37,15 +39,23 @@ export function LibraryFilters<Value extends string>({
   return (
     <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
       {values !== undefined && (
-        <Tabs value={value} onValueChange={(next) => onChange(values.find((item) => item === next) ?? value)}>
-          <TabsList aria-label={tabLabel} className="h-10">
-            {values.map((item) => (
-              <TabsTrigger key={item} value={item} className="px-3">
-                {item}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <fieldset
+          aria-label={tabLabel}
+          className="m-0 inline-flex h-10 w-fit min-w-0 items-center rounded-lg border-0 bg-muted p-[3px]"
+        >
+          {values.map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={item === value}
+              onClick={() => onChange(item)}
+              // The filter chosen as the tab chosen; the others at 4.5:1 on the muted background.
+              className="inline-flex h-full items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+            >
+              {item}
+            </button>
+          ))}
+        </fieldset>
       )}
       <div className="flex h-11 w-full items-center gap-2 rounded-lg border border-border px-3 text-muted-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring sm:max-w-82.5">
         <Search aria-hidden className="size-4 shrink-0" />

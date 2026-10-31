@@ -139,10 +139,23 @@ button:not(:disabled),
 [role="tab"] {
   cursor: pointer;
 }
-button:focus-visible,
-a:focus-visible {
+/* #479: the keyboard's cursor is one indicator, the prototype's outline, on every control Tab or the arrows reach,
+   a tab's panel included. It stays outside Tailwind's layers on purpose: shadcn's primitives carry `outline-none` in
+   their base classes, which would win over a rule in the base layer. The rings they draw besides it are taken off;
+   fields keep theirs, their one indicator. */
+:is(button, a, [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [tabindex]):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
+  /* Tailwind's own box shadow, without its two rings. */
+  box-shadow: var(--tw-inset-shadow), var(--tw-shadow);
+}
+/* Inside a menu, whose edge would cut it, the outline is drawn within the item. */
+:is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):focus-visible {
+  outline-offset: -2px;
+}
+/* On the sidebar, its own ring color: 6.8:1 on it, where the page's blue is not. */
+.app-sidebar {
+  --ring: var(--sidebar-ring);
 }
 /* #716: what floats over a page (dialogs, menus, popovers, the mention list, tips) is in the sidebar's warm palette;
    the pages stay light. Each token the parts inside read is pointed at the sidebar's, so fields, cards, badges and
