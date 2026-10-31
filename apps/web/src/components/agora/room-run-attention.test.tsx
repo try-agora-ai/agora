@@ -153,8 +153,8 @@ it("a run listed as stopped reads that Atlas couldn't respond, without Try again
   expect(within(line).queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
-// fails if: an admin of the Room who did not ask is not offered to dismiss the line or to try the run again
-it("an admin of the Room may dismiss the line of someone else's run, or try it again", async () => {
+// fails if: a reader the API allows to dismiss and try again someone else's run is not offered either (#632)
+it("an admin the API allows sees Dismiss and Try again on someone else's run", async () => {
   roomOf(ADA, {
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
     [`/api/rooms/${ROOM_ID}/runs/attention`]: {
@@ -341,4 +341,23 @@ it("a run that fails while the Room is open asks the API what the reader may do 
   );
   expect(within(line).queryByRole("button", { name: "Dismiss" })).toBeNull();
   expect(within(line).queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+// fails if: opening a Room whose log already shows a line reads the list more than once, which slows the opening (#470)
+it("opening a Room with a line in its log reads the list once", async () => {
+  // The list answers after the log shows the line, as when the history comes first.
+  const listed = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: listed.promise,
+  });
+  await noticeLine();
+
+  listed.resolve({ status: 200, body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true }] } });
+
+  expect(await within(await noticeLine()).findByRole("button", { name: "Dismiss" })).toBeVisible();
+  await act(async () => undefined);
+  expect(api.requests.filter((call) => call.endsWith("/runs/attention"))).toEqual([
+    `GET /api/rooms/${ROOM_ID}/runs/attention`,
+  ]);
 });

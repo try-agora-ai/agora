@@ -1,5 +1,5 @@
 import type { RoomEvent, RunsNeedingAttentionResponse } from "@agora/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { lastOwnRoleChange } from "@/hooks/use-room-permissions.ts";
 import { type ApiClient, dismissRun, fetchRunsNeedingAttention, retryRun } from "@/lib/api.ts";
 
@@ -14,13 +14,13 @@ type Line<Run = RunNeedingAttention> = Run extends unknown ? Omit<Run, "canDismi
 
 type Options = { client: ApiClient; roomId: string; userId: string; events: RoomEvent[] };
 
-/** Reads the Room's list into `set`; the cleanup drops an answer that comes after it. */
-function readList(client: ApiClient, roomId: string, set: (runs: RunNeedingAttention[]) => void) {
+/** Reads the Room's list and hands `answer` its runs, or null when it failed; the cleanup drops a later answer. */
+function readList(client: ApiClient, roomId: string, answer: (runs: RunNeedingAttention[] | null) => void) {
   const controller = new AbortController();
   let current = true;
   void fetchRunsNeedingAttention(client, roomId, controller.signal).then((result) => {
     // Without the list the Room still shows the runs of its log, with nothing to do on them.
-    if (current && result.ok) set(result.value.runs);
+    if (current) answer(result.ok ? result.value.runs : null);
   });
   return () => {
     controller.abort();
@@ -35,8 +35,9 @@ function readList(client: ApiClient, roomId: string, set: (runs: RunNeedingAtten
  * line away at once, so a second click finds nothing to click, and put it back only if the API refused.
  *
  * #632: whether the person may dismiss a line or try it again comes only from the API's list, never from roles here.
- * The list is read again when the log brings a line it did not have, or changes the person's role in the Room; until
- * then such a line offers neither.
+ * After the first answer, the list is read again when the log brings a line it did not have, or a change of the
+ * person's role in the Room newer than the log at that answer; until then such a line offers neither. Opening the
+ * Room reads it once (#470).
  */
 export function useRunsNeedingAttention({ client, roomId, userId, events }: Options) {
   const [listed, setListed] = useState<RunNeedingAttention[]>([]);
@@ -76,11 +77,24 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     .join(" ");
   const ownChange = lastOwnRoleChange(events, userId);
 
-  useEffect(() => readList(client, roomId, setListed), [client, roomId]);
+  const lastSeq = useRef(0);
+  lastSeq.current = events.at(-1)?.seq ?? 0;
+  // The seq of the log when the first answer came, null until then: what the log held then, the answer knew.
+  const [answeredAt, setAnsweredAt] = useState<number | null>(null);
+
+  useEffect(
+    () =>
+      readList(client, roomId, (runs) => {
+        if (runs) setListed(runs);
+        setAnsweredAt(lastSeq.current);
+      }),
+    [client, roomId],
+  );
   useEffect(() => {
-    if (unlisted === "" && ownChange === undefined) return;
-    return readList(client, roomId, setListed);
-  }, [client, roomId, unlisted, ownChange]);
+    if (answeredAt === null) return;
+    if (unlisted === "" && (ownChange === undefined || ownChange <= answeredAt)) return;
+    return readList(client, roomId, (runs) => runs && setListed(runs));
+  }, [client, roomId, answeredAt, unlisted, ownChange]);
 
   async function takeAway(runId: string, ask: () => Promise<boolean>) {
     setLeaving((now) => new Set(now).add(runId));
