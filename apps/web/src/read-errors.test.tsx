@@ -300,7 +300,7 @@ it.each([
     if (area === "Agents") return <AgentCatalog {...props} onNew={() => undefined} onEdit={() => undefined} />;
     if (area === "Collections")
       return <CollectionList {...props} onOpen={() => undefined} onNew={() => undefined} onEdit={() => undefined} />;
-    return <AllRooms {...props} workspaceName="Acme" onOpenRoom={() => undefined} />;
+    return <AllRooms {...props} workspaceName="Acme" onOpenRoom={() => undefined} onArchived={() => undefined} />;
   };
   const page = render(view(createApiClient({ fetch: first.fetch })));
   const retry = await screen.findByRole("button", { name: "Try again" });

@@ -72,6 +72,8 @@ type RoomsArea = {
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
+  /** #441: the filter "Archived" of the list. */
+  archivedRooms?: { shown: boolean; onToggle: () => void };
   /** #651: the search of Work, at the top of the content; while it searches, its results take the area's place. */
   search?: { field: ReactNode; results: ReactNode | null };
   /** Daily Library pages and Owner-only Setup (#416). */
@@ -256,6 +258,7 @@ export function AppSidebar(props: Props) {
             selectedRoomId={props.selectedRoomId}
             onOpenRoom={props.onOpenRoom}
             onNewRoom={props.onNewRoom}
+            archived={props.archivedRooms}
           />
         )}
         {props.area === "manage" && (

@@ -1,4 +1,4 @@
-import { Hash, Plus } from "lucide-react";
+import { Archive, Hash, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from "@/components/ui/sidebar";
 import type { ListedRoom } from "@/lib/api.ts";
@@ -18,6 +18,8 @@ type Props = {
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
+  /** #441: the filter "Archived": whether the list shows the archived Rooms in place of the others, and its switch. */
+  archived?: { shown: boolean; onToggle: () => void };
 };
 
 /**
@@ -25,7 +27,8 @@ type Props = {
  * with a Navigation / Item each, and the "+" that opens New Room. Each State is what these props show, not a
  * prop. The marks follow the priority approved in prototype PR #3 (#417).
  */
-export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, onRetry, pending }: Props) {
+export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, onRetry, pending, archived }: Props) {
+  const showingArchived = archived?.shown ?? false;
   return (
     <SidebarGroup className="gap-1 p-0">
       <div className="flex items-center">
@@ -33,8 +36,20 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, 
           id="rooms-label"
           className="h-auto flex-1 px-0 text-xs leading-normal font-normal text-sidebar-foreground"
         >
-          Rooms
+          {showingArchived ? "Archived" : "Rooms"}
         </SidebarGroupLabel>
+        {archived && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="mr-1 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground"
+            aria-label="Archived Rooms"
+            aria-pressed={showingArchived}
+            onClick={archived.onToggle}
+          >
+            <Archive />
+          </Button>
+        )}
         {/* #651: C opens New Room, as the Dust's C opens a new conversation. */}
         <Shortcut keys="C" className="mr-1" />
         <Button
@@ -58,7 +73,11 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, 
       )}
       {rooms === null && error === null && <AreaLoading className="h-9 animate-pulse rounded-md bg-sidebar-accent" />}
       {/* Neutral on purpose: it does not hint at Rooms the person cannot see (#108). */}
-      {rooms?.length === 0 && <p className="text-xs leading-normal text-sidebar-foreground/64">No Rooms yet</p>}
+      {rooms?.length === 0 && (
+        <p className="text-xs leading-normal text-sidebar-foreground/64">
+          {showingArchived ? "No archived Rooms" : "No Rooms yet"}
+        </p>
+      )}
       {rooms !== null && (
         <SidebarMenu aria-labelledby="rooms-label" className="gap-1">
           {rooms.map((room) => (
