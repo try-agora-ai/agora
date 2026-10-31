@@ -229,7 +229,7 @@ function CatalogStep({
                       // #708: dimmed, with only its badge; why it is not set up shows on a click.
                       <button
                         type="button"
-                        className="flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border border-border p-3 text-left opacity-60 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+                        className="flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border border-border p-3 text-left opacity-80 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
                         onClick={() => setNotSetUp(item)}
                       >
                         {head}
