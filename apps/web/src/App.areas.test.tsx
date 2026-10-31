@@ -2,11 +2,10 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { NO_ROOMS, SIGNED_IN, sidebar } from "./testing/render-app.tsx";
 
-// #457: Work and each page of Manage are chunks of their own. Going to one whose chunk is still on its way keeps the
-// screen the person is on, sidebar and header, until it arrives.
+// #457: Work is a chunk of its own, and #474 Manage comes with it, in its shell: going to Manage waits on no chunk.
 
-// fails if: opening an area before its chunk is in hides the sidebar and the header, leaving a blank page or a skeleton
-it("an Owner who opens Manage before its chunk is in keeps Work's sidebar and header until People shows", async () => {
+// fails if: opening Manage waits on a chunk, hiding the sidebar or showing a blank page or a skeleton before People
+it("an Owner who opens Manage gets People at once, beside Work's sidebar", async () => {
   // A module graph of its own, so no area is in yet: the setup loads them all for the other tests.
   vi.resetModules();
   const [{ default: App }, { createApiClient }, { fakeApiFetch }, { fakeRealtime }] = await Promise.all([
@@ -33,7 +32,6 @@ it("an Owner who opens Manage before its chunk is in keeps Work's sidebar and he
   fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
 
   expect(screen.queryByRole("navigation", { name: "Sidebar" })).not.toBeNull();
-  expect(screen.queryByRole("heading", { level: 1, name: "Work" })).not.toBeNull();
-  expect(await screen.findByRole("heading", { name: "People" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
   expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
 });

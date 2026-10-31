@@ -496,6 +496,27 @@ it("Join Room retries a 503 with the same eventId", async () => {
 });
 
 // fails if: Access log has no recovery action or retry rereads the Rooms list
+// fails if: opening a Room from All rooms leaves Work's shell, reading the list of Rooms again (#474)
+it("a Room opened from All rooms opens beside the same sidebar, without reading the list of Rooms again", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": MY_ROOMS,
+      "/api/rooms/all": ALL_ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: READ_ONLY_ROOM,
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    "/manage/rooms",
+  );
+  const rooms = await screen.findByRole("list", { name: "Rooms of the workspace" });
+
+  fireEvent.click(within(rooms).getByRole("link", { name: /Product launch/ }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
+  expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(1);
+});
+
 // fails if: All rooms that fails to load does not say so as Library's lists do, with Try again (#433, #452)
 it("All rooms that fails to load says Couldn’t load Rooms, and Try again reads it again", async () => {
   const first = Promise.withResolvers<{ status: number; body: unknown }>();

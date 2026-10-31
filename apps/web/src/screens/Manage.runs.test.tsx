@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ROOM_A, ROOM_B, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
+import { ROOM_A, ROOM_B, renderApp, roomDetail, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 // #22: Manage → Runs, for Owners: the workspace's runs with what each spent, filtered, in pages, with the total.
 
@@ -489,10 +489,46 @@ it("closing Run details cancels its reading", async () => {
   expect(signal?.aborted).toBe(true);
 });
 
+// fails if: the line of a failed run in a Room does not lead an Owner to that run in Runs, or leaves Work's shell (#648,
+// #474)
+it("See why in Runs, on a Room's line of a failed run, opens the run beside the same sidebar", async () => {
+  const failure = {
+    seq: 1,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+    type: "run.state_changed",
+    author: { type: "system" },
+    payload: { runId: FAILED.id, agentId: ATLAS_ID, triggerSeq: 1, status: "failed", requestedBy: USER.id },
+    createdAt: "2026-10-16T10:00:00.000Z",
+  };
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events: [failure], lastSeq: 1 } },
+      [`/api/rooms/${ROOM_A.id}/runs/attention`]: {
+        status: 200,
+        body: {
+          runs: [{ ...failure.payload, canDismiss: false, canRetry: false, canSeeRun: true, canEditAgent: false }],
+        },
+      },
+      [runsUrl()]: page([run(1)], null),
+      [`/api/runs/${FAILED.id}`]: { status: 200, body: { run: FAILED, gate: [], checker: null } },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("link", { name: "See why in Runs" }));
+
+  expect(await screen.findByRole("dialog", { name: "Atlas" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/manage/runs/${FAILED.id}`);
+  expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(1);
+});
+
 // fails if: the address of a run, where the line of a failure in a Room leads an Owner (#648), does not open that run's
 // detail with why it failed, also when the run is not on the list's first page, or closing it keeps the address
 it("the address of a run opens its detail with why it failed, and closing it goes back to Runs", async () => {
-  renderApp(
+  const { api } = renderApp(
     {
       "/api/me": SIGNED_IN,
       ...FILTERS,
@@ -512,4 +548,6 @@ it("the address of a run opens its detail with why it failed, and closing it goe
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(window.location.pathname).toBe("/manage/runs");
   expect(screen.getByRole("heading", { level: 1, name: "Runs" })).toBeVisible();
+  // #474: in Work's shell, which read the list of Rooms once.
+  expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(1);
 });
