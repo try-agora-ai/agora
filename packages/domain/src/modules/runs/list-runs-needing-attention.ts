@@ -1,6 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
+import { canDismissRun, canRetryRun } from "../policy/index.ts";
 import { isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
 import { findUndismissedRuns } from "./runs.repo.ts";
 
@@ -14,6 +15,9 @@ export type RunNeedingAttention = {
   agentId: string;
   triggerSeq: number;
   requestedBy: string;
+  /** #632: whether the reader may dismiss the line and try the run again, so the web shows only what they may do. */
+  canDismiss: boolean;
+  canRetry: boolean;
 } & (
   | { status: "limit_reached"; reason: RunLimit }
   | { status: "failed" }
@@ -35,7 +39,16 @@ export async function listRunsNeedingAttention(
   const runs = await findUndismissedRuns(deps.db, auth, input.roomId);
   return ok(
     runs.map((run) => {
-      const base = { runId: run.id, agentId: run.agentId, triggerSeq: run.triggerSeq, requestedBy: run.requestedBy };
+      const facts = { ...access.value, requestedBy: run.requestedBy };
+      const base = {
+        runId: run.id,
+        agentId: run.agentId,
+        triggerSeq: run.triggerSeq,
+        requestedBy: run.requestedBy,
+        canDismiss: canDismissRun(auth, facts),
+        // ADR-0040: a cancelled run was stopped by someone, and keeps only Dismiss.
+        canRetry: run.status !== "cancelled" && canRetryRun(auth, facts),
+      };
       // The check constraints give a run stopped at a limit one of the limits.
       if (run.status === "limit_reached" && isRunLimit(run.outcome)) {
         return { ...base, status: run.status, reason: run.outcome };
