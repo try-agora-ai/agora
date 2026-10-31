@@ -1,6 +1,6 @@
-import type { OwnToolAccountListResponse, RoomResponse } from "@agora/contracts";
+import type { OwnToolAccountListResponse } from "@agora/contracts";
 import { KeyRound, LogIn, Unplug } from "lucide-react";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, Suspense, use, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
@@ -45,11 +45,9 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
   const [actionError, setActionError] = useState<string | null>(null);
   // The Tool whose Connect or Disconnect is on its way: the others wait, so one click does one thing.
   const [busy, setBusy] = useState<string | null>(null);
-  // #626 review (N1): the run that went on with the account just connected, and its Room once read: `null` when it
-  // could not be.
+  // #626 review (N1): the run that went on with the account just connected, and the reading of its Room, once.
   const resumed = toolReturn?.kind === "connected" ? toolReturn.resumed : undefined;
-  const resumedRoomId = resumed?.roomId;
-  const [resumedRoom, setResumedRoom] = useState<RoomResponse | null | undefined>(undefined);
+  const [goesOn] = useState(() => resumed && { resumed, room: fetchRoom(client, resumed.roomId) });
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchOwnTools(client, signal), [client]),
@@ -57,8 +55,6 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
       if (result.ok) {
         setTools(result.value.tools);
         setLoadError(null);
-        if (resumedRoomId)
-          void fetchRoom(client, resumedRoomId).then((read) => setResumedRoom(read.ok ? read.value : null));
       } else if (result.failure === "unauthenticated") onSignedOut();
       else setLoadError(result.failure === "refused" ? result.message : failureText(result.failure));
     },
@@ -111,7 +107,11 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
       {banner}
       {toolReturn?.kind === "error" && <Notice>{toolReturnErrorText(toolReturn.code)}</Notice>}
       {returned && <Notice variant="info">{`Your account on ${returned.name} is connected.`}</Notice>}
-      {resumed && resumedRoom !== undefined && <ResumedNote resumed={resumed} room={resumedRoom} />}
+      {goesOn && (
+        <Suspense fallback={null}>
+          <ResumedNote {...goesOn} />
+        </Suspense>
+      )}
       {actionError !== null && <Notice>{actionError}</Notice>}
       {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
       {tools === null && loadError === null && <Skeleton className="h-18" />}
@@ -191,9 +191,18 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
  * #626 review (N1): where the run that waited for the account goes on, with the way back to its Room; by the names
  * the Room gives, or plainly when it could not be read or no longer has the agent.
  */
-function ResumedNote({ resumed, room }: { resumed: { roomId: string; agentId: string }; room: RoomResponse | null }) {
-  const roomName = room?.name;
-  const named = new Map(room?.agents.map((agent) => [agent.agentId, `${agent.name} goes on in ${roomName}.`]));
+function ResumedNote({
+  resumed,
+  room,
+}: {
+  resumed: { roomId: string; agentId: string };
+  room: ReturnType<typeof fetchRoom>;
+}) {
+  const read = use(room);
+  const roomName = read.ok ? read.value.name : undefined;
+  const named = new Map(
+    read.ok ? read.value.agents.map((agent) => [agent.agentId, `${agent.name} goes on in ${roomName}.`]) : [],
+  );
   const text = named.get(resumed.agentId);
   return (
     <p role="note" className="flex gap-2 rounded-md bg-accent p-3 text-13 leading-normal text-foreground">
