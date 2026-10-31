@@ -58,9 +58,23 @@ it("lists the active agents in Workspace, the archived in Archived, and searches
   fireEvent.change(screen.getByRole("searchbox", { name: "Search agents" }), { target: { value: "sources" } });
   expect(names("Workspace agents")).toEqual(["Scout"]);
   fireEvent.change(screen.getByRole("searchbox", { name: "Search agents" }), { target: { value: "" } });
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archived" }));
   await waitFor(() => expect(names("Archived agents")).toEqual(["Atlas"]));
+});
+
+// fails if: the filters say they are tabs, which control no panel, or do not say which one is chosen (#479)
+it("the catalogs are a group of pressed buttons, not tabs", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, OLD_ATLAS], canCreate: true } } });
+  const filters = await screen.findByRole("group", { name: "Agent catalogs" });
+  const pressed = () =>
+    within(filters)
+      .getAllByRole("button")
+      .map((button) => `${button.textContent} ${button.getAttribute("aria-pressed")}`);
+
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(pressed()).toEqual(["Workspace true", "Archived false"]);
+  fireEvent.click(within(filters).getByRole("button", { name: "Archived" }));
+  expect(pressed()).toEqual(["Workspace false", "Archived true"]);
 });
 
 // fails if: an agent of the catalog wears the face of a person (#88: People / Avatar, Kind=Agent)
@@ -139,8 +153,7 @@ it("restoring an agent whose name was taken asks for a new name and restores it 
     ],
   });
 
-  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archived" }));
   fireEvent.pointerDown(await screen.findByRole("button", { name: "Actions for Atlas" }), {
     button: 0,
     ctrlKey: false,
@@ -152,8 +165,7 @@ it("restoring an agent whose name was taken asks for a new name and restores it 
 
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose a new name" })).toBeNull());
   expect(api.bodies.at(-1)).toEqual({ name: "Atlas Classic" });
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Workspace" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
+  fireEvent.click(screen.getByRole("button", { name: "Workspace" }));
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas", "Atlas Classic"]));
 });
 
@@ -198,7 +210,7 @@ it("a person who may not manage an archived agent gets no Restore in Archived", 
   });
 
   await waitFor(() => expect(names("Workspace agents")).toEqual(["Atlas"]));
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archived" }));
   await waitFor(() => expect(names("Archived agents")).toEqual(["Atlas"]));
   const archived = within(screen.getByRole("list", { name: "Archived agents" })).getByRole("listitem", {
     name: "Atlas",
@@ -243,8 +255,7 @@ it("an archived agent's profile is marked Archived and ends in Restore", async (
     "/api/agents": { status: 200, body: { agents: [OLD_ATLAS], canCreate: true } },
     [`POST /api/agents/${OLD_ATLAS.id}/restore`]: { status: 200, body: { ...OLD_ATLAS, archived: false } },
   });
-  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archived" }));
 
   fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
   const profile = await screen.findByRole("dialog", { name: "Atlas" });
@@ -319,7 +330,7 @@ it("the filters and the search change the list and the count", async () => {
   expect(count()).toBe("1 agent");
   fireEvent.click(screen.getByRole("button", { name: "Clear catalog search" }));
   expect(screen.getByRole("searchbox", { name: "Search agents" })).toHaveValue("");
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archived" }));
   await waitFor(() => expect(names("Archived agents")).toEqual(["Atlas"]));
   expect(count()).toBe("1 agent");
 });
@@ -330,7 +341,7 @@ it("an archived agent is restored from its row menu", async () => {
     "/api/agents": { status: 200, body: { agents: [OLD_ATLAS], canCreate: true } },
     [`POST /api/agents/${OLD_ATLAS.id}/restore`]: { status: 200, body: { ...OLD_ATLAS, archived: false } },
   });
-  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Archived" }));
 
   fireEvent.pointerDown(await screen.findByRole("button", { name: "Actions for Atlas" }), {
     button: 0,

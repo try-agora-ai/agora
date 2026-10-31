@@ -123,8 +123,12 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
       ) : (
         <Tabs value={tab} onValueChange={(value) => setTab(value === "access-log" ? "access-log" : "rooms")}>
           <TabsList>
-            <TabsTrigger value="rooms">Rooms</TabsTrigger>
-            <TabsTrigger value="access-log">Access log</TabsTrigger>
+            <TabsTrigger className="text-muted-foreground" value="rooms">
+              Rooms
+            </TabsTrigger>
+            <TabsTrigger className="text-muted-foreground" value="access-log">
+              Access log
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="rooms" className="flex flex-col gap-3 pt-4">
             <h2 className="flex gap-2 text-sm font-semibold">

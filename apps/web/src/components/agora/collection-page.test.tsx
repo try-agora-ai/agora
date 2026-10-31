@@ -90,7 +90,8 @@ it("the Access tab includes the year of access granted in another year", async (
   expect(within(bruno).getByText("Given by Ana Lima on Oct 5, 2025")).toBeVisible();
 });
 
-// fails if: an Owner is missing from the access list, or a grant does not say who gave it and when
+// fails if: an Owner is missing from the access list, a grant does not say who gave it and when, or the tabs do not
+// count who has access and what the Collection holds
 it("the Access tab lists the Owners first and then each person given access, by whom and when", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
   renderPage({ [GRANTS_URL]: { status: 200, body: { grants: [grantOf(BRUNO)] } } });
@@ -101,6 +102,8 @@ it("the Access tab lists the Owners first and then each person given access, by 
   expect(within(ana).queryByRole("button", { name: "Remove" })).toBeNull();
   expect(screen.getByRole("listitem", { name: "Bruno Costa" })).toHaveTextContent("Given by Ana Lima on Oct 5");
   expect(screen.getByRole("tab", { name: "Access · 2" })).toBeInTheDocument();
+  // A real tab, with its panel, unlike the Library's filters (#479); it counts what the Collection holds.
+  expect(screen.getByRole("tab", { name: "Content · 2" })).toHaveAttribute("aria-controls");
 });
 
 // fails if: a member made Owner after being given access shows twice, with Remove, or counts twice
