@@ -22,6 +22,24 @@ O `bun run dev` faz tudo, nesta ordem:
 
 Abra `http://localhost:5173`: sem sessão aparece a página de entrada, com Google e Microsoft; depois do login, a criação do workspace no primeiro acesso ou a página inicial do workspace. Com os valores `set-me` do `.env.example` os botões levam à página de erro do provedor; para entrar de verdade, cadastre os clientes OAuth (veja "Configuração"). Para conferir a API direto: `curl -i http://localhost:3000/health`.
 
+### Com a Library: `bun run dev:library`
+
+O `bun run dev` não sobe a Library, e sem ela "New collection" e o envio de arquivo dizem "The Library is unavailable right now." (#652). Para trabalhar com Collections, arquivos, Connections e agents com dados:
+
+```bash
+bun run dev:library
+```
+
+Ele faz o mesmo que o `bun run dev` e, além disso:
+
+1. sobe o Qdrant e o servidor S3 com `docker compose`;
+2. constrói o Core e o cofre (Connection Credentials), que são Rust, a partir dos Dockerfiles deles, e os sobe como containers do perfil `library` do `compose.yaml`, em `http://localhost:3100` e `http://localhost:3200`. Não precisa de Rust instalado. A primeira construção leva alguns minutos; as seguintes usam o cache do Docker. Cada um aplica as próprias migrations ao subir;
+3. sobe os Connectors do código-fonte, em `http://localhost:3300`, ao lado da API, da web e do run worker.
+
+As variáveis vêm do `.env`, como as dos outros serviços. O `.env.example` já traz o que a Library precisa para rodar na máquina, com o embedder falso do Core (`CORE_EMBEDDER=fake`), que não precisa de chave. Conectar o Notion ou o Drive pede os clientes OAuth do cofre (`CREDENTIALS_NOTION_*`, `CREDENTIALS_GOOGLE_*`); o envio de arquivo funciona sem eles. Para conferir: entre como Owner, abra Library → Connections → Files e envie um `.md`. Ele aparece como "Queued" e, em segundos, como "Indexed".
+
+`Ctrl+C` encerra a API, a web, o run worker e os Connectors. O Core e o cofre continuam no ar, como Postgres e Valkey. `docker compose --profile library stop core credentials` para os dois.
+
 ### Entrar sem OAuth, só na sua máquina
 
 Para ver as telas sem cadastrar clientes OAuth, suba assim:
@@ -100,7 +118,7 @@ Este roteiro mostra a primeira etapa do produto funcionando de ponta a ponta: du
 
 ## Dados da demonstração da Library
 
-1. Suba o Ágora como no terminal 1 da preparação acima e, cada um num terminal, o Core, o cofre e os Connectors: em `rust/`, `set -a && . ../.env && set +a && cargo run -p agora-core --bin agora-core` e o mesmo com `-p agora-credentials --bin agora-credentials`; na raiz, `bun run --cwd apps/connectors dev`.
+1. Suba o Ágora com a Library: `NODE_ENV=development DEV_SIGN_IN=true bun run dev:library` ("Com a Library", acima), no lugar do terminal 1 da preparação acima.
 2. No lugar do `demo:seed` do terminal 3, grave os dados com `DEV_SIGN_IN=true bun run demo:seed:library`, que termina com a linha `library demo data in place`; rodar de novo não duplica nada nem falha.
 3. Ele grava os dados do `demo:seed` e a Room "Handbook questions", de Julia Reis, com Igor Santos e o Atlas; o resto do roteiro (conectar o Notion e o Drive, a Collection, o acesso de Julia e de Igor e o vínculo à Room) é feito na tela, como pede a #262. O seed não cria a Collection nem concede acesso: o vínculo só é aceito quando todos os membros da Room acessam a Collection (#301), e com o acesso só de Julia ele é recusado, porque Igor não a lê.
 
