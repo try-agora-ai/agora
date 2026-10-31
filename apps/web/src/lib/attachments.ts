@@ -28,6 +28,8 @@ export const ATTACHMENT_ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.mark
 /** Why this file cannot go with a message, or null when it can. */
 export function attachmentProblem(file: File): string | null {
   if (file.size > MAX_BYTES) return "Send a file of at most 10 MB.";
+  // The API's limit on a file's name.
+  if (file.name.length > 255) return "Use a file name of at most 255 characters.";
   if (!TYPES.has(/\.([^.]+)$/.exec(file.name.toLowerCase())?.[1])) {
     return "Send an image, a PDF, a text, Markdown or CSV file, or a Word, PowerPoint or Excel document.";
   }

@@ -362,7 +362,7 @@ export async function postMessage(
 
 /**
  * #709: a file sent to the Room before the message that goes with it. `refused` carries what to do, as the API said it:
- * a file too large, of a type it does not take, or a Room the person cannot write in.
+ * a file too large, of a type it does not take, with a name too long, or a Room the person cannot write in.
  */
 export async function uploadAttachment(
   client: ApiClient,
@@ -375,7 +375,7 @@ export async function uploadAttachment(
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if (res.status === 413 || res.status === 415 || res.status === 403 || res.status === 409) {
+  if (res.status === 400 || res.status === 413 || res.status === 415 || res.status === 403 || res.status === 409) {
     const problem = Problem.safeParse(await res.json().catch(() => undefined));
     const detail = problem.success ? (problem.data.detail ?? problem.data.title) : "This file was not sent.";
     // The API names the form's field first ("file: …"); the composer says it of the file.
