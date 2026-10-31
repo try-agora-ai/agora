@@ -1,5 +1,5 @@
 import { countText } from "@/lib/connections.ts";
-import { SyncBadge, type SyncState } from "./connection-row.tsx";
+import { SyncBadge, type SyncState } from "./sync-badge.tsx";
 
 type Props = {
   /** pen.dev: State=Syncing|Synced|Sync error|Needs reconnecting; `null` before the first sync, which has no badge. */

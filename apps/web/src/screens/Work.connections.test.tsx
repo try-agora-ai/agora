@@ -146,6 +146,12 @@ it("a timed out file listing on the OAuth return can be retried before choosing 
 
 const NO_CONNECTIONS = { status: 200, body: { connections: [] } };
 
+/** Opens the dialog to connect `provider` from Add Connection, as the Library list of #423 adds one (#426). */
+async function addConnection(provider: "Notion" | "Google Drive") {
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Add Connection" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: provider }));
+}
+
 // fails if: Connect does not ask the API where to authorize, or the browser does not go there
 it("Connect Notion warns to use a dedicated account and leads the browser to the provider", async () => {
   const authorizationUrl = "https://oauth.fake.test/notion/authorize?state=s1";
@@ -160,9 +166,7 @@ it("Connect Notion warns to use a dedicated account and leads the browser to the
     "/library/connections",
   );
 
-  fireEvent.click(
-    within(await screen.findByRole("listitem", { name: "Notion" })).getByRole("button", { name: "Connect" }),
-  );
+  await addConnection("Notion");
   const dialog = await screen.findByRole("dialog", { name: "Connect Notion" });
   expect(within(dialog).getByRole("note")).toHaveTextContent(
     "Use a dedicated account, like agora-admin@acme.com, not your own.",
@@ -189,9 +193,7 @@ async function leaveToAuthorize(provider: "Notion" | "Google Drive") {
     },
     "/library/connections",
   );
-  fireEvent.click(
-    within(await screen.findByRole("listitem", { name: provider })).getByRole("button", { name: "Connect" }),
-  );
+  await addConnection(provider);
   fireEvent.click(
     await screen.findByRole("button", { name: `Continue to ${provider === "Notion" ? "Notion" : "Google"}` }),
   );
@@ -225,8 +227,8 @@ it.each([
   );
 
   expect(await screen.findByRole("alert")).toHaveTextContent(text);
-  const notion = await screen.findByRole("listitem", { name: "Notion" });
-  expect(within(notion).getByRole("button", { name: "Connect" })).toBeVisible();
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Add Connection" }), { button: 0, ctrlKey: false });
+  expect(await screen.findByRole("menuitem", { name: "Notion" })).not.toHaveAttribute("aria-disabled");
   expect(`${window.location.pathname}${window.location.search}`).toBe("/library/connections");
 });
 
@@ -444,7 +446,7 @@ const NEEDS_RECONNECTING = syncOf({
   finishedAt: "2026-10-16T14:02:00.000Z",
 });
 
-// fails if: a Connection that needs reconnecting does not offer Reconnect nor say since when (#298), or a refused
+// fails if: a Connection that needs reconnecting does not say since when (#298) nor offer Reconnect on its page, or a refused
 // reconnection does not name the account it refused (#298)
 it("a Connection that needs reconnecting offers Reconnect, and a Notion account of another workspace is refused on its page", async () => {
   const authorizationUrl = "https://oauth.fake.test/notion/authorize?state=s2";
@@ -455,6 +457,7 @@ it("a Connection that needs reconnecting offers Reconnect, and a Notion account 
       "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
       [`/api/library/connections/${NOTION.id}/sync`]: NEEDS_RECONNECTING,
       "/api/library/files": NO_FILES,
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
       [`POST /api/library/connections/${NOTION.id}/reconnect`]: { status: 200, body: { authorizationUrl } },
     },
     "/library/connections",
@@ -463,7 +466,8 @@ it("a Connection that needs reconnecting offers Reconnect, and a Notion account 
   const row = await screen.findByRole("listitem", { name: "Notion" });
   expect(await within(row).findByText("Needs reconnecting")).toBeVisible();
   expect(within(row).getByText("Since Oct 16 · nothing new syncs")).toBeVisible();
-  fireEvent.click(within(row).getByRole("button", { name: "Reconnect" }));
+  fireEvent.click(within(row).getByRole("button", { name: "Open Notion" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
   const dialog = await screen.findByRole("dialog", { name: "Reconnect Notion" });
   expect(dialog).toHaveTextContent("Sign in with an account of Acme HQ, the Notion workspace this Connection syncs.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Notion" }));
@@ -661,9 +665,7 @@ it("a Connect the API refused says why, and the dialog opens again without the o
   );
 
   const connect = async () => {
-    fireEvent.click(
-      within(await screen.findByRole("listitem", { name: "Google Drive" })).getByRole("button", { name: "Connect" }),
-    );
+    await addConnection("Google Drive");
     return screen.findByRole("dialog", { name: "Connect Google Drive" });
   };
   let dialog = await connect();
@@ -1248,4 +1250,47 @@ it("Remove on the page of a Connection asks first, a Connection Rooms use stays,
     `DELETE /api/library/connections/${NOTION.id}`,
     `DELETE /api/library/connections/${NOTION.id}`,
   ]);
+});
+
+const shownConnections = () =>
+  within(screen.getByRole("list", { name: "Connections" }))
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-label"));
+
+const chooseFilter = (name: string) => {
+  fireEvent.mouseDown(screen.getByRole("tab", { name }));
+  fireEvent.click(screen.getByRole("tab", { name }));
+};
+
+// fails if: a filter shows a Connection in another state, Files leaves Connected or enters Not connected, or the count
+// or the message of an empty view does not follow what is shown (#426)
+it("the filters show only the Connections in the chosen state, with Files among the connected", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION, DRIVE] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: NEEDS_RECONNECTING,
+      [`/api/library/connections/${DRIVE.id}/sync`]: syncOf({ status: "synced", documents: 42 }),
+      "/api/library/files": NO_FILES,
+    },
+    "/library/connections",
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+  await within(await screen.findByRole("listitem", { name: "Notion" })).findByText("Needs reconnecting");
+  expect(shownConnections()).toEqual(["Notion", "Google Drive", "Files"]);
+  expect(screen.getByText("3 Connections")).toBeVisible();
+
+  chooseFilter("Connected");
+  await waitFor(() => expect(shownConnections()).toEqual(["Google Drive", "Files"]));
+  expect(screen.getByText("2 Connections")).toBeVisible();
+
+  chooseFilter("Not connected");
+  await waitFor(() => expect(shownConnections()).toEqual(["Notion"]));
+  expect(screen.getByText("1 Connection")).toBeVisible();
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search Connections" }), { target: { value: "drive" } });
+  expect(await screen.findByRole("heading", { name: "No matching Connections" })).toBeVisible();
+  expect(screen.getByText("0 Connections")).toBeVisible();
 });
