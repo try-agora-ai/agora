@@ -28,12 +28,15 @@ const OWN_ACCOUNT_REFUSED =
 // An interruption that came while the execution was under way stands (ADR-0069): what the Tool answered is not used.
 const CALLED_THEN_INTERRUPTED =
   "This action was interrupted while the Tool was called: the Tool may have done it, its answer is not used, and it will not be tried again.";
+// #626: the account was connected for a write, which still waits for its owner's decision.
+const ACCOUNT_THEN_APPROVAL =
+  "Your own account is now connected. This action changes something, so it needs your approval: ask for it again.";
 const INTERRUPTED_BEFORE_CALL =
   "This action was interrupted before the Tool was called: it was not done, and it will not be tried again.";
 
 type Prepared =
   | { kind: "call"; tool: RoomTool; operation: string; args: Record<string, unknown> }
-  | { kind: "refused" }
+  | { kind: "refused"; result: string }
   | { kind: "begun"; status: ApprovalStatus };
 
 /**
@@ -65,7 +68,7 @@ export async function executeAction(
   };
   if (prepared.kind === "refused") {
     deps.logger.info("action executed", { ...ids, status: "not_allowed" });
-    return ok(await finished(deps, auth, run, input.approvalId, "not_allowed", NOT_ALLOWED));
+    return ok(await finished(deps, auth, run, input.approvalId, "not_allowed", prepared.result));
   }
   if (prepared.kind === "begun") {
     const { status } = prepared;
@@ -109,7 +112,12 @@ async function prepare(
   if (approval.runId !== run.id) throw new Error("An action ran without its run's approval");
   if (approval.status !== "approved") return { kind: "begun", status: approval.status };
   const tool = await toolAllowed(tx, deps, auth, run, approval, input.permissionsVersion);
-  if (tool === undefined) {
+  // #626: a write the run asked the account for still needs its own decision: the model asks again, now that it can.
+  const asksAgain =
+    tool !== undefined &&
+    approval.kind === "account" &&
+    !tool.operations.some((each) => each.name === approval.operation && each.access === "read");
+  if (tool === undefined || asksAgain) {
     const refused = await transitionApproval(tx, auth, {
       approvalId: approval.id,
       from: "approved",
@@ -117,7 +125,7 @@ async function prepare(
     });
     // Lost to an interruption that waited on the row: that state is the answer.
     return refused.moved && refused.approval.status === "not_allowed"
-      ? { kind: "refused" }
+      ? { kind: "refused", result: asksAgain ? ACCOUNT_THEN_APPROVAL : NOT_ALLOWED }
       : { kind: "begun", status: refused.approval.status };
   }
   const requested = await findEventByEventId(tx, auth, run.roomId, approvalRequestEventId(run.id, approval.park));
@@ -145,8 +153,10 @@ async function toolAllowed(
   // #644: the Tools of the version and of its Skills, as the run was offered them (ADR-0080).
   const agentToolIds = await runToolIds(tx, auth, run.agentVersionId);
   const tool = (await listRoomTools(tx, auth, run.roomId, agentToolIds)).find((each) => each.id === approval.toolId);
-  const operation = tool?.operations.find((each) => each.name === approval.operation);
-  return operation !== undefined && operation.access !== "read" ? tool : undefined;
+  // #626: the requester's account must be connected now; a read runs too when the run waited for it.
+  if (tool === undefined || tool.accountMissing) return undefined;
+  const operation = tool.operations.find((each) => each.name === approval.operation);
+  return operation !== undefined && (approval.kind === "account" || operation.access !== "read") ? tool : undefined;
 }
 
 /** The one call of the write, with the token the vault holds now. */

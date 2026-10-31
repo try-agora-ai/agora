@@ -198,9 +198,15 @@ export const approval = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     decidedBy: uuid("decided_by"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /**
+     * #626 (ADR-0078): what the run waits for: a decision on a write (`write`), or the own account of who asked for it
+     * on a personal Tool (`account`), which their connecting approves; nobody approves it by hand.
+     */
+    kind: text().$type<"write" | "account">().notNull().default("write"),
   },
   (table) => [
     uniqueIndex("approval_run_id_park_key").on(table.runId, table.park),
+    check("approval_kind_check", sql`${table.kind} in ('write', 'account')`),
     foreignKey({
       name: "approval_run_fk",
       columns: [table.workspaceId, table.runId],

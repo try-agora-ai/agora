@@ -10,6 +10,11 @@ import { findRun, transitionRun } from "./runs.repo.ts";
 // #386 (E5 of epic #4): what the model reads in place of the result of a write that was not approved.
 const EXPIRED = "Nobody decided on this action in time, which counts as declined: it was not done.";
 const declinedBy = (name: string) => `${name} declined this action: it was not done.`;
+// #626 (ADR-0078): what the model reads when the requester did not connect their own account; it answers without it.
+const ACCOUNT_EXPIRED =
+  "The person did not connect their own account to this Tool in time: it was not used. Answer without it.";
+const accountDeclinedBy = (name: string) =>
+  `${name} chose not to connect their own account to this Tool: it was not used. Answer without it.`;
 
 /** How the approval the run waited for was decided: approved, or what the model reads instead of the action's result. */
 export type Decision = { decision: "approved" } | { decision: "declined" | "expired"; result: string };
@@ -59,10 +64,10 @@ export async function resumeAfterDecision(
     case "declined": {
       const decidedBy = found.decidedBy ?? "";
       const name = (await findPeopleNames(deps.db, auth, [decidedBy])).get(decidedBy) ?? "A person of the Room";
-      return ok({ decision: "declined", result: declinedBy(name) });
+      return ok({ decision: "declined", result: (found.kind === "account" ? accountDeclinedBy : declinedBy)(name) });
     }
     case "expired":
-      return ok({ decision: "expired", result: EXPIRED });
+      return ok({ decision: "expired", result: found.kind === "account" ? ACCOUNT_EXPIRED : EXPIRED });
     // #387 cancels an approval only with its run stopped, which does not go on; and the action runs only after this.
     case "cancelled":
     case "executing":

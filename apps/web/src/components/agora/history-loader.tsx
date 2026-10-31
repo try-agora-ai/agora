@@ -5,7 +5,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { useAfter } from "@/hooks/use-after.ts";
 import { cn } from "@/lib/utils.ts";
 
-type Props = { kind: "opening" } | { kind: "earlier" } | { kind: "earlier-failed"; onRetry: () => void };
+type Props =
+  /** #471: `since`, the click that opened the Room, from which the second is counted; its mount by default. */
+  | { kind: "opening"; since?: number | undefined }
+  | { kind: "earlier" }
+  | { kind: "earlier-failed"; onRetry: () => void };
 
 // Founder's decision (#111): a quick load shows nothing; the skeleton only after this long.
 const SLOW_OPENING_MS = 1_000;
@@ -23,7 +27,7 @@ const SKELETON = [
  * Room loads. Earlier: one line on top while an older page loads. Earlier failed: the same line, with Try again.
  */
 export function HistoryLoader(props: Props) {
-  if (props.kind === "opening") return <Opening />;
+  if (props.kind === "opening") return <Opening since={props.since} />;
   if (props.kind === "earlier") {
     return (
       <div
@@ -45,8 +49,8 @@ export function HistoryLoader(props: Props) {
   );
 }
 
-function Opening() {
-  const [since] = useState(() => Date.now());
+function Opening(props: { since: number | undefined }) {
+  const [since] = useState(() => props.since ?? Date.now());
   const slow = useAfter(since, SLOW_OPENING_MS);
   if (!slow) return null;
   return (

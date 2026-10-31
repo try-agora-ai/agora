@@ -97,6 +97,8 @@ export async function requestApproval(
         args: action.args,
         expiresAt: expiresAt.toISOString(),
         ...(personal ? { accountOwner: run.requestedBy } : {}),
+        // #626: what the run waits for is the requester's own account, which their connecting gives.
+        ...(action.needsAccount ? { needsAccount: true as const } : {}),
       },
     },
     {
@@ -122,6 +124,7 @@ export async function requestApproval(
           argsHash: hashOfArgs(action.args),
           createdAt: now,
           expiresAt,
+          kind: action.needsAccount ? "account" : "write",
         });
         return ok(undefined);
       },
@@ -167,7 +170,8 @@ export async function requestApproval(
   if (stored.type !== "approval.requested") throw new Error("A run's request for an approval is another event");
   await parkRun(deps, auth, run, input.park);
   // #388: every active member's list of Rooms marks it, after the commit; a resend was told by the call that wrote it.
-  const noticed = written.value.resent ? 0 : await announceAttention(deps, auth, run.roomId);
+  // #626: a request for an account is not counted there, and changes no list.
+  const noticed = written.value.resent || action.needsAccount ? 0 : await announceAttention(deps, auth, run.roomId);
   if (!written.value.resent) {
     // ADR-0014: ids and the operation's name, configuration of the workspace; never an argument.
     deps.logger.info("approval requested", {

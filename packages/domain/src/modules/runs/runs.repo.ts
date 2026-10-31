@@ -233,7 +233,7 @@ export async function transitionRun(
 }
 
 /** #387: whether a person stopped the run; read under the Room's lock by the post and the request for an approval. */
-export async function isRunStopped(tx: Tx, auth: AuthContext, runId: string): Promise<boolean> {
+export async function isRunStopped(tx: Db | Tx, auth: AuthContext, runId: string): Promise<boolean> {
   const [row] = await tx
     .select({ stoppedBy: run.stoppedBy })
     .from(run)

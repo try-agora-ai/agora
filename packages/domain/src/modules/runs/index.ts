@@ -1,3 +1,4 @@
+export { completeToolReturn } from "./account-requests.ts";
 export type { ActionResult } from "./action-end.ts";
 export { archiveRoomStoppingRuns } from "./archive-room-stopping-runs.ts";
 export { beginGeneration } from "./begin-generation.ts";

@@ -564,6 +564,11 @@ const ApprovalRequested = z.strictObject({
      * Absent for a shared Tool, and in the requests written before #693.
      */
     accountOwner: UserId.optional(),
+    /**
+     * #626 (ADR-0078): the run waits for `accountOwner` to connect their own account, not for a decision: their
+     * connecting approves it, and they may decline it. Absent for a write's decision.
+     */
+    needsAccount: z.literal(true).optional(),
   }),
   createdAt: z.iso.datetime(),
 });

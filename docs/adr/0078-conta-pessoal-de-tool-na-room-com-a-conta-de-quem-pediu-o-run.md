@@ -1,6 +1,6 @@
 # ADR-0078: A Tool instalada é de conta compartilhada ou pessoal; na pessoal, o run usa só a conta de quem o pediu, só o dono da conta aprova a escrita com ela, e o run pausa pedindo a conexão quando ela falta
 
-Status: aceita (fundador, 2026-10-30)
+Status: aceita (fundador, 2026-10-30); nota da #626 (2026-10-31): o pedido de conexão é uma aprovação de outro tipo (`approval.kind = 'account'`), e o workflow do run não muda. A espera pela aprovação já pausa a geração, devolve o lugar na agenda da Room, espera o sinal com prazo, retoma do mesmo passo pelo `continue()` do pi, executa a chamada uma vez e é parada pelo ADR-0071; um sinal e um estado próprios repetiriam tudo isso e pediriam `patched()` e replay novos. A conexão da própria conta aprova o pedido, por quem pediu o run, e só ela: ninguém o aprova à mão. O prazo é o da aprovação; vencido, conta como recusa, e o agent lê que a pessoa não conectou e responde sem a Tool. Quem pediu pode dispensar o pedido, que conta como recusa da mesma forma. Depois de conectar, uma leitura é chamada uma vez; uma escrita volta ao modelo, que pede a aprovação dela ao dono da conta. O pedido não conta como aprovação pendente de escrita na lista de Rooms
 Data: 2026-10-30
 Origem: #619, fatia 0 do épico #618. Registra as decisões D1, D2, D3 e D6 do épico, tomadas pelo fundador em 2026-10-30. Emenda os ADRs 0043, 0063, 0064, 0066 e 0069; usa o ADR-0077.
 
