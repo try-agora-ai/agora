@@ -1,4 +1,4 @@
-import type { ProblemCode, RealtimePresence, RealtimeTyping, RoomEvent } from "@agora/contracts";
+import type { ProblemCode, RealtimeTyping, RoomEvent } from "@agora/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type ApiClient,
@@ -9,6 +9,7 @@ import {
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
+import { createLiveRoom, type LiveAuthor } from "@/lib/live-room.ts";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { mergeRoomEvents } from "@/lib/merge-room-events.ts";
 import { forgetOpenedUpTo, forgetWrittenUpTo, isCurrentReading, openOutbox, reopenOutbox } from "@/lib/outbox.ts";
@@ -48,12 +49,6 @@ const NOT_FOUND_TEXT = "Room not found.";
 const QUOTE_RETRY_MS = 5_000;
 
 type TypingAuthor = RealtimeTyping["typing"][number];
-type AgentStepKind = NonNullable<Extract<TypingAuthor, { type: "agent" }>["step"]>["kind"];
-
-/** Who is writing, with the step of an agent as the moment it started by this browser's clock (#320). */
-type LiveAuthor =
-  | Extract<TypingAuthor, { type: "user" }>
-  | { type: "agent"; id: string; step?: { kind: AgentStepKind; startedAt: number; agentId?: string } };
 
 /**
  * #320: the start of each agent's step, kept here so the working line can mount again (scrolled up, it moves above
@@ -99,8 +94,8 @@ export function useRoomLog({
   const readSignal = useReadSignal(client, roomId);
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
-  const [typing, setTyping] = useState<LiveAuthor[]>([]);
-  const [present, setPresent] = useState<RealtimePresence["present"]>([]);
+  // #467: apart from the log, so someone typing or the same people present never render the conversation.
+  const [live] = useState(createLiveRoom);
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
   // An older page failed: it waits for "Try again" instead of being asked again on every scroll.
@@ -143,8 +138,8 @@ export function useRoomLog({
     let current = true;
     setEvents([]);
     setPending([]);
-    setTyping([]);
-    setPresent([]);
+    live.setTyping(() => []);
+    live.setPresent([]);
     setQuoted(new Map());
     askedQuoted.current = new Set();
     const retries = quoteRetries.current;
@@ -316,9 +311,9 @@ export function useRoomLog({
         typing: (authors) => {
           if (!current) return;
           const arrivedAt = Date.now();
-          setTyping((shown) => withStepStarts(shown, authors, arrivedAt));
+          live.setTyping((shown) => withStepStarts(shown, authors, arrivedAt));
         },
-        presence: (people) => current && setPresent(people),
+        presence: (people) => current && live.setPresent(people),
       });
     }
     const backOnline = () => {
@@ -344,7 +339,7 @@ export function useRoomLog({
       // A quoted request still on its way answers into a set nobody reads, so it neither shows nor tries again.
       askedQuoted.current = new Set();
     };
-  }, [client, realtime, roomId, failureMessage, initialHistory]);
+  }, [client, realtime, roomId, failureMessage, initialHistory, live]);
 
   const firstSeq = events[0]?.seq;
   // seq has no gaps and starts at 1: anything above 1 on top means older events exist.
@@ -456,8 +451,7 @@ export function useRoomLog({
     newerCounts,
     events,
     pending,
-    typing,
-    present,
+    live,
     history,
     hasOlder,
     loadingOlder,
