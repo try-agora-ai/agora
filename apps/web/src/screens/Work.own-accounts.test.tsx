@@ -192,12 +192,12 @@ it("the Owner installs a Tool with each person's own account, and the list says 
   expect(within(row).getByText("Personal · 2")).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Add tool" }));
-  const dialog = screen.getByRole("dialog", { name: "Add tool" });
+  const dialog = screen.getByRole("dialog", { name: "Add tools" });
   fireEvent.click(within(await within(dialog).findByRole("listitem", { name: "GitHub" })).getByRole("button"));
   // Each step is a dialog of its own: the connection's is read again.
-  const connecting = await screen.findByRole("dialog", { name: "Add tool" });
-  fireEvent.click(within(connecting).getByRole("radio", { name: /Each person's own account/ }));
-  fireEvent.click(within(connecting).getByRole("button", { name: "Continue to GitHub" }));
+  const connecting = await screen.findByRole("dialog", { name: "Configure GitHub" });
+  fireEvent.click(within(connecting).getByRole("radio", { name: /^Personal accounts/ }));
+  fireEvent.click(within(connecting).getByRole("button", { name: "Set up connection" }));
 
   await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
   expect(api.bodies.at(-1)).toEqual({
