@@ -141,7 +141,8 @@ function Screens({
         // or a workspace, the answers are dropped, and the Room is read again for whoever signs in.
         const early =
           opening === work && route.kind === "room" ? startRoomOpening(client, route.roomId, signal) : undefined;
-        const preloading = opening && !opening.loaded() ? opening.preload() : undefined;
+        // Only for a Room's link: `/` is also the sign-in page, which must not download Work for a person signed out.
+        const preloading = early !== undefined && opening && !opening.loaded() ? opening.preload() : undefined;
         // Awaited below only for a person with a workspace; a failed download is not left unhandled meanwhile.
         preloading?.catch(() => undefined);
         const result = await (firstSession.current ?? fetchMe(client, signal));
@@ -153,7 +154,8 @@ function Screens({
             route.kind === "home" ? readLastRoom(result.value.user.id, result.value.workspace.id) : null;
           roomOpening = early ?? (remembered === null ? undefined : startRoomOpening(client, remembered, signal));
         } else early?.controller.abort();
-        if (result.ok && result.value.workspace && preloading) await preloading;
+        if (result.ok && result.value.workspace && opening && !opening.loaded())
+          await (preloading ?? opening.preload());
         return { result, roomOpening };
       },
       [client, opening, openingPath],
