@@ -169,6 +169,8 @@ it("reads an attachment's text, or its image, in the domain's form, for its Room
 it("no such attachment is none, the Connectors or the Core down read as unavailable, and a refusal fails", async () => {
   const missing = await fakeConnectors({});
   const down = await fakeConnectors({ [`GET ${contentPath}`]: { status: 503, body: { code: "unavailable" } } });
+  const badGateway = await fakeConnectors({ [`GET ${contentPath}`]: { status: 502, body: { code: "bad_gateway" } } });
+  const gatewayTimeout = await fakeConnectors({ [`GET ${contentPath}`]: { status: 504, body: { code: "timeout" } } });
   const refused = await fakeConnectors({ [`GET ${contentPath}`]: { status: 400, body: { code: "invalid_request" } } });
   const read = (url: string | undefined) =>
     createConnectorsLibrarySources(url === undefined ? undefined : { url, token: TOKEN }).attachmentContent(
@@ -180,6 +182,8 @@ it("no such attachment is none, the Connectors or the Core down read as unavaila
 
   expect(await read(missing.url)).toBeUndefined();
   expect(await read(down.url)).toEqual(unavailable);
+  expect(await read(badGateway.url)).toEqual(unavailable);
+  expect(await read(gatewayTimeout.url)).toEqual(unavailable);
   expect(await read(undefined)).toEqual(unavailable);
   expect(await read("http://127.0.0.1:1")).toEqual(unavailable);
   await expect(read(refused.url)).rejects.toThrow("The Connectors answered 400 invalid_request");

@@ -455,6 +455,7 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
       let called = false;
       let lastTokenAt: number | undefined;
       const agentRuntime: AgentRuntime = {
+        readsImages: (model) => deps.agentRuntime.readsImages(model),
         reply: (input) =>
           deps.agentRuntime.reply({
             ...input,

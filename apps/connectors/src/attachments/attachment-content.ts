@@ -12,7 +12,7 @@ export type AttachmentContent =
   | { kind: "text"; text: string; cut: boolean }
   | { kind: "image"; mediaType: ImageMediaType; data: Uint8Array }
   | { kind: "unreadable"; reason: "unsupported_type" | "not_text" | "no_extractable_text" | "file_unreadable" }
-  /** The Core could not be asked now: the run tries again. */
+  /** The Core could not be asked now: the route answers 503, and the run reads the file as not available now. */
   | { kind: "unavailable" };
 
 const IMAGES = new Map<AttachmentKind, ImageMediaType>([

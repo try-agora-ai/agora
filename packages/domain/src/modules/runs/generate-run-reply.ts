@@ -136,7 +136,10 @@ async function generate(
   if (!allowed.ok) return allowed;
   const already = reachedLimit(input.spent, input.limits);
   if (already) return ok(stopped(deps, input.runId, already, input.spent));
-  const context = await buildRunContext(deps, auth, input);
+  const context = await buildRunContext(deps, auth, {
+    ...input,
+    readsImages: (model) => deps.agentRuntime.readsImages(model),
+  });
   if (!context.ok) return context;
 
   let spent = input.spent;

@@ -1,4 +1,4 @@
-import { StoredAttachmentRefs } from "@agora/contracts";
+import { type AttachmentKind, StoredAttachmentRefs } from "@agora/contracts";
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -1218,7 +1218,7 @@ export type RoomMessage = {
   createdAt: Date;
   text: string;
   /** #709: the files the message went with, by id and name; none for most messages. */
-  attachments: Array<{ id: string; name: string }>;
+  attachments: Array<{ id: string; name: string; kind: AttachmentKind; sizeBytes: number }>;
 };
 
 /**
@@ -1253,7 +1253,7 @@ export async function listMessagesUpTo(
             author: event.author,
             createdAt: event.createdAt,
             text: event.payload.text,
-            attachments: (event.payload.attachments ?? []).map(({ id, name }) => ({ id, name })),
+            attachments: event.payload.attachments ?? [],
           },
         ]
       : [];

@@ -271,7 +271,10 @@ export function createConnectorsLibrarySources(
         }
         // No such attachment in the Room.
         if (answer.status === 404) return undefined;
-        if (answer.status !== 503) throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+        // #652: the Connectors, or what stands in front of them, down.
+        if (!DOWN.includes(answer.status)) {
+          throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+        }
       } catch (error) {
         if (!unreachable(error)) throw error;
       }

@@ -524,4 +524,52 @@ describe("the pi agent runtime", () => {
     expect(body).not.toContain("input_image");
     expect(body).not.toContain("cannot see images");
   });
+
+  // fails if: a model that sees images is told it cannot, or one that cannot, or one not offered, is told it can
+  it("tells which models see images, by the provider's catalog", async () => {
+    const runtime = await startRuntime();
+
+    expect(["gpt-4.1", "gpt-5-mini", "o3-mini", "no-such-model"].map((model) => runtime.readsImages(model))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  // fails if: a paused reply's transcript, which goes back to the workflow and into Temporal's history, keeps a file's
+  // image or text (#709 c2b review B1), or the reply cannot go on from it
+  it("a paused reply's transcript names the request's files instead of keeping their image or text", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: "Filed ENG-2.", usage: { input: 200, output: 5 } },
+    );
+    const tools = [writeTool("linear__create_issue", [])];
+    const request = [
+      "[Maya]: file this",
+      '<attachment name="Plan.md" cut="true">',
+      "zqsecretplan",
+      "</attachment>",
+      '<attachment name="Board.png" image="sent with this message" />',
+    ].join("\n");
+    const images = [{ name: "Board.png", mediaType: "image/png", data: "zqsecretimageAAAA" }];
+
+    const paused = await runtime.reply({ ...input({ model: "gpt-4.1" }), messages: [request], images, tools });
+
+    expect(paused.kind).toBe("paused");
+    if (paused.kind !== "paused") return;
+    const transcript = JSON.stringify(paused.transcript);
+    expect(transcript).not.toContain("zqsecretplan");
+    expect(transcript).not.toContain("zqsecretimage");
+    expect(transcript).toContain('<attachment name=\\"Plan.md\\" omitted=\\"after a pause\\" />');
+    expect(transcript).toContain('<attachment name=\\"Board.png\\" image=\\"sent with this message\\" />');
+    expect(transcript).toContain("[An image sent with this message is not kept after a pause]");
+    const resumed = await runtime.reply({
+      ...input({ model: "gpt-4.1" }),
+      tools,
+      resume: { transcript: JSON.parse(transcript), result: "ENG-2 was created." },
+    });
+    expect(resumed).toMatchObject({ kind: "finished", text: "Filed ENG-2." });
+  });
 });

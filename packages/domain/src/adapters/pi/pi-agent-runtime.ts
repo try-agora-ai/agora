@@ -90,6 +90,28 @@ const userMessage = (text: string): UserMessage => ({
   timestamp: 0,
 });
 
+/** #709 (c2b): a file's text in the context, its tags made inert in it, so the first closing tag ends it. */
+const ATTACHMENT_TEXT = /<attachment name=("(?:[^"\\]|\\.)*")(?: cut="true")?>\n[\s\S]*?\n<\/attachment>/g;
+
+/**
+ * #709 (c2b), review B1: a paused reply's transcript goes back to the workflow, into Temporal's history and its limit
+ * of payload: each file's text becomes a tag with its name, and each image, which its tag in the text already names, a
+ * line saying it is not kept.
+ */
+function withoutFiles(messages: AgentMessage[]): AgentMessage[] {
+  return messages.map((message) => {
+    if (message.role !== "user" || typeof message.content === "string") return message;
+    return {
+      ...message,
+      content: message.content.map((part) =>
+        part.type === "text"
+          ? { ...part, text: part.text.replace(ATTACHMENT_TEXT, '<attachment name=$1 omitted="after a pause" />') }
+          : { type: "text" as const, text: "[An image sent with this message is not kept after a pause]" },
+      ),
+    };
+  });
+}
+
 /**
  * #709 (c2b): the conversation as pi's messages, the request last with the images of its files when the model reads
  * images; a model that does not is told each image's name, so it does not answer as if there were none.
@@ -169,7 +191,17 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
   models.setProvider(codexProvider);
   models.setProvider(anthropicProvider());
 
+  /** The provider's model of `id`: a subscription's lists under its provider, standard Codex under OpenAI (ADR-0076). */
+  const listedOf = (id: string) => {
+    const subscription = subscriptionModel(id);
+    return models.getModel(
+      subscription?.provider === "openai-codex" ? "openai" : (subscription?.provider ?? "openai"),
+      id,
+    );
+  };
+
   return {
+    readsImages: (model) => listedOf(model)?.input.includes("image") === true,
     async reply(input): Promise<AgentReply> {
       const subscription = subscriptionModel(input.model);
       if (
@@ -181,7 +213,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
       }
       const codex = subscription?.provider === "openai-codex";
-      const listed = models.getModel(codex ? "openai" : (subscription?.provider ?? "openai"), input.model);
+      const listed = listedOf(input.model);
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
       // ADR-0076: pi lists standard Codex under OpenAI; only its transport and endpoint change for OAuth.
       const model = {
@@ -324,7 +356,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       }));
       if (pausedCallId !== undefined) {
         const messages = agent.state.messages.filter((message) => message.role !== "system");
-        return { kind: "paused", usage, transcript: { messages: [...messages], pausedCallId } };
+        return {
+          kind: "paused",
+          usage,
+          transcript: { messages: withoutFiles(messages), pausedCallId },
+        };
       }
       return stopped ? { kind: "stopped", usage } : { kind: "finished", text: textOf(last), usage };
     },

@@ -155,6 +155,8 @@ export type AgentReply =
 export type AgentRuntime = {
   /** Resolves with the reply, also when its signal aborted it, or throws `AgentRuntimeError` when the model fails. */
   reply(input: AgentRuntimeInput): Promise<AgentReply>;
+  /** #709 (c2b): whether `model` sees images; a run fetches an image of its request only for a model that does. */
+  readsImages(model: string): boolean;
 };
 
 /**
