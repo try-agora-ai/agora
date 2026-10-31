@@ -47,6 +47,8 @@ type Props = {
   emptyActions: ReactNode;
   /** #435: "N sources" of a reply, by its seq, which opens them in Room context. */
   onSources?: (seq: number) => void;
+  /** #687: the reply whose sources Room context shows now, and the id of that list; `null` while it shows none. */
+  sourcesShown?: { seq: number; controls: string } | null;
   /** Whether the conversation follows new messages; the composer sets it when the person sends. */
   stickToBottom: RefObject<boolean>;
 };
@@ -82,6 +84,7 @@ export function RoomConversation({
   emptyPeople,
   emptyActions,
   onSources,
+  sourcesShown = null,
   stickToBottom,
 }: Props) {
   // #666: a reply's run, once read, with its steps from what the Room holds: the actions it asked for, its sources.
@@ -205,6 +208,11 @@ export function RoomConversation({
           citations={citedSources(roomId, event.seq, event.payload.citations ?? [], citationStates.get(event.seq))}
           agentVersion={event.payload.agentVersion}
           onSources={onSources && (() => onSources(event.seq))}
+          sourcesShown={
+            sourcesShown === null
+              ? undefined
+              : { expanded: sourcesShown.seq === event.seq, controls: sourcesShown.controls }
+          }
           reply={{ at: event.createdAt, run: runOfReply(event.seq, event.payload.citations ?? []) }}
           quote={
             replyToSeq !== undefined &&

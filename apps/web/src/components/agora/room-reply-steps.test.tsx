@@ -179,3 +179,15 @@ it("a reply without its run's reading shows its time, and no Completed in", asyn
   expect(within(article).getByText(/:/, { selector: "time" })).toHaveAttribute("datetime", REPLIED);
   expect(within(article).queryByRole("button", { name: /^Completed in/ })).toBeNull();
 });
+
+// fails if: "Completed in N s" does not say which list it shows (#687)
+it("Completed in N s controls the list of steps it shows", async () => {
+  setup(false);
+  const article = await reply();
+  const toggle = await within(article).findByRole("button", { name: "Completed in 12 s" });
+  expect(toggle).not.toHaveAttribute("aria-controls");
+
+  fireEvent.click(toggle);
+
+  expect(toggle).toHaveAttribute("aria-controls", within(article).getByRole("list", { name: "Steps" }).id);
+});
