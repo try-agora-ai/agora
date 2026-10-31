@@ -121,3 +121,49 @@ it("discards the initial opening when the address changes before Work mounts", a
   expect(api.signals[eventsIndex]?.aborted).toBe(true);
   expect(screen.queryByRole("heading", { name: "Product launch", level: 1 })).toBeNull();
 });
+
+// fails if: a Room opened by its link waits for /me before its Room and events are asked for (#470, App.tsx).
+it("a Room opened by its link asks for the Room and its events before /me answers", async () => {
+  const me = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      "/api/me": me.promise,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+
+  await waitFor(() =>
+    expect(api.requests).toEqual([
+      `GET /api/rooms/${ROOM_A.id}`,
+      `GET /api/rooms/${ROOM_A.id}/events`,
+      "GET /api/me",
+    ]),
+  );
+  await act(async () => me.resolve(SIGNED_IN));
+
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeVisible();
+  expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(1);
+});
+
+// fails if: the Room asked for before /me is shown, or breaks the sign-in page, for someone without a session
+it("a Room link opened without a session shows the sign-in page and drops the Room it asked for", async () => {
+  const unauthenticated = { status: 401, body: { type: "about:blank", title: "Unauthenticated", status: 401, code: "unauthorized" } };
+  const { api } = renderApp(
+    {
+      "/api/me": unauthenticated,
+      [`/api/rooms/${ROOM_A.id}`]: unauthenticated,
+      [`/api/rooms/${ROOM_A.id}/events`]: unauthenticated,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+
+  expect(await screen.findByRole("textbox", { name: "Email" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(api.requests.filter((request) => request.startsWith("GET /api/rooms"))).toEqual([
+    `GET /api/rooms/${ROOM_A.id}`,
+    `GET /api/rooms/${ROOM_A.id}/events`,
+  ]);
+});

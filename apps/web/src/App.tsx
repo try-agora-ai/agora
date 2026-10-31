@@ -135,20 +135,25 @@ function Screens({
   const reading = useReadRetry(
     useCallback(
       async (signal: AbortSignal) => {
+        const route = routeOf(openingPath);
+        // #470: a Room opened by its link is asked for with its events at once, beside /me, and the area's chunk starts
+        // downloading too; neither waits for the session. The API still decides who reads the Room: without a session
+        // or a workspace, the answers are dropped, and the Room is read again for whoever signs in.
+        const early =
+          opening === work && route.kind === "room" ? startRoomOpening(client, route.roomId, signal) : undefined;
+        const preloading = opening && !opening.loaded() ? opening.preload() : undefined;
+        // Awaited below only for a person with a workspace; a failed download is not left unhandled meanwhile.
+        preloading?.catch(() => undefined);
         const result = await (firstSession.current ?? fetchMe(client, signal));
         firstSession.current = undefined;
         let roomOpening: RoomOpening | undefined;
         if (result.ok && result.value.workspace && opening === work && !signal.aborted) {
-          const route = routeOf(openingPath);
-          const roomId =
-            route.kind === "room"
-              ? route.roomId
-              : route.kind === "home"
-                ? readLastRoom(result.value.user.id, result.value.workspace.id)
-                : null;
-          if (roomId !== null) roomOpening = startRoomOpening(client, roomId, signal);
-        }
-        if (result.ok && opening && result.value.workspace && !opening.loaded()) await opening.preload();
+          // The remembered Room of `/` needs the person and the workspace, so it still waits for /me.
+          const remembered =
+            route.kind === "home" ? readLastRoom(result.value.user.id, result.value.workspace.id) : null;
+          roomOpening = early ?? (remembered === null ? undefined : startRoomOpening(client, remembered, signal));
+        } else early?.controller.abort();
+        if (result.ok && result.value.workspace && preloading) await preloading;
         return { result, roomOpening };
       },
       [client, opening, openingPath],
