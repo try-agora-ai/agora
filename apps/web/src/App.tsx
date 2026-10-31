@@ -217,8 +217,6 @@ function Screens({
   }
 
   const { me } = state;
-  // #476: the lists are kept for the workspace open, and forgotten for another.
-  keepListsOf(me.workspace?.id ?? null);
 
   async function endSession() {
     const result = await signOut(client);
@@ -275,6 +273,8 @@ function Screens({
     );
   }
 
+  // #476: the lists are kept for the workspace open, and forgotten for another.
+  keepListsOf(me.workspace.id);
   // #123: only Owners see Manage; a member at its address gets Work, as if it did not exist.
   return (
     <Work

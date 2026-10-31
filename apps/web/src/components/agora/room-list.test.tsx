@@ -84,11 +84,15 @@ it('the keyboard reaches the "+" and then each Room, in the order of the list', 
 
 // fails if: Rooms=Empty hints at Rooms the person cannot see, or shows the error or the skeleton
 it('State=Empty says only "No Rooms yet"', () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const { container } = renderList({ rooms: [] });
 
   expect(screen.getByText("No Rooms yet")).toBeVisible();
   expect(screen.queryAllByRole("link")).toEqual([]);
   expect(screen.queryByRole("alert")).toBeNull();
+  // #476: not even once the second of the loading passed.
+  act(() => vi.advanceTimersByTime(1_000));
+  vi.useRealTimers();
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
 });
 
@@ -108,10 +112,14 @@ it("State=Loading shows nothing for a second, then the skeleton of a row, and no
 
 // fails if: State=Error is silent, or still shows the skeleton beside the message
 it("State=Error announces why the list could not load, without the skeleton", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const { container } = renderList({
     rooms: null,
     error: "Agora couldn't connect. Check your connection and try again.",
   });
+  // #476: not even once the second of the loading passed.
+  act(() => vi.advanceTimersByTime(1_000));
+  vi.useRealTimers();
 
   expect(screen.getByRole("alert")).toHaveTextContent("Agora couldn't connect. Check your connection and try again.");
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
