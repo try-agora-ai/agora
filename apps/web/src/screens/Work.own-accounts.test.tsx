@@ -128,3 +128,44 @@ it("the Owner installs a Tool with each person's own account, and the list says 
     accountMode: "personal",
   });
 });
+
+// fails if: the Owner reconnects a personal Tool without being told it disconnects everyone's own account, or the
+// confirmation does not go on to the sign-in (#624 review, N2)
+it("reconnecting a personal Tool asks the Owner first, saying everyone connects again", async () => {
+  const personal = {
+    id: TOOL_ID,
+    name: "GitHub",
+    serverUrl: "https://api.githubcopilot.com/mcp/",
+    audience: null,
+    account: { name: "GitHub" },
+    connectedBy: { id: USER.id, name: USER.name },
+    connectedAt: "2026-10-31T09:00:00.000Z",
+    needsReconnecting: true,
+    needsReconnectingSince: null,
+    authMethod: "oauth",
+    accountMode: "personal",
+    connectedAccounts: 2,
+    operations: [],
+  };
+  const { api, visited } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+      "/api/library/tools": { status: 200, body: { tools: [personal] } },
+      [`/api/library/tools/${TOOL_ID}`]: { status: 200, body: personal },
+      [`POST /api/library/tools/${TOOL_ID}/reconnect`]: { status: 200, body: { authorizationUrl: AUTHORIZE } },
+    },
+    "/library/tools",
+  );
+  const row = await screen.findByRole("listitem", { name: "GitHub" });
+
+  fireEvent.click(within(row).getByRole("button", { name: "Reconnect" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
+  const confirm = await screen.findByRole("alertdialog", { name: "Reconnect GitHub?" });
+
+  expect(api.requests.some((request) => request.endsWith("/reconnect"))).toBe(false);
+  expect(within(confirm).getByText(/Everyone's own account on GitHub is disconnected/)).toBeVisible();
+  fireEvent.click(within(confirm).getByRole("button", { name: "Reconnect" }));
+  await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
+});

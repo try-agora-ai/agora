@@ -112,7 +112,10 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigat
               detail={tool.needsReconnecting ? refusedText(tool, now) : operationsText(tool)}
               action={
                 tool.needsReconnecting && tool.authMethod === "oauth" ? (
-                  <Button onClick={() => void reconnect(tool)}>
+                  // #624: a personal Tool is reconnected from its page, which says what it does to everyone's accounts.
+                  <Button
+                    onClick={() => (tool.accountMode === "personal" ? onOpenTool(tool.id) : void reconnect(tool))}
+                  >
                     <LogIn aria-hidden />
                     Reconnect
                   </Button>

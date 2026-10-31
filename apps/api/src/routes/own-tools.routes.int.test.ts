@@ -115,3 +115,19 @@ it("a member connects their own account and only they disconnect it; others get 
   expect((await send(app, beaSession, "DELETE", `/me/tools/${toolId}/account`)).status).toBe(204);
   expect((await ownTools(app, beaSession)).map((each) => each.connectedAt)).toEqual([null]);
 });
+
+// fails if: a member's return with a state that is not theirs, or not valid, lands on the Owner's Tools, which they
+// cannot open (#624 review, N5)
+it("a member's return with an invalid state lands on their accounts, and the Owner's on the Tools", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const deps = makeTestDeps({ toolServer: createMcpToolServer({ allowedHosts: [linear.host] }) });
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner, bea);
+
+  const asMember = await comeBack(app, member, { state: "not-a-state", code: "x" });
+  const asOwner = await comeBack(app, owner, { state: "not-a-state", code: "x" });
+
+  expect([asMember.pathname, asMember.searchParams.get("error")]).toEqual(["/accounts", "oauth_state_invalid"]);
+  expect([asOwner.pathname, asOwner.searchParams.get("error")]).toEqual(["/library/tools", "oauth_state_invalid"]);
+});

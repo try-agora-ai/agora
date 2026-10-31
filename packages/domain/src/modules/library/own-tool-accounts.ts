@@ -151,6 +151,9 @@ export async function completeOwnToolAccount(
     userId: auth.userId,
   });
   if (!connected.ok) {
+    // The account before was retired for this one, which did not come: the person is shown disconnected, and no run
+    // reads a credential the vault no longer has.
+    if (before) await deps.db.transaction((tx) => removeOwnToolAccount(tx, auth, record.id, deps.clock.now()));
     return err({ code: connected.error.code === "code_refused" ? "oauth_code_refused" : "provider_unavailable" });
   }
   const { credentialId } = connected.value;

@@ -73,7 +73,12 @@ async function complete(deps: CompleteDeps, auth: AuthContext, input: ProviderRe
     // The workspace row first (ADR-0026), then the state; the role may have changed since the start.
     const role = await holdActiveRole(tx, auth, auth.userId);
     const state = await consumeToolOAuthState(tx, auth, hashOAuthState(input.state), now);
-    if (!state) return err({ code: "oauth_state_invalid" as const });
+    // #624: whoever does not manage the Tools could only have come back from their own account: their accounts page
+    // says why, where the Tools' would say Page not found.
+    if (!state) {
+      const ownAccount = !role || !canManageTools({ role }) ? ({ ownAccount: true } as const) : {};
+      return err({ code: "oauth_state_invalid" as const, ...ownAccount });
+    }
     // #624: a person's own account is theirs to connect, Owner or not; `completeOwnToolAccount` decides with the Tool.
     const own = "toolId" in state && state.ownAccount;
     if (!role || (!own && !canManageTools({ role }))) return err({ code: "forbidden" as const });

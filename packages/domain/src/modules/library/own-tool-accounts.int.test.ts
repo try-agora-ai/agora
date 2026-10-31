@@ -202,3 +202,57 @@ it("the Owner reconnecting a personal Tool asks each person to connect again", a
   const listed = await listOwnToolAccountViews(deps, member.auth);
   expect(listed.ok && listed.value.map((each) => each.connectedAt)).toEqual([null]);
 });
+
+// fails if: a person whose new authorization failed after their account before was retired still shows connected, or
+// is counted (#624 review, N1)
+it("a new authorization that fails after the account before was retired leaves the person disconnected", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  await connectOwn(deps, member.auth, toolId);
+  const started = await startOwnToolAccount(deps, member.auth, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+  const state = new URL(started.value.authorizationUrl).searchParams.get("state") ?? "";
+
+  const refused = await completeToolOAuth(deps, member.auth, { state, code: "a-code-the-server-refuses" });
+
+  expect(refused).toEqual({ ok: false, error: { code: "oauth_code_refused", ownAccount: true } });
+  expect(ownCredentials(deps, member.auth.userId)).toEqual([]);
+  const listed = await listOwnToolAccountViews(deps, member.auth);
+  expect(listed.ok && listed.value.map((each) => each.connectedAt)).toEqual([null]);
+  const counted = await getTool(deps, owner.auth, { toolId });
+  expect(counted.ok && counted.value.connectedAccounts).toBe(0);
+});
+
+// fails if: a person's own state is taken by another person, twice, or after its deadline; or the refusal of a member
+// sends them to the Owner's Tools (#624 review, N4 and N5)
+it("a person's own state is theirs, once and in time; the refusal names their accounts", async () => {
+  let now = new Date("2026-01-01T00:00:00.000Z");
+  const toolServer = new FakeToolServer();
+  toolServer.serve(SERVER, TOKEN, [OPERATION]);
+  const deps = makeTestDeps({ toolServer, clock: { now: () => now } });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const beas = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const caios = await personIn(deps, owner.auth.workspaceId, caio, "member");
+  const start = async () => {
+    const started = await startOwnToolAccount(deps, beas.auth, { toolId });
+    if (!started.ok) throw new Error(started.error.code);
+    return deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "mine");
+  };
+  const invalid = { ok: false, error: { code: "oauth_state_invalid", ownAccount: true } };
+
+  const taken = await start();
+  const byCaio = await completeToolOAuth(deps, caios.auth, taken);
+  const once = await completeToolOAuth(deps, beas.auth, taken);
+  const twice = await completeToolOAuth(deps, beas.auth, taken);
+  const late = await start();
+  now = new Date(now.getTime() + 11 * 60_000);
+  const expired = await completeToolOAuth(deps, beas.auth, late);
+
+  expect(byCaio).toEqual(invalid);
+  expect(once.ok).toBe(true);
+  expect(twice).toEqual(invalid);
+  expect(expired).toEqual(invalid);
+});
