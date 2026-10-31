@@ -1,11 +1,12 @@
-// Derived from the Dust core: front/lib/resources/remote_mcp_servers_resource.ts front/lib/api/oauth/providers/mcp.ts, commit d875b06de1f2a7363c913e5f72f34aac367aaa34.
+// Derived from the Dust core: front/lib/resources/remote_mcp_servers_resource.ts front/lib/api/oauth/providers/mcp.ts core/src/oauth/providers/mcp.rs, commit d875b06de1f2a7363c913e5f72f34aac367aaa34.
 // Copyright (c) 2022 Stanislas Polu. MIT License: see LICENSE-DUST next to Cargo.toml.
 
 //! OAuth with a remote MCP server (#621, #619), by direct HTTP calls through the SSRF guard (`egress`): the discovery
 //! of its authorization server (RFC 9728, then RFC 8414), the dynamic registration of a client (RFC 7591), PKCE S256
 //! (RFC 7636) and the address where the Owner authorizes, with the resource (RFC 8707). As in Dust's
 //! `discoverOAuthMetadata`: a server without resource metadata is its own authorization server, a public client is
-//! preferred, and otherwise the first secret method the server lists. No error of this module carries an answer of the
+//! preferred, and otherwise the first secret method the server lists. The exchange and the renewal (#628) are those of
+//! Dust's MCP provider: the client in Basic authentication or in the form, and `invalid_grant` as a revoked grant. No error of this module carries an answer of the
 //! server, a secret or an address.
 
 use std::time::Duration;
@@ -21,6 +22,7 @@ use sha2::{Digest, Sha256};
 
 use crate::contract::{Secret, TokenEndpointAuthMethod};
 use crate::egress::{Egress, Refused};
+use crate::oauth::{OAuthError, Refreshed};
 
 /// The longest a call to a server may take.
 const SERVER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -109,9 +111,10 @@ impl McpOAuth {
     /// server must support S256, as the MCP specification asks of a client.
     pub async fn discover(&self, server_url: &str) -> Result<Discovered, McpOAuthError> {
         let server = self.egress.check(server_url)?;
-        let resource_metadata: Option<ResourceMetadata> = self
-            .first_found(&well_known(&server, "oauth-protected-resource"))
-            .await?;
+        // RFC 9728 §5.1: the address the server's 401 names comes first, then the well-known ones.
+        let mut candidates: Vec<Url> = self.metadata_hint(&server).await.into_iter().collect();
+        candidates.extend(well_known(&server, "oauth-protected-resource"));
+        let resource_metadata: Option<ResourceMetadata> = self.first_found(&candidates).await?;
         let (resource, issuer, scopes) = match resource_metadata {
             Some(metadata) => {
                 let (server, resource) = (without_fragment(&server), metadata.resource.trim_end_matches('/'));
@@ -209,7 +212,28 @@ impl McpOAuth {
         })
     }
 
-    /// The JSON at the first address that has it; `None` when every one answers 404.
+    /// The `resource_metadata` of the server's `WWW-Authenticate`, asked without a token. A server that does not answer
+    /// with one, or with an address the guard refuses, leaves the discovery to the well-known addresses.
+    async fn metadata_hint(&self, server: &Url) -> Option<Url> {
+        let client = self.egress.client_for(server).await.ok()?;
+        let response = client
+            .get(server.clone())
+            .header(reqwest::header::ACCEPT, "application/json, text/event-stream")
+            .send()
+            .await
+            .ok()?;
+        let challenge = response
+            .headers()
+            .get(reqwest::header::WWW_AUTHENTICATE)?
+            .to_str()
+            .ok()?;
+        let (_, rest) = challenge.split_once("resource_metadata=\"")?;
+        let (address, _) = rest.split_once('"')?;
+        self.egress.check(address).ok()
+    }
+
+    /// The JSON at the first address that has it; `None` when none does. RFC 9728 §3.1: a 404, or a 401, 403 or 405 of
+    /// a server that does not serve the address, moves on to the next one.
     async fn first_found<T: DeserializeOwned>(&self, candidates: &[Url]) -> Result<Option<T>, McpOAuthError> {
         for url in candidates {
             let client = self.egress.client_for(url).await?;
@@ -219,7 +243,7 @@ impl McpOAuth {
                 .send()
                 .await
                 .map_err(|_| McpOAuthError::Unavailable("the server did not answer"))?;
-            if response.status() == reqwest::StatusCode::NOT_FOUND {
+            if matches!(response.status().as_u16(), 401 | 403 | 404 | 405) {
                 continue;
             }
             return json(response).await.map(Some);
@@ -228,11 +252,186 @@ impl McpOAuth {
     }
 }
 
+/// Where a call for tokens goes, and what they are for (RFC 8707).
+pub struct Target<'a> {
+    pub token_endpoint: &'a str,
+    pub resource: &'a str,
+}
+
+/// A client as the token endpoint knows it, its secret opened.
+pub struct TokenClient {
+    pub client_id: String,
+    pub client_secret: Option<Secret>,
+    pub auth_method: TokenEndpointAuthMethod,
+}
+
+#[derive(Deserialize)]
+struct TokenAnswer {
+    access_token: Secret,
+    refresh_token: Option<Secret>,
+    expires_in: Option<i64>,
+    resource: Option<String>,
+    aud: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct ErrorAnswer {
+    error: Option<String>,
+}
+
+impl McpOAuth {
+    /// Exchanges the code with the verifier of its authorization (RFC 7636) for tokens of `resource` (#628).
+    pub async fn exchange(
+        &self,
+        target: &Target<'_>,
+        client: &TokenClient,
+        code: &Secret,
+        verifier: &Secret,
+        redirect_uri: &str,
+        now_ms: i64,
+    ) -> Result<Refreshed, OAuthError> {
+        let grant = [
+            ("grant_type", "authorization_code"),
+            ("code", code.expose()),
+            ("redirect_uri", redirect_uri),
+            ("code_verifier", verifier.expose()),
+        ];
+        self.token(target, client, &grant, now_ms).await
+    }
+
+    pub async fn refresh(
+        &self,
+        target: &Target<'_>,
+        client: &TokenClient,
+        refresh_token: &Secret,
+        now_ms: i64,
+    ) -> Result<Refreshed, OAuthError> {
+        let grant = [
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh_token.expose()),
+        ];
+        self.token(target, client, &grant, now_ms).await
+    }
+
+    /// A call to the token endpoint through the guard, with the resource (RFC 8707) and the client as it registered:
+    /// public in the form, or with its secret in Basic authentication or in the form.
+    async fn token(
+        &self,
+        target: &Target<'_>,
+        client: &TokenClient,
+        grant: &[(&str, &str)],
+        now_ms: i64,
+    ) -> Result<Refreshed, OAuthError> {
+        let refused = |_| OAuthError::Unavailable("the token endpoint's address is refused");
+        let url = self.egress.check(target.token_endpoint).map_err(refused)?;
+        let http = self.egress.client_for(&url).await.map_err(refused)?;
+        let mut form = grant.to_vec();
+        form.push(("resource", target.resource));
+        let request = http.post(url).header(reqwest::header::ACCEPT, "application/json");
+        let secret = client.client_secret.as_ref().map(Secret::expose);
+        let request = match client.auth_method {
+            // RFC 6749 §2.3.1: the id and the secret are form-urlencoded before they go in Basic authentication.
+            TokenEndpointAuthMethod::ClientSecretBasic => {
+                request.basic_auth(form_encode(&client.client_id), secret.map(form_encode))
+            }
+            TokenEndpointAuthMethod::None | TokenEndpointAuthMethod::ClientSecretPost => {
+                form.push(("client_id", &client.client_id));
+                form.extend(secret.map(|secret| ("client_secret", secret)));
+                request
+            }
+        };
+        let response = request
+            .form(&form)
+            .send()
+            .await
+            .map_err(|_| OAuthError::Unavailable("the token endpoint did not answer"))?;
+        let status = response.status();
+        let body = read_capped(response)
+            .await
+            .map_err(|_| OAuthError::Unavailable("the token endpoint's answer was cut or too large"))?;
+        if status.is_client_error() {
+            let error = serde_json::from_slice::<ErrorAnswer>(&body)
+                .ok()
+                .and_then(|answer| answer.error);
+            return Err(OAuthError::Refused {
+                invalid_grant: error.as_deref() == Some("invalid_grant"),
+            });
+        }
+        if !status.is_success() {
+            return Err(OAuthError::Unavailable(
+                "the token endpoint answered with an error of its own",
+            ));
+        }
+        let answer: TokenAnswer = serde_json::from_slice(&body)
+            .map_err(|_| OAuthError::Unavailable("the token endpoint's answer is not what OAuth says"))?;
+        if !is_for(target.resource, &answer) {
+            return Err(OAuthError::Refused { invalid_grant: false });
+        }
+        Ok(Refreshed {
+            access_token_expires_at_ms: answer
+                .expires_in
+                .map(|seconds| now_ms.saturating_add(seconds.saturating_mul(1000))),
+            access_token: answer.access_token,
+            refresh_token: answer.refresh_token,
+        })
+    }
+}
+
+/// `application/x-www-form-urlencoded`: letters, digits and `*-._` as they are, a space as `+`, any other byte as `%XX`.
+fn form_encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => char::from(byte).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+/// ADR-0077 (#628): a token is only for the resource that asked for it. Where the answer names its audience (its
+/// `resource` or `aud`) or the token is a JWT (its `aud`), each of them names the resource, and a JWT without an `aud`
+/// is refused. An opaque token whose answer names none is taken: the MCP server checks its own audience.
+fn is_for(resource: &str, answer: &TokenAnswer) -> bool {
+    let resource = resource.trim_end_matches('/');
+    let names = |audiences: Vec<String>| audiences.iter().any(|name| name.trim_end_matches('/') == resource);
+    let mut said: Vec<Vec<String>> = Vec::new();
+    said.extend(answer.resource.clone().map(|named| vec![named]));
+    said.extend(answer.aud.as_ref().map(audiences));
+    if let Some(claims) = jwt_claims(answer.access_token.expose()) {
+        said.push(audiences(claims.get("aud").unwrap_or(&serde_json::Value::Null)));
+    }
+    said.into_iter().all(names)
+}
+
+/// An `aud` as RFC 7519 writes it: one string or a list of them.
+fn audiences(value: &serde_json::Value) -> Vec<String> {
+    match value {
+        serde_json::Value::String(audience) => vec![audience.clone()],
+        serde_json::Value::Array(list) => list.iter().filter_map(|item| item.as_str().map(String::from)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The claims of a token written as a JWT (three base64url parts, the second a JSON object); `None` for an opaque one.
+fn jwt_claims(token: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let parts: Vec<&str> = token.split('.').collect();
+    let [_, payload, _] = parts.as_slice() else {
+        return None;
+    };
+    let decoded = URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
+    serde_json::from_slice(&decoded).ok()
+}
+
 /// The answer as `T`, read in pieces up to `MAX_ANSWER_BYTES`, so a server cannot make the vault hold any amount.
-async fn json<T: DeserializeOwned>(mut response: reqwest::Response) -> Result<T, McpOAuthError> {
+async fn json<T: DeserializeOwned>(response: reqwest::Response) -> Result<T, McpOAuthError> {
     if !response.status().is_success() {
         return Err(McpOAuthError::Unavailable("the server answered with an error"));
     }
+    let body = read_capped(response).await?;
+    serde_json::from_slice(&body).map_err(|_| McpOAuthError::Unavailable("the answer is not what the RFCs say"))
+}
+
+async fn read_capped(mut response: reqwest::Response) -> Result<Vec<u8>, McpOAuthError> {
     let mut body = Vec::new();
     while let Some(chunk) = response
         .chunk()
@@ -244,7 +443,7 @@ async fn json<T: DeserializeOwned>(mut response: reqwest::Response) -> Result<T,
         }
         body.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&body).map_err(|_| McpOAuthError::Unavailable("the answer is not what the RFCs say"))
+    Ok(body)
 }
 
 /// The well-known addresses of `name` for `url` (RFC 8414 §3.1, RFC 9728 §3.1): inserted between the host and the path,

@@ -7,4 +7,4 @@ crates/core/src/filter.rs core/src/data_sources/data_source.rs core/src/search_f
 crates/core/src/index.rs core/src/data_sources/data_source.rs core/src/data_sources/qdrant.rs
 crates/credentials/src/cipher.rs core/src/oauth/encryption.rs
 crates/credentials/src/store.rs core/src/oauth/store.rs core/src/oauth/connection.rs
-crates/credentials/src/mcp_oauth.rs front/lib/resources/remote_mcp_servers_resource.ts front/lib/api/oauth/providers/mcp.ts
+crates/credentials/src/mcp_oauth.rs front/lib/resources/remote_mcp_servers_resource.ts front/lib/api/oauth/providers/mcp.ts core/src/oauth/providers/mcp.rs

@@ -42,6 +42,8 @@ pub enum Operation {
     Invalidate,
     /// #621: the start of an authorization at a remote MCP server.
     McpAuthorizationUrl,
+    /// #628: the exchange of its code for the Connection's credential.
+    McpConnect,
 }
 
 impl Operation {
@@ -57,6 +59,7 @@ impl Operation {
             Self::Reconnect => "reconnect",
             Self::Invalidate => "invalidate",
             Self::McpAuthorizationUrl => "mcp_authorization_url",
+            Self::McpConnect => "mcp_connect",
         }
     }
 }
@@ -77,6 +80,7 @@ pub fn can(service: Service, operation: Operation) -> bool {
                 | Operation::Reconnect
                 | Operation::Invalidate
                 | Operation::McpAuthorizationUrl
+                | Operation::McpConnect
         ) | (Service::Connectors | Service::RunWorker, Operation::ReadAccessToken)
     )
 }
@@ -110,6 +114,9 @@ mod tests {
             (Service::Api, Operation::McpAuthorizationUrl, true),
             (Service::Connectors, Operation::McpAuthorizationUrl, false),
             (Service::RunWorker, Operation::McpAuthorizationUrl, false),
+            (Service::Api, Operation::McpConnect, true),
+            (Service::Connectors, Operation::McpConnect, false),
+            (Service::RunWorker, Operation::McpConnect, false),
             (Service::Connectors, Operation::Reconnect, false),
             (Service::Connectors, Operation::Invalidate, false),
             (Service::Connectors, Operation::AuthorizationUrl, false),

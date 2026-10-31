@@ -26,6 +26,16 @@ pub struct NewCredential<'a> {
     pub provider: Provider,
     pub tokens: SealedTokens,
     pub account: &'a ConnectedAccount,
+    pub oauth: Option<&'a McpGrant>,
+}
+
+/// #628 (ADR-0077): where an MCP server's tokens from OAuth are renewed: with this client, for this resource, at this
+/// token endpoint.
+#[derive(Clone, Debug)]
+pub struct McpGrant {
+    pub client: Uuid,
+    pub resource: String,
+    pub token_endpoint: String,
 }
 
 pub struct CredentialRow {
@@ -42,6 +52,7 @@ pub struct CredentialRow {
     pub updated_at_ms: i64,
     /// The Owner's authorization the tokens came from (#255): the next one at each replacement, the same at a renewal.
     pub grant: i64,
+    pub oauth: Option<McpGrant>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -50,7 +61,7 @@ struct CredentialRecord {
     connection_id: Uuid,
     provider: String,
     status: String,
-    encrypted_access_token: Vec<u8>,
+    encrypted_access_token: Option<Vec<u8>>,
     encrypted_refresh_token: Option<Vec<u8>>,
     key_version: i16,
     access_token_expires_at_ms: Option<i64>,
@@ -60,6 +71,9 @@ struct CredentialRecord {
     created_at_ms: i64,
     updated_at_ms: i64,
     grant_number: i64,
+    oauth_client_id: Option<Uuid>,
+    resource: Option<String>,
+    token_endpoint: Option<String>,
 }
 
 const COLUMNS: &str = "id, connection_id, provider, status, encrypted_access_token,
@@ -68,7 +82,7 @@ const COLUMNS: &str = "id, connection_id, provider, status, encrypted_access_tok
     account_id, account_name, account_email,
     (extract(epoch FROM created_at) * 1000)::bigint AS created_at_ms,
     (extract(epoch FROM updated_at) * 1000)::bigint AS updated_at_ms,
-    grant_number";
+    grant_number, oauth_client_id, resource, token_endpoint";
 
 impl CredentialRecord {
     fn into_row(self) -> Result<CredentialRow, StoreError> {
@@ -77,7 +91,10 @@ impl CredentialRecord {
             connection: ConnectionId::from_uuid(self.connection_id),
             provider: provider_from_column(&self.provider)?,
             status: status_from_column(&self.status)?,
-            encrypted_access_token: self.encrypted_access_token,
+            // Only a retired row has none, and no reading selects one.
+            encrypted_access_token: self
+                .encrypted_access_token
+                .ok_or_else(|| sqlx::Error::Decode("a credential in use without its token".into()))?,
             encrypted_refresh_token: self.encrypted_refresh_token,
             key_version: self.key_version,
             access_token_expires_at_ms: self.access_token_expires_at_ms,
@@ -89,6 +106,14 @@ impl CredentialRecord {
             created_at_ms: self.created_at_ms,
             updated_at_ms: self.updated_at_ms,
             grant: self.grant_number,
+            oauth: match (self.oauth_client_id, self.resource, self.token_endpoint) {
+                (Some(client), Some(resource), Some(token_endpoint)) => Some(McpGrant {
+                    client,
+                    resource,
+                    token_endpoint,
+                }),
+                _ => None,
+            },
         })
     }
 }
@@ -123,8 +148,9 @@ fn status_from_column(column: &str) -> Result<CredentialStatus, StoreError> {
 pub async fn insert_credential(pool: &PgPool, new: NewCredential<'_>) -> Result<Option<CredentialId>, StoreError> {
     let id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO credential (id, workspace_id, connection_id, provider, encrypted_access_token,
-           encrypted_refresh_token, key_version, access_token_expires_at, account_id, account_name, account_email)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8::bigint / 1000.0), $9, $10, $11)
+           encrypted_refresh_token, key_version, access_token_expires_at, account_id, account_name, account_email,
+           oauth_client_id, resource, token_endpoint)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8::bigint / 1000.0), $9, $10, $11, $12, $13, $14)
          ON CONFLICT (workspace_id, connection_id) WHERE status <> 'retired' DO NOTHING
          RETURNING id",
     )
@@ -139,6 +165,9 @@ pub async fn insert_credential(pool: &PgPool, new: NewCredential<'_>) -> Result<
     .bind(&new.account.id)
     .bind(&new.account.name)
     .bind(&new.account.email)
+    .bind(new.oauth.map(|grant| grant.client))
+    .bind(new.oauth.map(|grant| grant.resource.as_str()))
+    .bind(new.oauth.map(|grant| grant.token_endpoint.as_str()))
     .fetch_optional(pool)
     .await?;
     Ok(id.map(CredentialId::from_uuid))
@@ -196,7 +225,8 @@ pub async fn find_connection(
 
 /// What a replacement did: the credential replaced, the grant it holds instead of the one named, or none in use.
 pub enum Replaced {
-    Done(CredentialRow),
+    // Boxed, so the enum stays small (clippy::large_enum_variant).
+    Done(Box<CredentialRow>),
     Superseded(i64),
     Gone,
 }
@@ -236,7 +266,7 @@ pub async fn replace_tokens(
     .fetch_optional(pool)
     .await?;
     if let Some(record) = record {
-        return Ok(Replaced::Done(record.into_row()?));
+        return Ok(Replaced::Done(Box::new(record.into_row()?)));
     }
     // Nothing changed, so which condition failed only tells the caller why; the grant read now may be newer still.
     if grant.is_none() {
@@ -248,14 +278,16 @@ pub async fn replace_tokens(
     })
 }
 
-/// Marks a credential in use as retired (ADR-0024) and returns when, or `None` when there was none.
+/// Marks a credential in use as retired (ADR-0024) and wipes its tokens in the same write (#628, ADR-0077): the row
+/// stays, without a secret. Returns when, or `None` when there was none.
 pub async fn retire_credential(
     pool: &PgPool,
     workspace: WorkspaceId,
     credential: CredentialId,
 ) -> Result<Option<i64>, StoreError> {
     sqlx::query_scalar(
-        "UPDATE credential SET status = 'retired', retired_at = now(), updated_at = now()
+        "UPDATE credential SET status = 'retired', retired_at = now(), updated_at = now(),
+           encrypted_access_token = NULL, encrypted_refresh_token = NULL
          WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'
          RETURNING (extract(epoch FROM retired_at) * 1000)::bigint",
     )
