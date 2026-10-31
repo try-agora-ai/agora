@@ -61,7 +61,11 @@ export async function oauthLinearTool(
   linear: FakeLinearMcpServer,
   input: { token: string; read?: string[] },
 ): Promise<string> {
-  const started = await startToolOAuth(deps, owner, { name: "Linear", serverUrl: linear.url, audienceCollectionId: null });
+  const started = await startToolOAuth(deps, owner, {
+    name: "Linear",
+    serverUrl: linear.url,
+    audienceCollectionId: null,
+  });
   if (!started.ok) throw new Error(started.error.code);
   const back = deps.connectionCredentials.approveMcp(started.value.authorizationUrl, input.token);
   const completed = await completeToolOAuth(deps, owner, back);

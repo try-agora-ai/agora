@@ -29,7 +29,10 @@ export async function replaceToolToken(
   auth: AuthContext,
   input: { toolId: string; token: string; accountName?: string | undefined },
 ): Promise<
-  Result<ToolView, { code: "tool_not_found" | "provider_unavailable" | "tool_auth_method_mismatch" } | ToolServerRefusal>
+  Result<
+    ToolView,
+    { code: "tool_not_found" | "provider_unavailable" | "tool_auth_method_mismatch" } | ToolServerRefusal
+  >
 > {
   const role = await findActiveRole(deps.db, auth, auth.userId);
   if (!role || !canManageTools({ role })) return err({ code: "tool_not_found" });

@@ -151,7 +151,8 @@ export function makeTestDeps(
   const toolDeps = { toolServer: base.toolServer, toolTokens: connectionCredentials };
   const toolOperations: Deps["toolOperations"] = {
     listWithCredential: (input) => listCredentialOperations(toolDeps, input),
-    close: async () => {},
+    // Nothing to end: no connection of its own.
+    close: async () => undefined,
   };
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))

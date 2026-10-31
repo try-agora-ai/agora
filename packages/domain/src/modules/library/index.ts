@@ -6,6 +6,7 @@ export { changeWorkspaceRole } from "./change-workspace-role.ts";
 export { classifyToolOperations } from "./classify-tool-operations.ts";
 export type { CollectionView } from "./collection-view.ts";
 export { type CompleteConnectionError, completeConnection } from "./complete-connection.ts";
+export { type CompleteToolOAuthError, completeToolOAuth } from "./complete-tool-oauth.ts";
 export {
   getConnectionSync,
   listConnectionChildren,
@@ -15,7 +16,6 @@ export {
   selectConnectionRoots,
 } from "./connection-sync.ts";
 export { createCollection } from "./create-collection.ts";
-export { type CompleteToolOAuthError, completeToolOAuth } from "./complete-tool-oauth.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
 export { entryAccess } from "./entry-requirement.ts";
 export { getCollection } from "./get-collection.ts";
@@ -27,11 +27,11 @@ export { linkCollection } from "./link-collection.ts";
 export { listCitationStates } from "./list-citation-states.ts";
 export { listCollections } from "./list-collections.ts";
 export { listConnections, type SourceConnectionView } from "./list-connections.ts";
+export { listCredentialOperations } from "./list-credential-operations.ts";
 export { listGrants } from "./list-grants.ts";
 export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts";
 export { listLinkableCollections } from "./list-linkable-collections.ts";
 export { listRoomCollections } from "./list-room-collections.ts";
-export { listCredentialOperations } from "./list-credential-operations.ts";
 export { listTools } from "./list-tools.ts";
 export { openCitedFile } from "./open-cited-file.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";

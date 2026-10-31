@@ -40,10 +40,7 @@ export type CompleteToolOAuthError =
 
 type Completed = Result<{ toolId: string; reconnected: boolean }, CompleteToolOAuthError>;
 
-type CompleteDeps = Pick<
-  Deps,
-  "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials" | "toolOperations"
->;
+type CompleteDeps = Pick<Deps, "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials" | "toolOperations">;
 
 /**
  * #642 (ADR-0077): the return from a Tool's MCP authorization server. The state is taken first, as a source's (#247):
@@ -52,7 +49,11 @@ type CompleteDeps = Pick<
  * created, or the reconnected one takes the new credential, in a transaction with the role read again: an Owner
  * demoted meanwhile gets nothing, and the credential the vault kept for nothing is retired.
  */
-export async function completeToolOAuth(deps: CompleteDeps, auth: AuthContext, input: ProviderReturn): Promise<Completed> {
+export async function completeToolOAuth(
+  deps: CompleteDeps,
+  auth: AuthContext,
+  input: ProviderReturn,
+): Promise<Completed> {
   const result = await complete(deps, auth, input);
   logConnectionStep(deps, auth, "returned", {
     provider: "mcp",
@@ -160,13 +161,19 @@ async function reconnect(
     await setReconnectedToolCredential(tx, auth, locked.connectionId, { credentialId, now });
     // The account works again even when the list could not be read now: the operations stay as they were.
     const operations = listed.ok ? await syncToolOperations(tx, auth, locked.id, listed.value, now) : undefined;
-    await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.token_replaced", toolId: locked.id, createdAt: now });
+    await insertToolEntry(tx, auth, {
+      id: uuidv7(now),
+      type: "tool.token_replaced",
+      toolId: locked.id,
+      createdAt: now,
+    });
     return ok(operations);
   });
   if (!recorded.ok) {
     await retire(deps, auth, credentialId);
     // The old credential was retired for a reconnection that did not happen.
-    if (recorded.error.code === "forbidden") await markToolNeedsReconnecting(deps, auth, record, record.credentialGrant);
+    if (recorded.error.code === "forbidden")
+      await markToolNeedsReconnecting(deps, auth, record, record.credentialGrant);
     return recorded;
   }
   logToolChange(deps, auth, "reconnect", {

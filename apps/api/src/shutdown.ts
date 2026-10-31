@@ -13,7 +13,10 @@ function closeServer(server: Server): Promise<void> {
  * Stops the HTTP server, then closes Postgres, Redis and the connection to Temporal, and returns the process exit
  * code: 0 when everything closed, 1 when something failed. It never rejects; each failure is logged.
  */
-async function shutdown(server: Server, deps: Pick<Deps, "db" | "redis" | "logger" | "runLauncher" | "toolOperations">): Promise<number> {
+async function shutdown(
+  server: Server,
+  deps: Pick<Deps, "db" | "redis" | "logger" | "runLauncher" | "toolOperations">,
+): Promise<number> {
   let failed = false;
   const report = (dependency: string) => (error: unknown) => {
     failed = true;

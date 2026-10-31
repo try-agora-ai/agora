@@ -132,7 +132,12 @@ it("a refusal of the old credential's token, heard after the reconnection, marks
   const reconnected = await reconnect(deps, owner, toolId, FIRST_TOKEN);
   if (!reconnected.ok) throw new Error(reconnected.error.code);
 
-  await markToolNeedsReconnecting(deps, owner, { id: toolId, connectionId: old.connectionId, credentialId: old.id }, old.grant);
+  await markToolNeedsReconnecting(
+    deps,
+    owner,
+    { id: toolId, connectionId: old.connectionId, credentialId: old.id },
+    old.grant,
+  );
 
   expect(await needsReconnecting(deps, owner, toolId)).toBe(false);
 });

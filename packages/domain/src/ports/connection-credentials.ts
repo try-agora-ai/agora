@@ -120,9 +120,7 @@ export type ConnectionCredentials = {
     state: string;
     redirectUri: string;
     client: CatalogClient | null;
-  }): Promise<
-    Result<string, { code: "server_refused" | "registration_unavailable" | "provider_unavailable" }>
-  >;
+  }): Promise<Result<string, { code: "server_refused" | "registration_unavailable" | "provider_unavailable" }>>;
   /**
    * #642: exchanges the code of the authorization `state` started for `connectionId`, and keeps the tokens, with their
    * renewal, as the Connection's credential. `code_refused` when the code or the authorization is not taken (used,

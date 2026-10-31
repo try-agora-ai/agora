@@ -130,7 +130,8 @@ const ApiEnv = DatabaseEnv.extend({
     .default("[]")
     .transform((value, context) => {
       try {
-        return JSON.parse(value) as unknown;
+        const parsed: unknown = JSON.parse(value);
+        return parsed;
       } catch {
         context.addIssue({ code: "custom", message: "TOOL_CATALOG_CLIENTS is not JSON" });
         return z.NEVER;

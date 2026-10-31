@@ -10,10 +10,7 @@ import { logConnectionStep } from "./library-log.ts";
 import { newOAuthState, OAUTH_STATE_TTL_MS, toolOAuthRedirectUri } from "./oauth-state.ts";
 import { lockToolRecord } from "./tools.repo.ts";
 
-type StartDeps = Pick<
-  Deps,
-  "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials" | "toolCatalogClients"
->;
+type StartDeps = Pick<Deps, "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials" | "toolCatalogClients">;
 
 /** Why the vault gave no address to authorize at: the server's refusals, or the vault or the server not answering. */
 type StartRefusal =
@@ -33,7 +30,9 @@ export async function startToolOAuth(
   deps: StartDeps,
   auth: AuthContext,
   input: { name: string; serverUrl: string; audienceCollectionId: string | null },
-): Promise<Result<{ authorizationUrl: string }, { code: "forbidden" } | { code: "audience_not_found" } | StartRefusal>> {
+): Promise<
+  Result<{ authorizationUrl: string }, { code: "forbidden" } | { code: "audience_not_found" } | StartRefusal>
+> {
   const now = deps.clock.now();
   const { state, stateHash } = newOAuthState();
   const connectionId = uuidv7(now);
@@ -68,7 +67,10 @@ export async function startToolReconnection(
   auth: AuthContext,
   input: { toolId: string },
 ): Promise<
-  Result<{ authorizationUrl: string }, { code: "tool_not_found" } | { code: "tool_auth_method_mismatch" } | StartRefusal>
+  Result<
+    { authorizationUrl: string },
+    { code: "tool_not_found" } | { code: "tool_auth_method_mismatch" } | StartRefusal
+  >
 > {
   const now = deps.clock.now();
   const { state, stateHash } = newOAuthState();
