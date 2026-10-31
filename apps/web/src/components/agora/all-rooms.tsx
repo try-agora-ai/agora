@@ -39,7 +39,8 @@ const ALL = "all";
 const openedAt = (iso: string) => `${formatDate(new Date(iso))} · ${formatTime(new Date(iso))}`;
 
 /** The columns of the Access log, header and rows alike, with the widths of the design. */
-const COLUMNS_LOG = "grid grid-cols-[minmax(0,1fr)_240px_200px] items-center gap-4 px-3";
+// #478: below the breakpoint the Access log's columns stack.
+const COLUMNS_LOG = "grid grid-cols-1 items-center gap-1 px-3 md:grid-cols-[minmax(0,1fr)_240px_200px] md:gap-4";
 
 /**
  * Manage → All rooms (pen.dev, #21: Manage / All rooms): every Room of the workspace, with its admins, how many members
@@ -145,7 +146,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                 {/* The columns of the rows: #441, the last one for the row menu. */}
                 <div
                   aria-hidden
-                  className="grid h-9 grid-cols-[minmax(0,1fr)_280px_96px_16px_28px] items-center gap-4 px-3 text-xs text-muted-foreground"
+                  className="grid h-9 grid-cols-[minmax(0,1fr)_280px_96px_16px_28px] items-center gap-4 px-3 text-xs text-muted-foreground max-md:hidden"
                 >
                   <span>Room</span>
                   <span>Admins</span>
@@ -157,14 +158,15 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                     .map((room) => (
                       <li
                         key={room.id}
-                        className="grid grid-cols-[minmax(0,1fr)_280px_96px_16px_28px] items-center gap-4 rounded-md pr-3 hover:bg-muted/50"
+                        className="grid grid-cols-[minmax(0,1fr)_28px] items-center gap-4 rounded-md pr-3 hover:bg-muted/50 md:grid-cols-[minmax(0,1fr)_280px_96px_16px_28px]"
                       >
                         <a
                           href={roomPath(room.id)}
                           onClick={open(room.id)}
                           // #433: the one state of a Library row, muted/50 on hover and the ring on focus, with the columns
-                          // of the header; #441: the menu sits outside the link, in the last one.
-                          className="col-span-4 grid h-11 grid-cols-subgrid items-center rounded-md pl-3 text-13 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring"
+                          // of the header; #441: the menu sits outside the link, in the last one. #478: below the
+                          // breakpoint the admins and the members wrap under the name, each with its column's name.
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md py-2 pl-3 text-13 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring max-md:[&>:first-child]:basis-full max-md:[&>:last-child]:hidden max-md:[&>[data-label]]:before:mr-1 max-md:[&>[data-label]]:before:text-muted-foreground max-md:[&>[data-label]]:before:content-[attr(data-label)] md:col-span-4 md:grid md:h-11 md:grid-cols-subgrid md:gap-4 md:py-0"
                         >
                           <span className="flex min-w-0 items-center gap-2">
                             <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -172,8 +174,10 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                             {room.isMember && <Badge variant="secondary">Member</Badge>}
                             {room.archived && <Badge variant="outline">Archived</Badge>}
                           </span>
-                          <span className="truncate">{room.admins.map((admin) => admin.name).join(", ")}</span>
-                          <span>{room.memberCount}</span>
+                          <span data-label="Admins" className="truncate">
+                            {room.admins.map((admin) => admin.name).join(", ")}
+                          </span>
+                          <span data-label="Members">{room.memberCount}</span>
                           <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
                         </a>
                         {/* #711: neither an archived Room nor the General is archived. */}
@@ -240,7 +244,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
             )}
             {log?.kind === "loaded" && log.value.length > 0 && (
               <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
-                <div aria-hidden className={`${COLUMNS_LOG} h-9 text-xs text-muted-foreground`}>
+                <div aria-hidden className={`${COLUMNS_LOG} h-9 text-xs text-muted-foreground max-md:hidden`}>
                   <span>Owner</span>
                   <span>Room</span>
                   <span>Opened</span>
@@ -249,7 +253,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                   {log.value.map((entry) => (
                     <li
                       key={`${entry.userId}:${entry.roomId}:${entry.openedAt}`}
-                      className={`${COLUMNS_LOG} h-14 text-13`}
+                      className={`${COLUMNS_LOG} py-2 text-13 md:h-14 md:py-0`}
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <Avatar kind="person" name={entry.ownerName} />

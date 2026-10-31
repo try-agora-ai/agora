@@ -23,7 +23,7 @@ type Props = {
 export function InviteRow({ email, sent, expiresIn, busy, menu }: Props) {
   const [open, setOpen] = useState(false);
   return (
-    <li aria-label={email} className={cn(PEOPLE_COLUMNS, "h-15 rounded-md px-3", open && "bg-muted")}>
+    <li aria-label={email} className={cn(PEOPLE_COLUMNS, "rounded-md px-3 py-2 md:h-15 md:py-0", open && "bg-muted")}>
       <span className="flex min-w-0 items-center gap-2.5">
         <Avatar kind="invite" />
         <span className="flex min-w-0 flex-col">

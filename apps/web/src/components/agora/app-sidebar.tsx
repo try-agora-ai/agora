@@ -6,14 +6,16 @@ import {
   Folder,
   Library,
   MessagesSquare,
+  PanelLeft,
   PanelsTopLeft,
   Plug,
   Settings2,
   Users,
   Wrench,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, type RefObject, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import {
   Sidebar,
   SidebarContent,
@@ -23,6 +25,7 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import type { ListedRoom } from "@/lib/api.ts";
 import { initialsOf } from "@/lib/initials.ts";
@@ -44,6 +47,8 @@ import { RoomList } from "./room-list.tsx";
 import { Wordmark } from "./wordmark.tsx";
 
 type Common = {
+  /** #478: the button that opens the sidebar's drawer, which gets the focus back when the drawer closes. */
+  drawerButton?: RefObject<HTMLButtonElement | null>;
   user: MeResponse["user"];
   workspace: NonNullable<MeResponse["workspace"]>;
   onOpenWork: () => void;
@@ -117,13 +122,14 @@ export function AppSidebar(props: Props) {
     onOpenAccounts,
   } = props;
   const current = props.area;
+  const { isMobile, openMobile, setOpenMobile } = useSidebar();
   const areaButton = (area: typeof current) =>
     cn(
       "h-11 min-w-0 flex-col gap-0.5 rounded-md px-1 py-0 leading-3.5 font-normal hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4",
       current === area && "bg-[oklch(from_var(--sidebar)_calc(l+0.06)_c_h)]! text-sidebar-foreground font-medium",
     );
 
-  return (
+  const bar = (
     <Sidebar
       collapsible="none"
       role="navigation"
@@ -310,5 +316,48 @@ export function AppSidebar(props: Props) {
         />
       </SidebarFooter>
     </Sidebar>
+  );
+  if (!isMobile) return bar;
+  // #478 (WCAG 1.4.10): below the breakpoint the same sidebar is a drawer over the page, opened by `DrawerButton`; Esc
+  // or a click outside closes it, and the focus goes back to that button.
+  return (
+    <Sheet open={openMobile} onOpenChange={setOpenMobile}>
+      <SheetContent
+        side="left"
+        className="w-auto gap-0 border-0 p-0 [&>button]:hidden"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          props.drawerButton?.current?.focus();
+        }}
+      >
+        <SheetTitle className="sr-only">Sidebar</SheetTitle>
+        <SheetDescription className="sr-only">Work, Library and Manage, and the Rooms.</SheetDescription>
+        {bar}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/**
+ * #478: the button that opens the sidebar's drawer, below the breakpoint only, in the top left corner, where the pages
+ * leave room for it. A new address closes the drawer: what was chosen in it opens with the drawer out of the way.
+ */
+export function DrawerButton({ path, ref }: { path: string; ref: RefObject<HTMLButtonElement | null> }) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [path, setOpenMobile]);
+  if (!isMobile) return null;
+  return (
+    <Button
+      ref={ref}
+      variant="outline"
+      size="icon-sm"
+      aria-label="Open sidebar"
+      className="fixed top-2.5 left-2 z-30 bg-background"
+      onClick={() => setOpenMobile(true)}
+    >
+      <PanelLeft aria-hidden />
+    </Button>
   );
 }

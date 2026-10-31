@@ -1,7 +1,7 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
 import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
 import { type CSSProperties, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
+import { AppSidebar, DrawerButton } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
@@ -157,6 +157,7 @@ export function Work({
     onNewRoom: () => setCreatingRoom(true),
   });
   const route = routeOf(path);
+  const drawerButton = useRef<HTMLButtonElement>(null);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
   const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
@@ -598,6 +599,7 @@ export function Work({
         <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>
       )}
       <AppSidebar
+        drawerButton={drawerButton}
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
           : {
@@ -654,6 +656,7 @@ export function Work({
         signingOut={signingOut}
         signOutError={signOutError}
       />
+      <DrawerButton path={path} ref={drawerButton} />
       <main ref={main} className="min-w-0 flex-1 bg-background">
         {/* #497: always on the page, so a screen reader announces the access lost with the Room open; the Room's name
             only, never anything of its conversation. */}
