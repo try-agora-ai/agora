@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { RoomList } from "./room-list.tsx";
@@ -92,10 +92,15 @@ it('State=Empty says only "No Rooms yet"', () => {
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
 });
 
-// fails if: State=Loading shows no placeholder, or says the list is empty before it arrives
-it("State=Loading shows the skeleton of a row and no list yet", () => {
+// fails if: State=Loading shows no placeholder once a second passed, one before it (#476, the founder's rule of #111),
+// or says the list is empty before it arrives
+it("State=Loading shows nothing for a second, then the skeleton of a row, and no list yet", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const { container } = renderList({ rooms: null });
 
+  expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+  act(() => vi.advanceTimersByTime(1_000));
+  vi.useRealTimers();
   expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
   expect(screen.queryByRole("list", { name: "Rooms" })).toBeNull();
   expect(screen.queryByText("No Rooms yet")).toBeNull();
