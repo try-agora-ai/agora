@@ -323,3 +323,86 @@ async fn a_personal_authorization_needs_the_workspace_s_oauth_connection() {
 
     assert_eq!((unknown.0, elsewhere.0, by_run_worker.0), (404, 404, 403));
 }
+
+// fails if: a replacement or an invalidation by the API reaches a person's own account: it writes tokens sealed for the
+// workspace in their row, reactivates it, answers with its account, or marks it invalid (#673 review, B1 and N1)
+#[tokio::test]
+async fn a_person_s_account_takes_no_replacement_nor_invalidation() {
+    let tool = tool().await;
+    let alice = person();
+    let alices = connect_personal(&tool, &alice, "alice-1").await;
+    let (_, before) = read(&tool, &alices, Some(&alice)).await;
+    let replace = json!({
+        "workspace_id": tool.ws, "credential_id": alices, "grant": 1,
+        "tokens": { "access_token": "workspace-sealed", "refresh_token": null, "access_token_expires_at_ms": null },
+        "account": { "id": "someone", "name": null, "email": null },
+    });
+    let invalidate = json!({ "workspace_id": tool.ws, "credential_id": alices, "grant": 1 });
+
+    let replaced = tool.vault.post_as("/v1/credentials/replace", &replace, Some(API)).await;
+    let invalidated = tool
+        .vault
+        .post_as("/v1/credentials/invalidate", &invalidate, Some(API))
+        .await;
+
+    assert_eq!(
+        (replaced.0, replaced.1["code"].clone()),
+        (404, json!("credential_not_found"))
+    );
+    assert_eq!(
+        (invalidated.0, invalidated.1["invalidated"].clone()),
+        (200, json!(false))
+    );
+    let (status, after) = read(&tool, &alices, Some(&alice)).await;
+    assert_eq!((status, &after["access_token"]), (200, &before["access_token"]));
+}
+
+// fails if: retiring the workspace's connection leaves a person's authorization started before it to end in an
+// account (#673 review, N2)
+#[tokio::test]
+async fn retiring_the_workspace_s_connection_ends_the_personal_authorizations_started_on_it() {
+    let tool = tool().await;
+    let alice = person();
+    let (_, address) = start_personal(&tool, &alice, "alice-1").await;
+    let code = tool.server.approve(address["authorization_url"].as_str().unwrap());
+    let retire = json!({ "workspace_id": tool.ws, "credential_id": tool.shared });
+    assert_eq!(
+        tool.vault.post_as("/v1/credentials/retire", &retire, Some(API)).await.0,
+        200
+    );
+
+    let ended = exchange(&tool.vault, &tool.ws, &tool.conn, "alice-1", &code, Some(&alice)).await;
+
+    assert_eq!(ended.1["code"], "authorization_not_found");
+    let mut db = tool.vault.admin().await;
+    let in_use: i64 = sqlx::query_scalar("SELECT count(*) FROM credential WHERE status <> 'retired'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(in_use, 0);
+}
+
+// fails if: a person's authorization that outlived the retirement of the workspace's connection, as one racing it
+// would, still ends in an account: the exchange checks the workspace's connection itself (#673 review, N2)
+#[tokio::test]
+async fn a_personal_exchange_needs_the_workspace_s_connection_in_use() {
+    let tool = tool().await;
+    let alice = person();
+    let (_, address) = start_personal(&tool, &alice, "alice-1").await;
+    let code = tool.server.approve(address["authorization_url"].as_str().unwrap());
+    // The retirement as it lands between the start and the exchange, without the cleanup of the pending ones.
+    let mut db = tool.vault.admin().await;
+    sqlx::query("UPDATE credential SET status = 'retired', retired_at = now(), encrypted_access_token = NULL, encrypted_refresh_token = NULL")
+        .execute(&mut db)
+        .await
+        .unwrap();
+
+    let ended = exchange(&tool.vault, &tool.ws, &tool.conn, "alice-1", &code, Some(&alice)).await;
+
+    assert_eq!(ended.1["code"], "authorization_not_found");
+    let in_use: i64 = sqlx::query_scalar("SELECT count(*) FROM credential WHERE status <> 'retired'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(in_use, 0);
+}

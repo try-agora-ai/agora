@@ -220,14 +220,16 @@ pub async fn find_credential_of_connection(
 }
 
 /// The Connection of a credential in use, what its tokens are sealed for, and its provider, which says what tokens it
-/// may hold.
+/// may hold. Only a workspace's credential (#673): a person's own account changes only by a new authorization of
+/// theirs, so a replacement of one is answered as for a credential that does not exist.
 pub async fn find_connection(
     pool: &PgPool,
     workspace: WorkspaceId,
     credential: CredentialId,
 ) -> Result<Option<(ConnectionId, Provider)>, StoreError> {
     let found: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT connection_id, provider FROM credential WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'",
+        "SELECT connection_id, provider FROM credential
+         WHERE workspace_id = $1 AND id = $2 AND user_id IS NULL AND status <> 'retired'",
     )
     .bind(workspace.uuid())
     .bind(credential.uuid())
@@ -264,7 +266,8 @@ pub async fn replace_tokens(
         "UPDATE credential SET encrypted_access_token = $4, encrypted_refresh_token = $5, key_version = $6,
            access_token_expires_at = to_timestamp($7::bigint / 1000.0), account_id = $8, account_name = $9,
            account_email = $10, status = 'active', grant_number = grant_number + 1, updated_at = now()
-         WHERE workspace_id = $1 AND id = $2 AND connection_id = $3 AND status <> 'retired' AND ($11::bigint IS NULL OR grant_number = $11)
+         WHERE workspace_id = $1 AND id = $2 AND connection_id = $3 AND user_id IS NULL AND status <> 'retired'
+           AND ($11::bigint IS NULL OR grant_number = $11)
          RETURNING {COLUMNS}"
     ))
     .bind(workspace.uuid())
@@ -288,7 +291,7 @@ pub async fn replace_tokens(
         return Ok(Replaced::Gone);
     }
     Ok(match find_credential(pool, workspace, credential).await? {
-        Some(row) if row.connection == connection => Replaced::Superseded(row.grant),
+        Some(row) if row.connection == connection && row.person.is_none() => Replaced::Superseded(row.grant),
         _ => Replaced::Gone,
     })
 }
@@ -303,7 +306,7 @@ pub async fn retire_credential(
 ) -> Result<Option<i64>, StoreError> {
     // #673 (ADR-0077): retiring the workspace's connection retires the personal accounts of its Connection, which reuse
     // its client; retiring a person's retires only theirs.
-    let retired: Vec<(Uuid, i64)> = sqlx::query_as(
+    let retired: Vec<(Uuid, i64, Uuid, Option<Uuid>)> = sqlx::query_as(
         "WITH target AS (
            SELECT connection_id, user_id FROM credential
            WHERE workspace_id = $1 AND id = $2 AND user_id IS NOT DISTINCT FROM $3 AND status <> 'retired'
@@ -313,17 +316,29 @@ pub async fn retire_credential(
          FROM target
          WHERE credential.workspace_id = $1 AND credential.status <> 'retired'
            AND (credential.id = $2 OR (target.user_id IS NULL AND credential.connection_id = target.connection_id))
-         RETURNING credential.id, (extract(epoch FROM credential.retired_at) * 1000)::bigint",
+         RETURNING credential.id, (extract(epoch FROM credential.retired_at) * 1000)::bigint, credential.connection_id,
+           credential.user_id",
     )
     .bind(workspace.uuid())
     .bind(credential.uuid())
     .bind(person.map(|person| person.uuid()))
     .fetch_all(pool)
     .await?;
-    Ok(retired
-        .into_iter()
-        .find(|(id, _)| *id == credential.uuid())
-        .map(|(_, at)| at))
+    let Some((_, retired_at, connection, person)) = retired.into_iter().find(|(id, ..)| *id == credential.uuid())
+    else {
+        return Ok(None);
+    };
+    if person.is_none() {
+        // #673: the personal authorizations started on the Connection end with it, and exchange nothing.
+        sqlx::query(
+            "DELETE FROM oauth_authorization WHERE workspace_id = $1 AND connection_id = $2 AND user_id IS NOT NULL",
+        )
+        .bind(workspace.uuid())
+        .bind(connection)
+        .execute(pool)
+        .await?;
+    }
+    Ok(Some(retired_at))
 }
 
 /// Holds the credential's lock until the transaction ends (#247): one renewal at a time per credential, also across
@@ -397,8 +412,9 @@ pub async fn invalidate_grant(
     grant: i64,
 ) -> Result<bool, StoreError> {
     let updated = sqlx::query(
+        // #673: only a workspace's credential; a person's own account is not the API's to mark.
         "UPDATE credential SET status = 'invalid', updated_at = now()
-         WHERE workspace_id = $1 AND id = $2 AND status <> 'retired' AND grant_number = $3",
+         WHERE workspace_id = $1 AND id = $2 AND user_id IS NULL AND status <> 'retired' AND grant_number = $3",
     )
     .bind(workspace.uuid())
     .bind(credential.uuid())
