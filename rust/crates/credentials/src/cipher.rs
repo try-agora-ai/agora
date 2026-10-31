@@ -10,7 +10,7 @@ use std::fmt;
 use chacha20poly1305::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 
-use crate::ids::{ConnectionId, WorkspaceId};
+use crate::ids::{ConnectionId, UserId, WorkspaceId};
 
 /// The version of the one key read from the environment. #99 adds the versions of the KMS's keys.
 pub const ENVIRONMENT_KEY_VERSION: i16 = 1;
@@ -39,22 +39,34 @@ impl Field {
 }
 
 /// Where a sealed value belongs; it opens only in the same place. An OAuth client's secret belongs to no Connection: its
-/// `connection` is the id of the client's row (#621), which no Connection shares, and its field is its own.
+/// `connection` is the id of the client's row (#621), which no Connection shares, and its field is its own. `person` is
+/// the member a personal credential belongs to (#673, ADR-0078); `None` for the workspace's own values.
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
     pub workspace: WorkspaceId,
     pub connection: ConnectionId,
+    pub person: Option<UserId>,
     pub field: Field,
 }
 
 impl Context {
     fn associated_data(&self) -> Vec<u8> {
-        format!(
-            "agora-credentials|{}|{}|{}",
-            self.workspace,
-            self.connection,
-            self.field.name()
-        )
+        // Without a person, the data stays as it was before #673, so the values sealed then still open.
+        match self.person {
+            None => format!(
+                "agora-credentials|{}|{}|{}",
+                self.workspace,
+                self.connection,
+                self.field.name()
+            ),
+            Some(person) => format!(
+                "agora-credentials|{}|{}|{}|{}",
+                self.workspace,
+                self.connection,
+                person,
+                self.field.name()
+            ),
+        }
         .into_bytes()
     }
 }
@@ -155,6 +167,7 @@ mod tests {
         Context {
             workspace: WorkspaceId::new_v7(),
             connection: ConnectionId::new_v7(),
+            person: None,
             field,
         }
     }
@@ -194,6 +207,31 @@ mod tests {
         assert_eq!(cipher.open(1, &sealed, &other_workspace), Err(CipherError::Open));
         assert_eq!(cipher.open(1, &sealed, &other_connection), Err(CipherError::Open));
         assert_eq!(cipher.open(1, &sealed, &other_field), Err(CipherError::Open));
+    }
+
+    // fails if: a person's value opens as another person's, as the workspace's, or a workspace's value opens as a
+    // person's (#673): the person is in the associated data
+    #[test]
+    fn a_personal_value_opens_only_for_its_person() {
+        let cipher = Cipher::from_environment_key(&KEY);
+        let alice = UserId::new_v7();
+        let workspace_value = context(Field::AccessToken);
+        let alices = Context {
+            person: Some(alice),
+            ..workspace_value
+        };
+        let sealed = cipher.seal("alice-token", &alices).unwrap();
+        let workspace_sealed = cipher.seal("workspace-token", &workspace_value).unwrap();
+
+        let bobs = Context {
+            person: Some(UserId::new_v7()),
+            ..alices
+        };
+
+        assert_eq!(cipher.open(1, &sealed, &alices).unwrap(), "alice-token");
+        assert_eq!(cipher.open(1, &sealed, &bobs), Err(CipherError::Open));
+        assert_eq!(cipher.open(1, &sealed, &workspace_value), Err(CipherError::Open));
+        assert_eq!(cipher.open(1, &workspace_sealed, &alices), Err(CipherError::Open));
     }
 
     // fails if: the nonce repeats, so two seals of the same value are equal, or another key or version opens it

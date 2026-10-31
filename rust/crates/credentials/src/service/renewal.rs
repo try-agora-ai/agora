@@ -41,6 +41,7 @@ impl Vault {
     ) -> Result<AccessTokenResponse, VaultError> {
         let row = store::find_credential(&self.pool, request.workspace_id, request.credential_id)
             .await?
+            .filter(|row| row.person == request.user_id)
             .ok_or(VaultError::NotFound)?;
         if !may_read(row.provider) {
             return Err(VaultError::Forbidden);
@@ -107,7 +108,7 @@ impl Vault {
                     refresh_token: Some(refreshed.refresh_token.unwrap_or(refresh_token)),
                     access_token_expires_at_ms: refreshed.access_token_expires_at_ms,
                 };
-                let sealed = self.seal(workspace, row.connection, &tokens)?;
+                let sealed = self.seal(workspace, row.connection, row.person, &tokens)?;
                 let written = store::update_refreshed_tokens(
                     &mut *tx,
                     workspace,

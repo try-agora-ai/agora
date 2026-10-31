@@ -17,7 +17,7 @@ use crate::contract::{
     InvalidateCredentialResponse, Provider, ReplaceTokensRequest, RetireCredentialResponse, Secret,
     StoreCredentialRequest, StoreCredentialResponse, Tokens,
 };
-use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
+use crate::ids::{ConnectionId, CredentialId, UserId, WorkspaceId};
 use crate::mcp_oauth::McpOAuth;
 use crate::oauth::{OAuth, OAuthError};
 use crate::store::{self, CredentialRow, NewCredential, SealedTokens, StoreError};
@@ -158,7 +158,7 @@ impl Vault {
     pub async fn store(&self, request: StoreCredentialRequest) -> Result<StoreCredentialResponse, VaultError> {
         check_account(&request.account)?;
         check_tokens_of(request.provider, &request.tokens)?;
-        let tokens = self.seal(request.workspace_id, request.connection_id, &request.tokens)?;
+        let tokens = self.seal(request.workspace_id, request.connection_id, None, &request.tokens)?;
         let inserted = store::insert_credential(
             &self.pool,
             NewCredential {
@@ -168,6 +168,8 @@ impl Vault {
                 tokens,
                 account: &request.account,
                 oauth: None,
+                person: None,
+                scope: None,
             },
         )
         .await?;
@@ -205,6 +207,7 @@ impl Vault {
             let context = Context {
                 workspace,
                 connection: row.connection,
+                person: row.person,
                 field,
             };
             self.cipher
@@ -224,6 +227,7 @@ impl Vault {
     pub async fn metadata(&self, request: CredentialRequest) -> Result<CredentialMetadata, VaultError> {
         let row = store::find_credential(&self.pool, request.workspace_id, request.credential_id)
             .await?
+            .filter(|row| row.person == request.user_id)
             .ok_or(VaultError::NotFound)?;
         Ok(metadata(row))
     }
@@ -238,6 +242,7 @@ impl Vault {
         let context = Context {
             workspace,
             connection: row.connection,
+            person: row.person,
             field,
         };
         self.cipher
@@ -265,7 +270,7 @@ impl Vault {
             .ok_or(VaultError::NotFound)?;
         // #382: the same rule as at the store: a Tool's token is replaced alone, or the Run Worker would try to renew it.
         check_tokens_of(provider, &request.tokens)?;
-        let tokens = self.seal(request.workspace_id, connection, &request.tokens)?;
+        let tokens = self.seal(request.workspace_id, connection, None, &request.tokens)?;
         let replaced = store::replace_tokens(
             &self.pool,
             request.workspace_id,
@@ -295,19 +300,22 @@ impl Vault {
     }
 
     pub async fn retire(&self, request: CredentialRequest) -> Result<RetireCredentialResponse, VaultError> {
-        let retired_at_ms = store::retire_credential(&self.pool, request.workspace_id, request.credential_id)
-            .await?
-            .ok_or(VaultError::NotFound)?;
+        let retired_at_ms =
+            store::retire_credential(&self.pool, request.workspace_id, request.credential_id, request.user_id)
+                .await?
+                .ok_or(VaultError::NotFound)?;
         Ok(RetireCredentialResponse {
             credential_id: request.credential_id,
             retired_at_ms,
         })
     }
 
+    /// Seals the tokens in their place: the workspace, the Connection and, for a personal credential (#673), the person.
     fn seal(
         &self,
         workspace: WorkspaceId,
         connection: ConnectionId,
+        person: Option<UserId>,
         tokens: &Tokens,
     ) -> Result<SealedTokens, VaultError> {
         let refresh_token = tokens.refresh_token.as_ref();
@@ -321,6 +329,7 @@ impl Vault {
         let context = |field| Context {
             workspace,
             connection,
+            person,
             field,
         };
         let access_token = self

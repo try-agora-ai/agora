@@ -25,11 +25,14 @@ impl Vault {
                 pending.fresh
                     && pending.connection_id == request.connection_id.uuid()
                     && pending.redirect_uri == request.redirect_uri
+                    // #673: a person's authorization ends only as that person's, and the workspace's as the workspace's.
+                    && pending.user_id == request.user_id.map(|person| person.uuid())
             })
             .ok_or(VaultError::AuthorizationNotFound)?;
         let context = Context {
             workspace,
             connection: request.connection_id,
+            person: request.user_id,
             field: Field::CodeVerifier,
         };
         let verifier = self
@@ -64,6 +67,7 @@ impl Vault {
         let tokens = self.seal(
             workspace,
             request.connection_id,
+            request.user_id,
             &Tokens {
                 access_token: granted.access_token,
                 refresh_token: granted.refresh_token,
@@ -84,6 +88,8 @@ impl Vault {
                 tokens,
                 account: &account,
                 oauth: Some(&grant),
+                person: request.user_id,
+                scope: pending.scope.as_deref(),
             },
         )
         .await?
@@ -107,6 +113,7 @@ impl Vault {
                 let context = Context {
                     workspace,
                     connection: ConnectionId::from_uuid(id),
+                    person: None,
                     field: Field::ClientSecret,
                 };
                 Some(Secret::new(

@@ -8,7 +8,7 @@ use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
 use crate::contract::{ConnectedAccount, CredentialStatus, Provider};
-use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
+use crate::ids::{ConnectionId, CredentialId, UserId, WorkspaceId};
 
 pub type StoreError = sqlx::Error;
 
@@ -27,6 +27,10 @@ pub struct NewCredential<'a> {
     pub tokens: SealedTokens,
     pub account: &'a ConnectedAccount,
     pub oauth: Option<&'a McpGrant>,
+    /// #673: the member whose own account it is; `None` for the workspace's connection.
+    pub person: Option<UserId>,
+    /// #673: the scope the authorization asked for, which a person's authorization asks for again.
+    pub scope: Option<&'a str>,
 }
 
 /// #628 (ADR-0077): where an MCP server's tokens from OAuth are renewed: with this client, for this resource, at this
@@ -53,6 +57,9 @@ pub struct CredentialRow {
     /// The Owner's authorization the tokens came from (#255): the next one at each replacement, the same at a renewal.
     pub grant: i64,
     pub oauth: Option<McpGrant>,
+    /// #673: the member whose own account it is; `None` for the workspace's connection.
+    pub person: Option<UserId>,
+    pub scope: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -74,6 +81,8 @@ struct CredentialRecord {
     oauth_client_id: Option<Uuid>,
     resource: Option<String>,
     token_endpoint: Option<String>,
+    user_id: Option<Uuid>,
+    scope: Option<String>,
 }
 
 const COLUMNS: &str = "id, connection_id, provider, status, encrypted_access_token,
@@ -82,7 +91,7 @@ const COLUMNS: &str = "id, connection_id, provider, status, encrypted_access_tok
     account_id, account_name, account_email,
     (extract(epoch FROM created_at) * 1000)::bigint AS created_at_ms,
     (extract(epoch FROM updated_at) * 1000)::bigint AS updated_at_ms,
-    grant_number, oauth_client_id, resource, token_endpoint";
+    grant_number, oauth_client_id, resource, token_endpoint, user_id, scope";
 
 impl CredentialRecord {
     fn into_row(self) -> Result<CredentialRow, StoreError> {
@@ -114,6 +123,8 @@ impl CredentialRecord {
                 }),
                 _ => None,
             },
+            person: self.user_id.map(UserId::from_uuid),
+            scope: self.scope,
         })
     }
 }
@@ -144,14 +155,15 @@ fn status_from_column(column: &str) -> Result<CredentialStatus, StoreError> {
     }
 }
 
-/// Inserts the credential, or returns `None` when the Connection already has one in use.
+/// Inserts the credential, or returns `None` when the Connection already has one in use for the same person (or the
+/// workspace's, without a person).
 pub async fn insert_credential(pool: &PgPool, new: NewCredential<'_>) -> Result<Option<CredentialId>, StoreError> {
     let id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO credential (id, workspace_id, connection_id, provider, encrypted_access_token,
            encrypted_refresh_token, key_version, access_token_expires_at, account_id, account_name, account_email,
-           oauth_client_id, resource, token_endpoint)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8::bigint / 1000.0), $9, $10, $11, $12, $13, $14)
-         ON CONFLICT (workspace_id, connection_id) WHERE status <> 'retired' DO NOTHING
+           oauth_client_id, resource, token_endpoint, user_id, scope)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, to_timestamp($8::bigint / 1000.0), $9, $10, $11, $12, $13, $14, $15, $16)
+         ON CONFLICT (workspace_id, connection_id, user_id) WHERE status <> 'retired' DO NOTHING
          RETURNING id",
     )
     .bind(CredentialId::new_v7().uuid())
@@ -168,6 +180,8 @@ pub async fn insert_credential(pool: &PgPool, new: NewCredential<'_>) -> Result<
     .bind(new.oauth.map(|grant| grant.client))
     .bind(new.oauth.map(|grant| grant.resource.as_str()))
     .bind(new.oauth.map(|grant| grant.token_endpoint.as_str()))
+    .bind(new.person.map(|person| person.uuid()))
+    .bind(new.scope)
     .fetch_optional(pool)
     .await?;
     Ok(id.map(CredentialId::from_uuid))
@@ -188,14 +202,15 @@ pub async fn find_credential(
     record.map(CredentialRecord::into_row).transpose()
 }
 
-/// The credential in use of a Connection, if it has one.
+/// The credential in use of a Connection's workspace connection, without a person (#673), if it has one.
 pub async fn find_credential_of_connection(
     pool: &PgPool,
     workspace: WorkspaceId,
     connection: ConnectionId,
 ) -> Result<Option<CredentialRow>, StoreError> {
     let record: Option<CredentialRecord> = sqlx::query_as(&format!(
-        "SELECT {COLUMNS} FROM credential WHERE workspace_id = $1 AND connection_id = $2 AND status <> 'retired'"
+        "SELECT {COLUMNS} FROM credential
+         WHERE workspace_id = $1 AND connection_id = $2 AND user_id IS NULL AND status <> 'retired'"
     ))
     .bind(workspace.uuid())
     .bind(connection.uuid())
@@ -284,17 +299,31 @@ pub async fn retire_credential(
     pool: &PgPool,
     workspace: WorkspaceId,
     credential: CredentialId,
+    person: Option<UserId>,
 ) -> Result<Option<i64>, StoreError> {
-    sqlx::query_scalar(
-        "UPDATE credential SET status = 'retired', retired_at = now(), updated_at = now(),
+    // #673 (ADR-0077): retiring the workspace's connection retires the personal accounts of its Connection, which reuse
+    // its client; retiring a person's retires only theirs.
+    let retired: Vec<(Uuid, i64)> = sqlx::query_as(
+        "WITH target AS (
+           SELECT connection_id, user_id FROM credential
+           WHERE workspace_id = $1 AND id = $2 AND user_id IS NOT DISTINCT FROM $3 AND status <> 'retired'
+         )
+         UPDATE credential SET status = 'retired', retired_at = now(), updated_at = now(),
            encrypted_access_token = NULL, encrypted_refresh_token = NULL
-         WHERE workspace_id = $1 AND id = $2 AND status <> 'retired'
-         RETURNING (extract(epoch FROM retired_at) * 1000)::bigint",
+         FROM target
+         WHERE credential.workspace_id = $1 AND credential.status <> 'retired'
+           AND (credential.id = $2 OR (target.user_id IS NULL AND credential.connection_id = target.connection_id))
+         RETURNING credential.id, (extract(epoch FROM credential.retired_at) * 1000)::bigint",
     )
     .bind(workspace.uuid())
     .bind(credential.uuid())
-    .fetch_optional(pool)
-    .await
+    .bind(person.map(|person| person.uuid()))
+    .fetch_all(pool)
+    .await?;
+    Ok(retired
+        .into_iter()
+        .find(|(id, _)| *id == credential.uuid())
+        .map(|(_, at)| at))
 }
 
 /// Holds the credential's lock until the transaction ends (#247): one renewal at a time per credential, also across
