@@ -1,13 +1,22 @@
 import { expect, type Page } from "@playwright/test";
 import { api, bodyOf, composer, messages, test } from "./support/collaboration.ts";
 
+type Frame = { title: string | null; composer: boolean };
+declare global {
+  interface Window {
+    /** #471: what each frame showed, sampled by the test. */
+    roomFrames?: Frame[];
+    roomTitles?: Array<string | null>;
+  }
+}
+
 // #471: what each frame shows while a Room opens: the page's title and whether a composer is on screen, painted.
 async function recordFrames(page: Page) {
   await page.evaluate(() => {
-    const frames: Array<{ title: string | null; composer: boolean }> = [];
-    Object.assign(window, { roomFrames: frames });
+    const frames: Frame[] = [];
+    window.roomFrames = frames;
     const sample = () => {
-      const box = document.querySelector('textarea[aria-label="Message"]')?.getBoundingClientRect();
+      const box = document.querySelector('[data-slot="composer"]')?.getBoundingClientRect();
       frames.push({
         title: document.querySelector("h1")?.textContent ?? null,
         composer: box !== undefined && box.height > 0,
@@ -17,20 +26,22 @@ async function recordFrames(page: Page) {
     requestAnimationFrame(sample);
   });
 }
-const framesOf = (page: Page) =>
-  page.evaluate(() => (window as unknown as { roomFrames: Array<{ title: string | null; composer: boolean }> }).roomFrames);
+const framesOf = (page: Page) => page.evaluate(() => window.roomFrames ?? []);
 
 async function twoRooms(person: Parameters<typeof api>[0]) {
-  const names = [`Launch ${crypto.randomUUID().slice(0, 8)}`, `Design ${crypto.randomUUID().slice(0, 8)}`];
-  const [first, second] = await Promise.all(
-    names.map(async (name) => bodyOf<{ id: string }>(await api(person, "POST", "/rooms", { name }), 201)),
-  );
-  if (!first || !second) throw new Error("two Rooms");
+  const room = async (name: string) => ({
+    ...(await bodyOf<{ id: string }>(await api(person, "POST", "/rooms", { name }), 201)),
+    name,
+  });
+  const [first, second] = await Promise.all([
+    room(`Launch ${crypto.randomUUID().slice(0, 8)}`),
+    room(`Design ${crypto.randomUUID().slice(0, 8)}`),
+  ]);
   await bodyOf(
     await api(person, "POST", `/rooms/${second.id}/messages`, { eventId: crypto.randomUUID(), text: "Kickoff notes" }),
     201,
   );
-  return { first: { ...first, name: names[0] }, second: { ...second, name: names[1] } };
+  return { first, second };
 }
 
 // fails if: choosing a Room takes its title or the composer off the screen in any frame until its messages show, or
@@ -68,7 +79,7 @@ test("coming back to Work titles the page with the last Room, never Work first",
   await expect(composer(julia.page)).toBeVisible();
   await julia.page.addInitScript(() => {
     const titles: Array<string | null> = [];
-    Object.assign(window, { roomTitles: titles });
+    window.roomTitles = titles;
     const sample = () => {
       const title = document.querySelector("h1")?.textContent ?? null;
       if (titles.at(-1) !== title) titles.push(title);
@@ -80,7 +91,7 @@ test("coming back to Work titles the page with the last Room, never Work first",
   await julia.page.goto("/");
   await expect(messages(julia.page)).toHaveText(["Kickoff notes"]);
 
-  const titles = await julia.page.evaluate(() => (window as unknown as { roomTitles: Array<string | null> }).roomTitles);
+  const titles = await julia.page.evaluate(() => window.roomTitles ?? []);
   expect(titles).not.toContain("Work");
   expect(titles.at(-1)).toBe(second.name);
 });

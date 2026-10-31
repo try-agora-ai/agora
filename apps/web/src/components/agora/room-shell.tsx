@@ -1,5 +1,5 @@
+import { ArrowUp, AtSign } from "lucide-react";
 import type { ReactNode } from "react";
-import { Composer } from "./composer.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
@@ -17,7 +17,8 @@ type Props = {
 /**
  * #471: a Room while it is read, from what the list of Rooms knows: the header with its name and the composer, in the
  * places the Room puts them, so choosing a Room never takes them off the screen; only the conversation waits, with the
- * message skeleton one second after the click, as it shows once the Room is read. It only holds the places: inert and
+ * message skeleton one second after the click, as it shows once the Room is read. It only holds the places, light so
+ * the click does not wait on it: inert and
  * hidden from assistive technology, as the skeleton before it, since the Room's settings, its access period (#3, P5),
  * who can be mentioned and the focus in the composer (#108) come with the Room's reading.
  */
@@ -35,14 +36,23 @@ export function RoomShell({ roomName, since, member, banner }: Props) {
           <HistoryLoader kind="opening" since={since} />
         </section>
         {member && (
-          <Composer
-            roomName={roomName}
-            onSend={() => undefined}
-            onDraftChange={() => undefined}
-            typingNames={[]}
-            candidates={[]}
-            onViewMembers={() => undefined}
-          />
+          // The composer's box as the Room draws it, without the composer: nothing to type in yet.
+          <div className="flex shrink-0 flex-col gap-2">
+            <div
+              data-slot="composer"
+              className="flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4"
+            >
+              <p className="min-h-0 flex-1 text-sm leading-normal text-muted-foreground">{`Message ${roomName}…`}</p>
+              <div className="flex h-9 items-center justify-between gap-3">
+                <span className="flex size-8 items-center justify-center text-muted-foreground">
+                  <AtSign className="size-5" />
+                </span>
+                <span className="flex size-9 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
+                  <ArrowUp className="size-5" />
+                </span>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

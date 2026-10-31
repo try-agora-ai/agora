@@ -1001,7 +1001,7 @@ it("the header and the composer stay when switching Rooms, while the Room is rea
 
   // On screen in their places, but out of reach until the Room is read.
   expect(screen.getByRole("heading", { level: 1, name: "Design team", hidden: true })).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "Message", hidden: true })).toBeVisible();
+  expect(document.querySelector('[data-slot="composer"]')).toBeVisible();
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   detail.resolve(roomDetail(ROOM_B));
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
