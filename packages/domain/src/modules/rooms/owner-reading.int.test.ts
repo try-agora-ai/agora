@@ -79,7 +79,10 @@ async function logSeenBy(deps: TestDeps, viewer: AuthContext, roomId: string) {
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
       event.type === "action.finished" ||
-      event.type === "approval.cancelled"
+      event.type === "approval.cancelled" ||
+      // #439: nor archives the Room.
+      event.type === "room.archived" ||
+      event.type === "room.restored"
     ) {
       throw new Error(`unexpected ${event.type}`);
     }

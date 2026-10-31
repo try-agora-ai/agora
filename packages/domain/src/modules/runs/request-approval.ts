@@ -5,7 +5,13 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findToolAccountMode } from "../library/index.ts";
-import { announceAttention, appendEvent, findPermissionsVersion, stopAgentWriting } from "../rooms/index.ts";
+import {
+  announceAttention,
+  appendEvent,
+  findPermissionsVersion,
+  isRoomArchived,
+  stopAgentWriting,
+} from "../rooms/index.ts";
 import { hashOfArgs } from "./approval-args.ts";
 import { findApprovalOfPark, insertApproval } from "./approvals.repo.ts";
 import { checkBeforePost } from "./check-before-post.ts";
@@ -98,6 +104,8 @@ export async function requestApproval(
       authorize: async (tx) => {
         // #387: a person stopped the run, and its workflow did not hear it before the request.
         if (await isRunStopped(tx, auth, run.id)) return err({ code: "run_stopped" });
+        // #440: as the post, an archived Room asks for no approval, whatever the run heard.
+        if (await isRoomArchived(tx, auth, run.roomId)) return err({ code: "run_stopped" });
         const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
         return allowed.ok ? gate(tx) : allowed;
       },

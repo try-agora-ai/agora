@@ -591,6 +591,16 @@ export async function lockDefaultRoom(tx: Tx, auth: AuthContext): Promise<string
 }
 
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
+/** #440: whether the Room is archived, read by a run's post and request under the Room's lock. */
+export async function isRoomArchived(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ archivedAt: room.archivedAt })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .limit(1);
+  return row !== undefined && row.archivedAt !== null;
+}
+
 export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
   const rows = await tx
     .select({ id: room.id })
@@ -870,9 +880,18 @@ function toRoomEvent(row: EventRow): RoomEvent {
     if (typeof userId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no person`);
     return { ...base, type: row.type, payload: { userId, name } };
   }
-  // #439: who archived or restored is the author; the payload is empty.
-  if (row.type === "room.archived" || row.type === "room.restored") {
-    return { ...base, type: row.type, payload: {} };
+  // #439: who archived or restored is the author. #440: an archive says what it cancelled; one of #439 says nothing.
+  if (row.type === "room.restored") return { ...base, type: row.type, payload: {} };
+  if (row.type === "room.archived") {
+    const cancelled = field("cancelled");
+    if (cancelled === undefined) return { ...base, type: row.type, payload: {} };
+    const runs = typeof cancelled === "object" && cancelled !== null ? Reflect.get(cancelled, "runs") : undefined;
+    const approvals =
+      typeof cancelled === "object" && cancelled !== null ? Reflect.get(cancelled, "approvals") : undefined;
+    if (typeof runs !== "number" || typeof approvals !== "number") {
+      throw new Error("A room.archived event has a count of what it cancelled that is no number");
+    }
+    return { ...base, type: row.type, payload: { cancelled: { runs, approvals } } };
   }
   if (row.type === "room.renamed") {
     const name = field("name");

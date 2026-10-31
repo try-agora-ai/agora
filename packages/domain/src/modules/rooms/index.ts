@@ -92,6 +92,7 @@ export {
   findMembership,
   findPermissionsVersion,
   incrementPermissionsVersion,
+  isRoomArchived,
   listActiveMemberIds,
   listMessagesUpTo,
   listRoomAgentIds,

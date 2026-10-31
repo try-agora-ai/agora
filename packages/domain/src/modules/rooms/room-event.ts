@@ -56,8 +56,14 @@ type CollectionChange = {
 /** An admin renamed the Room (#115): its name from this event on. */
 type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 
-/** #439: an admin or an Owner archived the Room, read-only from this event on; an admin restored it. Who is the author. */
-type RoomArchiveChange = { type: "room.archived" | "room.restored"; payload: Record<string, never> };
+/**
+ * #439: an admin or an Owner archived the Room, read-only from this event on; an admin restored it. Who is the author.
+ * #440: archiving cancelled the Room's unfinished runs and pending approvals, by how many; restoring reopens none.
+ */
+export type ArchiveCancelled = { runs: number; approvals: number };
+type RoomArchiveChange =
+  | { type: "room.archived"; payload: { cancelled?: ArchiveCancelled } }
+  | { type: "room.restored"; payload: Record<string, never> };
 
 /**
  * Where a run of an agent is (#18): asked for, generating, finished; or, posting nothing, stopped at one of its limits

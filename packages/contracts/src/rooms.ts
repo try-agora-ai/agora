@@ -428,17 +428,26 @@ const RoomRenamed = z.strictObject({
 
 /**
  * #439: an admin of the Room, or an Owner of the workspace, archived it: read-only from this event on, and out of its
- * members' list. An admin restored it: open to writing again. The author is who did it; nothing else is said.
+ * members' list. An admin restored it: open to writing again. The author is who did it. #440: the archive says how
+ * many unfinished runs and pending approvals it cancelled; absent from an archive of #439.
  */
-const roomArchiveChange = <T extends "room.archived" | "room.restored">(type: T) =>
+const roomArchiveChange = <T extends "room.archived" | "room.restored", P extends z.ZodType>(type: T, payload: P) =>
   z.strictObject({
     seq: z.number().int().positive(),
     eventId: EventId,
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("user"), id: UserId }),
-    payload: z.strictObject({}),
+    payload,
     createdAt: z.iso.datetime(),
   });
+
+const RoomArchived = roomArchiveChange(
+  "room.archived",
+  z.strictObject({
+    cancelled: z.strictObject({ runs: z.number().int().min(0), approvals: z.number().int().min(0) }).optional(),
+  }),
+);
+const RoomRestored = roomArchiveChange("room.restored", z.strictObject({}));
 
 const runOf = { runId: RunId, agentId: AgentId, triggerSeq: z.number().int().positive() };
 
@@ -625,8 +634,8 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memberAccessChange("member.suspended"),
   memberAccessChange("member.reinstated"),
   RoomRenamed,
-  roomArchiveChange("room.archived"),
-  roomArchiveChange("room.restored"),
+  RoomArchived,
+  RoomRestored,
   RunStateChanged,
   RunDismissed,
   ApprovalRequested,

@@ -1,4 +1,5 @@
 export type { ActionResult } from "./action-end.ts";
+export { archiveRoomStoppingRuns } from "./archive-room-stopping-runs.ts";
 export { beginGeneration } from "./begin-generation.ts";
 export { changeRunState } from "./change-run-state.ts";
 export { checkRunReply } from "./check-run-reply.ts";

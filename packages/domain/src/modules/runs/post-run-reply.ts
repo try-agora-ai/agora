@@ -10,6 +10,7 @@ import {
   announceRunEndTo,
   appendEvent,
   findPermissionsVersion,
+  isRoomArchived,
   stopAgentWriting,
 } from "../rooms/index.ts";
 import { checkBeforePost, type RedoReason } from "./check-before-post.ts";
@@ -125,6 +126,9 @@ export async function postRunReply(
         // the whole post or already gone. #387: so is a stop, which posts nothing of the reply.
         authorize: async (tx) => {
           if (await isRunStopped(tx, auth, run.id)) return err({ code: "run_stopped" });
+          // #440: the archive stopped every run of the Room under this lock, by who archived it; should the run not have
+          // heard, the archived Room still takes nothing of it.
+          if (await isRoomArchived(tx, auth, run.roomId)) return err({ code: "run_stopped" });
           const allowed = await runMayAnswer({ db: tx, logger: deps.logger }, auth, run);
           return allowed.ok ? gate(tx) : allowed;
         },
