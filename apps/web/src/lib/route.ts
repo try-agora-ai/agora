@@ -151,7 +151,7 @@ const RUN_PATH = /^\/manage\/runs\/([^/]+)\/?$/;
 export const runPath = (runId: string) => `${RUNS_PATH}/${encodeURIComponent(runId)}`;
 
 /** Whether the address is Manage → Runs, with the run whose detail it opens (#648); `null` anywhere else. */
-export function runsRouteOf(pathname: string): { runId: string | null } | null {
+function runsRouteOf(pathname: string): { runId: string | null } | null {
   if (pathname.replace(/\/$/, "") === RUNS_PATH) return { runId: null };
   const run = RUN_PATH.exec(pathname);
   return run?.[1] ? { runId: safeDecode(run[1]) ?? run[1] } : null;
