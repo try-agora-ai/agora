@@ -4,14 +4,14 @@ import { err, ok } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { canManageRoomAgents } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
-import { authorizeMemberChange } from "./member-change.ts";
+import { authorizeInOpenRoom } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
 import { markRoomAgentRemoved } from "./rooms.repo.ts";
 
 type RemoveRoomAgentError = Extract<
   RoomAgentRefusal,
-  { code: "room_not_found" | "not_room_admin" | "agent_not_in_room" | "event_id_conflict" }
+  { code: "room_not_found" | "not_room_admin" | "room_archived" | "agent_not_in_room" | "event_id_conflict" }
 >;
 
 /**
@@ -41,7 +41,8 @@ export async function removeRoomAgent(
     },
     {
       // ADR-0030: the permission comes first under the lock, so a resend reaches only an admin of the Room.
-      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) => canManageRoomAgents(auth, facts)),
+      // #711: an archived Room keeps its agents until it is restored.
+      authorize: authorizeInOpenRoom(deps, auth, input.roomId, (facts) => canManageRoomAgents(auth, facts)),
       change: async (tx) => {
         const removed = await markRoomAgentRemoved(tx, auth, input.roomId, input.agentId, deps.clock.now());
         return removed ? ok(undefined) : err({ code: "agent_not_in_room" });

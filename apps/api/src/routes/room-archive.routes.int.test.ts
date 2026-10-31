@@ -283,6 +283,33 @@ it("an archived Room refuses every write with room_archived, and is still read",
   });
 });
 
+// fails if: an archived Room lets its people, roles, agents or Collections change, or keeps a member from leaving it
+// (#711)
+it("an archived Room refuses managing its people, agents and Collections, and a member still leaves it", async () => {
+  const s = await scenario();
+  const { app, session, roomId } = s;
+  expect((await archive(app, session, roomId)).status).toBe(201);
+  const send = (who: Headers, method: "DELETE" | "PATCH", path: string, body: object = {}) =>
+    app.request(path, { method, headers: json(who), body: JSON.stringify({ eventId: nextEventId(), ...body }) });
+
+  const changes: Array<[string, Response | Promise<Response>]> = [
+    ["remove a member", send(session, "DELETE", `/rooms/${roomId}/members/${s.bea.userId}`)],
+    ["change a role", send(session, "PATCH", `/rooms/${roomId}/members/${s.bea.userId}`, { role: "admin" })],
+    ["remove an agent", send(session, "DELETE", `/rooms/${roomId}/agents/${s.atlasId}`)],
+    ["unlink a Collection", send(session, "DELETE", `/rooms/${roomId}/collections/${s.collectionId}`)],
+  ];
+  const codes: Record<string, unknown> = {};
+  for (const [name, request] of changes) {
+    const answer = await request;
+    codes[name] = `${answer.status} ${Problem.parse(await answer.json()).code}`;
+  }
+
+  expect(codes).toEqual(Object.fromEntries(changes.map(([name]) => [name, "409 room_archived"])));
+  const left = await send(s.bea.session, "DELETE", `/rooms/${roomId}/members/${s.bea.userId}`);
+  expect((await expectJson(left, 201, RoomEvent)).type).toBe("member.removed");
+  expect(await roomsOf(app, s.bea.session, "?archived=true")).toEqual([]);
+});
+
 // fails if: the archived Room stays in its members' list, is not in their Archived one, or restoring is not the
 // admin's alone, or does not open the Room to writing and to the list again (#439)
 it("archived, the Room leaves the members' list for Archived; only the admin restores it, and it is open again", async () => {

@@ -45,10 +45,11 @@ export function authorizeMemberChange(
 }
 
 /**
- * #439: `authorizeMemberChange` for adding a person or an agent, which an archived Room does not take. Removing and
- * changing roles stay open in it (epic #437); who may not manage the Room is told so first.
+ * #439: `authorizeMemberChange` for a change an archived Room does not take: adding a person or an agent, and, since
+ * #711, removing one or changing a role; only leaving stays open in it (epic #437). Who may not manage the Room is
+ * told so first.
  */
-export function authorizeAdding(
+export function authorizeInOpenRoom(
   deps: Pick<Deps, "logger">,
   auth: AuthContext,
   roomId: string,

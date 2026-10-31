@@ -5,6 +5,7 @@ import { findPeopleNames } from "../identity/index.ts";
 import { canRemoveMember } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
 import {
+  authorizeInOpenRoom,
   authorizeMemberChange,
   logMemberChange,
   type MemberChangeRefusal,
@@ -15,7 +16,15 @@ import { countAdmins, findMembership, markMemberRemoved } from "./rooms.repo.ts"
 
 type RemoveRoomMemberError = Extract<
   MemberChangeRefusal,
-  { code: "room_not_found" | "not_room_admin" | "member_not_found" | "last_admin" | "event_id_conflict" }
+  {
+    code:
+      | "room_not_found"
+      | "not_room_admin"
+      | "room_archived"
+      | "member_not_found"
+      | "last_admin"
+      | "event_id_conflict";
+  }
 >;
 
 /**
@@ -45,8 +54,12 @@ export async function removeRoomMember(
       payload: { userId: input.userId, name: name ?? "" },
     },
     {
-      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) =>
-        canRemoveMember(auth, facts, { userId: input.userId }),
+      // #711: an archived Room keeps its people until it is restored; leaving it stays open.
+      authorize: (input.userId === auth.userId ? authorizeMemberChange : authorizeInOpenRoom)(
+        deps,
+        auth,
+        input.roomId,
+        (facts) => canRemoveMember(auth, facts, { userId: input.userId }),
       ),
       change: async (tx) => {
         const target = await findMembership(tx, auth, input.roomId, input.userId);

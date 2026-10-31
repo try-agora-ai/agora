@@ -5,7 +5,7 @@ import { findPeopleNames } from "../identity/index.ts";
 import { canManageMembers } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
 import {
-  authorizeMemberChange,
+  authorizeInOpenRoom,
   logMemberChange,
   type MemberChangeRefusal,
   type MemberChangeResult,
@@ -19,6 +19,7 @@ type ChangeMemberRoleError = Extract<
     code:
       | "room_not_found"
       | "not_room_admin"
+      | "room_archived"
       | "member_not_found"
       | "role_unchanged"
       | "last_admin"
@@ -53,7 +54,8 @@ export async function changeMemberRole(
       payload: { userId: input.userId, name: name ?? "" },
     },
     {
-      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) => canManageMembers(auth, facts)),
+      // #711: an archived Room keeps its roles until it is restored.
+      authorize: authorizeInOpenRoom(deps, auth, input.roomId, (facts) => canManageMembers(auth, facts)),
       change: async (tx) => {
         const target = await findMembership(tx, auth, input.roomId, input.userId);
         // #304: the role of a suspended member waits for their return, which gives them back the one they had.
