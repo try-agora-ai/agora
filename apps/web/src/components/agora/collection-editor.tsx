@@ -172,7 +172,8 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
   const editing = collectionId !== null;
   const ready = dataSources !== null && (!editing || original !== null);
   return (
-    <form onSubmit={save} noValidate className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">
+    // #475: an editor, whose first field takes the focus when a move opens it.
+    <form data-editor onSubmit={save} noValidate className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">
       <Button
         type="button"
         variant="ghost"
