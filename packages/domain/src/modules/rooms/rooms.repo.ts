@@ -767,10 +767,16 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const replyToSeq = field("replyToSeq");
     if (replyToSeq !== undefined) {
       if (typeof replyToSeq !== "number") throw new Error("A message.posted event has a replyToSeq that is no seq");
+      // #435: a reply written before the version travelled with it has none.
+      const agentVersion = field("agentVersion");
+      if (agentVersion !== undefined && typeof agentVersion !== "number") {
+        throw new Error("A message.posted event has an agentVersion that is no number");
+      }
+      const reply = { text, replyToSeq, ...(agentVersion !== undefined && { agentVersion }) };
       // #250: only a reply that cites a source has them.
       const citations = field("citations");
-      if (citations === undefined) return { ...base, type: "message.posted", payload: { text, replyToSeq } };
-      return { ...base, type: "message.posted", payload: { text, replyToSeq, citations: citationsOf(citations) } };
+      if (citations === undefined) return { ...base, type: "message.posted", payload: reply };
+      return { ...base, type: "message.posted", payload: { ...reply, citations: citationsOf(citations) } };
     }
     const mentions = field("mentions");
     if (mentions === undefined) return { ...base, type: "message.posted", payload: { text } };

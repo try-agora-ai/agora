@@ -29,9 +29,17 @@ import { Mention } from "./mention.tsx";
 import { MentionList } from "./mention-list.tsx";
 import { TypingLine } from "./typing-line.tsx";
 
+/** #435: what the person can do about a refusal, at the end of its line: View Room agents. */
+type RefusalAction = { label: string; onClick: () => void };
+
 /** What the Room does with the composer from outside: give back a message the API refused, with its mentions. */
 export type ComposerHandle = {
-  giveBack: (text: string, message: string, mentionSpans?: MessageMentions["mentionSpans"]) => void;
+  giveBack: (
+    text: string,
+    message: string,
+    mentionSpans?: MessageMentions["mentionSpans"],
+    action?: RefusalAction,
+  ) => void;
 };
 
 type Props = {
@@ -144,6 +152,7 @@ export function Composer({
   const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
   const [caret, setCaret] = useState(0);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusalAction, setRefusalAction] = useState<RefusalAction | null>(null);
   // The `@` whose list the person closed with Esc; it opens again once the draft changes.
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [active, setActive] = useState(0);
@@ -164,8 +173,9 @@ export function Composer({
   useImperativeHandle(
     ref,
     () => ({
-      giveBack(text, message, mentionSpans = []) {
+      giveBack(text, message, mentionSpans = [], action) {
         setRefusal(message);
+        setRefusalAction(action ?? null);
         // Give the message back, unless the person already started another one.
         setDraft((current) => (current.text === "" ? draftFromMessage(text, mentionSpans) : current));
       },
@@ -272,6 +282,19 @@ export function Composer({
           {note.error !== null ? (
             <p role="alert" className="font-medium text-destructive">
               {note.error}
+              {/* Only while the refusal it came with is the line shown. */}
+              {refusalAction && note.error === refusal && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    onClick={refusalAction.onClick}
+                    className="font-medium underline underline-offset-4 hover:no-underline"
+                  >
+                    {refusalAction.label}
+                  </button>
+                </>
+              )}
             </p>
           ) : (
             <p className="text-muted-foreground">{note.text}</p>

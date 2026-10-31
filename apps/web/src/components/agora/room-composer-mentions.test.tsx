@@ -218,6 +218,36 @@ it("a mention the API refuses keeps the draft with its mention and says which on
   expect(api.sent()).toHaveLength(1);
 });
 
+// fails if: the refusal of an agent's mention does not lead to the Room's agents, where the person sees who is left
+// (#435)
+it("the refusal of an agent's mention offers View Room agents, which opens Room settings at Agents", async () => {
+  renderRoom({
+    [MESSAGES]: {
+      status: 409,
+      body: {
+        type: "about:blank",
+        title: "Mention not available",
+        status: 409,
+        code: "mention_not_available",
+        detail: "This agent is no longer in the Room, or was archived.",
+        mention: { type: "agent", id: ATLAS },
+      },
+    },
+  });
+  await screen.findByRole("textbox", { name: "Message" });
+  type("@at");
+  press("Enter");
+  type("@Atlas sum it up");
+  press("Enter");
+
+  const alert = await screen.findByRole("alert");
+  fireEvent.click(within(alert).getByRole("button", { name: "View Room agents" }));
+
+  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  expect(within(panel).getByRole("button", { name: "Agents" })).toHaveAttribute("aria-current", "location");
+  expect(composer()).toHaveValue("@Atlas sum it up");
+});
+
 // fails if: deleting one character of a chosen mention leaves a broken piece of it
 it("deleting a character of a chosen mention removes it whole", async () => {
   renderRoom({ [MESSAGES]: storedFrom(1, { eventId: "", text: "" }) });

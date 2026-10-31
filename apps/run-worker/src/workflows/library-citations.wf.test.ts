@@ -86,6 +86,7 @@ it("the posted reply carries the citation of the chunk found", async () => {
     {
       text: "We ship on Friday :cite[1].",
       replyToSeq: requestSeq,
+      agentVersion: 1,
       citations: [
         {
           number: 1,

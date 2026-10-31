@@ -22,6 +22,29 @@ test("a single package selects only its tests after all static checks and typech
   );
 });
 
+// fails if: a change of a contract leaves out the tests of the packages that import it, which validate their answers
+// by it (#678, the break of #642), or a change elsewhere starts selecting them
+test("a change in packages/contracts selects the tests of every package that depends on the contracts", async () => {
+  const { verificationSteps } = await import("./verify-changed.mjs");
+  assert.deepEqual(
+    verificationSteps(["packages/contracts/src/tools.ts"]).map((step) => step.name),
+    [
+      "static",
+      "typecheck",
+      "test apps/api",
+      "test apps/connectors",
+      "test apps/run-worker",
+      "test apps/web",
+      "test packages/contracts",
+      "test packages/domain",
+    ],
+  );
+  assert.deepEqual(
+    verificationSteps(["apps/web/src/screens/Work.tsx"]).map((step) => step.name),
+    ["static", "typecheck", "test apps/web"],
+  );
+});
+
 // fails if: the static phase delegates to full verify and runs tests or builds outside the diff
 test("static verification excludes test, build and full verify commands", async () => {
   const { verificationSteps } = await import("./verify-changed.mjs");

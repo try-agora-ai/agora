@@ -290,7 +290,11 @@ test("both people can inspect citations and a removed Collection causes the held
   for (const { page } of [owner, member]) {
     await expect(replies(page)).toHaveCount(1);
     await expect(working(page)).toHaveCount(0);
-    await expect(replies(page).getByRole("region", { name: "Sources" })).toContainText("Partner terms");
+    // #435: the sources fold to their count, which opens them in Room context.
+    await replies(page).getByRole("button", { name: "1 source" }).click();
+    const context = page.getByRole("complementary", { name: "Room context" });
+    await expect(context.getByRole("region", { name: "Sources" })).toContainText("Partner terms");
+    await context.getByRole("button", { name: "Close Room context" }).click();
     await expect(citation(page)).toHaveAttribute("href", PARTNER_TERMS_URL);
     await expect(citation(page)).toHaveAttribute("target", "_blank");
     await citation(page).hover();
@@ -332,6 +336,8 @@ test("both people can inspect citations and a removed Collection causes the held
   );
   await mention(member.page, agents, "Check the discount again while access changes.");
   await expect.poll(() => firstRead).toEqual([true]);
+  // #435: the sources opened Room context in the panel, in place of Room settings, and closing it closed the panel.
+  await owner.page.getByRole("button", { name: "Room settings", exact: true }).click();
   await panel.getByRole("button", { name: `Remove ${collection} from Room` }).click();
   await owner.page
     .getByRole("alertdialog", { name: `Remove ${collection}?` })

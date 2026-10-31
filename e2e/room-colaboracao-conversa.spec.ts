@@ -426,7 +426,11 @@ test("an agent mention delivers one formatted cited answer to all three people",
         "noopener noreferrer",
       );
       await expect(answer.getByRole("link", { name: `Source 1: ${citedTitle}, Notion`, exact: true })).toBeVisible();
-      await expect(answer.getByRole("region", { name: "Sources" }).getByRole("listitem")).toHaveCount(1);
+      // #435: the sources fold to their count, which opens them in Room context.
+      await answer.getByRole("button", { name: "1 source" }).click();
+      const context = page.getByRole("complementary", { name: "Room context" });
+      await expect(context.getByRole("region", { name: "Sources" }).getByRole("listitem")).toHaveCount(1);
+      await context.getByRole("button", { name: "Close Room context" }).click();
       await expect(answer.getByRole("button", { name: /^Go to the request of Igor Santos:/ })).toHaveCount(1);
       await expect(page.getByRole("status", { name: "Agents working" })).toHaveCount(0);
     }

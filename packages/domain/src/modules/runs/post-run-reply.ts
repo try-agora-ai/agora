@@ -82,8 +82,8 @@ export async function postRunReply(
   const marked = markedSources(input.text, input.sources ?? []);
   const origins = originsOf(marked);
   if (run.status === "working") {
-    const text =
-      input.cancelled === true ? `${cited.text}\n\n${stoppedNotice(await agentNameOf(deps, auth, run))}` : cited.text;
+    const version = await agentVersionOf(deps, auth, run);
+    const text = input.cancelled === true ? `${cited.text}\n\n${stoppedNotice(version.name)}` : cited.text;
     const reply = { text, permissionsVersion: input.permissionsVersion ?? run.permissionsVersion };
     const facts = { runVersion: reply.permissionsVersion, roomVersion: 0, citedOutside: 0 };
     const gate = async (tx: Tx): Promise<Result<void, { code: "held" } | { code: RedoReason }>> => {
@@ -116,6 +116,8 @@ export async function postRunReply(
           ...(cited.citations.length > 0 && { citations: cited.citations }),
           // #388: the reply counts as a mention of who asked for the run, for the "@" of their list of Rooms.
           requestedBy: run.requestedBy,
+          // #435: the version that wrote it, which the reply shows; an edit of the agent later does not change it.
+          agentVersion: version.number,
         },
       },
       {
@@ -225,12 +227,12 @@ export async function postRunReply(
   return ok({ outcome: "posted", resent });
 }
 
-/** The agent's name in the version the run used, as the Room knew it when it was asked. */
-async function agentNameOf(deps: PostDeps, auth: AuthContext, run: RunRecord): Promise<string> {
+/** The agent's version the run used: its name, as the Room knew it when it was asked, and its number (#435). */
+async function agentVersionOf(deps: PostDeps, auth: AuthContext, run: RunRecord) {
   const version = await findAgentVersionById(deps.db, auth, run.agentVersionId);
   // The run's version is in the same workspace by a foreign key, and versions are never deleted.
   if (!version) throw new Error("The agent version of a run was not found");
-  return version.name;
+  return version;
 }
 
 /**
