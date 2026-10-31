@@ -30,6 +30,10 @@ const NEEDS_APPROVAL = "This action needs approval, which is not available yet."
 const APPROVAL_ASKED = "This action waits for the approval of a person in the Room: nothing was done yet.";
 const TOOL_TOKEN_REFUSED = "The Tool's account needs reconnecting by an Owner of the workspace: nothing was done.";
 // #625: on a personal Tool, the account of who asked, which they reconnect themselves.
+// #626: the requester has no account on the personal Tool yet.
+const OWN_ACCOUNT_MISSING =
+  "This Tool acts with your own account, which you have not connected: connect it in My accounts.";
+const ACCOUNT_ASKED = "The person who asked was asked to connect their own account to this Tool.";
 const OWN_ACCOUNT_REFUSED = "Your own account on this Tool needs reconnecting, in My accounts: nothing was done.";
 const TOOL_UNAVAILABLE = "The Tool did not answer: nothing was done.";
 
@@ -126,9 +130,14 @@ function operationTool(
   const { tool, operation } = offered;
   const described = tool.operations.find((each) => each.name === operation);
   const write = described?.access !== "read";
-  const access = write ? " It needs the approval of a person in the Room." : "";
+  const access = tool.accountMissing
+    ? " It acts with your own account, which the person who asked has to connect first."
+    : write
+      ? " It needs the approval of a person in the Room."
+      : "";
   return {
-    ...(write && input.onApprovalNeeded !== undefined && { write: true as const }),
+    // #626: a call without the requester's account pauses the reply too, to ask them for it.
+    ...((write || tool.accountMissing) && input.onApprovalNeeded !== undefined && { write: true as const }),
     name: offered.name,
     description: `${described?.description ?? operation} (the operation ${operation} of the Tool ${tool.name}).${access}`,
     inputSchema: { type: "object", ...described?.inputSchema },
@@ -165,6 +174,13 @@ function operationTool(
       const now = current?.operations.find((each) => each.name === operation);
       if (!current || !now) return ended(TOOL_NOT_AVAILABLE, "not_available");
       if (!input.step()) return ended(TOOL_LIMIT_REACHED, "limit_reached");
+      // #626 (ADR-0078): without the requester's own account, nothing reaches the server: the run asks them to connect
+      // it and pauses, as for an approval; their connecting resumes it from this call.
+      if (current.accountMissing) {
+        if (input.onApprovalNeeded === undefined) return ended(OWN_ACCOUNT_MISSING, "not_available");
+        input.onApprovalNeeded({ toolId: current.id, toolName: current.name, operation, args, needsAccount: true });
+        return ended(ACCOUNT_ASKED, "needs_approval");
+      }
       // P4, E5: a write never runs in the agent's loop.
       if (now.access !== "read") {
         if (input.onApprovalNeeded === undefined) return ended(NEEDS_APPROVAL, "needs_approval");

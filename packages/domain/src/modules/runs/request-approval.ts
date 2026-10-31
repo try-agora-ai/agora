@@ -92,6 +92,8 @@ export async function requestApproval(
         args: action.args,
         expiresAt: expiresAt.toISOString(),
         ...(personal ? { accountOwner: run.requestedBy } : {}),
+        // #626: what the run waits for is the requester's own account, which their connecting gives.
+        ...(action.needsAccount ? { needsAccount: true as const } : {}),
       },
     },
     {
@@ -115,6 +117,7 @@ export async function requestApproval(
           argsHash: hashOfArgs(action.args),
           createdAt: now,
           expiresAt,
+          kind: action.needsAccount ? "account" : "write",
         });
         return ok(undefined);
       },

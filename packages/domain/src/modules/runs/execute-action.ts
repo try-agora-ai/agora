@@ -28,12 +28,15 @@ const OWN_ACCOUNT_REFUSED =
 // An interruption that came while the execution was under way stands (ADR-0069): what the Tool answered is not used.
 const CALLED_THEN_INTERRUPTED =
   "This action was interrupted while the Tool was called: the Tool may have done it, its answer is not used, and it will not be tried again.";
+// #626: the account was connected for a write, which still waits for its owner's decision.
+const ACCOUNT_THEN_APPROVAL =
+  "Your own account is now connected. This action changes something, so it needs your approval: ask for it again.";
 const INTERRUPTED_BEFORE_CALL =
   "This action was interrupted before the Tool was called: it was not done, and it will not be tried again.";
 
 type Prepared =
   | { kind: "call"; tool: RoomTool; operation: string; args: Record<string, unknown> }
-  | { kind: "refused" }
+  | { kind: "refused"; result?: string }
   | { kind: "begun"; status: ApprovalStatus };
 
 /**
@@ -65,7 +68,7 @@ export async function executeAction(
   };
   if (prepared.kind === "refused") {
     deps.logger.info("action executed", { ...ids, status: "not_allowed" });
-    return ok(await finished(deps, auth, run, input.approvalId, "not_allowed", NOT_ALLOWED));
+    return ok(await finished(deps, auth, run, input.approvalId, "not_allowed", prepared.result ?? NOT_ALLOWED));
   }
   if (prepared.kind === "begun") {
     const { status } = prepared;
@@ -120,6 +123,20 @@ async function prepare(
       ? { kind: "refused" }
       : { kind: "begun", status: refused.approval.status };
   }
+  // #626: a write the run asked the account for still needs its own decision: the model asks again, now that it can.
+  if (
+    approval.kind === "account" &&
+    tool.operations.find((each) => each.name === approval.operation)?.access !== "read"
+  ) {
+    const refused = await transitionApproval(tx, auth, {
+      approvalId: approval.id,
+      from: "approved",
+      to: "not_allowed",
+    });
+    return refused.moved && refused.approval.status === "not_allowed"
+      ? { kind: "refused", result: ACCOUNT_THEN_APPROVAL }
+      : { kind: "begun", status: refused.approval.status };
+  }
   const requested = await findEventByEventId(tx, auth, run.roomId, approvalRequestEventId(run.id, approval.park));
   if (requested?.type !== "approval.requested") throw new Error("An approval has no request in its Room");
   const { args } = requested.payload;
@@ -146,7 +163,9 @@ async function toolAllowed(
   const agentToolIds = await runToolIds(tx, auth, run.agentVersionId);
   const tool = (await listRoomTools(tx, auth, run.roomId, agentToolIds)).find((each) => each.id === approval.toolId);
   const operation = tool?.operations.find((each) => each.name === approval.operation);
-  return operation !== undefined && operation.access !== "read" ? tool : undefined;
+  // #626: a read runs too when the run waited for the requester's account, which it needs connected now.
+  if (operation === undefined || tool === undefined || tool.accountMissing) return undefined;
+  return approval.kind === "account" || operation.access !== "read" ? tool : undefined;
 }
 
 /** The one call of the write, with the token the vault holds now. */

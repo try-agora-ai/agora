@@ -42,6 +42,8 @@ export async function decideApproval(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">,
   auth: AuthContext,
   input: { roomId: string; approvalId: string; eventId: string; decision: "approve" | "decline" },
+  /** #626: the requester connected their own account, which alone approves a request for it. */
+  options: { byConnection?: boolean } = {},
 ): Promise<
   Result<
     { decided: boolean; decision: "approved" | "declined"; waitedMs: number; noticed: number },
@@ -72,6 +74,11 @@ export async function decideApproval(
       authorize: async (tx) => {
         const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
         if (!access.ok) return access;
+        // #626 (ADR-0078): a request for the requester's own account is approved by their connecting it, never by hand;
+        // they may decline it.
+        if (found.kind === "account" && to === "approved" && !options.byConnection) {
+          return err({ code: "cannot_decide_approval" });
+        }
         // #625 (D2): a write with a person's own account is theirs alone to decide: who asked for the run.
         const personal = (await findToolAccountMode(tx, auth, found.toolId)) === "personal";
         const accountOwner = personal ? ((await findRun(tx, auth, found.runId))?.requestedBy ?? null) : null;

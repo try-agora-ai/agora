@@ -19,7 +19,7 @@ import {
   type CreateToolError,
   changeToolAudience,
   classifyToolOperations,
-  completeToolOAuth,
+  completeToolReturn,
   createTool,
   type Deps,
   getTool,
@@ -208,7 +208,8 @@ export const toolRoutes = (deps: Deps) =>
     // The authorization server sends the browser here: the answer is the web's page of Tools, with the Tool or the code
     // of why not. The state and the code stay out of the logs (the request's line has no query).
     .get("/oauth/callback", validate("query", ConnectionCallbackQuery), async (c) => {
-      const result = await completeToolOAuth(deps, c.get("auth"), c.req.valid("query"));
+      // #626: a person's own account also resumes the runs that wait for it.
+      const result = await completeToolReturn(deps, c.get("auth"), c.req.valid("query"));
       const query: Record<string, string> = !result.ok
         ? { error: oauthErrorCode(result.error) }
         : { [result.value.reconnected ? "reconnected" : "connected"]: toPublicId("tool", result.value.toolId) };

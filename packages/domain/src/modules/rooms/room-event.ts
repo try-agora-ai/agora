@@ -154,6 +154,8 @@ type ApprovalRequested = {
     expiresAt: string;
     /** #693 (D2, ADR-0078): the write uses this person's own account, whom alone it is to decide. */
     accountOwner?: string;
+    /** #626: the run waits for the account of `accountOwner`, which their connecting gives. */
+    needsAccount?: true;
   };
 };
 

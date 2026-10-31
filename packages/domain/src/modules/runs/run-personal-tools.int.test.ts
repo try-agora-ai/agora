@@ -23,6 +23,7 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const SERVER = "https://mcp.github.test/mcp";
 const LIMITS: RunLimits = { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 };
+const MISSING = "This Tool acts with your own account, which you have not connected: connect it in My accounts.";
 const REFUSED = "Your own account on this Tool needs reconnecting, in My accounts: nothing was done.";
 const operation = (name: string, readOnlyHint: boolean) => ({
   name,
@@ -117,24 +118,26 @@ it("a run asked by Ada reads with Ada's account, and one asked by Bea with Bea's
   const byAda = await runAskedBy(deps, owner, roomId, agentId);
   const byBea = await runAskedBy(deps, member, roomId, agentId);
   const byAdaAgain = await runAskedBy(deps, owner, roomId, agentId);
-  const byBeaAgain = await runAskedBy(deps, member, roomId, agentId, false);
+  const byBeaAgain = await runAskedBy(deps, member, roomId, agentId);
 
   expect(byAda.text).toContain("ENG-1");
   expect(byBea.text).toBe(REFUSED);
   expect(byAdaAgain.text).toContain("ENG-1");
-  // Bea's account alone needs reconnecting: her next run is not offered the Tool, and Ada's still is.
-  expect(byBeaAgain.offered.some((name) => name.startsWith("github__"))).toBe(false);
+  // Bea's account alone needs reconnecting: her next run reaches nothing and is told to connect it (#626: it asks her
+  // for it when the run can pause), and Ada's still reads.
+  expect(byBeaAgain.text).toBe(MISSING);
   expect(byAdaAgain.offered).toContain("github__list_issues");
   expect(callsOf(toolServer)).toBe(2);
 });
 
-// fails if: a run of someone without their own account is offered the Tool, or reaches the server with any account
-it("a run asked by someone without their own account is not offered the Tool, and nothing is called", async () => {
+// fails if: a run of someone without their own account reaches the server with any account, or is not told to connect
+// it (#626: offered, so a run that can pause asks them for it)
+it("a run asked by someone without their own account reaches nothing, and is told to connect it", async () => {
   const { deps, toolServer, member, roomId, agentId } = await personalToolInRoom();
 
-  const byBea = await runAskedBy(deps, member, roomId, agentId, false);
+  const byBea = await runAskedBy(deps, member, roomId, agentId);
 
-  expect(byBea.offered.some((name) => name.startsWith("github__"))).toBe(false);
+  expect(byBea.text).toBe(MISSING);
   expect(toolServer.requests.filter((request) => request.kind === "call")).toEqual([]);
 });
 
