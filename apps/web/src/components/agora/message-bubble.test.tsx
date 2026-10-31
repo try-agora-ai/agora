@@ -106,3 +106,38 @@ it("Side=Start, Actor=Agent shows the Agent badge after the agent's name", () =>
   expect(screen.getByRole("article")).toHaveAttribute("data-actor", "agent");
   expect(screen.getByText("Atlas")).toContainElement(screen.getByText("Agent"));
 });
+
+// fails if: a message's files do not show under its text, or do not open the file by its address in the Room (#709)
+it("a message's files show under its text, each a link that opens it", () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="person"
+      state="default"
+      authorName="Bea Souza"
+      text="See the plan."
+      attachments={[
+        { id: "file_1", name: "Plan.md", kind: "md", sizeBytes: 6, href: "/api/rooms/room_1/attachments/file_1" },
+        { id: "file_2", name: "Board.png", kind: "png", sizeBytes: 2048, href: "/api/rooms/room_1/attachments/file_2" },
+      ]}
+    />,
+  );
+
+  const list = screen.getByRole("list", { name: "Attachments" });
+  const links = Array.from(list.querySelectorAll("a"), (link) => [
+    link.textContent,
+    link.getAttribute("href"),
+    link.getAttribute("target"),
+  ]);
+  expect(links).toEqual([
+    ["Plan.md", "/api/rooms/room_1/attachments/file_1", "_blank"],
+    ["Board.png", "/api/rooms/room_1/attachments/file_2", "_blank"],
+  ]);
+});
+
+// fails if: a message without files shows an empty list of attachments
+it("a message without files shows no list of attachments", () => {
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea Souza" text="Hi." />);
+
+  expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
+});

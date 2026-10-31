@@ -1,3 +1,4 @@
+import type { AttachmentResponse } from "@agora/contracts";
 import { BookOpen, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,8 @@ type Props = Variant & {
   sourcesShown?: { expanded: boolean; controls: string } | undefined;
   /** #666: an agent's reply: when it was posted and, once read, its run's duration and steps. */
   reply?: { at: string; run?: Parameters<typeof RunSteps>[0] | undefined };
+  /** #709: the files the message went with, each with the address that opens it. */
+  attachments?: Array<AttachmentResponse & { href: string }> | undefined;
 };
 
 /**
@@ -111,6 +114,7 @@ function MessageContent(props: Props) {
     onSources,
     sourcesShown,
     reply,
+    attachments = [],
   } = props;
   const agent = actor === "agent";
   // pen.dev: the agent's bubble overrides the initials of People / Avatar, Kind=Agent, to the foreground (#176).
@@ -186,6 +190,23 @@ function MessageContent(props: Props) {
               <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
                 {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf, runLabel) : text}
               </p>
+            )}
+            {/* Prototype: the message's files as outline badges under the text (#709); each opens in a new tab. */}
+            {attachments.length > 0 && (
+              <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
+                {attachments.map((attachment) => (
+                  <li key={attachment.id}>
+                    <a
+                      href={attachment.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex max-w-full items-center rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium break-all hover:bg-accent"
+                    >
+                      {attachment.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             )}
             {/* agora-design-system, `evidence-toggle` (#435): the sources folded to their count, listed in Room context;
                 the chips in the text stay. */}
