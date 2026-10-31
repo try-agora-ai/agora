@@ -21,7 +21,6 @@ import {
   renameRoom,
 } from "@/lib/api.ts";
 import { citedSources } from "@/lib/citations.ts";
-import type { LiveAuthor, LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter, type OpenedMember } from "@/lib/room-members.ts";
@@ -45,17 +44,6 @@ import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
 import type { SidePanelView } from "./side-panel-header.tsx";
 import { WorkHeader } from "./work-header.tsx";
-
-/** #467: `children` with who is present now; only it is drawn again when that changes, never the conversation. */
-function WithPresent({ live, children }: { live: LiveRoom; children: (present: ReadonlySet<string>) => ReactNode }) {
-  const present = useLivePresent(live);
-  return children(new Set(present));
-}
-
-/** #467: `children` with who is typing now; only it is drawn again when that changes, never the conversation. */
-function WithTyping({ live, children }: { live: LiveRoom; children: (typing: LiveAuthor[]) => ReactNode }) {
-  return children(useLiveTyping(live));
-}
 
 type Props = {
   client: ApiClient;
@@ -268,7 +256,7 @@ export function RoomView({
     },
     [],
   );
-  const log = useRoomLog({
+  const roomLog = useRoomLog({
     client,
     realtime,
     roomId: room.id,
@@ -279,6 +267,9 @@ export function RoomView({
     onRefused,
     onEnded,
   });
+  // #467: who is typing and who is present, kept apart from the log so they change nothing else; the conversation draws
+  // again only the items they show in.
+  const log = { ...roomLog, typing: useLiveTyping(roomLog.live), present: useLivePresent(roomLog.live) };
   const runControls = useRoomRuns({ client, roomId: room.id, events: log.events, onSignedOut, failureText });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
@@ -372,6 +363,7 @@ export function RoomView({
   // pen.dev, Room / Members / Remove from Room: the consequence names the person by the first name.
   const firstName = confirmingName.split(" ")[0] ?? "";
   const removingAgentName = people.removingAgent?.name ?? "";
+  const present = new Set(log.present);
   const stickToBottom = useRef(true);
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
   // #310: a suspended member stays in the panel, marked, but is neither mentioned (#3, E5) nor counted among who is here.
@@ -549,22 +541,18 @@ export function RoomView({
   return (
     <div className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
-        <WithPresent live={log.live}>
-          {(present) => (
-            <WorkHeader
-              context="Room"
-              title={roomName}
-              online={active.filter((member) => member.userId !== user.id && present.has(member.userId))}
-              settingsOpen={settings !== null}
-              settingsRef={settingsGear}
-              toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
-              showPeople={(trigger) => {
-                setStep(null);
-                showSettings("people", trigger);
-              }}
-            />
-          )}
-        </WithPresent>
+        <WorkHeader
+          context="Room"
+          title={roomName}
+          online={active.filter((member) => member.userId !== user.id && present.has(member.userId))}
+          settingsOpen={settings !== null}
+          settingsRef={settingsGear}
+          toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
+          showPeople={(trigger) => {
+            setStep(null);
+            showSettings("people", trigger);
+          }}
+        />
         {banner}
         <RoomConversation
           openedAt={openedAt}
@@ -637,30 +625,25 @@ export function RoomView({
         ) : readOnly ? (
           <ReadOnlyBar state={joining} onJoin={() => void join()} />
         ) : (
-          <WithTyping live={log.live}>
-            {(typing) => (
-              <Composer
-                ref={composer}
-                roomName={roomName}
-                initialMention={initialMention}
-                onDraftChange={(text) => {
-                  draft.current = text;
-                  typingSignal.changed(text);
-                }}
-                typingNames={typing.flatMap((author) =>
-                  author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],
-                )}
-                candidates={mentionCandidates}
-                onViewMembers={showMembers}
-                onSend={(text, mentions) => {
-                  stickToBottom.current = true;
-                  // Never waits for the network: the message joins the conversation as sending and is retried by
-                  // itself (#13).
-                  log.send(text, mentions.mentions.length > 0 ? mentions : undefined);
-                }}
-              />
+          <Composer
+            ref={composer}
+            roomName={roomName}
+            initialMention={initialMention}
+            onDraftChange={(text) => {
+              draft.current = text;
+              typingSignal.changed(text);
+            }}
+            typingNames={log.typing.flatMap((author) =>
+              author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],
             )}
-          </WithTyping>
+            candidates={mentionCandidates}
+            onViewMembers={showMembers}
+            onSend={(text, mentions) => {
+              stickToBottom.current = true;
+              // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).
+              log.send(text, mentions.mentions.length > 0 ? mentions : undefined);
+            }}
+          />
         )}
       </div>
       {settings === null && contextOpen && (
@@ -674,56 +657,52 @@ export function RoomView({
         />
       )}
       {settings !== null && (
-        <WithPresent live={log.live}>
-          {(present) => (
-            <RoomSettings
-              roomName={roomName}
-              section={settings}
-              onSection={(section) => showSettings(section)}
-              onClose={closeSettings}
-              onView={showView}
-              step={step}
-              onStep={setStep}
-              adding={{
-                workspaceName,
-                loadPeople: people.loadCandidates,
-                onAddPerson: people.addPerson,
-                onRequestAccess: people.requestAccess,
-                loadAgents: people.loadAgentCandidates,
-                agentsInRoom: people.agents.map((agent) => agent.agentId),
-                onAddAgent: people.addAgent,
-                loadCollections: collections.loadLinkable,
-                collectionsInRoom: (collections.collections ?? []).map((collection) => collection.id),
-                onAddCollection: collections.link,
-                // The API names members by id; the Room's members, as the log has them, give their names.
-                memberName: (userId) => people.members.find((member) => member.userId === userId)?.name ?? "A member",
-              }}
-              permissions={permissions}
-              userId={user.id}
-              members={people.members}
-              present={present}
-              busy={people.busy}
-              error={people.memberError}
-              onAction={(action, member) => void people.act(action, member)}
-              agents={people.agents}
-              busyAgent={people.busyAgent}
-              onRemoveAgent={people.removeAgent}
-              onAboutAgent={onOpenAgents}
-              tools={roomTools.tools}
-              toolsError={roomTools.loadError}
-              onOpenTools={onOpenTools}
-              collections={collections.collections}
-              collectionsError={collections.loadError}
-              nameOf={(userId) => names.get(userId) ?? "Someone"}
-              onRemoveCollection={collections.remove}
-              onRename={rename}
-              // #441: an archived Room takes no one in until it is restored (#439).
-              onJoin={readOnly && !archived ? () => void join() : undefined}
-              archived={archived}
-              onArchive={permissions.canArchive ? archive.ask : undefined}
-            />
-          )}
-        </WithPresent>
+        <RoomSettings
+          roomName={roomName}
+          section={settings}
+          onSection={(section) => showSettings(section)}
+          onClose={closeSettings}
+          onView={showView}
+          step={step}
+          onStep={setStep}
+          adding={{
+            workspaceName,
+            loadPeople: people.loadCandidates,
+            onAddPerson: people.addPerson,
+            onRequestAccess: people.requestAccess,
+            loadAgents: people.loadAgentCandidates,
+            agentsInRoom: people.agents.map((agent) => agent.agentId),
+            onAddAgent: people.addAgent,
+            loadCollections: collections.loadLinkable,
+            collectionsInRoom: (collections.collections ?? []).map((collection) => collection.id),
+            onAddCollection: collections.link,
+            // The API names members by id; the Room's members, as the log has them, give their names.
+            memberName: (userId) => people.members.find((member) => member.userId === userId)?.name ?? "A member",
+          }}
+          permissions={permissions}
+          userId={user.id}
+          members={people.members}
+          present={present}
+          busy={people.busy}
+          error={people.memberError}
+          onAction={(action, member) => void people.act(action, member)}
+          agents={people.agents}
+          busyAgent={people.busyAgent}
+          onRemoveAgent={people.removeAgent}
+          onAboutAgent={onOpenAgents}
+          tools={roomTools.tools}
+          toolsError={roomTools.loadError}
+          onOpenTools={onOpenTools}
+          collections={collections.collections}
+          collectionsError={collections.loadError}
+          nameOf={(userId) => names.get(userId) ?? "Someone"}
+          onRemoveCollection={collections.remove}
+          onRename={rename}
+          // #441: an archived Room takes no one in until it is restored (#439).
+          onJoin={readOnly && !archived ? () => void join() : undefined}
+          archived={archived}
+          onArchive={permissions.canArchive ? archive.ask : undefined}
+        />
       )}
       <ConfirmDialog
         className="top-1/3 translate-y-0"
