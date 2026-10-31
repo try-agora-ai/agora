@@ -71,6 +71,8 @@ type Props = {
   onSeen?: (seq: number, keepalive?: boolean) => Promise<boolean>;
   /** #649: the mention the composer starts with, when "Try it in a Room" opened the Room. */
   initialMention?: MentionTarget;
+  /** #471: when the person chose the Room, from which the skeleton's second is counted. */
+  openedAt?: number | undefined;
   /** #647: opens the editor of a new agent, which the empty Room offers while the workspace has none. */
   onCreateAgent?: () => void;
   /** #635: "About" on an agent of Room settings opens Library → Agents. */
@@ -107,6 +109,7 @@ export function RoomView({
   onSeen,
   onCreateAgent,
   initialMention,
+  openedAt,
   onOpenAgents,
   onOpenTools,
   onOpenRun,
@@ -493,6 +496,7 @@ export function RoomView({
         />
         {banner}
         <RoomConversation
+          openedAt={openedAt}
           client={client}
           onSignedOut={onSignedOut}
           viewer={active.some((member) => member.userId === user.id) ? "member" : "reader"}

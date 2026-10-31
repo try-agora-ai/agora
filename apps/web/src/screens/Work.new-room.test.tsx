@@ -202,8 +202,13 @@ it("the composer keeps the focus when the dialog of New room finishes closing af
     const dialog = await screen.findByRole("dialog", { name: "New room" });
     fireEvent.change(nameField(), { target: { value: "Launch plan" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create room" }));
-    // The dialog is still in the page, closing, so the rest of the page is still hidden from the queries.
-    const composer = await screen.findByRole("textbox", { name: "Message", hidden: true });
+    // The dialog is still in the page, closing, so the rest of the page is still hidden from the queries; the Room's
+    // composer, not the one its shell holds in place while it is read (#471).
+    const composer = await waitFor(() => {
+      const box = screen.getByRole("textbox", { name: "Message", hidden: true });
+      expect(box.closest("[inert]")).toBeNull();
+      return box;
+    });
     await waitFor(() => expect(composer).toHaveFocus());
     expect(dialog).toHaveAttribute("data-state", "closed");
 

@@ -980,6 +980,65 @@ it("choosing a Room opens its empty conversation with the name in the header and
   expect(api.requests).toContain(`GET /api/rooms/${ROOM_B.id}`);
 });
 
+// fails if: switching Rooms takes the header or the composer off the screen while the Room is read, leaves the name of
+// the Room before, or lets the person write in a Room not read yet (#471)
+it("the header and the composer stay when switching Rooms, while the Room is read", async () => {
+  const detail = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      [`/api/rooms/${ROOM_B.id}`]: detail.promise,
+      [`/api/rooms/${ROOM_B.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("link", { name: "Design team" }));
+
+  // On screen in their places, but out of reach until the Room is read.
+  expect(screen.getByRole("heading", { level: 1, name: "Design team", hidden: true })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Message", hidden: true })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  detail.resolve(roomDetail(ROOM_B));
+  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
+  expect(screen.getByRole("heading", { level: 1, name: "Design team" })).toBeVisible();
+});
+
+// fails if: the wait for a Room is counted from when its conversation mounts instead of the click, or a quick one
+// shows a skeleton (#471, the founder's rule of #111)
+it("switching Rooms shows the message skeleton one second after the click, and nothing before", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const detail = Promise.withResolvers<{ status: number; body: unknown }>();
+  const events = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      [`/api/rooms/${ROOM_B.id}`]: detail.promise,
+      [`/api/rooms/${ROOM_B.id}/events`]: events.promise,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("link", { name: "Design team" }));
+  await act(() => vi.advanceTimersByTimeAsync(600));
+  expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull();
+  detail.resolve(roomDetail(ROOM_B));
+  await act(() => vi.advanceTimersByTimeAsync(500));
+
+  expect(screen.getByRole("status", { name: "Loading messages" })).toBeInTheDocument();
+  events.resolve(NO_EVENTS);
+  await waitFor(() => expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull());
+  vi.useRealTimers();
+});
+
 // fails if: reloading the page at a Room's address does not open the same Room
 it("opening the address of a Room opens that Room", async () => {
   const { api } = renderApp(
@@ -1190,7 +1249,8 @@ it.each(["loaded", "failed"])("a Room key change clears the previous %s result w
   expect(screen.queryByRole("heading", { name: "Product launch" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(document.querySelector('[data-slot="skeleton"]')).toBeVisible();
+  // #471: the shell of the Room chosen, with the name the list knows, stands in while it is read.
+  expect(screen.getByRole("heading", { level: 1, name: "Design team", hidden: true })).toBeVisible();
   await act(async () => held.resolve(roomDetail(ROOM_B)));
   await screen.findByRole("heading", { name: "Design team" });
 });
