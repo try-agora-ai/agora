@@ -440,7 +440,7 @@ function ConnectStep({
       open
       onClose={onClose}
       title="Add tool"
-      description="Connect the server with a shared account: sign in at it, or paste a token. Agora checks it with the server before it saves anything."
+      description="Connect the server: sign in at it, or paste a token. Agora checks it with the server before it saves anything."
       submitLabel={method === "oauth" ? `Continue to ${named}` : "Connect"}
       submittingLabel={method === "oauth" ? "Opening the sign-in…" : "Connecting…"}
       submittingText={
@@ -482,7 +482,7 @@ function ConnectStep({
         )}
         <div className="flex flex-col gap-1.5">
           <span id="tool-method" className="text-13 leading-4.25 font-medium">
-            Shared account
+            How to connect
           </span>
           <Tabs value={method} onValueChange={(next) => setMethod(next === "api_key" ? "api_key" : "oauth")}>
             <TabsList aria-labelledby="tool-method" className="h-10">
