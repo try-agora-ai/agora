@@ -644,6 +644,38 @@ export const AllRoomsResponse = z.strictObject({
 });
 export type AllRoomsResponse = z.infer<typeof AllRoomsResponse>;
 
+/** Query of `GET /rooms/search` (#651): what the person typed in the search of Work. */
+export const WorkSearchQuery = z.strictObject({
+  q: z
+    .string()
+    .trim()
+    .min(2, { error: "Type at least 2 characters." })
+    .max(100, { error: "Use at most 100 characters." }),
+});
+export type WorkSearchQuery = z.infer<typeof WorkSearchQuery>;
+
+/**
+ * Response of `GET /rooms/search` (#651): the person's Rooms whose name matches, and the messages that match in the
+ * Rooms they read, the most recent first, each with the part of its text around the match. Only their workspace.
+ */
+export const WorkSearchResponse = z.strictObject({
+  rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
+  messages: z.array(
+    z.strictObject({
+      roomId: RoomId,
+      roomName: z.string(),
+      seq: z.number().int().positive(),
+      author: z.discriminatedUnion("type", [
+        z.strictObject({ type: z.literal("user"), id: UserId, name: z.string() }),
+        z.strictObject({ type: z.literal("agent"), id: AgentId, name: z.string() }),
+      ]),
+      createdAt: z.iso.datetime(),
+      snippet: z.string(),
+    }),
+  ),
+});
+export type WorkSearchResponse = z.infer<typeof WorkSearchResponse>;
+
 /** Query of `GET /rooms/access-log`: only the openings of one Room, of one Owner, or both. */
 export const AccessLogQuery = z.strictObject({ roomId: RoomId.optional(), userId: UserId.optional() });
 export type AccessLogQuery = z.infer<typeof AccessLogQuery>;

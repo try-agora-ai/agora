@@ -36,6 +36,7 @@ export { joinRoom } from "./join-room.ts";
 export { listAccessLog } from "./list-access-log.ts";
 export { listAgentRooms } from "./list-agent-rooms.ts";
 export { listAllRooms, type RoomOfWorkspace } from "./list-all-rooms.ts";
+export { searchWork } from "./search-work.ts";
 export { listRoomCandidates } from "./list-room-candidates.ts";
 export { listRoomEvents } from "./list-room-events.ts";
 export { listRooms } from "./list-rooms.ts";

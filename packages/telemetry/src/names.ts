@@ -404,6 +404,10 @@ export const UNKNOWN_SPAN_NAME = "span";
 export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
 export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";
 
+/** #651: the searches of Work, by whether they found something: `found` or `empty`. Never the query. */
+export const METRIC_WORK_SEARCH_COUNT = "agora.work.search.count";
+export const ATTR_AGORA_WORK_SEARCH_RESULT = "agora.work_search.result";
+
 /** #387: runs a person stopped or removed from the queue, by the state each was in when it was stopped. */
 export const METRIC_RUN_STOP_COUNT = "agora.run.stop.count";
 export const ATTR_AGORA_RUN_STOPPED_FROM = "agora.run.stopped_from";

@@ -132,6 +132,8 @@ export {
   RunsNeedingAttentionResponse,
   StopRunBody,
   StopRunResponse,
+  WorkSearchQuery,
+  WorkSearchResponse,
 } from "./rooms.ts";
 export {
   AGENT_QUEUE_WORKFLOW,

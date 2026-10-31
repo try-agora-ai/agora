@@ -12,6 +12,8 @@ import {
   type RoomListResponse,
   RoomParam,
   toPublicId,
+  WorkSearchQuery,
+  type WorkSearchResponse,
 } from "@agora/contracts";
 import {
   createRoom,
@@ -24,8 +26,10 @@ import {
   markRoomRead,
   postMessageAndRequestRuns,
   renameRoom,
+  searchWork,
   toolAccountLabels,
 } from "@agora/domain";
+import { recordWorkSearch } from "@agora/telemetry";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -105,6 +109,26 @@ export const roomRoutes = (deps: Deps) =>
           admins: room.admins.map((admin) => ({ userId: toPublicId("user", admin.userId), name: admin.name })),
           memberCount: room.memberCount,
           isMember: room.isMember,
+        })),
+      };
+      return c.json(body, 200);
+    })
+    // #651: the search of Work. The query is never logged nor counted: it is often a part of a message.
+    .get("/search", validate("query", WorkSearchQuery), async (c) => {
+      const found = await searchWork(deps, c.get("auth"), { query: c.req.valid("query").q });
+      recordWorkSearch(found.rooms.length + found.messages.length > 0);
+      const body: WorkSearchResponse = {
+        rooms: found.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
+        messages: found.messages.map((message) => ({
+          roomId: toPublicId("room", message.roomId),
+          roomName: message.roomName,
+          seq: message.seq,
+          author:
+            message.author.type === "user"
+              ? { type: "user" as const, id: toPublicId("user", message.author.id), name: message.author.name }
+              : { type: "agent" as const, id: toPublicId("agent", message.author.id), name: message.author.name },
+          createdAt: message.createdAt.toISOString(),
+          snippet: message.snippet,
         })),
       };
       return c.json(body, 200);

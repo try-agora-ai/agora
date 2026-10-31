@@ -134,6 +134,7 @@ export {
   renameRoom,
   renewAgentWriting,
   renewPresence,
+  searchWork,
   signalTyping,
   startAgentStep,
 } from "./modules/rooms/index.ts";
