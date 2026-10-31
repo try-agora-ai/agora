@@ -128,7 +128,9 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                       <a
                         href={roomPath(room.id)}
                         onClick={open(room.id)}
-                        className={`${COLUMNS_ROOMS} h-11 rounded-md text-13 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring`}
+                        // #433: the one state of a Library row, muted/50 on hover and the ring on focus, with the columns
+                        // of COLUMNS_ROOMS.
+                        className="grid h-11 grid-cols-[minmax(0,1fr)_280px_96px_16px] items-center gap-4 rounded-md px-3 text-13 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring"
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
