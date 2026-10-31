@@ -37,6 +37,7 @@ import {
 import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
+import { followLocation } from "@/lib/location.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -45,17 +46,23 @@ import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
 import {
   ACCOUNTS_PATH,
   AGENTS_PATH,
+  ALL_ROOMS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   collectionPath,
   editAgentPath,
   libraryPageOf,
+  managePageOf,
   NEW_AGENT_PATH,
+  PEOPLE_PATH,
+  RUNS_PATH,
   roomPath,
   routeOf,
+  runPath,
   SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
+import { ManageArea } from "./ManageArea.tsx";
 
 // #457: Library is a chunk of its own, downloaded when the person enters it.
 const library = lazyArea("library", () =>
@@ -85,10 +92,8 @@ type Props = {
   onSignedOut: () => void;
   /** Resolves with the message to show when the session was not ended, or `null` when it was. */
   onSignOut: () => Promise<string | null>;
-  /** Manage → Members, for an Owner. */
-  onOpenManage: () => void;
-  /** #648: Manage → Runs with the run open, where the line of a run that failed leads an Owner. */
-  onOpenRun?: (runId: string) => void;
+  /** #474: who the person is changed (they left the workspace or stopped being an Owner): the session is read again. */
+  onSessionChanged: () => void;
 };
 
 // How often the list of Rooms is read again while no Room is open (#17), or the one open is without access (#310).
@@ -116,8 +121,7 @@ export function Work({
   failureText,
   onSignedOut,
   onSignOut,
-  onOpenManage,
-  onOpenRun,
+  onSessionChanged,
 }: Props) {
   const { providerReturn, toolReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
@@ -152,6 +156,8 @@ export function Work({
     onNewRoom: () => setCreatingRoom(true),
   });
   const route = routeOf(path);
+  // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
+  const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
   const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
   useEffect(() => {
     if (initialOpening && initialOpening.roomId !== roomId) initialOpening.controller.abort();
@@ -247,11 +253,14 @@ export function Work({
     },
     [user.id, workspace.id],
   );
+  // Followed again at each render, with the `showPath` of that render: never one of a render before.
+  useEffect(() => followLocation(showPath));
+  // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address.
   useEffect(() => {
-    const onPopState = () => showPath(window.location.pathname);
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [showPath]);
+    if (route.kind !== "manage" || workspace.role === "owner") return;
+    window.history.replaceState(window.history.state, document.title, "/");
+    showPath(window.location.pathname);
+  }, [route.kind, workspace.role, showPath]);
 
   const listShown = useRef(false);
   const roomsReading = useReadRetry(
@@ -550,7 +559,15 @@ export function Work({
         <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>
       )}
       <AppSidebar
-        area={library ? "library" : "work"}
+        {...(managePage === null
+          ? { area: library ? ("library" as const) : ("work" as const) }
+          : {
+              area: "manage" as const,
+              page: managePage.page,
+              onOpenMembers: () => go(PEOPLE_PATH),
+              onOpenAllRooms: () => go(ALL_ROOMS_PATH),
+              onOpenRuns: () => go(RUNS_PATH),
+            })}
         search={{
           field: <WorkSearchField ref={searchField} value={search.query} onChange={search.setQuery} />,
           results: search.active ? (
@@ -580,7 +597,7 @@ export function Work({
               }
             : undefined
         }
-        onOpenManage={onOpenManage}
+        onOpenManage={() => go(PEOPLE_PATH)}
         onOpenAccounts={() => go(ACCOUNTS_PATH)}
         user={user}
         workspace={workspace}
@@ -642,7 +659,7 @@ export function Work({
             onCreateAgent={() => go(NEW_AGENT_PATH)}
             onOpenAgents={() => go(AGENTS_PATH)}
             onOpenTools={() => go(TOOLS_PATH)}
-            onOpenRun={onOpenRun}
+            onOpenRun={(runId) => go(runPath(runId))}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
             initialMention={
               trying?.roomId === room.room.id && !trying.failed ? { type: "agent", ...trying.agent } : undefined
@@ -679,7 +696,23 @@ export function Work({
             />
           </Suspense>
         )}
-        {!library && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
+        {managePage !== null && (
+          <ManageArea
+            page={managePage}
+            client={client}
+            user={user}
+            workspace={workspace}
+            failureText={failureText}
+            onSignedOut={onSignedOut}
+            banner={banner}
+            go={go}
+            onOwnAccessChanged={() => {
+              go("/");
+              onSessionChanged();
+            }}
+          />
+        )}
+        {!library && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />
             {banner}

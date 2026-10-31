@@ -326,6 +326,7 @@ it("Change to member asks to confirm, sends the Member role and the row shows Me
 
 // fails if: an Owner who changes themself to Member keeps seeing Manage and the Owner's actions
 it("an Owner who changes themself to Member is taken to Work, without Manage", async () => {
+  window.history.replaceState(null, "", PATH);
   const { api } = renderApp(
     {
       "/api/me": [SIGNED_IN, { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } }],
@@ -345,6 +346,8 @@ it("an Owner who changes themself to Member is taken to Work, without Manage", a
   expect(screen.queryByRole("heading", { name: "People" })).toBeNull();
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
   expect(ChangeRoleBody.parse(api.bodies.at(-1))).toEqual({ role: "member" });
+  // #474: Work's shell takes them to its home.
+  expect(window.location.pathname).toBe("/");
 });
 
 // fails if: Allow creating agents asks to confirm, does not call the API, or the badge does not follow
@@ -663,4 +666,7 @@ it("an Owner who is not the only one leaves the workspace after confirming, and 
 
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(api.requests).toContain(`DELETE ${MEMBERS}/${USER.id}`);
+  // #474: Work's shell goes home and has the session read again.
+  expect(api.requests.filter((request) => request === "GET /api/me")).toHaveLength(2);
+  expect(window.location.pathname).toBe("/");
 });
