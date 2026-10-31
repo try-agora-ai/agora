@@ -17,7 +17,7 @@ export type SkillFields = {
   toolIds: string[];
 };
 
-export type SkillVersionRecord = SkillFields & { id: string; number: number; createdBy: string; createdAt: Date };
+type SkillVersionRecord = SkillFields & { id: string; number: number; createdBy: string; createdAt: Date };
 
 export type SkillRecord = {
   id: string;

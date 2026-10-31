@@ -28,8 +28,8 @@ const research = {
   description: "Turns interviews into findings",
   whenToUse: "Use when the person asks about customer interviews.",
   instructions: "Quote the customer, then name the pattern.",
-  collectionIds: [] as string[],
-  toolIds: [] as string[],
+  collectionIds: [],
+  toolIds: [],
 };
 
 const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>

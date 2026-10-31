@@ -73,6 +73,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0035_approvals.sql",
     "0036_approval_pending_room.sql",
     "0037_stop_run.sql",
+    "0038_skills.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

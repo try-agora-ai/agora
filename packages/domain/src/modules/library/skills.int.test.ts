@@ -10,6 +10,7 @@ import { editSkill } from "./edit-skill.ts";
 import { getSkill } from "./get-skill.ts";
 import { listSkills } from "./list-skills.ts";
 import { restoreSkill } from "./restore-skill.ts";
+import type { SkillFields } from "./skills.repo.ts";
 
 // #644: an Owner creates, edits (a new version) and archives a Skill of the workspace, in Library → Skills.
 
@@ -17,13 +18,13 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const max = { subject: "google-max", email: "max@acme.test", name: "Max" };
 const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
 
-const research = {
+const research: SkillFields = {
   name: "Customer research",
   description: "Turns interviews into findings",
   whenToUse: "Use when the person asks about customer interviews.",
   instructions: "Quote the customer, then name the pattern.",
-  collectionIds: [] as string[],
-  toolIds: [] as string[],
+  collectionIds: [],
+  toolIds: [],
 };
 
 // fails if: a Skill is not saved with its version 1, or the list does not show it

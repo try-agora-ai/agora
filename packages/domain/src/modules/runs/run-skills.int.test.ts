@@ -25,13 +25,13 @@ afterEach(async () => {
   linear = undefined;
 });
 
-const research = {
+const research: Parameters<typeof createSkill>[2] = {
   name: "Customer research",
   description: "Turns interviews into findings",
   whenToUse: "Use when the person asks about customer interviews.",
   instructions: "Quote the customer, then name the pattern.",
-  collectionIds: [] as string[],
-  toolIds: [] as string[],
+  collectionIds: [],
+  toolIds: [],
 };
 
 const generate = (deps: TestDeps, agentRuntime: FakeAgentRuntime, auth: AuthContext, runId: string) =>

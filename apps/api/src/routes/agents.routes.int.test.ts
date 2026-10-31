@@ -114,6 +114,7 @@ it("an Owner creates an agent and it is listed in the catalog", async () => {
     editedBy: { id: owner.userId, name: "Ada" },
     canManage: true,
     tools: [],
+    skills: [],
   });
   const list = await expectJson(await app.request("/agents", { headers: owner.session }), 200, AgentListResponse);
   expect(list).toEqual({ agents: [agent], canCreate: true });
