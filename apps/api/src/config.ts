@@ -17,6 +17,19 @@ const ApiEnv = DatabaseEnv.extend({
         .filter(Boolean),
     )
     .pipe(z.array(z.enum(["openai-codex", "anthropic"]))),
+  /**
+   * #646: the OpenAI models the run worker's key may call, separated by commas; the form offers only these. Unset, all
+   * of the catalog's.
+   */
+  OPENAI_MODELS: z
+    .string()
+    .optional()
+    .transform((value) =>
+      value
+        ?.split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
   SUBSCRIPTION_WORKSPACE_IDS: z
     .string()
     .default("")
@@ -208,6 +221,7 @@ export function loadConfig(env: Env = process.env) {
     shutdownTimeoutMs: parsed.SHUTDOWN_TIMEOUT_MS,
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
+    openAiModels: parsed.OPENAI_MODELS,
     ...(parsed.SUBSCRIPTION_PROVIDERS.length && {
       subscriptions: {
         providers: parsed.SUBSCRIPTION_PROVIDERS,

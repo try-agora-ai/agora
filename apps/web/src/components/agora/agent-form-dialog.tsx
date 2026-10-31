@@ -90,11 +90,12 @@ export function AgentFormDialog({
     );
     setToolsError(null);
   }
-  // A model no longer offered stays selectable on the agent that uses it, so editing other fields keeps working.
-  const offered =
-    agent && !models.some((model) => model.id === agent.model.id)
-      ? [...models, { ...agent.model, provider: "" }]
-      : models;
+  // #646: a model the environment no longer offers stays shown on the agent that uses it, not choosable: the API
+  // refuses to save it, so the form says so and asks for another. Before the models are read, none is unavailable.
+  const unavailable =
+    agent !== null && models.length > 0 && !models.some((model) => model.id === agent.model.id) ? agent.model : null;
+  const unavailableText = `${unavailable?.name} isn't available in this workspace anymore. Choose another model.`;
+  const keepsUnavailable = unavailable !== null && draft.model === unavailable.id;
 
   function change(key: AgentField, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -109,6 +110,10 @@ export function AgentFormDialog({
   const close = () => leave(onClose);
 
   async function submit() {
+    if (keepsUnavailable) {
+      setErrors({ model: unavailableText });
+      return;
+    }
     // The same rules the API applies, so a refused field never leaves the form. The Tools go only when they changed:
     // left out, the API keeps the agent's (#384).
     const checked = AgentBody.safeParse(toolsChanged ? { ...draft, toolIds } : draft);
@@ -134,11 +139,11 @@ export function AgentFormDialog({
     else setErrors({ [refusal.field]: refusal.message });
   }
 
-  const hint = (key: AgentField, text: string) => (
+  const hint = (key: AgentField, text: string, warning = false) => (
     <FieldDescription
       id={`agent-${key}-hint`}
       role={errors[key] === undefined ? undefined : "alert"}
-      className={cn("text-xs leading-normal", errors[key] !== undefined && "text-destructive")}
+      className={cn("text-xs leading-normal", (warning || errors[key] !== undefined) && "text-destructive")}
     >
       {errors[key] ?? text}
     </FieldDescription>
@@ -233,7 +238,12 @@ export function AgentFormDialog({
                 <option value="" disabled>
                   Choose a model
                 </option>
-                {offered.map((model) => (
+                {unavailable && (
+                  <option value={unavailable.id} disabled>
+                    {`${unavailable.name} (unavailable)`}
+                  </option>
+                )}
+                {models.map((model) => (
                   <option key={model.id} value={model.id} className="text-foreground">
                     {model.name}
                   </option>
@@ -244,7 +254,9 @@ export function AgentFormDialog({
                 className="pointer-events-none absolute top-3 right-3 size-4 text-muted-foreground"
               />
             </div>
-            {hint("model", "The model that writes the agent's answers.")}
+            {keepsUnavailable
+              ? hint("model", unavailableText, true)
+              : hint("model", "The model that writes the agent's answers.")}
             {modelNotice}
           </Field>
           <fieldset aria-labelledby="agent-tools-label" className="flex flex-col gap-2">
