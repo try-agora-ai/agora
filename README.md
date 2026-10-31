@@ -22,6 +22,24 @@ O `bun run dev` faz tudo, nesta ordem:
 
 Abra `http://localhost:5173`: sem sessão aparece a página de entrada, com Google e Microsoft; depois do login, a criação do workspace no primeiro acesso ou a página inicial do workspace. Com os valores `set-me` do `.env.example` os botões levam à página de erro do provedor; para entrar de verdade, cadastre os clientes OAuth (veja "Configuração"). Para conferir a API direto: `curl -i http://localhost:3000/health`.
 
+### Com a Library: `bun run dev:library`
+
+O `bun run dev` não sobe a Library, e sem ela "New collection" e o envio de arquivo dizem "The Library is unavailable right now." (#652). Para trabalhar com Collections, arquivos, Connections e agents com dados:
+
+```bash
+bun run dev:library
+```
+
+Ele faz o mesmo que o `bun run dev` e, além disso:
+
+1. sobe o Qdrant e o servidor S3 com `docker compose`;
+2. constrói o Core e o cofre (Connection Credentials), que são Rust, a partir dos Dockerfiles deles, e os sobe como containers do perfil `library` do `compose.yaml`, em `http://localhost:3100` e `http://localhost:3200`. Não precisa de Rust instalado. A primeira construção leva alguns minutos; as seguintes usam o cache do Docker. Cada um aplica as próprias migrations ao subir;
+3. sobe os Connectors do código-fonte, em `http://localhost:3300`, ao lado da API, da web e do run worker.
+
+As variáveis vêm do `.env`, como as dos outros serviços. O `.env.example` já traz o que a Library precisa para rodar na máquina, com o embedder falso do Core (`CORE_EMBEDDER=fake`), que não precisa de chave. Conectar o Notion ou o Drive pede os clientes OAuth do cofre (`CREDENTIALS_NOTION_*`, `CREDENTIALS_GOOGLE_*`); o envio de arquivo funciona sem eles. Para conferir: entre como Owner, abra Library → Connections → Files e envie um `.md`. Ele aparece como "Queued" e, em segundos, como "Indexed".
+
+`Ctrl+C` encerra a API, a web, o run worker e os Connectors. O Core e o cofre continuam no ar, como Postgres e Valkey. `docker compose --profile library stop core credentials` para os dois.
+
 ### Entrar sem OAuth, só na sua máquina
 
 Para ver as telas sem cadastrar clientes OAuth, suba assim:
@@ -100,7 +118,7 @@ Este roteiro mostra a primeira etapa do produto funcionando de ponta a ponta: du
 
 ## Dados da demonstração da Library
 
-1. Suba o Ágora como no terminal 1 da preparação acima e, cada um num terminal, o Core, o cofre e os Connectors: em `rust/`, `set -a && . ../.env && set +a && cargo run -p agora-core --bin agora-core` e o mesmo com `-p agora-credentials --bin agora-credentials`; na raiz, `bun run --cwd apps/connectors dev`.
+1. Suba o Ágora com a Library: `NODE_ENV=development DEV_SIGN_IN=true bun run dev:library` ("Com a Library", acima), no lugar do terminal 1 da preparação acima.
 2. No lugar do `demo:seed` do terminal 3, grave os dados com `DEV_SIGN_IN=true bun run demo:seed:library`, que termina com a linha `library demo data in place`; rodar de novo não duplica nada nem falha.
 3. Ele grava os dados do `demo:seed` e a Room "Handbook questions", de Julia Reis, com Igor Santos e o Atlas; o resto do roteiro (conectar o Notion e o Drive, a Collection, o acesso de Julia e de Igor e o vínculo à Room) é feito na tela, como pede a #262. O seed não cria a Collection nem concede acesso: o vínculo só é aceito quando todos os membros da Room acessam a Collection (#301), e com o acesso só de Julia ele é recusado, porque Igor não a lê.
 
@@ -307,6 +325,7 @@ Toda a configuração chega por variáveis de ambiente; o `.env` é só uma conv
 | `CREDENTIALS_URL`, `CREDENTIALS_RUN_WORKER_TOKEN` | run worker | não; os dois juntos | Endereço interno do cofre e o token `run-worker` de `CREDENTIALS_CALLER_TOKENS` (ao menos 32 caracteres). Uma operação de uma Tool lê nele o token da conta da Tool, a cada chamada ([ADR-0064](docs/adr/0064-tools-no-run-filtradas-pela-room-com-leitura-no-laco-e-resultado-rotulado.md)). Sem eles, o worker sobe e cada operação diz ao agent que a Tool não respondeu. Nunca vai para o log. |
 | `CONNECTORS_URL` | API | não; junto com `CONNECTORS_API_TOKEN` | Endereço interno dos Connectors. Os arquivos enviados à Library vão para lá ([ADR-0046](docs/adr/0046-connection-de-arquivos-no-modulo-library-e-envio-pela-api-aos-connectors.md)). Sem ele, a API sobe e o envio e a lista de arquivos falham. |
 | `TOOL_SERVER_ALLOWED_HOSTS` | API e run worker | não (vazio) | Hosts de servidores MCP de Tools (`host:port`, separados por vírgula) que a API pode chamar por HTTP simples num endereço desta máquina, como o Linear falso em desenvolvimento. Vazio, todo servidor de Tool tem de ser `https` num endereço público ([ADR-0063](docs/adr/0063-tools-por-servidor-mcp-no-modulo-library-com-o-token-no-cofre.md)). A API recusa subir com ele em produção, e o run worker só o aceita com `NODE_ENV=development` (#384). |
+| `TOOL_CATALOG_CLIENTS` | API | não (`[]`) | Os clientes OAuth que o catálogo de Tools registrou antes com o servidor de autorização de um servidor MCP (#642), em JSON: `[{"serverUrl","clientId","clientSecret","tokenEndpointAuthMethod","issuer"}]`. O cliente de um servidor listado vai em toda autorização nele; sem ele, o cofre registra um cliente dinâmico ([ADR-0077](docs/adr/0077-oauth-de-servidor-mcp-remoto-no-cofre-com-o-cliente-na-conexao-do-workspace.md)). A API recusa subir com um valor que não seja JSON nesse formato. |
 | `LIBRARY_UPLOAD_MAX_BYTES`, `LIBRARY_UPLOAD_TYPES` | API | não (52428800 e `md,txt,pdf,docx,pptx,csv`) | O maior arquivo que a Library aceita, em bytes, e os tipos aceitos, separados por vírgula. A API confere os dois antes de repassar o arquivo aos Connectors. Ao mudar o tamanho, dê o mesmo valor à web. |
 | `CORE_DATABASE_URL` | Core | sim | Endereço do banco próprio do Core, `agora_core` ([ADR-0042](docs/adr/0042-core-em-rust-com-qdrant-filtro-obrigatorio-e-tipos-gerados.md)). O banco precisa existir; o Core aplica as próprias migrations ao subir. |
 | `QDRANT_URL`, `QDRANT_API_KEY` | Core | o endereço, sim; a chave, só se o Qdrant pedir | Qdrant por gRPC (porta 6334 no `compose.yaml`). |

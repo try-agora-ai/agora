@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "bun run check:node && node scripts/dev.mjs",
+    "dev:library": "bun run check:node && node scripts/dev.mjs --library",
     "infra:up": "docker compose up -d --wait postgres redis qdrant s3",
     "infra:down": "docker compose down",
     "worktree:env": "node scripts/worktree-env.mjs",

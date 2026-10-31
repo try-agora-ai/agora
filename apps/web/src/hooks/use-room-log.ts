@@ -229,6 +229,8 @@ export function useRoomLog({
             case "unreachable":
             case "unexpected":
             case "unavailable":
+            // #652: a message does not need the Library; should a 503 say so anyway, it is tried again all the same.
+            case "library_unavailable":
               return { kind: "retry" };
             case "unauthenticated":
               callbacks.current.onSignedOut();

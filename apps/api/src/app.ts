@@ -1,4 +1,5 @@
-import { type Deps, errorFields } from "@agora/domain";
+import { type Deps, errorFields, ServiceUnavailableError } from "@agora/domain";
+import { recordLibraryUnavailable } from "@agora/telemetry";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 import { secureHeaders } from "hono/secure-headers";
@@ -45,6 +46,18 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
         return problem(c, clientErrorProblem(error.status));
       }
       const path = routePath(c, -1);
+      // #652: a service of the Library down is infrastructure out, not a bug: the web says the Library is unavailable
+      // and offers to try again. Which service goes to the log and the metric, never to the person.
+      if (error instanceof ServiceUnavailableError) {
+        recordLibraryUnavailable(error.service);
+        c.get("logger").warn("library service unavailable", { service: error.service, reason: error.message, path });
+        return problem(c, {
+          status: 503,
+          code: "library_unavailable",
+          title: "Library unavailable",
+          detail: "The Library is unavailable right now. Try again in a moment.",
+        });
+      }
       c.get("logger").error("unhandled error", {
         ...errorFields(error, options),
         path: path === "/*" ? "unmatched" : path,

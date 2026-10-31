@@ -1,6 +1,7 @@
 import { ConnectorsContract, fromPublicId, toPublicId } from "@agora/contracts";
 import { err, ok } from "../../platform/result.ts";
 import type { LibraryFile, LibrarySources, SourceRootList, SourceSync } from "../../ports/library-sources.ts";
+import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 
 // #246, #251: the Library's sources through the Connectors' internal HTTP API (ADR-0044), with their contract from
 // @agora/contracts. Only this file knows their paths and their prefixed ids.
@@ -24,13 +25,20 @@ type ReconnectedRequest = ReturnType<typeof ConnectorsContract.ReconnectedReques
 type ConnectionRemovalRequest = ReturnType<typeof ConnectorsContract.ConnectionRemovalRequest.parse>;
 type FileRemovalRequest = ReturnType<typeof ConnectorsContract.FileRemovalRequest.parse>;
 
-/** The Connectors could not be asked: the connection failed (fetch's `TypeError`) or the deadline passed. */
+/**
+ * The Connectors could not be asked: not configured, the connection failed (fetch's `TypeError`) or the deadline passed.
+ * #652: `send` reports all of them as the Connectors unavailable.
+ */
 function unreachable(error: unknown): boolean {
   return (
+    error instanceof ServiceUnavailableError ||
     error instanceof TypeError ||
     (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError"))
   );
 }
+
+/** The answers of Connectors, or of what stands in front of them, that are down rather than refusing (#652). */
+const DOWN = [502, 503, 504];
 
 const jsonHeaders = { "content-type": "application/json" };
 
@@ -95,13 +103,22 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
   async function send<T>(path: string, init: RequestInit, schema: { parse(value: unknown): T }) {
     // The API starts without the Connectors, so the rest of it works where they are not up yet (#256).
     if (!options) {
-      throw new ConnectorsError("The Connectors are not configured: set CONNECTORS_URL and CONNECTORS_API_TOKEN");
+      throw new ServiceUnavailableError(
+        "connectors",
+        "The Connectors are not configured: set CONNECTORS_URL and CONNECTORS_API_TOKEN",
+      );
     }
-    const response = await fetch(`${base}${path}`, {
-      ...init,
-      headers: { ...(typeof init.body === "string" ? jsonHeaders : {}), authorization: `Bearer ${options.token}` },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${base}${path}`, {
+        ...init,
+        headers: { ...(typeof init.body === "string" ? jsonHeaders : {}), authorization: `Bearer ${options.token}` },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (error) {
+      if (!unreachable(error)) throw error;
+      throw new ServiceUnavailableError("connectors", "The Connectors did not answer");
+    }
     const json: unknown = await response.json().catch(() => null);
     if (response.ok) return { ok: true as const, value: schema.parse(json) };
     const code = typeof json === "object" && json !== null && "code" in json ? String(json.code) : "unknown";
@@ -111,6 +128,9 @@ export function createConnectorsLibrarySources(options: { url: string; token: st
   async function call<T>(path: string, init: RequestInit, schema: { parse(value: unknown): T }): Promise<T> {
     const answer = await send(path, init, schema);
     if (answer.ok) return answer.value;
+    if (DOWN.includes(answer.status)) {
+      throw new ServiceUnavailableError("connectors", `The Connectors answered ${answer.status}`);
+    }
     throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
   }
 

@@ -399,3 +399,40 @@ it("Remove asks first; a file Rooms use is not removed and the dialog says how m
     `DELETE /api/library/files/${notes.id}`,
   ]);
 });
+
+// fails if: a file sent while the Library is down shows a generic error, or Try again does not send it again (#652)
+it("a file sent while the Library is down says so with Try again, which sends that file again", async () => {
+  const queued = file("notes.txt", { status: "queued", sizeBytes: 5, textBytes: null });
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/files": NO_FILES,
+      "POST /api/library/files": [
+        {
+          status: 503,
+          body: {
+            type: "about:blank",
+            title: "Library unavailable",
+            status: 503,
+            code: "library_unavailable",
+            detail: "The Library is unavailable right now. Try again in a moment.",
+          },
+        },
+        { status: 202, body: queued },
+      ],
+    },
+    "/library/connections/files",
+  );
+
+  fireEvent.change(await screen.findByLabelText("Choose files to upload"), {
+    target: { files: [fileOf("notes.txt", 5)] },
+  });
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("notes.txt wasn't uploaded: the Library is unavailable right now.");
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(screen.getByRole("listitem", { name: "notes.txt" })).toHaveTextContent("Queued"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(api.requests.filter((request) => request === "POST /api/library/files")).toHaveLength(2);
+});
