@@ -32,7 +32,13 @@ type Started = Result<{ authorizationUrl: string }, StartRefusal>;
 export async function startToolOAuth(
   deps: StartDeps,
   auth: AuthContext,
-  input: { name: string; serverUrl: string; audienceCollectionId: string | null },
+  input: {
+    name: string;
+    serverUrl: string;
+    audienceCollectionId: string | null;
+    /** #624 (ADR-0078): whose account agents act as, shared when not said; the Owner's connection keeps the client. */
+    accountMode?: "shared" | "personal";
+  },
 ): Promise<
   Result<{ authorizationUrl: string }, { code: "forbidden" } | { code: "audience_not_found" } | StartRefusal>
 > {
@@ -52,7 +58,13 @@ export async function startToolOAuth(
       stateHash,
       now,
       expiresAt: new Date(now.getTime() + OAUTH_STATE_TTL_MS),
-      pendingTool: { connectionId, name: input.name, serverUrl: input.serverUrl, audienceCollectionId: audience },
+      pendingTool: {
+        connectionId,
+        name: input.name,
+        serverUrl: input.serverUrl,
+        audienceCollectionId: audience,
+        accountMode: input.accountMode ?? "shared",
+      },
     });
     return ok(undefined);
   });

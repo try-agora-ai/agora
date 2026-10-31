@@ -42,6 +42,11 @@ export { listSkills } from "./list-skills.ts";
 export { listToolCatalog } from "./list-tool-catalog.ts";
 export { listTools } from "./list-tools.ts";
 export { openCitedFile } from "./open-cited-file.ts";
+export {
+  disconnectOwnToolAccount,
+  listOwnToolAccountViews,
+  startOwnToolAccount,
+} from "./own-tool-accounts.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { removeConnection } from "./remove-connection.ts";

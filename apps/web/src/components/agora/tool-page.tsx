@@ -95,6 +95,8 @@ export function ToolPage({
   // What the last token sent changed in the list: the new operations, marked New, and the notice.
   const [listChange, setListChange] = useState<{ added: string[]; text: string } | null>(null);
   const [removing, setRemoving] = useState(false);
+  // #624: reconnecting a personal Tool disconnects everyone's own account, so the Owner confirms it first.
+  const [confirmingReconnect, setConfirmingReconnect] = useState(false);
   // #622: why a Reconnect could not leave for the server's sign-in.
   const [reconnectError, setReconnectError] = useState<string | null>(null);
   const [removal, setRemoval] = useState<{ submitting: boolean; error: string | null }>({
@@ -240,7 +242,10 @@ export function ToolPage({
           <p className="text-13 leading-5 text-muted-foreground">{toolConnectedText(tool)}</p>
         </div>
         {signedIn ? (
-          <Button variant={tool.needsReconnecting ? "default" : "outline"} onClick={() => void reconnect(tool)}>
+          <Button
+            variant={tool.needsReconnecting ? "default" : "outline"}
+            onClick={() => (tool.accountMode === "personal" ? setConfirmingReconnect(true) : void reconnect(tool))}
+          >
             <LogIn aria-hidden />
             Reconnect
           </Button>
@@ -290,7 +295,10 @@ export function ToolPage({
               <>
                 <LockKeyhole aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                 {signedIn
-                  ? `Shared · signed in on ${dateText(new Date(tool.connectedAt))}. Agora renews the access on its own.`
+                  ? tool.accountMode === "personal"
+                    ? // #624: how many, never who (ADR-0078).
+                      `Personal · ${tool.connectedAccounts} ${tool.connectedAccounts === 1 ? "person" : "people"} connected their own account. Agora renews each one on its own.`
+                    : `Shared · signed in on ${dateText(new Date(tool.connectedAt))}. Agora renews the access on its own.`
                   : `Saved on ${dateText(new Date(tool.connectedAt))}. Agora never shows it again.`}
               </>
             )}
@@ -373,6 +381,21 @@ export function ToolPage({
           onReplaced={(next) => replaced(next, tool)}
         />
       )}
+      <ConfirmDialog
+        open={confirmingReconnect}
+        onClose={() => setConfirmingReconnect(false)}
+        title={`Reconnect ${tool.name}?`}
+        description={`Everyone's own account on ${tool.name} is disconnected, and each person connects theirs again in My accounts. Until they do, agents can't act as them in ${tool.name}.`}
+        confirmLabel="Reconnect"
+        submittingLabel="Opening the sign-in…"
+        submittingText={`Opening the sign-in of ${tool.name}…`}
+        onConfirm={() => {
+          setConfirmingReconnect(false);
+          void reconnect(tool);
+        }}
+        submitting={false}
+        submitError={null}
+      />
       <ConfirmDialog
         open={removing}
         onClose={() => {

@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchTools } from "@/lib/api.ts";
 import {
+  accountText,
   goReconnectTool,
   markOf,
   operationsText,
@@ -106,12 +107,15 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigat
               name={tool.name}
               meta={toolConnectedText(tool)}
               audience={tool.audience?.name ?? null}
-              account="Shared"
+              account={accountText(tool)}
               state={tool.needsReconnecting ? "needs-reconnecting" : "active"}
               detail={tool.needsReconnecting ? refusedText(tool, now) : operationsText(tool)}
               action={
                 tool.needsReconnecting && tool.authMethod === "oauth" ? (
-                  <Button onClick={() => void reconnect(tool)}>
+                  // #624: a personal Tool is reconnected from its page, which says what it does to everyone's accounts.
+                  <Button
+                    onClick={() => (tool.accountMode === "personal" ? onOpenTool(tool.id) : void reconnect(tool))}
+                  >
                     <LogIn aria-hidden />
                     Reconnect
                   </Button>

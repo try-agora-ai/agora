@@ -29,6 +29,7 @@ import {
   MeResponse,
   ModelListResponse,
   NodeListResponse,
+  OwnToolAccountListResponse,
   Problem,
   type ProblemCode,
   ReplyRunsResponse,
@@ -1143,6 +1144,23 @@ export const fetchConnectionDocuments = (
     [403, 404],
   );
 
+/** #624: the personal Tools the person may connect their own account to, with theirs. */
+export const fetchOwnTools = (client: ApiClient, signal?: AbortSignal) =>
+  decided(() => client.me.tools.$get(undefined, { init: { signal } }), 200, OwnToolAccountListResponse, [403, 404]);
+
+/** #624: "Connect": where the person signs in at the Tool's server with their own account. */
+export const startOwnToolAccount = (client: ApiClient, toolId: string) =>
+  decided(
+    () => client.me.tools[":toolId"].connect.$post({ param: { toolId } }),
+    200,
+    StartConnectionResponse,
+    [400, 403, 404, 503],
+  );
+
+/** #624: "Disconnect": the person's own account leaves the vault. */
+export const disconnectOwnToolAccount = (client: ApiClient, toolId: string) =>
+  act(() => client.me.tools[":toolId"].account.$delete({ param: { toolId } }), noContent);
+
 /** #623: the catalog "Add tool" opens with, with the Tool already installed on each server. */
 export const fetchToolCatalog = (client: ApiClient, signal?: AbortSignal) =>
   decided(
@@ -1214,7 +1232,12 @@ export const replaceToolToken = (client: ApiClient, toolId: string, body: { toke
 /** #622: "Continue to …": where the browser goes to sign in at the Tool's server with the shared account. */
 export const startToolOAuth = (
   client: ApiClient,
-  body: { name: string; serverUrl: string; audience: { collectionId: string } | null },
+  body: {
+    name: string;
+    serverUrl: string;
+    audience: { collectionId: string } | null;
+    accountMode?: "shared" | "personal";
+  },
 ) =>
   decided(
     () => client.library.tools.oauth.start.$post({ json: body }),

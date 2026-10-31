@@ -162,6 +162,7 @@ export {
   ChangeToolAudienceBody,
   ClassifyToolOperationsBody,
   CreateToolBody,
+  OwnToolAccountListResponse,
   ReplaceToolTokenBody,
   RoomToolListResponse,
   StartToolOAuthBody,

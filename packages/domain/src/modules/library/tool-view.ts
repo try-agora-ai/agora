@@ -4,7 +4,14 @@ import type { Tx } from "../../platform/db/tx.ts";
 import type { ToolServerError } from "../../ports/tool-server.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findCollectionNames } from "./library.repo.ts";
-import { listToolOperationRecords, type ToolAccess, type ToolAuthMethod, type ToolRecord } from "./tools.repo.ts";
+import {
+  countToolAccounts,
+  listToolOperationRecords,
+  type ToolAccess,
+  type ToolAccountMode,
+  type ToolAuthMethod,
+  type ToolRecord,
+} from "./tools.repo.ts";
 
 /** An operation of a Tool as the Owner classifies it (#382): "Read", or "Needs approval" (`write`). */
 type ToolOperationView = {
@@ -34,6 +41,10 @@ export type ToolView = {
   needsReconnectingSince: Date | null;
   /** #642: a Tool of OAuth is reconnected by the server's OAuth, one of API key by a new key. */
   authMethod: ToolAuthMethod;
+  /** #624 (ADR-0078): the shared account, or each member's own. */
+  accountMode: ToolAccountMode;
+  /** #624: how many people connected their own account on a personal Tool; never who. 0 for a shared Tool. */
+  connectedAccounts: number;
   operations: ToolOperationView[];
 };
 
@@ -48,6 +59,11 @@ export async function toolViews(db: Db | Tx, auth: AuthContext, records: ToolRec
   const people = await findPeopleNamesEverInWorkspace(db, auth, [...new Set(records.map((each) => each.connectedBy))]);
   const audiences = records.flatMap((each) => (each.audienceCollectionId === null ? [] : [each.audienceCollectionId]));
   const collections = await findCollectionNames(db, auth, audiences);
+  const accounts = await countToolAccounts(
+    db,
+    auth,
+    records.filter((each) => each.accountMode === "personal").map((each) => each.id),
+  );
   return records.map((record) => ({
     id: record.id,
     name: record.name,
@@ -64,6 +80,8 @@ export async function toolViews(db: Db | Tx, auth: AuthContext, records: ToolRec
     needsReconnectingSince:
       record.needsReconnectingGrant === record.credentialGrant ? record.needsReconnectingSince : null,
     authMethod: record.authMethod,
+    accountMode: record.accountMode,
+    connectedAccounts: accounts.get(record.id) ?? 0,
     operations: operations
       .filter((operation) => operation.toolId === record.id)
       .map(({ toolId: _, ...operation }) => operation),

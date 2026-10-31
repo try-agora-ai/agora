@@ -321,3 +321,48 @@ it("Room context and Room settings are tabs of the same side panel", async () =>
   const panel = screen.getByRole("complementary", { name: "Room context" });
   expect(within(within(panel).getByRole("region", { name: "Sources" })).getAllByRole("listitem")).toHaveLength(1);
 });
+
+// fails if: the side panel's tabs do not control a tabpanel, leave every tab in the Tab order, or ignore the arrow keys
+// (#687, WAI-ARIA tabs pattern)
+it("the side panel's tabs control their panel and move with the arrow keys", async () => {
+  renderReply({ text: "Drop-off is high :cite[1].", citations: [ROADMAP] });
+  openSources(await replyText(), "1 source");
+
+  const panelOf = (tab: HTMLElement) => {
+    const id = tab.getAttribute("aria-controls");
+    const panel = id === null ? null : document.getElementById(id);
+    if (!panel) throw new Error(`no panel for ${tab.textContent}`);
+    return panel;
+  };
+  let context = screen.getByRole("tab", { name: "Room context" });
+  expect(panelOf(context)).toHaveAttribute("role", "tabpanel");
+  expect(panelOf(context)).toHaveAttribute("aria-labelledby", context.id);
+  expect([context.tabIndex, screen.getByRole("tab", { name: "Room settings" }).tabIndex]).toEqual([0, -1]);
+
+  fireEvent.keyDown(context, { key: "ArrowRight" });
+  const settings = await screen.findByRole("tab", { name: "Room settings", selected: true });
+  expect(settings).toHaveFocus();
+  expect(panelOf(settings)).toHaveAttribute("aria-labelledby", settings.id);
+  expect(screen.getByRole("complementary", { name: "Room settings" })).toBeVisible();
+
+  fireEvent.keyDown(settings, { key: "Home" });
+  context = await screen.findByRole("tab", { name: "Room context", selected: true });
+  expect(context).toHaveFocus();
+  fireEvent.keyDown(context, { key: "ArrowLeft" });
+  expect(await screen.findByRole("tab", { name: "Room settings", selected: true })).toHaveFocus();
+});
+
+// fails if: "N sources" does not say it expands what it controls, or opening it leaves a screen reader unaware (#687)
+it("N sources says whether it shows the sources, controls them, and moves the focus to them when it opens", async () => {
+  renderReply({ text: "Drop-off is high :cite[1].", citations: [ROADMAP] });
+  const article = await replyText();
+  const toggle = within(article).getByRole("button", { name: "1 source" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(toggle).not.toHaveAttribute("aria-controls");
+
+  const sources = openSources(article, "1 source");
+
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(toggle).toHaveAttribute("aria-controls", sources.id);
+  expect(sources.contains(document.activeElement)).toBe(true);
+});

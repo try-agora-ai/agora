@@ -16,6 +16,7 @@ import { inviteRoutes } from "./routes/invites.routes.ts";
 import { libraryRoutes } from "./routes/library.routes.ts";
 import { meRoutes } from "./routes/me.routes.ts";
 import { memberRoutes } from "./routes/members.routes.ts";
+import { ownToolRoutes } from "./routes/own-tools.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
 import { runRoutes } from "./routes/runs.routes.ts";
@@ -28,57 +29,61 @@ import { workspaceRoutes } from "./routes/workspaces.routes.ts";
  * and a route registered outside it disappears from the web's typed client.
  */
 export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realtime?: Partial<RealtimeOptions> } = {}) {
-  return factory
-    .createApp()
-    .use(
-      secureHeaders({
-        // Enable HSTS only once a TLS deployment exists (#32).
-        strictTransportSecurity: false,
-        xFrameOptions: "DENY",
-        referrerPolicy: "strict-origin-when-cross-origin",
-      }),
-    )
-    .use(requestContext(deps))
-    .use(requireAppOrigin(deps))
-    .notFound((c) => problem(c, { status: 404, code: "not_found", title: "Not found" }))
-    .onError((error, c) => {
-      if (error instanceof HTTPException && error.status >= 400 && error.status < 500) {
-        return problem(c, clientErrorProblem(error.status));
-      }
-      const path = routePath(c, -1);
-      // #652: a service of the Library down is infrastructure out, not a bug: the web says the Library is unavailable
-      // and offers to try again. Which service goes to the log and the metric, never to the person.
-      if (error instanceof ServiceUnavailableError) {
-        recordLibraryUnavailable(error.service);
-        c.get("logger").warn("library service unavailable", { service: error.service, reason: error.message, path });
-        return problem(c, {
-          status: 503,
-          code: "library_unavailable",
-          title: "Library unavailable",
-          detail: "The Library is unavailable right now. Try again in a moment.",
+  return (
+    factory
+      .createApp()
+      .use(
+        secureHeaders({
+          // Enable HSTS only once a TLS deployment exists (#32).
+          strictTransportSecurity: false,
+          xFrameOptions: "DENY",
+          referrerPolicy: "strict-origin-when-cross-origin",
+        }),
+      )
+      .use(requestContext(deps))
+      .use(requireAppOrigin(deps))
+      .notFound((c) => problem(c, { status: 404, code: "not_found", title: "Not found" }))
+      .onError((error, c) => {
+        if (error instanceof HTTPException && error.status >= 400 && error.status < 500) {
+          return problem(c, clientErrorProblem(error.status));
+        }
+        const path = routePath(c, -1);
+        // #652: a service of the Library down is infrastructure out, not a bug: the web says the Library is unavailable
+        // and offers to try again. Which service goes to the log and the metric, never to the person.
+        if (error instanceof ServiceUnavailableError) {
+          recordLibraryUnavailable(error.service);
+          c.get("logger").warn("library service unavailable", { service: error.service, reason: error.message, path });
+          return problem(c, {
+            status: 503,
+            code: "library_unavailable",
+            title: "Library unavailable",
+            detail: "The Library is unavailable right now. Try again in a moment.",
+          });
+        }
+        c.get("logger").error("unhandled error", {
+          ...errorFields(error, options),
+          path: path === "/*" ? "unmatched" : path,
         });
-      }
-      c.get("logger").error("unhandled error", {
-        ...errorFields(error, options),
-        path: path === "/*" ? "unmatched" : path,
-      });
-      return problem(c, { status: 500, code: "internal_error", title: "Internal server error" });
-    })
-    .route("/health", healthRoutes(deps))
-    .route("/example", exampleRoutes(deps))
-    .route("/auth", authRoutes(deps))
-    .route("/me", meRoutes(deps))
-    .route("/workspaces", workspaceRoutes(deps))
-    .route("/rooms", roomRoutes(deps))
-    .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
-    .route("/members", memberRoutes(deps))
-    .route("/invites", inviteRoutes(deps))
-    .route("/agents", agentRoutes(deps))
-    .route("/collections", collectionRoutes(deps))
-    .route("/library/tools", toolRoutes(deps))
-    .route("/library/skills", skillRoutes(deps))
-    .route("/library", libraryRoutes(deps))
-    .route("/runs", runRoutes(deps));
+        return problem(c, { status: 500, code: "internal_error", title: "Internal server error" });
+      })
+      .route("/health", healthRoutes(deps))
+      .route("/example", exampleRoutes(deps))
+      .route("/auth", authRoutes(deps))
+      // #624: before "/me", whose sub-app answers only its own paths.
+      .route("/me/tools", ownToolRoutes(deps))
+      .route("/me", meRoutes(deps))
+      .route("/workspaces", workspaceRoutes(deps))
+      .route("/rooms", roomRoutes(deps))
+      .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
+      .route("/members", memberRoutes(deps))
+      .route("/invites", inviteRoutes(deps))
+      .route("/agents", agentRoutes(deps))
+      .route("/collections", collectionRoutes(deps))
+      .route("/library/tools", toolRoutes(deps))
+      .route("/library/skills", skillRoutes(deps))
+      .route("/library", libraryRoutes(deps))
+      .route("/runs", runRoutes(deps))
+  );
 }
 
 export type AppType = ReturnType<typeof createApp>;

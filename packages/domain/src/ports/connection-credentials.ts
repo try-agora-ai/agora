@@ -136,10 +136,29 @@ export type ConnectionCredentials = {
     state: string;
     code: string;
     redirectUri: string;
+    /** #624: the person whose own account the authorization was started for; absent for the workspace's. */
+    userId?: string;
   }): Promise<Result<{ credentialId: string }, { code: "code_refused" | "provider_unavailable" }>>;
+  /**
+   * #624 (ADR-0077, D3): the address where the person `userId` authorizes their own account on the Connection of a
+   * personal Tool, with the client of the workspace's connection and a new PKCE verifier. `not_connected` when the
+   * Connection has no workspace connection by OAuth; `provider_unavailable` when the vault did not answer.
+   */
+  mcpPersonalAuthorizationUrl(input: {
+    workspaceId: string;
+    connectionId: string;
+    userId: string;
+    state: string;
+    redirectUri: string;
+  }): Promise<Result<string, { code: "not_connected" | "provider_unavailable" }>>;
   /**
    * Retires the credential (ADR-0024): its tokens are no longer read. One already gone counts as retired;
    * `vault_unavailable` when the vault could not be asked.
    */
-  retire(input: { workspaceId: string; credentialId: string }): Promise<Result<void, { code: "vault_unavailable" }>>;
+  retire(input: {
+    workspaceId: string;
+    credentialId: string;
+    /** #624: the person whose own account it is; absent for the workspace's, whose retirement retires theirs too. */
+    userId?: string;
+  }): Promise<Result<void, { code: "vault_unavailable" }>>;
 };
