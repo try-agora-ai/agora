@@ -62,6 +62,7 @@ function renderRoom(
   const heard: Array<[boolean, string]> = [];
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
       room={room}
