@@ -18,9 +18,11 @@ use crate::contract::{
     StoreCredentialRequest, StoreCredentialResponse, Tokens,
 };
 use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
+use crate::mcp_oauth::McpOAuth;
 use crate::oauth::{OAuth, OAuthError};
 use crate::store::{self, CredentialRow, NewCredential, SealedTokens, StoreError};
 
+mod mcp_authorization;
 mod oauth_flow;
 mod renewal;
 
@@ -51,6 +53,10 @@ pub enum VaultError {
     Superseded(i64),
     /// #382: the caller may not read the tokens of this credential's provider.
     Forbidden,
+    /// #621: the MCP server, or an address its metadata names, is not one the vault may call.
+    AddressRefused,
+    /// #621: the authorization server registers no client, and the catalog gave none.
+    RegistrationUnavailable,
 }
 
 impl fmt::Display for VaultError {
@@ -69,6 +75,8 @@ impl fmt::Display for VaultError {
             Self::AccountMismatch(_) => write!(f, "the provider authorized another account"),
             Self::Superseded(grant) => write!(f, "the credential holds grant {grant} now"),
             Self::Forbidden => write!(f, "the caller may not read this provider's tokens"),
+            Self::AddressRefused => write!(f, "the server's address is refused"),
+            Self::RegistrationUnavailable => write!(f, "the authorization server registers no client"),
         }
     }
 }
@@ -103,6 +111,7 @@ pub struct Vault {
     pool: PgPool,
     cipher: Cipher,
     oauth: OAuth,
+    mcp_oauth: McpOAuth,
     /// Renewals by provider and outcome: `refreshed`, `invalid` (the provider no longer takes the refresh token),
     /// `failed` (it did not answer) or `superseded` (a replacement came first and the renewal was dropped). Never with
     /// an id or a value.
@@ -132,6 +141,7 @@ impl Vault {
             pool,
             cipher: Cipher::from_environment_key(&config.encryption_key),
             oauth: OAuth::new(config.providers.clone())?,
+            mcp_oauth: McpOAuth::new(config.mcp_allowed_hosts.clone()),
             refreshes,
         })
     }

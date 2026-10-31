@@ -755,7 +755,9 @@ model {
         troca o código na credencial que a Connection já tem, recusando outra conta
         quando a API pede a mesma (Notion), e marca inválida, pela versão, a
         credencial que um Owner rebaixado concedeu (#255, ADR-0051). Os tipos trocados com o lado TypeScript são gerados a partir
-        do Rust (DEC-058, ADR-0002).
+        do Rust (DEC-058, ADR-0002). Para um servidor MCP remoto, descobre o servidor de
+        autorização com a guarda contra SSRF, registra o cliente (ou guarda o do catálogo)
+        por emissor e monta o endereço com PKCE, guardando o verifier cifrado (#621, #619).
       '''
       metadata {
         origem 'Fork do serviço oauth da Dust (MIT), ~5 mil linhas'
@@ -966,6 +968,6 @@ model {
   agora.oauth -[dados]-> agora.postgres 'credenciais cifradas'
   agora.oauth -> notion 'OAuth: troca do código, conta do workspace e renovação'
   agora.oauth -> drive 'OAuth: troca do código, conta (Drive API about) e renovação'
-  agora.oauth -> mcpExterno 'OAuth de servidores MCP (depois; hoje, a API key da conta dedicada, ADR-0063)'
+  agora.oauth -> mcpExterno 'OAuth de servidores MCP: descoberta (RFC 9728 e 8414) e registro do cliente por emissor, só https em endereço público, com a URL de autorização com PKCE S256 e resource (#621); troca e renovação na #628'
   agora.classifier -> jev 'checagem de apoio, depois da avaliação em português (troca só o adaptador)'
 }

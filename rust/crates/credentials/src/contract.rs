@@ -172,6 +172,40 @@ pub struct AuthorizationUrlResponse {
     pub authorization_url: String,
 }
 
+/// How a client authenticates at the token endpoint (RFC 7591).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TokenEndpointAuthMethod {
+    None,
+    ClientSecretBasic,
+    ClientSecretPost,
+}
+
+/// A client the catalog registered with the server's authorization server ahead of time (#621), kept instead of a
+/// dynamic registration.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogClient {
+    pub client_id: String,
+    pub client_secret: Option<Secret>,
+    pub token_endpoint_auth_method: TokenEndpointAuthMethod,
+}
+
+/// The address where an Owner authorizes the vault at a remote MCP server (#621, #619): the vault discovers the
+/// server's authorization server, registers a client with it or keeps the catalog's, and puts in the PKCE challenge
+/// of a verifier it keeps, the resource and the state the API keeps. Without `scope`, the scopes the server supports.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct McpAuthorizationUrlRequest {
+    pub workspace_id: WorkspaceId,
+    pub connection_id: ConnectionId,
+    pub server_url: String,
+    pub state: Secret,
+    pub redirect_uri: String,
+    pub scope: Option<String>,
+    pub client: Option<CatalogClient>,
+}
+
 /// The code the provider gave back, to exchange for tokens kept as the credential of the Connection (#247).
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -252,6 +286,10 @@ pub enum ErrorCode {
     AccountMismatch,
     // A replacement named a grant the credential no longer holds: a newer one came first (#382).
     CredentialSuperseded,
+    // #621: the MCP server, or an address its metadata names, is not a public https address.
+    ServerAddressRefused,
+    // #621: the authorization server takes no dynamic registration, and the catalog gave no client.
+    RegistrationUnavailable,
     NotFound,
     Internal,
 }
@@ -270,6 +308,8 @@ impl ErrorCode {
             Self::ProviderUnavailable => "provider_unavailable",
             Self::AccountMismatch => "account_mismatch",
             Self::CredentialSuperseded => "credential_superseded",
+            Self::ServerAddressRefused => "server_address_refused",
+            Self::RegistrationUnavailable => "registration_unavailable",
             Self::NotFound => "not_found",
             Self::Internal => "internal",
         }
@@ -307,6 +347,7 @@ pub fn json_schema() -> serde_json::Value {
     generator.subschema_for::<RetireCredentialResponse>();
     generator.subschema_for::<AuthorizationUrlRequest>();
     generator.subschema_for::<AuthorizationUrlResponse>();
+    generator.subschema_for::<McpAuthorizationUrlRequest>();
     generator.subschema_for::<ConnectRequest>();
     generator.subschema_for::<ConnectResponse>();
     generator.subschema_for::<ReconnectRequest>();
