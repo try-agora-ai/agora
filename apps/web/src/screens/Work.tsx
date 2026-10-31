@@ -163,7 +163,7 @@ export function Work({
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
-  usePageFocus(main, path, roomId !== null);
+  usePageFocus(main, path);
   useEffect(() => {
     if (initialOpening && initialOpening.roomId !== roomId) initialOpening.controller.abort();
   }, [initialOpening, roomId]);

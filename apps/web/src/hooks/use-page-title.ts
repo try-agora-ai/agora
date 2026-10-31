@@ -22,14 +22,14 @@ export function usePageTitle(main: RefObject<HTMLElement | null>) {
 
 /**
  * #475: a move to another page, not the opening of the app, takes the focus to the page's title, so a screen reader
- * says where the person is; on an editor (`data-editor`), to its first field; nowhere while a Room opens, whose
- * composer takes it (#108). A page that shows later (its chunk, its reading) takes it when it does.
+ * says where the person is; on an editor (`data-editor`), as a Room's composer (#108), to its first field. A page that
+ * shows later (its chunk, its reading) takes it when it does.
  */
-export function usePageFocus(main: RefObject<HTMLElement | null>, path: string, room: boolean) {
+export function usePageFocus(main: RefObject<HTMLElement | null>, path: string) {
   const opened = useRef(path);
   useEffect(() => {
     const element = main.current;
-    if (element === null || room || path === opened.current) return;
+    if (element === null || path === opened.current) return;
     const page: HTMLElement = element;
     const observer = new MutationObserver(() => settle());
     function settle() {
@@ -39,10 +39,10 @@ export function usePageFocus(main: RefObject<HTMLElement | null>, path: string, 
       observer.disconnect();
       // Focusable from a script only, so Tab does not stop on it.
       if (!editor) target.tabIndex = -1;
-      target.focus({ preventScroll: true });
+      target.focus();
     }
     observer.observe(element, { subtree: true, childList: true });
     settle();
     return () => observer.disconnect();
-  }, [main, path, room]);
+  }, [main, path]);
 }
