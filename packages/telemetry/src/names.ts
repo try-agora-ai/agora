@@ -204,6 +204,13 @@ export const METRIC_LIBRARY_UPLOAD_COUNT = "agora.library.upload.count";
 export const ATTR_AGORA_LIBRARY_UPLOAD_OUTCOME = "agora.library.upload.outcome";
 
 /**
+ * #652: the answers that the Library is unavailable, by the service that was down (`core`, `connectors`,
+ * `credentials`): never the workspace, the route's ids nor anything of the request (ADR-0014).
+ */
+export const METRIC_LIBRARY_UNAVAILABLE_COUNT = "agora.library.unavailable.count";
+export const ATTR_AGORA_LIBRARY_SERVICE = "agora.library.service";
+
+/**
  * #316: the files and the Connections an Owner removed from the Library, by what was removed (`file`, `connection`)
  * and the outcome (`removed`, or the code of why not): never the workspace, the name nor the title (ADR-0014).
  */

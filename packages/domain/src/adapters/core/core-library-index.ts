@@ -1,5 +1,6 @@
 import { CoreContract, fromPublicId, toPublicId } from "@agora/contracts";
 import type { IndexedNode, LibraryIndex } from "../../ports/library-index.ts";
+import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 
 // #245: the Library's index through the Core's internal HTTP API (ADR-0042), with the contract generated from its Rust
 // types. Only this file knows the Core's paths and its prefixed ids.
@@ -11,6 +12,14 @@ const TIMEOUT_MS = 10_000;
 class CoreError extends Error {
   override name = "CoreError";
 }
+
+/** The answers of a Core, or of what stands in front of it, that is down rather than refusing the request (#652). */
+const DOWN = [502, 503, 504];
+
+/** The Core could not be asked: the connection failed (fetch's `TypeError`) or the deadline passed. */
+const unreachable = (error: unknown) =>
+  error instanceof TypeError ||
+  (error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError"));
 
 type Node = ReturnType<typeof CoreContract.Node.parse>;
 
@@ -46,19 +55,28 @@ export function createCoreLibraryIndex(
   /** The parsed answer; `undefined` when the Core says the workspace has no such data source. */
   async function post<T>(path: string, body: unknown, schema: { parse(value: unknown): T }): Promise<T | undefined> {
     // The API starts without the Core, so the rest of it works where the Core is not up yet (#256).
-    if (!options) throw new CoreError("The Core is not configured: set CORE_URL and CORE_API_TOKEN");
-    const response = await fetch(`${base}${path}`, {
-      method: "POST",
-      headers: {
-        ...options.traceHeaders?.(),
-        authorization: `Bearer ${options.token}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    if (!options)
+      throw new ServiceUnavailableError("core", "The Core is not configured: set CORE_URL and CORE_API_TOKEN");
+    let response: Response;
+    try {
+      response = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: {
+          ...options.traceHeaders?.(),
+          authorization: `Bearer ${options.token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (error) {
+      if (!unreachable(error)) throw error;
+      throw new ServiceUnavailableError("core", "The Core did not answer");
+    }
     const json: unknown = await response.json().catch(() => null);
     if (response.ok) return schema.parse(json);
+    if (DOWN.includes(response.status))
+      throw new ServiceUnavailableError("core", `The Core answered ${response.status}`);
     const problem = CoreContract.Problem.safeParse(json);
     const code = problem.success ? problem.data.code : "unknown";
     if (response.status === 404 && code === "data_source_not_found") return undefined;

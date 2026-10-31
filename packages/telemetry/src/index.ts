@@ -7,6 +7,7 @@ export {
   recordConnectionReconnect,
   recordGrantChange,
   recordLibraryRemoval,
+  recordLibraryUnavailable,
   recordLibraryUpload,
 } from "./library-metrics.ts";
 export { recordMemberAccessChanges } from "./member-access-metrics.ts";

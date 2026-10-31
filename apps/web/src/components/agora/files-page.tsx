@@ -74,6 +74,8 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
   const loadError = failure === null ? null : failureText(failure.failure);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [refusals, setRefusals] = useState<string[]>([]);
+  // #652: the files not sent because the Library was down, which Try again sends again.
+  const [unsent, setUnsent] = useState<File[]>([]);
   const [dragged, setDragged] = useState<number | null>(null);
   // #316: the file whose removal the Owner is asked to confirm.
   const [removing, setRemoving] = useState<LibraryFileResponse | null>(null);
@@ -107,6 +109,13 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
         onSignedOut();
         return;
       }
+      if (
+        result.failure === "library_unavailable" ||
+        (result.failure === "refused" && result.code === "library_unavailable")
+      ) {
+        setUnsent((shown) => [...shown, file]);
+        continue;
+      }
       const why =
         result.failure !== "refused"
           ? `${file.name} wasn't uploaded: ${failureText(result.failure)}`
@@ -119,6 +128,12 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
                 : `${file.name} wasn't uploaded: the Library didn't answer. Try again in a few minutes.`;
       setRefusals((shown) => [...shown, why]);
     }
+  }
+
+  function sendAgain() {
+    const again = unsent;
+    setUnsent([]);
+    void send(again);
   }
 
   async function remove(file: LibraryFileResponse) {
@@ -185,6 +200,11 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
       {refusals.map((why) => (
         <Notice key={why}>{why}</Notice>
       ))}
+      {unsent.length > 0 && (
+        <Notice action={{ label: "Try again", onClick: sendAgain }}>
+          {`${unsent.map((file) => file.name).join(", ")} ${unsent.length === 1 ? "wasn't" : "weren't"} uploaded: the Library is unavailable right now.`}
+        </Notice>
+      )}
       <DropZone state={dragged === null ? "default" : "dragging"} dragged={dragged ?? 0} onFiles={send} />
       {loadError !== null && files === null && (
         <p role="alert" className="text-13 leading-5 text-destructive">

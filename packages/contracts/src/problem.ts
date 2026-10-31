@@ -60,6 +60,8 @@ export const ProblemCode = z.enum([
   "file_type_not_supported",
   // #251: the source of a Connection (Notion) did not answer, or refused its credential; trying again later may work.
   "source_unavailable",
+  // #652: a service of the Library (the Core, the Connectors or the vault) is down; trying again later may work.
+  "library_unavailable",
   // #255: the vault, which holds the providers' clients, could not be asked to start an OAuth flow; trying again may work.
   "provider_unavailable",
   // #248: the Collection is linked to at least one Room and cannot be removed; `roomCount` says to how many.
