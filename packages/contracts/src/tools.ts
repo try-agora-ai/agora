@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CollectionId, ToolId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, ToolId, UserId } from "./ids.ts";
 
 // #382: the Tools an Owner binds to a remote MCP server with a shared account (ADR-0063): Library → Tools. The token
 // goes in, once, to the API, which hands it to the vault; it never comes back in an answer.
@@ -104,3 +104,23 @@ export type ToolResponse = z.infer<typeof ToolResponse>;
 /** Response of `GET /library/tools`: the oldest first. */
 export const ToolListResponse = z.strictObject({ tools: z.array(ToolResponse) });
 export type ToolListResponse = z.infer<typeof ToolListResponse>;
+
+/**
+ * #422: a Tool of the Room's agents in Room settings, read only: the agents that have it, how many of its operations
+ * are "Read" and "Needs approval", and why the Room filters it (`null` when a run may use it there now).
+ */
+const RoomToolResponse = z.strictObject({
+  id: ToolId,
+  name: z.string(),
+  agents: z.array(z.strictObject({ id: AgentId, name: z.string() })),
+  read: z.number().int().nonnegative(),
+  needsApproval: z.number().int().nonnegative(),
+  filtered: z.enum(["needs_reconnecting", "audience_not_in_room"]).nullable(),
+});
+
+/** Response of `GET /rooms/:roomId/tools`; `canManageTools` is whether the reader may open Library → Tools. */
+export const RoomToolListResponse = z.strictObject({
+  tools: z.array(RoomToolResponse),
+  canManageTools: z.boolean(),
+});
+export type RoomToolListResponse = z.infer<typeof RoomToolListResponse>;

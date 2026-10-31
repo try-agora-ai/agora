@@ -253,3 +253,99 @@ it.each([
       .filter((name) => name !== null && /^(About|Remove)/.test(name)),
   ).toEqual(expected);
 });
+
+// #422: Tools and Access, read only, from the Room's own reading of its Tools.
+const LINEAR = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
+const DRIVE = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+const NOTION = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e3";
+const toolOf = (id: string, name: string, filtered: "needs_reconnecting" | "audience_not_in_room" | null) => ({
+  id,
+  name,
+  agents: [{ id: ATLAS, name: "Atlas" }],
+  read: 2,
+  needsApproval: 1,
+  filtered,
+});
+
+function renderTools(
+  user: typeof ADA,
+  body: { tools: ReturnType<typeof toolOf>[]; canManageTools: boolean },
+  members = ROOM.members,
+) {
+  const api = fakeApiFetch({
+    [EVENTS]: { status: 200, body: { events: [], lastSeq: 0 } },
+    [COLLECTIONS]: { status: 200, body: { collections: [] } },
+    [`/api/rooms/${ROOM_ID}/tools`]: { status: 200, body },
+  });
+  const opened: string[] = [];
+  render(
+    <RoomView
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={fakeRealtime().realtime}
+      room={{ ...ROOM, members, ...NO_FLAGS }}
+      workspaceName="Acme"
+      user={user}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onRemoved={() => undefined}
+      onOpenTools={() => opened.push("tools")}
+    />,
+  );
+  return opened;
+}
+
+// fails if: the Tools section leaves out a Tool, shows a filtered one as usable or without its reason, or offers
+// Manage in Library → Tools to who may not
+it.each([
+  ["the Owner", true],
+  ["a member", false],
+])("%s sees the Room's Tools, the filtered ones with the reason, and the rule of approvals", async (_who, owner) => {
+  const opened = renderTools(ADA, {
+    canManageTools: owner,
+    tools: [
+      toolOf(LINEAR, "Linear", null),
+      toolOf(DRIVE, "Drive", "needs_reconnecting"),
+      toolOf(NOTION, "Notion", "audience_not_in_room"),
+    ],
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  const tools = within(await panel()).getByRole("region", { name: "Tools" });
+
+  await within(tools).findByText("Linear");
+  expect(
+    within(tools)
+      .getAllByRole("listitem")
+      .map((row) => [row.getAttribute("aria-label"), row.textContent]),
+  ).toEqual([
+    ["Linear", "LinearAtlas2 Read1 Needs approval"],
+    ["Drive", "DriveAtlas2 Read1 Needs approvalDrive needs reconnecting."],
+    ["Notion", "NotionAtlas2 Read1 Needs approvalNotion serves a Collection this Room doesn't use."],
+  ]);
+  expect(
+    within(tools).getByText(
+      "Any active member of this Room can approve or decline an action. Requests expire after 24 h.",
+    ),
+  ).toBeVisible();
+  const manage = within(tools).queryByRole("button", { name: "Manage in Library → Tools" });
+  expect(manage !== null).toBe(owner);
+  if (manage) fireEvent.click(manage);
+  expect(opened).toEqual(owner ? ["tools"] : []);
+});
+
+// fails if: the Access section says someone is suspended when no one is, or leaves it out when someone is
+it.each([
+  ["no one suspended", ROOM.members, null],
+  [
+    "one member suspended",
+    [...ROOM.members, { userId: OLGA.id, name: OLGA.name, role: "member" as const, status: "suspended" as const }],
+    "1 person is suspended. They come back on their own when an Owner gives access again.",
+  ],
+])("the Access section with %s", async (_case, members, line) => {
+  renderTools(ADA, { canManageTools: true, tools: [] }, members);
+  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
+  const access = within(await panel()).getByRole("region", { name: "Access" });
+
+  expect(within(access).getByText("Workspace Owners can read this conversation.")).toBeVisible();
+  expect(within(access).getByText("Each opening is recorded.")).toBeVisible();
+  expect(within(access).queryByText(/is suspended|are suspended/)?.textContent ?? null).toBe(line);
+});

@@ -1,5 +1,5 @@
-import { RenameRoomBody, type RoomResponse } from "@agora/contracts";
-import { Bot, Pencil, Plus, UserPlus, Users, XIcon } from "lucide-react";
+import { RenameRoomBody, type RoomResponse, type RoomToolListResponse } from "@agora/contracts";
+import { Bot, ChevronRight, Pencil, Plus, UserPlus, Users, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type FormEvent,
@@ -20,6 +20,7 @@ import { LinkedCollection } from "./linked-collection.tsx";
 import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.tsx";
 import { Notice } from "./notice.tsx";
 import { RoomSettingsStep } from "./room-settings-step.tsx";
+import { RoomToolRow } from "./room-tool-row.tsx";
 
 type Member = RoomResponse["members"][number];
 type Agent = RoomResponse["agents"][number];
@@ -49,6 +50,11 @@ type Props = {
   onRemoveAgent: (agent: Agent) => void;
   /** #635: "About" on an agent, which opens Library → Agents; without it, the rows have no About. */
   onAboutAgent?: () => void;
+  /** #422: the Tools of the Room's agents, `null` while read the first time, and why they could not be read. */
+  tools: RoomToolListResponse | null;
+  toolsError: string | null;
+  /** "Manage in Library → Tools", for who the API lets manage the Tools. */
+  onOpenTools?: () => void;
   /** The Room's Collections, `null` while read the first time, and why they could not be read. */
   collections: Linked[] | null;
   collectionsError: string | null;
@@ -64,6 +70,7 @@ const TITLES: Record<SettingsSection, string> = {
   people: "People",
   agents: "Agents",
   collections: "Collections",
+  tools: "Tools",
   access: "Access",
   leave: "Leave",
 };
@@ -146,6 +153,8 @@ export function RoomSettings(props: Props) {
 
   const self = members.find((member) => member.userId === userId && member.status === "active");
   // #3, P8: a suspended admin cannot take over, and the API counts only the active ones.
+  // #304: who lost access to a Collection of the Room; the Access section says how they come back.
+  const suspended = members.filter((member) => member.status === "suspended").length;
   const onlyAdmin = members.filter((member) => member.role === "admin" && member.status === "active").length === 1;
   const lastAdmin = onlyAdmin && self?.role === "admin";
 
@@ -420,12 +429,44 @@ export function RoomSettings(props: Props) {
                 )}
               </>
             )}
+            {known === "tools" && (
+              <>
+                {/* #422, decision 7 of 2026-10-25: read only for everyone who reads the Room; the Room turns no Tool on. */}
+                <SectionHeading title="Tools" />
+                <p className="text-muted-foreground">Chosen by agents, filtered by this Room.</p>
+                {props.toolsError !== null && <Notice>{props.toolsError}</Notice>}
+                {props.tools?.tools.length === 0 && (
+                  <p className="text-muted-foreground">No Tools configured by the agents in this Room.</p>
+                )}
+                <ul className="flex flex-col gap-2">
+                  {(props.tools?.tools ?? []).map((tool) => (
+                    <RoomToolRow key={tool.id} tool={tool} />
+                  ))}
+                </ul>
+                <p className="text-muted-foreground">
+                  Any active member of this Room can approve or decline an action. Requests expire after 24 h.
+                </p>
+                {props.tools?.canManageTools && props.onOpenTools && (
+                  <Button variant="ghost" className="self-start" onClick={props.onOpenTools}>
+                    Manage in Library → Tools
+                    <ChevronRight aria-hidden />
+                  </Button>
+                )}
+              </>
+            )}
             {known === "access" && (
               <>
                 <SectionHeading title="Access" />
                 <p className="text-muted-foreground">Only people with access to every Collection above can join.</p>
-                {/* #21: every member knows the access exists; never who opened the Room, nor when. */}
-                <p className="text-muted-foreground">Workspace Owners can read this conversation.</p>
+                {/* #21: every member knows the access exists and that each opening is recorded; never who, nor when. */}
+                <p className="text-muted-foreground">
+                  <span>Workspace Owners can read this conversation.</span> <span>Each opening is recorded.</span>
+                </p>
+                {suspended > 0 && (
+                  <p className="text-muted-foreground">
+                    {`${count(suspended, "person", "people")} ${suspended === 1 ? "is" : "are"} suspended. They come back on their own when an Owner gives access again.`}
+                  </p>
+                )}
               </>
             )}
             {known === "leave" && (

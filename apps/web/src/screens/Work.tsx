@@ -595,6 +595,7 @@ export function Work({
             onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
             onCreateAgent={() => go(NEW_AGENT_PATH)}
             onOpenAgents={() => go(AGENTS_PATH)}
+            onOpenTools={() => go(TOOLS_PATH)}
             onOpenRun={onOpenRun}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
             initialMention={
