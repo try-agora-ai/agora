@@ -70,13 +70,12 @@ export const CONVERSATION_ID = "conversation";
  * someone typing, the same people present, a new message or a mention in another Room leave the others as they are.
  */
 const ConversationItem = memo(
-  function ConversationItem({ draw }: { event: unknown; deps: readonly unknown[]; draw: () => ReactNode }) {
+  function ConversationItem({ draw }: { deps: readonly unknown[]; draw: () => ReactNode }) {
     return draw();
   },
+  // An event of the log never changes once it has its seq, which is the item's key: only `deps` can.
   (before, after) =>
-    before.event === after.event &&
-    before.deps.length === after.deps.length &&
-    before.deps.every((dep, at) => Object.is(dep, after.deps[at])),
+    before.deps.length === after.deps.length && before.deps.every((dep, at) => Object.is(dep, after.deps[at])),
 );
 
 /**
@@ -245,34 +244,40 @@ export function RoomConversation({
     return label === undefined ? null : <DaySeparator label={label} />;
   };
 
+  // #385: whom each agent's run waits for, as the typing line says, for the labels of the runs.
+  const waitingFor = new Map(
+    log.typing.map((author) => [author.id, Reflect.get(Object(Reflect.get(author, "step")), "agentId")]),
+  );
+
   /** #467: what an item shows besides its event; the item is drawn again when one of them changes. */
   function depsOf(event: (typeof shown)[number]): unknown[] {
-    if (event.type === "approval.requested") return [log.events, viewer, agentName(event.author.id), ...names.values()];
-    if (event.type === "message.posted" && event.author.type === "agent") {
-      const { replyToSeq } = event.payload;
-      return [
-        agentName(event.author.id),
-        citationStates.get(event.seq),
-        sourcesShown?.seq,
-        replyRuns.get(event.seq),
-        replyToSeq && quotes.requestAt(replyToSeq),
-        log.newerCounts.get(event.seq),
-        ...names.values(),
-      ];
+    switch (event.type) {
+      case "approval.requested":
+        return [log.events, viewer, agentName(event.author.id), ...names.values()];
+      case "message.posted": {
+        const going = [...runs.values()].filter((run) => run.triggerSeq === event.seq);
+        return event.author.type === "agent"
+          ? [
+              agentName(event.author.id),
+              citationStates.get(event.seq),
+              sourcesShown?.seq,
+              replyRuns.get(event.seq),
+              event.payload.replyToSeq && quotes.requestAt(event.payload.replyToSeq),
+              log.newerCounts.get(event.seq),
+              ...names.values(),
+            ]
+          : [
+              quotes.highlighted,
+              Boolean(onRunAction),
+              event.payload.mentions?.map(nameOf).join(),
+              ...going,
+              ...going.map((run) => waitingFor.get(run.agentId)),
+              ...names.values(),
+            ];
+      }
+      default:
+        return [...names.values()];
     }
-    if (event.type === "message.posted") {
-      // The runs of its mentions, and who each waits for (#385), for their labels.
-      const going = [...runs.values()].filter((run) => run.triggerSeq === event.seq);
-      return [
-        quotes.highlighted,
-        Boolean(onRunAction),
-        ...(event.payload.mentions ?? []).map(nameOf),
-        ...going,
-        ...going.map((run) => log.typing.find((author) => author.id === run.agentId)),
-        ...names.values(),
-      ];
-    }
-    return [...names.values()];
   }
 
   function itemOf(event: (typeof shown)[number]) {
@@ -440,7 +445,7 @@ export function RoomConversation({
         {shown.map((event) => (
           <Fragment key={`event-${event.seq}`}>
             {dayAbove(`event-${event.seq}`)}
-            <ConversationItem event={event} deps={depsOf(event)} draw={() => itemOf(event)} />
+            <ConversationItem deps={depsOf(event)} draw={() => itemOf(event)} />
           </Fragment>
         ))}
         {log.pending.map((message) => (

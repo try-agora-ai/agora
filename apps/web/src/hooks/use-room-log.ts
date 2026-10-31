@@ -94,8 +94,9 @@ export function useRoomLog({
   const readSignal = useReadSignal(client, roomId);
   const [events, setEvents] = useState<RoomEvent[]>([]);
   const [pending, setPending] = useState<Outgoing[]>([]);
-  // #467: apart from the log, so someone typing or the same people present never render the conversation.
-  const [live] = useState(createLiveRoom);
+  // #467: apart from the log, so someone typing or the same people present never render the conversation; one for
+  // each Room opened, since the view of a Room is drawn anew for each.
+  const live = useRef(createLiveRoom()).current;
   const [history, setHistory] = useState<History>({ kind: "loading" });
   const [loadingOlder, setLoadingOlder] = useState(false);
   // An older page failed: it waits for "Try again" instead of being asked again on every scroll.
@@ -138,7 +139,6 @@ export function useRoomLog({
     let current = true;
     setEvents([]);
     setPending([]);
-    live.reset();
     setQuoted(new Map());
     askedQuoted.current = new Set();
     const retries = quoteRetries.current;
@@ -338,7 +338,7 @@ export function useRoomLog({
       // A quoted request still on its way answers into a set nobody reads, so it neither shows nor tries again.
       askedQuoted.current = new Set();
     };
-  }, [client, realtime, roomId, failureMessage, initialHistory, live]);
+  }, [client, realtime, roomId, failureMessage, initialHistory]);
 
   const firstSeq = events[0]?.seq;
   // seq has no gaps and starts at 1: anything above 1 on top means older events exist.

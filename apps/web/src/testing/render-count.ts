@@ -47,7 +47,8 @@ Object.assign(globalThis, {
   __REACT_DEVTOOLS_GLOBAL_HOOK__: {
     supportsFiber: true,
     renderers: new Map(),
-    inject: () => 1,
+    // The id React gives itself back on each commit, unused here.
+    inject: Object,
     checkDCE: () => undefined,
     onCommitFiberRoot: (_renderer: number, root: { current: Fiber }) => {
       if (!counting) return;

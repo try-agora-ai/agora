@@ -51,21 +51,6 @@ it("a change of who is present is told once; the same people again are not", () 
   expect(told()).toBe(1);
 });
 
-// fails if: a Room opened again keeps who typed or was present, or tells it when nobody was
-it("reset leaves nobody typing nor present, and tells it only if somebody was", () => {
-  const { live, told } = watched();
-  live.reset();
-  expect(told()).toBe(0);
-  live.setTyping(() => [{ type: "user", id: BEA }]);
-  live.setPresent([BEA]);
-
-  live.reset();
-
-  expect(live.typing()).toEqual([]);
-  expect(live.present()).toEqual([]);
-  expect(told()).toBe(4);
-});
-
 // fails if: a listener that stopped is still told
 it("a listener that stopped listening is no longer told", () => {
   const { live, told, stop } = watched();
