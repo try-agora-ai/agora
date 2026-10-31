@@ -7,10 +7,10 @@ import { RowMenu } from "./row-menu.tsx";
 
 /**
  * The columns of the People and Pending invites tables: name, role, agents or status, and the menu. #478: below the
- * breakpoint the role and the badge stack under the name, beside the menu.
+ * breakpoint the role and the badge stack under the name, aligned with it past the avatar, beside the menu.
  */
 export const PEOPLE_COLUMNS =
-  "grid grid-cols-[minmax(0,1fr)_32px] items-center gap-y-1 md:grid-cols-[minmax(0,1fr)_136px_200px_32px] max-md:[&>:nth-child(2)]:row-start-2 max-md:[&>:nth-child(3)]:row-start-3 max-md:[&>:nth-child(4)]:col-start-2 max-md:[&>:nth-child(4)]:row-start-1";
+  "grid grid-cols-[minmax(0,1fr)_32px] items-center gap-y-1 md:grid-cols-[minmax(0,1fr)_136px_200px_32px] max-md:[&>:nth-child(2)]:row-start-2 max-md:[&>:nth-child(3)]:row-start-3 max-md:[&>:nth-child(-n+3):not(:first-child)]:pl-10.5 max-md:[&>:nth-child(4)]:col-start-2 max-md:[&>:nth-child(4)]:row-start-1";
 
 type Props = {
   /** The name as the list shows it, "(you)" included. */
