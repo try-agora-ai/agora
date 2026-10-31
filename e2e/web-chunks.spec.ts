@@ -146,6 +146,8 @@ test("a Room opened before the Markdown parser arrives shows its replies formatt
     [`GET /api/rooms/${ROOM.id}/events`]: { status: 200, body: { events: EVENTS, lastSeq: 3 } },
     [`GET /api/rooms/${ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
     [`POST /api/rooms/${ROOM.id}/read`]: { status: 204 },
+    // #666: the runs behind the agent's replies, read for the header of each reply.
+    [`GET /api/rooms/${ROOM.id}/replies`]: { status: 200, body: { replies: [] } },
   });
   await page.setViewportSize({ width: 1280, height: 900 });
   // The page's cumulative layout shift, as the Web Vitals count it: every shift not caused by the person.
@@ -242,6 +244,8 @@ test("an Owner going to Manage before its chunk arrives keeps the sidebar and th
     "GET /api/me": SIGNED_IN,
     "GET /api/rooms": { status: 200, body: { rooms: [] } },
     "GET /api/members": new Promise<Reply>(() => undefined),
+    // #647: Work without Rooms reads the agents, for "Create your first agent".
+    "GET /api/agents": { status: 200, body: { agents: [], canCreate: true } },
   });
   const release = await holdChunk(page, /\/assets\/Members-[\w-]+\.js$/);
   await page.goto("/");
