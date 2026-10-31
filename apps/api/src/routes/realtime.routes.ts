@@ -79,8 +79,8 @@ function toTypingAuthorDto(author: TypingAuthor, nowMs: number): RealtimeTyping[
   const id = toPublicId("agent", author.id);
   if (!author.step) return { type: "agent", id };
   const elapsedMs = Math.max(0, nowMs - author.step.startedAtMs);
-  if (author.step.kind === "searching_library")
-    return { type: "agent", id, step: { kind: author.step.kind, elapsedMs } };
+  // #522: every step but a wait for another run is its kind alone.
+  if (author.step.kind !== "waiting_for_run") return { type: "agent", id, step: { kind: author.step.kind, elapsedMs } };
   // #385: the agent a waiting run waits for, by its public id.
   const agentId = toPublicId("agent", author.step.agentId);
   return { type: "agent", id, step: { kind: author.step.kind, agentId, elapsedMs } };

@@ -174,11 +174,11 @@ export function RoomConversation({
   }, [log.events, log.pending, log.loadingOlder, log.olderFailed, log.history.kind, log.typing, stickToBottom]);
 
   // Counted by agent, not by name: an archived Atlas still working and the new Atlas are two.
-  const writingAgents = [
-    ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => author.id)),
-  ].map(agentName);
-  const [step] = log.typing.flatMap((author) =>
-    author.type === "agent" && author.step?.kind === "searching_library"
+  const working = log.typing.flatMap((author) => (author.type === "agent" ? [author] : []));
+  const writingAgents = [...new Set(working.map((author) => author.id))].map(agentName);
+  // #522: every step but a wait for another run, which the line says on its own.
+  const [step] = working.flatMap((author) =>
+    author.step !== undefined && author.step.kind !== "waiting_for_run"
       ? [{ kind: author.step.kind, startedAt: author.step.startedAt }]
       : [],
   );

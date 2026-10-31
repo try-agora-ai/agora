@@ -242,7 +242,18 @@ it("the agent shows as writing from the moment its run works until its reply is 
   await postRunReply(deps, owner, { runId, text: "done" });
   await view.until([]);
 
-  expect(view.lists).toEqual([[{ type: "agent", id: agentId }], []]);
+  // #522: in between, the same agent alone, writing or having its reply checked, as a follower happens to see it.
+  expect([view.lists.at(0), view.lists.at(-1)]).toEqual([[{ type: "agent", id: agentId }], []]);
+  const writing = JSON.stringify([{ type: "agent", id: agentId }]);
+  const checking = JSON.stringify([
+    {
+      type: "agent",
+      id: agentId,
+      step: { kind: "checking_reply", startedAtMs: Date.parse("2026-01-01T00:00:00.000Z") },
+    },
+  ]);
+  const between = view.lists.slice(1, -1).map((list) => JSON.stringify(list));
+  expect(between.filter((seen) => seen !== writing && seen !== checking)).toEqual([]);
   await view.stop();
 });
 
