@@ -141,7 +141,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
               <LibraryListContent noun="Rooms" error={null} pending={reading.pending} onRetry={reading.retry} />
             )}
             {rooms.kind === "loaded" && (
-              <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
+              <div data-reflow="all-rooms" className="flex flex-col gap-1 rounded-xl border border-border py-2">
                 {/* The columns of the rows: #441, the last one for the row menu. */}
                 <div
                   aria-hidden
@@ -239,7 +239,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
               </div>
             )}
             {log?.kind === "loaded" && log.value.length > 0 && (
-              <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
+              <div data-reflow="log" className="flex flex-col gap-1 rounded-xl border border-border py-2">
                 <div aria-hidden className={`${COLUMNS_LOG} h-9 text-xs text-muted-foreground`}>
                   <span>Owner</span>
                   <span>Room</span>

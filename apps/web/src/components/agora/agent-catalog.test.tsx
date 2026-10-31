@@ -29,15 +29,19 @@ const OLD_ATLAS = agent("d3", "Atlas", { archived: true, description: "The first
 
 /** The agents whose editor the catalog opened (#431: a page, by its address). */
 let edited: string[] = [];
+/** The agents whose page the catalog opened (#429). */
+let opened: string[] = [];
 
 function renderCatalog(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch(routes);
   edited = [];
+  opened = [];
   render(
     <AgentCatalog
       client={createApiClient({ fetch: api.fetch })}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
+      onOpen={(agent) => opened.push(agent.name)}
       onNew={() => undefined}
       onEdit={(agent) => edited.push(agent.name)}
     />,
@@ -232,51 +236,13 @@ it("a search that finds nothing says so and Clear search brings the list back", 
   expect(names("Workspace agents")).toEqual(["Atlas", "Scout"]);
 });
 
-// fails if: the profile has no Edit or Archive at its foot, or they do not lead to the editor and the confirmation
-it("the profile ends in Archive and Edit, which open the confirmation and the editor", async () => {
-  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS], canCreate: true } } });
+// fails if: an agent of the catalog does not open its page (#429, in place of its profile's Sheet)
+it("an agent opens its page", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } } });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
-  let profile = await screen.findByRole("dialog", { name: "Atlas" });
-  fireEvent.click(within(profile).getByRole("button", { name: "Archive" }));
-  expect(await screen.findByRole("alertdialog", { name: "Archive Atlas?" })).toBeVisible();
-  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
-  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-
-  fireEvent.click(screen.getByRole("button", { name: "Atlas" }));
-  profile = await screen.findByRole("dialog", { name: "Atlas" });
-  fireEvent.click(within(profile).getByRole("button", { name: "Edit" }));
-  await waitFor(() => expect(edited).toEqual(["Atlas"]));
-});
-
-// fails if: an archived agent's profile does not say it is archived or offers no Restore
-it("an archived agent's profile is marked Archived and ends in Restore", async () => {
-  const api = renderCatalog({
-    "/api/agents": { status: 200, body: { agents: [OLD_ATLAS], canCreate: true } },
-    [`POST /api/agents/${OLD_ATLAS.id}/restore`]: { status: 200, body: { ...OLD_ATLAS, archived: false } },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Archived" }));
-
-  fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
-  const profile = await screen.findByRole("dialog", { name: "Atlas" });
-  expect(within(profile).getByText("Archived")).toBeVisible();
-  expect(within(profile).queryByRole("button", { name: "Edit" })).toBeNull();
-  fireEvent.click(within(profile).getByRole("button", { name: "Restore" }));
-
-  await waitFor(() => expect(api.requests).toContain(`POST /api/agents/${OLD_ATLAS.id}/restore`));
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Atlas" })).toBeNull());
-});
-
-// fails if: a person who may not manage the agent sees the profile's actions
-it("a person who may not manage the agent sees the profile without actions", async () => {
-  renderCatalog({
-    "/api/agents": { status: 200, body: { agents: [{ ...ATLAS, canManage: false }], canCreate: false } },
-  });
-
-  fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
-  const profile = await screen.findByRole("dialog", { name: "Atlas" });
-  expect(within(profile).queryByRole("button", { name: "Edit" })).toBeNull();
-  expect(within(profile).queryByRole("button", { name: "Archive" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Scout" }));
+  expect(opened).toEqual(["Scout"]);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 // fails if: the confirmation does not name the Rooms the agent is in, or names one the person cannot see
@@ -394,6 +360,7 @@ it("a slow reading is busy at once and draws three skeleton rows only after a se
         client={createApiClient({ fetch: fakeApiFetch({ "/api/agents": held.promise }).fetch })}
         failureText={() => "Could not reach Agora."}
         onSignedOut={() => undefined}
+        onOpen={() => undefined}
         onNew={() => undefined}
         onEdit={() => undefined}
       />,

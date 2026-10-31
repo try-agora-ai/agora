@@ -1,12 +1,12 @@
 import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { ProviderReturn } from "@/lib/connections.ts";
 import { AGENTS_PATH, CONNECTIONS_PATH, connectionPath, FILES_PATH, type Route } from "@/lib/route.ts";
 import { ConnectionList } from "./connection-list.tsx";
-import { ConnectionNotFound, ConnectionPage } from "./connection-page.tsx";
+import { ConnectionPage } from "./connection-page.tsx";
 import { FilesPage } from "./files-page.tsx";
+import { LibraryNotFound } from "./library-not-found.tsx";
 
 type Props = {
   route: Route;
@@ -33,15 +33,7 @@ type Props = {
 export function connectionsPageOf({ route, role, user, navigate, providerReturn, go, ...common }: Props): ReactNode {
   const ofConnections = route.kind === "connections" || route.kind === "files" || route.kind === "connection";
   if (ofConnections && role !== "owner") {
-    return (
-      <ConnectionNotFound
-        action={
-          <Button variant="outline" onClick={() => go(AGENTS_PATH)}>
-            Go to Agents
-          </Button>
-        }
-      />
-    );
+    return <LibraryNotFound destination="Agents" onBack={() => go(AGENTS_PATH)} />;
   }
   switch (route.kind) {
     case "connections":

@@ -1,9 +1,8 @@
 import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { AGENTS_PATH, type Route, SKILLS_PATH, skillPath } from "@/lib/route.ts";
-import { ConnectionNotFound } from "./connection-page.tsx";
+import { LibraryNotFound } from "./library-not-found.tsx";
 import { SkillPage } from "./skill-page.tsx";
 import { SkillsLibrary } from "./skills-library.tsx";
 
@@ -27,15 +26,7 @@ type Props = {
 export function skillsPageOf({ route, role, go, ...common }: Props): ReactNode {
   if (route.kind !== "skills" && route.kind !== "skill") return null;
   if (role !== "owner") {
-    return (
-      <ConnectionNotFound
-        action={
-          <Button variant="outline" onClick={() => go(AGENTS_PATH)}>
-            Go to Agents
-          </Button>
-        }
-      />
-    );
+    return <LibraryNotFound destination="Agents" onBack={() => go(AGENTS_PATH)} />;
   }
   if (route.kind === "skills") return <SkillsLibrary {...common} onOpen={(id) => go(skillPath(id))} />;
   // The `key` remounts the page when the address names another Skill, so nothing read for it stays.

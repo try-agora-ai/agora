@@ -6,14 +6,16 @@ import {
   Folder,
   Library,
   MessagesSquare,
+  PanelLeft,
   PanelsTopLeft,
   Plug,
   Settings2,
   Users,
   Wrench,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   Sidebar,
   SidebarContent,
@@ -23,6 +25,7 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import type { ListedRoom } from "@/lib/api.ts";
 import { initialsOf } from "@/lib/initials.ts";
@@ -44,6 +47,8 @@ import { RoomList } from "./room-list.tsx";
 import { Wordmark } from "./wordmark.tsx";
 
 type Common = {
+  /** #478: the page's address; a new one closes the drawer, so what was chosen in it opens with the drawer away. */
+  path?: string;
   user: MeResponse["user"];
   workspace: NonNullable<MeResponse["workspace"]>;
   onOpenWork: () => void;
@@ -117,13 +122,17 @@ export function AppSidebar(props: Props) {
     onOpenAccounts,
   } = props;
   const current = props.area;
+  const { isMobile, openMobile, setOpenMobile } = useSidebar();
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [props.path, setOpenMobile]);
   const areaButton = (area: typeof current) =>
     cn(
       "h-11 min-w-0 flex-col gap-0.5 rounded-md px-1 py-0 leading-3.5 font-normal hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4",
       current === area && "bg-[oklch(from_var(--sidebar)_calc(l+0.06)_c_h)]! text-sidebar-foreground font-medium",
     );
 
-  return (
+  const bar = (
     <Sidebar
       collapsible="none"
       role="navigation"
@@ -310,5 +319,28 @@ export function AppSidebar(props: Props) {
         />
       </SidebarFooter>
     </Sidebar>
+  );
+  if (!isMobile) return bar;
+  // #478 (WCAG 1.4.10): below the breakpoint the same sidebar is a drawer over the page, opened by a button in the top
+  // left corner, where the pages leave room for it; Esc or a click outside closes it, and the focus goes back to the
+  // button.
+  return (
+    <Sheet open={openMobile} onOpenChange={setOpenMobile}>
+      <SheetTrigger asChild>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label="Open sidebar"
+          className="fixed top-2.5 left-2 z-30 bg-background"
+        >
+          <PanelLeft aria-hidden />
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="left" className="w-auto gap-0 border-0 p-0 [&>button]:hidden">
+        <SheetTitle className="sr-only">Sidebar</SheetTitle>
+        <SheetDescription className="sr-only">Work, Library and Manage, and the Rooms.</SheetDescription>
+        {bar}
+      </SheetContent>
+    </Sheet>
   );
 }

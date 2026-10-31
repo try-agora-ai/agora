@@ -286,14 +286,21 @@ const TEN_MB = 10 * 1024 * 1024;
 // fails if: an attachment of 10 MB is refused, or a body past 10 MB and its form's room is read whole instead of
 // refused at once, as the API's own limit would (#709 review)
 it.each([
-  ["a file of 10 MB is kept", TEN_MB, "md", 201, undefined],
-  ["a body past the limit is refused before it is read", TEN_MB + 64 * 1024 + 1, "sh", 413, "payload_too_large"],
-] as const)("%s", async (_case, bytes, kind, status, code) => {
+  ["a file of 10 MB is kept", TEN_MB, "md", 201, [undefined, undefined]],
+  [
+    "a body past the limit is refused before it is read",
+    TEN_MB + 64 * 1024 + 1,
+    "sh",
+    413,
+    ["payload_too_large", "Attachment too large"],
+  ],
+] as const)("%s", async (_case, bytes, kind, status, problem) => {
   const { app } = appWith();
   const request = upload({ name: "big.md", kind: "md", body: "x".repeat(bytes) });
   request.body.set("metadata", String(request.body.get("metadata")).replace('"md"', `"${kind}"`));
 
   const answered = await app.request("/v1/attachments", request);
 
-  expect([answered.status, JSON.parse(await answered.text()).code]).toEqual([status, code]);
+  const body = JSON.parse(await answered.text());
+  expect([answered.status, [body.code, body.title]]).toEqual([status, problem]);
 });
