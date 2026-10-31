@@ -357,3 +357,28 @@ it("replaces a Tool's token under its grant and passes on a newer grant, a crede
     },
   ]);
 });
+
+// fails if: the vault's refusal of a catalog client of another issuer reaches the API as a failure, a 500 (#622)
+it("returns the vault's refusal of the catalog client's issuer as issuer_refused, and throws it without a client", async () => {
+  const vault = await fakeVault({ "/v1/mcp/authorization-url": problem(400, "invalid_request") });
+  const credentials = createVaultConnectionCredentials({ url: vault.url, token: TOKEN });
+  const input = {
+    workspaceId: WORKSPACE,
+    connectionId: CONNECTION,
+    serverUrl: "https://mcp.linear.test/mcp",
+    state: "s",
+    redirectUri: REDIRECT,
+  };
+  const client = {
+    clientId: "agora-linear",
+    clientSecret: null,
+    tokenEndpointAuthMethod: "none" as const,
+    issuer: "https://auth.linear.test",
+  };
+
+  const withClient = await credentials.mcpAuthorizationUrl({ ...input, client });
+  const withoutClient = await credentials.mcpAuthorizationUrl({ ...input, client: null }).catch(String);
+
+  expect(withClient).toEqual({ ok: false, error: { code: "issuer_refused" } });
+  expect(withoutClient).toBe("VaultError: The vault answered 400 invalid_request");
+});

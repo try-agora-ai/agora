@@ -161,6 +161,9 @@ export function createVaultConnectionCredentials(
       if (answer.ok) return ok(answer.value.authorization_url);
       if (answer.code === "server_address_refused") return err({ code: "server_refused" as const });
       if (answer.code === "registration_unavailable") return err({ code: "registration_unavailable" as const });
+      // #622: with a body this adapter builds, the one request the vault refuses is a catalog client whose issuer is not
+      // the authorization server the server names (#628); it says so only in the detail, which is never read here.
+      if (answer.code === "invalid_request" && client !== null) return err({ code: "issuer_refused" as const });
       if (answer.code === "provider_unavailable" || answer.code === "unreachable") {
         return err({ code: "provider_unavailable" as const });
       }

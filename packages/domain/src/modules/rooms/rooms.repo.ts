@@ -1178,3 +1178,102 @@ export async function listMembersOfWorkspaceRooms(
     .orderBy(asc(roomMember.createdAt), asc(roomMember.id));
   return rows.map((row) => ({ ...row, role: asRole(row.role) }));
 }
+
+/** #651: the query as a pattern of ILIKE that matches its characters only: `%`, `_` and `\\` are escaped. */
+const containing = (term: string) => `%${term.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+
+/** #651: the Rooms the caller is an active member of whose name contains the term, by name. */
+export async function searchRoomsOfCaller(
+  db: Db | Tx,
+  auth: AuthContext,
+  term: string,
+  limit: number,
+): Promise<Array<{ id: string; name: string; membership: Membership }>> {
+  const rows = await db
+    .select({ id: room.id, name: room.name, role: roomMember.role, status: roomMember.status })
+    .from(roomMember)
+    .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, auth.userId),
+        eq(roomMember.status, "active"),
+        sql`${room.name} ilike ${containing(term)}`,
+      ),
+    )
+    .orderBy(asc(room.name), asc(room.id))
+    .limit(limit);
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    membership: { role: asRole(row.role), status: asStatus(row.status) },
+  }));
+}
+
+/**
+ * #651: the messages whose text contains the term, in the Rooms the caller is an active member of, the most recent
+ * first. Read through the caller's memberships, so a Room they are not in is never scanned.
+ */
+export async function searchMessagesOfCaller(
+  db: Db | Tx,
+  auth: AuthContext,
+  term: string,
+  limit: number,
+): Promise<
+  Array<{
+    roomId: string;
+    roomName: string;
+    seq: number;
+    author: { type: "user" | "agent"; id: string };
+    createdAt: Date;
+    text: string;
+    membership: Membership;
+  }>
+> {
+  const text = sql<string>`${roomEvent.payload} ->> 'text'`;
+  const rows = await db
+    .select({
+      roomId: roomEvent.roomId,
+      roomName: room.name,
+      seq: roomEvent.seq,
+      authorType: roomEvent.authorType,
+      authorId: roomEvent.authorId,
+      createdAt: roomEvent.createdAt,
+      text,
+      role: roomMember.role,
+      status: roomMember.status,
+    })
+    .from(roomMember)
+    .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
+    .innerJoin(
+      roomEvent,
+      and(eq(roomEvent.roomId, roomMember.roomId), eq(roomEvent.workspaceId, roomMember.workspaceId)),
+    )
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, auth.userId),
+        eq(roomMember.status, "active"),
+        eq(roomEvent.type, "message.posted"),
+        sql`${text} ilike ${containing(term)}`,
+      ),
+    )
+    .orderBy(desc(roomEvent.createdAt), desc(roomEvent.seq))
+    .limit(limit);
+  return rows.flatMap((row) => {
+    // A message is written by a person or an agent; the check constraint keeps the id for both.
+    const type = row.authorType === "user" ? "user" : row.authorType === "agent" ? "agent" : null;
+    if (type === null || row.authorId === null) return [];
+    return [
+      {
+        roomId: row.roomId,
+        roomName: row.roomName,
+        seq: row.seq,
+        author: { type, id: row.authorId },
+        createdAt: row.createdAt,
+        text: row.text,
+        membership: { role: asRole(row.role), status: asStatus(row.status) },
+      },
+    ];
+  });
+}

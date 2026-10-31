@@ -38,3 +38,4 @@ export {
 } from "./telemetry.ts";
 export { recordReplyCitations } from "./tool-metrics.ts";
 export { recordUpsertEnd, recordUpsertLaunchRecovery } from "./upsert-metrics.ts";
+export { recordWorkSearch } from "./work-search-metrics.ts";

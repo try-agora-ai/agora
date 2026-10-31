@@ -1,0 +1,140 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+import { NO_ROOMS, renderApp, SIGNED_IN } from "../testing/render-app.tsx";
+
+// #622: an Owner connects a Tool by signing in at its server (OAuth), comes back to it, and reconnects it the same way,
+// against the API faked at the network edge.
+
+afterEach(cleanup);
+
+const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a5d1", name: "Ana Lima" };
+const TOOL_ID = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c1";
+const AUTHORIZE = "https://mcp.linear.app/authorize?state=s";
+const LINEAR = {
+  id: TOOL_ID,
+  name: "Linear",
+  serverUrl: "https://mcp.linear.app/mcp",
+  audience: null,
+  account: { name: "Linear" },
+  connectedBy: ANA,
+  connectedAt: "2026-10-25T13:14:00.000Z",
+  needsReconnecting: false,
+  needsReconnectingSince: null,
+  authMethod: "oauth" as const,
+  operations: [
+    { name: "list_issues", description: null, inputSchema: { type: "object" }, access: "write", readOnlyHint: true },
+  ],
+};
+const REFUSED = { ...LINEAR, needsReconnecting: true, needsReconnectingSince: "2026-10-24T10:30:00.000Z" };
+const COLLECTIONS = { status: 200, body: { collections: [], canCreate: true } };
+const BASE = { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/collections": COLLECTIONS };
+const START = { status: 200, body: { authorizationUrl: AUTHORIZE } };
+
+// fails if: Add tool does not sign in by default, sends anything but the server asked for, or does not leave for it
+it("Add tool signs in at Linear by default: Continue to Linear asks the API and leaves for the server", async () => {
+  const { api, visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "POST /api/library/tools/oauth/start": START,
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const dialog = screen.getByRole("dialog", { name: "Add tool" });
+
+  expect(within(dialog).getByRole("tab", { name: "Sign in" })).toHaveAttribute("aria-selected", "true");
+  expect(within(dialog).queryByLabelText("API key")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Linear" }));
+
+  await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
+  expect(api.bodies.at(-1)).toEqual({ name: "Linear", serverUrl: "https://mcp.linear.app/mcp", audience: null });
+});
+
+// fails if: the refusal of a server signing in elsewhere than the catalog says is not shown, or blamed on the address
+it("a server whose sign-in is not the catalog's says so in the dialog, and nothing leaves", async () => {
+  const detail =
+    "This server signs in somewhere else than the catalog says. Check the address, or connect it with an API key.";
+  const { visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "POST /api/library/tools/oauth/start": {
+        status: 422,
+        body: { type: "about:blank", title: "No", status: 422, code: "tool_server_refused", detail },
+      },
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue to Linear" }));
+
+  expect(await within(screen.getByRole("dialog", { name: "Add tool" })).findByText(detail)).toBeVisible();
+  expect(visited).toEqual([]);
+});
+
+// fails if: the return does not land on the Tool with what happened, or the query stays in the address
+it("the return with connected lands on the Tool's page, says it is connected, and leaves the address clean", async () => {
+  renderApp(
+    { ...BASE, [`/api/library/tools/${TOOL_ID}`]: { status: 200, body: LINEAR } },
+    `/library/tools?connected=${TOOL_ID}`,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Linear" })).toBeVisible();
+  expect(
+    screen.getByText(
+      "Linear is connected with the shared account you signed in with. Every operation needs approval until you mark it Read, and agents can use it in every Room of the workspace until you choose an audience.",
+    ),
+  ).toBeVisible();
+  expect(window.location.pathname).toBe(`/library/tools/${TOOL_ID}`);
+  expect(window.location.search).toBe("");
+});
+
+// fails if: a refused return lands without saying why, or says it in another words than the code means
+it("the return with an error lands on the list and says why nothing changed", async () => {
+  renderApp(
+    { ...BASE, "/api/library/tools": { status: 200, body: { tools: [LINEAR] } } },
+    "/library/tools?error=oauth_denied",
+  );
+
+  expect(
+    await screen.findByText("The server didn't give Agora access, so nothing changed. Try again and choose Allow."),
+  ).toBeVisible();
+  expect(within(await screen.findByRole("listitem", { name: "Linear" })).getByText("Shared")).toBeVisible();
+});
+
+// fails if: a Tool connected by sign-in that needs reconnecting offers Replace token, or Reconnect does not leave for
+// the server's sign-in of that Tool
+it("a Tool connected by sign-in that needs reconnecting offers Reconnect, on its row and its page", async () => {
+  const { api, visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [REFUSED] } },
+      [`/api/library/tools/${TOOL_ID}`]: { status: 200, body: REFUSED },
+      [`POST /api/library/tools/${TOOL_ID}/reconnect`]: [START, START],
+    },
+    "/library/tools",
+  );
+  const row = await screen.findByRole("listitem", { name: "Linear" });
+
+  expect(within(row).queryByRole("button", { name: "Replace token" })).toBeNull();
+  fireEvent.click(within(row).getByRole("button", { name: "Reconnect" }));
+  await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
+
+  window.history.pushState(null, "", `/library/tools/${TOOL_ID}`);
+  cleanup();
+  const page = renderApp(
+    {
+      ...BASE,
+      [`/api/library/tools/${TOOL_ID}`]: { status: 200, body: REFUSED },
+      [`POST /api/library/tools/${TOOL_ID}/reconnect`]: START,
+    },
+    `/library/tools/${TOOL_ID}`,
+  );
+  await screen.findByRole("heading", { name: "Linear" });
+  expect(screen.queryByRole("button", { name: "Replace token" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Update list" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+  await waitFor(() => expect(page.visited).toEqual([AUTHORIZE]));
+  expect(api.requests).toContain(`POST /api/library/tools/${TOOL_ID}/reconnect`);
+});

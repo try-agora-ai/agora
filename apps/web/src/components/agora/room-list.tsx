@@ -6,6 +6,7 @@ import type { ListedRoom } from "@/lib/api.ts";
 import { roomPath } from "@/lib/route.ts";
 import { Item } from "./item.tsx";
 import { LoadError } from "./load-error.tsx";
+import { Shortcut } from "./shortcut.tsx";
 
 type Props = {
   /** `null` while the list loads; State=Empty is an empty list. */
@@ -34,11 +35,14 @@ export function RoomList({ rooms, error, selectedRoomId, onOpenRoom, onNewRoom, 
         >
           Rooms
         </SidebarGroupLabel>
+        {/* #651: C opens New Room, as the Dust's C opens a new conversation. */}
+        <Shortcut keys="C" className="mr-1" />
         <Button
           variant="ghost"
           size="icon-xs"
           className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&_svg:not([class*='size-'])]:size-6"
           aria-label="New Room"
+          aria-keyshortcuts="C"
           onClick={onNewRoom}
         >
           <Plus />
