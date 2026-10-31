@@ -41,6 +41,8 @@ type ProblemCode =
   | "unavailable"
   | "source_unavailable"
   | "root_not_found"
+  // #709 review: an attachment's body past its limit.
+  | "payload_too_large"
   | "internal";
 
 function problem(c: Context, status: ContentfulStatusCode, code: ProblemCode, title: string) {
@@ -62,6 +64,12 @@ const toStoredFile = (file: FileView): z.infer<typeof ConnectorsContract.StoredF
   created_at: file.createdAt.toISOString(),
   uploaded_by: file.uploadedBy === null ? null : toPublicId("user", file.uploadedBy),
 });
+
+/**
+ * #709 review: a message's attachment is at most 10 MB, which the API checked; with room for the form's parts, and no
+ * more than that even if a caller with the token sends more.
+ */
+const ATTACHMENT_BODY_MAX_BYTES = 10 * 1024 * 1024 + 64 * 1024;
 
 const toStoredAttachment = (row: AttachmentRow): z.infer<typeof ConnectorsContract.StoredAttachment> => ({
   file_id: toPublicId("file", row.id),
@@ -205,25 +213,32 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       return c.json(toStoredFile(stored.value), 202);
     })
     // #709: a file sent with a message of a Room, in two parts: `metadata` (JSON) and `file`. Not sent to the Core.
-    .post("/attachments", bodyLimit({ maxSize: MAX_BODY_BYTES }), async (c) => {
-      const form = await c.req.parseBody().catch(() => undefined);
-      const metadata = ConnectorsContract.AttachmentMetadata.safeParse(parseJson(form?.metadata));
-      const file = form?.file;
-      // ADR-0014: the name is neither echoed in an error nor logged.
-      if (!metadata.success || !(file instanceof File)) {
-        return problem(c, 400, "invalid_request", "Invalid attachment");
-      }
-      // The schema checked each prefix: what follows it is the bare id (ADR-0013).
-      const stored = await storeAttachment(deps, {
-        workspaceId: metadata.data.workspace_id.slice("workspace_".length),
-        roomId: metadata.data.room_id.slice("room_".length),
-        name: metadata.data.name,
-        kind: metadata.data.kind,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-        uploadedBy: metadata.data.uploaded_by.slice("user_".length),
-      });
-      return c.json(toStoredAttachment(stored), 201);
-    })
+    .post(
+      "/attachments",
+      bodyLimit({
+        maxSize: ATTACHMENT_BODY_MAX_BYTES,
+        onError: (c) => problem(c, 413, "payload_too_large", "Attachment too large"),
+      }),
+      async (c) => {
+        const form = await c.req.parseBody().catch(() => undefined);
+        const metadata = ConnectorsContract.AttachmentMetadata.safeParse(parseJson(form?.metadata));
+        const file = form?.file;
+        // ADR-0014: the name is neither echoed in an error nor logged.
+        if (!metadata.success || !(file instanceof File)) {
+          return problem(c, 400, "invalid_request", "Invalid attachment");
+        }
+        // The schema checked each prefix: what follows it is the bare id (ADR-0013).
+        const stored = await storeAttachment(deps, {
+          workspaceId: metadata.data.workspace_id.slice("workspace_".length),
+          roomId: metadata.data.room_id.slice("room_".length),
+          name: metadata.data.name,
+          kind: metadata.data.kind,
+          bytes: new Uint8Array(await file.arrayBuffer()),
+          uploadedBy: metadata.data.uploaded_by.slice("user_".length),
+        });
+        return c.json(toStoredAttachment(stored), 201);
+      },
+    )
     // #709: the attachments of a Room among the ids asked, as a message that names them is posted.
     .get("/attachments", async (c) => {
       const query = ConnectorsContract.AttachmentListQuery.safeParse(c.req.query());

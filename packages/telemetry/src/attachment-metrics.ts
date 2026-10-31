@@ -12,6 +12,7 @@ export type AttachmentUploadOutcome =
   | "not_a_member"
   | "room_archived"
   | "file_too_large"
+  | "file_name_too_long"
   | "file_type_not_supported";
 
 /** A file sent with a message, counted by its outcome only: no workspace, Room, name nor size (ADR-0014). */

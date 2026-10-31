@@ -234,11 +234,7 @@ export function createConnectorsLibrarySources(
         room_id: toPublicId("room", roomId),
         file_ids: ids.map((id) => toPublicId("file", id)).join(","),
       });
-      const answer = await call(
-        `/v1/attachments?${query}`,
-        { method: "GET" },
-        ConnectorsContract.AttachmentListResponse,
-      );
+      const answer = await call(`/v1/attachments?${query}`, {}, ConnectorsContract.AttachmentListResponse);
       return answer.attachments.map(toAttachment);
     },
 
@@ -249,7 +245,7 @@ export function createConnectorsLibrarySources(
       });
       const answer = await send(
         `/v1/attachments/${toPublicId("file", id)}/url?${query}`,
-        { method: "GET" },
+        {},
         ConnectorsContract.FileUrlResponse,
       );
       if (answer.ok) return answer.value.url;

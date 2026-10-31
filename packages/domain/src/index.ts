@@ -117,6 +117,7 @@ export {
 } from "./modules/library/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_NAME_LENGTH,
   acceptInviteIntoDefaultRoom,
   addRoomAgent,
   addRoomMember,

@@ -11,6 +11,8 @@ import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 
 /** Founder's decision on #709: 10 MB a file. */
 export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+/** #709 review: the longest name the Connectors keep. */
+export const ATTACHMENT_MAX_NAME_LENGTH = 255;
 
 // The type is told by the name, its last extension in any case: the browser's content type varies by system.
 const KINDS = new Map<string | undefined, AttachmentKind>([
@@ -34,6 +36,7 @@ type UploadError =
   | { code: "not_a_member" }
   | { code: "room_archived" }
   | { code: "file_too_large" }
+  | { code: "file_name_too_long" }
   | { code: "file_type_not_supported" };
 
 /** Who may write in the Room sends a file to it, before the message that names it. */
@@ -47,6 +50,7 @@ export async function uploadAttachment(
   if (!canPostMessage(auth, access.value)) return err({ code: "not_a_member" });
   if (access.value.archived) return err({ code: "room_archived" });
   if (input.content.byteLength > ATTACHMENT_MAX_BYTES) return err({ code: "file_too_large" });
+  if (input.name.length > ATTACHMENT_MAX_NAME_LENGTH) return err({ code: "file_name_too_long" });
   const kind = KINDS.get(/\.([^.]+)$/.exec(input.name.toLowerCase())?.[1]);
   if (kind === undefined) return err({ code: "file_type_not_supported" });
   return ok(

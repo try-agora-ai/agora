@@ -9,11 +9,15 @@ import {
   WorkspaceResponse,
 } from "@agora/contracts";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 
 // #709: a file sent with a message of a Room, through the routes the composer calls.
+
+// Before any upload: the count of uploads is bound to the provider of its first use.
+const uploadsCounted = recordMetricsInMemory();
 
 type App = ReturnType<typeof createApp>;
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -271,4 +275,71 @@ it("a message with a mention and a file answers both, and one without files has 
     attachments: [sent],
   });
   expect(plain.payload).toEqual({ text: "plain" });
+});
+
+// fails if: a body past the limit is read to the end before it is refused, which a form without a file shows: read
+// whole, it would be refused as invalid instead (#709 review)
+it("a body past the limit is refused as too large before its form is read", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, roomId } = await generalOf(app, deps, ada, "Acme");
+  const form = new FormData();
+  form.set("note", new Blob([new Uint8Array(10 * 1024 * 1024 + 64 * 1024 + 1)]), "note.pdf");
+
+  const refused = await expectJson(
+    await app.request(`/rooms/${roomId}/attachments`, { method: "POST", headers: session, body: form }),
+    413,
+    Problem,
+  );
+
+  expect([refused.code, refused.detail]).toEqual(["payload_too_large", "file: Send a file of at most 10 MB."]);
+});
+
+// fails if: a name the Connectors cannot keep is sent to them, failing there, instead of refused with what to do
+// (#709 review)
+it("a file named past 255 characters is refused, and one of 255 is kept", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, roomId } = await generalOf(app, deps, ada, "Acme");
+  const named = (length: number) => `${"a".repeat(length - 3)}.md`;
+
+  const kept = await upload(app, session, roomId, { name: named(255), body: "# Plan" });
+  const refused = await expectJson(
+    await upload(app, session, roomId, { name: named(256), body: "# Plan" }),
+    400,
+    Problem,
+  );
+
+  expect(kept.status).toBe(201);
+  expect([refused.code, refused.detail]).toEqual([
+    "validation_failed",
+    "file: Use a file name of at most 255 characters.",
+  ]);
+});
+
+// fails if: an upload is not counted by its outcome, or its count carries anything else (ADR-0014)
+it("each upload is counted by its outcome only", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, roomId } = await generalOf(app, deps, ada, "Acme");
+  // The count adds up over the file's tests: what this one sends is what it adds.
+  const counted = async () =>
+    new Map(
+      (await uploadsCounted("agora.room.attachment.upload.count")).map((point) => [
+        JSON.stringify(point.attributes),
+        point.value,
+      ]),
+    );
+  const before = await counted();
+
+  await upload(app, session, roomId, { name: "Plan.md", body: "# Plan" });
+  await upload(app, session, roomId, { name: "run.sh", body: "echo" });
+  await upload(app, session, roomId, { name: "Big.pdf", body: new Uint8Array(11 * 1024 * 1024) });
+
+  const after = await counted();
+  const added = ["accepted", "file_type_not_supported", "file_too_large"].map((outcome) => {
+    const key = JSON.stringify({ "agora.room.attachment.upload.outcome": outcome });
+    return Number(after.get(key) ?? 0) - Number(before.get(key) ?? 0);
+  });
+  expect(added).toEqual([1, 1, 1]);
 });

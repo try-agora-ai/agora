@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing/otlp-receiver.ts",
+    "./testing/metrics": "./src/testing/metrics.ts",
     "./workflow": "./src/workflow.ts"
   },
   "scripts": {

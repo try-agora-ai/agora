@@ -67,6 +67,8 @@ it.each([
   ["a file over 10 MB", "Big.pdf", 10 * 1024 * 1024 + 1, "file_too_large"],
   ["a script", "run.sh", 10, "file_type_not_supported"],
   ["a file without a type", "README", 10, "file_type_not_supported"],
+  // #709 review: the Connectors keep a name of at most 255 characters.
+  ["a file named past 255 characters", `${"a".repeat(253)}.md`, 10, "file_name_too_long"],
 ])("%s is refused", async (_case, name, size, code) => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
@@ -77,8 +79,8 @@ it.each([
   expect(sent).toEqual({ ok: false, error: { code } });
 });
 
-// fails if: a file of exactly 10 MB, or an image named in capitals, is refused
-it("a file of exactly 10 MB and an image named in capitals are kept", async () => {
+// fails if: a file of exactly 10 MB, an image named in capitals, or a name of 255 characters is refused
+it("a file of exactly 10 MB, an image named in capitals and a name of 255 characters are kept", async () => {
   const deps = makeTestDeps();
   const { auth } = await ownerOfNewWorkspace(deps, ada);
   const roomId = await roomOf(deps, auth);
@@ -89,8 +91,17 @@ it("a file of exactly 10 MB and an image named in capitals are kept", async () =
     content: new Uint8Array(10 * 1024 * 1024),
   });
   const photo = await uploadAttachment(deps, auth, { roomId, name: "Board.JPEG", content: new Uint8Array(3) });
+  const named = await uploadAttachment(deps, auth, {
+    roomId,
+    name: `${"a".repeat(252)}.md`,
+    content: new Uint8Array(3),
+  });
 
-  expect([pdf.ok && pdf.value.kind, photo.ok && photo.value.kind]).toEqual(["pdf", "jpg"]);
+  expect([pdf.ok && pdf.value.kind, photo.ok && photo.value.kind, named.ok && named.value.name.length]).toEqual([
+    "pdf",
+    "jpg",
+    255,
+  ]);
 });
 
 // fails if: someone who cannot write in the Room sends a file to it, or one of another workspace learns it exists

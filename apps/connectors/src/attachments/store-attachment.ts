@@ -20,6 +20,13 @@ const CONTENT_TYPES: Record<AttachmentKind, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
+/**
+ * #709 review: the attachment downloads as a file under the name it was sent with, never shown in place;
+ * `filename*` escaped as RFC 5987 asks (`encodeURIComponent` leaves `'()*`, which it does not allow).
+ */
+const dispositionOf = (name: string) =>
+  `attachment; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+
 /** How long the address of an attachment lasts: as for a file of the Library (#250). */
 const URL_LIFETIME_SECONDS = 300;
 
@@ -61,6 +68,10 @@ export async function attachmentUrl(
   const [found] = await findAttachments(deps.db, { ...input, ids: [input.id] });
   if (found === undefined) return undefined;
   const now = deps.clock.now();
-  const url = await deps.blobs.temporaryUrl(found.blobKey, { now, expiresInSeconds: URL_LIFETIME_SECONDS });
+  const url = await deps.blobs.temporaryUrl(found.blobKey, {
+    now,
+    expiresInSeconds: URL_LIFETIME_SECONDS,
+    response: { disposition: dispositionOf(found.name), contentType: CONTENT_TYPES[found.kind] },
+  });
   return { url, expiresAt: new Date(now.getTime() + URL_LIFETIME_SECONDS * 1000) };
 }

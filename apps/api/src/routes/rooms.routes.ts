@@ -219,8 +219,8 @@ export const roomRoutes = (deps: Deps) =>
         mentions: mentions.flatMap((mention) => fromMentionDto(mention) ?? []),
         mentionSpans: mentionSpans.flatMap((span) => fromMentionDto(span) ?? []),
         openedAtSeq,
-        // The schema already checked each prefix.
-        attachments: attachments?.flatMap((id) => fromPublicId("file", id) ?? []),
+        // The schema checked each prefix: what follows it is the bare id (ADR-0013).
+        attachments: attachments?.map((id) => id.slice("file_".length)),
       });
       if (!result.ok) {
         switch (result.error.code) {
@@ -329,7 +329,7 @@ export const roomRoutes = (deps: Deps) =>
     })
     // The sub-apps sit behind the session and workspace check above.
     .route("/", roomAgentRoutes(deps))
-    .route("/", roomAttachmentRoutes(deps))
+    .route("/:roomId", roomAttachmentRoutes(deps))
     .route("/", roomCitationRoutes(deps))
     .route("/", roomCollectionRoutes(deps))
     .route("/", roomMemberRoutes(deps))

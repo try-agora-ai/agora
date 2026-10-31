@@ -258,3 +258,42 @@ it("an address for an id of another kind is not found", async () => {
     body: { code: "not_found", title: "Not found" },
   });
 });
+
+// fails if: the address lets the storage show the attachment in place, or names the download otherwise than it was sent,
+// escaped as RFC 5987 asks (#709 review)
+it.each([
+  ["Plan.md", "attachment; filename*=UTF-8''Plan.md"],
+  ["Relatório (v2)'s *final*.md", "attachment; filename*=UTF-8''Relat%C3%B3rio%20%28v2%29%27s%20%2Afinal%2A.md"],
+])("the address of %s downloads it as a file under its name", async (name, disposition) => {
+  const { app } = appWith();
+  const stored = await sendAttachment(app, name);
+
+  const { url } = ConnectorsContract.FileUrlResponse.parse(
+    await (await app.request(urlOf(stored.file_id, workspaceA, roomA), { headers: auth })).json(),
+  );
+  const downloaded = await fetch(url);
+
+  const signed = new URL(url).searchParams;
+  expect([signed.get("response-content-disposition"), signed.get("response-content-type")]).toEqual([
+    disposition,
+    "text/markdown; charset=utf-8",
+  ]);
+  expect([downloaded.status, downloaded.headers.get("content-disposition")]).toEqual([200, disposition]);
+});
+
+const TEN_MB = 10 * 1024 * 1024;
+
+// fails if: an attachment of 10 MB is refused, or a body past 10 MB and its form's room is read whole instead of
+// refused at once, as the API's own limit would (#709 review)
+it.each([
+  ["a file of 10 MB is kept", TEN_MB, "md", 201, undefined],
+  ["a body past the limit is refused before it is read", TEN_MB + 64 * 1024 + 1, "sh", 413, "payload_too_large"],
+] as const)("%s", async (_case, bytes, kind, status, code) => {
+  const { app } = appWith();
+  const request = upload({ name: "big.md", kind: "md", body: "x".repeat(bytes) });
+  request.body.set("metadata", String(request.body.get("metadata")).replace('"md"', `"${kind}"`));
+
+  const answered = await app.request("/v1/attachments", request);
+
+  expect([answered.status, JSON.parse(await answered.text()).code]).toEqual([status, code]);
+});
