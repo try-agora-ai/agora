@@ -10,13 +10,7 @@ type Run = WorkspaceRunsResponse["runs"][number];
  * rest, and the gap went from 16 to 12, to fit 1440.
  */
 export const RUN_COLUMNS =
-  "flex flex-wrap items-center gap-x-3 gap-y-1 px-3 md:grid md:grid-cols-[minmax(0,1fr)_120px_112px_64px_40px_88px_64px_128px_88px_88px] md:gap-3";
-/**
- * #478: below the breakpoint the columns wrap under the agent, and a value that does not say what it is carries the
- * name of its column (`data-label`), shown before it.
- */
-const STACKED =
-  "max-md:[&>:first-child]:basis-full max-md:[&>[data-label]]:before:mr-1 max-md:[&>[data-label]]:before:text-muted-foreground max-md:[&>[data-label]]:before:content-[attr(data-label)]";
+  "grid grid-cols-[minmax(0,1fr)_120px_112px_64px_40px_88px_64px_128px_88px_88px] items-center gap-3 px-3";
 
 type Look = { label: string; variant: "secondary" | "outline" | "destructive" };
 
@@ -52,9 +46,9 @@ const CHECKER: Record<NonNullable<Run["checker"]>, Look> = {
 };
 
 /** A decision as a Badge, or a dash while there is none. */
-function Decision({ look, label }: { look: Look | null; label: string }) {
+function Decision({ look }: { look: Look | null }) {
   return (
-    <span data-label={label} className="flex min-w-0 items-center">
+    <span className="flex min-w-0 items-center">
       {look === null ? (
         <span className="text-muted-foreground">—</span>
       ) : (
@@ -122,11 +116,11 @@ export function RunRow({ run, open, onOpen }: { run: Run; open: boolean; onOpen:
     <li>
       <button
         type="button"
+        data-reflow="runs"
         onClick={onOpen}
         className={cn(
           RUN_COLUMNS,
-          STACKED,
-          "w-full rounded-md py-2 text-left text-13 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring md:h-13 md:py-0",
+          "h-13 w-full rounded-md text-left text-13 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring",
           open && "bg-muted hover:bg-muted",
         )}
       >
@@ -138,15 +132,11 @@ export function RunRow({ run, open, onOpen }: { run: Run; open: boolean; onOpen:
           <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="truncate">{run.roomName}</span>
         </span>
-        <span data-label="Asked by" className="truncate">
-          {run.requesterName}
-        </span>
-        <span data-label="Duration">{formatDuration(run.durationMs)}</span>
-        <span data-label="Steps">{run.steps}</span>
-        <span data-label="Tokens">{`${formatTokens(run.inputTokens)} / ${formatTokens(run.outputTokens)}`}</span>
-        <span data-label="Cost" className="font-medium">
-          {formatRunCost(run.costMicroUsd)}
-        </span>
+        <span className="truncate">{run.requesterName}</span>
+        <span>{formatDuration(run.durationMs)}</span>
+        <span>{run.steps}</span>
+        <span>{`${formatTokens(run.inputTokens)} / ${formatTokens(run.outputTokens)}`}</span>
+        <span className="font-medium">{formatRunCost(run.costMicroUsd)}</span>
         <span className="flex min-w-0 flex-col items-start gap-0.5">
           <Badge variant={state.variant}>{state.label}</Badge>
           {reason && (
@@ -155,8 +145,8 @@ export function RunRow({ run, open, onOpen }: { run: Run; open: boolean; onOpen:
             </span>
           )}
         </span>
-        <Decision label="Gate" look={gateLook(run.gate)} />
-        <Decision label="Checker" look={run.checker === null ? null : CHECKER[run.checker]} />
+        <Decision look={gateLook(run.gate)} />
+        <Decision look={run.checker === null ? null : CHECKER[run.checker]} />
       </button>
     </li>
   );
