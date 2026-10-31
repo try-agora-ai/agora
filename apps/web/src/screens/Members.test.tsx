@@ -111,6 +111,8 @@ it("People that fails to load says Couldn’t load people, and Try again reads i
   renderApp({ "/api/me": SIGNED_IN, [MEMBERS]: [{ status: 503, body: {} }, ACME] }, PATH);
 
   expect(await screen.findByRole("heading", { name: "Couldn’t load people" })).toBeVisible();
+  // Said once, in the list's place, not again above it.
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Invite people" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await peopleList()).toBeVisible();
