@@ -140,6 +140,8 @@ export const OwnToolAccountListResponse = z.strictObject({
       serverUrl: z.string(),
       audience: z.strictObject({ collectionId: CollectionId, name: z.string() }).nullable(),
       connectedAt: z.iso.datetime().nullable(),
+      /** #625: a run's server refused the person's account: they connect it again. */
+      needsReconnecting: z.boolean(),
     }),
   ),
 });

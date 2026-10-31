@@ -29,6 +29,8 @@ const NEEDS_APPROVAL = "This action needs approval, which is not available yet."
 /** #386: what stands for the result of a write while the Room decides it; the reply pauses on it. */
 const APPROVAL_ASKED = "This action waits for the approval of a person in the Room: nothing was done yet.";
 const TOOL_TOKEN_REFUSED = "The Tool's account needs reconnecting by an Owner of the workspace: nothing was done.";
+// #625: on a personal Tool, the account of who asked, which they reconnect themselves.
+const OWN_ACCOUNT_REFUSED = "Your own account on this Tool needs reconnecting, in My accounts: nothing was done.";
 const TOOL_UNAVAILABLE = "The Tool did not answer: nothing was done.";
 
 /** E2: how long a read may take, and how much of what it returns reaches the model. */
@@ -178,7 +180,7 @@ function operationTool(
         if (token.error.code !== "credential_invalid") return ended(TOOL_UNAVAILABLE, "unavailable");
         // #642 (ADR-0077): the vault's renewal met `invalid_grant`, which is the server refusing the account too.
         await markToolNeedsReconnecting(deps, auth, current, current.credentialGrant);
-        return ended(TOOL_TOKEN_REFUSED, "token_refused");
+        return ended(current.accountOwner === null ? TOOL_TOKEN_REFUSED : OWN_ACCOUNT_REFUSED, "token_refused");
       }
       const called = await deps.toolServer.callOperation(
         { url: current.serverUrl, token: token.value.token },
@@ -187,7 +189,7 @@ function operationTool(
       if (!called.ok) {
         if (called.error.code !== "token_refused") return ended(TOOL_UNAVAILABLE, "unavailable");
         await markToolNeedsReconnecting(deps, auth, current, token.value.grant);
-        return ended(TOOL_TOKEN_REFUSED, "token_refused");
+        return ended(current.accountOwner === null ? TOOL_TOKEN_REFUSED : OWN_ACCOUNT_REFUSED, "token_refused");
       }
       return ended(labelled(current, operation, called.value), called.value.isError ? "error" : "ok");
     },

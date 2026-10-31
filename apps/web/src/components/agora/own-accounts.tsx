@@ -132,6 +132,12 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
               <div className="flex w-46 shrink-0 flex-col items-start gap-1">
                 {tool.connectedAt === null ? (
                   <Badge variant="secondary">Not connected</Badge>
+                ) : tool.needsReconnecting ? (
+                  <>
+                    {/* #625: a run's server refused this account: agents can't act as the person until they connect. */}
+                    <Badge variant="destructive">Needs reconnecting</Badge>
+                    <span className="text-xs leading-normal text-muted-foreground">Agents can't use it as you</span>
+                  </>
                 ) : (
                   <>
                     <Badge variant="secondary">Connected</Badge>
@@ -142,10 +148,10 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
                 )}
               </div>
               <div className="flex w-36 shrink-0 justify-end">
-                {tool.connectedAt === null ? (
+                {tool.connectedAt === null || tool.needsReconnecting ? (
                   <Button disabled={busy !== null} onClick={() => void connect(tool)}>
                     <LogIn aria-hidden />
-                    Connect
+                    {tool.connectedAt === null ? "Connect" : "Reconnect"}
                   </Button>
                 ) : (
                   <Button variant="outline" disabled={busy !== null} onClick={() => void disconnect(tool)}>

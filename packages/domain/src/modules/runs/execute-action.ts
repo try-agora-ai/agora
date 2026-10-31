@@ -22,6 +22,9 @@ const UNKNOWN =
   "The Tool did not answer in time: whether the action was done is not known, and it will not be tried again.";
 const VAULT_UNAVAILABLE = "The Tool's account could not be read: the action was not done.";
 const TOKEN_REFUSED = "The Tool's account needs reconnecting by an Owner of the workspace: the action was not done.";
+// #625: on a personal Tool, the account of who asked, which they reconnect themselves.
+const OWN_ACCOUNT_REFUSED =
+  "Your own account on this Tool needs reconnecting, in My accounts: the action was not done.";
 // An interruption that came while the execution was under way stands (ADR-0069): what the Tool answered is not used.
 const CALLED_THEN_INTERRUPTED =
   "This action was interrupted while the Tool was called: the Tool may have done it, its answer is not used, and it will not be tried again.";
@@ -164,7 +167,11 @@ async function call(
       return { status: "failed", result: VAULT_UNAVAILABLE, reached: false };
     // #642 (ADR-0077): the vault's renewal met `invalid_grant`, which is the server refusing the account too.
     await markToolNeedsReconnecting(deps, auth, tool, tool.credentialGrant);
-    return { status: "failed", result: TOKEN_REFUSED, reached: false };
+    return {
+      status: "failed",
+      result: tool.accountOwner === null ? TOKEN_REFUSED : OWN_ACCOUNT_REFUSED,
+      reached: false,
+    };
   }
   const called = await deps.toolServer.callOperation(
     { url: tool.serverUrl, token: token.value.token },
@@ -173,7 +180,11 @@ async function call(
   if (!called.ok) {
     if (called.error.code !== "token_refused") return { status: "failed", result: UNKNOWN, reached: true };
     await markToolNeedsReconnecting(deps, auth, tool, token.value.grant);
-    return { status: "failed", result: TOKEN_REFUSED, reached: true };
+    return {
+      status: "failed",
+      result: tool.accountOwner === null ? TOKEN_REFUSED : OWN_ACCOUNT_REFUSED,
+      reached: true,
+    };
   }
   return {
     status: called.value.isError ? "failed" : "executed",

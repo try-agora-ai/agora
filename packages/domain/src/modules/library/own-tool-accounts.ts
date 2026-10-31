@@ -32,6 +32,8 @@ export type OwnToolAccountView = {
   serverUrl: string;
   audience: { collectionId: string; name: string } | null;
   connectedAt: Date | null;
+  /** #625: a run's server refused their account; they connect it again. */
+  needsReconnecting: boolean;
 };
 
 /** Whether the caller is in the Tool's audience: the whole workspace, or a Collection they see. */
@@ -74,6 +76,7 @@ export async function listOwnToolAccountViews(
           ? null
           : { collectionId: record.audienceCollectionId, name: names.get(record.audienceCollectionId) ?? "" },
       connectedAt: accounts.get(record.id)?.connectedAt ?? null,
+      needsReconnecting: (accounts.get(record.id)?.needsReconnectingSince ?? null) !== null,
     })),
   );
 }
