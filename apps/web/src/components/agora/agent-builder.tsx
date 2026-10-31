@@ -351,7 +351,7 @@ function BuilderForm({
           <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
             <div className="mx-auto flex max-w-170 flex-col gap-8">
               <section className={section}>
-                <h2 className={heading}>Instructions</h2>
+                <h2 className={heading}>Behavior</h2>
                 <Field className="gap-2">
                   {label("instructions", "Instructions")}
                   <Textarea
