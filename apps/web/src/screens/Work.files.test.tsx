@@ -8,6 +8,7 @@ const NO_FILES = { status: 200, body: { files: [], connectedBy: null, connectedA
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const file = (name: string, overrides: Record<string, unknown>) => ({
@@ -89,6 +90,31 @@ it("a file over 50 MB and an image are refused on the screen, naming each, and n
       "No files yet. What you upload is indexed for the Collections that include Files.",
     ),
   ).toBeVisible();
+});
+
+// fails if: two refusals with the same words share a key, so one of them may not show (#485)
+it("two files refused with the same words are both refused on the screen", async () => {
+  const keys = vi.spyOn(console, "error");
+  renderApp(
+    { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/library/files": NO_FILES },
+    "/library/connections/files",
+  );
+  const input = await screen.findByLabelText("Choose files to upload");
+  const photo =
+    "team-photo.png wasn't uploaded: images aren't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.";
+
+  fireEvent.change(input, { target: { files: [fileOf("team-photo.png", 1024), fileOf("team-photo.png", 2048)] } });
+  expect((await screen.findAllByRole("alert")).map((notice) => notice.textContent)).toEqual([photo, photo]);
+  fireEvent.change(input, {
+    target: { files: [fileOf("logo.png", 1024), fileOf("team-photo.png", 1024), fileOf("team-photo.png", 2048)] },
+  });
+
+  expect(screen.getAllByRole("alert").map((notice) => notice.textContent)).toEqual([
+    "logo.png wasn't uploaded: images aren't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
+    photo,
+    photo,
+  ]);
+  expect(keys.mock.calls.filter(([message]) => String(message).includes("same key"))).toEqual([]);
 });
 
 // fails if: an upload is not shown while it is sent, or the file it became is not followed until it is indexed

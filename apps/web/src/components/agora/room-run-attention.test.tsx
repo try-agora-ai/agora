@@ -222,6 +222,28 @@ it("a Try again the API refuses puts the line back", async () => {
   expect(await noticeLine()).toBeVisible();
 });
 
+// fails if: a Dismiss or a Try again that fails puts the line back without a word (#485)
+it.each([
+  ["Dismiss", "dismiss", "Couldn't dismiss this. Try again in a moment."],
+  ["Try again", "retry", "Couldn't try this again. Try again in a moment."],
+])("%s that fails keeps the line and says it did not go through", async (button, path, says) => {
+  roomOf(BEA, {
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
+    [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+      status: 200,
+      body: { runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }] },
+    },
+    [`POST /api/rooms/${ROOM_ID}/runs/${RUN}/${path}`]: {
+      status: 500,
+      body: { type: "about:blank", title: "Internal Server Error", status: 500, code: "internal" },
+    },
+  });
+
+  fireEvent.click(within(await noticeLine()).getByRole("button", { name: button }));
+
+  expect(await within(await noticeLine()).findByText(says)).toBeVisible();
+});
+
 // fails if: the run someone else launched again with Try again, which reaches the Room as its queued event, leaves
 // the line of the run it repeats on screen
 it("a run launched again in the log takes away the line of the run it repeats", async () => {

@@ -45,6 +45,8 @@ function readList(client: ApiClient, roomId: string, answer: (runs: RunNeedingAt
 export function useRunsNeedingAttention({ client, roomId, userId, events }: Options) {
   const [listed, setListed] = useState<RunNeedingAttention[]>([]);
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  // #485: the Dismiss or Try again that did not go through, by run, so its line says so when it comes back.
+  const [failed, setFailed] = useState<ReadonlyMap<string, "dismiss" | "retry">>(new Map());
 
   // #233: the queued state of a run launched again by "Try again" takes the line of the run it repeats away.
   const dismissed = new Set(
@@ -75,6 +77,7 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
       canRetry: allowed.get(run.runId)?.canRetry ?? false,
       canSeeRun: allowed.get(run.runId)?.canSeeRun ?? false,
       canEditAgent: allowed.get(run.runId)?.canEditAgent ?? false,
+      failed: failed.get(run.runId),
     }));
   const unlisted = runs
     .filter((run) => !allowed.has(run.runId))
@@ -101,9 +104,15 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     return readList(client, roomId, (runs) => runs && setListed(runs));
   }, [client, roomId, answeredAt, unlisted, ownChange]);
 
-  async function takeAway(runId: string, ask: () => Promise<boolean>) {
+  async function takeAway(runId: string, action: "dismiss" | "retry", ask: () => Promise<boolean>) {
     setLeaving((now) => new Set(now).add(runId));
+    setFailed((now) => {
+      const next = new Map(now);
+      next.delete(runId);
+      return next;
+    });
     if (await ask()) return;
+    setFailed((now) => new Map(now).set(runId, action));
     setLeaving((now) => {
       const next = new Set(now);
       next.delete(runId);
@@ -111,8 +120,9 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
     });
   }
 
-  const dismiss = (runId: string) => takeAway(runId, () => dismissRun(client, roomId, runId, crypto.randomUUID()));
-  const retry = (runId: string) => takeAway(runId, () => retryRun(client, roomId, runId));
+  const dismiss = (runId: string) =>
+    takeAway(runId, "dismiss", () => dismissRun(client, roomId, runId, crypto.randomUUID()));
+  const retry = (runId: string) => takeAway(runId, "retry", () => retryRun(client, roomId, runId));
 
   return { runs, dismiss, retry };
 }
