@@ -47,6 +47,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = OLGA, roo
   const joinedRooms: string[] = [];
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
       room={roomAs(room, user.id)}

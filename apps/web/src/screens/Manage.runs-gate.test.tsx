@@ -44,6 +44,7 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   retryOf: null,
   retriedBy: null,
   gate: { decision: "released", redoCount: 0 },
+  waitingForAccount: false,
   checker: "passed",
   ...overrides,
 });

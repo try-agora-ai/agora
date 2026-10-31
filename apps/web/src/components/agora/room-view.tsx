@@ -44,6 +44,8 @@ import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
   client: ApiClient;
+  /** #626: to the Tool's server, where the person connects their own account. */
+  navigate: (url: string) => void;
   /** The tab's realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
   /**
@@ -101,6 +103,7 @@ const SEEN_PAUSE_MS = 1_000;
  */
 export function RoomView({
   client,
+  navigate,
   realtime,
   room,
   initialHistory,
@@ -505,6 +508,7 @@ export function RoomView({
         <RoomConversation
           openedAt={openedAt}
           client={client}
+          navigate={navigate}
           onSignedOut={onSignedOut}
           viewer={active.some((member) => member.userId === user.id) ? "member" : "reader"}
           citationStates={citationStates}

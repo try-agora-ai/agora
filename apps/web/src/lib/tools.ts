@@ -84,12 +84,18 @@ export const unavailableText = (serverUrl: string) =>
  * #622: what the address of a Tool's sign-in return says: the Tool connected or reconnected, or the code of why not.
  * `null` for an address that is not a return.
  */
-export type ToolReturn = { kind: "connected" | "reconnected"; toolId: string } | { kind: "error"; code: string };
+/** #626 review (N1): `resumed`, the Room and the agent of a run that goes on now that the person's account is in. */
+export type ToolReturn =
+  | { kind: "connected" | "reconnected"; toolId: string; resumed?: { roomId: string; agentId: string } }
+  | { kind: "error"; code: string };
 
 export function toolReturnOf(search: string): ToolReturn | null {
   const query = new URLSearchParams(search);
   const connected = query.get("connected");
-  if (connected) return { kind: "connected", toolId: connected };
+  const roomId = query.get("resumedRoom");
+  const agentId = query.get("resumedAgent");
+  if (connected)
+    return { kind: "connected", toolId: connected, ...(roomId && agentId && { resumed: { roomId, agentId } }) };
   const reconnected = query.get("reconnected");
   if (reconnected) return { kind: "reconnected", toolId: reconnected };
   const code = query.get("error");

@@ -59,6 +59,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA, agen
   const api = fakeApiFetch(routes);
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
       room={roomAs(roomWith(agents), user.id)}
