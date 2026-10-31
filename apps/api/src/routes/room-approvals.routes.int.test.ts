@@ -10,7 +10,17 @@ import {
   toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { changeToolAudience, createCollection, expireApproval, followRoom, toolAccountLabels } from "@agora/domain";
+import {
+  beginGeneration,
+  changeRunState,
+  changeToolAudience,
+  createCollection,
+  expireApproval,
+  followRoom,
+  queueRuns,
+  requestApproval,
+  toolAccountLabels,
+} from "@agora/domain";
 import {
   askApproval,
   type FakeLinearMcpServer,
@@ -109,7 +119,20 @@ async function scenario() {
     args: ISSUE,
   });
   const path = `/rooms/${roomId}/approvals/${toPublicId("approval", asked.approvalId)}/decision`;
-  return { deps, app, owner, session, beaSession, calSession, olgaSession, roomId, toolId, path, ...asked };
+  return {
+    deps,
+    app,
+    owner,
+    session,
+    beaSession,
+    calSession,
+    olgaSession,
+    roomId,
+    toolId,
+    agentId,
+    path,
+    ...asked,
+  };
 }
 
 const decide = (app: App, session: Headers, path: string, decision: "approve" | "decline" = "approve") =>
@@ -306,4 +329,34 @@ it("a shared approval replay projects each reader's account label in the same pe
   } finally {
     await Promise.all(follows.map((follow) => (follow.ok ? follow.value.stop() : Promise.resolve())));
   }
+});
+
+// fails if: a request for the requester's own account (#626) reaches the Room's log without saying so
+it("a request for an account reads as one in the Room's log", async () => {
+  const { deps, app, owner, session, beaSession, roomId, toolId, agentId } = await scenario();
+  const message = await post(app, session, `/rooms/${roomId}/messages`, { eventId: nextEventId(), text: "and list" });
+  const { seq } = await expectJson(message, 201, RoomEvent);
+  const room = fromPublicId("room", roomId) ?? "";
+  const [run] = await queueRuns(deps, owner, { roomId: room, triggerSeq: seq, agentIds: [agentId] });
+  if (!run) throw new Error("no run was queued");
+  await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  const begun = await beginGeneration(deps, owner, { runId: run.runId });
+  if (!begun.ok) throw new Error(begun.error.code);
+  await requestApproval(deps, owner, {
+    runId: run.runId,
+    park: 1,
+    permissionsVersion: begun.value.permissionsVersion,
+    action: { toolId, toolName: "Linear", operation: "list_issues", args: {}, needsAccount: true },
+    ttlMs: 60_000,
+  });
+
+  const log = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: beaSession }),
+    200,
+    RoomEventsResponse,
+  );
+
+  expect(
+    log.events.flatMap((event) => (event.type === "approval.requested" ? [event.payload.needsAccount] : [])),
+  ).toEqual([undefined, true]);
 });

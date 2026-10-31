@@ -137,6 +137,8 @@ export async function decideApproval(
     deps.logger.warn("approval decision not told to the run", { ...ids, ...errorFields(error) });
   }
   // #388: the Room's pending approvals changed, for every active member's list of Rooms; a resend changed nothing.
-  const noticed = outcome.value.resent ? 0 : await announceAttention(deps, auth, found.roomId);
+  // #626: a request for an account is not counted there.
+  const noticed =
+    outcome.value.resent || found.kind === "account" ? 0 : await announceAttention(deps, auth, found.roomId);
   return ok({ decided: !outcome.value.resent, decision: to, waitedMs, noticed });
 }
