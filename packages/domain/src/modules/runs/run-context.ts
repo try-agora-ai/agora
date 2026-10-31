@@ -14,7 +14,7 @@ import { findRun } from "./runs.repo.ts";
  * instructions (#315), the only part of the prompt the model's span may count (ADR-0014: never its text).
  */
 /** #709 (c2b): an image of the request's files, for the runtime to show the model when the model reads images. */
-export type RunImage = { name: string; mediaType: string; data: string };
+type RunImage = { name: string; mediaType: string; data: string };
 
 export type RunContext = {
   systemPrompt: string;
