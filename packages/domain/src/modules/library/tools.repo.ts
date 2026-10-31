@@ -470,7 +470,14 @@ export async function markNeedsReconnecting(
 }
 
 /** #624: a person's own account on a personal Tool, in use. */
-export type ToolAccountRecord = { id: string; toolId: string; credentialId: string; connectedAt: Date };
+export type ToolAccountRecord = {
+  id: string;
+  toolId: string;
+  credentialId: string;
+  connectedAt: Date;
+  /** #625: when a run's server refused this account; `null` while it works. */
+  needsReconnectingSince: Date | null;
+};
 
 const isActiveAccount = eq(toolAccount.status, "active");
 
@@ -482,6 +489,7 @@ export async function listOwnToolAccounts(db: Db | Tx, auth: AuthContext): Promi
       toolId: toolAccount.toolId,
       credentialId: toolAccount.credentialId,
       connectedAt: toolAccount.createdAt,
+      needsReconnectingSince: toolAccount.needsReconnectingSince,
     })
     .from(toolAccount)
     .where(and(inWorkspace(toolAccount.workspaceId, auth), eq(toolAccount.userId, auth.userId), isActiveAccount));
@@ -548,4 +556,48 @@ export async function removeToolAccounts(tx: Tx, auth: AuthContext, toolId: stri
     .where(and(inWorkspace(toolAccount.workspaceId, auth), eq(toolAccount.toolId, toolId), isActiveAccount))
     .returning({ userId: toolAccount.userId });
   return removed.map((row) => row.userId);
+}
+
+/**
+ * #625: a run's server refused the caller's own account `credentialId` on the Tool: only it needs reconnecting. A refusal
+ * of an account the person replaced since, heard late, marks nothing; a second refusal keeps the day of the first.
+ * Whether it was marked.
+ */
+export async function markOwnToolAccountNeedsReconnecting(
+  db: Db | Tx,
+  auth: AuthContext,
+  change: { toolId: string; credentialId: string; at: Date },
+): Promise<boolean> {
+  const marked = await db
+    .update(toolAccount)
+    .set({ needsReconnectingSince: sql`coalesce(${toolAccount.needsReconnectingSince}, ${change.at})` })
+    .where(
+      and(
+        inWorkspace(toolAccount.workspaceId, auth),
+        eq(toolAccount.toolId, change.toolId),
+        eq(toolAccount.userId, auth.userId),
+        eq(toolAccount.credentialId, change.credentialId),
+        isActiveAccount,
+      ),
+    )
+    .returning({ id: toolAccount.id });
+  return marked.length > 0;
+}
+
+/**
+ * #625: whose account a Tool of the caller's workspace acts as, retired or not: an approval asked before it was retired
+ * still belongs to the account it was asked with. `undefined` when there is no such Tool.
+ */
+export async function findToolAccountMode(
+  db: Db | Tx,
+  auth: AuthContext,
+  toolId: string,
+): Promise<ToolAccountMode | undefined> {
+  const [row] = await db
+    .select({ accountMode: tool.accountMode })
+    .from(tool)
+    .where(and(inWorkspace(tool.workspaceId, auth), eq(tool.id, toolId)))
+    .limit(1);
+  if (!row) return undefined;
+  return row.accountMode === "personal" ? "personal" : "shared";
 }

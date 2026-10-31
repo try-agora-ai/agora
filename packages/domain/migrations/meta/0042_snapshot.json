@@ -1,5 +1,5 @@
 {
-  "id": "ebf44ef7-55d7-4cbb-b11f-aa4dd1f75530",
+  "id": "9b2988eb-05e3-44a6-892d-bff9855fa8af",
   "prevId": "dbd996aa-b42f-456d-aae9-5fa9371a35d5",
   "version": "7",
   "dialect": "postgresql",
@@ -3052,6 +3052,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "needs_reconnecting_since": {
+          "name": "needs_reconnecting_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -3679,11 +3685,11 @@
       "checkConstraints": {
         "audit_entry_type_check": {
           "name": "audit_entry_type_check",
-          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'tool.account_connected', 'tool.account_disconnected', 'tool.account_withdrawn', 'approval.approved', 'approval.declined', 'run.stopped')"
+          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'approval.approved', 'approval.declined', 'run.stopped')"
         },
         "audit_entry_subject_check": {
           "name": "audit_entry_subject_check",
-          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'tool.account_withdrawn'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" in ('connection.removed', 'file.removed') or \"audit_entry\".\"type\" like 'tool.%'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
+          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" in ('connection.removed', 'file.removed') or \"audit_entry\".\"type\" like 'tool.%'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
         },
         "audit_entry_event_id_check": {
           "name": "audit_entry_event_id_check",

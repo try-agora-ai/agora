@@ -61,6 +61,7 @@ export const ownToolRoutes = (deps: Deps) =>
               ? null
               : { collectionId: toPublicId("collection", tool.audience.collectionId), name: tool.audience.name },
           connectedAt: tool.connectedAt?.toISOString() ?? null,
+          needsReconnecting: tool.needsReconnecting,
         })),
       };
       return c.json(body, 200);

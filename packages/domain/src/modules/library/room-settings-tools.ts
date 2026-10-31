@@ -60,8 +60,8 @@ export async function listRoomSettingsTools(
       agentHasTool: true,
       roomCollectionIds,
     });
-    // Given and active by the reading above: only these two reasons are left.
-    if (refusal === "not_given" || refusal === "retired") return [];
+    // Given and active by the reading above, and no person's account read (#625): only two reasons are left.
+    if (refusal === "not_given" || refusal === "retired" || refusal === "no_own_account") return [];
     return [{ record, holders, refusal }];
   });
   const operations = await listToolOperationRecords(

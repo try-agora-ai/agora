@@ -323,7 +323,7 @@ it.each([
   ]);
   expect(
     within(tools).getByText(
-      "Any active member of this Room can approve or decline an action. Requests expire after 24 h.",
+      "Any active member of this Room can approve or decline an action, except one made with a person's own account, which only that person decides. Requests expire after 24 h.",
     ),
   ).toBeVisible();
   const manage = within(tools).queryByRole("button", { name: "Manage in Library → Tools" });

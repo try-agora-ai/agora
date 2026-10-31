@@ -316,7 +316,8 @@ export function decideApprovalProblem(error: DecideApprovalError): ProblemInput<
         status: 403,
         code: "forbidden",
         title: "Forbidden",
-        detail: "Only active members of the Room can approve or decline an action.",
+        detail:
+          "Only active members of the Room can approve or decline an action, and an action made with a person's own account only that person can decide.",
       };
     case "approval_not_pending":
       return {

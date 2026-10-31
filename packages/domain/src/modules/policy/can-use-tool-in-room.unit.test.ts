@@ -51,3 +51,20 @@ it.each([
   const { roomCollectionIds = [], agentHasTool = true, ...toolFacts } = facts;
   expect(toolRefusalInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, roomCollectionIds })).toBe(expected);
 });
+
+// fails if: a run of someone without their own account, or with it refused, uses a personal Tool, or one with it is
+// refused; or Room settings, which reads no person's account, filters a personal Tool (#625, ADR-0078)
+it.each([
+  { name: "with their account connected", requesterAccount: "connected" as const, expected: null },
+  { name: "without an account", requesterAccount: "missing" as const, expected: "no_own_account" },
+  { name: "with their account refused", requesterAccount: "needs_reconnecting" as const, expected: "no_own_account" },
+  { name: "outside a run (Room settings)", requesterAccount: undefined, expected: null },
+])("a personal Tool in a run, asked by someone $name: $expected", ({ requesterAccount, expected }) => {
+  const facts = {
+    tool: { ...tool, accountMode: "personal" as const },
+    agentHasTool: true,
+    roomCollectionIds: [],
+    ...(requesterAccount === undefined ? {} : { requesterAccount }),
+  };
+  expect(toolRefusalInRoom(facts)).toBe(expected);
+});

@@ -75,5 +75,6 @@ export { startReconnection } from "./start-reconnection.ts";
 export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export type { ToolView } from "./tool-view.ts";
+export { findToolAccountMode } from "./tools.repo.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";
