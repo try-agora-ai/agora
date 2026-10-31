@@ -22,7 +22,7 @@ export function listMemory<T>() {
   });
   return {
     recall: () => kept,
-    keep: (value: T) => {
+    keep: (value: T | null) => {
       if (scope !== null) kept = value;
     },
   };
@@ -37,7 +37,7 @@ type ListMemory<T> = ReturnType<typeof listMemory<T>>;
 export function useRemembered<T>(memory: ListMemory<T>): [T | null, Dispatch<SetStateAction<T | null>>] {
   const [value, setValue] = useState<T | null>(memory.recall);
   useEffect(() => {
-    if (value !== null) memory.keep(value);
+    memory.keep(value);
   }, [memory, value]);
   return [value, setValue];
 }
