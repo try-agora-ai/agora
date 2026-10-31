@@ -488,7 +488,11 @@ export async function listOwnToolAccounts(db: Db | Tx, auth: AuthContext): Promi
 }
 
 /** #624: how many people have their own account in use on each of `toolIds`; never who (ADR-0078). */
-export async function countToolAccounts(db: Db | Tx, auth: AuthContext, toolIds: string[]): Promise<Map<string, number>> {
+export async function countToolAccounts(
+  db: Db | Tx,
+  auth: AuthContext,
+  toolIds: string[],
+): Promise<Map<string, number>> {
   if (toolIds.length === 0) return new Map();
   const rows = await db
     .select({ toolId: toolAccount.toolId, count: sql<number>`count(*)::int` })

@@ -1,4 +1,5 @@
 export { canAppearInRoom } from "./can-appear-in-room.ts";
+export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
 export { canJoin } from "./can-join.ts";
@@ -10,7 +11,6 @@ export { canManageMembers, canRemoveMember } from "./can-manage-members.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";
 export { canManageRoomCollections } from "./can-manage-room-collections.ts";
 export { canManageSkills } from "./can-manage-skills.ts";
-export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export { canManageTools } from "./can-manage-tools.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";

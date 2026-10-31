@@ -42,6 +42,12 @@ export { listSkills } from "./list-skills.ts";
 export { listToolCatalog } from "./list-tool-catalog.ts";
 export { listTools } from "./list-tools.ts";
 export { openCitedFile } from "./open-cited-file.ts";
+export {
+  disconnectOwnToolAccount,
+  listOwnToolAccountViews,
+  type OwnToolAccountView,
+  startOwnToolAccount,
+} from "./own-tool-accounts.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { removeConnection } from "./remove-connection.ts";
@@ -67,12 +73,6 @@ export type { SkillView } from "./skill-view.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
 export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
-export {
-  disconnectOwnToolAccount,
-  listOwnToolAccountViews,
-  type OwnToolAccountView,
-  startOwnToolAccount,
-} from "./own-tool-accounts.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export type { ToolView } from "./tool-view.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
