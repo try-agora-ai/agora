@@ -2,7 +2,7 @@ import type { MeResponse, RoomEvent } from "@agora/contracts";
 import { ArrowDown, Hash } from "lucide-react";
 import { Fragment, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useLiveTyping } from "@/hooks/use-live-room.ts";
+import { useLiveAgents } from "@/hooks/use-live-room.ts";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -108,9 +108,9 @@ export function RoomConversation({
   stickToBottom,
   openedAt,
 }: Props) {
-  // #467: who is typing, read here and not by the Room's view, so it draws the conversation without the rest; its
-  // items only where it shows (the labels of runs).
-  const log = { ...roomLog, typing: useLiveTyping(roomLog.live) };
+  // #467: the agents working, read here and not by the Room's view, so they draw the conversation without the rest,
+  // and a person typing draws none of it; its items only where they show (the labels of runs).
+  const log = { ...roomLog, typing: useLiveAgents(roomLog.live) };
   // #666: a reply's run, once read, with its steps from what the Room holds: the actions it asked for, its sources.
   const runOfReply = (seq: number, cited: Array<{ title: string }>) => {
     const run = replyRuns.get(seq);

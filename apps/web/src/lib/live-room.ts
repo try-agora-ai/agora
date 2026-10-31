@@ -20,6 +20,8 @@ const sameAs = <T>(one: readonly T[], other: readonly T[]) => JSON.stringify(one
 
 export function createLiveRoom() {
   let typing: LiveAuthor[] = [];
+  // The agents among them, apart: what the conversation shows of typing (its working line, its runs' labels).
+  let agents: LiveAuthor[] = [];
   let present: readonly string[] = [];
   const listeners = new Set<() => void>();
   const tell = () => {
@@ -27,12 +29,15 @@ export function createLiveRoom() {
   };
   return {
     typing: () => typing,
+    agents: () => agents,
     present: () => present,
     /** `next` from what is shown now; the same list again changes nothing. */
     setTyping(next: (shown: LiveAuthor[]) => LiveAuthor[]) {
       const value = next(typing);
       if (sameAs(value, typing)) return;
       typing = value;
+      const working = value.filter((author) => author.type === "agent");
+      if (!sameAs(working, agents)) agents = working;
       tell();
     },
     setPresent(people: readonly string[]) {

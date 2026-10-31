@@ -76,6 +76,8 @@ it("someone typing renders none of the messages", async () => {
 
   expect(await screen.findByText("is typing…")).toBeVisible();
   expect(counted.renders.MessageBubble ?? 0).toBe(0);
+  // A person typing reaches the composer alone: the conversation is not drawn at all.
+  expect(counted.renders.RoomConversation ?? 0).toBe(0);
 });
 
 // fails if: the same people present again cause a commit at all

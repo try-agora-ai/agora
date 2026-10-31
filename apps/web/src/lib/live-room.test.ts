@@ -21,6 +21,7 @@ it("a Room opens with nobody typing nor present", () => {
   const live = createLiveRoom();
 
   expect(live.typing()).toEqual([]);
+  expect(live.agents()).toEqual([]);
   expect(live.present()).toEqual([]);
 });
 
@@ -67,4 +68,18 @@ it("a listener that stopped listening is no longer told", () => {
   live.setPresent([BEA]);
 
   expect(told()).toBe(0);
+});
+
+// fails if: a person typing changes the agents working, or the agents working are not told apart from the people
+it("the agents working change only when an agent starts or stops, not when a person types", () => {
+  const live = createLiveRoom();
+  live.setTyping(() => [{ type: "agent", id: ATLAS }]);
+  const working = live.agents();
+
+  live.setTyping((shown) => [...shown, { type: "user", id: BEA }]);
+
+  expect(live.agents()).toBe(working);
+  expect(working).toEqual([{ type: "agent", id: ATLAS }]);
+  live.setTyping(() => [{ type: "user", id: BEA }]);
+  expect(live.agents()).toEqual([]);
 });
