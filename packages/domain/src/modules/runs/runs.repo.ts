@@ -152,8 +152,8 @@ export async function insertRetryRun(
  * #440: the Room's runs not finished yet, queued, working or waiting for an approval, the oldest first; read under the
  * Room's lock by the archive that cancels them.
  */
-export async function findOpenRuns(tx: Tx, auth: AuthContext, roomId: string): Promise<RunRecord[]> {
-  const rows = await tx
+export async function findOpenRuns(db: Db | Tx, auth: AuthContext, roomId: string): Promise<RunRecord[]> {
+  const rows = await db
     .select(runColumns)
     .from(run)
     .where(

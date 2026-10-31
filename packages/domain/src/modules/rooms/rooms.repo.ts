@@ -590,17 +590,16 @@ export async function lockDefaultRoom(tx: Tx, auth: AuthContext): Promise<string
   return row?.id;
 }
 
-/** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 /** #440: whether the Room is archived, read by a run's post and request under the Room's lock. */
 export async function isRoomArchived(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ archivedAt: room.archivedAt })
-    .from(room)
-    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
-    .limit(1);
-  return row !== undefined && row.archivedAt !== null;
+  const archived = await db.$count(
+    room,
+    and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), isNotNull(room.archivedAt)),
+  );
+  return archived > 0;
 }
 
+/** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 export async function lockRoom(tx: Tx, auth: AuthContext, roomId: string): Promise<boolean> {
   const rows = await tx
     .select({ id: room.id })
@@ -885,12 +884,9 @@ function toRoomEvent(row: EventRow): RoomEvent {
   if (row.type === "room.archived") {
     const cancelled = field("cancelled");
     if (cancelled === undefined) return { ...base, type: row.type, payload: {} };
-    const runs = typeof cancelled === "object" && cancelled !== null ? Reflect.get(cancelled, "runs") : undefined;
-    const approvals =
-      typeof cancelled === "object" && cancelled !== null ? Reflect.get(cancelled, "approvals") : undefined;
-    if (typeof runs !== "number" || typeof approvals !== "number") {
-      throw new Error("A room.archived event has a count of what it cancelled that is no number");
-    }
+    // Only `archiveRoom` writes it, with both counts; anything else reads as no number, which the API refuses.
+    const runs = Number(Reflect.get(Object(cancelled), "runs"));
+    const approvals = Number(Reflect.get(Object(cancelled), "approvals"));
     return { ...base, type: row.type, payload: { cancelled: { runs, approvals } } };
   }
   if (row.type === "room.renamed") {

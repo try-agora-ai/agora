@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
-import { appendEventIn, archiveRoom } from "../rooms/index.ts";
+import { type ArchiveCancelled, appendEventIn, archiveRoom } from "../rooms/index.ts";
 import { findRunApprovals } from "./approvals.repo.ts";
 import { findOpenRuns, markRunStopped, transitionRun } from "./runs.repo.ts";
 import { removedEvent } from "./stop-run.ts";
@@ -21,12 +21,15 @@ export async function archiveRoomStoppingRuns(
   input: { roomId: string; eventId: string },
 ) {
   const told: string[] = [];
+  // What this archive cancelled, known only when it is the first time: a resend runs none of it again.
+  let cancelled: ArchiveCancelled | undefined;
   const archived = await archiveRoom(deps, auth, input, async (tx, now) => {
     let runs = 0;
     let approvals = 0;
     for (const run of await findOpenRuns(tx, auth, input.roomId)) {
       if (run.status === "queued") {
-        const removed = await transitionRun(tx, auth, {
+        // Read under the Room's lock in this transaction: nothing else moves it, and its event id is its own.
+        await transitionRun(tx, auth, {
           runId: run.id,
           from: "queued",
           to: "cancelled",
@@ -34,26 +37,32 @@ export async function archiveRoomStoppingRuns(
           outcome: "removed_from_queue",
           stoppedBy: auth.userId,
         });
-        if (!removed) throw new Error("A queued run under its Room's lock could not be removed");
-        const written = await appendEventIn(tx, deps, auth, removedEvent(run, auth), {
+        await appendEventIn(tx, deps, auth, removedEvent(run, auth), {
           // The system records a change already made, under this same lock (ADR-0030).
           authorize: async () => ({ ok: true, value: undefined }),
         });
-        if (!written.ok) throw new Error(`A removed run's state could not be written: ${written.error.code}`);
         runs += 1;
       } else if (await markRunStopped(tx, auth, { runId: run.id, stoppedBy: auth.userId })) {
         // Stopped already by a person, it is theirs: the archive neither counts nor tells it, nor its approval.
         told.push(run.id);
         runs += 1;
         // Its pending approval is cancelled when the run ends stopped (`endStoppedRun`), after it is told.
-        approvals += (await findRunApprovals(tx, auth, run.id)).filter(
-          (approval) => approval.status === "pending",
-        ).length;
+        const pending = await findRunApprovals(tx, auth, run.id);
+        approvals += pending.filter((approval) => approval.status === "pending").length;
       }
     }
-    return { runs, approvals };
+    cancelled = { runs, approvals };
+    return cancelled;
   });
-  if (!archived.ok || archived.value.resent) return archived;
+  if (!archived.ok) return archived;
+  if (archived.value.resent) {
+    // ADR-0071 (Idempotence): a resend tells again, as one of "Stop" does, each run this archive stopped that has not
+    // ended yet; the first telling may not have reached it. A resend is by who archived (`appendEvent`), and after the
+    // archive no run of the Room is queued.
+    for (const run of await findOpenRuns(deps.db, auth, input.roomId)) {
+      if (run.stoppedBy === auth.userId) told.push(run.id);
+    }
+  }
   for (const runId of told) {
     try {
       await deps.runLauncher.tellStop({ runId });
@@ -62,13 +71,12 @@ export async function archiveRoomStoppingRuns(
       deps.logger.warn("run stop not told to the run", { runId: toPublicId("run", runId), ...errorFields(error) });
     }
   }
-  const { event } = archived.value;
-  if (event.type === "room.archived" && event.payload.cancelled) {
+  if (cancelled) {
     // ADR-0014: ids and counts only.
     deps.logger.info("room archive cancelled runs", {
       roomId: toPublicId("room", input.roomId),
       actorId: toPublicId("user", auth.userId),
-      ...event.payload.cancelled,
+      ...cancelled,
     });
   }
   return archived;

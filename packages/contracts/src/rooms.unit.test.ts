@@ -223,3 +223,36 @@ it("approval requests accept the public account label and historical requests wi
   const labeled = { ...request, payload: { ...request.payload, toolAccountName: "agora-bot@acme.test" } };
   expect(RoomEvent.safeParse(labeled)).toMatchObject({ success: true, data: labeled });
 });
+
+describe("RoomEvent of an archive (#439, #440)", () => {
+  const archive = (type: string, payload: unknown) => ({
+    seq: 9,
+    eventId,
+    type,
+    author: { type: "user", id: maya },
+    payload,
+    createdAt: "2026-10-31T10:00:00.000Z",
+  });
+
+  // fails if: an archive stops saying what it cancelled, an archive of #439 without a count is refused, or a restore
+  // stops reading
+  it.each([
+    ["an archive with what it cancelled", archive("room.archived", { cancelled: { runs: 2, approvals: 1 } })],
+    ["an archive of #439, without a count", archive("room.archived", {})],
+    ["a restore", archive("room.restored", {})],
+  ])("%s reads as written", (_case, event) => {
+    expect(RoomEvent.parse(event)).toEqual(event);
+  });
+
+  // fails if: a count that is no whole number of zero or more, or a field the archive does not have, is accepted
+  it.each([
+    ["a negative count", archive("room.archived", { cancelled: { runs: -1, approvals: 0 } })],
+    ["a count that is no whole number", archive("room.archived", { cancelled: { runs: 1.5, approvals: 0 } })],
+    ["a count without approvals", archive("room.archived", { cancelled: { runs: 1 } })],
+    ["a count without runs", archive("room.archived", { cancelled: { approvals: 1 } })],
+    ["a field the count does not have", archive("room.archived", { cancelled: { runs: 1, approvals: 0, x: 1 } })],
+    ["a count in a restore", archive("room.restored", { cancelled: { runs: 1, approvals: 0 } })],
+  ])("%s is refused", (_case, event) => {
+    expect(RoomEvent.safeParse(event).success).toBe(false);
+  });
+});

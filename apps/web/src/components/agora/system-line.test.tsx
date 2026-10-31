@@ -21,10 +21,26 @@ it.each([
   [undefined, "Ada Lovelace archived the Room"],
   [{ runs: 0, approvals: 0 }, "Ada Lovelace archived the Room"],
   [{ runs: 1, approvals: 0 }, "Ada Lovelace archived the Room · 1 run canceled"],
+  [{ runs: 0, approvals: 2 }, "Ada Lovelace archived the Room · 2 approvals canceled"],
   [{ runs: 1, approvals: 1 }, "Ada Lovelace archived the Room · 1 run and 1 approval canceled"],
   [{ runs: 3, approvals: 2 }, "Ada Lovelace archived the Room · 3 runs and 2 approvals canceled"],
 ])("an archive that cancelled %o reads %s", (cancelled, line) => {
   render(<SystemLine event={archived(cancelled)} authorName="Ada Lovelace" />);
 
-  expect(screen.getByRole("note")).toHaveTextContent(line);
+  // The whole line, so a count of nothing ("· 0 runs canceled") is not taken for the line without one.
+  expect(screen.getByRole("note").textContent).toBe(line);
+});
+
+// fails if: a restore reads as an archive, with or without a count
+it("a restore reads as a restore", () => {
+  const restored: Extract<RoomEvent, { type: "room.restored" }> = {
+    ...archived(),
+    seq: 8,
+    type: "room.restored",
+    payload: {},
+  };
+
+  render(<SystemLine event={restored} authorName="Ada Lovelace" />);
+
+  expect(screen.getByRole("note").textContent).toBe("Ada Lovelace restored the Room");
 });

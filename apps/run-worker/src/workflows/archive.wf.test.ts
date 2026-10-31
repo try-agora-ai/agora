@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { type RunRequest, roomScheduleWorkflowId, runWorkflowId } from "@agora/contracts";
 import {
   type AuthContext,
+  addRoomAgent,
   archiveRoomStoppingRuns,
+  createRoom,
   createTemporalRunLauncher,
   decideApproval,
   getWorkspaceRun,
@@ -67,14 +69,28 @@ const requestOf = (owner: AuthContext, run: { runId: string; agentId: string }, 
   role: owner.role,
 });
 
+/**
+ * Ada's workspace with Atlas, and her Room "Launch", not the General, which is never archived, with Atlas in it and
+ * her request there (`requestSeq`).
+ */
+async function launchRoom(deps: TestDeps) {
+  const { owner, agentId } = await roomWithAgent(deps, ada);
+  const created = await createRoom(deps, owner, { name: "Launch" });
+  if (!created.ok) throw new Error(created.error.code);
+  const roomId = created.value.id;
+  const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId });
+  if (!added.ok) throw new Error(added.error.code);
+  const posted = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "file the Safari bug" });
+  if (!posted.ok) throw new Error(posted.error.code);
+  return { owner, agentId, roomId, requestSeq: posted.value.event.seq };
+}
+
 /** Ada's Room with Atlas, given the Linear Tool with `create_issue` "Needs approval", and a run queued for her request. */
 async function roomWithLinear() {
   linear = await startFakeLinearMcpServer(TOKEN);
   const server = linear;
   const deps = makeTestDeps({ toolServer: toolServerFor(server) });
-  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas file the Safari bug", {
-    roomName: "Launch",
-  });
+  const { owner, roomId, agentId, requestSeq } = await launchRoom(deps);
   const { collectionId } = await collectionInRoom(deps, owner, roomId, {
     name: "Engineering",
     source: { name: "Engineering wiki", kind: "notion" },
@@ -208,9 +224,7 @@ it("archiving cancels a queued run and one waiting for an approval; the operatio
 // stopped by who archived (the orchestrator's decision on #440: as "Stop" does)
 it("archiving during the generation posts nothing of what the model wrote, and the run ends stopped by who archived", async () => {
   const deps = makeTestDeps();
-  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas when do we ship?", {
-    roomName: "Launch",
-  });
+  const { owner, roomId, agentId, requestSeq } = await launchRoom(deps);
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");
   const request = requestOf(owner, run, roomId);

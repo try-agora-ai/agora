@@ -219,11 +219,9 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
   switch (event.type) {
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
-    case "room.archived": {
-      // #440: what the archive cancelled, by count; an archive of #439 says nothing.
-      const { cancelled } = event.payload;
-      return { ...base, type: event.type, payload: cancelled === undefined ? {} : { cancelled } };
-    }
+    case "room.archived":
+      // #440: what the archive cancelled, by count; absent from an archive of #439, and from its JSON.
+      return { ...base, type: event.type, payload: { cancelled: event.payload.cancelled } };
     case "room.restored":
       return { ...base, type: event.type, payload: {} };
     case "run.dismissed":
