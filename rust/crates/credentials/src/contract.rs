@@ -9,7 +9,7 @@ use std::fmt;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::ids::{ConnectionId, CredentialId, WorkspaceId};
+use crate::ids::{ConnectionId, CredentialId, UserId, WorkspaceId};
 
 /// A token, a code or a state. It can be read from a request and written to the one response that hands it out, and nothing else
 /// prints it.
@@ -113,6 +113,10 @@ pub struct StoreCredentialResponse {
 pub struct CredentialRequest {
     pub workspace_id: WorkspaceId,
     pub credential_id: CredentialId,
+    /// #673: the member whose personal credential it is; absent for the workspace's. A credential of another person,
+    /// or the workspace's asked as a person's, is not found.
+    #[serde(default)]
+    pub user_id: Option<UserId>,
 }
 
 /// The reconnection: new tokens, and the account that granted them.
@@ -202,6 +206,22 @@ pub struct McpConnectRequest {
     pub connection_id: ConnectionId,
     pub state: Secret,
     pub code: Secret,
+    pub redirect_uri: String,
+    /// #673: the member a personal authorization was started for; absent for the workspace's connection.
+    #[serde(default)]
+    pub user_id: Option<UserId>,
+}
+
+/// #673 (ADR-0077, D3): the address where a member authorizes their own account at a Tool's server, with the client of
+/// the workspace's connection of the same Connection, a new PKCE verifier, its resource and its scope. No discovery and
+/// no registration: the workspace's connection did them.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct McpPersonalAuthorizationUrlRequest {
+    pub workspace_id: WorkspaceId,
+    pub connection_id: ConnectionId,
+    pub user_id: UserId,
+    pub state: Secret,
     pub redirect_uri: String,
 }
 
@@ -366,6 +386,7 @@ pub fn json_schema() -> serde_json::Value {
     generator.subschema_for::<AuthorizationUrlResponse>();
     generator.subschema_for::<McpAuthorizationUrlRequest>();
     generator.subschema_for::<McpConnectRequest>();
+    generator.subschema_for::<McpPersonalAuthorizationUrlRequest>();
     generator.subschema_for::<ConnectRequest>();
     generator.subschema_for::<ConnectResponse>();
     generator.subschema_for::<ReconnectRequest>();

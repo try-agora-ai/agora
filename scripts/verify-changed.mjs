@@ -5,17 +5,28 @@ import { staticChecks } from "./verify.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 
+/** Whether a workspace declares `@agora/contracts`, in any of its kinds of dependencies. */
+const dependsOnContracts = (workspace) =>
+  ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].some(
+    (kind) => workspace[kind]?.["@agora/contracts"] !== undefined,
+  );
+
 export function verificationSteps(files) {
   files = files.filter((file) => !file.endsWith(".md"));
   const steps = [
     { name: "static", command: ["bash", "-c", staticChecks.map((name) => `bun run ${name}`).join(" && ")] },
     { name: "typecheck", command: ["bun", "run", "typecheck"] },
   ];
+  // #678: the packages that import the contracts validate their answers by them (#642 broke the web's tests), so a
+  // change there selects the tests of every package that depends on them.
+  const contractsChanged = files.some((file) => file.startsWith("packages/contracts/"));
   for (const parent of ["apps", "packages"]) {
     for (const entry of readdirSync(`${repoRoot}/${parent}`, { withFileTypes: true })) {
       const dir = `${parent}/${entry.name}`;
-      if (!entry.isDirectory() || !files.some((file) => file.startsWith(`${dir}/`))) continue;
+      if (!entry.isDirectory() || !existsSync(`${repoRoot}/${dir}/package.json`)) continue;
       const workspace = JSON.parse(readFileSync(`${repoRoot}/${dir}/package.json`, "utf8"));
+      const changed = files.some((file) => file.startsWith(`${dir}/`));
+      if (!changed && !(contractsChanged && dependsOnContracts(workspace))) continue;
       if (workspace.scripts?.test) {
         steps.push({ name: `test ${dir}`, command: ["bun", "run", "--filter", workspace.name, "test"] });
       }

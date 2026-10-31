@@ -71,5 +71,5 @@ it("a run tried again after the provider failed posts its reply once, answering 
     log.value.events.flatMap((event) =>
       event.type === "message.posted" && event.author.type === "agent" ? [event.payload] : [],
     ),
-  ).toEqual([{ text: "Friday, as planned.", replyToSeq: requestSeq }]);
+  ).toEqual([{ text: "Friday, as planned.", replyToSeq: requestSeq, agentVersion: 1 }]);
 });

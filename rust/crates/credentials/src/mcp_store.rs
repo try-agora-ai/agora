@@ -122,6 +122,8 @@ pub struct NewAuthorization<'a> {
     pub scope: Option<&'a str>,
     pub redirect_uri: &'a str,
     pub token_endpoint: &'a str,
+    /// #673: the member a personal authorization is for; `None` for the workspace's connection.
+    pub person: Option<Uuid>,
 }
 
 /// An authorization lasts as long as an Owner takes at the server's screen. `false` when the workspace already has one
@@ -129,8 +131,8 @@ pub struct NewAuthorization<'a> {
 pub async fn insert_authorization(pool: &PgPool, new: NewAuthorization<'_>) -> Result<bool, StoreError> {
     let inserted = sqlx::query(
         "INSERT INTO oauth_authorization (id, workspace_id, connection_id, oauth_client_id, state_sha256,
-           encrypted_code_verifier, key_version, resource, scope, redirect_uri, token_endpoint, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now() + interval '15 minutes')
+           encrypted_code_verifier, key_version, resource, scope, redirect_uri, token_endpoint, expires_at, user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now() + interval '15 minutes', $12)
          ON CONFLICT (workspace_id, state_sha256) DO NOTHING",
     )
     .bind(Uuid::now_v7())
@@ -144,6 +146,7 @@ pub async fn insert_authorization(pool: &PgPool, new: NewAuthorization<'_>) -> R
     .bind(new.scope)
     .bind(new.redirect_uri)
     .bind(new.token_endpoint)
+    .bind(new.person)
     .execute(pool)
     .await?;
     Ok(inserted.rows_affected() == 1)
@@ -169,6 +172,8 @@ pub struct PendingAuthorization {
     pub redirect_uri: String,
     pub token_endpoint: String,
     pub fresh: bool,
+    pub user_id: Option<Uuid>,
+    pub scope: Option<String>,
 }
 
 /// Takes the authorization of a state out, so its code is exchanged once: deleted whether it is used or refused.
@@ -180,7 +185,7 @@ pub async fn take_authorization(
     sqlx::query_as(
         "DELETE FROM oauth_authorization WHERE workspace_id = $1 AND state_sha256 = $2
          RETURNING connection_id, oauth_client_id, encrypted_code_verifier, key_version, resource, redirect_uri,
-           token_endpoint, expires_at > now() AS fresh",
+           token_endpoint, expires_at > now() AS fresh, user_id, scope",
     )
     .bind(workspace.uuid())
     .bind(state_sha256)
@@ -206,6 +211,28 @@ pub async fn find_client_by_id(
     sqlx::query_as(
         "SELECT client_id, encrypted_client_secret, key_version, token_endpoint_auth_method
          FROM oauth_client WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace.uuid())
+    .bind(id)
+    .fetch_optional(executor)
+    .await
+}
+
+/// #673: where a client authorizes, and the return address it was registered with, replaced or not.
+#[derive(sqlx::FromRow)]
+pub struct ClientEndpoints {
+    pub client_id: String,
+    pub authorization_endpoint: String,
+    pub redirect_uri: String,
+}
+
+pub async fn find_client_endpoints(
+    executor: impl PgExecutor<'_>,
+    workspace: WorkspaceId,
+    id: Uuid,
+) -> Result<Option<ClientEndpoints>, StoreError> {
+    sqlx::query_as(
+        "SELECT client_id, authorization_endpoint, redirect_uri FROM oauth_client WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace.uuid())
     .bind(id)

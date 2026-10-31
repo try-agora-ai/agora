@@ -76,6 +76,10 @@ pub fn router(vault: Arc<Vault>, callers: Vec<Caller>) -> Router {
         .route("/v1/oauth/reconnect", post(reconnect))
         .route("/v1/mcp/authorization-url", post(mcp_authorization_url))
         .route("/v1/mcp/connect", post(mcp_connect))
+        .route(
+            "/v1/mcp/personal-authorization-url",
+            post(mcp_personal_authorization_url),
+        )
         // At the edge of the sub-router, so a new route cannot be left public by mistake.
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -375,6 +379,20 @@ async fn mcp_authorization_url(
         Ok(ok(
             StatusCode::OK,
             state.vault.mcp_authorization_url(parse(&body)?).await?,
+        ))
+    })
+    .await
+}
+
+async fn mcp_personal_authorization_url(
+    State(state): State<AppState>,
+    Extension(service): Extension<Service>,
+    body: Bytes,
+) -> Response {
+    operate(&state, service, Operation::McpPersonalAuthorizationUrl, async {
+        Ok(ok(
+            StatusCode::OK,
+            state.vault.mcp_personal_authorization_url(parse(&body)?).await?,
         ))
     })
     .await

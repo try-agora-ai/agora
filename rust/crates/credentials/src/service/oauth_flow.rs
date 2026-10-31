@@ -74,6 +74,7 @@ impl Vault {
         let tokens = self.seal(
             request.workspace_id,
             current.connection,
+            None,
             &Tokens {
                 access_token: granted.access_token,
                 refresh_token: granted.refresh_token,

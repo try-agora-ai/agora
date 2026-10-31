@@ -77,6 +77,8 @@ macro_rules! public_id {
 
 public_id!(WorkspaceId, "workspace");
 public_id!(ConnectionId, "connection");
+// #673: the member a personal credential of a Tool belongs to.
+public_id!(UserId, "user");
 public_id!(CredentialId, "credential");
 
 #[cfg(test)]

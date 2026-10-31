@@ -25,11 +25,19 @@ impl Vault {
                 pending.fresh
                     && pending.connection_id == request.connection_id.uuid()
                     && pending.redirect_uri == request.redirect_uri
+                    // #673: a person's authorization ends only as that person's, and the workspace's as the workspace's.
+                    && pending.user_id == request.user_id.map(|person| person.uuid())
             })
             .ok_or(VaultError::AuthorizationNotFound)?;
+        // #673 (ADR-0077): a person's account lives under the workspace's connection; once that is retired, an
+        // authorization of theirs started before ends with nothing.
+        if request.user_id.is_some() && !self.workspace_connected(workspace, request.connection_id).await? {
+            return Err(VaultError::AuthorizationNotFound);
+        }
         let context = Context {
             workspace,
             connection: request.connection_id,
+            person: request.user_id,
             field: Field::CodeVerifier,
         };
         let verifier = self
@@ -64,6 +72,7 @@ impl Vault {
         let tokens = self.seal(
             workspace,
             request.connection_id,
+            request.user_id,
             &Tokens {
                 access_token: granted.access_token,
                 refresh_token: granted.refresh_token,
@@ -84,11 +93,28 @@ impl Vault {
                 tokens,
                 account: &account,
                 oauth: Some(&grant),
+                person: request.user_id,
+                scope: pending.scope.as_deref(),
             },
         )
         .await?
         .ok_or(VaultError::Exists)?;
+        // The workspace's connection retired while the server answered: its retirement did not see this account, so it
+        // goes now, as that retirement would have taken it.
+        if let Some(person) = request.user_id
+            && !self.workspace_connected(workspace, request.connection_id).await?
+        {
+            store::retire_credential(&self.pool, workspace, credential_id, Some(person)).await?;
+            return Err(VaultError::AuthorizationNotFound);
+        }
         Ok(ConnectResponse { credential_id, account })
+    }
+
+    /// Whether the Connection's workspace connection, without a person, is still in use.
+    async fn workspace_connected(&self, workspace: WorkspaceId, connection: ConnectionId) -> Result<bool, VaultError> {
+        Ok(store::find_credential_of_connection(&self.pool, workspace, connection)
+            .await?
+            .is_some())
     }
 
     /// The client of an authorization or a credential, its secret opened, for a call to the token endpoint.
@@ -107,6 +133,7 @@ impl Vault {
                 let context = Context {
                     workspace,
                     connection: ConnectionId::from_uuid(id),
+                    person: None,
                     field: Field::ClientSecret,
                 };
                 Some(Secret::new(

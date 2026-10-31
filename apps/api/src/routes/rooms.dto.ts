@@ -126,10 +126,11 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     const { text, mentions, mentionSpans, replyToSeq } = event.payload;
     // #19: the reply of an agent's run, with the seq of the request; it mentions no one. #250: and its citations.
     if (replyToSeq !== undefined) {
-      const { citations } = event.payload;
-      if (citations === undefined) return { ...header, type: event.type, author, payload: { text, replyToSeq } };
-      const cited = citations.map(toCitationDto);
-      return { ...header, type: event.type, author, payload: { text, replyToSeq, citations: cited } };
+      const { citations, agentVersion } = event.payload;
+      // #435: the version of the agent that wrote it, when the reply was written with it.
+      const reply = { text, replyToSeq, ...(agentVersion !== undefined && { agentVersion }) };
+      if (citations === undefined) return { ...header, type: event.type, author, payload: reply };
+      return { ...header, type: event.type, author, payload: { ...reply, citations: citations.map(toCitationDto) } };
     }
     // A message without mentions answers only its text, as before #17.
     if (mentions === undefined) return { ...header, type: event.type, author, payload: { text } };

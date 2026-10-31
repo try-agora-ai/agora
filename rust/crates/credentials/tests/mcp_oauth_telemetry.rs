@@ -108,6 +108,25 @@ async fn the_authorization_keeps_its_secrets_out_of_the_telemetry_and_the_answer
             .post_as("/v1/mcp/connect", &exchange(format!("{CANARY}-wrong-code")), Some(API))
             .await,
     );
+    // #673: a member's own account on the same Connection, with the workspace's client and a new verifier.
+    let person = format!("user_{}", uuid::Uuid::now_v7());
+    let personal_start = json!({
+        "workspace_id": ws, "connection_id": conn, "user_id": person,
+        "state": format!("{CANARY}-personal"), "redirect_uri": REDIRECT,
+    });
+    let (started_personal, address) = vault
+        .post_as("/v1/mcp/personal-authorization-url", &personal_start, Some(API))
+        .await;
+    let mut personal_exchange = exchange(server.approve(address["authorization_url"].as_str().unwrap()));
+    personal_exchange["state"] = json!(format!("{CANARY}-personal"));
+    personal_exchange["user_id"] = json!(person);
+    let (connected_personal, personal) = vault.post_as("/v1/mcp/connect", &personal_exchange, Some(API)).await;
+    let personal_read = json!({ "workspace_id": ws, "credential_id": personal["credential_id"], "user_id": person });
+    let (read_personal, personal_token) = vault
+        .post_as("/v1/credentials/access-token", &personal_read, Some(RUN_WORKER))
+        .await;
+    assert_eq!((started_personal, connected_personal, read_personal), (200, 201, 200));
+    assert!(personal_token["access_token"].as_str().unwrap().starts_with(CANARY));
     let mut db = vault.admin().await;
     let expire = "UPDATE credential SET access_token_expires_at = now() - interval '1 minute'";
     let read = json!({ "workspace_id": ws, "credential_id": credential });
