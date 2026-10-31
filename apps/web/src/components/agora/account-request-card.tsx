@@ -2,6 +2,7 @@ import type { RoomEvent } from "@agora/contracts";
 import { CircleAlert, CircleCheck, KeyRound, OctagonPause, TimerOff, Wrench, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ACCOUNT_REQUEST_LABELS, type AccountRequestState, accountRequestState } from "@/lib/account-requests.ts";
 import { type ApiClient, decideApproval, startOwnToolAccount } from "@/lib/api.ts";
 import { approvalAfter } from "@/lib/approvals.ts";
 import { formatDate, formatTime } from "@/lib/date-format.ts";
@@ -22,16 +23,16 @@ type Props = {
   names: ReadonlyMap<string, string>;
   /** Who is looking: only who asked for the run connects their account or dismisses the request. */
   userId: string;
+  viewer: "member" | "reader";
 };
 const time = (at: string) => formatTime(new Date(at));
 
-type State = "pending" | "connected" | "dismissed" | "expired" | "notNeeded";
-const LOOK: Record<State, { label: string; variant: "accent" | "secondary" | "outline"; icon: typeof KeyRound }> = {
-  pending: { label: "Waiting for an account", variant: "accent", icon: KeyRound },
-  connected: { label: "Connected", variant: "secondary", icon: CircleCheck },
-  dismissed: { label: "Dismissed", variant: "outline", icon: X },
-  expired: { label: "Expired", variant: "outline", icon: TimerOff },
-  notNeeded: { label: "Not needed", variant: "outline", icon: OctagonPause },
+const LOOK: Record<AccountRequestState, { variant: "accent" | "secondary" | "outline"; icon: typeof KeyRound }> = {
+  pending: { variant: "accent", icon: KeyRound },
+  connected: { variant: "secondary", icon: CircleCheck },
+  dismissed: { variant: "outline", icon: X },
+  expired: { variant: "outline", icon: TimerOff },
+  notNeeded: { variant: "outline", icon: OctagonPause },
 };
 
 /**
@@ -45,6 +46,7 @@ export function AccountRequestCard({
   agentName,
   requesterName,
   userId,
+  viewer,
   events,
   names,
   refresh,
@@ -52,14 +54,10 @@ export function AccountRequestCard({
   navigate,
 }: Props) {
   const projected = approvalAfter(request, events);
-  const state: State =
-    projected.state === "pending" || projected.state === "expired" || projected.state === "notNeeded"
-      ? projected.state
-      : projected.state === "declined"
-        ? "dismissed"
-        : "connected";
+  const state = accountRequestState(projected.state);
   const pending = state === "pending";
-  const asker = request.payload.requestedBy === userId;
+  // #626 review (N3): as on a write's card, only an active member acts; who asked reads it like the others otherwise.
+  const asker = viewer === "member" && request.payload.requestedBy === userId;
   const { toolName, operation, expiresAt } = request.payload;
   const without = `${agentName} answers without ${toolName}`;
   const status =
@@ -130,7 +128,7 @@ export function AccountRequestCard({
         </div>
         {/* The state's look, as a test reads it (#464). */}
         <span data-look={look.variant} className="contents">
-          <Badge variant={look.variant}>{look.label}</Badge>
+          <Badge variant={look.variant}>{ACCOUNT_REQUEST_LABELS[state]}</Badge>
         </span>
       </header>
       <div className="flex flex-wrap items-center gap-1.5 text-13 leading-5">

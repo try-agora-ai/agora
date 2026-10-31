@@ -52,6 +52,67 @@ it("the return lands on My accounts, says the account is connected, and leaves t
   expect(window.location.search).toBe("");
 });
 
+const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a8d1";
+const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a8e1";
+const resumedReturn = `/accounts?connected=${TOOL_ID}&resumedRoom=${ROOM_ID}&resumedAgent=${ATLAS}`;
+const roomWith = (agents: Array<{ agentId: string; name: string }>) => ({
+  status: 200,
+  body: {
+    id: ROOM_ID,
+    name: "launch-plan",
+    createdAt: "2026-10-31T09:00:00.000Z",
+    members: [],
+    agents: agents.map((agent) => ({ ...agent, archived: false })),
+  },
+});
+const CONNECTED = { status: 200, body: { tools: [{ ...GITHUB, connectedAt: "2026-10-31T09:00:00.000Z" }] } };
+
+// fails if: a return that let a run go on does not say which agent goes on where, or does not lead back to its Room
+// (#626 review, N1)
+it("a return that let a run go on says its agent goes on in its Room, with the way back", async () => {
+  renderApp(
+    {
+      ...BASE,
+      "/api/me/tools": CONNECTED,
+      [`/api/rooms/${ROOM_ID}`]: roomWith([
+        { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a8e2", name: "Nova" },
+        { agentId: ATLAS, name: "Atlas" },
+      ]),
+    },
+    resumedReturn,
+  );
+
+  const note = await screen.findByText("Atlas goes on in launch-plan.");
+  expect(within(note.closest("p") ?? document.body).getByRole("link", { name: "Back to launch-plan" })).toHaveAttribute(
+    "href",
+    `/rooms/${ROOM_ID}`,
+  );
+});
+
+// fails if: a return points at a Room it could not read, or at an agent that is not in it
+it.each([
+  ["the Room cannot be read", { status: 404, body: null }],
+  ["the agent is not in the Room", roomWith([{ agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a8e2", name: "Nova" }])],
+])("a return whose run goes on says only the account is connected when %s", async (_, room) => {
+  const { api } = renderApp({ ...BASE, "/api/me/tools": CONNECTED, [`/api/rooms/${ROOM_ID}`]: room }, resumedReturn);
+
+  expect(await screen.findByText("Your account on GitHub is connected.")).toBeVisible();
+  await waitFor(() => expect(api.requests).toContain(`GET /api/rooms/${ROOM_ID}`));
+  expect(screen.queryByText(/goes on in/)).toBeNull();
+});
+
+// fails if: a return without a run that goes on reads a Room, or one that names half of it is taken whole
+it.each([
+  [`/accounts?connected=${TOOL_ID}`],
+  [`/accounts?connected=${TOOL_ID}&resumedRoom=${ROOM_ID}`],
+  [`/accounts?connected=${TOOL_ID}&resumedAgent=${ATLAS}`],
+])("a return %s reads no Room", async (address) => {
+  const { api } = renderApp({ ...BASE, "/api/me/tools": CONNECTED }, address);
+
+  expect(await screen.findByText("Your account on GitHub is connected.")).toBeVisible();
+  expect(api.requests.filter((request) => request.includes(ROOM_ID))).toEqual([]);
+});
+
 // fails if: Disconnect does not ask the API to retire the person's account, or the row still says Connected
 it("Disconnect retires the person's account and the row says Not connected", async () => {
   const { api } = renderApp(

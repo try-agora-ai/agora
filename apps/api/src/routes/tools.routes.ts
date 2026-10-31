@@ -209,10 +209,18 @@ export const toolRoutes = (deps: Deps) =>
     // of why not. The state and the code stay out of the logs (the request's line has no query).
     .get("/oauth/callback", validate("query", ConnectionCallbackQuery), async (c) => {
       // #626: a person's own account also resumes the runs that wait for it.
-      const result = await completeToolReturn(deps, c.get("auth"), c.req.valid("query"));
+      const { result, resumed } = await completeToolReturn(deps, c.get("auth"), c.req.valid("query"));
+      const [first] = resumed;
       const query: Record<string, string> = !result.ok
         ? { error: oauthErrorCode(result.error) }
-        : { [result.value.reconnected ? "reconnected" : "connected"]: toPublicId("tool", result.value.toolId) };
+        : {
+            [result.value.reconnected ? "reconnected" : "connected"]: toPublicId("tool", result.value.toolId),
+            // #626 review (N1): the Room and the agent of a run that goes on, by id, for My accounts to point at.
+            ...(first && {
+              resumedRoom: toPublicId("room", first.roomId),
+              resumedAgent: toPublicId("agent", first.agentId),
+            }),
+          };
       // #624: a person's own account comes back to their accounts, which a member can open; the Tools are the Owner's.
       const own = result.ok ? result.value.ownAccount : result.error.ownAccount;
       return c.redirect(own ? accountsPage(deps, query) : toolsPage(deps, query), 302);

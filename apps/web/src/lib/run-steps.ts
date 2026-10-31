@@ -1,4 +1,5 @@
 import type { RoomEvent } from "@agora/contracts";
+import { ACCOUNT_REQUEST_LABELS, accountRequestState } from "./account-requests.ts";
 import { type ApprovalState, approvalAfter } from "./approvals.ts";
 
 const STATES: Record<ApprovalState, string> = {
@@ -39,6 +40,12 @@ function callLine(call: ToolCall): string[] {
   return [`${call.toolName} · ${call.operation}${how}`];
 }
 
+/** #626 review (N2): a request for an account says where it stands as one, not as an approval. */
+function stateOf(request: Extract<RoomEvent, { type: "approval.requested" }>, events: RoomEvent[]): string {
+  const { state } = approvalAfter(request, events);
+  return request.payload.needsAccount ? ACCOUNT_REQUEST_LABELS[accountRequestState(state)] : STATES[state];
+}
+
 export function runStepLines(
   runId: string,
   events: RoomEvent[],
@@ -48,7 +55,7 @@ export function runStepLines(
 ): string[] {
   const actions = events.flatMap((event) =>
     event.type === "approval.requested" && event.payload.runId === runId
-      ? [`${event.payload.toolName} · ${event.payload.operation} · ${STATES[approvalAfter(event, events).state]}`]
+      ? [`${event.payload.toolName} · ${event.payload.operation} · ${stateOf(event, events)}`]
       : [],
   );
   const sources = [...new Set(cited.map((citation) => citation.title))].map((title) => `Searched ${title}`);

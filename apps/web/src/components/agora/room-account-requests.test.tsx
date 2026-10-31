@@ -73,7 +73,18 @@ const problem = (status: number, code: string) => ({
 
 function setup(
   user: typeof ANA,
-  { events = BASE, routes = {} }: { events?: unknown[]; routes?: Parameters<typeof fakeApiFetch>[0] } = {},
+  {
+    events = BASE,
+    routes = {},
+    members = [
+      { userId: ANA.id, name: ANA.name, role: "member" as const },
+      { userId: BRUNO.id, name: BRUNO.name, role: "member" as const },
+    ],
+  }: {
+    events?: unknown[];
+    routes?: Parameters<typeof fakeApiFetch>[0];
+    members?: Array<{ userId: string; name: string; role: "member" }>;
+  } = {},
 ) {
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events, lastSeq: events.length } },
@@ -91,10 +102,7 @@ function setup(
         id: ROOM,
         name: "launch-plan",
         createdAt: AT,
-        members: [
-          { userId: ANA.id, name: ANA.name, role: "member" },
-          { userId: BRUNO.id, name: BRUNO.name, role: "member" },
-        ],
+        members,
         agents: [{ agentId: AGENT, name: "Atlas", archived: false }],
       }}
       workspaceName="Acme"
@@ -438,4 +446,17 @@ it("a run that went on once connected reads as working", async () => {
   });
 
   await waitFor(async () => expect(await labels()).toEqual(["Working"]));
+});
+
+// fails if: who asked for the run, reading the Room without being in it now, can connect or dismiss from it (#626
+// review, N3)
+it("who asked for the run, no longer a member, reads the request without an action", async () => {
+  const { card } = setup(ANA, { members: [{ userId: BRUNO.id, name: BRUNO.name, role: "member" }] });
+
+  const shown = await card();
+
+  expect(
+    within(shown).getByText("GitHub acts with Unknown person's own account. Waiting for them to connect it."),
+  ).toBeVisible();
+  expect(within(shown).queryAllByRole("button")).toEqual([]);
 });
