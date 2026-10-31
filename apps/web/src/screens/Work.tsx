@@ -126,8 +126,7 @@ export function Work({
   const { providerReturn, toolReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
   const [reopening, setReopening] = useState(() =>
-    // #474: Manage's addresses read as home, and open no Room.
-    routeOf(landing).kind === "home" && managePageOf(landing) === null ? readLastRoom(user.id, workspace.id) : null,
+    routeOf(landing).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
   );
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -158,7 +157,7 @@ export function Work({
   });
   const route = routeOf(path);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
-  const managePage = workspace.role === "owner" ? managePageOf(path) : null;
+  const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
   const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
   useEffect(() => {
     if (initialOpening && initialOpening.roomId !== roomId) initialOpening.controller.abort();
@@ -246,7 +245,7 @@ export function Work({
 
   const showPath = useCallback(
     (next: string) => {
-      const home = routeOf(next).kind === "home" && managePageOf(next) === null;
+      const home = routeOf(next).kind === "home";
       setReopening(home ? readLastRoom(user.id, workspace.id) : null);
       // #108, #470: home rechecks membership even when it points at the Room that is already open.
       if (home) setRoomReads((reads) => reads + 1);

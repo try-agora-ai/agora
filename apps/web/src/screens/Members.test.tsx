@@ -345,6 +345,8 @@ it("an Owner who changes themself to Member is taken to Work, without Manage", a
   expect(screen.queryByRole("heading", { name: "People" })).toBeNull();
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
   expect(ChangeRoleBody.parse(api.bodies.at(-1))).toEqual({ role: "member" });
+  // #474: Work's shell takes them to its home.
+  expect(window.location.pathname).toBe("/");
 });
 
 // fails if: Allow creating agents asks to confirm, does not call the API, or the badge does not follow

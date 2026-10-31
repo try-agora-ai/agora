@@ -23,7 +23,7 @@ import { followLocation } from "@/lib/location.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
-import { INVITE_PATH, isManagePath, PEOPLE_PATH, routeOf } from "@/lib/route.ts";
+import { INVITE_PATH, PEOPLE_PATH, routeOf } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
 import { work } from "@/screens/areas.ts";
@@ -127,10 +127,7 @@ function Screens({
         if (result.ok && result.value.workspace && opening === work && !signal.aborted) {
           // The remembered Room of `/` needs the person and the workspace, so it still waits for /me.
           const remembered =
-            // #474: Manage is in Work too, at an address that reads as home, and opens no Room.
-            route.kind === "home" && !isManagePath(openingPath)
-              ? readLastRoom(result.value.user.id, result.value.workspace.id)
-              : null;
+            route.kind === "home" ? readLastRoom(result.value.user.id, result.value.workspace.id) : null;
           roomOpening = early ?? (remembered === null ? undefined : startRoomOpening(client, remembered, signal));
         } else early?.controller.abort();
         if (result.ok && result.value.workspace && opening && !opening.loaded())
