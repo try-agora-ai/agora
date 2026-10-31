@@ -30,6 +30,8 @@ const PREFIXES = {
   tool: "tool",
   // #386: a request of an agent's run for a person of the Room to approve a write of a Tool.
   approval: "approval",
+  // #644: a Skill of the workspace's Library.
+  skill: "skill",
 } as const;
 
 type IdKind = keyof typeof PREFIXES;
@@ -67,3 +69,4 @@ export const ConnectionId = publicIdSchema("connection");
 export const FileId = publicIdSchema("file");
 export const ToolId = publicIdSchema("tool");
 export const ApprovalId = publicIdSchema("approval");
+export const SkillId = publicIdSchema("skill");

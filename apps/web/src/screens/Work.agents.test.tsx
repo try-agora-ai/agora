@@ -20,6 +20,7 @@ const ATLAS: AgentResponse = {
   editedBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: "Grace Hopper" },
   canManage: true,
   tools: [],
+  skills: [],
 };
 const SCOUT: AgentResponse = {
   ...ATLAS,
@@ -114,6 +115,7 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
       "/api/agents": [catalog([ATLAS]), catalog([ATLAS]), catalog([ATLAS, created]), catalog([ATLAS, created])],
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
       "POST /api/agents": { status: 201, body: created },
     },
     "/library/agents",

@@ -5,6 +5,7 @@ export {
   AgentParam,
   AgentResponse,
   AgentRoomsResponse,
+  AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   ModelListResponse,
   RestoreAgentBody,
@@ -150,13 +151,17 @@ export {
   SCHEDULED_RUNS_QUERY,
   SLOT_GRANTED_SIGNAL,
   STOP_RUN_SIGNAL,
+  TOOL_OPERATIONS_WORKFLOW,
 } from "./runs.ts";
+export { SkillBody, SkillListResponse, SkillParam, SkillResponse } from "./skills.ts";
 export {
   ChangeToolAudienceBody,
   ClassifyToolOperationsBody,
   CreateToolBody,
   ReplaceToolTokenBody,
+  StartToolOAuthBody,
   ToolListResponse,
+  ToolOAuthErrorCode,
   ToolParam,
   ToolResponse,
 } from "./tools.ts";

@@ -4,6 +4,7 @@ import {
   AgentParam,
   type AgentResponse,
   type AgentRoomsResponse,
+  type AgentSkillChoiceListResponse,
   type AgentToolChoiceListResponse,
   fromPublicId,
   type ModelListResponse,
@@ -12,6 +13,7 @@ import {
 } from "@agora/contracts";
 import {
   type AgentView,
+  agentSkills,
   agentTools,
   archiveAgent,
   createAgent,
@@ -19,6 +21,7 @@ import {
   editAgent,
   getAgent,
   listAgentRooms,
+  listAgentSkillChoices,
   listAgents,
   listAgentToolChoices,
   listSupportedModels,
@@ -42,6 +45,11 @@ const toAgentDto = (agent: AgentView): AgentResponse => ({
   editedBy: { id: toPublicId("user", agent.editedBy.id), name: agent.editedBy.name },
   canManage: agent.canManage,
   tools: agent.tools.map((tool) => ({ id: toPublicId("tool", tool.id), name: tool.name })),
+  skills: agent.skills.map((skill) => ({
+    id: toPublicId("skill", skill.id),
+    name: skill.name,
+    archived: skill.archived,
+  })),
 });
 
 const assertNever = (value: never): never => {
@@ -54,7 +62,8 @@ type AgentError =
   | { code: "agent_archived" }
   | { code: "model_not_supported" }
   | { code: "agent_name_taken" }
-  | { code: "tool_not_found" };
+  | { code: "tool_not_found" }
+  | { code: "skill_not_found" };
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
 function agentProblem(c: Context, error: AgentError) {
@@ -98,6 +107,14 @@ function agentProblem(c: Context, error: AgentError) {
         title: "A Tool is not available",
         detail: "toolIds: Choose Tools of this workspace that are not retired.",
       });
+    // #644: a Skill of another workspace is answered as one archived, without telling which.
+    case "skill_not_found":
+      return problem(c, {
+        status: 422,
+        code: "validation_failed",
+        title: "A Skill is not available",
+        detail: "skillIds: Choose Skills of this workspace that are not archived.",
+      });
     default:
       return assertNever(error);
   }
@@ -106,15 +123,17 @@ function agentProblem(c: Context, error: AgentError) {
 // The schema already checked the prefix; the conversion cannot fail here.
 const agentIdOf = (param: { agentId: string }) => fromPublicId("agent", param.agentId) ?? "";
 
-/** The body as the domain takes it: the Tools by their bare ids (ADR-0013), checked by the schema already. */
+/** The body as the domain takes it: the Tools and Skills by their bare ids (ADR-0013), checked by the schema already. */
 const fieldsOf = (body: AgentBody) => ({
   ...body,
   toolIds: body.toolIds?.map((toolId) => fromPublicId("tool", toolId) ?? ""),
+  skillIds: body.skillIds?.map((skillId) => fromPublicId("skill", skillId) ?? ""),
 });
 
-// #384: the agents' use cases take the Tools of their versions from the Library, which sits above them.
+// #384: the agents' use cases take the Tools of their versions from the Library, which sits above them; #644: and the
+// Skills.
 export const agentRoutes = (base: Deps) => {
-  const deps = { ...base, agentTools };
+  const deps = { ...base, agentTools, agentSkills };
   return (
     factory
       .createApp()
@@ -139,6 +158,19 @@ export const agentRoutes = (base: Deps) => {
             name: tool.name,
             serverUrl: tool.serverUrl,
             audience: tool.audience,
+          })),
+        };
+        return c.json(body, 200);
+      })
+      // #644: the Skills to pick for an agent, answered as the Tools are.
+      .get("/skills", async (c) => {
+        const result = await listAgentSkillChoices(deps, c.get("auth"));
+        if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+        const body: AgentSkillChoiceListResponse = {
+          skills: result.value.map((skill) => ({
+            id: toPublicId("skill", skill.id),
+            name: skill.name,
+            description: skill.description,
           })),
         };
         return c.json(body, 200);

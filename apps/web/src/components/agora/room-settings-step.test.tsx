@@ -37,6 +37,7 @@ const catalogAgent = (id: string, name: string) => ({
   editedBy: { id: ADA.id, name: ADA.name },
   canManage: true,
   tools: [],
+  skills: [],
 });
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], room = roomOf()) {

@@ -83,6 +83,10 @@ export const ProblemCode = z.enum([
   "tool_token_refused",
   // #382: an operation named is not among those the Tool's server offers.
   "tool_operation_not_found",
+  // #642: the Tool's server registers no OAuth client and the catalog has none for it: connect it by an API key.
+  "tool_oauth_unavailable",
+  // #642: a Tool connected by OAuth is reconnected by OAuth, and one connected by an API key takes a new key.
+  "tool_auth_method_mismatch",
   // #386: the approval was decided already, by someone else or by this person, and cannot be decided again.
   "approval_not_pending",
   // #386: the approval waited past its time (24 h by default) and expired, which counted as declined.
@@ -91,6 +95,10 @@ export const ProblemCode = z.enum([
   "run_not_stoppable",
   // #365: the message was written in an opening of the Room read before the author's suspension in it; it is not sent.
   "suspended_since_opened",
+  // #644: another active Skill of the workspace has the name, in any capitals.
+  "skill_name_taken",
+  // #644: the Skill is archived; restore it before editing.
+  "skill_archived",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

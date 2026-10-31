@@ -17,6 +17,7 @@ const ATLAS: AgentResponse = {
   editedBy: ADA,
   canManage: true,
   tools: [],
+  skills: [],
 };
 
 /** The profile as the catalog opens it: the row's "Open Atlas" sets the agent, closing sets it back to `null`. */

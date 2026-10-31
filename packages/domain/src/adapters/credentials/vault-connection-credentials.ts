@@ -138,6 +138,59 @@ export function createVaultConnectionCredentials(
       return ok({ account: { id: account.id, name: account.name ?? null, email: account.email ?? null }, grant });
     },
 
+    async mcpAuthorizationUrl(input) {
+      const { client } = input;
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        connection_id: toPublicId("connection", input.connectionId),
+        server_url: input.serverUrl,
+        state: input.state,
+        redirect_uri: input.redirectUri,
+        // #628: the catalog's client goes every time; without it the vault registers a dynamic one in its place.
+        client:
+          client === null
+            ? null
+            : {
+                client_id: client.clientId,
+                client_secret: client.clientSecret,
+                token_endpoint_auth_method: client.tokenEndpointAuthMethod,
+                issuer: client.issuer,
+              },
+      };
+      const answer = await post("/v1/mcp/authorization-url", body, CredentialsContract.AuthorizationUrlResponse);
+      if (answer.ok) return ok(answer.value.authorization_url);
+      if (answer.code === "server_address_refused") return err({ code: "server_refused" as const });
+      if (answer.code === "registration_unavailable") return err({ code: "registration_unavailable" as const });
+      if (answer.code === "provider_unavailable" || answer.code === "unreachable") {
+        return err({ code: "provider_unavailable" as const });
+      }
+      throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+    },
+
+    async mcpConnect(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        connection_id: toPublicId("connection", input.connectionId),
+        state: input.state,
+        code: input.code,
+        redirect_uri: input.redirectUri,
+      };
+      const answer = await post("/v1/mcp/connect", body, CredentialsContract.ConnectResponse);
+      if (!answer.ok) {
+        // The vault's pending authorization expired or was taken: to the Owner, the code was not taken.
+        if (answer.code === "code_refused" || answer.code === "authorization_not_found") {
+          return err({ code: "code_refused" as const });
+        }
+        if (answer.code === "provider_unavailable" || answer.code === "unreachable") {
+          return err({ code: "provider_unavailable" as const });
+        }
+        throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+      }
+      const credentialId = fromPublicId("credential", answer.value.credential_id);
+      if (credentialId === undefined) throw new VaultError("The vault answered an id that is not a credential");
+      return ok({ credentialId });
+    },
+
     async invalidate(input) {
       const body = {
         workspace_id: toPublicId("workspace", input.workspaceId),

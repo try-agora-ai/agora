@@ -19,6 +19,7 @@ import { memberRoutes } from "./routes/members.routes.ts";
 import { defaultRealtimeOptions, type RealtimeOptions, realtimeRoutes } from "./routes/realtime.routes.ts";
 import { roomRoutes } from "./routes/rooms.routes.ts";
 import { runRoutes } from "./routes/runs.routes.ts";
+import { skillRoutes } from "./routes/skills.routes.ts";
 import { toolRoutes } from "./routes/tools.routes.ts";
 import { workspaceRoutes } from "./routes/workspaces.routes.ts";
 
@@ -75,6 +76,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
     .route("/agents", agentRoutes(deps))
     .route("/collections", collectionRoutes(deps))
     .route("/library/tools", toolRoutes(deps))
+    .route("/library/skills", skillRoutes(deps))
     .route("/library", libraryRoutes(deps))
     .route("/runs", runRoutes(deps));
 }

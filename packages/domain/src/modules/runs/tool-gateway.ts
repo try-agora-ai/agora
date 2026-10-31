@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool } from "../../ports/agent-runtime.ts";
 import type { ToolServer } from "../../ports/tool-server.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
-import { agentTools, hasRoomCollections, readRoomSearchScope } from "../library/index.ts";
+import { hasRoomCollections, readRoomSearchScope, runToolIds } from "../library/index.ts";
 import type { RetrievedSource } from "./citations.ts";
 import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
@@ -67,8 +67,8 @@ export async function runTools(
   auth: AuthContext,
   input: RunToolsInput,
 ): Promise<RunTools> {
-  const agentToolIds =
-    (await agentTools.versionToolIds(deps.db, auth, [input.agentVersionId])).get(input.agentVersionId) ?? [];
+  // #644: with the Tools of the version's Skills (ADR-0080); the Room still decides which apply.
+  const agentToolIds = await runToolIds(deps.db, auth, input.agentVersionId);
   const scope = await readRoomSearchScope(deps, auth, input.roomId, agentToolIds);
   // The run points at its Room by a foreign key, and Rooms are never deleted (ADR-0024).
   if (scope === undefined) throw new Error("The Room of a run was not found");

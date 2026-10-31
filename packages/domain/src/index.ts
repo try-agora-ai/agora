@@ -13,6 +13,7 @@ export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { createSubscriptionModels, subscriptionModel } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
+export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
 export type { Deps } from "./deps.ts";
 export {
   type AgentView,
@@ -44,23 +45,31 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
+  agentSkills,
   agentTools,
+  archiveSkill,
   type CollectionView,
   type CompleteConnectionError,
+  type CompleteToolOAuthError,
   type CreateToolError,
   changeToolAudience,
   changeWorkspaceRole,
   classifyToolOperations,
   completeConnection,
+  completeToolOAuth,
   createCollection,
+  createSkill,
   createTool,
+  editSkill,
   entryAccess,
   getCollection,
   getConnectionSync,
+  getSkill,
   getTool,
   grantAccess,
   type LibraryFileView,
   linkCollection,
+  listAgentSkillChoices,
   listAgentToolChoices,
   listCitationStates,
   listCollections,
@@ -68,12 +77,14 @@ export {
   listConnectionDocuments,
   listConnectionRoots,
   listConnections,
+  listCredentialOperations,
   listGrants,
   listLibraryDataSources,
   listLibraryFiles,
   listLibraryNodes,
   listLinkableCollections,
   listRoomCollections,
+  listSkills,
   listTools,
   openCitedFile,
   reconcileRoomAccess,
@@ -84,13 +95,17 @@ export {
   renameCollection,
   replaceToolToken,
   requestAccess,
+  restoreSkill,
   retireTool,
   revokeAccess,
+  type SkillView,
   type SourceConnectionView,
   selectConnectionRoots,
   setCollectionItems,
   startConnection,
   startReconnection,
+  startToolOAuth,
+  startToolReconnection,
   type ToolView,
   toolAccountLabels,
   unlinkCollection,
@@ -197,5 +212,6 @@ export {
 export type { SourceRootList, SourceSync } from "./ports/library-sources.ts";
 export { type OutputChecker, OutputCheckerError } from "./ports/output-checker.ts";
 export { type LibraryService, ServiceUnavailableError } from "./ports/service-unavailable.ts";
-export type { ToolServer } from "./ports/tool-server.ts";
+export type { ToolOperationsError } from "./ports/tool-operations.ts";
+export type { ToolServer, ToolServerOperation } from "./ports/tool-server.ts";
 export type { ToolTokens } from "./ports/tool-tokens.ts";
