@@ -232,6 +232,24 @@ it.each([
   expect(within(shown).queryByRole("alert")).toBeNull();
 });
 
+// fails if: a dismissal taken before the Room shows it says it failed, or lets the person act again meanwhile
+it("a dismissal taken before the Room shows it waits without an alert", async () => {
+  const { card } = setup(ANA, {
+    routes: {
+      [decisionPath]: { status: 204, body: null },
+      [`/api/rooms/${ROOM}/events?after=3`]: { status: 200, body: { events: [], lastSeq: 3 } },
+    },
+  });
+  const shown = await card();
+
+  fireEvent.click(within(shown).getByRole("button", { name: "Dismiss" }));
+
+  await waitFor(() => expect(within(shown).getByRole("button", { name: "Dismiss" })).toBeDisabled());
+  await act(async () => undefined);
+  expect(within(shown).queryByRole("alert")).toBeNull();
+  expect(within(shown).getByRole("button", { name: "Connect your account" })).toBeDisabled();
+});
+
 // fails if: a dismissal that came after the request expired does not show it expired
 it("a dismissal after the request expired shows it expired", async () => {
   const { card } = setup(ANA, {
