@@ -44,6 +44,8 @@ O `check:tokens` também recusa um segundo bloco de valores no CSS (o padrão do
 - O raio usa os tamanhos do shadcn (`sm`, `md`, `lg`, `xl`, `full`), que saem de `--radius` pelos multiplicadores do `@theme`.
 - Uma cor com opacidade do Tailwind (`ring-ring/50`) não tem variável CSS própria: o código continua com a classe do Tailwind. Na biblioteca de `design/`, ela é uma variável derivada do token, `color/<token>-<opacidade>` (`color/ring-50`), porque o pen.dev só aceita opacidade no hex.
 
+A menção no texto de uma mensagem tem a cor de quem é mencionado (#728): `accent` com `accent-foreground` para uma pessoa, e `agent-mention` com `agent-mention-foreground` para um agent, um verde sálvia da paleta quente com o texto a 5,6:1.
+
 Os papéis das marcas da barra, aprovados no PR #3 do protótipo, são `sidebar-muted-foreground` (No access), `sidebar-approval` (Approval needed), `sidebar-mention` (Mentioned) e `sidebar-working` (Agent working). O componente `RoomMarkIcon` usa um único ícone de 16 px; o ponto interno mede 8 px.
 
 ### Escala tipográfica

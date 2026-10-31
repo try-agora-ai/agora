@@ -133,6 +133,14 @@
       "type": "color",
       "value": "#edf2ff"
     },
+    "color/agent-mention": {
+      "type": "color",
+      "value": "#e4efe7"
+    },
+    "color/agent-mention-foreground": {
+      "type": "color",
+      "value": "#1d6a3e"
+    },
     "color/action-hover": {
       "type": "color",
       "value": "#1d4bd1"

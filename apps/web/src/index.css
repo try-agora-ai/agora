@@ -51,6 +51,9 @@
   --color-background: var(--background);
   /* #176: the tint of an agent's avatar and badge. */
   --color-agent-tint: var(--agent-tint);
+  /* #728: an agent's mention in a message, in a tint of its own, apart from a person's (accent). */
+  --color-agent-mention: var(--agent-mention);
+  --color-agent-mention-foreground: var(--agent-mention-foreground);
   /* #176, Conversation / Working line, Placement=Pinned (Figma 380:23138): black at 6 %, 2 px down, 8 px blur. */
   --shadow-pinned: 0 2px 8px rgb(0 0 0 / 0.06);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -110,6 +113,8 @@
   --sidebar-destructive: #f97066;
   --message-own: #dcdad2;
   --agent-tint: #edf2ff;
+  --agent-mention: #e4efe7;
+  --agent-mention-foreground: #1d6a3e;
   --action-hover: #1d4bd1;
   --composer-radius: 18px;
 }
