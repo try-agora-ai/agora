@@ -9,8 +9,10 @@ import {
   announceAttention,
   announceRunEndTo,
   appendEvent,
+  endAgentStep,
   findPermissionsVersion,
   isRoomArchived,
+  startAgentStep,
   stopAgentWriting,
 } from "../rooms/index.ts";
 import { checkBeforePost, type RedoReason } from "./check-before-post.ts";
@@ -99,6 +101,16 @@ export async function postRunReply(
       if (decided.decision === "redo") return err({ code: decided.reason });
       return ok(undefined);
     };
+    // #522: the reply is checked before it enters, and its agent's line says so meanwhile.
+    const checking = {
+      roomId: run.roomId,
+      agentId: run.agentId,
+      runId: run.id,
+      step: "checking_reply" as const,
+      startedAtMs: deps.clock.now().getTime(),
+    };
+    await startAgentStep(deps, checking);
+    // #522 review: ended whichever way the post goes, so a failed one leaves no old check over the next attempt.
     const posted = await appendEvent<
       | PostRunReplyError
       | { code: "requester_lost_access" | "agent_not_in_room" | "held" | "run_stopped" | "room_archived" }
@@ -148,7 +160,7 @@ export async function postRunReply(
           return ok(undefined);
         },
       },
-    );
+    ).finally(() => endAgentStep(deps, checking));
     if (posted.ok) {
       resent = posted.value.resent;
       // #388 (P12): who asked is told, as of a mention, once; the run's lock checked they still read the Room.
