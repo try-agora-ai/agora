@@ -537,10 +537,15 @@ export async function removeOwnToolAccount(tx: Tx, auth: AuthContext, toolId: st
   return removed.length > 0;
 }
 
-/** #624: the Tool retired takes every personal account on it, which the vault retires with its connection. */
-export async function removeToolAccounts(tx: Tx, auth: AuthContext, toolId: string, now: Date): Promise<void> {
-  await tx
+/**
+ * #624: the Tool retired takes every personal account on it, which the vault retires with its connection. #685: who
+ * the accounts were of, for the audit of a withdrawal.
+ */
+export async function removeToolAccounts(tx: Tx, auth: AuthContext, toolId: string, now: Date): Promise<string[]> {
+  const removed = await tx
     .update(toolAccount)
     .set({ status: "removed", removedAt: now })
-    .where(and(inWorkspace(toolAccount.workspaceId, auth), eq(toolAccount.toolId, toolId), isActiveAccount));
+    .where(and(inWorkspace(toolAccount.workspaceId, auth), eq(toolAccount.toolId, toolId), isActiveAccount))
+    .returning({ userId: toolAccount.userId });
+  return removed.map((row) => row.userId);
 }

@@ -14,6 +14,7 @@ export {
   insertOutputCheckEntry,
   insertRemovalEntry,
   insertRunStopEntry,
+  insertToolAccountEntries,
   insertToolEntry,
   listAccessEntries,
   listApprovalEntries,
@@ -22,6 +23,7 @@ export {
   listRunStopEntries,
   listTimedGateEntries,
   listTimedOutputCheckEntries,
+  listToolAccountEntries,
   listToolEntries,
   type OutputCheckEntry,
 } from "./audit.repo.ts";

@@ -1,8 +1,10 @@
+import { and, eq, like } from "drizzle-orm";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { auditEntry, listToolAccountEntries } from "../rooms/index.ts";
 import {
   completeToolOAuth,
   createCollection,
@@ -26,10 +28,10 @@ const SERVER = "https://mcp.github.test/mcp";
 const TOKEN = "oauth-access-token";
 const OPERATION = { name: "search", description: null, inputSchema: { type: "object" }, readOnlyHint: true };
 
-function withServer() {
+function withServer(clock?: { now: () => Date }) {
   const toolServer = new FakeToolServer();
   toolServer.serve(SERVER, TOKEN, [OPERATION]);
-  return makeTestDeps({ toolServer });
+  return makeTestDeps({ toolServer, ...(clock && { clock }) });
 }
 
 type TestDeps = ReturnType<typeof withServer>;
@@ -255,4 +257,112 @@ it("a person's own state is theirs, once and in time; the refusal names their ac
   expect(once.ok).toBe(true);
   expect(twice).toEqual(invalid);
   expect(expired).toEqual(invalid);
+});
+
+/** #685: the audit entries about the personal accounts on the Tool, as who did what about whom. */
+const accountEntries = async (deps: TestDeps, auth: AuthContext, toolId: string) =>
+  (await listToolAccountEntries(deps.db, auth, toolId)).map(({ type, actorId, subjectId }) => ({
+    type,
+    actorId,
+    subjectId,
+  }));
+
+// fails if: connecting or disconnecting one's own account leaves no audit entry, or one that names someone else (#685,
+// ADR-0078)
+it("connecting and disconnecting one's own account each write an audit entry of who, on which Tool", async () => {
+  // A second between the actions: the entries are in the order they happened, which one instant does not tell.
+  let now = new Date("2026-01-01T00:00:00.000Z");
+  const later = () => {
+    now = new Date(now.getTime() + 1_000);
+  };
+  const deps = withServer({ now: () => now });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+
+  await connectOwn(deps, member.auth, toolId);
+  later();
+  await connectOwn(deps, member.auth, toolId);
+  later();
+  await disconnectOwnToolAccount(deps, member.auth, { toolId });
+
+  const bea_ = member.auth.userId;
+  expect(await accountEntries(deps, owner.auth, toolId)).toEqual([
+    { type: "tool.account_connected", actorId: bea_, subjectId: null },
+    { type: "tool.account_connected", actorId: bea_, subjectId: null },
+    { type: "tool.account_disconnected", actorId: bea_, subjectId: null },
+  ]);
+});
+
+// fails if: the Owner's reconnection takes the personal accounts without an audit entry for each person who lost one,
+// or writes one for a person who had none (#685)
+it("the Owner reconnecting a personal Tool writes a withdrawal for each person whose account it took", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const bea_ = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  const caio_ = await personIn(deps, owner.auth.workspaceId, caio, "member");
+  await personIn(deps, owner.auth.workspaceId, { ...caio, subject: "google-dora", email: "dora@acme.test" }, "member");
+  await connectOwn(deps, bea_.auth, toolId);
+  await connectOwn(deps, caio_.auth, toolId);
+  const started = await startToolReconnection(deps, owner.auth, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+
+  await completeToolOAuth(
+    deps,
+    owner.auth,
+    deps.connectionCredentials.approveMcp(started.value.authorizationUrl, TOKEN),
+  );
+
+  const withdrawals = (await accountEntries(deps, owner.auth, toolId)).filter(
+    (entry) => entry.type === "tool.account_withdrawn",
+  );
+  expect(withdrawals).toHaveLength(2);
+  expect(withdrawals.map((entry) => entry.actorId)).toEqual([owner.auth.userId, owner.auth.userId]);
+  expect(withdrawals.map((entry) => entry.subjectId).sort()).toEqual([bea_.auth.userId, caio_.auth.userId].sort());
+});
+
+// fails if: a new authorization that failed after the account before was retired leaves the account connected in the
+// audit, though the person has none (#685)
+it("a failed new authorization after the account before was retired is audited as a disconnection", async () => {
+  let now = new Date("2026-01-01T00:00:00.000Z");
+  const deps = withServer({ now: () => now });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  await connectOwn(deps, member.auth, toolId);
+  now = new Date(now.getTime() + 1_000);
+  const started = await startOwnToolAccount(deps, member.auth, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+  const state = new URL(started.value.authorizationUrl).searchParams.get("state") ?? "";
+
+  await completeToolOAuth(deps, member.auth, { state, code: "a-code-the-server-refuses" });
+
+  expect((await accountEntries(deps, owner.auth, toolId)).map((entry) => entry.type)).toEqual([
+    "tool.account_connected",
+    "tool.account_disconnected",
+  ]);
+});
+
+// fails if: an audit entry about a personal account keeps the person's account, email or token, or the credential's id
+// (#685, ADR-0078)
+it("the audit entries about personal accounts keep ids only: no account, email, token nor credential", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await installed(deps, owner.auth, "personal");
+  const member = await personIn(deps, owner.auth.workspaceId, bea, "member");
+  await connectOwn(deps, member.auth, toolId);
+  const credentialIds = ownCredentials(deps, member.auth.userId).map((each) => each.id);
+  await disconnectOwnToolAccount(deps, member.auth, { toolId });
+
+  // The rows whole, every column, as the database keeps them: not what a reader chooses to return.
+  const rows = await deps.db
+    .select()
+    .from(auditEntry)
+    .where(and(eq(auditEntry.workspaceId, owner.auth.workspaceId), like(auditEntry.type, "tool.account_%")));
+  const stored = JSON.stringify(rows);
+
+  expect(rows).toHaveLength(2);
+  expect(stored).toContain(toolId);
+  for (const secret of [bea.email, ada.email, TOKEN, "mine", ...credentialIds]) expect(stored).not.toContain(secret);
 });
