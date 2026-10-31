@@ -623,6 +623,79 @@ const pageOf = (routes: Parameters<typeof renderApp>[0], tool: object = LINEAR) 
     `/library/tools/${LINEAR.id}`,
   );
 
+const ATLAS_ID = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+const usersOf = (agents: Array<{ id: string; name: string; archived: boolean }>) => ({
+  [`/api/library/tools/${LINEAR.id}/agents`]: { status: 200, body: { agents } },
+});
+const openUsedBy = async (name: string) => {
+  fireEvent.mouseDown(await screen.findByRole("tab", { name }));
+  fireEvent.click(screen.getByRole("tab", { name }));
+};
+
+// fails if: a Tool's Used by does not name the agents that have it, archived ones marked, counts wrong, or an agent
+// does not open its page (#429)
+it("a Tool's Used by names the agents that have it, archived ones marked, and opens an agent's page", async () => {
+  pageOf({
+    ...usersOf([
+      { id: ATLAS_ID, name: "Atlas", archived: false },
+      { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2", name: "Old Atlas", archived: true },
+    ]),
+    [`/api/agents/${ATLAS_ID}`]: Promise.withResolvers<never>().promise,
+    [`/api/agents/${ATLAS_ID}/rooms`]: Promise.withResolvers<never>().promise,
+  });
+  expect(await screen.findByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("list", { name: "Operations" })).toBeVisible();
+
+  await openUsedBy("Used by · 2");
+  const list = screen.getByRole("list", { name: "Agents with this tool" });
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual(["Atlas", "Old AtlasArchived agent"]);
+  const atlas = within(list).getByRole("link", { name: "Atlas" });
+  expect(atlas).toHaveAttribute("href", `/library/agents/${ATLAS_ID}`);
+  expect(fireEvent.click(atlas)).toBe(false);
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/agents/${ATLAS_ID}`));
+});
+
+// fails if: a Tool no agent has shows an empty Used by, or a failed reading of it hides the page or cannot be retried
+it("a Tool no agent has says so in Used by, and a failed reading of it can be tried again", async () => {
+  pageOf({
+    [`/api/library/tools/${LINEAR.id}/agents`]: [
+      { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
+      { status: 200, body: { agents: [] } },
+    ],
+  });
+  expect(await screen.findByRole("heading", { level: 1, name: "Linear" })).toBeVisible();
+
+  await openUsedBy("Used by");
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("tab", { name: "Used by · 0" })).toBeVisible();
+  expect(screen.getByText("Not used yet")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Agents with this tool" })).toBeNull();
+});
+
+// fails if: leaving a Tool's page leaves the reading of its Used by alive
+it("leaving a Tool's page cancels the reading of its Used by", async () => {
+  const { api } = pageOf({ [`/api/library/tools/${LINEAR.id}/agents`]: Promise.withResolvers<never>().promise });
+  await screen.findByRole("heading", { level: 1, name: "Linear" });
+  const index = api.requests.indexOf(`GET /api/library/tools/${LINEAR.id}/agents`);
+  expect(index).toBeGreaterThan(-1);
+
+  cleanup();
+  expect(api.signals[index]?.aborted).toBe(true);
+});
+
+// fails if: a session that ended while Used by was read does not sign the person out
+it("a Tool's Used by read without a session signs the person out", async () => {
+  pageOf({
+    [`/api/library/tools/${LINEAR.id}/agents`]: {
+      status: 401,
+      body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+    },
+  });
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
 // fails if: the Tool page omits another year from its metadata, saved token or operation update
 it.each([2025, 2027])("a Tool's page includes the year of a connection from %i", async (year) => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 28, 12) });
@@ -887,6 +960,7 @@ it.each(["loaded", "failed"])("a Tool key change clears the previous %s result w
     onRemoved: () => undefined,
     navigate: () => undefined,
     returned: null,
+    onOpenAgent: () => undefined,
   };
   const view = render(<ToolPage {...props} toolId={LINEAR.id} />);
   if (previous === "loaded") await screen.findByRole("heading", { name: "Linear" });
