@@ -43,6 +43,7 @@ const run = (n: number, overrides: Record<string, unknown> = {}) => ({
   // #311: the gate and the checker have their own tests, in Manage.runs-gate.test.tsx.
   gate: null,
   checker: null,
+  waitingForAccount: false,
   ...overrides,
 });
 const FAILED = run(2, {
@@ -151,6 +152,24 @@ it("a filter asks the API again and shows only its runs", async () => {
   await waitFor(() => expect(rows()).toEqual([expect.stringContaining("Design team")]));
   expect(screen.getByRole("button", { name: "State: Failed" })).toBeVisible();
   expect(within(screen.getByRole("region", { name: "Estimated cost" })).getByText("$0.0042")).toBeVisible();
+});
+
+// fails if: a run paused for its requester's own account (#626) reads as awaiting an approval, or one paused on a
+// write loses that
+it("a run paused for an account shows Waiting for an account, and one paused on a write Awaiting approval", async () => {
+  const paused = { status: "awaiting_approval", outcome: null, finishedAt: null, durationMs: null };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      ...FILTERS,
+      [runsUrl()]: page([run(3, { ...paused, waitingForAccount: true }), run(4, paused)], null),
+    },
+    "/manage/runs",
+  );
+
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  expect(rows()[0]).toContain("Waiting for an account");
+  expect(rows()[1]).toContain("Awaiting approval");
 });
 
 // fails if: a run cancelled before it wrote anything (#37) has no state of its own in the list, or cannot be filtered

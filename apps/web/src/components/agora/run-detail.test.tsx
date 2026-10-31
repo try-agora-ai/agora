@@ -29,6 +29,7 @@ const run = (n: number, overrides: Partial<Run> = {}): Run => ({
   retryOf: null,
   retriedBy: null,
   gate: { decision: "released", redoCount: 0 },
+  waitingForAccount: false,
   checker: "flagged",
   ...overrides,
 });

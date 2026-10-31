@@ -16,6 +16,7 @@ import { executeAction } from "./execute-action.ts";
 import { expireApproval } from "./expire-approval.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { listRoomsWithApprovals } from "./list-rooms-with-approvals.ts";
+import { listWorkspaceRuns } from "./list-workspace-runs.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { requestApproval } from "./request-approval.ts";
 import { resumeAfterDecision } from "./resume-after-decision.ts";
@@ -143,14 +144,19 @@ it("connecting resumes the run, which calls the Tool once with the requester's a
   expect(calls(toolServer)).toHaveLength(1);
 });
 
-// fails if: a request for an account counts as a write waiting for the Room's decision, in the list of Rooms
-it("the request is not an approval the Room's members are asked to decide", async () => {
+// fails if: a request for an account counts as a write waiting for the Room's decision, in the list of Rooms, or the
+// Owner's Runs do not tell the run waits for an account
+it("the request is not an approval the Room's members are asked to decide, and the run waits for an account", async () => {
   const { deps, owner, member, roomId, agentId } = await setUp();
-  await askedForAccount(deps, member, roomId, agentId);
+  const { runId } = await askedForAccount(deps, member, roomId, agentId);
 
   const rooms = await listRoomsWithApprovals(deps, owner);
+  const runs = await listWorkspaceRuns(deps, owner, { limit: 10 });
 
   expect(rooms.find((room) => room.id === roomId)?.pendingApprovals).toBe(0);
+  expect(runs.ok && runs.value.runs.map((run) => [run.id, run.status, run.waitingForAccount])).toEqual([
+    [runId, "awaiting_approval", true],
+  ]);
 });
 
 // fails if: a request nobody answered in time does not let the agent answer without the Tool, or calls it
