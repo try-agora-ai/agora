@@ -110,6 +110,7 @@ export async function postRunReply(
       startedAtMs: deps.clock.now().getTime(),
     };
     await startAgentStep(deps, checking);
+    // #522 review: ended whichever way the post goes, so a failed one leaves no old check over the next attempt.
     const posted = await appendEvent<
       | PostRunReplyError
       | { code: "requester_lost_access" | "agent_not_in_room" | "held" | "run_stopped" | "room_archived" }
@@ -159,8 +160,7 @@ export async function postRunReply(
           return ok(undefined);
         },
       },
-    );
-    await endAgentStep(deps, checking);
+    ).finally(() => endAgentStep(deps, checking));
     if (posted.ok) {
       resent = posted.value.resent;
       // #388 (P12): who asked is told, as of a mention, once; the run's lock checked they still read the Room.

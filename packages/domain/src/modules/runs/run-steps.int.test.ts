@@ -323,6 +323,26 @@ it("the line says the reply is being checked while the gate decides, and goes on
   expect(posted.ok && posted.value.outcome).toBe("posted");
 });
 
+// fails if: a post that fails leaves its check on the line, over the attempt that comes next (#522 review)
+it("a post that fails takes its check off the line", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, runId } = await workingRun(deps);
+  // The database refuses the post's transaction, as one down at that moment; everything read before works.
+  const db = new Proxy(deps.db, {
+    get(target, property) {
+      if (property === "transaction") return () => Promise.reject(new Error("the database is down"));
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+
+  await expect(postRunReply({ ...deps, db }, owner, { runId, text: "The plan." })).rejects.toThrow(
+    "the database is down",
+  );
+
+  expect((await readRoomLiveState(deps, roomId)).typing).toEqual(agentWith(agentId));
+});
+
 // fails if: a generation after the gate refused the reply does not say the agent writes again, from its first call,
 // or turns that into a first writing at its first token
 it("a generation after the gate refused the reply says the agent writes it again", async () => {
