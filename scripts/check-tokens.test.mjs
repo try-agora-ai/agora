@@ -165,14 +165,18 @@ test("index.css declares the values in a single :root block", () => {
 test("a block outside :root may only point tokens at others of :root", () => {
   const surface = (body) => `${css}\n[data-surface="floating"] {\n${body}\n}\n`;
   assert.deepEqual(
-    tokenProblems(lib, surface("  --primary: var(--ring);\n  --ring: oklch(from var(--primary) calc(l + 0.2) c h);"), families),
+    tokenProblems(
+      lib,
+      surface("  --primary: var(--ring);\n  --ring: oklch(from var(--primary) calc(l + 0.2) c h);"),
+      families,
+    ),
     [],
   );
   assert.deepEqual(tokenProblems(lib, surface("  --primary: #ffffff;"), families), [
-    "index.css declares tokens in `[data-surface=\"floating\"]`; keep a single :root block, the library has only the Light mode (docs/DESIGN.md).",
+    'index.css declares tokens in `[data-surface="floating"]`; keep a single :root block, the library has only the Light mode (docs/DESIGN.md).',
   ]);
   assert.deepEqual(tokenProblems(lib, surface("  --primary: var(--sidebar);"), families), [
-    "index.css declares tokens in `[data-surface=\"floating\"]`; keep a single :root block, the library has only the Light mode (docs/DESIGN.md).",
+    'index.css declares tokens in `[data-surface="floating"]`; keep a single :root block, the library has only the Light mode (docs/DESIGN.md).',
   ]);
 });
 
