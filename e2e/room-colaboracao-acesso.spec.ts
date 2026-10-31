@@ -321,7 +321,7 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     const name = `Restricted ${crypto.randomUUID().slice(0, 8)}`;
     await syncedSource(owner.page, "Notion", "Handbook");
     await owner.page.goto("/library/collections");
-    await owner.page.getByRole("button", { name: "New collection", exact: true }).click();
+    await owner.page.getByRole("button", { name: "Create Collection", exact: true }).click();
     await owner.page.getByRole("button", { name: "Expand Notion", exact: true }).click();
     await tick(owner.page.getByRole("checkbox", { name: "Handbook", exact: true }));
     await owner.page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
