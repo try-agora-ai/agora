@@ -9,11 +9,13 @@ use crate::contract::TokenEndpointAuthMethod;
 use crate::ids::{ConnectionId, WorkspaceId};
 use crate::store::StoreError;
 
-/// Where a client belongs: one per workspace, issuer and return address.
+/// Where a client belongs: one per workspace, issuer, return address and MCP server (#628), so a server that names
+/// another's issuer does not get its client.
 pub struct ClientKey<'a> {
     pub workspace: WorkspaceId,
     pub issuer: &'a str,
     pub redirect_uri: &'a str,
+    pub resource: &'a str,
 }
 
 pub struct NewClient<'a> {
@@ -30,6 +32,7 @@ pub struct NewClient<'a> {
 pub struct ClientRow {
     pub id: Uuid,
     pub client_id: String,
+    pub registration: String,
 }
 
 fn auth_method_column(method: TokenEndpointAuthMethod) -> &'static str {
@@ -43,11 +46,13 @@ fn auth_method_column(method: TokenEndpointAuthMethod) -> &'static str {
 /// Holds the lock of a client's key until the transaction ends: two authorizations at the same issuer keep one client.
 pub async fn lock_client(executor: impl PgExecutor<'_>, key: &ClientKey<'_>) -> Result<(), StoreError> {
     sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('oauth_client:' || $1::text || '|' || $2 || '|' || $3, 0))",
+        "SELECT pg_advisory_xact_lock(
+           hashtextextended('oauth_client:' || $1::text || '|' || $2 || '|' || $3 || '|' || $4, 0))",
     )
     .bind(key.workspace.uuid())
     .bind(key.issuer)
     .bind(key.redirect_uri)
+    .bind(key.resource)
     .execute(executor)
     .await?;
     Ok(())
@@ -55,12 +60,13 @@ pub async fn lock_client(executor: impl PgExecutor<'_>, key: &ClientKey<'_>) -> 
 
 pub async fn find_client(executor: impl PgExecutor<'_>, key: &ClientKey<'_>) -> Result<Option<ClientRow>, StoreError> {
     sqlx::query_as(
-        "SELECT id, client_id FROM oauth_client
-         WHERE workspace_id = $1 AND issuer = $2 AND redirect_uri = $3 AND replaced_at IS NULL",
+        "SELECT id, client_id, registration FROM oauth_client
+         WHERE workspace_id = $1 AND issuer = $2 AND redirect_uri = $3 AND resource = $4 AND replaced_at IS NULL",
     )
     .bind(key.workspace.uuid())
     .bind(key.issuer)
     .bind(key.redirect_uri)
+    .bind(key.resource)
     .fetch_optional(executor)
     .await
 }
@@ -84,8 +90,9 @@ pub async fn save_client(
     let (secret, key_version) = client.client_secret.unzip();
     sqlx::query(
         "INSERT INTO oauth_client (id, workspace_id, issuer, redirect_uri, registration, client_id,
-           encrypted_client_secret, key_version, token_endpoint_auth_method, authorization_endpoint, token_endpoint)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+           encrypted_client_secret, key_version, token_endpoint_auth_method, authorization_endpoint, token_endpoint,
+           resource)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(client.id)
     .bind(key.workspace.uuid())
@@ -98,6 +105,7 @@ pub async fn save_client(
     .bind(auth_method_column(client.auth_method))
     .bind(client.authorization_endpoint)
     .bind(client.token_endpoint)
+    .bind(key.resource)
     .execute(executor)
     .await?;
     Ok(())

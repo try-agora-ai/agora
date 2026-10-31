@@ -50,6 +50,7 @@ impl Vault {
             workspace: request.workspace_id,
             issuer: &discovered.issuer,
             redirect_uri: &request.redirect_uri,
+            resource: &discovered.resource,
         };
         let client = match request.client {
             Some(client) => {
@@ -60,7 +61,11 @@ impl Vault {
                 };
                 self.keep_client(&key, &discovered, registered, true).await?
             }
-            None => match mcp_store::find_client(&self.pool, &key).await? {
+            // #628: a request without a catalog client never gets the catalog's, kept for this server or not.
+            None => match mcp_store::find_client(&self.pool, &key)
+                .await?
+                .filter(|row| row.registration == "dynamic")
+            {
                 Some(row) => (row.id, row.client_id),
                 None => {
                     let registered = self.mcp_oauth.register(&discovered, &request.redirect_uri).await?;
@@ -130,7 +135,11 @@ impl Vault {
         mcp_store::lock_client(&mut *tx, key).await?;
         let existing = mcp_store::find_client(&mut *tx, key).await?;
         if let Some(row) = &existing {
-            if !catalog || row.client_id == registered.client_id {
+            let same = match catalog {
+                true => row.registration == "catalog" && row.client_id == registered.client_id,
+                false => row.registration == "dynamic",
+            };
+            if same {
                 let kept = (row.id, row.client_id.clone());
                 tx.commit().await?;
                 return Ok(kept);

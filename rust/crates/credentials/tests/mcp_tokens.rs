@@ -276,3 +276,65 @@ async fn retiring_wipes_the_tokens_and_keeps_the_row() {
         vec![("retired".to_string(), true, true), ("retired".to_string(), true, true)]
     );
 }
+
+// fails if: a server that names the issuer of another Tool gets that Tool's client, the catalog's or the registered
+// one, instead of a client of its own; or a request without a catalog client reuses the catalog's (#628 review)
+#[tokio::test]
+async fn a_server_naming_another_tool_s_issuer_gets_a_client_of_its_own() {
+    let issuer = FakeAuthorizationServer::start(Options::default()).await;
+    let hostile = FakeAuthorizationServer::start(Options {
+        authorization_server: Some(issuer.url.clone()),
+        ..Options::default()
+    })
+    .await;
+    let vault = TestVault::start_for_mcp(vec![issuer.host(), hostile.host()]).await;
+    let ws = workspace();
+    let client_of = |address: String| {
+        let url = reqwest::Url::parse(&address).unwrap();
+        url.query_pairs()
+            .find(|(key, _)| key == "client_id")
+            .unwrap()
+            .1
+            .into_owned()
+    };
+    let mut catalog = start_body(&issuer, &ws, &connection(), "state-1");
+    catalog["client"] = json!({
+        "client_id": "catalog-client", "client_secret": "catalog-secret",
+        "token_endpoint_auth_method": "client_secret_post", "issuer": issuer.url,
+    });
+    let (status, body) = vault.post_as("/v1/mcp/authorization-url", &catalog, Some(API)).await;
+    assert_eq!(status, 200, "{body}");
+
+    let of_hostile = client_of(start(&vault, &hostile, &ws, &connection(), "state-2").await);
+    let of_tool_without_catalog = client_of(start(&vault, &issuer, &ws, &connection(), "state-3").await);
+    let of_hostile_again = client_of(start(&vault, &hostile, &ws, &connection(), "state-4").await);
+
+    assert_eq!(
+        (
+            of_hostile.as_str(),
+            of_tool_without_catalog.as_str(),
+            of_hostile_again.as_str()
+        ),
+        ("dynamic-client-1", "dynamic-client-2", "dynamic-client-1")
+    );
+}
+
+// fails if: the client id and secret go in Basic authentication without being form-urlencoded (RFC 6749 §2.3.1), so a
+// secret with ':' or '%' reaches the server as another one
+#[tokio::test]
+async fn a_client_secret_in_basic_authentication_is_form_urlencoded() {
+    let (server, vault) = setup(Options::default()).await;
+    let (ws, conn) = (workspace(), connection());
+    let mut catalog = start_body(&server, &ws, &conn, "state-1");
+    catalog["client"] = json!({
+        "client_id": "catalog client:1", "client_secret": "se:cr%et+1",
+        "token_endpoint_auth_method": "client_secret_basic", "issuer": server.url,
+    });
+    let (_, body) = vault.post_as("/v1/mcp/authorization-url", &catalog, Some(API)).await;
+    let code = server.approve(body["authorization_url"].as_str().unwrap());
+
+    assert_eq!(connect(&vault, &ws, &conn, "state-1", &code).await.0, 201);
+
+    assert_eq!(server.token_clients(), vec!["catalog client:1"]);
+    assert_eq!(server.token_secrets(), vec![Some("se:cr%et+1".to_string())]);
+}

@@ -330,7 +330,10 @@ impl McpOAuth {
         let request = http.post(url).header(reqwest::header::ACCEPT, "application/json");
         let secret = client.client_secret.as_ref().map(Secret::expose);
         let request = match client.auth_method {
-            TokenEndpointAuthMethod::ClientSecretBasic => request.basic_auth(&client.client_id, secret),
+            // RFC 6749 §2.3.1: the id and the secret are form-urlencoded before they go in Basic authentication.
+            TokenEndpointAuthMethod::ClientSecretBasic => {
+                request.basic_auth(form_encode(&client.client_id), secret.map(form_encode))
+            }
             TokenEndpointAuthMethod::None | TokenEndpointAuthMethod::ClientSecretPost => {
                 form.push(("client_id", &client.client_id));
                 form.extend(secret.map(|secret| ("client_secret", secret)));
@@ -372,6 +375,17 @@ impl McpOAuth {
             refresh_token: answer.refresh_token,
         })
     }
+}
+
+/// `application/x-www-form-urlencoded`: letters, digits and `*-._` as they are, a space as `+`, any other byte as `%XX`.
+fn form_encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => char::from(byte).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }
 
 /// ADR-0077 (#628): a token is only for the resource that asked for it. Where the answer names its audience (its

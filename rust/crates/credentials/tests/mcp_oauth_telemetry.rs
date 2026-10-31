@@ -124,7 +124,8 @@ async fn the_authorization_keeps_its_secrets_out_of_the_telemetry_and_the_answer
 
     let statuses: Vec<u16> = answers.iter().map(|(status, _)| *status).collect();
     assert_eq!(statuses, vec![200, 200, 502, 422, 201, 422]);
-    assert_eq!(server.registrations().len(), 1);
+    // The flow's request has no catalog client, so it never reuses the catalog's and registers one of its own (#628).
+    assert_eq!(server.registrations().len(), 2);
     let answered = format!("{answers:?}");
     assert!(
         !answered.contains("secret") && !answered.contains(&format!("{CANARY}-access")),

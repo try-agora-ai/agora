@@ -73,6 +73,8 @@ struct Inner {
     refresh_tokens: HashMap<String, bool>,
     /// The client of each call to the token endpoint, in order.
     token_clients: Vec<String>,
+    /// The client secret of each call to the token endpoint, as the server read it.
+    token_secrets: Vec<Option<String>>,
     issued: usize,
     refreshes: usize,
     refresh_delay: Duration,
@@ -154,6 +156,10 @@ impl FakeAuthorizationServer {
 
     pub fn token_clients(&self) -> Vec<String> {
         self.lock().token_clients.clone()
+    }
+
+    pub fn token_secrets(&self) -> Vec<Option<String>> {
+        self.lock().token_secrets.clone()
     }
 
     /// The renewals asked for, taken or refused.
@@ -284,15 +290,37 @@ fn oauth_error(status: StatusCode, error: &str) -> Response {
 }
 
 /// The client of a call to the token endpoint: in Basic authentication, or else in the form.
-fn client_of(headers: &HeaderMap, params: &HashMap<String, String>) -> Option<String> {
+/// The client of a call to the token endpoint and its secret: in Basic authentication, each form-urlencoded as RFC 6749
+/// §2.3.1 asks, or else in the form.
+fn client_of(headers: &HeaderMap, params: &HashMap<String, String>) -> Option<(String, Option<String>)> {
     let basic = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Basic "))
         .and_then(|encoded| STANDARD.decode(encoded).ok())
         .and_then(|decoded| String::from_utf8(decoded).ok())
-        .and_then(|pair| pair.split_once(':').map(|(id, _)| id.to_string()));
-    basic.or_else(|| params.get("client_id").cloned())
+        .and_then(|pair| {
+            let (id, secret) = pair.split_once(':')?;
+            Some((form_decode(id)?, Some(form_decode(secret)?)))
+        });
+    basic.or_else(|| Some((params.get("client_id")?.clone(), params.get("client_secret").cloned())))
+}
+
+fn form_decode(text: &str) -> Option<String> {
+    let bytes = text.replace('+', " ").into_bytes();
+    let mut decoded = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
+            decoded.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+        } else {
+            decoded.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(decoded).ok()
 }
 
 async fn token(
@@ -305,7 +333,8 @@ async fn token(
         let Some(client) = client_of(&headers, &params) else {
             return oauth_error(StatusCode::UNAUTHORIZED, "invalid_client");
         };
-        inner.token_clients.push(client);
+        inner.token_clients.push(client.0);
+        inner.token_secrets.push(client.1);
         if params.get("resource") != Some(&format!("{}/mcp", inner.url)) {
             return oauth_error(StatusCode::BAD_REQUEST, "invalid_target");
         }

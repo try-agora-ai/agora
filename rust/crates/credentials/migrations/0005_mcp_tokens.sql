@@ -1,12 +1,16 @@
--- #628 (ADR-0077): a client is replaced by a new row, never rewritten, so an authorization started with the old one
--- still exchanges its code with it. Only one client per key is in use.
+-- #628 (ADR-0077): a client is the server's, not the issuer's: one server that names the issuer of another must not get
+-- that server's client. The clients and the authorizations kept before are dropped (an authorization lasts minutes; the
+-- next one registers again). A client is replaced by a new row, never rewritten, so an authorization started with the
+-- old one still exchanges its code with it; only one client per key is in use.
+DELETE FROM oauth_authorization;
+DELETE FROM oauth_client;
+ALTER TABLE oauth_client ADD COLUMN resource text NOT NULL;
 ALTER TABLE oauth_client ADD COLUMN replaced_at timestamptz;
 ALTER TABLE oauth_client DROP CONSTRAINT oauth_client_per_issuer;
-CREATE UNIQUE INDEX oauth_client_in_use ON oauth_client (workspace_id, issuer, redirect_uri) WHERE replaced_at IS NULL;
+CREATE UNIQUE INDEX oauth_client_in_use ON oauth_client (workspace_id, issuer, redirect_uri, resource)
+  WHERE replaced_at IS NULL;
 
--- The token endpoint discovered when the authorization started, for its exchange. An authorization lasts minutes, so
--- the ones started before this column are dropped: their Owner starts again.
-DELETE FROM oauth_authorization;
+-- The token endpoint discovered when the authorization started, for its exchange.
 ALTER TABLE oauth_authorization ADD COLUMN token_endpoint text NOT NULL;
 CREATE INDEX oauth_authorization_client ON oauth_authorization (workspace_id, oauth_client_id);
 
