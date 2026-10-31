@@ -7,7 +7,7 @@ import { ProviderMark } from "./provider-mark.tsx";
 type Kind = Connection["kind"];
 
 /** A provider of the catalog, with its Connection if the workspace has one, and whether it is ready. */
-export type ConnectionChoice =
+type ConnectionChoice =
   | { kind: Kind; connection: Connection; ready: boolean }
   | { kind: Kind; connection: undefined; ready: false };
 

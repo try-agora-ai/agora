@@ -320,10 +320,10 @@ export function ConnectionList({
         <AddConnectionDialog
           choices={(["notion", "google_drive"] as const).map((kind) => {
             const connection = existing(kind);
-            // One whose row has not read its sync yet counts as connected, as on the list.
+            // Only one its row read as needing reconnecting is not ready, as on the list.
             return connection === undefined
               ? { kind, connection, ready: false }
-              : { kind, connection, ready: connectedById[connection.id] ?? true };
+              : { kind, connection, ready: connectedById[connection.id] !== false };
           })}
           onClose={() => setAdding(false)}
           onAuthorize={({ kind, connection }) =>
