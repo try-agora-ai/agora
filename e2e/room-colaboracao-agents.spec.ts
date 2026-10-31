@@ -336,6 +336,8 @@ test("both people can inspect citations and a removed Collection causes the held
   );
   await mention(member.page, agents, "Check the discount again while access changes.");
   await expect.poll(() => firstRead).toEqual([true]);
+  // #435: the sources opened Room context in the panel, in place of Room settings, and closing it closed the panel.
+  await owner.page.getByRole("button", { name: "Room settings", exact: true }).click();
   await panel.getByRole("button", { name: `Remove ${collection} from Room` }).click();
   await owner.page
     .getByRole("alertdialog", { name: `Remove ${collection}?` })
