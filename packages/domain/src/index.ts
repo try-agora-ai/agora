@@ -86,6 +86,7 @@ export {
   listRoomCollections,
   listRoomSettingsTools,
   listSkills,
+  listToolCatalog,
   listTools,
   openCitedFile,
   reconcileRoomAccess,

@@ -29,6 +29,23 @@ const REFUSED = { ...LINEAR, needsReconnecting: true, needsReconnectingSince: "2
 const COLLECTIONS = { status: 200, body: { collections: [], canCreate: true } };
 const BASE = { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/collections": COLLECTIONS };
 const START = { status: 200, body: { authorizationUrl: AUTHORIZE } };
+const entry = (id: string, name: string, more: { available?: boolean; tool?: unknown } = {}) => ({
+  id,
+  name,
+  description: `${name} things.`,
+  serverUrl: `https://mcp.${id}.test/mcp`,
+  available: more.available ?? true,
+  tool: more.tool ?? null,
+});
+const LINEAR_ENTRY = { ...entry("linear", "Linear"), serverUrl: "https://mcp.linear.app/mcp" };
+const CATALOG = { status: 200, body: { items: [LINEAR_ENTRY] } };
+
+/** Add tool, and `name` chosen in its catalog. */
+async function choose(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const card = await within(screen.getByRole("dialog", { name: "Add tool" })).findByRole("listitem", { name });
+  fireEvent.click(within(card).getByRole("button"));
+}
 
 // fails if: Add tool does not sign in by default, sends anything but the server asked for, or does not leave for it
 it("Add tool signs in at Linear by default: Continue to Linear asks the API and leaves for the server", async () => {
@@ -36,11 +53,12 @@ it("Add tool signs in at Linear by default: Continue to Linear asks the API and 
     {
       ...BASE,
       "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": CATALOG,
       "POST /api/library/tools/oauth/start": START,
     },
     "/library/tools",
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  await choose("Linear");
   const dialog = screen.getByRole("dialog", { name: "Add tool" });
 
   expect(within(dialog).getByRole("tab", { name: "Sign in" })).toHaveAttribute("aria-selected", "true");
@@ -59,6 +77,7 @@ it("a server whose sign-in is not the catalog's says so in the dialog, and nothi
     {
       ...BASE,
       "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": CATALOG,
       "POST /api/library/tools/oauth/start": {
         status: 422,
         body: { type: "about:blank", title: "No", status: 422, code: "tool_server_refused", detail },
@@ -66,7 +85,7 @@ it("a server whose sign-in is not the catalog's says so in the dialog, and nothi
     },
     "/library/tools",
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  await choose("Linear");
   fireEvent.click(screen.getByRole("button", { name: "Continue to Linear" }));
 
   expect(await within(screen.getByRole("dialog", { name: "Add tool" })).findByText(detail)).toBeVisible();
@@ -137,4 +156,133 @@ it("a Tool connected by sign-in that needs reconnecting offers Reconnect, on its
   fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
   await waitFor(() => expect(page.visited).toEqual([AUTHORIZE]));
   expect(api.requests).toContain(`POST /api/library/tools/${TOOL_ID}/reconnect`);
+});
+
+// fails if: the catalog does not show each server's state, lets a server without its app be chosen, or its search
+// leaves out a server that matches
+it("the catalog shows Connected, Reconnect and Not set up, and its search filters by name and description", async () => {
+  const items = [
+    entry("linear", "Linear", { tool: { id: TOOL_ID, needsReconnecting: false, authMethod: "oauth" } }),
+    entry("notion", "Notion", { tool: { id: TOOL_ID, needsReconnecting: true, authMethod: "oauth" } }),
+    entry("github", "GitHub", { available: false }),
+    entry("canva", "Canva"),
+  ];
+  renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": { status: 200, body: { items } },
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const dialog = screen.getByRole("dialog", { name: "Add tool" });
+  const card = async (name: string) => within(dialog).findByRole("listitem", { name });
+
+  expect(within(await card("Linear")).getByText("Connected")).toBeVisible();
+  expect(within(await card("Notion")).getByText("Reconnect")).toBeVisible();
+  expect(within(await card("GitHub")).getByText("Not set up")).toBeVisible();
+  expect(within(await card("GitHub")).queryByRole("button")).toBeNull();
+  fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search tools" }), {
+    target: { value: "canva THINGS" },
+  });
+  expect(
+    within(dialog)
+      .getAllByRole("listitem")
+      .map((each) => each.getAttribute("aria-label")),
+  ).toEqual(["Canva"]);
+});
+
+// fails if: a Connected server of the catalog does not open its Tool
+it("a Connected server opens its Tool", async () => {
+  const items = [entry("notion", "Notion", { tool: { id: TOOL_ID, needsReconnecting: false, authMethod: "oauth" } })];
+  const { visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": { status: 200, body: { items } },
+      [`/api/library/tools/${TOOL_ID}`]: { status: 200, body: LINEAR },
+    },
+    "/library/tools",
+  );
+
+  await choose("Notion");
+
+  expect(await screen.findByRole("heading", { name: "Linear" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/library/tools/${TOOL_ID}`);
+  expect(visited).toEqual([]);
+});
+
+// fails if: the guard's refusal of the address reaches people with the name of its field (#622 review)
+it("a Reconnect the guard refuses says why in words, without the field's name", async () => {
+  const detail = "serverUrl: Use the https address of a public MCP server.";
+  renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [REFUSED] } },
+      [`POST /api/library/tools/${TOOL_ID}/reconnect`]: {
+        status: 422,
+        body: { type: "about:blank", title: "No", status: 422, code: "tool_server_refused", detail },
+      },
+    },
+    "/library/tools",
+  );
+  const row = await screen.findByRole("listitem", { name: "Linear" });
+
+  fireEvent.click(within(row).getByRole("button", { name: "Reconnect" }));
+
+  expect(await screen.findByText("Agora connects only to https addresses on the public internet.")).toBeVisible();
+  expect(screen.queryByText(detail)).toBeNull();
+});
+
+// fails if: a Tool connected with a token that needs reconnecting sends the Owner to a sign-in it does not have, or the
+// catalog calls its state Reconnect (#623 review)
+it("a server whose Tool was connected with a token says Replace token and opens the Tool, without a sign-in", async () => {
+  const token = { id: TOOL_ID, needsReconnecting: true, authMethod: "api_key" };
+  const { api, visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": { status: 200, body: { items: [entry("linear", "Linear", { tool: token })] } },
+      [`/api/library/tools/${TOOL_ID}`]: { status: 200, body: { ...REFUSED, authMethod: "api_key" } },
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const card = await within(screen.getByRole("dialog", { name: "Add tool" })).findByRole("listitem", {
+    name: "Linear",
+  });
+
+  expect(within(card).getByText("Replace token")).toBeVisible();
+  fireEvent.click(within(card).getByRole("button"));
+
+  expect(await screen.findByRole("button", { name: "Replace token" })).toBeVisible();
+  expect(visited).toEqual([]);
+  expect(api.requests.some((request) => request.endsWith("/reconnect"))).toBe(false);
+});
+
+// fails if: two clicks on Reconnect while the first is on its way start two sign-ins
+it("Reconnect in the catalog waits for its sign-in: a second click starts no second one", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const tool = { id: TOOL_ID, needsReconnecting: true, authMethod: "oauth" };
+  const { api, visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": { status: 200, body: { items: [entry("notion", "Notion", { tool })] } },
+      [`POST /api/library/tools/${TOOL_ID}/reconnect`]: [held.promise, START],
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const card = await within(screen.getByRole("dialog", { name: "Add tool" })).findByRole("listitem", {
+    name: "Notion",
+  });
+
+  fireEvent.click(within(card).getByRole("button"));
+  fireEvent.click(within(card).getByRole("button"));
+  held.resolve(START);
+
+  await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
+  expect(api.requests.filter((request) => request.endsWith("/reconnect"))).toHaveLength(1);
 });
