@@ -88,6 +88,8 @@ const colors = {
   "sidebar-approval": "#f0b429",
   "sidebar-mention": "#8ca9ff",
   "sidebar-working": "#7fcf9f",
+  // #716: the destructive on the sidebar's warm surface, 5.5:1 on --sidebar (WCAG AA).
+  "sidebar-destructive": "#f97066",
   "message-own": "#dcdad2",
   "agent-tint": "#edf2ff",
   "action-hover": "#1d4bd1",

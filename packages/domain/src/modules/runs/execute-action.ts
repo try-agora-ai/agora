@@ -95,7 +95,7 @@ export async function executeAction(
   if (approval.status === "interrupted") {
     // Interrupted while the Tool was called: the record stands, and the run reads that, not what the Tool answered.
     const result = called.reached ? CALLED_THEN_INTERRUPTED : INTERRUPTED_BEFORE_CALL;
-    return ok(await finished(deps, auth, run, input.approvalId, "interrupted", result));
+    return ok(await finished(deps, auth, run, input.approvalId, "interrupted", result, called.reached));
   }
   return ok(await recorded(deps, auth, run, input.approvalId, approval.status));
 }

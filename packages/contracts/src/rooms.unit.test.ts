@@ -284,6 +284,29 @@ it.each([
   expect(RoomEvent.safeParse(request).success).toBe(accepted);
 });
 
+// fails if: an interruption cannot say whether the Tool was called, or says it with anything but a boolean (#493)
+it.each([
+  [{}, true],
+  [{ toolCalled: true }, true],
+  [{ toolCalled: false }, true],
+  [{ toolCalled: "yes" }, false],
+])("action.finished with %o is accepted: %s", (extra, accepted) => {
+  const event = {
+    seq: 4,
+    eventId,
+    type: "action.finished",
+    author: { type: "system" },
+    createdAt: "2026-10-26T14:02:00.000Z",
+    payload: {
+      approvalId: "approval_0199e5c2-7f3a-7b4c-8d5e-0000000000d1",
+      runId: "run_0199e5c2-7f3a-7b4c-8d5e-0000000000c1",
+      status: "interrupted",
+      ...extra,
+    },
+  };
+  expect(RoomEvent.safeParse(event).success).toBe(accepted);
+});
+
 describe("the archive in All rooms and in the search of Work (#711)", () => {
   const roomId = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
   const message = {

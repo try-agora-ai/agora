@@ -610,7 +610,8 @@ const ApprovalCancelled = z.strictObject({
 /**
  * #386: how the approved action ended, its state only, never what the Tool answered: done (`executed`), refused by the
  * Tool (`failed`), stopped with its worker, never tried again (`interrupted`), or not called, as the Room no longer
- * allowed it (`not_allowed`).
+ * allowed it (`not_allowed`). #493: an interrupted one says whether the Tool was called first (`toolCalled`), when that
+ * is known: then the action may have happened in the service, and the Room checks there. Absent before #493.
  */
 const ActionFinished = z.strictObject({
   seq: z.number().int().positive(),
@@ -621,6 +622,7 @@ const ActionFinished = z.strictObject({
     approvalId: ApprovalId,
     runId: RunId,
     status: z.enum(["executed", "failed", "interrupted", "not_allowed"]),
+    toolCalled: z.boolean().optional(),
   }),
   createdAt: z.iso.datetime(),
 });
