@@ -138,6 +138,33 @@ it("a change from the menu that fails says why above the lists, which stay", asy
   expect(await peopleList()).toBeVisible();
 });
 
+// fails if: coming back to People waits for its list again, or does not read it again behind the list shown (#476)
+it("coming back to People shows its list at once, and reads it again behind it", async () => {
+  const again = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      [MEMBERS]: [ACME, again.promise],
+      "/api/rooms/all": { status: 200, body: { rooms: [] } },
+    },
+    PATH,
+  );
+  await rowOf("Bruno Lima");
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "All Rooms" }));
+  await screen.findByRole("heading", { level: 1, name: "All rooms" });
+
+  fireEvent.click(within(sidebar()).getByRole("link", { name: "People" }));
+
+  expect(
+    within(screen.getByRole("list", { name: "People" })).getByRole("listitem", { name: "Bruno Lima" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("status", { name: "Loading people" })).toBeNull();
+  await act(async () => again.resolve(list([ada])));
+  await waitFor(() => expect(screen.queryByRole("listitem", { name: "Bruno Lima" })).toBeNull());
+  expect(api.requests.filter((request) => request === `GET ${MEMBERS}`)).toHaveLength(2);
+});
+
 // fails if: an Owner cannot reach People from Work, or the page misses a person, a role, the agents badge or an invite
 it("an Owner opens Manage from Work and sees the people, their roles, who creates agents and the pending invites", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME });

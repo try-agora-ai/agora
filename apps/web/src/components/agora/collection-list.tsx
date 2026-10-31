@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchCollections, fetchDataSources, removeCollection } from "@/lib/api.ts";
+import { listMemory, useRemembered } from "@/lib/list-memory.ts";
 import { COLLECTION_COLUMNS, CollectionCatalogItem } from "./collection-catalog-item.tsx";
 import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
@@ -31,13 +32,16 @@ type List = { collections: Listed[]; canCreate: boolean };
 const matches = (collection: Listed, query: string) =>
   collection.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 
+// #476: the list of Collections as it showed last, at once on the next visit, while it is read again.
+const remembered = listMemory<List>();
+
 /**
  * Library → Collections (#258), as the Library list of agora-design-system#8 draws it (#423, #425): an Owner sees every
  * Collection of the workspace, who has access, the Rooms that use it and the row menu; a member sees only the ones
  * given to them, without actions. What shows is what the API answers for the person; it decides again on every change.
  */
 export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew, onEdit, onListed, banner }: Props) {
-  const [list, setList] = useState<List | null>(null);
+  const [list, setList] = useRemembered(remembered);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
   const [removing, setRemoving] = useState<Listed | null>(null);

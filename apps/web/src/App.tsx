@@ -4,7 +4,6 @@ import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { AuthPage } from "@/components/agora/auth-page.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { RenderBoundary } from "@/components/agora/render-boundary.tsx";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
@@ -19,6 +18,7 @@ import {
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import { readLastRoom } from "@/lib/last-room.ts";
+import { keepListsOf } from "@/lib/list-memory.ts";
 import { followLocation } from "@/lib/location.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -176,7 +176,7 @@ function Screens({
     // Padding, not a margin: a margin collapses through the body, which moves when the screen replaces it (#457, CLS).
     return (
       <div className="p-6">
-        <Skeleton className="h-24" />
+        <AreaLoading className="h-24" />
       </div>
     );
   }
@@ -189,6 +189,8 @@ function Screens({
   }
 
   if (state.kind === "signed-out") {
+    // #476: no one is signed in to a workspace: the lists kept for one are forgotten.
+    keepListsOf(null);
     const onSignInPage = path === SIGN_IN_PATH;
     const invited = path === INVITE_PATH;
     // After the login the person comes back to the page they were opening; from the sign-in page itself (a login
@@ -271,6 +273,8 @@ function Screens({
     );
   }
 
+  // #476: the lists are kept for the workspace open, and forgotten for another.
+  keepListsOf(me.workspace.id);
   // #123: only Owners see Manage; a member at its address gets Work, as if it did not exist.
   return (
     <Work

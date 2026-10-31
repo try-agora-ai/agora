@@ -2,13 +2,13 @@ import type { LibraryFileResponse, MeResponse } from "@agora/contracts";
 import { ChevronLeft } from "lucide-react";
 import { type DragEvent, type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useReading } from "@/hooks/use-reading.ts";
 import { type ApiClient, type ApiFailure, fetchLibraryFiles, removeLibraryFile, uploadLibraryFile } from "@/lib/api.ts";
 import { countText, filesConnectedText, sizeText } from "@/lib/connections.ts";
 import { failureTextOf, refusalOf, TYPES_TEXT, uploadedByText, uploadedText } from "@/lib/library-files.ts";
 import { DocumentRow } from "./document-row.tsx";
 import { DropZone } from "./drop-zone.tsx";
+import { LibraryLoading } from "./library-list-content.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 import { RemoveSourceDialog, removalOutcomeOf } from "./remove-source-dialog.tsx";
@@ -212,7 +212,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
           {loadError} Agora tries again in a few seconds.
         </p>
       )}
-      {files === null && loadError === null && <Skeleton className="h-15" />}
+      {files === null && loadError === null && <LibraryLoading noun="files" />}
       {files !== null && files.length === 0 && uploads.length === 0 && (
         <p className="text-center text-sm leading-normal text-muted-foreground">
           No files yet. What you upload is indexed for the Collections that include Files.

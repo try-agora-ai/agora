@@ -2,7 +2,6 @@ import type { OwnToolAccountListResponse } from "@agora/contracts";
 import { KeyRound, LogIn, Unplug } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
@@ -13,6 +12,7 @@ import {
 } from "@/lib/api.ts";
 import { dateText, markOf, type ToolReturn, toolReturnErrorText } from "@/lib/tools.ts";
 import { Badge } from "./badge.tsx";
+import { LibraryLoading } from "./library-list-content.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
@@ -104,7 +104,7 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
       {returned && <Notice variant="info">{`Your account on ${returned.name} is connected.`}</Notice>}
       {actionError !== null && <Notice>{actionError}</Notice>}
       {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
-      {tools === null && loadError === null && <Skeleton className="h-18" />}
+      {tools === null && loadError === null && <LibraryLoading noun="your accounts" />}
       {tools !== null && tools.length === 0 && (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
           <WorkEmptyState
