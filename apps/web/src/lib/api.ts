@@ -132,7 +132,12 @@ type Schema<T> = { safeParse(data: unknown): { success: true; data: T } | { succ
 
 /** #652: whether a 503 is the API saying a service of the Library is down. */
 async function libraryUnavailable(res: Response): Promise<boolean> {
-  const problem = Problem.safeParse(await res.clone().json().catch(() => undefined));
+  const problem = Problem.safeParse(
+    await res
+      .clone()
+      .json()
+      .catch(() => undefined),
+  );
   return problem.success && problem.data.code === "library_unavailable";
 }
 

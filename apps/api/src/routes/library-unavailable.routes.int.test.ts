@@ -15,7 +15,9 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
  * test, so an address where nothing listens is not reachable from here.
  */
 function down<T extends object>(service: LibraryService): T {
-  return new Proxy({} as T, {
+  // Every method the port has is answered by the trap, so the empty target is never read.
+  const target: T = Object.create(null);
+  return new Proxy(target, {
     get: () => async () => {
       throw new ServiceUnavailableError(service, `The ${service} did not answer`);
     },
