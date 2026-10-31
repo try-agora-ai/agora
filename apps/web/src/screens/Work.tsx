@@ -647,6 +647,7 @@ export function Work({
           <RoomView
             key={`${room.room.id}:${roomReads}`}
             client={client}
+            navigate={navigate}
             realtime={realtime}
             room={room.room}
             initialHistory={room.history}

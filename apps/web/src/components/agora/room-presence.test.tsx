@@ -29,6 +29,7 @@ async function renderRoom() {
   const live = fakeRealtime();
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({
         fetch: fakeApiFetch({ [EVENTS]: { status: 200, body: { events: [], lastSeq: 0 } } }).fetch,
       })}

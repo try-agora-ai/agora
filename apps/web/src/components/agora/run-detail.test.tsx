@@ -29,6 +29,7 @@ const run = (n: number, overrides: Partial<Run> = {}): Run => ({
   retryOf: null,
   retriedBy: null,
   gate: { decision: "released", redoCount: 0 },
+  waitingForAccount: false,
   checker: "flagged",
   ...overrides,
 });
@@ -51,4 +52,14 @@ it("the detail loaded for another run is never shown as the open run's", () => {
   const facts = [...sheet.querySelectorAll("dt, dd")].map((cell) => cell.textContent);
   expect([facts[1], facts.at(-1)]).toEqual(["Elisa Prado", "$0.0019"]);
   expect(within(sheet).queryByText("Score 0.91")).toBeNull();
+});
+
+// fails if: the detail of a run that waits for its requester's account says it awaits an approval (#626 review, N5)
+it("the detail of a run waiting for an account says so", () => {
+  const waiting = run(1, { status: "awaiting_approval", outcome: null, waitingForAccount: true });
+
+  render(<RunDetail run={waiting} decisions={{ kind: "loading" }} onClose={() => undefined} />);
+
+  expect(within(screen.getByRole("dialog")).getByText("Waiting for an account")).toBeVisible();
+  expect(screen.queryByText("Awaiting approval")).toBeNull();
 });

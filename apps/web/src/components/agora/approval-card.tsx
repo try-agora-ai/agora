@@ -18,6 +18,7 @@ import { type ApiClient, decideApproval } from "@/lib/api.ts";
 import { type ApprovalState, approvalAfter } from "@/lib/approvals.ts";
 import { formatDate, formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
+import { AccountRequestCard } from "./account-request-card.tsx";
 import { ApprovalArgument } from "./approval-argument.tsx";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
@@ -36,6 +37,8 @@ type Props = {
   viewer: "member" | "reader";
   /** #693: who is looking: a write with a person's own account is decided by that person alone. */
   userId: string;
+  /** #626: to the Tool's server, where the person connects their own account. */
+  navigate: (url: string) => void;
 };
 const time = (at: string) => formatTime(new Date(at));
 
@@ -55,8 +58,15 @@ const LOOK: Record<
   notNeeded: { label: "Not needed", variant: "outline", icon: OctagonPause },
 };
 
-/** Conversation / Approval card (design/380-approvals), at the request's immutable position in the Room log. */
-export function ApprovalCard({
+/**
+ * Conversation / Approval card (design/380-approvals), at the request's immutable position in the Room log; #626: a
+ * request for the requester's own account has a card of its own.
+ */
+export function ApprovalCard(props: Props) {
+  return props.request.payload.needsAccount ? <AccountRequestCard {...props} /> : <WriteApprovalCard {...props} />;
+}
+
+function WriteApprovalCard({
   request,
   roomId,
   client,

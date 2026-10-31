@@ -77,6 +77,7 @@ function renderReply(payload: Record<string, unknown>, states: Parameters<typeof
   });
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
       room={ROOM}

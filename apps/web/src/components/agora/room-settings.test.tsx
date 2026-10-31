@@ -44,6 +44,7 @@ function renderRoom(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_
   const live = fakeRealtime();
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
       room={{ ...ROOM, ...flags }}
@@ -197,6 +198,7 @@ function renderFull(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_
   const live = fakeRealtime();
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={live.realtime}
       room={{ ...ROOM, agents: [{ agentId: ATLAS, name: "Atlas", archived: false }], ...flags }}
@@ -280,6 +282,7 @@ function renderTools(
   const opened: string[] = [];
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
       room={{ ...ROOM, members, ...NO_FLAGS }}

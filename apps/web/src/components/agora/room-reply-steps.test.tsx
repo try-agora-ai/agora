@@ -96,6 +96,7 @@ function setup(
   const opened: string[] = [];
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
       room={{

@@ -108,6 +108,8 @@ const WorkspaceRunDto = z.strictObject({
     .nullable(),
   /** #311: the checker's verdict; `null` before it answers, and when the run posted nothing for it to read. */
   checker: CheckerVerdict.nullable(),
+  /** #626: `awaiting_approval` for who asked to connect their own account to a Tool, not for a decision on a write. */
+  waitingForAccount: z.boolean(),
 });
 
 /**

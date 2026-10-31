@@ -6,7 +6,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import { agent, agentVersion } from "../agents/index.ts";
 import { auditEntry, type RunStatus, room } from "../rooms/index.ts";
 import { asOutcome, asStatus, type RunCursor, type RunOutcome } from "./runs.repo.ts";
-import { run } from "./runs.schema.ts";
+import { approval, run } from "./runs.schema.ts";
 
 // #22: the reads of the Owner's Runs, in Manage, across the workspace's runs with their Room, agent and version.
 
@@ -62,6 +62,8 @@ export type WorkspaceRunRow = {
   retriedBy: string | null;
   gate: RunGateSummary;
   checker: RunCheckerVerdict;
+  /** #626: it waits for who asked to connect their own account, not for a decision on a write. */
+  waitingForAccount: boolean;
 };
 
 // #233: the run that repeats a run, at most one (the unique index on `retry_of`).
@@ -75,6 +77,10 @@ const redoCount = sql<number>`(select count(*) from ${auditEntry} where ${ofRun}
   and ${auditEntry.type} = 'gate.redone')`.mapWith(Number);
 const checkerType = sql<string | null>`(select ${auditEntry.type} from ${auditEntry} where ${ofRun}
   and ${auditEntry.type} like 'output_check.%' limit 1)`;
+
+// #626: a request for the requester's own account pending on the run.
+const waitingForAccount = sql<boolean>`exists (select 1 from ${approval} where ${approval.workspaceId} = ${run.workspaceId}
+  and ${approval.runId} = ${run.id} and ${approval.status} = 'pending' and ${approval.kind} = 'account')`;
 
 const DECISION_FILTERS: Record<RunDecisionFilter, SQL> = {
   held_or_redone: sql`(${gateEnd} = 'gate.held' or (${gateEnd} = 'gate.released' and ${redoCount} > 0))`,
@@ -107,6 +113,7 @@ const workspaceRunColumns = {
   gateEnd,
   redoCount,
   checkerType,
+  waitingForAccount,
 };
 
 type SelectedRun = Omit<WorkspaceRunRow, "status" | "outcome" | "gate" | "checker"> & {
