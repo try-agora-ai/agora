@@ -29,8 +29,7 @@ const matches = (skill: SkillResponse, query: string) => {
 };
 
 /** "1 agent", "3 agents": the agents whose current version uses the Skill. */
-export const usedByText = (skill: SkillResponse) =>
-  `${skill.usedBy.length} ${skill.usedBy.length === 1 ? "agent" : "agents"}`;
+const usedByText = (skill: SkillResponse) => `${skill.usedBy.length} ${skill.usedBy.length === 1 ? "agent" : "agents"}`;
 
 /**
  * Prototype: Agora / SkillsLibrary (`skills-library.tsx`), the list of Library → Skills (#645) in the Library pattern,
