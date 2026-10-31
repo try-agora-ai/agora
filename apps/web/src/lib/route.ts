@@ -2,7 +2,8 @@
  * Where in Work the address points: the home, one Room by its public id, a Room address whose id cannot be read,
  * which is shown like a Room that does not exist, Library → Agents, Library → Collections: the list, New
  * collection, one Collection by its public id and its editor (#258), or Library → Connections: the list, Files and
- * one Connection by its public id (#257), or Library → Tools: the list and one Tool by its public id (#390).
+ * one Connection by its public id (#257), or Library → Tools: the list and one Tool by its public id (#390), or
+ * Library → Skills: the list and one Skill by its public id (#645).
  */
 export type Route =
   | { kind: "home" }
@@ -17,12 +18,15 @@ export type Route =
   | { kind: "files" }
   | { kind: "connection"; connectionId: string }
   | { kind: "tools" }
-  | { kind: "tool"; toolId: string };
+  | { kind: "tool"; toolId: string }
+  | { kind: "skills" }
+  | { kind: "skill"; skillId: string };
 
 export const AGENTS_PATH = "/library/agents";
 export const COLLECTIONS_PATH = "/library/collections";
 export const CONNECTIONS_PATH = "/library/connections";
 export const TOOLS_PATH = "/library/tools";
+export const SKILLS_PATH = "/library/skills";
 // Files is a Connection of the list (design/240-library-connections, decision 2), at an address of its own.
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
@@ -30,6 +34,7 @@ const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
 const COLLECTION_PATH = /^\/library\/collections\/([^/]+)(\/edit)?\/?$/;
 const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
 const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
+const SKILL_PATH = /^\/library\/skills\/([^/]+)\/?$/;
 
 export function routeOf(pathname: string): Route {
   const path = pathname.replace(/\/$/, "");
@@ -38,6 +43,10 @@ export function routeOf(pathname: string): Route {
   if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
   if (path === TOOLS_PATH) return { kind: "tools" };
+  if (path === SKILLS_PATH) return { kind: "skills" };
+  const skill = SKILL_PATH.exec(pathname);
+  // An id that is not one reads as a Skill that does not exist, as the API answers it.
+  if (skill?.[1]) return { kind: "skill", skillId: safeDecode(skill[1]) ?? skill[1] };
   const tool = TOOL_PATH.exec(pathname);
   // An id that is not one reads as a Tool that does not exist, as the API answers it.
   if (tool?.[1]) return { kind: "tool", toolId: safeDecode(tool[1]) ?? tool[1] };
@@ -63,7 +72,7 @@ export function routeOf(pathname: string): Route {
 }
 
 /** The page of Library a route is on, or `null` out of Library; read from the address alone, before Library loads. */
-export function libraryPageOf(route: Route): "agents" | "collections" | "connections" | "tools" | null {
+export function libraryPageOf(route: Route): "agents" | "collections" | "connections" | "tools" | "skills" | null {
   switch (route.kind) {
     case "agents":
       return "agents";
@@ -79,6 +88,9 @@ export function libraryPageOf(route: Route): "agents" | "collections" | "connect
     case "tools":
     case "tool":
       return "tools";
+    case "skills":
+    case "skill":
+      return "skills";
     default:
       return null;
   }
@@ -89,6 +101,8 @@ export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)
 export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${encodeURIComponent(collectionId)}`;
 
 export const toolPath = (toolId: string) => `${TOOLS_PATH}/${encodeURIComponent(toolId)}`;
+
+export const skillPath = (skillId: string) => `${SKILLS_PATH}/${encodeURIComponent(skillId)}`;
 
 export const connectionPath = (connectionId: string) => `${CONNECTIONS_PATH}/${encodeURIComponent(connectionId)}`;
 

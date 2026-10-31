@@ -8,6 +8,7 @@ import { CollectionEditor } from "./collection-editor.tsx";
 import { CollectionList } from "./collection-list.tsx";
 import { CollectionPage } from "./collection-page.tsx";
 import { connectionsPageOf } from "./connections-area.tsx";
+import { skillsPageOf } from "./skills-area.tsx";
 import { toolsPageOf } from "./tools-area.tsx";
 
 type Props = {
@@ -29,7 +30,7 @@ type Props = {
 };
 
 /**
- * The page of Library the address names: Agents, Collections, Connections or Tools. #457: a chunk of its own, which
+ * The page of Library the address names: Agents, Collections, Connections, Tools or Skills. #457: a chunk of its own, which
  * Work loads when the person enters Library.
  */
 export function LibraryArea({
@@ -90,7 +91,8 @@ export function LibraryArea({
     default:
       return (
         connectionsPageOf({ ...common, route, role: workspace.role, user, navigate, providerReturn, go }) ??
-        toolsPageOf({ ...common, route, role: workspace.role, go })
+        toolsPageOf({ ...common, route, role: workspace.role, go }) ??
+        skillsPageOf({ ...common, route, role: workspace.role, go })
       );
   }
 }
