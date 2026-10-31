@@ -33,7 +33,8 @@ it("the Rooms list retries only its failed reading", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("heading", { name: "No Rooms yet" });
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms"]);
+  // #647: the agents are read by the "No Rooms yet" that the list brings, not by the retry.
+  expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms", "GET /api/agents"]);
   expect(api.visited).toEqual([]);
 });
 

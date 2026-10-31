@@ -28,6 +28,7 @@ import { AddPeopleDialog } from "./add-people-dialog.tsx";
 import { CollectionRefusedDialog } from "./collection-refused-dialog.tsx";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { FirstAgentButton } from "./first-agent-button.tsx";
 import { PeopleGroup } from "./people-group.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
@@ -58,6 +59,8 @@ type Props = {
   banner?: ReactNode;
   /** The person saw the Room up to this seq, with it open and visible (#17); resolves with whether the API took it. */
   onSeen?: (seq: number, keepalive?: boolean) => Promise<boolean>;
+  /** #647: opens the editor of a new agent, which the empty Room offers while the workspace has none. */
+  onCreateAgent?: () => void;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -83,6 +86,7 @@ export function RoomView({
   onRenamed,
   banner,
   onSeen,
+  onCreateAgent,
 }: Props) {
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
   // what opened it (the name, the gear or the faces).
@@ -431,6 +435,7 @@ export function RoomView({
                   Add agent
                 </Button>
               )}
+              {onCreateAgent && <FirstAgentButton client={client} onCreate={onCreateAgent} />}
             </>
           }
         />

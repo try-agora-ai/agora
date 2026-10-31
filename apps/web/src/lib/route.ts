@@ -1,6 +1,6 @@
 /**
  * Where in Work the address points: the home, one Room by its public id, a Room address whose id cannot be read,
- * which is shown like a Room that does not exist, Library → Agents, Library → Collections: the list, New
+ * which is shown like a Room that does not exist, Library → Agents and its New agent (#647), Library → Collections: the list, New
  * collection, one Collection by its public id and its editor (#258), or Library → Connections: the list, Files and
  * one Connection by its public id (#257), or Library → Tools: the list and one Tool by its public id (#390).
  */
@@ -9,6 +9,7 @@ export type Route =
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
   | { kind: "agents" }
+  | { kind: "new-agent" }
   | { kind: "collections" }
   | { kind: "new-collection" }
   | { kind: "collection"; collectionId: string }
@@ -20,6 +21,8 @@ export type Route =
   | { kind: "tool"; toolId: string };
 
 export const AGENTS_PATH = "/library/agents";
+/** #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads. */
+export const NEW_AGENT_PATH = `${AGENTS_PATH}/new`;
 export const COLLECTIONS_PATH = "/library/collections";
 export const CONNECTIONS_PATH = "/library/connections";
 export const TOOLS_PATH = "/library/tools";
@@ -34,6 +37,7 @@ const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
 export function routeOf(pathname: string): Route {
   const path = pathname.replace(/\/$/, "");
   if (path === AGENTS_PATH) return { kind: "agents" };
+  if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
   if (path === COLLECTIONS_PATH) return { kind: "collections" };
   if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
@@ -66,6 +70,7 @@ export function routeOf(pathname: string): Route {
 export function libraryPageOf(route: Route): "agents" | "collections" | "connections" | "tools" | null {
   switch (route.kind) {
     case "agents":
+    case "new-agent":
       return "agents";
     case "collections":
     case "new-collection":
