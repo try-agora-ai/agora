@@ -80,12 +80,12 @@ export async function decideApproval(
         const accountOwner = personal ? ((await findRun(tx, auth, found.runId))?.requestedBy ?? null) : null;
         if (personal && accountOwner === null) throw new Error("An approval's run was not found");
         // #626 (ADR-0078): a request for the requester's own account is approved by their connecting it alone.
-        const decision = to === "declined" ? "decline" : options.byConnection ? "approve_by_connection" : "approve";
         if (
           !canDecideApproval({ type: "user", userId: auth.userId }, access.value, {
             accountOwner,
             kind: found.kind,
-            decision,
+            decision: input.decision,
+            byConnection: options.byConnection,
           })
         ) {
           return err({ code: "cannot_decide_approval" });

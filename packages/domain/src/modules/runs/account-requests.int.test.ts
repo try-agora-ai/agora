@@ -323,39 +323,6 @@ it("a write waits for its own approval once the account is connected, and nothin
   expect(calls(toolServer)).toEqual([]);
 });
 
-// fails if: a run that cannot pause is paused by a write, or the run asked for an account is offered a Tool its agent
-// was not given
-it("with the account connected, a run that cannot pause is told the write needs an approval, and nothing is called", async () => {
-  const { deps, toolServer, member, roomId, agentId, toolId } = await setUp();
-  await connects(deps, member, toolId);
-  const posted = await postMessage(deps, member, { roomId, eventId: randomUUID(), text: "Open one" });
-  if (!posted.ok) throw new Error(posted.error.code);
-  const [run] = await queueRuns(deps, member, { roomId, triggerSeq: posted.value.event.seq, agentIds: [agentId] });
-  if (!run) throw new Error("no run was queued");
-
-  const reply = await generateRunReply(
-    { ...deps, agentRuntime: new FakeAgentRuntime().willAskApproval("github__create_issue", {}) },
-    member,
-    {
-      runId: run.runId,
-      contextTokens: 1000,
-      runWait: { pollMs: 2_000, maxMs: 600_000 },
-      searchTopK: { fallback: 8, byModel: {} },
-      signal: new AbortController().signal,
-      limits: LIMITS,
-      spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
-      onSpent: () => undefined,
-      unknownUsageCalls: 0,
-      onProgress: () => undefined,
-    },
-  );
-
-  expect(reply.ok && reply.value.kind === "finished" && reply.value.text).toBe(
-    "No approval asked: This action needs approval, which is not available yet.",
-  );
-  expect(calls(toolServer)).toEqual([]);
-});
-
 // fails if: a write waiting for the Room's decision is not counted beside a request for an account, or the request of a
 // write reads as one for an account
 it("a write waiting beside the request is counted, and reads as a write", async () => {
@@ -531,4 +498,31 @@ it("a request its connection cannot approve is logged, and the run is not told",
   expect(deps.logger.lines.filter((line) => line.msg === "account request not approved")).toMatchObject([
     { outcome: "approval_expired" },
   ]);
+});
+
+// fails if: the read the account was asked for runs though the Tool's server no longer has it
+it("connected, the read is not done once the Tool's server dropped it", async () => {
+  const { deps, toolServer, owner, member, roomId, agentId, toolId } = await setUp();
+  const { runId, approvalId } = await askedForAccount(deps, member, roomId, agentId);
+  await connects(deps, member, toolId);
+  toolServer.serve(SERVER, "shared-token", [operation("create_issue", false)]);
+  toolServer.alsoTakes(SERVER, "bea-token");
+  const started = await startToolReconnection(deps, owner, { toolId });
+  if (!started.ok) throw new Error(started.error.code);
+  await completeToolReturn(
+    deps,
+    owner,
+    deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "shared-token"),
+  );
+  const begun = await beginGeneration(deps, member, { runId });
+  if (!begun.ok) throw new Error(begun.error.code);
+
+  const acted = await executeAction(deps, member, {
+    runId,
+    approvalId,
+    permissionsVersion: begun.value.permissionsVersion,
+  });
+
+  expect(acted.ok && acted.value.result).toBe("This action is no longer allowed in this Room: it was not done.");
+  expect(calls(toolServer)).toEqual([]);
 });

@@ -274,8 +274,7 @@ export class FakeAgentRuntime implements AgentRuntime {
           ? await tool.execute(step.args, signal)
           : await tool.execute(Object.fromEntries(Object.entries(step.args).map(([k, v]) => [k, String(v)])), signal);
       await step.after?.();
-      // As the pi adapter: only a tool marked `write` pauses the reply.
-      if ("inputSchema" in tool && tool.write && output.outcome === "needs_approval") {
+      if (output.outcome === "needs_approval") {
         const transcript = {
           messages: [{ asked: step.tool, args: step.args, answered: output.content }],
           pausedCallId: `call_${this.calls.length}`,

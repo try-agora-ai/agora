@@ -10,7 +10,7 @@ export type ApprovalActor = { type: "user"; userId: string } | { type: "agent"; 
  * #625 (D2, ADR-0078): a write with a person's own account, on a personal Tool, only that person decides: `accountOwner`
  * is who asked for the run then; `null` for a shared Tool.
  * #626 (ADR-0078): a request for the requester's own account (`kind: "account"`) is approved only by their connecting
- * it (`decision: "approve_by_connection"`), never by hand; they alone may decline it, as it is theirs.
+ * it (`byConnection`), never by hand; they alone may decline it, as it is theirs.
  */
 export function canDecideApproval(
   actor: ApprovalActor,
@@ -18,11 +18,12 @@ export function canDecideApproval(
   write: {
     accountOwner: string | null;
     kind?: "write" | "account";
-    decision?: "approve" | "decline" | "approve_by_connection";
+    decision?: "approve" | "decline";
+    byConnection?: boolean | undefined;
   } = { accountOwner: null },
 ): boolean {
   if (actor.type !== "user" || facts.membership?.status !== "active") return false;
-  const byConnection = write.decision === "approve_by_connection";
-  if (write.kind === "account" ? write.decision === "approve" : byConnection) return false;
+  const byConnection = write.byConnection === true;
+  if (write.kind === "account" ? write.decision === "approve" && !byConnection : byConnection) return false;
   return write.accountOwner === null || write.accountOwner === actor.userId;
 }

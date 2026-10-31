@@ -202,7 +202,7 @@ export const approval = pgTable(
      * #626 (ADR-0078): what the run waits for: a decision on a write (`write`), or the own account of who asked for it
      * on a personal Tool (`account`), which their connecting approves; nobody approves it by hand.
      */
-    kind: text("kind").$type<"write" | "account">().notNull().default("write"),
+    kind: text().$type<"write" | "account">().notNull().default("write"),
   },
   (table) => [
     uniqueIndex("approval_run_id_park_key").on(table.runId, table.park),
