@@ -82,12 +82,11 @@ export async function linkCollection(
           collection ? { id: input.collectionId, hasActiveGrant: granted } : null,
           { activeMembers },
         );
-        if (!decision.allowed) {
-          return decision.reason === "members_without_access"
-            ? err({ code: decision.reason, userIds: decision.userIds })
-            : err({ code: decision.reason });
-        }
+        // Who may not link it is told so first; #439, then the archived Room, before what its members lack, which is
+        // the Room's state and not the person's permission.
+        if (!decision.allowed && decision.reason !== "members_without_access") return err({ code: decision.reason });
         if (archived) return err({ code: "room_archived" });
+        if (!decision.allowed) return err({ code: decision.reason, userIds: decision.userIds });
         if (!collection) return err({ code: "collection_not_found" });
         payload.name = collection.name;
         return ok(undefined);
