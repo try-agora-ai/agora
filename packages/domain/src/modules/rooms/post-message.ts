@@ -28,6 +28,7 @@ type PostMessageError =
   | { code: "message_text_required" }
   | { code: "message_text_too_long" }
   | { code: "suspended_since_opened" }
+  | { code: "room_archived" }
   | { code: "mention_not_available"; mention: Mention };
 
 /**
@@ -103,7 +104,10 @@ export async function postMessage(
   const authorize = async (db: Db | Tx) => {
     const access = await requireRoomAccess({ db, logger: deps.logger }, auth, input.roomId);
     if (!access.ok) return access;
-    if (canPostMessage(auth, access.value)) return ok(undefined);
+    if (canPostMessage(auth, access.value)) {
+      // #439: an archived Room is read-only until an admin restores it: no message, so no mention either.
+      return access.value.archived ? err({ code: "room_archived" } as const) : ok(undefined);
+    }
     // The source of the log of refused writes (#21): ids only.
     deps.logger.info("room write refused", {
       reason: "not_a_member",

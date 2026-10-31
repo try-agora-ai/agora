@@ -46,9 +46,16 @@ type Props = {
   client: ApiClient;
   /** The tab's realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
-  /** The Room as opened; one read before #17 has no agents, one before #310 no member status, and one before #420 no flags. */
-  room: Omit<RoomResponse, "agents" | "members" | keyof RoomPermissions> &
-    Partial<RoomPermissions> & { agents?: RoomResponse["agents"]; members: OpenedMember[] };
+  /**
+   * The Room as opened; one read before #17 has no agents, one before #310 no member status, and one before #420 no
+   * flags; one before #439 neither its archived state nor who archives or restores it.
+   */
+  room: Omit<RoomResponse, "agents" | "members" | keyof RoomPermissions | "archived" | "canArchive" | "canRestore"> &
+    Partial<RoomPermissions> &
+    Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore">> & {
+      agents?: RoomResponse["agents"];
+      members: OpenedMember[];
+    };
   initialHistory?: ReturnType<typeof fetchRoomEvents>;
   workspaceName: string;
   user: MeResponse["user"];

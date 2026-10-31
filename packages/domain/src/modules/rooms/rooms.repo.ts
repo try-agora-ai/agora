@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, gt, inArray, isNotNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -74,13 +74,17 @@ export async function findRoomWithMembership(
   db: Db | Tx,
   auth: AuthContext,
   roomId: string,
-): Promise<{ room: RoomView; membership: Membership | null; lastSeq: number } | undefined> {
+): Promise<
+  { room: RoomView; membership: Membership | null; lastSeq: number; archived: boolean; isDefault: boolean } | undefined
+> {
   const [row] = await db
     .select({
       id: room.id,
       name: room.name,
       createdAt: room.createdAt,
       lastSeq: room.lastSeq,
+      archivedAt: room.archivedAt,
+      isDefault: room.isDefault,
       role: roomMember.role,
       status: roomMember.status,
     })
@@ -98,7 +102,14 @@ export async function findRoomWithMembership(
     .limit(1);
   if (!row) return undefined;
   const membership = row.role && row.status ? { role: asRole(row.role), status: asStatus(row.status) } : null;
-  return { room: { id: row.id, name: row.name, createdAt: row.createdAt }, membership, lastSeq: row.lastSeq };
+  return {
+    room: { id: row.id, name: row.name, createdAt: row.createdAt },
+    membership,
+    lastSeq: row.lastSeq,
+    // #439: read with the membership, under the same lock when the caller holds it.
+    archived: row.archivedAt !== null,
+    isDefault: row.isDefault,
+  };
 }
 
 /**
@@ -111,13 +122,18 @@ export async function findRoomWithMemberships(
   auth: AuthContext,
   roomId: string,
   userIds: string[],
-): Promise<{ room: RoomView; memberships: Map<string, Membership>; lastSeq: number } | undefined> {
+): Promise<
+  | { room: RoomView; memberships: Map<string, Membership>; lastSeq: number; archived: boolean; isDefault: boolean }
+  | undefined
+> {
   const rows = await db
     .select({
       id: room.id,
       name: room.name,
       createdAt: room.createdAt,
       lastSeq: room.lastSeq,
+      archivedAt: room.archivedAt,
+      isDefault: room.isDefault,
       userId: roomMember.userId,
       role: roomMember.role,
       status: roomMember.status,
@@ -144,6 +160,8 @@ export async function findRoomWithMemberships(
     room: { id: first.id, name: first.name, createdAt: first.createdAt },
     memberships,
     lastSeq: first.lastSeq,
+    archived: first.archivedAt !== null,
+    isDefault: first.isDefault,
   };
 }
 
@@ -178,6 +196,7 @@ export async function wasSuspendedAfter(
 export async function listRoomsOfCaller(
   db: Db | Tx,
   auth: AuthContext,
+  archived: boolean,
 ): Promise<Array<RoomView & { mentioned: boolean; suspended: boolean }>> {
   const mention = JSON.stringify([{ type: "user", id: auth.userId }]);
   return db
@@ -207,7 +226,15 @@ export async function listRoomsOfCaller(
     })
     .from(roomMember)
     .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
-    .where(and(inWorkspace(roomMember.workspaceId, auth), eq(roomMember.userId, auth.userId), isLive))
+    .where(
+      and(
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, auth.userId),
+        isLive,
+        // #439: the archived Rooms only in the person's Archived list.
+        archived ? isNotNull(room.archivedAt) : isNull(room.archivedAt),
+      ),
+    )
     .orderBy(desc(room.createdAt), desc(room.id));
 }
 
@@ -583,6 +610,30 @@ export async function updateRoomName(tx: Tx, auth: AuthContext, roomId: string, 
   return rows.length > 0;
 }
 
+/**
+ * #439: archives the Room, or restores it with `archivedAt` null; whether it changed. Only a Room in the other state
+ * changes, so a second archive or restore writes nothing.
+ */
+export async function setRoomArchived(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  archivedAt: Date | null,
+): Promise<boolean> {
+  const rows = await tx
+    .update(room)
+    .set({ archivedAt })
+    .where(
+      and(
+        inWorkspace(room.workspaceId, auth),
+        eq(room.id, roomId),
+        archivedAt === null ? isNotNull(room.archivedAt) : isNull(room.archivedAt),
+      ),
+    )
+    .returning({ id: room.id });
+  return rows.length > 0;
+}
+
 /** Increments the Room's counter and returns the new value: the seq of the event about to be inserted. */
 export async function incrementLastSeq(tx: Tx, auth: AuthContext, roomId: string): Promise<number> {
   const [row] = await tx
@@ -818,6 +869,10 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const name = field("name");
     if (typeof userId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no person`);
     return { ...base, type: row.type, payload: { userId, name } };
+  }
+  // #439: who archived or restored is the author; the payload is empty.
+  if (row.type === "room.archived" || row.type === "room.restored") {
+    return { ...base, type: row.type, payload: {} };
   }
   if (row.type === "room.renamed") {
     const name = field("name");
@@ -1167,9 +1222,17 @@ export async function listMessagesUpTo(
 }
 
 /** Every Room of the caller's workspace, the most recent first: "All rooms", only for an Owner (#21). */
-export async function listRoomsOfWorkspace(db: Db, auth: AuthContext): Promise<RoomView[]> {
+export async function listRoomsOfWorkspace(
+  db: Db,
+  auth: AuthContext,
+): Promise<Array<RoomView & { archived: boolean }>> {
   return db
-    .select({ id: room.id, name: room.name, createdAt: room.createdAt })
+    .select({
+      id: room.id,
+      name: room.name,
+      createdAt: room.createdAt,
+      archived: sql<boolean>`${room.archivedAt} is not null`,
+    })
     .from(room)
     .where(inWorkspace(room.workspaceId, auth))
     .orderBy(desc(room.createdAt), desc(room.id));
