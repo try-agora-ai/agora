@@ -83,6 +83,37 @@ async function openActions(row: HTMLElement, name: string) {
 }
 const choose = (item: string) => fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${item}`) }));
 
+// fails if: People has no search as Library's lists do, or it does not narrow the people to the name or email typed
+// and the invites to the email typed (#433)
+it("searching People narrows the people to the name or email typed, and the invites to the email", async () => {
+  renderApp({ "/api/me": SIGNED_IN, [MEMBERS]: ACME }, PATH);
+  await peopleList();
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: "bruno" } });
+
+  expect(
+    within(await peopleList())
+      .getAllByRole("listitem")
+      .map((row) => row.getAttribute("aria-label")),
+  ).toEqual(["Bruno Lima"]);
+  expect(screen.queryByRole("list", { name: "Pending invites" })).toBeNull();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), { target: { value: "partner.com" } });
+  expect(
+    within(screen.getByRole("list", { name: "Pending invites" }))
+      .getAllByRole("listitem")
+      .map((row) => row.getAttribute("aria-label")),
+  ).toEqual(["gabriela@partner.com"]);
+});
+
+// fails if: People's list that fails to load does not say so as Library's lists do, with Try again (#433, #452)
+it("People that fails to load says Couldn’t load people, and Try again reads it again", async () => {
+  renderApp({ "/api/me": SIGNED_IN, [MEMBERS]: [{ status: 503, body: {} }, ACME] }, PATH);
+
+  expect(await screen.findByRole("heading", { name: "Couldn’t load people" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await peopleList()).toBeVisible();
+});
+
 // fails if: an Owner cannot reach People from Work, or the page misses a person, a role, the agents badge or an invite
 it("an Owner opens Manage from Work and sees the people, their roles, who creates agents and the pending invites", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME });

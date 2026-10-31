@@ -5,13 +5,14 @@ import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { InviteLinkDialog } from "@/components/agora/invite-link-dialog.tsx";
 import { InvitePeopleDialog } from "@/components/agora/invite-people-dialog.tsx";
-import { LoadError } from "@/components/agora/load-error.tsx";
+import { LibraryFilters } from "@/components/agora/library-filters.tsx";
+import { LibraryHeading } from "@/components/agora/library-heading.tsx";
+import { LibraryListContent } from "@/components/agora/library-list-content.tsx";
 import { MembersConfirmation } from "@/components/agora/members-confirmation.tsx";
 import { PendingInvites, PeopleList } from "@/components/agora/members-lists.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { Realtime } from "@/lib/realtime.ts";
@@ -61,6 +62,10 @@ export function Members({
   const { members, error } = list;
   const connection = useConnectionBanner(realtime);
   const [inviting, setInviting] = useState(false);
+  // #433: the search of a Library list, which only narrows what shows; who is the last Owner counts everyone.
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const matches = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(needle));
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
@@ -88,50 +93,53 @@ export function Members({
         signOutError={signOutError}
       />
       <main className="min-w-0 flex-1 bg-background">
-        <div className="flex flex-col gap-8 px-12 pt-10 pb-12">
-          <header className="flex items-start gap-4">
-            <div className="flex flex-1 flex-col gap-1">
-              <h1 className="text-2xl leading-9 font-semibold">People</h1>
-              <p className="text-sm text-muted-foreground">
-                People in {workspace.name} and the invites waiting for an answer.
-              </p>
-            </div>
-            <Button onClick={() => setInviting(true)} disabled={members === null}>
-              <UserPlus aria-hidden />
-              Invite people
-            </Button>
-          </header>
-          {/* #121: under the header of every area, in the page flow. */}
-          {connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
-          {error !== null &&
-            (members === null ? (
-              <LoadError message={error} pending={list.pending} onRetry={list.reload} />
-            ) : (
-              <Notice>{error}</Notice>
-            ))}
-          {members === null && error === null && <Skeleton className="h-40" />}
-          {members !== null && (
-            <>
-              <PeopleList
-                people={members.members}
-                userId={user.id}
-                workspaceName={workspace.name}
-                busy={list.busy}
-                onAsk={list.ask}
-                onAllowAgents={(person, allowed) => void list.allowAgents(person, allowed)}
+        <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
+          <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
+            <LibraryHeading
+              title="People"
+              description={`People in ${workspace.name} and the invites waiting for an answer.`}
+              action={
+                <Button onClick={() => setInviting(true)} disabled={members === null}>
+                  <UserPlus aria-hidden />
+                  Invite people
+                </Button>
+              }
+            />
+            {/* #121: under the header of every area, in the page flow. */}
+            {connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
+            {members !== null && error !== null && <Notice>{error}</Notice>}
+            <LibraryFilters query={query} onQuery={setQuery} placeholder="Search people…" searchLabel="Search people" />
+            {members === null ? (
+              <LibraryListContent
+                noun="people"
+                error={error}
+                pending={list.pending}
+                onRetry={() => void list.reload()}
               />
-              {members.invites.length > 0 && (
-                <PendingInvites
-                  invites={members.invites}
-                  resentAt={list.resentAt}
-                  userName={user.name}
+            ) : (
+              <>
+                <PeopleList
+                  people={members.members}
+                  shown={(person) => matches(person.name, person.email)}
+                  userId={user.id}
+                  workspaceName={workspace.name}
                   busy={list.busy}
-                  onResend={(invite) => void list.resend(invite)}
                   onAsk={list.ask}
+                  onAllowAgents={(person, allowed) => void list.allowAgents(person, allowed)}
                 />
-              )}
-            </>
-          )}
+                {members.invites.some((invite) => matches(invite.email)) && (
+                  <PendingInvites
+                    invites={members.invites.filter((invite) => matches(invite.email))}
+                    resentAt={list.resentAt}
+                    userName={user.name}
+                    busy={list.busy}
+                    onResend={(invite) => void list.resend(invite)}
+                    onAsk={list.ask}
+                  />
+                )}
+              </>
+            )}
+          </div>
         </div>
       </main>
       {members !== null && (

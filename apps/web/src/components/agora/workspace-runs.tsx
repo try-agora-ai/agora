@@ -2,7 +2,6 @@ import type { WorkspaceRunsResponse } from "@agora/contracts";
 import { Activity, ShieldCheck } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { useReadSignal } from "@/hooks/use-read-signal.ts";
 import {
@@ -16,7 +15,9 @@ import {
 import { formatDate } from "@/lib/date-format.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import { FilterSelect } from "./filter-select.tsx";
-import { LoadError } from "./load-error.tsx";
+import { LibraryFilters } from "./library-filters.tsx";
+import { LibraryHeading } from "./library-heading.tsx";
+import { LibraryListContent } from "./library-list-content.tsx";
 import { type RunDecisions, RunDetail } from "./run-detail.tsx";
 import { formatRunCost, RUN_COLUMNS, RunRow } from "./run-row.tsx";
 
@@ -247,47 +248,48 @@ export function WorkspaceRuns({
   const days = period === "today" ? formatDate(range.to) : `${formatDate(range.from)} – ${formatDate(range.to)}`;
 
   return (
-    <div className="flex h-svh flex-col gap-6 overflow-y-auto px-12 pt-10 pb-8">
-      <header className="flex flex-col gap-1.5">
-        <h1 className="text-2xl font-semibold">Runs</h1>
-        <p className="text-sm leading-normal text-muted-foreground">
-          {`Every run of an agent in ${workspaceName}: who asked for it, what it cost and what the gate and the checker decided about its answer. Costs are estimates, from the tokens the model's provider reports and the model's prices.`}
-        </p>
-      </header>
+    // #433: the top and the side of Library's pages; the whole width, as the ten columns of a run need it.
+    <div className="flex h-svh flex-col gap-6 overflow-y-auto px-7 pt-12 pb-8">
+      <LibraryHeading
+        title="Runs"
+        description={`Every run of an agent in ${workspaceName}: who asked for it, what it cost and what the gate and the checker decided about its answer. Costs are estimates, from the tokens the model's provider reports and the model's prices.`}
+      />
       {banner}
       <div className="flex items-end gap-4">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <FilterSelect label="Period" width="w-38" value={period} options={PERIODS} onChange={setPeriod} />
-          <FilterSelect
-            label="Room"
-            width="w-38"
-            value={roomId}
-            options={[{ value: ALL, name: "All rooms" }, ...rooms]}
-            onChange={setRoomId}
-          />
-          <FilterSelect
-            label="Agent"
-            width="w-38"
-            value={agentId}
-            options={[{ value: ALL, name: "All agents" }, ...agents]}
-            onChange={setAgentId}
-          />
-          <FilterSelect label="State" width="w-38" value={status} options={STATES} onChange={setStatus} />
-          <FilterSelect
-            label="Decision"
-            width="w-42"
-            value={decision}
-            options={[...DECISIONS]}
-            onChange={setDecision}
-          />
-          {failedFilters !== null && (
-            <p role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
-              {failedFilters}
-              <Button variant="outline" size="sm" onClick={readFiltersAgain}>
-                Try again
-              </Button>
-            </p>
-          )}
+        <div className="flex-1">
+          <LibraryFilters>
+            <FilterSelect label="Period" width="w-38" value={period} options={PERIODS} onChange={setPeriod} />
+            <FilterSelect
+              label="Room"
+              width="w-38"
+              value={roomId}
+              options={[{ value: ALL, name: "All rooms" }, ...rooms]}
+              onChange={setRoomId}
+            />
+            <FilterSelect
+              label="Agent"
+              width="w-38"
+              value={agentId}
+              options={[{ value: ALL, name: "All agents" }, ...agents]}
+              onChange={setAgentId}
+            />
+            <FilterSelect label="State" width="w-38" value={status} options={STATES} onChange={setStatus} />
+            <FilterSelect
+              label="Decision"
+              width="w-42"
+              value={decision}
+              options={[...DECISIONS]}
+              onChange={setDecision}
+            />
+            {failedFilters !== null && (
+              <p role="alert" className="flex items-center gap-2 text-xs text-muted-foreground">
+                {failedFilters}
+                <Button variant="outline" size="sm" onClick={readFiltersAgain}>
+                  Try again
+                </Button>
+              </p>
+            )}
+          </LibraryFilters>
         </div>
         {list.kind === "loaded" && (
           <section aria-label="Estimated cost" className="flex flex-col items-end gap-0.5">
@@ -297,8 +299,14 @@ export function WorkspaceRuns({
           </section>
         )}
       </div>
-      {list.kind === "loading" && <Skeleton className="h-44" />}
-      {list.kind === "failed" && <LoadError message={list.message} pending={reading.pending} onRetry={reading.retry} />}
+      {list.kind !== "loaded" && (
+        <LibraryListContent
+          noun="runs"
+          error={list.kind === "failed" ? list.message : null}
+          pending={reading.pending}
+          onRetry={reading.retry}
+        />
+      )}
       {list.kind === "loaded" && (
         <div className="flex flex-col rounded-xl border border-border p-1">
           <div aria-hidden className={`${RUN_COLUMNS} h-8.5 text-xs font-medium text-muted-foreground`}>
