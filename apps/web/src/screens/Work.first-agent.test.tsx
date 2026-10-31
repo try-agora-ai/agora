@@ -37,7 +37,7 @@ it("with no agents, the home of Work offers Create your first agent, which opens
   await screen.findByRole("heading", { level: 2, name: "No Rooms yet" });
   fireEvent.click(await within(screen.getByRole("main")).findByRole("button", { name: "Create your first agent" }));
 
-  expect(await screen.findByRole("dialog", { name: "New agent" })).toBeVisible();
+  expect(await screen.findByRole("form", { name: "New agent" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/agents/new");
 });
 
@@ -82,7 +82,7 @@ it("an empty Room of a workspace without agents offers Create your first agent, 
 
   fireEvent.click(await screen.findByRole("button", { name: "Create your first agent" }));
 
-  expect(await screen.findByRole("dialog", { name: "New agent" })).toBeVisible();
+  expect(await screen.findByRole("form", { name: "New agent" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/agents/new");
 });
 
@@ -118,10 +118,9 @@ it("closing New agent opened by the offer goes back to Library → Agents", asyn
     "/library/agents/new",
   );
 
-  const form = await screen.findByRole("dialog", { name: "New agent" });
+  const form = await screen.findByRole("form", { name: "New agent" });
   fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(window.location.pathname).toBe("/library/agents");
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
   expect(screen.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
 });

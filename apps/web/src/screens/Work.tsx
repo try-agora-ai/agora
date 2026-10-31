@@ -366,7 +366,14 @@ export function Work({
     setLostWhileOpen((lost) => (lost?.roomId === roomId ? lost : null));
   }, [roomId]);
 
+  // #431: a page with unsaved changes (the agent's editor) may hold a move inside Work until the person decides.
+  const leaveGuard = useRef<((next: string) => boolean) | null>(null);
+  const guardLeave = useCallback((guard: ((next: string) => boolean) | null) => {
+    leaveGuard.current = guard;
+  }, []);
+
   function go(next: string) {
+    if (leaveGuard.current && !leaveGuard.current(next)) return;
     dismiss();
     window.history.pushState(null, "", next);
     showPath(next);
@@ -554,6 +561,7 @@ export function Work({
               navigate={navigate}
               providerReturn={providerReturn}
               go={go}
+              guardLeave={guardLeave}
               onCollectionsListed={listCollections}
               banner={banner}
             />
