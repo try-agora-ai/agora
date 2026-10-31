@@ -36,10 +36,10 @@ async function addPerson(page: Page, email: string) {
   const panel = page.getByRole("complementary", { name: "Room settings" });
   if (!(await panel.isVisible())) await page.getByRole("button", { name: "Room settings", exact: true }).click();
   await panel.getByRole("button", { name: "Add people" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add people" });
-  await dialog.getByText(email, { exact: true }).click();
-  await dialog.getByRole("button", { name: "Add 1 member" }).click();
-  await expect(dialog).toHaveCount(0);
+  const step = page.getByRole("region", { name: /^Add people to / });
+  await step.getByText(email, { exact: true }).click();
+  await step.getByRole("button", { name: "Add 1 member" }).click();
+  await expect(step).toHaveCount(0);
 }
 
 async function request(person: Person, method: "GET" | "POST" | "DELETE", path: string, data?: unknown) {

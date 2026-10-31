@@ -18,7 +18,7 @@ async function roomWithJulia(page: Page) {
   await dialog.getByRole("button", { name: "Create room" }).click();
   await expect(conversation(page)).toBeVisible();
   await conversation(page).getByRole("button", { name: "Add people" }).click();
-  const people = page.getByRole("dialog", { name: "Add people" });
+  const people = page.getByRole("region", { name: /^Add people to / });
   await people.getByText("julia@northwind.test").click();
   await people.getByRole("button", { name: "Add 1 member" }).click();
   await expect(people).not.toBeVisible();

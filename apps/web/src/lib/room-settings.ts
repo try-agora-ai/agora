@@ -1,6 +1,8 @@
 /** The sections of Room settings (#420), in their order; Tools comes with #422. */
 export const SETTINGS_SECTIONS = ["people", "agents", "collections", "access", "leave"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+/** The sections whose Add opens a step in their place (#421). */
+export type SettingsStep = Extract<SettingsSection, "people" | "agents" | "collections">;
 
 /** The section `?panel=settings&section=<section>` opens, People when it names none; `null` without the panel. */
 export function settingsSectionOf(search: string): SettingsSection | null {

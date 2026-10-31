@@ -55,7 +55,7 @@ const test = collaboration.extend<{ room: Room }>({
     ]);
     const path = await createRoom(igor.page, `Conversation ${crypto.randomUUID().slice(0, 8)}`);
     await conversation(igor.page).getByRole("button", { name: "Add people" }).click();
-    const people = igor.page.getByRole("dialog", { name: "Add people" });
+    const people = igor.page.getByRole("region", { name: /^Add people to / });
     await people.getByText("julia@northwind.test").click();
     await people.getByText("helena@northwind.test").click();
     await people.getByRole("button", { name: "Add 2 members" }).click();
@@ -350,7 +350,7 @@ test("an agent mention delivers one formatted cited answer to all three people",
   try {
     worker = await startRunWorker(await model.start());
     await conversation(igor.page).getByRole("button", { name: "Add agent" }).click();
-    const agents = igor.page.getByRole("dialog", { name: "Add agent" });
+    const agents = igor.page.getByRole("region", { name: /^Add agents to / });
     await agents.getByText("Summarizes what the Room agreed on.").click();
     await agents.getByRole("button", { name: "Add 1 agent" }).click();
     await expect(agents).toHaveCount(0);
@@ -374,7 +374,7 @@ test("an agent mention delivers one formatted cited answer to all three people",
     if (!(await settings.isVisible()))
       await igor.page.getByRole("button", { name: "Room settings", exact: true }).click();
     await settings.getByRole("button", { name: "Add Collection" }).click();
-    const collections = igor.page.getByRole("dialog", { name: /^Add Collections to/ });
+    const collections = igor.page.getByRole("region", { name: /^Add Collections to/ });
     await tick(collections.getByRole("checkbox", { name: new RegExp(collection) }));
     await collections.getByRole("button", { name: "Add 1 Collection" }).click();
     await expect(collections).toHaveCount(0);

@@ -133,13 +133,13 @@ it("Add agent offers the catalog's active agents not in the Room, and adds the c
   const panel = await openMembers();
 
   fireEvent.click(within(agentsSection(panel)).getByRole("button", { name: "Add agent" }));
-  const dialog = await screen.findByRole("dialog", { name: "Add agent" });
-  expect(await within(dialog).findByRole("checkbox", { name: /Scout/ })).toBeInTheDocument();
-  expect(within(dialog).queryByRole("checkbox", { name: /Atlas|Nova/ })).toBeNull();
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Scout/ }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 agent" }));
+  const step = within(panel).getByRole("region", { name: /^Add agents to / });
+  expect(await within(step).findByRole("checkbox", { name: /Scout/ })).toBeInTheDocument();
+  expect(within(step).queryByRole("checkbox", { name: /Atlas|Nova/ })).toBeNull();
+  fireEvent.click(within(step).getByRole("checkbox", { name: /Scout/ }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add agent" })).toBeNull());
+  await waitFor(() => expect(within(panel).queryByRole("region", { name: /^Add agents to / })).toBeNull());
   expect(AddRoomAgentBody.parse(api.bodies.at(-1))).toMatchObject({ agentId: SCOUT });
   expect(agentRows(agentsSection(panel))).toEqual(["ATAtlasAgent", "SCScoutAgent"]);
   expect(within(screen.getByRole("log", { name: "Conversation" })).getByRole("note")).toHaveTextContent(
