@@ -173,6 +173,7 @@ export {
   ToolOAuthErrorCode,
   ToolParam,
   ToolResponse,
+  ToolUsersResponse,
 } from "./tools.ts";
 export {
   RUNS_CURSOR,

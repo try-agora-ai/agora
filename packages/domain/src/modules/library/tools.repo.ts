@@ -5,6 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import type { ToolServerOperation } from "../../ports/tool-server.ts";
+import { agent } from "../agents/index.ts";
 import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "./library.schema.ts";
 
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
@@ -600,4 +601,26 @@ export async function findToolAccountMode(
     .limit(1);
   if (!row) return undefined;
   return row.accountMode === "personal" ? "personal" : "shared";
+}
+
+/** #429: the agents whose current version has `toolId`, by name, archived ones too: a Tool's "Used by". */
+export async function listToolUsers(
+  db: Db | Tx,
+  auth: AuthContext,
+  toolId: string,
+): Promise<Array<{ id: string; name: string; archived: boolean }>> {
+  const rows = await db
+    .select({ id: agent.id, name: agent.name, status: agent.status })
+    .from(agentVersionTool)
+    .innerJoin(
+      agent,
+      and(
+        eq(agent.workspaceId, agentVersionTool.workspaceId),
+        eq(agent.id, agentVersionTool.agentId),
+        eq(agent.currentVersionId, agentVersionTool.agentVersionId),
+      ),
+    )
+    .where(and(inWorkspace(agentVersionTool.workspaceId, auth), eq(agentVersionTool.toolId, toolId)))
+    .orderBy(asc(sql`lower(${agent.name})`), asc(agent.id));
+  return rows.map((row) => ({ id: row.id, name: row.name, archived: row.status === "archived" }));
 }

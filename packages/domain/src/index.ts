@@ -89,6 +89,7 @@ export {
   listSkills,
   listToolCatalog,
   listTools,
+  listToolUsers,
   openCitedFile,
   reconcileRoomAccess,
   refreshConnectionRoots,
