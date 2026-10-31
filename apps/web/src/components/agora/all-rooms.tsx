@@ -2,7 +2,6 @@ import type { AccessLogResponse, AllRoomsResponse } from "@agora/contracts";
 import { ChevronRight, Eye, Hash } from "lucide-react";
 import { type MouseEvent, type ReactNode, useCallback, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchAccessLog, fetchAllRooms } from "@/lib/api.ts";
@@ -10,7 +9,9 @@ import { formatDate, formatTime } from "@/lib/date-format.ts";
 import { roomPath } from "@/lib/route.ts";
 import { Avatar } from "./avatar.tsx";
 import { FilterSelect } from "./filter-select.tsx";
-import { LoadError } from "./load-error.tsx";
+import { LibraryFilterRow } from "./library-filters.tsx";
+import { LibraryHeading } from "./library-heading.tsx";
+import { LibraryListContent } from "./library-list-content.tsx";
 
 type Props = {
   client: ApiClient;
@@ -89,16 +90,15 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
   ];
 
   return (
-    <div className="flex h-svh flex-col gap-6 overflow-y-auto px-12 pt-12 pb-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-26 leading-9 font-semibold">All rooms</h1>
-        <p className="text-sm text-muted-foreground">
-          {`Every Room in ${workspaceName}. Opening a Room you're not in is recorded in the Access log.`}
-        </p>
-      </header>
+    // #433: the top, the side and the width of Library's pages (agent-catalog.tsx): 920 px in the middle, 28 px apart.
+    <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(1.75rem,calc((100%-57.5rem)/2))] pt-12 pb-8">
+      <LibraryHeading
+        title="All rooms"
+        description={`Every Room in ${workspaceName}. Opening a Room you're not in is recorded in the Access log.`}
+      />
       {banner}
       {rooms.kind === "failed" ? (
-        <LoadError message={rooms.message} pending={reading.pending} onRetry={reading.retry} />
+        <LibraryListContent noun="Rooms" error={rooms.message} pending={reading.pending} onRetry={reading.retry} />
       ) : (
         <Tabs value={tab} onValueChange={(value) => setTab(value === "access-log" ? "access-log" : "rooms")}>
           <TabsList>
@@ -112,7 +112,9 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                 <span className="font-normal text-muted-foreground">{rooms.value.length}</span>
               )}
             </h2>
-            {rooms.kind === "loading" && <Skeleton className="h-44" />}
+            {rooms.kind === "loading" && (
+              <LibraryListContent noun="Rooms" error={null} pending={reading.pending} onRetry={reading.retry} />
+            )}
             {rooms.kind === "loaded" && (
               <div className="flex flex-col gap-1 rounded-xl border border-border py-2">
                 <div aria-hidden className={`${COLUMNS_ROOMS} h-9 text-xs text-muted-foreground`}>
@@ -126,7 +128,9 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                       <a
                         href={roomPath(room.id)}
                         onClick={open(room.id)}
-                        className={`${COLUMNS_ROOMS} h-11 rounded-md text-13 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none`}
+                        // #433: the one state of a Library row, muted/50 on hover and the ring on focus, with the columns
+                        // of COLUMNS_ROOMS.
+                        className="grid h-11 grid-cols-[minmax(0,1fr)_280px_96px_16px] items-center gap-4 rounded-md px-3 text-13 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring"
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           <Hash aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -144,7 +148,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
             )}
           </TabsContent>
           <TabsContent value="access-log" className="flex flex-col gap-3 pt-4">
-            <div className="flex gap-2">
+            <LibraryFilterRow>
               <FilterSelect
                 label="Room"
                 value={filter.roomId ?? ALL}
@@ -157,10 +161,14 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                 options={[{ value: ALL, name: "All Owners" }, ...owners]}
                 onChange={(value) => setFilter((was) => ({ ...was, userId: value === ALL ? undefined : value }))}
               />
-            </div>
-            {(log === null || log.kind === "loading") && <Skeleton className="h-44" />}
-            {log?.kind === "failed" && (
-              <LoadError message={log.message} pending={logReading.pending} onRetry={logReading.retry} />
+            </LibraryFilterRow>
+            {log?.kind !== "loaded" && (
+              <LibraryListContent
+                noun="the Access log"
+                error={log?.kind === "failed" ? log.message : null}
+                pending={logReading.pending}
+                onRetry={logReading.retry}
+              />
             )}
             {log?.kind === "loaded" && log.value.length === 0 && (
               <div className="flex flex-col items-center gap-2 rounded-xl border border-border py-12 text-sm text-muted-foreground">
