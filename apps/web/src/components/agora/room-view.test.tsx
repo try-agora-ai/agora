@@ -777,6 +777,46 @@ it("the older page is asked about a screen before the top, and the message read 
   expect(box.scrollTop).toBe(1390);
 });
 
+// fails if: lines that take their height while the older page loads (guessed until they show, #468) leave the message
+// read off by what they changed
+it("lines that take their height while the older page loads keep the message read where it was", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const older = held();
+  renderRoom({
+    [EVENTS]: page([message(3, BEA_ID, "third")], 3),
+    [`${EVENTS}?before=3`]: older.reply,
+  });
+  await screen.findByText("third");
+  const box = { scrollHeight: 3000, clientHeight: 400, scrollTop: 900 };
+  const conversation = layOut(box);
+  box.scrollTop = 390;
+  fireEvent.scroll(conversation);
+  expect(await screen.findByText("Loading earlier messages…")).toBeVisible();
+
+  box.scrollHeight = 2900;
+  act(() => FakeResizeObserver.resized());
+  box.scrollHeight = 3900;
+  older.release(page([message(1, BEA_ID, "first"), message(2, ADA.id, "second")], 3));
+  await screen.findByText("first");
+
+  // 2,510 px from the end once the lines took their height, and after.
+  expect(box.scrollTop).toBe(1390);
+});
+
+// fails if: someone 48 px from the end, already reading above it, is taken to the end by a change of height (#469)
+it("48 px from the end, a change of height leaves the conversation where it is", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  renderRoom({ [EVENTS]: page([message(3, BEA_ID, "third")], 3) });
+  await screen.findByText("third");
+  const box = { scrollHeight: 1000, clientHeight: 400, scrollTop: 552 };
+  layOut(box);
+
+  box.scrollHeight = 1022;
+  act(() => FakeResizeObserver.resized());
+
+  expect(box.scrollTop).toBe(552);
+});
+
 // fails if: a render that changes nothing the conversation holds reads its height, which lays out the whole
 // conversation, 500 messages long (#468)
 it("at the end, opening Room settings reads no height of the conversation", async () => {
