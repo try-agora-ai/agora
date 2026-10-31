@@ -138,6 +138,9 @@ it("a run asked by someone without their own account reaches nothing, and is tol
   const byBea = await runAskedBy(deps, member, roomId, agentId);
 
   expect(byBea.text).toBe(MISSING);
+  expect(deps.logger.lines.filter((line) => line.msg === "run tool called").map((line) => line.outcome)).toEqual([
+    "not_available",
+  ]);
   expect(toolServer.requests.filter((request) => request.kind === "call")).toEqual([]);
 });
 

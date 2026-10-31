@@ -79,12 +79,11 @@ const columns = {
 
 const isStatus = (value: string): value is ApprovalStatus => Object.hasOwn(TRANSITIONS, value);
 
-function toRecord(row: Omit<ApprovalRecord, "status" | "kind"> & { status: string; kind: string }): ApprovalRecord {
-  // The check constraints allow only these.
-  const { status, kind } = row;
+function toRecord(row: Omit<ApprovalRecord, "status"> & { status: string }): ApprovalRecord {
+  // The check constraints allow only these; the kind's is typed by its column (#626).
+  const { status } = row;
   if (!isStatus(status)) throw new Error("An approval has a state this code does not know");
-  if (kind !== "write" && kind !== "account") throw new Error("An approval has a kind this code does not know");
-  return { ...row, status, kind };
+  return { ...row, status };
 }
 
 /** Writes a pending approval; only `requestApproval` calls it, in the transaction of its `approval.requested`. */

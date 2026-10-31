@@ -87,6 +87,8 @@ export class FakeAgentRuntime implements AgentRuntime {
   > = [];
   /** #250: the names of the tools each reply was offered. */
   readonly toolsOffered: string[][] = [];
+  /** #626: how each reply was offered each tool: what the model reads of it, and whether a call pauses the reply. */
+  readonly toolsDescribed: Array<Array<{ name: string; description: string; write: boolean }>> = [];
   /** #386: what each resumed reply was given as the result of the call it paused on, in order. */
   readonly resumedWith: string[] = [];
   /** How many calls to the model every reply made in all, as `afterModelCall` was told (#20). */
@@ -218,6 +220,9 @@ export class FakeAgentRuntime implements AgentRuntime {
     } = input;
     this.calls.push(received);
     this.toolsOffered.push(tools.map((tool) => tool.name));
+    this.toolsDescribed.push(
+      tools.map((tool) => ({ name: tool.name, description: tool.description, write: "write" in tool })),
+    );
     for (const notify of this.started) notify();
     const step = this.steps.shift();
     if (!step) throw new Error("FakeAgentRuntime: unscripted call");
@@ -272,7 +277,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       // As the pi adapter: only a tool marked `write` pauses the reply.
       if ("inputSchema" in tool && tool.write && output.outcome === "needs_approval") {
         const transcript = {
-          messages: [{ asked: step.tool, args: step.args }],
+          messages: [{ asked: step.tool, args: step.args, answered: output.content }],
           pausedCallId: `call_${this.calls.length}`,
         };
         return { kind: "paused", usage: step.usage, transcript };

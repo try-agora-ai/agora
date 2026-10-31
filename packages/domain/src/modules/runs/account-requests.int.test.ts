@@ -5,10 +5,12 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
-import { askApproval, giveAtlasTools } from "../../testing/tools.ts";
+import { askApproval, giveAtlasTools, refuseToolToken } from "../../testing/tools.ts";
 import {
   classifyToolOperations,
   completeToolOAuth,
+  disconnectOwnToolAccount,
+  listRoomTools,
   startOwnToolAccount,
   startToolOAuth,
   startToolReconnection,
@@ -117,6 +119,8 @@ async function askedForAccount(
     approvalId: requested.value.approvalId,
     permissionsVersion: begun.value.permissionsVersion,
     offered: agentRuntime.toolsOffered.flat(),
+    described: agentRuntime.toolsDescribed.flat().filter((tool) => tool.name.startsWith("github__")),
+    transcript: generated.value.transcript,
     noticed: requested.value.noticed,
   };
 }
@@ -136,10 +140,32 @@ const calls = (server: FakeToolServer) => server.requests.filter((request) => re
 // the run, or the call it paused on is not made once, with her account
 it("connecting resumes the run, which calls the Tool once with the requester's account", async () => {
   const { deps, toolServer, owner, member, roomId, agentId, toolId } = await setUp();
-  const { runId, approvalId, permissionsVersion, noticed } = await askedForAccount(deps, member, roomId, agentId);
+  const { runId, approvalId, permissionsVersion, noticed, described, transcript } = await askedForAccount(
+    deps,
+    member,
+    roomId,
+    agentId,
+  );
 
   // #388's lists of Rooms do not count it, so no member is told they changed.
   expect(noticed).toBe(0);
+  // Each operation pauses the reply on a call, which reads as asked for, until the account is connected.
+  const needs = " It acts with your own account, which the person who asked has to connect first.";
+  expect(described).toEqual([
+    {
+      name: "github__create_issue",
+      description: `create_issue (the operation create_issue of the Tool GitHub).${needs}`,
+      write: true,
+    },
+    {
+      name: "github__list_issues",
+      description: `list_issues (the operation list_issues of the Tool GitHub).${needs}`,
+      write: true,
+    },
+  ]);
+  expect(transcript).toMatchObject({
+    messages: [{ answered: "The person who asked was asked to connect their own account to this Tool." }],
+  });
   const log = await listRoomEvents(deps, owner, { roomId, limit: 100 });
   const requested = log.ok ? log.value.events.find((event) => event.type === "approval.requested") : undefined;
   expect(
@@ -368,4 +394,141 @@ it("a personal Tool its agent was not given is not offered, with or without an a
   const { offered } = await askedForAccount(deps, member, roomId, agentId);
 
   expect(offered.filter((name) => name.includes("__")).sort()).toEqual(["github__create_issue", "github__list_issues"]);
+});
+
+/** Bea, her account connected, has a run that pauses on `operation` and asks the Room for it as a write. */
+async function connectedAndAsked(operation: string) {
+  const set = await setUp();
+  await connects(set.deps, set.member, set.toolId);
+  const asked = await askedForAccount(set.deps, set.member, set.roomId, set.agentId, operation);
+  return { ...set, ...asked };
+}
+
+// fails if: once connected, a read pauses the reply, a write does not ask the Room's decision as before, or the Room's
+// members are not told of it and of its decision, or the model does not read who declined it
+it("once the account is connected, a write asks for its approval as before, and its decision reaches the model", async () => {
+  const { deps, member, roomId, runId, approvalId, described, noticed } = await connectedAndAsked("create_issue");
+
+  const declined = await decideApproval(deps, member, {
+    roomId,
+    approvalId,
+    eventId: randomUUID(),
+    decision: "decline",
+  });
+  const resumed = await resumeAfterDecision(deps, member, { runId, approvalId });
+
+  expect(described).toEqual([
+    {
+      name: "github__create_issue",
+      description:
+        "create_issue (the operation create_issue of the Tool GitHub). It needs the approval of a person in the Room.",
+      write: true,
+    },
+    {
+      name: "github__list_issues",
+      description: "list_issues (the operation list_issues of the Tool GitHub).",
+      write: false,
+    },
+  ]);
+  expect([noticed, declined.ok && declined.value.noticed]).toEqual([2, 2]);
+  expect(resumed).toEqual({
+    ok: true,
+    value: { decision: "declined", result: "Bea declined this action: it was not done." },
+  });
+});
+
+// fails if: a write of the requester's account nobody decided in time reads as a request for the account
+it("once the account is connected, a write nobody decided in time reads as declined", async () => {
+  const { deps, member, runId, approvalId } = await connectedAndAsked("create_issue");
+
+  await expireApproval(deps, member, { approvalId });
+
+  expect(await resumeAfterDecision(deps, member, { runId, approvalId })).toEqual({
+    ok: true,
+    value: {
+      decision: "expired",
+      result: "Nobody decided on this action in time, which counts as declined: it was not done.",
+    },
+  });
+});
+
+// fails if: the requester's approved write is not called, or is called more than once
+it("once the account is connected, the approved write is called once", async () => {
+  const { deps, toolServer, member, roomId, runId, approvalId, permissionsVersion } =
+    await connectedAndAsked("create_issue");
+  toolServer.willAnswer(SERVER, "create_issue", { text: "ENG-2", isError: false });
+
+  await decideApproval(deps, member, { roomId, approvalId, eventId: randomUUID(), decision: "approve" });
+  await resumeAfterDecision(deps, member, { runId, approvalId });
+  const acted = await executeAction(deps, member, { runId, approvalId, permissionsVersion });
+
+  expect(acted.ok && acted.value.result).toContain("ENG-2");
+  expect(calls(toolServer)).toHaveLength(1);
+});
+
+// fails if: an approved write runs though its operation became a read meanwhile, which no approval covers
+it("an approved write whose operation became a read is not done", async () => {
+  const { deps, toolServer, owner, member, roomId, runId, approvalId, toolId } =
+    await connectedAndAsked("create_issue");
+  await decideApproval(deps, member, { roomId, approvalId, eventId: randomUUID(), decision: "approve" });
+  await classifyToolOperations(deps, owner, {
+    toolId,
+    operations: [
+      { name: "list_issues", access: "read" },
+      { name: "create_issue", access: "read" },
+    ],
+  });
+  const begun = await beginGeneration(deps, member, { runId });
+  if (!begun.ok) throw new Error(begun.error.code);
+
+  const acted = await executeAction(deps, member, {
+    runId,
+    approvalId,
+    permissionsVersion: begun.value.permissionsVersion,
+  });
+
+  expect(acted.ok && acted.value.result).toBe("This action is no longer allowed in this Room: it was not done.");
+  expect(calls(toolServer)).toEqual([]);
+});
+
+// fails if: the read the account was asked for runs though the Tool no longer applies, or the account was disconnected
+it.each(["the Tool's credential is refused", "the account is disconnected"])(
+  "connected, the read is not done once %s",
+  async (meanwhile) => {
+    const { deps, toolServer, owner, member, roomId, agentId, toolId } = await setUp();
+    const { runId, approvalId, permissionsVersion } = await askedForAccount(deps, member, roomId, agentId);
+    await connects(deps, member, toolId);
+    if (meanwhile === "the account is disconnected") await disconnectOwnToolAccount(deps, member, { toolId });
+    else await refuseToolToken(deps, owner, toolId);
+
+    const acted = await executeAction(deps, member, { runId, approvalId, permissionsVersion });
+
+    expect(acted.ok && acted.value.result).toBe("This action is no longer allowed in this Room: it was not done.");
+    expect(calls(toolServer)).toEqual([]);
+  },
+);
+
+// fails if: the Tool offered without the requester's account carries a credential, the workspace's or any other
+it("the Tool offered without the requester's account carries no credential", async () => {
+  const { deps, member, roomId, toolId } = await setUp();
+
+  const tools = await deps.db.transaction((tx) => listRoomTools(tx, member, roomId, [toolId]));
+
+  expect(tools.map((tool) => [tool.credentialId, tool.accountOwner, tool.accountMissing])).toEqual([
+    ["", member.userId, true],
+  ]);
+});
+
+// fails if: a connection that could not let the run go on (the request's time passed) is not logged, or approves it
+it("a request its connection cannot approve is logged, and the run is not told", async () => {
+  const { deps, member, roomId, agentId, toolId } = await setUp();
+  await askedForAccount(deps, member, roomId, agentId);
+
+  // A minute past the request's time, before the workflow's timer expired it.
+  await connects({ ...deps, clock: { now: () => new Date("2026-01-01T00:01:01.000Z") } }, member, toolId);
+
+  expect(deps.runLauncher.decisions).toEqual([]);
+  expect(deps.logger.lines.filter((line) => line.msg === "account request not approved")).toMatchObject([
+    { outcome: "approval_expired" },
+  ]);
 });

@@ -36,7 +36,7 @@ const INTERRUPTED_BEFORE_CALL =
 
 type Prepared =
   | { kind: "call"; tool: RoomTool; operation: string; args: Record<string, unknown> }
-  | { kind: "refused"; result?: string }
+  | { kind: "refused"; result: string }
   | { kind: "begun"; status: ApprovalStatus };
 
 /**
@@ -68,7 +68,7 @@ export async function executeAction(
   };
   if (prepared.kind === "refused") {
     deps.logger.info("action executed", { ...ids, status: "not_allowed" });
-    return ok(await finished(deps, auth, run, input.approvalId, "not_allowed", prepared.result ?? NOT_ALLOWED));
+    return ok(await finished(deps, auth, run, input.approvalId, "not_allowed", prepared.result));
   }
   if (prepared.kind === "begun") {
     const { status } = prepared;
@@ -112,7 +112,12 @@ async function prepare(
   if (approval.runId !== run.id) throw new Error("An action ran without its run's approval");
   if (approval.status !== "approved") return { kind: "begun", status: approval.status };
   const tool = await toolAllowed(tx, deps, auth, run, approval, input.permissionsVersion);
-  if (tool === undefined) {
+  // #626: a write the run asked the account for still needs its own decision: the model asks again, now that it can.
+  const asksAgain =
+    tool !== undefined &&
+    approval.kind === "account" &&
+    !tool.operations.some((each) => each.name === approval.operation && each.access === "read");
+  if (tool === undefined || asksAgain) {
     const refused = await transitionApproval(tx, auth, {
       approvalId: approval.id,
       from: "approved",
@@ -120,21 +125,7 @@ async function prepare(
     });
     // Lost to an interruption that waited on the row: that state is the answer.
     return refused.moved && refused.approval.status === "not_allowed"
-      ? { kind: "refused" }
-      : { kind: "begun", status: refused.approval.status };
-  }
-  // #626: a write the run asked the account for still needs its own decision: the model asks again, now that it can.
-  if (
-    approval.kind === "account" &&
-    tool.operations.find((each) => each.name === approval.operation)?.access !== "read"
-  ) {
-    const refused = await transitionApproval(tx, auth, {
-      approvalId: approval.id,
-      from: "approved",
-      to: "not_allowed",
-    });
-    return refused.moved && refused.approval.status === "not_allowed"
-      ? { kind: "refused", result: ACCOUNT_THEN_APPROVAL }
+      ? { kind: "refused", result: asksAgain ? ACCOUNT_THEN_APPROVAL : NOT_ALLOWED }
       : { kind: "begun", status: refused.approval.status };
   }
   const requested = await findEventByEventId(tx, auth, run.roomId, approvalRequestEventId(run.id, approval.park));
