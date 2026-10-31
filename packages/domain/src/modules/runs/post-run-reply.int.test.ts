@@ -70,7 +70,7 @@ it("the post of a run's reply run twice for the same run writes a single message
     { seq: 2, author: { type: "user", id: owner.userId }, text: "@Atlas sum it up", ...mentionPayload(agentId) },
     { seq: 3, status: "queued" },
     { seq: 4, status: "working" },
-    { seq: 5, author: { type: "agent", id: agentId }, text: "Friday.", replyToSeq: 2 },
+    { seq: 5, author: { type: "agent", id: agentId }, text: "Friday.", replyToSeq: 2, agentVersion: 1 },
     { seq: 6, status: "done" },
   ]);
 });
