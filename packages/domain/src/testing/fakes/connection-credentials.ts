@@ -194,7 +194,13 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     return ok(true);
   }
 
+  /** #622: the issuer the server's metadata names; a catalog client of another issuer is refused, as the vault does. */
+  mcpIssuer: string | null = null;
+
   async mcpAuthorizationUrl(input: Parameters<ConnectionCredentials["mcpAuthorizationUrl"]>[0]) {
+    if (input.client !== null && this.mcpIssuer !== null && input.client.issuer !== this.mcpIssuer) {
+      return err({ code: "issuer_refused" as const });
+    }
     this.mcpAuthorizations.push({
       workspaceId: input.workspaceId,
       connectionId: input.connectionId,
