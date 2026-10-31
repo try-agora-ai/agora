@@ -156,6 +156,7 @@ export {
   ClassifyToolOperationsBody,
   CreateToolBody,
   ReplaceToolTokenBody,
+  RoomToolListResponse,
   ToolListResponse,
   ToolParam,
   ToolResponse,

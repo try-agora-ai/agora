@@ -7,6 +7,7 @@ import { useRoomLog } from "@/hooks/use-room-log.ts";
 import { useRoomMembers } from "@/hooks/use-room-members.ts";
 import { type RoomPermissions, useRoomPermissions } from "@/hooks/use-room-permissions.ts";
 import { useRoomRuns } from "@/hooks/use-room-runs.ts";
+import { useRoomTools } from "@/hooks/use-room-tools.ts";
 import { useRunsNeedingAttention } from "@/hooks/use-runs-needing-attention.ts";
 import {
   type ApiClient,
@@ -64,6 +65,8 @@ type Props = {
   onCreateAgent?: () => void;
   /** #635: "About" on an agent of Room settings opens Library → Agents. */
   onOpenAgents?: () => void;
+  /** #422: "Manage in Library → Tools" in Room settings. */
+  onOpenTools?: () => void;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -91,6 +94,7 @@ export function RoomView({
   onSeen,
   onCreateAgent,
   onOpenAgents,
+  onOpenTools,
 }: Props) {
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
   // what opened it (the name, the gear or the faces).
@@ -190,6 +194,14 @@ export function RoomView({
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
   const collections = useRoomCollections({
+    client,
+    roomId: room.id,
+    open: settings !== null,
+    log,
+    failureText,
+    onSignedOut,
+  });
+  const roomTools = useRoomTools({
     client,
     roomId: room.id,
     open: settings !== null,
@@ -507,6 +519,9 @@ export function RoomView({
           busyAgent={people.busyAgent}
           onRemoveAgent={people.removeAgent}
           onAboutAgent={onOpenAgents}
+          tools={roomTools.tools}
+          toolsError={roomTools.loadError}
+          onOpenTools={onOpenTools}
           collections={collections.collections}
           collectionsError={collections.loadError}
           nameOf={(userId) => names.get(userId) ?? "Someone"}
