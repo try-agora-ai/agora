@@ -32,7 +32,8 @@ type Props =
  */
 export function WorkHeader(props: Props) {
   return (
-    <header className="flex h-13 shrink-0 items-center gap-3">
+    // #478: below the breakpoint, room on the left for the sidebar drawer's button.
+    <header className="flex h-13 shrink-0 items-center gap-3 max-md:pl-5">
       <h1 className="flex min-w-0 flex-1 text-lg leading-normal font-semibold">
         {props.context === "Room" ? (
           // agora-design-system, #419: the Room's name opens Room settings. Named by the name, so the heading keeps it.

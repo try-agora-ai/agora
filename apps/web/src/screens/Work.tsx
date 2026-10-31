@@ -598,6 +598,7 @@ export function Work({
         <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>
       )}
       <AppSidebar
+        path={path}
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
           : {

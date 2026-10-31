@@ -254,3 +254,71 @@ h1[tabindex="-1"]:focus {
   font-weight: 500;
   box-shadow: inset calc(var(--spacing) / 2) 0 0 var(--sidebar-primary);
 }
+
+/* #478 (WCAG 1.4.10, reflow): below the breakpoint (Tailwind's md), Manage's tables stack in the width of the page
+   instead of scrolling sideways (`data-reflow` on each table). Their header goes, so a value that does not say what it
+   is shows its column's name. */
+@media (width < 48rem) {
+  [data-reflow] > div:first-child {
+    display: none;
+  }
+  /* People and Pending invites: the role and the badge under the name, past the avatar, beside the menu. */
+  [data-reflow="people"] li {
+    grid-template-columns: minmax(0, 1fr) 2rem;
+    row-gap: calc(var(--spacing) * 1);
+    height: auto;
+    padding-block: calc(var(--spacing) * 2);
+  }
+  [data-reflow="people"] li > :is(:nth-child(2), :nth-child(3)) {
+    grid-column-start: 1;
+    padding-left: calc(var(--spacing) * 10.5);
+  }
+  [data-reflow="people"] li > :nth-child(4) {
+    grid-row-start: 1;
+    grid-column-start: 2;
+  }
+  /* Runs and All rooms: the values wrap under the run's agent, or the Room's name. */
+  [data-reflow="runs"] li > button,
+  [data-reflow="all-rooms"] li > a {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: calc(var(--spacing) * 3);
+    row-gap: calc(var(--spacing) * 1);
+    height: auto;
+    padding-block: calc(var(--spacing) * 2);
+  }
+  [data-reflow="runs"] li > button > :first-child,
+  [data-reflow="all-rooms"] li > a > :first-child {
+    flex-basis: 100%;
+  }
+  [data-reflow="all-rooms"] li {
+    grid-template-columns: minmax(0, 1fr) 1.75rem;
+  }
+  [data-reflow="all-rooms"] li > a {
+    grid-column: 1;
+  }
+  [data-reflow="all-rooms"] li > a > :last-child {
+    display: none;
+  }
+  [data-reflow="runs"] li > button > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(9), :nth-child(10))::before,
+  [data-reflow="all-rooms"] li > a > :is(:nth-child(2), :nth-child(3))::before {
+    margin-right: calc(var(--spacing) * 1);
+    color: var(--muted-foreground);
+  }
+  [data-reflow="runs"] li > button > :nth-child(3)::before { content: "Asked by"; }
+  [data-reflow="runs"] li > button > :nth-child(4)::before { content: "Duration"; }
+  [data-reflow="runs"] li > button > :nth-child(5)::before { content: "Steps"; }
+  [data-reflow="runs"] li > button > :nth-child(6)::before { content: "Tokens"; }
+  [data-reflow="runs"] li > button > :nth-child(7)::before { content: "Cost"; }
+  [data-reflow="runs"] li > button > :nth-child(9)::before { content: "Gate"; }
+  [data-reflow="runs"] li > button > :nth-child(10)::before { content: "Checker"; }
+  [data-reflow="all-rooms"] li > a > :nth-child(2)::before { content: "Admins"; }
+  [data-reflow="all-rooms"] li > a > :nth-child(3)::before { content: "Members"; }
+  /* The Access log: who, the Room and when, one under the other. */
+  [data-reflow="log"] li {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: calc(var(--spacing) * 1);
+    height: auto;
+    padding-block: calc(var(--spacing) * 2);
+  }
+}
