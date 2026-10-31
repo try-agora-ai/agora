@@ -136,11 +136,7 @@ it("a Room opened by its link asks for the Room and its events before /me answer
   );
 
   await waitFor(() =>
-    expect(api.requests).toEqual([
-      `GET /api/rooms/${ROOM_A.id}`,
-      `GET /api/rooms/${ROOM_A.id}/events`,
-      "GET /api/me",
-    ]),
+    expect(api.requests).toEqual([`GET /api/rooms/${ROOM_A.id}`, `GET /api/rooms/${ROOM_A.id}/events`, "GET /api/me"]),
   );
   await act(async () => me.resolve(SIGNED_IN));
 
@@ -150,7 +146,10 @@ it("a Room opened by its link asks for the Room and its events before /me answer
 
 // fails if: the Room asked for before /me is shown, or breaks the sign-in page, for someone without a session
 it("a Room link opened without a session shows the sign-in page and drops the Room it asked for", async () => {
-  const unauthenticated = { status: 401, body: { type: "about:blank", title: "Unauthenticated", status: 401, code: "unauthorized" } };
+  const unauthenticated = {
+    status: 401,
+    body: { type: "about:blank", title: "Unauthenticated", status: 401, code: "unauthorized" },
+  };
   const { api } = renderApp(
     {
       "/api/me": unauthenticated,
