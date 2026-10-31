@@ -16,6 +16,8 @@ type Options = {
 
 // How long a request reached from a reply's quote stays marked (#19).
 const HIGHLIGHT_MS = 1_500;
+// No way to a request under way: a scroll that ends is the person's.
+const ARRIVED = () => undefined;
 
 /**
  * #19: what each reply quotes, and the way from a quote to its request. A request older than the loaded history is
@@ -39,7 +41,7 @@ export function useQuoteNavigation({ log, conversation, stickToBottom }: Options
   const [goingTo, setGoingTo] = useState<number | null>(null);
   // #468: the lines between are only guessed until they show (index.css), so the smooth scroll can end beside the
   // request; once it ends, the request is put in the middle again at once, now that the lines around it are laid out.
-  const settling = useRef<Element | null>(null);
+  const settling = useRef(ARRIVED);
   async function goToRequest(seq: number) {
     if (await loadThrough(seq)) setGoingTo(seq);
   }
@@ -53,7 +55,7 @@ export function useQuoteNavigation({ log, conversation, stickToBottom }: Options
       block: "center",
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
-    settling.current = target;
+    settling.current = () => target.scrollIntoView({ block: "center", behavior: "instant" });
     setHighlighted(goingTo);
     setGoingTo(null);
   }, [goingTo, conversation, stickToBottom]);
@@ -61,15 +63,15 @@ export function useQuoteNavigation({ log, conversation, stickToBottom }: Options
     if (highlighted === null) return;
     const timer = setTimeout(() => {
       // A scroll that ends after the mark goes is the person's, not the way to the request.
-      settling.current = null;
+      settling.current = ARRIVED;
       setHighlighted(null);
     }, HIGHLIGHT_MS);
     return () => clearTimeout(timer);
   }, [highlighted]);
   function arrived() {
-    settling.current?.scrollIntoView({ block: "center", behavior: "instant" });
-    settling.current = null;
+    settling.current();
+    settling.current = ARRIVED;
   }
 
-  return { requestAt, goToRequest, highlighted, arrived, travelling: () => settling.current !== null };
+  return { requestAt, goToRequest, highlighted, arrived, travelling: () => settling.current !== ARRIVED };
 }
