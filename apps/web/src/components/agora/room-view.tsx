@@ -25,6 +25,7 @@ import {
   settingsSectionOf,
   showSettingsSection,
 } from "@/lib/room-settings.ts";
+import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { Composer, type ComposerHandle } from "./composer.tsx";
@@ -66,6 +67,9 @@ type Props = {
   onCreateAgent?: () => void;
   /** #635: "About" on an agent of Room settings opens Library → Agents. */
   onOpenAgents?: () => void;
+  /** #648: where the line of a run that did not respond leads, for who the API says may go: the run in Runs, the agent's editor. */
+  onOpenRun?: (runId: string) => void;
+  onEditAgent?: (agentId: string) => void;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -94,6 +98,8 @@ export function RoomView({
   onCreateAgent,
   initialMention,
   onOpenAgents,
+  onOpenRun,
+  onEditAgent,
 }: Props) {
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
   // what opened it (the name, the gear or the faces).
@@ -277,6 +283,12 @@ export function RoomView({
     limit: run.status === "limit_reached" ? run.reason : undefined,
     onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
     onRetry: run.canRetry ? () => void attention.retry(run.runId) : undefined,
+    // #648: why it failed stays in Runs (ADR-0040); the line only leads there, and to the agent, for who may go.
+    seeRun: run.canSeeRun && onOpenRun ? { href: runPath(run.runId), open: () => onOpenRun(run.runId) } : undefined,
+    editAgent:
+      run.canEditAgent && onEditAgent
+        ? { href: editAgentPath(run.agentId), open: () => onEditAgent(run.agentId) }
+        : undefined,
   }));
   const nameOf = (mention: { type: "agent" | "user"; id: string }) =>
     mention.type === "agent" ? agentNames.get(mention.id) : names.get(mention.id);

@@ -74,13 +74,18 @@ function formatTokens(tokens: number): string {
 /** A run's estimated cost, in dollars with four decimals: "$0.0318" (ADR-0036 keeps it in millionths). */
 export const formatRunCost = (costMicroUsd: number) => `$${(costMicroUsd / 1_000_000).toFixed(4)}`;
 
+/** Why a run stopped, failed or did not post, in the words of its code: "step limit", "model refused"; none if it posted. */
+export const outcomeText = (run: Run) =>
+  run.outcome === null || run.outcome === "posted" ? null : run.outcome.replaceAll("_", " ");
+
 /**
- * Why a run stopped, failed or did not post, in the words of its code: "step limit", "model refused". #233: and its
+ * Why a run stopped, failed or did not post, in the words of its code (`outcomeText`). #233: and its
  * links with "Try again": "retry" on the run it launched, "tried again" on the run it repeats, each with the other's
  * id on hover; a retry tried again in turn has both.
  */
 function reasonOf(run: Run): { text: string; title?: string } | null {
-  const text = run.outcome === null || run.outcome === "posted" ? [] : [run.outcome.replaceAll("_", " ")];
+  const outcome = outcomeText(run);
+  const text = outcome === null ? [] : [outcome];
   const title: string[] = [];
   if (run.retryOf !== null) {
     text.push("retry");

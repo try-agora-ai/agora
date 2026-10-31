@@ -44,6 +44,7 @@ import {
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   collectionPath,
+  editAgentPath,
   libraryPageOf,
   NEW_AGENT_PATH,
   roomPath,
@@ -81,6 +82,8 @@ type Props = {
   onSignOut: () => Promise<string | null>;
   /** Manage → Members, for an Owner. */
   onOpenManage: () => void;
+  /** #648: Manage → Runs with the run open, where the line of a run that failed leads an Owner. */
+  onOpenRun?: (runId: string) => void;
 };
 
 // How often the list of Rooms is read again while no Room is open (#17), or the one open is without access (#310).
@@ -109,6 +112,7 @@ export function Work({
   onSignedOut,
   onSignOut,
   onOpenManage,
+  onOpenRun,
 }: Props) {
   const { providerReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
@@ -589,6 +593,8 @@ export function Work({
             onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
             onCreateAgent={() => go(NEW_AGENT_PATH)}
             onOpenAgents={() => go(AGENTS_PATH)}
+            onOpenRun={onOpenRun}
+            onEditAgent={(agentId) => go(editAgentPath(agentId))}
             initialMention={
               trying?.roomId === room.room.id && !trying.failed ? { type: "agent", ...trying.agent } : undefined
             }

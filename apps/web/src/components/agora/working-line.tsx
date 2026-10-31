@@ -5,6 +5,9 @@ import { WorkingDots } from "./working-dots.tsx";
 
 type Limit = "step_limit" | "active_time_limit" | "cost_limit";
 
+/** #648: a place the line leads to, at its own address, opened in the app without reloading it. */
+type Destination = { href: string; open: () => void };
+
 /**
  * A run whose line the Room shows until dismissed (#20): it failed or stopped at a limit and did not respond, or it
  * was stopped before writing anything (#37); its agent's name, and Dismiss and Try again for who may.
@@ -19,6 +22,10 @@ export type RunNotice = {
   onDismiss?: (() => void) | undefined;
   /** #233: the same people, on a run that did not respond; never on one someone asked to stop. */
   onRetry?: (() => void) | undefined;
+  /** #648: the run in Runs, where why it failed is (ADR-0040); only for who sees Runs, the Owners. */
+  seeRun?: Destination | undefined;
+  /** #648: the agent's editor, for who manages the agent. */
+  editAgent?: Destination | undefined;
 };
 
 /** #320: what the only agent working is doing, and when it started by this browser's clock (`useRoomLog`). */
@@ -95,6 +102,23 @@ function useElapsed(step: AgentStep | undefined): number | undefined {
 
 const action = "shrink-0 font-medium text-primary hover:underline";
 
+/** A link of the line: a click opens it in the app; a click with a modifier, as any link, in a new tab. */
+function LineLink({ to, children }: { to: Destination; children: string }) {
+  return (
+    <a
+      href={to.href}
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        to.open();
+      }}
+      className={action}
+    >
+      {children}
+    </a>
+  );
+}
+
 const frame = (placement: Props["placement"]) =>
   cn(
     "flex items-center gap-2 text-13 leading-5",
@@ -105,8 +129,8 @@ const frame = (placement: Props["placement"]) =>
 
 /**
  * pen.dev: Conversation / Working line (State=Stopped|Failed, #176). For everyone in the Room until dismissed or tried
- * again: the icon, the agent in medium, what happened muted, Try again (#233) and Dismiss. View, which opens the
- * Activity panel, comes with the panel.
+ * again: the icon, the agent in medium, what happened muted, See why in Runs and Edit agent (#648), Try again (#233)
+ * and Dismiss. View, which opens the Activity panel, comes with the panel.
  */
 function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props["placement"] }) {
   const Icon = notice.kind === "not_responded" ? CircleAlert : OctagonPause;
@@ -131,6 +155,8 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
         </p>
         {notice.limit && <p className="text-muted-foreground">{LIMIT_SENTENCE[notice.limit]}</p>}
       </div>
+      {notice.seeRun && <LineLink to={notice.seeRun}>See why in Runs</LineLink>}
+      {notice.editAgent && <LineLink to={notice.editAgent}>Edit agent</LineLink>}
       {notice.onRetry && (
         <button type="button" onClick={notice.onRetry} className={action}>
           Try again
