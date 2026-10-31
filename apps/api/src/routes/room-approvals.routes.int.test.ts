@@ -17,6 +17,7 @@ import {
   createCollection,
   expireApproval,
   followRoom,
+  interruptAction,
   queueRuns,
   requestApproval,
   toolAccountLabels,
@@ -359,4 +360,35 @@ it("a request for an account reads as one in the Room's log", async () => {
   expect(
     log.events.flatMap((event) => (event.type === "approval.requested" ? [event.payload.needsAccount] : [])),
   ).toEqual([undefined, true]);
+});
+
+// fails if: the Room's log through the API loses whether the Tool was called before an interruption, or misreads an
+// expiry beside it (#493)
+it.each([
+  ["interrupted before the call", "interrupted"],
+  ["expired", "expired"],
+] as const)("an action %s reads whole in the Room's log", async (_, end) => {
+  const { deps, app, owner, session, beaSession, roomId, path, runId, approvalId } = await scenario();
+  if (end === "expired") await expireApproval(deps, owner, { approvalId });
+  else {
+    expect((await decide(app, session, path)).status).toBe(204);
+    await interruptAction(deps, owner, { runId, approvalId });
+  }
+
+  const log = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: beaSession }),
+    200,
+    RoomEventsResponse,
+  );
+
+  const ids = { approvalId: toPublicId("approval", approvalId), runId: toPublicId("run", runId) };
+  expect(
+    log.events.flatMap((event) =>
+      event.type === "action.finished" || event.type === "approval.expired" ? [[event.type, event.payload]] : [],
+    ),
+  ).toEqual(
+    end === "expired"
+      ? [["approval.expired", ids]]
+      : [["action.finished", { ...ids, status: "interrupted", toolCalled: false }]],
+  );
 });
