@@ -3,7 +3,6 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { completeToolOAuth } from "../library/index.ts";
 import { listPendingAccountRequests } from "./approvals.repo.ts";
 import { decideApproval } from "./decide-approval.ts";
-import { findRun } from "./runs.repo.ts";
 
 type ReturnDeps = Parameters<typeof completeToolOAuth>[0] & Parameters<typeof decideApproval>[0];
 
@@ -28,10 +27,6 @@ export async function completeToolReturn(
 async function approveOwnAccountRequests(deps: ReturnDeps, auth: AuthContext, toolId: string): Promise<ResumedRun[]> {
   const resumed: ResumedRun[] = [];
   for (const request of await listPendingAccountRequests(deps.db, auth, toolId)) {
-    const run = await findRun(deps.db, auth, request.runId);
-    if (!run) throw new Error("An account request's run was not found");
-    // A run a person stopped ends with its request cancelled; it is not told to go on (#387).
-    if (run.stoppedBy !== null) continue;
     const approved = await decideApproval(
       deps,
       auth,
@@ -46,7 +41,7 @@ async function approveOwnAccountRequests(deps: ReturnDeps, auth: AuthContext, to
     );
     // Expired, stopped or decided meanwhile: the run goes on as that says; the account stays connected either way.
     if (!approved.ok) deps.logger.info("account request not approved", { outcome: approved.error.code });
-    else resumed.push({ roomId: run.roomId, agentId: run.agentId });
+    else resumed.push({ roomId: request.roomId, agentId: request.agentId });
   }
   return resumed;
 }
