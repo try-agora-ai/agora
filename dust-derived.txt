@@ -1,0 +1,9 @@
+# TypeScript files derived from Dust (https://github.com/dust-tt/dust, MIT), one per line: the file here, from the
+# repository root, then the files of Dust it comes from. Each one starts with the notice that `bun run check:dust`
+# checks, with its origin commit, and its package keeps Dust's license in LICENSE-DUST next to package.json. The Rust
+# files are listed in rust/dust-derived.txt.
+apps/connectors/src/notion/parents.ts connectors/src/connectors/notion/lib/notion_api.ts connectors/src/connectors/notion/lib/parents.ts
+apps/connectors/src/notion/render.ts connectors/src/connectors/notion/lib/notion_api.ts connectors/src/connectors/notion/temporal/activities.ts
+apps/connectors/src/drive/file-types.ts connectors/src/connectors/google_drive/temporal/mime_types.ts connectors/src/connectors/google_drive/temporal/file/sync_one_file.ts
+apps/connectors/src/drive/read.ts connectors/src/connectors/google_drive/temporal/utils.ts connectors/src/connectors/google_drive/temporal/file/handle_google_drive_export.ts
+apps/connectors/src/drive/sheets.ts connectors/src/connectors/google_drive/temporal/spreadsheets.ts

@@ -1,6 +1,6 @@
 # ADR-0043: O cofre de credenciais é um serviço axum com banco próprio, que cifra cada token com ChaCha20-Poly1305, a chave do ambiente e o workspace e a Connection como dado associado, até a #99
 
-Status: proposta; emendada (ADR-0063: o Run Worker chama o cofre e lê só o token de uma Tool, provedor `mcp`; quem lê o token de quê é decidido por provedor)
+Status: proposta; emendada (ADR-0063: o Run Worker chama o cofre e lê só o token de uma Tool, provedor `mcp`; quem lê o token de quê é decidido por provedor; ADR-0077: OAuth de servidor MCP no cofre, com o cliente na conexão do workspace e `mcp` com renovação; ADR-0078: credencial pessoal, com a pessoa no dado associado, e uma credencial em uso por workspace, Connection e pessoa, a da conexão do workspace sem pessoa)
 Data: 2026-10-18
 Origem: #243, segundo crate do repositório. Aplica a decisão do épico #2 ("Decisões já tomadas": cofre em Rust com a chave do ambiente até a #99) e o ADR-0012. A #247 (2026-10-19) acrescentou os clientes OAuth, a troca do código e a renovação; o fluxo do lado da API está no ADR-0044. A #255 (2026-10-20) acrescentou a reconexão e a invalidação pela versão (ADR-0051).
 
