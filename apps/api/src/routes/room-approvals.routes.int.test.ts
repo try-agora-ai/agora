@@ -9,6 +9,7 @@ import {
   RoomEventsResponse,
   toPublicId,
   WorkspaceResponse,
+  WorkspaceRunsResponse,
 } from "@agora/contracts";
 import {
   beginGeneration,
@@ -331,8 +332,9 @@ it("a shared approval replay projects each reader's account label in the same pe
   }
 });
 
-// fails if: a request for the requester's own account (#626) reaches the Room's log without saying so
-it("a request for an account reads as one in the Room's log", async () => {
+// fails if: a request for the requester's own account (#626) reaches the Room's log without saying so, or the Owner's
+// Runs do not tell the run waits for an account, not for a decision
+it("a request for an account reads as one in the Room's log and in the Owner's Runs", async () => {
   const { deps, app, owner, session, beaSession, roomId, toolId, agentId } = await scenario();
   const message = await post(app, session, `/rooms/${roomId}/messages`, { eventId: nextEventId(), text: "and list" });
   const { seq } = await expectJson(message, 201, RoomEvent);
@@ -359,4 +361,9 @@ it("a request for an account reads as one in the Room's log", async () => {
   expect(
     log.events.flatMap((event) => (event.type === "approval.requested" ? [event.payload.needsAccount] : [])),
   ).toEqual([undefined, true]);
+  const runs = await expectJson(await app.request("/runs", { headers: session }), 200, WorkspaceRunsResponse);
+  expect(runs.runs.map((each) => [each.status, each.waitingForAccount])).toEqual([
+    ["awaiting_approval", true],
+    ["awaiting_approval", false],
+  ]);
 });
