@@ -44,6 +44,7 @@ export { listRoomEvents } from "./list-room-events.ts";
 export { listRooms } from "./list-rooms.ts";
 export { markRoomRead } from "./mark-room-read.ts";
 export { announceMemberAccessChanges, changeMemberAccessIn, type MemberAccessChange } from "./member-access.ts";
+export { authorizeAdding } from "./member-change.ts";
 export { openRoomForReading } from "./owner-opening.ts";
 export { type AgentRequestRefusal, postMessage } from "./post-message.ts";
 export { removeFromWorkspace } from "./remove-from-workspace.ts";
@@ -54,6 +55,7 @@ export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 export { announceAttention, announceRoomEvent, announceRunEndTo } from "./room-channel.ts";
 export {
   type ActionStatus,
+  type ArchiveCancelled,
   isRunCancellation,
   isRunFailure,
   isRunLimit,
@@ -92,6 +94,7 @@ export {
   findMembership,
   findPermissionsVersion,
   incrementPermissionsVersion,
+  isRoomArchived,
   listActiveMemberIds,
   listMessagesUpTo,
   listRoomAgentIds,

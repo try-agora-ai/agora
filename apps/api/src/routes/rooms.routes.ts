@@ -18,7 +18,7 @@ import {
   type WorkSearchResponse,
 } from "@agora/contracts";
 import {
-  archiveRoom,
+  archiveRoomStoppingRuns,
   createRoom,
   type Deps,
   getRoom,
@@ -186,7 +186,7 @@ export const roomRoutes = (deps: Deps) =>
     })
     // #439: an active admin, or an Owner, archives the Room; an active admin restores it. Each answers its event.
     .post("/:roomId/archive", validate("param", RoomParam), validate("json", RoomArchiveBody), async (c) => {
-      const result = await archiveRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+      const result = await archiveRoomStoppingRuns({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
         ...c.req.valid("json"),
       });

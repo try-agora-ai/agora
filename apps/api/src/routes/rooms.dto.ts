@@ -221,6 +221,8 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
     case "room.archived":
+      // #440: what the archive cancelled, by count; absent from an archive of #439, and from its JSON.
+      return { ...base, type: event.type, payload: { cancelled: event.payload.cancelled } };
     case "room.restored":
       return { ...base, type: event.type, payload: {} };
     case "run.dismissed":
