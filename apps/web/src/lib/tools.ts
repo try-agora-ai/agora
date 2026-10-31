@@ -1,4 +1,5 @@
 import type { ProblemCode, ToolResponse } from "@agora/contracts";
+import { type ApiClient, type ApiFailure, startToolReconnection } from "./api.ts";
 import { formatDate } from "./date-format.ts";
 
 export type Tool = ToolResponse;
@@ -20,10 +21,14 @@ export const tokenNameOf = (serverUrl: string) => (markOf(serverUrl) === "linear
 
 export const dateText = formatDate;
 
-/** "Connected by Ana Lima on Oct 25 · agora-bot@acme.com": who, when, and the account it acts as; never the token. */
+/**
+ * "Connected by Ana Lima on Oct 25 · agora-bot@acme.com": who, when, and the account it acts as; never the token. A
+ * Tool connected by sign-in (#622) says so instead: its server does not say whose account it is.
+ */
 export function toolConnectedText(tool: Tool): string {
   const who = tool.connectedBy.name ?? "a former member";
-  return `Connected by ${who} on ${dateText(new Date(tool.connectedAt))} · ${tool.account.name}`;
+  const account = tool.authMethod === "oauth" ? "signed in" : tool.account.name;
+  return `Connected by ${who} on ${dateText(new Date(tool.connectedAt))} · ${account}`;
 }
 
 /** #405: "Since Oct 24 · agents can't use it", without the day for a refusal recorded before it was kept. */
@@ -74,3 +79,80 @@ export const ADDRESS_REFUSED_TEXT = "Agora connects only to https addresses on t
 
 export const unavailableText = (serverUrl: string) =>
   `${hostOf(serverUrl)} didn't answer as an MCP server. Check the address, or try again.`;
+
+/**
+ * #622: what the address of a Tool's sign-in return says: the Tool connected or reconnected, or the code of why not.
+ * `null` for an address that is not a return.
+ */
+export type ToolReturn = { kind: "connected" | "reconnected"; toolId: string } | { kind: "error"; code: string };
+
+export function toolReturnOf(search: string): ToolReturn | null {
+  const query = new URLSearchParams(search);
+  const connected = query.get("connected");
+  if (connected) return { kind: "connected", toolId: connected };
+  const reconnected = query.get("reconnected");
+  if (reconnected) return { kind: "reconnected", toolId: reconnected };
+  const code = query.get("error");
+  return code ? { kind: "error", code } : null;
+}
+
+/** #622: what a Tool's page says after the sign-in brought it back. */
+export const toolReturnedText = (tool: Tool, kind: "connected" | "reconnected") =>
+  kind === "connected"
+    ? `${tool.name} is connected with the shared account you signed in with. Every operation needs approval until you mark it Read, and agents can use it in every Room of the workspace until you choose an audience.`
+    : `${tool.name} is reconnected. Agents can use it again in the Rooms its audience allows.`;
+
+/** #622: why the sign-in at a Tool's server changed nothing, by the code of its return (`ToolOAuthErrorCode`). */
+export function toolReturnErrorText(code: string): string {
+  switch (code) {
+    case "oauth_denied":
+      return "The server didn't give Agora access, so nothing changed. Try again and choose Allow.";
+    case "oauth_state_invalid":
+      return "The sign-in expired before it finished, so nothing changed. Start again.";
+    case "forbidden":
+      return "Only Owners connect tools, so nothing changed.";
+    case "tool_not_found":
+      return "That tool no longer exists, so nothing was reconnected.";
+    case "audience_not_found":
+      return "The Collection chosen as the audience was removed, so nothing changed. Start again.";
+    case "tool_server_refused":
+      return ADDRESS_REFUSED_TEXT;
+    case "tool_server_unavailable":
+      return "The server didn't answer as an MCP server, so nothing changed. Check the address, or try again.";
+    case "tool_token_refused":
+      return "The server refused the account you signed in with, so nothing changed. Sign in again, or connect it with an API key.";
+    case "provider_unavailable":
+    case "tool_oauth_unavailable":
+      return "The server or Agora didn't answer in time, so nothing changed. Try again in a few minutes.";
+    default:
+      return "The server didn't finish the sign-in, so nothing changed. Start again.";
+  }
+}
+
+/**
+ * #622: "Reconnect" a Tool connected by sign-in: asks the API where to sign in again and takes the browser there; the
+ * return lands on the Tool. Resolves with the message of why not.
+ */
+export async function goReconnectTool(
+  client: ApiClient,
+  tool: Tool,
+  to: {
+    navigate: (url: string) => void;
+    onSignedOut: () => void;
+    failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
+  },
+): Promise<string | null> {
+  const result = await startToolReconnection(client, tool.id);
+  if (result.ok) {
+    to.navigate(result.value.authorizationUrl);
+    return null;
+  }
+  if (result.failure === "unauthenticated") {
+    to.onSignedOut();
+    return null;
+  }
+  if (result.failure !== "refused") return to.failureText(result.failure);
+  if (result.code === "not_found") return "This tool is no longer there.";
+  if (result.code === "tool_server_refused") return result.message;
+  return `${tool.name} couldn't be reached. Try again in a few minutes.`;
+}

@@ -31,9 +31,17 @@ afterEach(async () => {
   linear = undefined;
 });
 
+/** The address as a catalog may write it (#622): the host in capitals and a slash at the end. */
+function asCatalogWrites(serverUrl: string): string {
+  const url = new URL(serverUrl);
+  return `${url.protocol}//${url.host.toUpperCase()}${url.pathname}/`;
+}
+
 async function withLinear(options: { catalog?: boolean } = {}) {
   linear = await startFakeLinearMcpServer(ACCESS_TOKEN);
-  const toolCatalogClients = options.catalog ? [{ serverUrl: linear.url, client: CATALOG_CLIENT }] : [];
+  const toolCatalogClients = options.catalog
+    ? [{ serverUrl: asCatalogWrites(linear.url), client: CATALOG_CLIENT }]
+    : [];
   return { deps: makeTestDeps({ toolServer: toolServerFor(linear), toolCatalogClients }), linear };
 }
 
@@ -122,4 +130,19 @@ it("a Tool of API key is not reconnected by OAuth, and a Tool of OAuth takes no 
 
   expect(reconnecting).toEqual({ ok: false, error: { code: "tool_auth_method_mismatch" } });
   expect(replacing).toEqual({ ok: false, error: { code: "tool_auth_method_mismatch" } });
+});
+
+// fails if: a server naming another authorization server than the catalog's client's issuer gives a failure, not a refusal
+it("a server whose authorization server is not the catalog client's issuer is refused, as an address that cannot be used", async () => {
+  const { deps, linear } = await withLinear({ catalog: true });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  deps.connectionCredentials.mcpIssuer = "https://auth.elsewhere.test";
+
+  const started = await startToolOAuth(deps, owner.auth, {
+    name: "Linear",
+    serverUrl: linear.url,
+    audienceCollectionId: null,
+  });
+
+  expect(started).toEqual({ ok: false, error: { code: "tool_issuer_refused" } });
 });

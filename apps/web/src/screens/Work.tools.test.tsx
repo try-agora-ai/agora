@@ -232,12 +232,14 @@ const addDialog = () => screen.getByRole("dialog", { name: "Add tool" });
 const type = (label: string, value: string) =>
   fireEvent.change(within(addDialog()).getByLabelText(label), { target: { value } });
 
+/** Add tool, with the shared account given by an API key: the way before #622, now the second tab. */
 async function openAdd(routes: Parameters<typeof renderApp>[0]) {
   const rendered = renderApp(
     { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/collections": COLLECTIONS, ...routes },
     "/library/tools",
   );
   fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  fireEvent.mouseDown(within(addDialog()).getByRole("tab", { name: "API key" }));
   return rendered;
 }
 
@@ -723,6 +725,8 @@ it.each(["loaded", "failed"])("a Tool key change clears the previous %s result w
     onSignedOut: () => undefined,
     onBack: () => undefined,
     onRemoved: () => undefined,
+    navigate: () => undefined,
+    returned: null,
   };
   const view = render(<ToolPage {...props} toolId={LINEAR.id} />);
   if (previous === "loaded") await screen.findByRole("heading", { name: "Linear" });

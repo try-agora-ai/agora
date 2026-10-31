@@ -15,6 +15,7 @@ type StartDeps = Pick<Deps, "db" | "clock" | "logger" | "webOrigin" | "connectio
 /** Why the vault gave no address to authorize at: the server's refusals, or the vault or the server not answering. */
 type StartRefusal =
   | { code: "tool_server_refused" }
+  | { code: "tool_issuer_refused" }
   | { code: "tool_oauth_unavailable" }
   | { code: "provider_unavailable" };
 
@@ -108,7 +109,8 @@ async function authorize(
   auth: AuthContext,
   input: { connectionId: string; serverUrl: string; state: string },
 ): Promise<Started> {
-  const client = deps.toolCatalogClients.find((each) => each.serverUrl === input.serverUrl)?.client ?? null;
+  const server = serverKey(input.serverUrl);
+  const client = deps.toolCatalogClients.find((each) => serverKey(each.serverUrl) === server)?.client ?? null;
   const authorized = await deps.connectionCredentials.mcpAuthorizationUrl({
     workspaceId: auth.workspaceId,
     connectionId: input.connectionId,
@@ -124,7 +126,22 @@ async function authorize(
       return err({ code: "tool_server_refused" });
     case "registration_unavailable":
       return err({ code: "tool_oauth_unavailable" });
+    case "issuer_refused":
+      return err({ code: "tool_issuer_refused" });
     case "provider_unavailable":
       return err({ code: "provider_unavailable" });
+  }
+}
+
+/**
+ * #622: the address as the catalog is matched by: the host in lower case (URL does it) and no slash at the end, so
+ * `https://MCP.linear.app/mcp/` still gets the catalog's client.
+ */
+function serverKey(serverUrl: string): string {
+  try {
+    const url = new URL(serverUrl);
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}${url.search}`;
+  } catch {
+    return serverUrl;
   }
 }

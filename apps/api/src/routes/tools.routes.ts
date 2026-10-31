@@ -45,6 +45,7 @@ type ToolError =
   | { code: "tool_operation_not_found" }
   | { code: "provider_unavailable" }
   | { code: "tool_oauth_unavailable" }
+  | { code: "tool_issuer_refused" }
   | { code: "tool_auth_method_mismatch" };
 
 const toToolDto = (tool: ToolView): ToolResponse => ({
@@ -124,6 +125,16 @@ function toolProblem(c: Context, error: ToolError) {
         code: "tool_operation_not_found",
         title: "The Tool has no such operation",
         detail: "operations: Classify the operations listed for the Tool.",
+      });
+    // #622: the catalog registered Agora with another authorization server than the one this server names, which
+    // could be a server posing as the catalog's to be authorized with its client (#628).
+    case "tool_issuer_refused":
+      return problem(c, {
+        status: 422,
+        code: "tool_server_refused",
+        title: "The server's sign-in is not the one Agora knows",
+        detail:
+          "This server signs in somewhere else than the catalog says. Check the address, or connect it with an API key.",
       });
     case "tool_oauth_unavailable":
       return problem(c, {

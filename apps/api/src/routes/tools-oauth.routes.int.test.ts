@@ -130,3 +130,32 @@ it("a member and an Owner of another workspace get 404 and complete nothing; the
   const location = await comeBack(app, owner, back);
   expect(location.searchParams.get("reconnected")).toBe(toolId);
 });
+
+// fails if: a server signing in at another issuer than the catalog's client gets a 500 instead of a refusal (#622)
+it("a server whose sign-in is not the catalog's gets 422 tool_server_refused, with what to do", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const client = {
+    clientId: "agora-linear",
+    clientSecret: null,
+    tokenEndpointAuthMethod: "none" as const,
+    issuer: "https://auth.linear.test",
+  };
+  const deps = makeTestDeps({
+    toolServer: createMcpToolServer({ allowedHosts: [linear.host] }),
+    toolCatalogClients: [{ serverUrl: linear.url, client }],
+  });
+  deps.connectionCredentials.mcpIssuer = "https://auth.elsewhere.test";
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const refused = await expectJson(
+    await send(app, owner, "POST", "/library/tools/oauth/start", startBody(linear.url)),
+    422,
+    Problem,
+  );
+
+  expect([refused.code, refused.detail]).toEqual([
+    "tool_server_refused",
+    "This server signs in somewhere else than the catalog says. Check the address, or connect it with an API key.",
+  ]);
+});
