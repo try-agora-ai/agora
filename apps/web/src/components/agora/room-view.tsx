@@ -61,6 +61,8 @@ type Props = {
   banner?: ReactNode;
   /** The person saw the Room up to this seq, with it open and visible (#17); resolves with whether the API took it. */
   onSeen?: (seq: number, keepalive?: boolean) => Promise<boolean>;
+  /** #649: the mention the composer starts with, when "Try it in a Room" opened the Room. */
+  initialMention?: MentionTarget;
   /** #647: opens the editor of a new agent, which the empty Room offers while the workspace has none. */
   onCreateAgent?: () => void;
   /** #635: "About" on an agent of Room settings opens Library → Agents. */
@@ -94,6 +96,7 @@ export function RoomView({
   banner,
   onSeen,
   onCreateAgent,
+  initialMention,
   onOpenAgents,
   onOpenRun,
   onEditAgent,
@@ -472,6 +475,7 @@ export function RoomView({
           <Composer
             ref={composer}
             roomName={roomName}
+            initialMention={initialMention}
             onDraftChange={(text) => typingSignal.changed(text)}
             typingNames={log.typing.flatMap((author) =>
               author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],

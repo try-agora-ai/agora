@@ -59,7 +59,7 @@ const type = (name: string, value: string) => fireEvent.change(field(name), { ta
 const editor = () => screen.getByRole("form", { name: /^(New agent|Edit Atlas)$/ });
 
 // fails if: New agent is not a page with the summary beside the form, or does not send the four fields
-it("New agent is a page: the summary follows the form, and Save creates the agent without a review", async () => {
+it("New agent is a page: the summary follows the form, and Save creates the agent without a review and opens its editor", async () => {
   const created: AgentResponse = { ...ATLAS, name: "Análise de Mercado", description: "Reads the market" };
   const { api } = renderEditor("/library/agents/new", { "POST /api/agents": { status: 201, body: created } });
 
@@ -78,7 +78,8 @@ it("New agent is a page: the summary follows the form, and Save creates the agen
   expect(within(summary).getByText("Reads the market")).toBeVisible();
   fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
 
-  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  // #649: the new agent stays in its editor, now saved, where Try it in a Room is offered.
+  await waitFor(() => expect(window.location.pathname).toBe(EDIT_PATH));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(api.bodies).toEqual([
     {

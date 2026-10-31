@@ -25,6 +25,8 @@ type Props = {
   go: (path: string) => void;
   /** #431: holds a move inside Work while a page has unsaved changes; `null` lets every move through. */
   guardLeave: (guard: ((next: string) => boolean) | null) => void;
+  /** #649: opens a Room to try a saved agent in; resolves with what to show when it could not. */
+  onTryAgent: (agent: { id: string; name: string }) => Promise<string | null>;
   /** What the list of Collections holds, for the tree of Library, which then has no reading of its own (#425). */
   onCollectionsListed: (collections: Array<{ id: string; name: string }>) => void;
   /** The connection band, under the header (#121). */
@@ -43,6 +45,7 @@ export function LibraryArea({
   providerReturn,
   go,
   guardLeave,
+  onTryAgent,
   onCollectionsListed,
   ...common
 }: Props) {
@@ -63,6 +66,7 @@ export function LibraryArea({
           workspaceName={workspace.name}
           go={go}
           guardLeave={guardLeave}
+          onTry={onTryAgent}
           // Library → Tools is the Owners' (#390): anyone else would land on Page not found.
           canOpenTools={workspace.role === "owner"}
         />
