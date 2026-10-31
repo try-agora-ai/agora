@@ -24,9 +24,17 @@ const AGENT_WRITING_TTL_MS = 10_000;
  */
 type TypingAuthor = { type: "user"; id: string } | { type: "agent"; id: string; step?: ShownStep };
 
+/**
+ * #522: the steps of the model and of the gate, as their kind alone says them: waiting for the model's first token,
+ * writing, having the reply checked, writing it again after the gate refused it.
+ */
+const MODEL_STEPS = ["waiting_for_model", "writing", "checking_reply", "writing_again"] as const;
+type ModelStep = (typeof MODEL_STEPS)[number];
+const isModelStep = (kind: string): kind is ModelStep => MODEL_STEPS.some((each) => each === kind);
+
 /** A step as the Room's readers see it: its kind, since when, and, #385, the agent a waiting run waits for. */
 type ShownStep =
-  | { kind: "searching_library"; startedAtMs: number }
+  | { kind: "searching_library" | ModelStep; startedAtMs: number }
   | { kind: "waiting_for_run"; agentId: string; startedAtMs: number };
 
 /** What a follower of the Room sees live, besides the log. */
@@ -132,7 +140,7 @@ function stepOfAgent(agentId: string, steps: string[], writing: Set<string>): Sh
     if (agent !== agentId || !writing.has(agentWritingMember(agent, run))) continue;
     const startedAtMs = Number(startedAt);
     if (shown && startedAtMs >= shown.startedAtMs) continue;
-    if (kind === "searching_library") shown = { kind, startedAtMs };
+    if (kind === "searching_library" || isModelStep(kind)) shown = { kind, startedAtMs };
     else if (kind === "waiting_for_run" && waitedFor !== "") shown = { kind, agentId: waitedFor, startedAtMs };
   }
   return shown;
@@ -211,7 +219,7 @@ export async function stopAgentWriting(deps: LiveDeps, run: WritingRun): Promise
  */
 /** #385: a run waiting for another names the agent of the run it waits for (`agentWaitedFor`). */
 type StepOfRun = WritingRun & { startedAtMs: number } & (
-    | { step: "searching_library" }
+    | { step: "searching_library" | ModelStep }
     | { step: "waiting_for_run"; agentWaitedFor: string }
   );
 
@@ -246,7 +254,8 @@ export async function endAgentStep(deps: LiveDeps, step: StepOfRun): Promise<voi
 
 /**
  * #385: the run's step goes on: its entry lasts another `AGENT_STEP_TTL_MS`, for a step that may outlast it, as a wait
- * for another run of up to 10 minutes. An entry found expired (Redis restarted) is written again.
+ * for another run of up to 10 minutes. An entry found expired (Redis restarted, a renewal late) is logged and written
+ * again (#522).
  */
 export async function renewAgentStep(deps: LiveDeps, step: StepOfRun): Promise<void> {
   await quietly(deps, step, async () => {
@@ -255,6 +264,13 @@ export async function renewAgentStep(deps: LiveDeps, step: StepOfRun): Promise<v
     const member = agentStepMember(step);
     const times = { nowMs, expiresAtMs: nowMs + AGENT_STEP_TTL_MS, keyTtlMs: AGENT_STEP_TTL_MS };
     if (await deps.redis.renewInExpiringSet(key, member, times)) return;
+    // #522: the source of the log of a step that expired before it ended, as of a writing signal; only ids and its kind.
+    deps.logger.warn("agent step expired before it ended", {
+      roomId: toPublicId("room", step.roomId),
+      agentId: toPublicId("agent", step.agentId),
+      runId: toPublicId("run", step.runId),
+      step: step.step,
+    });
     await deps.redis.addToExpiringSet(key, member, times.expiresAtMs, times.keyTtlMs);
     await announceLiveChange(deps, step.roomId);
   });

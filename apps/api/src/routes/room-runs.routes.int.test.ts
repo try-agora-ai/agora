@@ -13,7 +13,15 @@ import {
   RunsNeedingAttentionResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { changeRunState, endAgentStep, endRunWithoutReply, postRunReply, startAgentStep } from "@agora/domain";
+import {
+  beginGeneration,
+  changeRunState,
+  endAgentStep,
+  endRunWithoutReply,
+  generateRunReply,
+  postRunReply,
+  startAgentStep,
+} from "@agora/domain";
 import { collectionInRoom, joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -300,22 +308,40 @@ it("while a run works the Room's stream says the agent writes, by its agent id, 
   await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
   const working = await sse.events(3);
   await postRunReply(deps, auth, { runId: launched.runId, text: "Friday." });
-  // #388 and #417: mention and working attention add frames; all five may arrive in any order.
-  const posted = await sse.events(5);
+  // #388 and #417: mention and working attention add frames; #522: so may the check of the reply, on the typing line.
+  // They may arrive in any order: read until the line is empty and the others came.
+  const posted: typeof working = [];
+  const others = () => posted.filter((frame) => frame.event !== "room.typing").length;
+  while (
+    others() < 4 ||
+    posted.findLast((frame) => frame.event === "room.typing")?.data !== `{"roomId":"${roomId}","typing":[]}`
+  ) {
+    posted.push(...(await sse.events(1)));
+  }
 
-  expect(posted.map((frame) => frame.event).sort()).toEqual([
-    "room.attention",
-    "room.event",
-    "room.event",
-    "room.mentioned",
-    "room.typing",
-  ]);
+  expect(
+    posted
+      .map((frame) => frame.event)
+      .filter((event) => event !== "room.typing")
+      .sort(),
+  ).toEqual(["room.attention", "room.event", "room.event", "room.mentioned"]);
   const typing = (frames: typeof working) =>
     frames
       .filter((frame) => frame.event === "room.typing")
       .map((frame) => RealtimeTyping.parse(JSON.parse(frame.data ?? "")));
   expect(typing(working)).toEqual([{ roomId, typing: [{ type: "agent", id: atlasId }] }]);
-  expect(typing(posted)).toEqual([{ roomId, typing: [] }]);
+  // The reply checked, then no one writing.
+  expect(typing(posted).at(-1)).toEqual({ roomId, typing: [] });
+  expect(
+    typing(posted)
+      .slice(0, -1)
+      .filter(
+        (frame) =>
+          JSON.stringify(frame.typing) !== JSON.stringify([{ type: "agent", id: atlasId }]) &&
+          frame.typing[0]?.type === "agent" &&
+          frame.typing[0].step?.kind !== "checking_reply",
+      ),
+  ).toEqual([]);
   const attention = (frames: typeof working) =>
     frames
       .filter((frame) => frame.event === "room.attention")
@@ -368,6 +394,80 @@ it("while the run searches the Library the stream says so on the agent, with the
   });
   expect(typing(writing)).toEqual({ roomId, typing: [{ type: "agent", id: atlasId }] });
   await sse.close();
+});
+
+// fails if: anything the stream sends before the agent's reply enters carries a piece of the reply, while the run
+// thinks, writes and has its reply checked (#522, ADR-0035)
+it("nothing the stream sends before the agent's reply carries any of it", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, roomId, atlasId } = await scenario(app, deps);
+  await post(app, owner.session, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId));
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  const sse = openSse(await stream(app, owner.session, `room=${roomId}`));
+  await sse.events(1);
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  const begun = await beginGeneration(deps, auth, { runId: launched.runId });
+  if (!begun.ok) throw new Error(begun.error.code);
+  const reply = "Zqcanary the launch moves to Friday";
+  const firstToken = Promise.withResolvers<void>();
+  const end = Promise.withResolvers<void>();
+  // A model that thinks until the first token, then writes the reply, as the provider's timing says.
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    totalTokens: 0,
+    costUsd: 0,
+  };
+  const agentRuntime = {
+    async reply(input: { onModelTiming?: ((event: "request" | "token" | "end") => void) | undefined }) {
+      input.onModelTiming?.("request");
+      await firstToken.promise;
+      input.onModelTiming?.("token");
+      await end.promise;
+      input.onModelTiming?.("end");
+      return { kind: "finished" as const, text: reply, usage };
+    },
+  };
+
+  const generating = generateRunReply({ ...deps, agentRuntime }, auth, {
+    runId: launched.runId,
+    contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
+    spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
+    onSpent: () => undefined,
+    unknownUsageCalls: 0,
+    onProgress: () => undefined,
+  });
+  const before: string[] = [];
+  /** Reads the stream until a frame says `seen`, keeping every frame read. */
+  const readUntil = async (seen: (frame: string) => boolean) => {
+    for (;;) {
+      const read = JSON.stringify((await sse.events(1))[0]);
+      before.push(read);
+      if (seen(read)) return;
+    }
+  };
+  await readUntil((frame) => frame.includes('\\"kind\\":\\"waiting_for_model\\"'));
+  firstToken.resolve();
+  await readUntil((frame) => frame.includes('\\"kind\\":\\"writing\\"'));
+  end.resolve();
+  const generated = await generating;
+  if (!generated.ok || generated.value.kind !== "finished") throw new Error("nothing was generated");
+  await postRunReply(deps, auth, { runId: launched.runId, text: generated.value.text });
+  await readUntil((frame) => frame.includes("message.posted") && frame.includes("agent_"));
+  await sse.close();
+
+  // Everything before the reply's own event: the steps, the run's states, and nothing of the reply.
+  expect(before.slice(0, -1).filter((frame) => /zqcanary|launch moves|friday/i.test(frame))).toEqual([]);
+  expect(before.at(-1)).toMatch(/Zqcanary the launch moves to Friday/);
 });
 
 // fails if: the stream does not say the agent waits for another run, naming that run's agent by its public id, with
