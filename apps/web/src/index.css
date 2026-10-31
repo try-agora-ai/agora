@@ -107,6 +107,7 @@
   --sidebar-approval: #f0b429;
   --sidebar-mention: #8ca9ff;
   --sidebar-working: #7fcf9f;
+  --sidebar-destructive: #f97066;
   --message-own: #dcdad2;
   --agent-tint: #edf2ff;
   --action-hover: #1d4bd1;
@@ -141,7 +142,8 @@ a:focus-visible {
 /* #716: what floats over a page (dialogs, menus, popovers, the mention list, tips) is in the sidebar's warm palette;
    the pages stay light. Each token the parts inside read is pointed at the sidebar's, so fields, cards, badges and
    buttons follow without a class of their own, with WCAG AA contrast on #202522: the primary as text is the sidebar's
-   light blue (6.8:1), and buttons in it carry the dark text; the destructive is a lighter red (5.5:1). */
+   light blue (6.8:1), and buttons in it carry the dark text; the destructive is a lighter red (5.5:1). Only references
+   to :root here, so every value comes from the library (check:tokens). */
 [data-slot="dialog-content"],
 [data-slot="popover-content"],
 [data-slot="hover-card-content"],
@@ -157,7 +159,7 @@ a:focus-visible {
   --popover-foreground: var(--sidebar-foreground);
   --primary: var(--sidebar-ring);
   --primary-foreground: var(--sidebar);
-  --action-hover: #a8beff;
+  --action-hover: oklch(from var(--sidebar-ring) calc(l + 0.06) c h);
   --secondary: var(--sidebar-accent);
   --secondary-foreground: var(--sidebar-foreground);
   --muted: var(--sidebar-accent);
@@ -167,7 +169,7 @@ a:focus-visible {
   --border: var(--sidebar-border);
   --input: var(--sidebar-border);
   --ring: var(--sidebar-ring);
-  --destructive: #f97066;
+  --destructive: var(--sidebar-destructive);
   --agent-tint: var(--sidebar-accent);
 }
 /* A tip is drawn in the foreground on the background, the other way round: the same warm surface, with an edge so it
