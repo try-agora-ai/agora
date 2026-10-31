@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { wasRead, writes } from "@/testing/requests.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "./testing/render-app.tsx";
@@ -193,6 +193,30 @@ it.each([
 
   expect(screen.getByRole(role, { name })).toBeVisible();
   expect(document.querySelector('[data-slot="skeleton"]')).toBeNull();
+});
+
+// fails if: a screen outside Work drawn before its chunk is in fails, or never shows once it arrives (#706)
+it("the page to sign in, drawn before its chunk is in, shows once it arrives", async () => {
+  // A module graph of its own, so the chunk of the screens outside Work is not in yet: the other tests have it.
+  vi.resetModules();
+  const [{ default: App }, { createApiClient }, { fakeApiFetch }, { fakeRealtime }] = await Promise.all([
+    import("./App.tsx"),
+    import("./lib/api.ts"),
+    import("./testing/fake-api.ts"),
+    import("./testing/fake-event-source.ts"),
+  ]);
+  const api = fakeApiFetch({ "/api/me": UNAUTHENTICATED, "/api/auth/sign-in/people": { status: 404, body: {} } });
+  render(
+    <App
+      client={createApiClient({ fetch: api.fetch })}
+      realtime={fakeRealtime().realtime}
+      initialSession={Promise.resolve({ ok: false, failure: "unauthenticated" })}
+      location={{ pathname: "/", search: "" }}
+      navigate={() => undefined}
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
 });
 
 // fails if: a response outside the contract is shown as if it were valid

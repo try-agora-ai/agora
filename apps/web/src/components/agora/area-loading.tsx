@@ -12,5 +12,5 @@ export const SLOW_AREA_MS = 1_000;
 export function AreaLoading({ className }: { className: string }) {
   const [since] = useState(() => Date.now());
   const slow = useAfter(since, SLOW_AREA_MS);
-  return slow ? <div data-slot="skeleton" className={className} /> : null;
+  return slow ? <div aria-hidden data-slot="skeleton" className={className} /> : null;
 }

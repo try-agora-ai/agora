@@ -27,18 +27,29 @@ import { work } from "@/screens/areas.ts";
 import type { EmailLinkOutcome } from "@/screens/SignIn.tsx";
 
 // #706: the screens outside Work are a chunk of their own, out of the entry. It downloads as the entry runs, beside the
-// reading of the session, which waits for it too (`Screens`): any of them draws at once, with no Suspense to throttle.
+// reading of the session (and beside the entry itself on the sign-in page's document, `build/app-html.ts`), so any of
+// them draws at once, with no Suspense to throttle; drawn before the chunk is in, one waits for it on its own.
 const outside = import("@/screens/outside.tsx");
 let arrived: Awaited<typeof outside> | null = null;
 void outside.then((module) => {
   arrived = module;
 });
-/** A screen of that chunk; were it drawn before the chunk is in, it would wait for it in the Suspense of `App`. */
+/**
+ * A screen of that chunk. Drawn before the chunk is in, it waits within a Suspense of its own: the one of `App` would
+ * hide the screens around it and run their effects again when they show, reading the session once more.
+ */
 function outsideScreen<P extends object>(pick: (module: Awaited<typeof outside>) => ComponentType<P>) {
-  return function OutsideScreen(props: P) {
+  function Screen(props: P) {
     if (arrived === null) throw outside;
-    const Screen = pick(arrived);
-    return <Screen {...props} />;
+    const Picked = pick(arrived);
+    return <Picked {...props} />;
+  }
+  return function OutsideScreen(props: P) {
+    return (
+      <Suspense fallback={null}>
+        <Screen {...props} />
+      </Suspense>
+    );
   };
 }
 const SignIn = outsideScreen((module) => module.SignIn);
@@ -139,8 +150,6 @@ function Screens({
         preloading?.catch(() => undefined);
         const result = await (firstSession.current ?? fetchMe(client, signal));
         firstSession.current = undefined;
-        // #706: the screen the session leads to may be outside Work; its chunk has been on its way since the entry ran.
-        await outside;
         let roomOpening: RoomOpening | undefined;
         if (result.ok && result.value.workspace && opening === work && !signal.aborted) {
           // The remembered Room of `/` needs the person and the workspace, so it still waits for /me.

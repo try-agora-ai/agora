@@ -6,7 +6,10 @@ export function AppCrashed() {
   return (
     <AuthPage>
       <AuthHeader title="Something went wrong">Reload to continue.</AuthHeader>
-      <Button onClick={() => window.location.reload()}>Reload</Button>
+      {/* The page's own address, opened again: a reload, without a script. */}
+      <Button asChild>
+        <a href={window.location.href}>Reload</a>
+      </Button>
     </AuthPage>
   );
 }

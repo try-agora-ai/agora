@@ -25,7 +25,7 @@ it("a render exception outside the conversation shows the brand page with Reload
   }
   expect(uncaught).toBeUndefined();
   // #706: the page of a failed render is a chunk of its own, already downloaded as the entry ran.
-  expect(await screen.findByRole("button", { name: "Reload" })).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Reload" })).toHaveAttribute("href", window.location.href);
   expect(screen.getByRole("heading", { name: "Agora" })).toBeVisible();
   expect(logged.mock.calls).toEqual([[new Error("Agora render failed.")]]);
   vi.unstubAllGlobals();

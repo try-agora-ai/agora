@@ -105,7 +105,8 @@ it("State=Loading shows nothing for a second, then the skeleton of a row, and no
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
   act(() => vi.advanceTimersByTime(1_000));
   vi.useRealTimers();
-  expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+  // #706: a shape that says nothing, hidden from assistive technology.
+  expect(container.querySelector('[data-slot="skeleton"]')).toHaveAttribute("aria-hidden", "true");
   expect(screen.queryByRole("list", { name: "Rooms" })).toBeNull();
   expect(screen.queryByText("No Rooms yet")).toBeNull();
 });
