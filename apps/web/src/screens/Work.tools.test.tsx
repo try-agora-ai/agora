@@ -282,6 +282,8 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
     [`PUT /api/library/tools/${LINEAR.id}/operations`]: { status: 200, body: LINEAR },
   });
 
+  // #623: the server chosen in the catalog heads the connection, with its address.
+  expect(within(addDialog()).getByText("Linear", { exact: true })).toBeVisible();
   expect(within(addDialog()).getByText("https://mcp.linear.app/mcp")).toBeVisible();
   type("API key", TOKEN);
   type("Account", "agora-bot@acme.com");
