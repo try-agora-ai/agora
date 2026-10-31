@@ -215,6 +215,9 @@ it("an image is not read for a model that cannot see images, nor when it is over
     ["Board.png", PNG],
     ["Huge.png", new Uint8Array(5 * 1024 * 1024 + 1)],
     ["Fits.png", new Uint8Array(5 * 1024 * 1024)],
+    ["Photo.jpg", PNG],
+    ["Anim.gif", PNG],
+    ["Pic.webp", PNG],
   ]);
   for (const id of ids)
     deps.messageAttachments.willRead(id, { kind: "image", mediaType: "image/png", data: "iVBORw==" });
@@ -233,6 +236,9 @@ it("an image is not read for a model that cannot see images, nor when it is over
       '<attachment name="Board.png" image="this model cannot see images" />',
       '<attachment name="Huge.png" image="this model cannot see images" />',
       '<attachment name="Fits.png" image="this model cannot see images" />',
+      '<attachment name="Photo.jpg" image="this model cannot see images" />',
+      '<attachment name="Anim.gif" image="this model cannot see images" />',
+      '<attachment name="Pic.webp" image="this model cannot see images" />',
     ].join("\n"),
   );
   expect(sees.ok && sees.value.messages.at(-1)).toBe(
@@ -241,12 +247,28 @@ it("an image is not read for a model that cannot see images, nor when it is over
       '<attachment name="Board.png" image="sent with this message" />',
       '<attachment name="Huge.png" image="too large to show the model" />',
       '<attachment name="Fits.png" image="sent with this message" />',
+      '<attachment name="Photo.jpg" image="sent with this message" />',
+      '<attachment name="Anim.gif" image="sent with this message" />',
+      '<attachment name="Pic.webp" image="sent with this message" />',
     ].join("\n"),
   );
+  const counts = deps.logger.lines
+    .filter((line) => line.msg === "run attachments read")
+    .map(({ texts, images, unreadable }) => ({ texts, images, unreadable }));
+  expect(counts).toEqual([
+    { texts: 0, images: 0, unreadable: 6 },
+    { texts: 0, images: 5, unreadable: 1 },
+  ]);
   expect(blind.ok && "images" in blind.value).toBe(false);
   expect(readBlind).toEqual([]);
-  expect(sees.ok && sees.value.images?.map((image) => image.name)).toEqual(["Board.png", "Fits.png"]);
-  expect(deps.messageAttachments.contentsRead).toEqual([ids[0], ids[2]]);
+  expect(sees.ok && sees.value.images?.map((image) => image.name)).toEqual([
+    "Board.png",
+    "Fits.png",
+    "Photo.jpg",
+    "Anim.gif",
+    "Pic.webp",
+  ]);
+  expect(deps.messageAttachments.contentsRead).toEqual([ids[0], ids[2], ids[3], ids[4], ids[5]]);
 });
 
 // fails if: a file's text can close its tag and pass for the Room's words, or the model is not told the tags hold data

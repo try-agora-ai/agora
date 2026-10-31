@@ -529,12 +529,8 @@ describe("the pi agent runtime", () => {
   it("tells which models see images, by the provider's catalog", async () => {
     const runtime = await startRuntime();
 
-    expect(["gpt-4.1", "gpt-5-mini", "o3-mini", "no-such-model"].map((model) => runtime.readsImages(model))).toEqual([
-      true,
-      true,
-      false,
-      false,
-    ]);
+    const models = ["gpt-4.1", "gpt-5-mini", "o3-mini", "no-such-model", "gpt-6.1-sol", "claude-sonnet-4-6"];
+    expect(models.map((model) => runtime.readsImages(model))).toEqual([true, true, false, false, true, true]);
   });
 
   // fails if: a paused reply's transcript, which goes back to the workflow and into Temporal's history, keeps a file's
@@ -551,6 +547,10 @@ describe("the pi agent runtime", () => {
       '<attachment name="Plan.md" cut="true">',
       "zqsecretplan",
       "</attachment>",
+      "between the files",
+      '<attachment name="Notes \\"v2\\".md">',
+      "zqsecretnotes",
+      "</attachment>",
       '<attachment name="Board.png" image="sent with this message" />',
     ].join("\n");
     const images = [{ name: "Board.png", mediaType: "image/png", data: "zqsecretimageAAAA" }];
@@ -561,6 +561,10 @@ describe("the pi agent runtime", () => {
     if (paused.kind !== "paused") return;
     const transcript = JSON.stringify(paused.transcript);
     expect(transcript).not.toContain("zqsecretplan");
+    expect(transcript).not.toContain("zqsecretnotes");
+    expect(transcript).toContain("between the files");
+    expect(transcript).toContain('<attachment name=\\"Notes \\\\\\"v2\\\\\\".md\\" omitted=\\"after a pause\\" />');
+    expect(transcript).toContain('"type":"toolCall"');
     expect(transcript).not.toContain("zqsecretimage");
     expect(transcript).toContain('<attachment name=\\"Plan.md\\" omitted=\\"after a pause\\" />');
     expect(transcript).toContain('<attachment name=\\"Board.png\\" image=\\"sent with this message\\" />');
@@ -571,5 +575,61 @@ describe("the pi agent runtime", () => {
       resume: { transcript: JSON.parse(transcript), result: "ENG-2 was created." },
     });
     expect(resumed).toMatchObject({ kind: "finished", text: "Filed ENG-2." });
+  });
+
+  // fails if: a paused reply that pauses again breaks on a message of plain text, or loses it
+  it("a reply that goes on and pauses again keeps a message of plain text as it was", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({
+      kind: "tool_call",
+      name: "linear__create_issue",
+      args: { title: "Again" },
+      usage: { input: 100, output: 10 },
+    });
+    const tools = [writeTool("linear__create_issue", [])];
+    const transcript = {
+      messages: [
+        { role: "user", content: "[Maya]: plain text", timestamp: 0 },
+        {
+          role: "assistant",
+          content: [
+            { type: "toolCall", id: "call_0|fc_0", name: "linear__create_issue", arguments: { title: "First" } },
+          ],
+          api: "openai-responses",
+          provider: "openai",
+          model: "gpt-4.1",
+          usage: {
+            input: 1,
+            output: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            reasoning: 0,
+            totalTokens: 2,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+          stopReason: "toolUse",
+          timestamp: 0,
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call_0|fc_0",
+          toolName: "linear__create_issue",
+          content: [{ type: "text", text: "This action waits for an approval." }],
+          isError: false,
+          timestamp: 0,
+        },
+      ],
+      pausedCallId: "call_0|fc_0",
+    };
+
+    const again = await runtime.reply({
+      ...input({ model: "gpt-4.1" }),
+      tools,
+      resume: { transcript, result: "Created." },
+    });
+
+    expect(again.kind).toBe("paused");
+    if (again.kind !== "paused") return;
+    expect(JSON.stringify(again.transcript)).toContain('"content":"[Maya]: plain text"');
   });
 });
