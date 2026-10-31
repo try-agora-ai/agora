@@ -1,8 +1,7 @@
 import type { AttachmentResponse } from "@agora/contracts";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { createRef } from "react";
 import { expect, it, vi } from "vitest";
-import { Composer, type ComposerAttach, type ComposerHandle } from "./composer.tsx";
+import { Composer, type ComposerAttach } from "./composer.tsx";
 
 // #709 (c): files sent with a message. Only what the Room does with a file is faked: the composer's `onAttach`.
 const noop = () => undefined;
@@ -45,21 +44,22 @@ const renderComposer = (onAttach: ComposerAttach, onSend = vi.fn()) => {
 };
 
 const message = () => screen.getByRole("textbox", { name: "Message" });
-const chooser = () => screen.getByLabelText("Choose files to attach");
+const chooser = () => screen.getByLabelText("Attach files");
 const choose = (...files: File[]) => fireEvent.change(chooser(), { target: { files } });
 const fileOf = (name: string, size = 6) => new File([new Uint8Array(size)], name);
 const chips = () => screen.queryByRole("list", { name: "Attachments" });
 
-// fails if: Attach files is not first in the bar, or does not open the file chooser
-it("Attach files comes first in the bar and opens the file chooser", () => {
+// fails if: Attach files is not first in the bar, or is not the browser's own file chooser, reached by Tab
+it("Attach files comes first in the bar, as the browser's file chooser reached by Tab", () => {
   renderComposer(attachments().onAttach);
   const actions = screen.getByRole("group", { name: "Message actions" });
-  const click = vi.spyOn(chooser(), "click");
 
-  fireEvent.click(within(actions).getByRole("button", { name: "Attach files" }));
-
-  expect(actions.querySelector("button")?.getAttribute("aria-label")).toBe("Attach files");
-  expect(click).toHaveBeenCalledOnce();
+  const first = actions.querySelector("input, button");
+  expect(first).toBe(chooser());
+  expect(chooser()).toHaveAttribute("type", "file");
+  expect(chooser()).toHaveAttribute("multiple");
+  expect(chooser()).not.toHaveAttribute("tabindex");
+  expect(chooser().closest("label")).not.toBeNull();
 });
 
 // fails if: a chosen file is not sent to the Room at once, shown as a chip while it goes, or does not go with the message
@@ -171,28 +171,6 @@ it("a file dropped on the composer or pasted into the text is attached", () => {
   expect(files.waiting.map((each) => each.file.name)).toEqual(["Drop.md", "Paste.png"]);
 });
 
-// fails if: a refused message comes back to the composer without its files
-it("a message the API gives back keeps its files", async () => {
-  const files = attachments();
-  const ref = createRef<ComposerHandle>();
-  render(
-    <Composer
-      ref={ref}
-      roomName="launch-plan"
-      onSend={noop}
-      onDraftChange={noop}
-      typingNames={[]}
-      candidates={[]}
-      onViewMembers={noop}
-      onAttach={files.onAttach}
-    />,
-  );
-
-  act(() => ref.current?.giveBack("See the plan", "Try again.", [], undefined, [PLAN]));
-
-  expect(within(chips() ?? document.body).getByRole("listitem")).toHaveTextContent("Plan.md");
-});
-
 const NOTES: AttachmentResponse = { ...PLAN, id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2", name: "Notes.md" };
 
 // fails if: one file's answer lands on another, a refusal takes both, or removing one takes the other
@@ -287,42 +265,45 @@ it("without attaching, there is no clip and dropped or pasted files are left to 
   expect(fireEvent.paste(message(), { clipboardData: { files: [fileOf("b.md")] } })).toBe(true);
 });
 
-// fails if: the hidden chooser is reached by Tab, or the same file cannot be chosen again after a choice
-it("the file chooser stays out of the Tab order and is new after each choice", () => {
-  renderComposer(attachments().onAttach);
-  const before = chooser();
+// fails if: the same file cannot be chosen again after a choice or after it was removed
+it("the file chooser is a new one after each choice and each removal", async () => {
+  const files = attachments();
+  renderComposer(files.onAttach);
+  const first = chooser();
 
   choose(fileOf("Plan.md"));
   const second = chooser();
-  choose(fileOf("Notes.md"));
+  await files.answer({ ok: true, attachment: PLAN });
+  fireEvent.click(screen.getByRole("button", { name: "Remove Plan.md" }));
 
-  expect(before).toHaveAttribute("tabindex", "-1");
-  expect(second).not.toBe(before);
+  expect(second).not.toBe(first);
   expect(chooser()).not.toBe(second);
 });
 
-// fails if: a message given back without files, or while files are already on it, changes the files
-it("a message given back without files keeps none, and does not replace files already attached", async () => {
+// fails if: files given back do not show, show for a message without files, or replace files already attached
+it("files given back show as chips, none for a message without files, and never over files already attached", async () => {
   const files = attachments();
-  const ref = createRef<ComposerHandle>();
-  render(
-    <Composer
-      ref={ref}
-      roomName="launch-plan"
-      onSend={noop}
-      onDraftChange={noop}
-      typingNames={[]}
-      candidates={[]}
-      onViewMembers={noop}
-      onAttach={files.onAttach}
-    />,
-  );
-
-  act(() => ref.current?.giveBack("hi", "Try again."));
+  const props = {
+    roomName: "launch-plan",
+    onSend: noop,
+    onDraftChange: noop,
+    typingNames: [],
+    candidates: [],
+    onViewMembers: noop,
+    onAttach: files.onAttach,
+  };
+  const { rerender } = render(<Composer {...props} filesBack={[]} />);
   expect(chips()).not.toBeInTheDocument();
-  expect(message()).toHaveValue("hi");
+
+  rerender(<Composer {...props} filesBack={[PLAN]} />);
+  expect(
+    within(chips() ?? document.body)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Plan.md"]);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Plan.md" }));
   choose(fileOf("Notes.md"));
-  act(() => ref.current?.giveBack("again", "Try again.", [], undefined, [PLAN]));
+  rerender(<Composer {...props} filesBack={[PLAN]} />);
 
   expect(
     within(chips() ?? document.body)

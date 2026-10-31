@@ -1,4 +1,4 @@
-import type { MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
+import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCitationStates } from "@/hooks/use-citation-states.ts";
@@ -183,6 +183,7 @@ export function RoomView({
   // stored event back; another name is another rename, with an eventId of its own.
   const pendingRename = useRef<{ eventId: string; name: string } | null>(null);
   const composer = useRef<ComposerHandle>(null);
+  const [filesBack, setFilesBack] = useState<AttachmentResponse[]>();
   const [typingSignal] = useState(() => createTypingSignal((typing) => realtime.typing(room.id, typing)));
   // Leaving the Room with text in the composer ends the typing at once instead of after it expires.
   useEffect(() => () => typingSignal.changed(""), [typingSignal]);
@@ -252,13 +253,10 @@ export function RoomView({
         code !== "agent_queue_full" && mention?.type === "agent"
           ? { label: "View Room agents", onClick: () => viewAgents.current() }
           : undefined;
-      composer.current?.giveBack(
-        outgoing.text,
-        why,
-        outgoing.mentions?.mentionSpans,
-        action,
-        outgoing.mentions?.attachments,
-      );
+      composer.current?.giveBack(outgoing.text, why, outgoing.mentions?.mentionSpans, action);
+      // #709: and the files it went with, so they go again with it.
+      const { attachments = [] } = outgoing.mentions ?? {};
+      setFilesBack(attachments);
     },
     [],
   );
@@ -641,6 +639,7 @@ export function RoomView({
             )}
             candidates={mentionCandidates}
             onViewMembers={showMembers}
+            filesBack={filesBack}
             onAttach={async (file) => {
               const result = await uploadAttachment(client, room.id, file);
               if (result.ok) return { ok: true, attachment: result.value };

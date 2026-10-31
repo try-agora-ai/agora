@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type Ref,
+  useEffect,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -15,7 +16,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { MessageParts } from "@/lib/api.ts";
 import { ATTACHMENT_ACCEPT, attachmentProblem, MAX_ATTACHMENTS } from "@/lib/attachments.ts";
 import { useDictation } from "@/lib/dictation.ts";
@@ -47,7 +48,6 @@ export type ComposerHandle = {
     message: string,
     mentionSpans?: MessageParts["mentionSpans"],
     action?: RefusalAction,
-    attachments?: AttachmentResponse[],
   ) => void;
 };
 
@@ -75,6 +75,8 @@ type Props = {
   onViewMembers: () => void;
   /** #709: without it, the composer offers no attachment. */
   onAttach?: ComposerAttach;
+  /** #709: the files of a message the API gave back; each new list goes on the composer, unless it has files already. */
+  filesBack?: AttachmentResponse[];
   ref?: Ref<ComposerHandle>;
 };
 
@@ -169,6 +171,7 @@ export function Composer({
   onViewMembers,
   initialMention,
   onAttach,
+  filesBack,
   ref,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
@@ -189,9 +192,6 @@ export function Composer({
   const [files, setFiles] = useState<DraftFile[]>([]);
   // The files as of the last change, for several files chosen, dropped or pasted before the next render.
   const filesNow = useRef<DraftFile[]>([]);
-  const chooser = useRef<HTMLInputElement>(null);
-  // A new file input after each choice, so the same file can be chosen again once it was removed.
-  const [chooserFresh, setChooserFresh] = useState(false);
 
   const query = mentionQuery(draft, caret);
   const listOpen = query !== null && query.at !== dismissedAt;
@@ -202,18 +202,22 @@ export function Composer({
   useImperativeHandle(
     ref,
     () => ({
-      giveBack(text, message, mentionSpans = [], action, attachments = []) {
+      giveBack(text, message, mentionSpans = [], action) {
         setRefusal(message);
         setRefusalAction(action ?? null);
         // Give the message back, unless the person already started another one.
         setDraft((current) => (current.text === "" ? draftFromMessage(text, mentionSpans) : current));
-        if (filesNow.current.length === 0) {
-          updateFiles(attachments.map((attachment) => ({ key: attachment.id, name: attachment.name, attachment })));
-        }
       },
     }),
     [],
   );
+
+  useEffect(() => {
+    if (filesBack === undefined || filesNow.current.length > 0) return;
+    const next = filesBack.map((attachment) => ({ key: attachment.id, name: attachment.name, attachment }));
+    filesNow.current = next;
+    setFiles(next);
+  }, [filesBack]);
 
   useLayoutEffect(() => {
     if (moveCaret.current === null || !textarea.current) return;
@@ -499,25 +503,29 @@ export function Composer({
           <TooltipProvider>
             <fieldset aria-label="Message actions" className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
               {onAttach && (
-                <>
-                  <input
-                    key={String(chooserFresh)}
-                    ref={chooser}
-                    type="file"
-                    multiple
-                    accept={ATTACHMENT_ACCEPT}
-                    aria-label="Choose files to attach"
-                    tabIndex={-1}
-                    className="sr-only"
-                    onChange={(event) => {
-                      attach(onAttach, Array.from(event.target.files ?? []));
-                      setChooserFresh((fresh) => !fresh);
-                    }}
-                  />
-                  <ComposerAction label="Attach files" onClick={() => chooser.current?.click()}>
-                    <Paperclip className="size-5" />
-                  </ComposerAction>
-                </>
+                // #709: the file input is the clip itself, inside its label: a click or Enter opens the browser's
+                // chooser with no script. Its key is the number of files, so after a choice or a removal it is a new
+                // input, and the same file can be chosen again.
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <label className="relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[min(var(--radius-md),12px)] text-muted-foreground transition-all focus-within:ring-3 focus-within:ring-ring/50 hover:bg-accent">
+                      <input
+                        key={files.length}
+                        type="file"
+                        multiple
+                        accept={ATTACHMENT_ACCEPT}
+                        aria-label="Attach files"
+                        className="sr-only"
+                        // `files` is null only on an input that is not of type file.
+                        onChange={(event) =>
+                          attach(onAttach, Array.from(event.target.files ?? new DataTransfer().files))
+                        }
+                      />
+                      <Paperclip aria-hidden className="size-5" />
+                    </label>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">Attach files</TooltipContent>
+                </Tooltip>
               )}
               <ComposerAction label="Mention someone" onClick={openMention}>
                 <AtSign className="size-5" />

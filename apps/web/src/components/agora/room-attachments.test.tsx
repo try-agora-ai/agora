@@ -1,5 +1,5 @@
 import { PostMessageBody } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -15,6 +15,7 @@ const MAYA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6";
 const PLAN = { id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1", name: "Plan.md", kind: "md", sizeBytes: 6 };
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () => void = () => undefined) {
+  const live = fakeRealtime();
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
     ...routes,
@@ -23,7 +24,7 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () 
     <RoomView
       navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
-      realtime={fakeRealtime().realtime}
+      realtime={live.realtime}
       room={roomAs(
         {
           id: ROOM_ID,
@@ -44,11 +45,10 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () 
       onRemoved={() => undefined}
     />,
   );
-  return api;
+  return { ...api, live };
 }
 
-const choose = (file: File) =>
-  fireEvent.change(screen.getByLabelText("Choose files to attach"), { target: { files: [file] } });
+const choose = (file: File) => fireEvent.change(screen.getByLabelText("Attach files"), { target: { files: [file] } });
 
 // fails if: the file is not sent to the Room's attachments, or the message does not name the file the API kept
 it("a file attached in the Room is sent first, and the message names it", async () => {
@@ -148,7 +148,7 @@ it("a message the API refuses comes back to the composer with its files", async 
   send("See the plan");
 
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("See the plan"));
-  expect(screen.getByRole("list", { name: "Attachments" })).toHaveTextContent("Plan.md");
+  expect(await screen.findByRole("list", { name: "Attachments" })).toHaveTextContent("Plan.md");
 });
 
 // fails if: a message without files or mentions is sent with empty lists, or a message of the log without files breaks
@@ -213,4 +213,57 @@ it("a message with a mention and no file is sent with the mention only", async (
   await waitFor(() => expect(api.requests).toContain(MESSAGES));
   const body = Object(api.bodies.at(-1));
   expect([body.mentions, "attachments" in body]).toEqual([[{ type: "user", id: MAYA }], false]);
+});
+
+// fails if: a refusal that arrives once the composer is gone (the person was suspended meanwhile) breaks the Room
+it("a refusal after the person was suspended leaves the Room read-only, without its composer", async () => {
+  let refuse: (reply: { status: number; body: unknown }) => void = () => undefined;
+  const api = renderRoom({
+    [ATTACHMENTS]: { status: 201, body: PLAN },
+    [MESSAGES]: new Promise((resolve) => {
+      refuse = resolve;
+    }),
+  });
+  await screen.findByRole("textbox", { name: "Message" });
+  choose(new File(["# Plan"], "Plan.md"));
+  await waitFor(() => expect(screen.getByRole("listitem")).toHaveAttribute("aria-busy", "false"));
+  send("See the plan");
+  await waitFor(() => expect(api.requests).toContain(MESSAGES));
+  await waitFor(() => expect(api.live.opened.length).toBeGreaterThan(0));
+  const source = api.live.latest();
+  act(() => source.emit("ready", { rooms: [] }));
+  act(() =>
+    source.emit(
+      "room.event",
+      {
+        roomId: ROOM_ID,
+        event: {
+          seq: 1,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000009",
+          type: "member.suspended",
+          author: { type: "user", id: MAYA },
+          payload: { userId: ADA.id, name: ADA.name, collections: [] },
+          createdAt: "2026-10-02T10:00:00.000Z",
+        },
+      },
+      "1",
+    ),
+  );
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument());
+
+  await act(async () =>
+    refuse({
+      status: 400,
+      body: {
+        type: "about:blank",
+        status: 400,
+        code: "validation_failed",
+        title: "Invalid",
+        detail: "text: Too long.",
+      },
+    }),
+  );
+
+  expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
 });
