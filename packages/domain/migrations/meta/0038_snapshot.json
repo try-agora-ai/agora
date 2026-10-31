@@ -1,5 +1,5 @@
 {
-  "id": "891d89be-2815-42c8-9f03-3a9abaae57e7",
+  "id": "f29a4eea-3b35-46fc-b1b4-881050915872",
   "prevId": "191dc1af-c247-4a31-90cf-97d1e0a084c2",
   "version": "7",
   "dialect": "postgresql",
@@ -1026,144 +1026,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.agent_version_skill": {
-      "name": "agent_version_skill",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_version_id": {
-          "name": "agent_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skill_id": {
-          "name": "skill_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "agent_version_skill_agent_version_id_skill_id_key": {
-          "name": "agent_version_skill_agent_version_id_skill_id_key",
-          "columns": [
-            {
-              "expression": "agent_version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "skill_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_version_skill_workspace_id_skill_id_idx": {
-          "name": "agent_version_skill_workspace_id_skill_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "skill_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "agent_version_skill_agent_fk": {
-          "name": "agent_version_skill_agent_fk",
-          "tableFrom": "agent_version_skill",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_version_skill_version_fk": {
-          "name": "agent_version_skill_version_fk",
-          "tableFrom": "agent_version_skill",
-          "tableTo": "agent_version",
-          "columnsFrom": [
-            "agent_id",
-            "agent_version_id"
-          ],
-          "columnsTo": [
-            "agent_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_version_skill_skill_fk": {
-          "name": "agent_version_skill_skill_fk",
-          "tableFrom": "agent_version_skill",
-          "tableTo": "skill",
-          "columnsFrom": [
-            "workspace_id",
-            "skill_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.agent_version_tool": {
       "name": "agent_version_tool",
       "schema": "",
@@ -1978,6 +1840,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "tool_id": {
+          "name": "tool_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pending_tool": {
+          "name": "pending_tool",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2041,6 +1915,21 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "oauth_state_tool_fk": {
+          "name": "oauth_state_tool_fk",
+          "tableFrom": "oauth_state",
+          "tableTo": "tool",
+          "columnsFrom": [
+            "workspace_id",
+            "tool_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2057,7 +1946,11 @@
       "checkConstraints": {
         "oauth_state_provider_check": {
           "name": "oauth_state_provider_check",
-          "value": "\"oauth_state\".\"provider\" in ('notion', 'google_drive')"
+          "value": "\"oauth_state\".\"provider\" in ('notion', 'google_drive', 'mcp')"
+        },
+        "oauth_state_tool_check": {
+          "name": "oauth_state_tool_check",
+          "value": "case when \"oauth_state\".\"provider\" = 'mcp' then (\"oauth_state\".\"tool_id\" is null) <> (\"oauth_state\".\"pending_tool\" is null) else \"oauth_state\".\"tool_id\" is null and \"oauth_state\".\"pending_tool\" is null end"
         }
       },
       "isRLSEnabled": false
@@ -2248,526 +2141,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.skill": {
-      "name": "skill",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "current_version_id": {
-          "name": "current_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "skill_workspace_id_name_active_key": {
-          "name": "skill_workspace_id_name_active_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lower(\"name\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"skill\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "skill_workspace_id_workspace_id_fk": {
-          "name": "skill_workspace_id_workspace_id_fk",
-          "tableFrom": "skill",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "skill_created_by_fk": {
-          "name": "skill_created_by_fk",
-          "tableFrom": "skill",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "created_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "skill_current_version_fk": {
-          "name": "skill_current_version_fk",
-          "tableFrom": "skill",
-          "tableTo": "skill_version",
-          "columnsFrom": [
-            "id",
-            "current_version_id"
-          ],
-          "columnsTo": [
-            "skill_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "skill_workspace_id_id_key": {
-          "name": "skill_workspace_id_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "skill_status_check": {
-          "name": "skill_status_check",
-          "value": "\"skill\".\"status\" in ('active', 'archived')"
-        },
-        "skill_archived_at_check": {
-          "name": "skill_archived_at_check",
-          "value": "(\"skill\".\"status\" = 'archived') = (\"skill\".\"archived_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.skill_version": {
-      "name": "skill_version",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skill_id": {
-          "name": "skill_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "when_to_use": {
-          "name": "when_to_use",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "instructions": {
-          "name": "instructions",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "skill_version_skill_id_number_key": {
-          "name": "skill_version_skill_id_number_key",
-          "columns": [
-            {
-              "expression": "skill_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "skill_version_skill_fk": {
-          "name": "skill_version_skill_fk",
-          "tableFrom": "skill_version",
-          "tableTo": "skill",
-          "columnsFrom": [
-            "workspace_id",
-            "skill_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "skill_version_created_by_fk": {
-          "name": "skill_version_created_by_fk",
-          "tableFrom": "skill_version",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "created_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "skill_version_skill_id_id_key": {
-          "name": "skill_version_skill_id_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "skill_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "skill_version_number_check": {
-          "name": "skill_version_number_check",
-          "value": "\"skill_version\".\"number\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.skill_version_collection": {
-      "name": "skill_version_collection",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skill_id": {
-          "name": "skill_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skill_version_id": {
-          "name": "skill_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "collection_id": {
-          "name": "collection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "skill_version_collection_version_id_collection_id_key": {
-          "name": "skill_version_collection_version_id_collection_id_key",
-          "columns": [
-            {
-              "expression": "skill_version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "collection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "skill_version_collection_skill_fk": {
-          "name": "skill_version_collection_skill_fk",
-          "tableFrom": "skill_version_collection",
-          "tableTo": "skill",
-          "columnsFrom": [
-            "workspace_id",
-            "skill_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "skill_version_collection_version_fk": {
-          "name": "skill_version_collection_version_fk",
-          "tableFrom": "skill_version_collection",
-          "tableTo": "skill_version",
-          "columnsFrom": [
-            "skill_id",
-            "skill_version_id"
-          ],
-          "columnsTo": [
-            "skill_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "skill_version_collection_collection_fk": {
-          "name": "skill_version_collection_collection_fk",
-          "tableFrom": "skill_version_collection",
-          "tableTo": "collection",
-          "columnsFrom": [
-            "workspace_id",
-            "collection_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.skill_version_tool": {
-      "name": "skill_version_tool",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skill_id": {
-          "name": "skill_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skill_version_id": {
-          "name": "skill_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tool_id": {
-          "name": "tool_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "skill_version_tool_version_id_tool_id_key": {
-          "name": "skill_version_tool_version_id_tool_id_key",
-          "columns": [
-            {
-              "expression": "skill_version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "tool_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "skill_version_tool_skill_fk": {
-          "name": "skill_version_tool_skill_fk",
-          "tableFrom": "skill_version_tool",
-          "tableTo": "skill",
-          "columnsFrom": [
-            "workspace_id",
-            "skill_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "skill_version_tool_version_fk": {
-          "name": "skill_version_tool_version_fk",
-          "tableFrom": "skill_version_tool",
-          "tableTo": "skill_version",
-          "columnsFrom": [
-            "skill_id",
-            "skill_version_id"
-          ],
-          "columnsTo": [
-            "skill_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "skill_version_tool_tool_fk": {
-          "name": "skill_version_tool_tool_fk",
-          "tableFrom": "skill_version_tool",
-          "tableTo": "tool",
-          "columnsFrom": [
-            "workspace_id",
-            "tool_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.tool": {
       "name": "tool",
       "schema": "",
@@ -2831,6 +2204,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "auth_method": {
+          "name": "auth_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'api_key'"
         }
       },
       "indexes": {
@@ -2929,6 +2309,10 @@
         "tool_retired_by_check": {
           "name": "tool_retired_by_check",
           "value": "(\"tool\".\"retired_at\" is null) = (\"tool\".\"retired_by\" is null)"
+        },
+        "tool_auth_method_check": {
+          "name": "tool_auth_method_check",
+          "value": "\"tool\".\"auth_method\" in ('api_key', 'oauth')"
         }
       },
       "isRLSEnabled": false

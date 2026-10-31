@@ -31,6 +31,8 @@ import {
   RUNS_PATH,
   roomPath,
   routeOf,
+  runPath,
+  runsRouteOf,
 } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
 import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
@@ -51,7 +53,7 @@ function areaAt(pathname: string) {
   const path = pathname.replace(/\/$/, "");
   if (path === SIGN_IN_PATH || path === INVITE_PATH) return null;
   if (path === ALL_ROOMS_PATH) return manageAllRooms;
-  if (path === RUNS_PATH) return manageRuns;
+  if (runsRouteOf(path)) return manageRuns;
   return isManagePath(path) ? members : work;
 }
 
@@ -305,7 +307,8 @@ function Screens({
       />
     );
   }
-  if (me.workspace.role === "owner" && path.replace(/\/$/, "") === RUNS_PATH) {
+  const runs = runsRouteOf(path);
+  if (me.workspace.role === "owner" && runs) {
     return (
       <ManageRuns
         client={client}
@@ -318,6 +321,8 @@ function Screens({
         onOpenLibrary={() => go(AGENTS_PATH)}
         onOpenMembers={() => go(PEOPLE_PATH)}
         onOpenAllRooms={() => go(ALL_ROOMS_PATH)}
+        openingRunId={runs.runId}
+        onOpeningClosed={() => go(RUNS_PATH)}
       />
     );
   }
@@ -357,6 +362,7 @@ function Screens({
       onSignedOut={signedOut}
       onSignOut={endSession}
       onOpenManage={() => go(PEOPLE_PATH)}
+      onOpenRun={(runId) => go(runPath(runId))}
     />
   );
 }

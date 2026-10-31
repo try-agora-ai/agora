@@ -18,6 +18,12 @@ export const AGENT_QUEUE_WORKFLOW = "agentQueueWorkflow";
 /** #383: the schedule of the runs of one Room (ADR-0066): every run enters through it. */
 export const ROOM_SCHEDULE_WORKFLOW = "roomScheduleWorkflow";
 
+/**
+ * #642 (ADR-0077, D4): the short workflow the API runs on the Run Worker to list the operations of a Tool connected by
+ * OAuth, whose token only the Run Worker may read; it answers the operations, never the token.
+ */
+export const TOOL_OPERATIONS_WORKFLOW = "toolOperationsWorkflow";
+
 /** The signal that puts a run in its Room's schedule (and, before #383, in its agent's queue). */
 export const ENQUEUE_RUN_SIGNAL = "enqueueRun";
 

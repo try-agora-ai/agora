@@ -6,7 +6,7 @@ import {
   type AgentToolChoiceListResponse,
   type ModelListResponse,
 } from "@agora/contracts";
-import { Bot, ChevronDown, ChevronLeft, Wrench } from "lucide-react";
+import { Bot, ChevronDown, ChevronLeft, MessageSquare, Wrench } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -26,7 +26,7 @@ import {
   fetchAgentToolChoices,
   fetchModels,
 } from "@/lib/api.ts";
-import { AGENTS_PATH, TOOLS_PATH } from "@/lib/route.ts";
+import { AGENTS_PATH, editAgentPath, TOOLS_PATH } from "@/lib/route.ts";
 import { markOf } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
@@ -54,6 +54,8 @@ type Common = {
   go: (path: string) => void;
   /** Holds a move inside Work while there are unsaved changes; `null` lets every move through. */
   guardLeave: (guard: ((next: string) => boolean) | null) => void;
+  /** #649: opens a Room to try the saved agent in; resolves with what to show when it could not. */
+  onTry: (agent: { id: string; name: string }) => Promise<string | null>;
   /** #647: the empty Tools section links to Library → Tools only for who may open it (an Owner). */
   canOpenTools: boolean;
   /** The connection band, under the header (#121). */
@@ -143,6 +145,7 @@ function BuilderForm({
   guardLeave,
   canOpenTools,
   banner,
+  onTry,
 }: Common & { agent: AgentResponse | null }) {
   const initial = draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
@@ -319,7 +322,8 @@ function BuilderForm({
     const result = agent === null ? await createAgent(client, body) : await editAgent(client, agent.id, body);
     setSubmitting(false);
     if (result.ok) {
-      leave(AGENTS_PATH);
+      // #649: a new agent stays in its editor, now saved, where Try it in a Room is offered; an edit goes back to the list.
+      leave(agent === null ? editAgentPath(result.value.id) : AGENTS_PATH);
       return;
     }
     if (result.failure === "unauthenticated") {
@@ -584,6 +588,8 @@ function BuilderForm({
           description={draft.description}
           model={draft.model === "" ? null : modelName(draft.model)}
           tools={toolIds.length}
+          saved={agent && { id: agent.id, name: agent.name }}
+          onTry={onTry}
         />
       </div>
       <FormDialog
@@ -667,13 +673,31 @@ function AgentSummary({
   description,
   model,
   tools,
+  saved,
+  onTry,
 }: {
   name: string;
   description: string;
   model: string | null;
   tools: number;
+  /** The agent as saved: only a saved agent can be tried. */
+  saved: { id: string; name: string } | null;
+  onTry: (agent: { id: string; name: string }) => Promise<string | null>;
 }) {
   const shown = name.trim();
+  const [trying, setTrying] = useState(false);
+  const [tryError, setTryError] = useState<string | null>(null);
+
+  async function tryIt(agent: { id: string; name: string }) {
+    setTrying(true);
+    setTryError(null);
+    const message = await onTry(agent);
+    // A Room that opened takes the person away from this page; only a failure comes back here.
+    if (message !== null) {
+      setTrying(false);
+      setTryError(message);
+    }
+  }
   return (
     <aside aria-label="Agent summary" className="flex flex-col gap-4 overflow-y-auto bg-muted/40 px-6 py-8">
       <div className="flex flex-col items-center gap-2 text-center">
@@ -699,6 +723,16 @@ function AgentSummary({
       <p className="text-xs leading-normal text-muted-foreground">
         In a Room, the agent answers when someone mentions it, and uses that Room's Collections.
       </p>
+      {saved && (
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
+          <p className="text-13 leading-5">{`${saved.name} is ready. Try it with you alone in a Room.`}</p>
+          <Button variant="outline" disabled={trying} onClick={() => void tryIt(saved)}>
+            {trying ? <Spinner aria-hidden="true" /> : <MessageSquare aria-hidden />}
+            Try it in a Room
+          </Button>
+          {tryError !== null && <Notice>{tryError}</Notice>}
+        </div>
+      )}
     </aside>
   );
 }

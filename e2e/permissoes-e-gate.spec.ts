@@ -415,7 +415,7 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     await model.requestArrived(before + 2);
 
     const panel = julia.page.getByRole("complementary", { name: "Room settings" });
-    await panel.getByRole("button", { name: `Remove ${PEOPLE}` }).click();
+    await panel.getByRole("button", { name: `Remove ${PEOPLE} from Room` }).click();
     await julia.page
       .getByRole("alertdialog", { name: `Remove ${PEOPLE}?` })
       .getByRole("button", { name: "Remove" })

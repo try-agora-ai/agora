@@ -3,13 +3,14 @@ import type { Clock } from "./platform/clock.ts";
 import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
-import type { ConnectionCredentials } from "./ports/connection-credentials.ts";
+import type { CatalogClient, ConnectionCredentials } from "./ports/connection-credentials.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
 import type { Mailer } from "./ports/mailer.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
+import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
 
 /** Dependencies passed explicitly to every use case. Nothing arrives through a singleton. */
@@ -39,6 +40,13 @@ export type Deps = {
   connectionCredentials: ConnectionCredentials;
   /** The remote MCP servers the Tools are bound to (#382): the API lists their operations with the token it receives. */
   toolServer: ToolServer;
+  /** #642 (ADR-0077): the Run Worker lists the operations of a Tool connected by OAuth, whose token the API never reads. */
+  toolOperations: ToolOperations;
+  /**
+   * #642: the OAuth clients the catalog of Tools registered ahead of time, by the MCP server's address; the client of a
+   * server listed here goes with every authorization at it (#628), so the vault never registers a dynamic one instead.
+   */
+  toolCatalogClients: Array<{ serverUrl: string; client: CatalogClient }>;
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

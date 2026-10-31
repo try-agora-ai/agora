@@ -9,7 +9,7 @@ import { Badge } from "./badge.tsx";
 import { CheckerResult } from "./checker-result.tsx";
 import { GateStep } from "./gate-step.tsx";
 import { Notice } from "./notice.tsx";
-import { formatRunCost, RUN_STATE } from "./run-row.tsx";
+import { formatRunCost, outcomeText, RUN_STATE } from "./run-row.tsx";
 import { SheetSurface } from "./sheet-surface.tsx";
 
 type Run = WorkspaceRunsResponse["runs"][number];
@@ -115,6 +115,13 @@ export function RunDetail({ run: listed, decisions: given, onClose }: Props) {
               <dd>{`v${run.agentVersion} · ${run.model}`}</dd>
               <dt className="text-muted-foreground">Cost</dt>
               <dd>{formatRunCost(run.costMicroUsd)}</dd>
+              {/* #648: the line of a run that failed in its Room leads here to see why (ADR-0040). */}
+              {outcomeText(run) !== null && (
+                <>
+                  <dt className="text-muted-foreground">Reason</dt>
+                  <dd>{outcomeText(run)}</dd>
+                </>
+              )}
             </dl>
             <Separator />
             {decisions.kind === "loading" && <Skeleton className="h-44" />}

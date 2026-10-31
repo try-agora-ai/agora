@@ -25,6 +25,7 @@ import {
   settingsSectionOf,
   showSettingsSection,
 } from "@/lib/room-settings.ts";
+import { editAgentPath, runPath } from "@/lib/route.ts";
 import type { Outgoing } from "@/lib/send-queue.ts";
 import { createTypingSignal } from "@/lib/typing-signal.ts";
 import { Composer, type ComposerHandle } from "./composer.tsx";
@@ -60,8 +61,15 @@ type Props = {
   banner?: ReactNode;
   /** The person saw the Room up to this seq, with it open and visible (#17); resolves with whether the API took it. */
   onSeen?: (seq: number, keepalive?: boolean) => Promise<boolean>;
+  /** #649: the mention the composer starts with, when "Try it in a Room" opened the Room. */
+  initialMention?: MentionTarget;
   /** #647: opens the editor of a new agent, which the empty Room offers while the workspace has none. */
   onCreateAgent?: () => void;
+  /** #635: "About" on an agent of Room settings opens Library → Agents. */
+  onOpenAgents?: () => void;
+  /** #648: where the line of a run that did not respond leads, for who the API says may go: the run in Runs, the agent's editor. */
+  onOpenRun?: (runId: string) => void;
+  onEditAgent?: (agentId: string) => void;
 };
 
 // How long a read the API did not take waits before it is sent again (#17).
@@ -88,6 +96,10 @@ export function RoomView({
   banner,
   onSeen,
   onCreateAgent,
+  initialMention,
+  onOpenAgents,
+  onOpenRun,
+  onEditAgent,
 }: Props) {
   // #420: Room settings beside the conversation, at the section the address names; closing it gives the focus back to
   // what opened it (the name, the gear or the faces).
@@ -271,6 +283,12 @@ export function RoomView({
     limit: run.status === "limit_reached" ? run.reason : undefined,
     onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
     onRetry: run.canRetry ? () => void attention.retry(run.runId) : undefined,
+    // #648: why it failed stays in Runs (ADR-0040); the line only leads there, and to the agent, for who may go.
+    seeRun: run.canSeeRun && onOpenRun ? { href: runPath(run.runId), open: () => onOpenRun(run.runId) } : undefined,
+    editAgent:
+      run.canEditAgent && onEditAgent
+        ? { href: editAgentPath(run.agentId), open: () => onEditAgent(run.agentId) }
+        : undefined,
   }));
   const nameOf = (mention: { type: "agent" | "user"; id: string }) =>
     mention.type === "agent" ? agentNames.get(mention.id) : names.get(mention.id);
@@ -400,6 +418,10 @@ export function RoomView({
           settingsOpen={settings !== null}
           settingsRef={settingsGear}
           toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
+          showPeople={(trigger) => {
+            setStep(null);
+            showSettings("people", trigger);
+          }}
         />
         {banner}
         <RoomConversation
@@ -453,6 +475,7 @@ export function RoomView({
           <Composer
             ref={composer}
             roomName={roomName}
+            initialMention={initialMention}
             onDraftChange={(text) => typingSignal.changed(text)}
             typingNames={log.typing.flatMap((author) =>
               author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],
@@ -499,6 +522,7 @@ export function RoomView({
           agents={people.agents}
           busyAgent={people.busyAgent}
           onRemoveAgent={people.removeAgent}
+          onAboutAgent={onOpenAgents}
           collections={collections.collections}
           collectionsError={collections.loadError}
           nameOf={(userId) => names.get(userId) ?? "Someone"}

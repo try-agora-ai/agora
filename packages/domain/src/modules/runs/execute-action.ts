@@ -155,7 +155,13 @@ async function call(
   args: Record<string, unknown>,
 ): Promise<{ status: "executed" | "failed"; result: string; reached: boolean }> {
   const token = await deps.toolTokens.readToolToken({ workspaceId: auth.workspaceId, credentialId: tool.credentialId });
-  if (!token.ok) return { status: "failed", result: VAULT_UNAVAILABLE, reached: false };
+  if (!token.ok) {
+    if (token.error.code !== "credential_invalid")
+      return { status: "failed", result: VAULT_UNAVAILABLE, reached: false };
+    // #642 (ADR-0077): the vault's renewal met `invalid_grant`, which is the server refusing the account too.
+    await markToolNeedsReconnecting(deps, auth, tool, tool.credentialGrant);
+    return { status: "failed", result: TOKEN_REFUSED, reached: false };
+  }
   const called = await deps.toolServer.callOperation(
     { url: tool.serverUrl, token: token.value.token },
     { operation, args, timeoutMs: WRITE_TIMEOUT_MS },

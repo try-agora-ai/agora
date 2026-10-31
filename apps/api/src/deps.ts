@@ -12,6 +12,7 @@ import {
   createRoomReaders,
   createSubscriptionModels,
   createTemporalRunLauncher,
+  createTemporalToolOperations,
   createVaultConnectionCredentials,
   type Deps,
   errorFields,
@@ -54,6 +55,9 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     connectionCredentials: createVaultConnectionCredentials(config.credentials),
     // #382: the Tools' MCP servers, `https` on public addresses only, but for the hosts development allows.
     toolServer: tracedToolServer(createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts })),
+    // #642 (ADR-0077, D4): a Tool connected by OAuth is listed by the Run Worker, which may read its token.
+    toolOperations: createTemporalToolOperations(config.temporal),
+    toolCatalogClients: config.toolCatalogClients,
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
