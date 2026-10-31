@@ -134,17 +134,18 @@ it("a member sees only the Collections the API gives them, without actions", asy
 
   await waitFor(() => expect(names()).toEqual(["Product docs"]));
   expect(screen.getByText("2 items")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "New collection" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Create Collection" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
   expect(wasRead(api.requests, "/api/library/data-sources")).toBe(false);
   expect(writes(api.requests)).toEqual([]);
 });
 
-// fails if: a member with no Collection is offered to create one, as an Owner is
-it("a member without Collections reads that none was shared, and an Owner is offered New collection", async () => {
+// fails if: a member with no Collection is offered to create one, or the list does not say it has none (#423)
+it("a member without Collections reads that there are none yet, without Create Collection", async () => {
   renderList({ "/api/collections": { status: 200, body: { collections: [], canCreate: false } } });
-  expect(await screen.findByRole("heading", { name: "No collections shared with you" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "New collection" })).toBeNull();
+  expect(await screen.findByRole("heading", { name: "No Collections yet" })).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("0 Collections");
+  expect(screen.queryByRole("button", { name: "Create Collection" })).toBeNull();
 });
 
 // fails if: the Owner's row leaves out where the items come from, who has access or the Rooms it is in, or the list
@@ -155,13 +156,15 @@ it("an Owner's row says where the items come from, who has access and the Rooms,
   });
 
   const docs = await screen.findByRole("listitem", { name: "Product docs" });
-  await waitFor(() => expect(docs).toHaveTextContent("From Notion and Google Drive · 2 items"));
-  expect(docs).toHaveTextContent("1 person has access");
-  expect(docs).toHaveTextContent("In 2 Rooms");
+  await waitFor(() => expect(docs).toHaveTextContent("From Notion and Google Drive"));
+  expect(docs).toHaveTextContent("Sources: 2 items");
+  expect(docs).toHaveTextContent("Access: 1 person");
+  expect(docs).toHaveTextContent("Used by: 2 Rooms");
   const board = screen.getByRole("listitem", { name: "Board materials" });
-  await waitFor(() => expect(board).toHaveTextContent("From Google Drive · 1 folder"));
-  expect(board).toHaveTextContent("Only Owners have access");
-  expect(board).toHaveTextContent("Not in any Room");
+  await waitFor(() => expect(board).toHaveTextContent("From Google Drive"));
+  expect(board).toHaveTextContent("Sources: 1 folder");
+  expect(board).toHaveTextContent("Access: Only Owners");
+  expect(board).toHaveTextContent("Used by: Not used yet");
   expect(wasRead(api.requests, `/api/collections/${PRODUCT_DOCS.id}`)).toBe(false);
   expect(wasRead(api.requests, `/api/collections/${BOARD.id}`)).toBe(false);
 });
@@ -179,9 +182,9 @@ it("a member's row says where the items come from, without who has access nor th
   });
 
   const docs = await screen.findByRole("listitem", { name: "Product docs" });
-  expect(docs).toHaveTextContent("2 items");
-  expect(docs).not.toHaveTextContent(/Room/);
-  expect(docs).not.toHaveTextContent(/access/);
+  expect(docs).toHaveTextContent("Sources: 2 items");
+  expect(docs).toHaveTextContent("Access: Shared with you");
+  expect(docs).not.toHaveTextContent(/Room|Used by/);
 });
 
 // fails if: a removal the API took leaves the Collection on the list
@@ -195,4 +198,38 @@ it("removing a Collection in no Room takes it off the list", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove collection" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(names()).toEqual(["Product docs"]);
+});
+
+// fails if: the list is not the Library list of #423: no Create Collection for an Owner, no columns, or the search does
+// not change the list and its count (#425)
+it("an Owner searches the Collections, and the list and its count follow", async () => {
+  renderList({
+    "/api/collections": { status: 200, body: { collections: [PRODUCT_DOCS, BOARD], canCreate: true } },
+  });
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Create Collection" })).toBeVisible();
+  await waitFor(() => expect(names()).toEqual(["Product docs", "Board materials"]));
+  expect(screen.getByRole("status")).toHaveTextContent("2 Collections");
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search Collections" }), { target: { value: "board" } });
+  expect(names()).toEqual(["Board materials"]);
+  expect(screen.getByRole("status")).toHaveTextContent("1 Collection");
+
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search Collections" }), { target: { value: "nothing" } });
+  expect(screen.getByRole("heading", { name: "No Collections found" })).toBeInTheDocument();
+  expect(screen.getByText("Try a different name or area of work.")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("0 Collections");
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+  expect(names()).toEqual(["Product docs", "Board materials"]);
+});
+
+// fails if: the list shows nothing while it loads, instead of saying it is loading Collections (#423)
+it("the list says it is loading Collections until the API answers", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderList({ "/api/collections": held.promise });
+
+  expect(await screen.findByRole("status", { name: "Loading Collections" })).toBeInTheDocument();
+  held.resolve({ status: 200, body: { collections: [BOARD], canCreate: true } });
+  await waitFor(() => expect(names()).toEqual(["Board materials"]));
 });

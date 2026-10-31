@@ -23,6 +23,7 @@ import {
   type ApiClient,
   type ApiFailure,
   createRoom,
+  fetchCollections,
   type fetchRoomEvents,
   fetchRooms,
   markRoomRead,
@@ -39,6 +40,7 @@ import {
   AGENTS_PATH,
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
+  collectionPath,
   libraryPageOf,
   roomPath,
   routeOf,
@@ -242,6 +244,28 @@ export function Work({
     },
   );
   const loadRooms = roomsReading.load;
+
+  // #425: the Collections the person sees, for the tree of Library. A failed reading leaves the tree as it was.
+  const [collections, setCollections] = useState<Array<{ id: string; name: string }> | null>(null);
+  const collectionsReading = useReadRetry(
+    useCallback((signal: AbortSignal) => fetchCollections(client, signal), [client]),
+    (result) => {
+      if (result.ok) setCollections(result.value.collections.map(({ id, name }) => ({ id, name })));
+      else if (result.failure === "unauthenticated") onSignedOut();
+    },
+    false,
+  );
+  const loadCollections = collectionsReading.load;
+  // Read again at each address of Library, so a Collection created, renamed or removed shows in the tree. The list of
+  // Collections reads them itself and tells the tree, without a second reading.
+  useEffect(() => {
+    const shown = routeOf(path);
+    if (libraryPageOf(shown) !== null && shown.kind !== "collections") void loadCollections();
+  }, [path, loadCollections]);
+  const listCollections = useCallback(
+    (listed: Array<{ id: string; name: string }>) => setCollections(listed.map(({ id, name }) => ({ id, name }))),
+    [],
+  );
 
   useEffect(() => realtime.onAttention(() => void loadRooms()), [realtime, loadRooms]);
   // ADR-0070: notices before the subscription are lost, including between the initial list and the first ready.
@@ -455,6 +479,10 @@ export function Work({
                 onOpenConnections: () => go(CONNECTIONS_PATH),
                 onOpenCollections: () => go(COLLECTIONS_PATH),
                 onOpenTools: () => go(TOOLS_PATH),
+                collections,
+                collectionId:
+                  route.kind === "collection" || route.kind === "edit-collection" ? route.collectionId : null,
+                onOpenCollection: (id) => go(collectionPath(id)),
               }
             : undefined
         }
@@ -522,6 +550,7 @@ export function Work({
               navigate={navigate}
               providerReturn={providerReturn}
               go={go}
+              onCollectionsListed={listCollections}
               banner={banner}
             />
           </Suspense>

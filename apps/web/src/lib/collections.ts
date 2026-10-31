@@ -28,7 +28,7 @@ export const listOf = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
 /** "5 items", or "2 pages" and "1 folder" when every item is of one kind (pen.dev: Collections / Collection row). */
-function countOf(items: Item[]): string {
+export function countOf(items: Item[]): string {
   const kinds = new Set(items.map((item) => item.nodeKind));
   const [only] = kinds;
   const known = kinds.size === 1 && typeof only === "string" ? KINDS[only] : undefined;
@@ -42,10 +42,16 @@ function countOf(items: Item[]): string {
  * Owner reads; without them, the count alone.
  */
 export function originOf(items: Item[], dataSources: DataSource[] | null): string {
+  const from = connectionsOf(items, dataSources);
+  return from === null ? countOf(items) : `${from} · ${countOf(items)}`;
+}
+
+/** "From Notion and Google Drive", or `null` without the data sources, which only an Owner reads. */
+export function connectionsOf(items: Item[], dataSources: DataSource[] | null): string | null {
   const names = (dataSources ?? [])
     .filter((source) => items.some((item) => item.dataSourceId === source.id))
     .map((source) => source.name);
-  return names.length === 0 ? countOf(items) : `From ${listOf(names)} · ${countOf(items)}`;
+  return names.length === 0 ? null : `From ${listOf(names)}`;
 }
 
 /** Under the item's title: the Connection and the kind, or that the whole Connection is in. */

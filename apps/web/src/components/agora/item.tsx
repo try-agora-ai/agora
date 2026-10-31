@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils.ts";
 import { RoomMarkIcon } from "./room-mark-icon.tsx";
@@ -21,10 +21,12 @@ type Props = {
    * #310: a Room the person is suspended in: the label stays dimmed; the lock names No access in its tooltip and aria-label.
    */
   noAccess?: boolean;
+  /** What hangs under the link in the same menu item: the Collections of Library (#425). */
+  children?: ReactNode;
 };
 
 /** A plain click stays in the page; a click with a modifier opens a new tab, as any link. */
-const inPage = (go: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
+export const inPage = (go: () => void) => (event: MouseEvent<HTMLAnchorElement>) => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
   event.preventDefault();
   go();
@@ -45,6 +47,7 @@ export function Item({
   working = false,
   approval = false,
   noAccess = false,
+  children,
 }: Props) {
   const active = state === "active";
   // design/299-room-access, Work / No access: open or not, a Room without access keeps the dimmed sidebar foreground,
@@ -71,6 +74,7 @@ export function Item({
           )}
         </a>
       </SidebarMenuButton>
+      {children}
     </SidebarMenuItem>
   );
 }
