@@ -1,12 +1,21 @@
-import { KeyRound, Plus, Wrench } from "lucide-react";
+import { KeyRound, LogIn, Plus, Wrench } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchTools } from "@/lib/api.ts";
-import { markOf, operationsText, refusedText, type Tool, toolConnectedText } from "@/lib/tools.ts";
+import {
+  goReconnectTool,
+  markOf,
+  operationsText,
+  refusedText,
+  type Tool,
+  toolConnectedText,
+  toolReturnErrorText,
+} from "@/lib/tools.ts";
 import { AddToolDialog } from "./add-tool-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
+import { Notice } from "./notice.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
 import { ToolRow } from "./tool-row.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
@@ -16,6 +25,10 @@ type Props = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onOpenTool: (toolId: string) => void;
+  /** #622: leaves the web for the sign-in at a Tool's server. */
+  navigate: (url: string) => void;
+  /** #622: the code of why a sign-in that came back here changed nothing. */
+  returnError: string | null;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -24,13 +37,19 @@ type Props = {
  * Library → Tools (#390), as `tools.pen` draws it (design/379-tools): each Tool with who connected it, its audience,
  * how many of its operations only read and its state; or the empty state. Only an Owner reaches it.
  */
-export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner }: Props) {
+export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigate, returnError, banner }: Props) {
   const [tools, setTools] = useState<Tool[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const now = new Date();
   const [adding, setAdding] = useState(false);
   // The Tool whose token is being replaced, from its row (design/379-tools, Needs reconnecting).
   const [replacing, setReplacing] = useState<Tool | null>(null);
+  // #622: why a Reconnect could not leave for the server's sign-in.
+  const [reconnectError, setReconnectError] = useState<string | null>(null);
+
+  async function reconnect(tool: Tool) {
+    setReconnectError(await goReconnectTool(client, tool, { navigate, onSignedOut, failureText }));
+  }
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchTools(client, signal), [client]),
@@ -63,6 +82,8 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
         {tools !== null && tools.length > 0 && addTool}
       </header>
       {banner}
+      {returnError !== null && <Notice>{toolReturnErrorText(returnError)}</Notice>}
+      {reconnectError !== null && <Notice>{reconnectError}</Notice>}
       {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
       {tools === null && loadError === null && <Skeleton className="h-18" />}
       {tools !== null && tools.length === 0 && (
@@ -85,10 +106,16 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
               name={tool.name}
               meta={toolConnectedText(tool)}
               audience={tool.audience?.name ?? null}
+              account="Shared"
               state={tool.needsReconnecting ? "needs-reconnecting" : "active"}
               detail={tool.needsReconnecting ? refusedText(tool, now) : operationsText(tool)}
               action={
-                tool.needsReconnecting ? (
+                tool.needsReconnecting && tool.authMethod === "oauth" ? (
+                  <Button onClick={() => void reconnect(tool)}>
+                    <LogIn aria-hidden />
+                    Reconnect
+                  </Button>
+                ) : tool.needsReconnecting ? (
                   <Button onClick={() => setReplacing(tool)}>
                     <KeyRound aria-hidden />
                     Replace token
@@ -120,6 +147,7 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, banner 
       {adding && (
         <AddToolDialog
           client={client}
+          navigate={navigate}
           failureText={failureText}
           onSignedOut={onSignedOut}
           onClose={() => {

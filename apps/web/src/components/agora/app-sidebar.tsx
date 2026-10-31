@@ -12,6 +12,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -67,6 +68,8 @@ type RoomsArea = {
   selectedRoomId: string | null;
   onOpenRoom: (roomId: string) => void;
   onNewRoom: () => void;
+  /** #651: the search of Work, at the top of the content; while it searches, its results take the area's place. */
+  search?: { field: ReactNode; results: ReactNode | null };
   /** Daily Library pages and Owner-only Setup (#416). */
   library?: {
     page: "agents" | "connections" | "collections" | "tools" | "skills";
@@ -165,7 +168,9 @@ export function AppSidebar(props: Props) {
         </fieldset>
       </SidebarHeader>
       <SidebarContent className="gap-0 pt-4">
-        {props.area === "library" && props.library && (
+        {props.area !== "manage" && props.search && <div className="pb-4">{props.search.field}</div>}
+        {props.area !== "manage" && props.search?.results}
+        {props.area === "library" && !props.search?.results && props.library && (
           <SidebarGroup className="gap-1 p-0">
             <SidebarGroupLabel id="library-label" className="sr-only">
               Library
@@ -228,7 +233,7 @@ export function AppSidebar(props: Props) {
             )}
           </SidebarGroup>
         )}
-        {props.area === "work" && (
+        {props.area === "work" && !props.search?.results && (
           <RoomList
             rooms={props.rooms}
             error={props.roomsError}

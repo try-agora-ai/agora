@@ -49,6 +49,7 @@ import {
   StopRunResponse,
   ToolListResponse,
   ToolResponse,
+  WorkSearchResponse,
   WorkspaceResponse,
   WorkspaceRunResponse,
   type WorkspaceRunsQuery,
@@ -511,6 +512,10 @@ export const unlinkRoomCollection = (
   roomChange(() =>
     client.rooms[":roomId"].collections[":collectionId"].$delete({ param: { roomId, collectionId }, json: body }),
   );
+
+/** #651: the search of Work, in the Rooms the person reads. */
+export const fetchWorkSearch = (client: ApiClient, q: string, signal?: AbortSignal) =>
+  read(() => client.rooms.search.$get({ query: { q } }, { init: { signal } }), 200, WorkSearchResponse);
 
 /** Manage → All rooms (#21): every Room of the workspace. `refused` for anyone who is not an Owner. */
 export async function fetchAllRooms(
@@ -1181,6 +1186,27 @@ export const replaceToolToken = (client: ApiClient, toolId: string, body: { toke
     200,
     ToolResponse,
     [400, 403, 404, 422, 503],
+  );
+
+/** #622: "Continue to …": where the browser goes to sign in at the Tool's server with the shared account. */
+export const startToolOAuth = (
+  client: ApiClient,
+  body: { name: string; serverUrl: string; audience: { collectionId: string } | null },
+) =>
+  decided(
+    () => client.library.tools.oauth.start.$post({ json: body }),
+    200,
+    StartConnectionResponse,
+    [400, 403, 404, 422, 503],
+  );
+
+/** #622: "Reconnect": the same sign-in, for the Tool connected by OAuth whose account stopped working. */
+export const startToolReconnection = (client: ApiClient, toolId: string) =>
+  decided(
+    () => client.library.tools[":toolId"].reconnect.$post({ param: { toolId } }),
+    200,
+    StartConnectionResponse,
+    [403, 404, 409, 422, 503],
   );
 
 /** "Remove tool": agents stop using it in every Room, and its token leaves the vault. */

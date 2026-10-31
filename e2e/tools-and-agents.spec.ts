@@ -149,6 +149,8 @@ async function connectLinear(owner: Person) {
   await page.getByRole("button", { name: "Add tool", exact: true }).first().click();
   const add = page.getByRole("dialog", { name: "Add tool", exact: true });
   await add.getByText("Other MCP server", { exact: true }).click();
+  // #622: the shared account signs in by default; this journey gives the fake server's token.
+  await add.getByRole("tab", { name: "API key", exact: true }).click();
   await add.getByRole("textbox", { name: "Name", exact: true }).fill("Linear");
   await add.getByRole("textbox", { name: "Address", exact: true }).fill(stackInfo().toolServer.url);
   await add.getByRole("textbox", { name: "Token", exact: true }).fill(stackInfo().toolServer.token);
