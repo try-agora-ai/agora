@@ -749,11 +749,13 @@ export type WorkSearchQuery = z.infer<typeof WorkSearchQuery>;
  * Rooms they read, the most recent first, each with the part of its text around the match. Only their workspace.
  */
 export const WorkSearchResponse = z.strictObject({
-  rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
+  // #711: whether the Room is archived, for its badge; false in an answer of an API from before #711.
+  rooms: z.array(z.strictObject({ id: RoomId, name: z.string(), archived: z.boolean().default(false) })),
   messages: z.array(
     z.strictObject({
       roomId: RoomId,
       roomName: z.string(),
+      roomArchived: z.boolean().default(false),
       seq: z.number().int().positive(),
       author: z.discriminatedUnion("type", [
         z.strictObject({ type: z.literal("user"), id: UserId, name: z.string() }),

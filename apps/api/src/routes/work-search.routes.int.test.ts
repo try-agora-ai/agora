@@ -97,6 +97,36 @@ it("answers only what the person reads in their workspace, and logs neither the 
   expect(logged).not.toContain("pineapple");
 });
 
+// fails if: an archived Room, or a message of it, is not found, or comes without its archive, or a Room that is not
+// archived says it is (#711)
+it("finds an archived Room and its messages, each saying it is archived", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const acme = await owner(app, deps, ada, "Acme");
+  const old = await createRoom(app, acme.session, "Old mango");
+  const live = await createRoom(app, acme.session, "New mango");
+  await post(app, acme.session, old, "The mango plan, from before");
+  await post(app, acme.session, live, "The mango plan, today");
+  const archived = await app.request(`/rooms/${old}/archive`, {
+    method: "POST",
+    headers: json(acme.session),
+    body: JSON.stringify({ eventId: nextEventId() }),
+  });
+  expect(archived.status).toBe(201);
+
+  const body = await expectJson(await search(app, acme.session, "mango"), 200, WorkSearchResponse);
+
+  expect(body.rooms.map((room) => [room.name, room.archived])).toEqual([
+    ["New mango", false],
+    ["Old mango", true],
+  ]);
+  // The test clock writes both messages at the same time: their order is not what this checks.
+  expect(body.messages.map((message) => [message.roomName, message.roomArchived]).sort()).toEqual([
+    ["New mango", false],
+    ["Old mango", true],
+  ]);
+});
+
 // fails if: the route answers without a session or takes a query too short to mean anything
 it("asks for a session and for at least 2 characters", async () => {
   const deps = makeTestDeps();

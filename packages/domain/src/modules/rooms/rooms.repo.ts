@@ -1277,9 +1277,15 @@ export async function searchRoomsOfCaller(
   auth: AuthContext,
   term: string,
   limit: number,
-): Promise<Array<{ id: string; name: string; membership: Membership }>> {
+): Promise<Array<{ id: string; name: string; archived: boolean; membership: Membership }>> {
   const rows = await db
-    .select({ id: room.id, name: room.name, role: roomMember.role, status: roomMember.status })
+    .select({
+      id: room.id,
+      name: room.name,
+      archivedAt: room.archivedAt,
+      role: roomMember.role,
+      status: roomMember.status,
+    })
     .from(roomMember)
     .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
     .where(
@@ -1295,6 +1301,7 @@ export async function searchRoomsOfCaller(
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
+    archived: row.archivedAt !== null,
     membership: { role: asRole(row.role), status: asStatus(row.status) },
   }));
 }
@@ -1312,6 +1319,7 @@ export async function searchMessagesOfCaller(
   Array<{
     roomId: string;
     roomName: string;
+    roomArchived: boolean;
     seq: number;
     author: { type: "user" | "agent"; id: string };
     createdAt: Date;
@@ -1324,6 +1332,7 @@ export async function searchMessagesOfCaller(
     .select({
       roomId: roomEvent.roomId,
       roomName: room.name,
+      roomArchivedAt: room.archivedAt,
       seq: roomEvent.seq,
       authorType: roomEvent.authorType,
       authorId: roomEvent.authorId,
@@ -1357,6 +1366,7 @@ export async function searchMessagesOfCaller(
       {
         roomId: row.roomId,
         roomName: row.roomName,
+        roomArchived: row.roomArchivedAt !== null,
         seq: row.seq,
         author: { type, id: row.authorId },
         createdAt: row.createdAt,
