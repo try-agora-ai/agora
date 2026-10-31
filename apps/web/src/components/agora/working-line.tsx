@@ -35,8 +35,14 @@ const FAILED_TEXT = {
   retry: "Couldn't try this again. Try again in a moment.",
 } as const;
 
-/** #320: what the only agent working is doing, and when it started by this browser's clock (`useRoomLog`). */
-type AgentStep = { kind: "searching_library"; startedAt: number };
+/**
+ * #320: what the only agent working is doing, and when it started by this browser's clock (`useRoomLog`). #522: the
+ * model's and the gate's steps too.
+ */
+type AgentStep = {
+  kind: "searching_library" | "waiting_for_model" | "writing" | "checking_reply" | "writing_again";
+  startedAt: number;
+};
 
 type Props = {
   /** The agents whose run is working, each once (#19). */
@@ -80,9 +86,16 @@ const LIMIT_SENTENCE: Record<Limit, string> = {
   active_time_limit: "It took too long.",
 };
 
-/** #320: what the line says of each step, in place of "is writing…". Never what the tool was asked. */
+/**
+ * #320: what the line says of each step, in place of "is writing…". Never what the tool was asked. #522 (ADR-0079, as
+ * Dust's "Thinking"): never a piece of the reply nor its length either.
+ */
 const STEP_TEXT: Record<AgentStep["kind"], string> = {
   searching_library: "is searching the Library",
+  waiting_for_model: "is thinking",
+  writing: "is writing",
+  checking_reply: "is checking its answer",
+  writing_again: "is writing it again",
 };
 
 /** "0:18", "1:05": minutes and seconds, as pen.dev's Working line (State=One) shows the time. */

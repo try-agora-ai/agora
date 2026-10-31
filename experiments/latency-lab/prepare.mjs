@@ -1,4 +1,5 @@
 import {
+  agentSkills,
   agentTools,
   closeDb,
   createAgent,
@@ -98,7 +99,7 @@ export async function prepare(scope, { output, counts, streamLifetimeMs }) {
     people.push({ id: userId, cookies });
   }
   const agent = checked(
-    await createAgent({ ...deps, agentTools }, owner, {
+    await createAgent({ ...deps, agentTools, agentSkills }, owner, {
       name: "Atlas",
       description: "Latency probe",
       instructions: "Answer immediately in one sentence.",
