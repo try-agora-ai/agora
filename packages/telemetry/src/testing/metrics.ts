@@ -17,12 +17,18 @@ class MemoryReader extends MetricReader {
 export function recordMetricsInMemory() {
   const reader = new MemoryReader();
   metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
-  /** Each point of the metric `name`: its attributes and its value. */
+  /** The metric `name` as recorded: its meter, unit, description and points, each by attributes and value. */
   return async (name: string) => {
     const { resourceMetrics } = await reader.collect();
-    return resourceMetrics.scopeMetrics
-      .flatMap((scope) => scope.metrics)
-      .filter((metric) => metric.descriptor.name === name)
-      .flatMap((metric) => metric.dataPoints.map((point) => ({ attributes: point.attributes, value: point.value })));
+    return resourceMetrics.scopeMetrics.flatMap((scope) =>
+      scope.metrics
+        .filter((metric) => metric.descriptor.name === name)
+        .map((metric) => ({
+          meter: scope.scope.name,
+          unit: metric.descriptor.unit,
+          description: metric.descriptor.description,
+          points: metric.dataPoints.map((point) => ({ attributes: point.attributes, value: point.value })),
+        })),
+    );
   };
 }
