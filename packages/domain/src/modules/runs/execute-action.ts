@@ -154,7 +154,11 @@ async function call(
   operation: string,
   args: Record<string, unknown>,
 ): Promise<{ status: "executed" | "failed"; result: string; reached: boolean }> {
-  const token = await deps.toolTokens.readToolToken({ workspaceId: auth.workspaceId, credentialId: tool.credentialId });
+  const token = await deps.toolTokens.readToolToken({
+    workspaceId: auth.workspaceId,
+    credentialId: tool.credentialId,
+    ...(tool.accountOwner === null ? {} : { userId: tool.accountOwner }),
+  });
   if (!token.ok) {
     if (token.error.code !== "credential_invalid")
       return { status: "failed", result: VAULT_UNAVAILABLE, reached: false };

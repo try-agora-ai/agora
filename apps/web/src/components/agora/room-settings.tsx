@@ -430,7 +430,8 @@ export function RoomSettings(props: Props) {
                   ))}
                 </ul>
                 <p className="text-muted-foreground">
-                  Any active member of this Room can approve or decline an action. Requests expire after 24 h.
+                  Any active member of this Room can approve or decline an action, except one made with a person's own
+                  account, which only that person decides. Requests expire after 24 h.
                 </p>
                 {props.tools?.canManageTools && props.onOpenTools && (
                   <Button variant="ghost" className="self-start" onClick={props.onOpenTools}>

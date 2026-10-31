@@ -22,3 +22,14 @@ it.each<{ name: string; actor: ApprovalActor; facts: RoomAccessFacts; expected: 
 ])("decide an approval, $name: $expected", ({ actor, facts, expected }) => {
   expect(canDecideApproval(actor, facts)).toBe(expected);
 });
+
+// fails if: anyone but the owner of the account decides a write with a person's own account, or the owner is refused
+// theirs, or a shared Tool's write stops being anyone's in the Room (#625, D2, ADR-0078)
+it.each<{ name: string; actor: ApprovalActor; accountOwner: string | null; expected: boolean }>([
+  { name: "the owner of the account", actor: ada, accountOwner: "ada", expected: true },
+  { name: "another active member", actor: ada, accountOwner: "bea", expected: false },
+  { name: "anyone active, on a shared Tool", actor: ada, accountOwner: null, expected: true },
+  { name: "an agent, even as the owner's", actor: atlas, accountOwner: "ada", expected: false },
+])("decide a personal write, $name: $expected", ({ actor, accountOwner, expected }) => {
+  expect(canDecideApproval(actor, active("member"), { accountOwner })).toBe(expected);
+});

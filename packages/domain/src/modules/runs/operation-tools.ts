@@ -172,6 +172,7 @@ function operationTool(
       const token = await deps.toolTokens.readToolToken({
         workspaceId: auth.workspaceId,
         credentialId: current.credentialId,
+        ...(current.accountOwner === null ? {} : { userId: current.accountOwner }),
       });
       if (!token.ok) {
         if (token.error.code !== "credential_invalid") return ended(TOOL_UNAVAILABLE, "unavailable");
