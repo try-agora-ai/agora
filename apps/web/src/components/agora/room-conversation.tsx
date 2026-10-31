@@ -2,13 +2,13 @@ import type { MeResponse, RoomEvent } from "@agora/contracts";
 import { ArrowDown, Hash } from "lucide-react";
 import { Fragment, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useLiveTyping } from "@/hooks/use-live-room.ts";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
 import type { ApiClient } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
-import type { LiveAuthor } from "@/lib/live-room.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
 import { ApprovalCard } from "./approval-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
@@ -27,7 +27,7 @@ type Props = {
   navigate: (url: string) => void;
   viewer: "member" | "reader";
   onSignedOut: () => void;
-  log: ReturnType<typeof useRoomLog> & { typing: LiveAuthor[] };
+  log: ReturnType<typeof useRoomLog>;
   runs: ReadonlyMap<string, Extract<RoomEvent, { type: "run.state_changed" }>["payload"]>;
   onRunAction?: ((run: Extract<RoomEvent, { type: "run.state_changed" }>["payload"]) => void) | undefined;
   /** #285: what the citations of the replies are now, by seq and number. */
@@ -84,7 +84,7 @@ const ConversationItem = memo(
  * above the composer while the conversation is scrolled up.
  */
 export function RoomConversation({
-  log,
+  log: roomLog,
   client,
   navigate,
   viewer,
@@ -108,6 +108,9 @@ export function RoomConversation({
   stickToBottom,
   openedAt,
 }: Props) {
+  // #467: who is typing, read here and not by the Room's view, so it draws the conversation without the rest; its
+  // items only where it shows (the labels of runs).
+  const log = { ...roomLog, typing: useLiveTyping(roomLog.live) };
   // #666: a reply's run, once read, with its steps from what the Room holds: the actions it asked for, its sources.
   const runOfReply = (seq: number, cited: Array<{ title: string }>) => {
     const run = replyRuns.get(seq);

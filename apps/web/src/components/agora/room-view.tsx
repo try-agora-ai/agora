@@ -1,5 +1,5 @@
 import type { MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCitationStates } from "@/hooks/use-citation-states.ts";
 import { useLivePresent, useLiveTyping } from "@/hooks/use-live-room.ts";
@@ -21,6 +21,7 @@ import {
   renameRoom,
 } from "@/lib/api.ts";
 import { citedSources } from "@/lib/citations.ts";
+import type { LiveRoom } from "@/lib/live-room.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter, type OpenedMember } from "@/lib/room-members.ts";
@@ -44,6 +45,52 @@ import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
 import type { SidePanelView } from "./side-panel-header.tsx";
 import { WorkHeader } from "./work-header.tsx";
+
+/**
+ * #467: the header, with who else has the Room open read here: the same people again, or a change, draw only it,
+ * never the conversation.
+ */
+function LiveWorkHeader({
+  live,
+  members,
+  userId,
+  ...props
+}: Omit<Extract<ComponentProps<typeof WorkHeader>, { context: "Room" }>, "online"> & {
+  live: LiveRoom;
+  members: Array<{ userId: string; name: string }>;
+  userId: string;
+}) {
+  const present = new Set(useLivePresent(live));
+  return (
+    <WorkHeader
+      {...props}
+      online={members.filter((member) => member.userId !== userId && present.has(member.userId))}
+    />
+  );
+}
+
+/** #467: the composer, with who is typing read here: someone typing draws only it, never the conversation. */
+function LiveComposer({
+  live,
+  names,
+  ...props
+}: Omit<ComponentProps<typeof Composer>, "typingNames"> & { live: LiveRoom; names: ReadonlyMap<string, string> }) {
+  const typing = useLiveTyping(live);
+  return (
+    <Composer
+      {...props}
+      typingNames={typing.flatMap((author) => (author.type === "user" ? [names.get(author.id) ?? "Someone"] : []))}
+    />
+  );
+}
+
+/** #467: Room settings, with who is present read here, for the faces of its People. */
+function LiveRoomSettings({
+  live,
+  ...props
+}: Omit<ComponentProps<typeof RoomSettings>, "present"> & { live: LiveRoom }) {
+  return <RoomSettings {...props} present={new Set(useLivePresent(live))} />;
+}
 
 type Props = {
   client: ApiClient;
@@ -256,7 +303,7 @@ export function RoomView({
     },
     [],
   );
-  const roomLog = useRoomLog({
+  const log = useRoomLog({
     client,
     realtime,
     roomId: room.id,
@@ -267,9 +314,6 @@ export function RoomView({
     onRefused,
     onEnded,
   });
-  // #467: who is typing and who is present, kept apart from the log so they change nothing else; the conversation draws
-  // again only the items they show in.
-  const log = { ...roomLog, typing: useLiveTyping(roomLog.live), present: useLivePresent(roomLog.live) };
   const runControls = useRoomRuns({ client, roomId: room.id, events: log.events, onSignedOut, failureText });
   const people = useRoomMembers({ client, room, user, log, failureText, onSignedOut, onLeft: removed });
   const { confirming } = people;
@@ -363,7 +407,6 @@ export function RoomView({
   // pen.dev, Room / Members / Remove from Room: the consequence names the person by the first name.
   const firstName = confirmingName.split(" ")[0] ?? "";
   const removingAgentName = people.removingAgent?.name ?? "";
-  const present = new Set(log.present);
   const stickToBottom = useRef(true);
   const names = new Map(people.members.map((member) => [member.userId, member.name]));
   // #310: a suspended member stays in the panel, marked, but is neither mentioned (#3, E5) nor counted among who is here.
@@ -541,10 +584,12 @@ export function RoomView({
   return (
     <div className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
-        <WorkHeader
+        <LiveWorkHeader
+          live={log.live}
+          members={active}
+          userId={user.id}
           context="Room"
           title={roomName}
-          online={active.filter((member) => member.userId !== user.id && present.has(member.userId))}
           settingsOpen={settings !== null}
           settingsRef={settingsGear}
           toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
@@ -625,7 +670,9 @@ export function RoomView({
         ) : readOnly ? (
           <ReadOnlyBar state={joining} onJoin={() => void join()} />
         ) : (
-          <Composer
+          <LiveComposer
+            live={log.live}
+            names={names}
             ref={composer}
             roomName={roomName}
             initialMention={initialMention}
@@ -633,9 +680,6 @@ export function RoomView({
               draft.current = text;
               typingSignal.changed(text);
             }}
-            typingNames={log.typing.flatMap((author) =>
-              author.type === "user" ? [names.get(author.id) ?? "Someone"] : [],
-            )}
             candidates={mentionCandidates}
             onViewMembers={showMembers}
             onSend={(text, mentions) => {
@@ -657,7 +701,8 @@ export function RoomView({
         />
       )}
       {settings !== null && (
-        <RoomSettings
+        <LiveRoomSettings
+          live={log.live}
           roomName={roomName}
           section={settings}
           onSection={(section) => showSettings(section)}
@@ -682,7 +727,6 @@ export function RoomView({
           permissions={permissions}
           userId={user.id}
           members={people.members}
-          present={present}
           busy={people.busy}
           error={people.memberError}
           onAction={(action, member) => void people.act(action, member)}
