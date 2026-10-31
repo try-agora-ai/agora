@@ -9,7 +9,6 @@ import type { ApiClient } from "@/lib/api.ts";
 import { type CitationState, citedSources } from "@/lib/citations.ts";
 import { dayBreaks } from "@/lib/day.ts";
 import { runStepLines } from "@/lib/run-steps.ts";
-import { AccountRequestCard } from "./account-request-card.tsx";
 import { ApprovalCard } from "./approval-card.tsx";
 import { DaySeparator } from "./day-separator.tsx";
 import { HistoryLoader } from "./history-loader.tsx";
@@ -232,22 +231,6 @@ export function RoomConversation({
   };
 
   function itemOf(event: (typeof shown)[number]) {
-    if (event.type === "approval.requested" && event.payload.needsAccount)
-      return (
-        <AccountRequestCard
-          request={event}
-          refresh={log.refresh}
-          onSignedOut={onSignedOut}
-          navigate={navigate}
-          events={log.events}
-          names={names}
-          roomId={roomId}
-          client={client}
-          agentName={agentName(event.author.id)}
-          requesterName={names.get(event.payload.requestedBy) ?? "Unknown person"}
-          userId={user.id}
-        />
-      );
     if (event.type === "approval.requested")
       return (
         <ApprovalCard
@@ -262,6 +245,7 @@ export function RoomConversation({
           requesterName={names.get(event.payload.requestedBy) ?? "Unknown person"}
           viewer={viewer}
           userId={user.id}
+          navigate={navigate}
         />
       );
     if (event.type === "message.posted" && event.author.type === "agent") {

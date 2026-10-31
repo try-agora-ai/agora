@@ -165,6 +165,33 @@ it.each([
   expect(navigated).toEqual([]);
 });
 
+// fails if: a new attempt keeps the alert of the last one, or dismissing lets a connection start meanwhile
+it.each([
+  ["Connect your account", connectPath],
+  ["Dismiss", decisionPath],
+])("a new attempt to %s clears the last alert and holds the other action", async (button, path) => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { card } = setup(ANA, {
+    routes: {
+      [path]: [new Error("offline"), held.promise],
+      [`/api/rooms/${ROOM}/events?after=3`]: { status: 200, body: { events: [], lastSeq: 3 } },
+    },
+  });
+  const shown = await card();
+  fireEvent.click(within(shown).getByRole("button", { name: button }));
+  await within(shown).findByRole("alert");
+
+  fireEvent.click(within(shown).getByRole("button", { name: button }));
+
+  await waitFor(() => expect(within(shown).queryByRole("alert")).toBeNull());
+  expect(
+    within(shown)
+      .getAllByRole("button")
+      .map((each) => (each as HTMLButtonElement).disabled),
+  ).toEqual([true, true]);
+  await act(async () => held.resolve({ status: 503, body: null }));
+});
+
 // fails if: a session that ended while connecting or dismissing does not sign the person out
 it.each([
   ["Connect your account", connectPath],
@@ -225,7 +252,12 @@ it("a dismissal after the request expired shows it expired", async () => {
 
 // fails if: a dismissal whose answer did not arrive is not said, or a second try is a new decision
 it("a dismissal that did not go through is said, and trying again sends the same decision", async () => {
-  const { api, card } = setup(ANA, { routes: { [decisionPath]: [new Error("offline"), problem(404, "not_found")] } });
+  const { api, card } = setup(ANA, {
+    routes: {
+      [decisionPath]: [new Error("offline"), problem(404, "not_found")],
+      [`/api/rooms/${ROOM}/events?after=3`]: { status: 200, body: { events: [], lastSeq: 3 } },
+    },
+  });
   const shown = await card();
 
   fireEvent.click(within(shown).getByRole("button", { name: "Dismiss" }));

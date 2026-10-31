@@ -104,12 +104,11 @@ export function AccountRequestCard({
       decision: "decline",
     });
     if (!result.ok && result.failure === "unauthenticated") return onSignedOut();
-    const settled =
-      result.ok ||
-      (result.failure === "refused" && (result.code === "approval_expired" || result.code === "approval_not_pending"));
-    if (settled && (await refresh())) return;
+    // Read again either way: a request expired or decided meanwhile shows as it is, and an alert only stays pending.
+    const refreshed = await refresh();
+    if (result.ok && refreshed) return;
     setBusy(false);
-    setError(settled ? "Couldn't refresh the request." : "Couldn't dismiss the request. Try again.");
+    setError(result.ok ? "Couldn't refresh the request." : "Couldn't dismiss the request. Try again.");
   }
 
   return (
