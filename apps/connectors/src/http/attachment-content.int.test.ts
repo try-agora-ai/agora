@@ -174,7 +174,10 @@ it("a query without its Room is refused", async () => {
   const app = appWith();
   const path = `/v1/attachments/file_0199e5c2-0000-7000-8000-0000000000f9/content?workspace_id=${toPublicId("workspace", workspaceA)}`;
 
-  expect(await read(app, path)).toMatchObject({ status: 400, body: { code: "invalid_request" } });
+  expect(await read(app, path)).toMatchObject({
+    status: 400,
+    body: { code: "invalid_request", title: "Invalid query" },
+  });
 });
 
 // fails if: a CSV, a Word or a PowerPoint document is not read through the Core's extraction
