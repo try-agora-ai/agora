@@ -6,6 +6,7 @@ use super::{Vault, VaultError, now_ms};
 use crate::cipher::Field;
 use crate::contract::{AccessTokenResponse, CredentialRequest, CredentialStatus, Provider, Secret, Tokens};
 use crate::ids::{CredentialId, WorkspaceId};
+use crate::mcp_oauth::Target;
 use crate::oauth::OAuthError;
 use crate::store::{self, CredentialRow};
 
@@ -79,7 +80,25 @@ impl Vault {
         };
         let refresh_token = Secret::new(self.open(&row, workspace, sealed_refresh_token, Field::RefreshToken)?);
         let provider = provider_name(row.provider);
-        match self.oauth.refresh(row.provider, &refresh_token, now).await {
+        let renewed = match &row.oauth {
+            // #628 (ADR-0077): an MCP server's tokens are renewed with the client and the resource they came from.
+            Some(grant) => {
+                let client = self.token_client(&mut tx, workspace, grant.client).await?;
+                self.mcp_oauth
+                    .refresh(
+                        &Target {
+                            token_endpoint: &grant.token_endpoint,
+                            resource: &grant.resource,
+                        },
+                        &client,
+                        &refresh_token,
+                        now,
+                    )
+                    .await
+            }
+            None => self.oauth.refresh(row.provider, &refresh_token, now).await,
+        };
+        match renewed {
             Ok(refreshed) => {
                 let tokens = Tokens {
                     access_token: refreshed.access_token,

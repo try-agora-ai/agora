@@ -1,6 +1,6 @@
 # ADR-0063: Uma Tool é um servidor MCP remoto ligado pelo Owner no módulo `library`, por uma Connection `mcp` com o token no cofre, operações classificadas pelo Owner e um cliente MCP atrás da porta `ToolServer`, com defesa contra SSRF
 
-Status: proposta
+Status: proposta; emendada (ADR-0077: Tool por OAuth, com as operações listadas pelo Run Worker; ADR-0078: Tool de conta pessoal)
 Data: 2026-10-25
 Origem: #382. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P5, P6, P7, P13, E1, E2, E3, E12 e E13). Emenda o ADR-0043.
 
