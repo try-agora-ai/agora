@@ -147,6 +147,15 @@ export const OwnToolAccountListResponse = z.strictObject({
 });
 export type OwnToolAccountListResponse = z.infer<typeof OwnToolAccountListResponse>;
 
+/**
+ * #429: response of `GET /library/tools/:toolId/agents`, the Tool's "Used by": the agents whose current version has
+ * it, by name, archived ones marked.
+ */
+export const ToolUsersResponse = z.strictObject({
+  agents: z.array(z.strictObject({ id: AgentId, name: z.string(), archived: z.boolean() })),
+});
+export type ToolUsersResponse = z.infer<typeof ToolUsersResponse>;
+
 /** Response of `GET /library/tools`: the oldest first. */
 export const ToolListResponse = z.strictObject({ tools: z.array(ToolResponse) });
 export type ToolListResponse = z.infer<typeof ToolListResponse>;
