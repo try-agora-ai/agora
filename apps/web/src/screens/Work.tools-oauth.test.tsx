@@ -194,6 +194,8 @@ it("the catalog shows Connected, Reconnect and Not set up, and its search filter
   expect(within(await card("Linear")).getByText("Connected")).toBeVisible();
   expect(within(await card("Notion")).getByText("Reconnect")).toBeVisible();
   expect(within(await card("GitHub")).getByText("Not set up")).toBeVisible();
+  expect(within(await card("Canva")).queryByText(/Connected|Not set up/)).toBeNull();
+  expect(within(await card("Canva")).getByRole("presentation")).toHaveAttribute("src", "/assets/providers/canva.svg");
   // #708: only the badge on the card; why shows on a click, which opens nothing to configure.
   expect(within(dialog).queryByText(/isn't set up for signing in/)).toBeNull();
   fireEvent.click(within(await card("GitHub")).getByRole("button"));
@@ -252,9 +254,22 @@ it("configuring goes back to the catalog on Cancel, and switches between signing
   });
   await choose("Linear");
   const configure = screen.getByRole("dialog", { name: "Configure Linear" });
+  // The catalog's server is known: no name nor address to type.
+  expect(within(configure).queryByLabelText("Name")).toBeNull();
+  fireEvent.click(within(configure).getByRole("radio", { name: /^Personal accounts/ }));
+  fireEvent.click(within(configure).getByRole("radio", { name: /^Shared account/ }));
+  expect(within(configure).getByRole("radio", { name: /^Personal accounts/ })).not.toBeChecked();
 
   fireEvent.click(within(configure).getByRole("button", { name: "Use a token instead" }));
-  expect(within(configure).getByLabelText("API key")).toBeVisible();
+  const key = within(configure).getByLabelText("API key");
+  expect(key).toHaveAttribute("type", "password");
+  expect(key).toHaveAttribute("placeholder", "Paste the API key");
+  expect(key).toHaveAccessibleDescription(
+    "Create it in Linear, signed in as a dedicated account. Agora keeps it in its vault and never shows it again.",
+  );
+  const account = within(configure).getByLabelText("Account");
+  expect(account).toHaveAttribute("placeholder", "agora-bot@acme.com");
+  expect(account).toHaveAccessibleDescription("Whose token it is. People see it, so they know who acts in Linear.");
   expect(within(configure).queryByRole("radio")).toBeNull();
   fireEvent.click(within(configure).getByRole("button", { name: "Sign in instead" }));
   expect(within(configure).queryByLabelText("API key")).toBeNull();
@@ -268,11 +283,109 @@ it("configuring goes back to the catalog on Cancel, and switches between signing
   const custom = screen.getByRole("dialog", { name: "Add MCP server" });
   expect(within(custom).getByLabelText("Name")).toBeVisible();
   expect(within(custom).getByLabelText("Address")).toBeVisible();
+  fireEvent.click(within(custom).getByRole("button", { name: "Cancel" }));
+
+  // Escape on the catalog closes Add tool.
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add MCP server" })).toBeNull());
+  fireEvent.keyDown(within(screen.getByRole("dialog", { name: "Add tools" })).getByRole("searchbox"), {
+    key: "Escape",
+  });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+// fails if: the catalog shows a list or a count before it is read, or its failure is not said with a way to read it
+// again (#623)
+it("the catalog shows a skeleton while it is read, says when it failed, and Try again reads it", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": [held.promise, CATALOG],
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const dialog = screen.getByRole("dialog", { name: "Add tools" });
+  const skeleton = () => dialog.querySelector('[data-slot="skeleton"]');
+
+  expect(skeleton()).not.toBeNull();
+  expect(within(dialog).queryByRole("list")).toBeNull();
+  expect(within(dialog).queryByRole("status")).toBeNull();
+  held.resolve({
+    status: 503,
+    body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" },
+  });
+
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Try again" }));
+  expect(await within(dialog).findByRole("listitem", { name: "Linear" })).toBeVisible();
+  expect(skeleton()).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+// fails if: a Reconnect of the catalog that failed does not say why, or the card stays waiting for it
+it("a Reconnect in the catalog the API refuses says why, and the card can be clicked again", async () => {
+  const tool = { id: TOOL_ID, needsReconnecting: true, authMethod: "oauth" };
+  renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": { status: 200, body: { items: [entry("notion", "Notion", { tool })] } },
+      [`POST /api/library/tools/${TOOL_ID}/reconnect`]: {
+        status: 422,
+        body: {
+          type: "about:blank",
+          title: "No",
+          status: 422,
+          code: "tool_server_refused",
+          detail: "serverUrl: Use the https address of a public MCP server.",
+        },
+      },
+    },
+    "/library/tools",
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const dialog = screen.getByRole("dialog", { name: "Add tools" });
+  expect(within(dialog).queryByRole("alert")).toBeNull();
+
+  fireEvent.click(within(await within(dialog).findByRole("listitem", { name: "Notion" })).getByRole("button"));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Agora connects only to https addresses on the public internet.",
+  );
+  expect(within(within(dialog).getByRole("listitem", { name: "Notion" })).getByRole("button")).toBeEnabled();
+});
+
+// fails if: a server without a sign-in Agora can use is not told apart, or points to a way the dialog does not have
+it("a server without a sign-in Agora can use says to use a token instead", async () => {
+  const { visited } = renderApp(
+    {
+      ...BASE,
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools/catalog": CATALOG,
+      "POST /api/library/tools/oauth/start": {
+        status: 422,
+        body: { type: "about:blank", title: "No", status: 422, code: "tool_oauth_unavailable", detail: "No." },
+      },
+    },
+    "/library/tools",
+  );
+  await choose("Linear");
+  fireEvent.click(screen.getByRole("button", { name: "Set up connection" }));
+
+  expect(
+    await within(screen.getByRole("dialog", { name: "Configure Linear" })).findByText(
+      "Linear doesn't offer a sign-in Agora can use. Choose Use a token instead, and paste one of the shared account.",
+    ),
+  ).toBeVisible();
+  expect(visited).toEqual([]);
 });
 
 // fails if: a Connected server of the catalog does not open its Tool
 it("a Connected server opens its Tool", async () => {
-  const items = [entry("notion", "Notion", { tool: { id: TOOL_ID, needsReconnecting: false, authMethod: "oauth" } })];
+  // Connected before its sign-in stopped being set up: Connected, not Not set up, and still its Tool on a click.
+  const tool = { id: TOOL_ID, needsReconnecting: false, authMethod: "oauth" };
+  const items = [entry("notion", "Notion", { tool, available: false })];
   const { visited } = renderApp(
     {
       ...BASE,
@@ -283,7 +396,13 @@ it("a Connected server opens its Tool", async () => {
     "/library/tools",
   );
 
-  await choose("Notion");
+  fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
+  const card = await within(screen.getByRole("dialog", { name: "Add tools" })).findByRole("listitem", {
+    name: "Notion",
+  });
+  expect(within(card).getByText("Connected")).toBeVisible();
+  expect(within(card).queryByText("Not set up")).toBeNull();
+  fireEvent.click(within(card).getByRole("button"));
 
   expect(await screen.findByRole("heading", { name: "Linear" })).toBeVisible();
   expect(window.location.pathname).toBe(`/library/tools/${TOOL_ID}`);
@@ -356,7 +475,10 @@ it("Reconnect in the catalog waits for its sign-in: a second click starts no sec
     name: "Notion",
   });
 
+  expect(within(card).getByRole("button")).toHaveAttribute("aria-busy", "false");
   fireEvent.click(within(card).getByRole("button"));
+  expect(within(card).getByRole("button")).toHaveAttribute("aria-busy", "true");
+  expect(within(card).getByRole("button")).toBeDisabled();
   fireEvent.click(within(card).getByRole("button"));
   held.resolve(START);
 

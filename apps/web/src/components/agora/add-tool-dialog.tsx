@@ -54,7 +54,6 @@ type Chosen = { kind: "catalog"; item: CatalogItem } | { kind: "custom" };
 
 type ConnectField = "name" | "serverUrl" | "token" | "accountName";
 /** #622: sign in at the server with the shared account (OAuth), or paste a token of it. */
-type Method = "oauth" | "api_key";
 type Draft = Record<ConnectField, string>;
 type Collections = CollectionListResponse["collections"];
 
@@ -285,14 +284,15 @@ function ConnectStep({
   onBack,
   onConnected,
 }: Omit<Props, "onClose" | "onAdded"> & { chosen: Chosen; onBack: () => void; onConnected: (tool: Tool) => void }) {
-  const [method, setMethod] = useState<Method>("oauth");
+  // #708: signing in by default; the token only by "Use a token instead".
+  const [byToken, setByToken] = useState(false);
   // #624 (ADR-0078): signed in, the account agents act as is the shared one, or each person's own.
   const [personal, setPersonal] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<ConnectField, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const item = chosen.kind === "catalog" ? chosen.item : null;
+  const item = chosen.kind === "custom" ? null : chosen.item;
   const name = item ? item.name : draft.name.trim();
   const serverUrl = item ? item.serverUrl : draft.serverUrl.trim();
   // Linear calls its token an API key (design/379-tools, "Textos").
@@ -350,7 +350,7 @@ function ConnectStep({
     const missing: Partial<Record<ConnectField, string>> = {};
     if (!item && draft.name.trim() === "") missing.name = "Enter a name.";
     if (!item && draft.serverUrl.trim() === "") missing.serverUrl = "Enter the address.";
-    if (method === "oauth") {
+    if (!byToken) {
       setErrors(missing);
       if (Object.keys(missing).length === 0) await signIn();
       return;
@@ -431,11 +431,11 @@ function ConnectStep({
       title={item ? `Configure ${item.name}` : "Add MCP server"}
       description="How do you want to connect?"
       submitLabel="Set up connection"
-      submittingLabel={method === "oauth" ? "Opening the sign-in…" : "Connecting…"}
+      submittingLabel={byToken ? "Connecting…" : "Opening the sign-in…"}
       submittingText={
-        method === "oauth"
-          ? `Opening the sign-in of ${named}…`
-          : `Checking the ${tokenName} and asking ${named} for its operations…`
+        byToken
+          ? `Checking the ${tokenName} and asking ${named} for its operations…`
+          : `Opening the sign-in of ${named}…`
       }
       onSubmit={connect}
       submitting={submitting}
@@ -450,7 +450,7 @@ function ConnectStep({
             {field("serverUrl", "Address", { type: "url" }, "The address of its remote MCP server.")}
           </div>
         )}
-        {method === "oauth" ? (
+        {!byToken ? (
           <>
             {/* #624 (ADR-0078): whose account agents act as, the shared one or each person's own. */}
             <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -493,7 +493,7 @@ function ConnectStep({
             <Button
               type="button"
               variant="link"
-              onClick={() => setMethod("api_key")}
+              onClick={() => setByToken(true)}
               disabled={submitting}
               className="h-auto self-start p-0 text-13"
             >
@@ -517,7 +517,7 @@ function ConnectStep({
             <Button
               type="button"
               variant="link"
-              onClick={() => setMethod("oauth")}
+              onClick={() => setByToken(false)}
               disabled={submitting}
               className="h-auto self-start p-0 text-13"
             >
