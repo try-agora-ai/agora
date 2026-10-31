@@ -200,17 +200,21 @@ test("two people request the same agent simultaneously and receive one answer pe
   expect(model.received).toBe(2);
 });
 
-// fails if: a provider failure looks different to each person, shows its technical reason, or Try again answers twice
+// fails if: a provider failure shows its technical reason to anyone, or Try again answers twice
 // fails if: an HTTP status in the agent's name is mistaken for a technical reason in the notice
+// fails if: the Owner, who sees Runs and manages the agent, is not led to the run and the agent, or the member is (#648)
 test("both people see a provider failure and the requester retries once while the other writes", async ({ signIn }) => {
   const { owner, member, agents } = await sharedRoom(signIn);
   const name = agents[0] ?? "";
   const notice = (page: Page) => page.getByRole("status", { name: `${name} needs attention` });
   model.willAnswer({ kind: "status", status: 503 }, { kind: "status", status: 503 });
   await mention(member.page, agents, "Recover this provider failure.");
-  for (const { page } of [owner, member]) {
+  for (const { page, links } of [
+    { ...owner, links: "See why in RunsEdit agent" },
+    { ...member, links: "" },
+  ]) {
     await expect(notice(page)).toContainText(`${name} couldn't respond`);
-    await expect(notice(page)).toHaveText(`${name} couldn't respondTry againDismiss`);
+    await expect(notice(page)).toHaveText(`${name} couldn't respond${links}Try againDismiss`);
     await expect(working(page)).toHaveCount(0);
     await expect(replies(page)).toHaveCount(0);
     await expect(notice(page).getByRole("button", { name: "Try again" })).toBeVisible();
@@ -246,7 +250,7 @@ test("both people can inspect citations and a removed Collection causes the held
   const collection = `Partner sources ${roomId.slice(-8)}`;
   await syncedSource(owner.page, "Google Drive", "Partners");
   await owner.page.goto("/library/collections");
-  await owner.page.getByRole("button", { name: "New collection" }).click();
+  await owner.page.getByRole("button", { name: "Create Collection", exact: true }).click();
   await owner.page.getByRole("button", { name: "Expand Google Drive" }).click();
   await tick(owner.page.getByRole("checkbox", { name: "Partners" }));
   await owner.page.getByRole("textbox", { name: "Name" }).fill(collection);
@@ -261,7 +265,7 @@ test("both people can inspect citations and a removed Collection causes the held
   await owner.page.getByRole("button", { name: "Room settings", exact: true }).click();
   const panel = owner.page.getByRole("complementary", { name: "Room settings" });
   await panel.getByRole("button", { name: "Add Collection" }).click();
-  const add = owner.page.getByRole("dialog", { name: `Add Collections to ${name}` });
+  const add = panel.getByRole("region", { name: `Add Collections to ${name}` });
   await tick(add.getByRole("checkbox", { name: new RegExp(collection) }));
   await add.getByRole("button", { name: "Add 1 Collection" }).click();
   await expect(add).toHaveCount(0);
@@ -328,7 +332,7 @@ test("both people can inspect citations and a removed Collection causes the held
   );
   await mention(member.page, agents, "Check the discount again while access changes.");
   await expect.poll(() => firstRead).toEqual([true]);
-  await panel.getByRole("button", { name: `Remove ${collection}` }).click();
+  await panel.getByRole("button", { name: `Remove ${collection} from Room` }).click();
   await owner.page
     .getByRole("alertdialog", { name: `Remove ${collection}?` })
     .getByRole("button", { name: "Remove", exact: true })

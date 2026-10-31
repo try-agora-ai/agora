@@ -9,6 +9,7 @@ export { changeWorkspaceRole } from "./change-workspace-role.ts";
 export { classifyToolOperations } from "./classify-tool-operations.ts";
 export type { CollectionView } from "./collection-view.ts";
 export { type CompleteConnectionError, completeConnection } from "./complete-connection.ts";
+export { type CompleteToolOAuthError, completeToolOAuth } from "./complete-tool-oauth.ts";
 export {
   getConnectionSync,
   listConnectionChildren,
@@ -32,6 +33,7 @@ export { linkCollection } from "./link-collection.ts";
 export { listCitationStates } from "./list-citation-states.ts";
 export { listCollections } from "./list-collections.ts";
 export { listConnections, type SourceConnectionView } from "./list-connections.ts";
+export { listCredentialOperations } from "./list-credential-operations.ts";
 export { listGrants } from "./list-grants.ts";
 export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts";
 export { listLinkableCollections } from "./list-linkable-collections.ts";
@@ -62,6 +64,7 @@ export { setCollectionItems } from "./set-collection-items.ts";
 export type { SkillView } from "./skill-view.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
+export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export type { ToolView } from "./tool-view.ts";
 export { unlinkCollection } from "./unlink-collection.ts";

@@ -250,6 +250,11 @@ export const tool = pgTable(
     status: text("status").notNull(),
     retiredBy: uuid("retired_by"),
     retiredAt: timestamp("retired_at", { withTimezone: true }),
+    /**
+     * #642 (ADR-0077): how the Tool's account was connected: a pasted API key, whose token the API lists with, or the
+     * server's OAuth, whose tokens only the vault holds and the Run Worker reads.
+     */
+    authMethod: text("auth_method").notNull().default("api_key"),
   },
   (table) => [
     // The target of the composite foreign key of the operations.
@@ -275,6 +280,7 @@ export const tool = pgTable(
     check("tool_status_check", sql`${table.status} in ('active', 'retired')`),
     check("tool_retired_at_check", sql`(${table.status} = 'retired') = (${table.retiredAt} is not null)`),
     check("tool_retired_by_check", sql`(${table.retiredAt} is null) = (${table.retiredBy} is null)`),
+    check("tool_auth_method_check", sql`${table.authMethod} in ('api_key', 'oauth')`),
   ],
 );
 
@@ -415,6 +421,14 @@ export const roomCollection = pgTable(
  * workspace and the provider, and to the Connection it reconnects, if it does (#255). It is taken once, within its
  * deadline, by a conditional update; the row stays.
  */
+/** #642: the Tool an OAuth flow creates at its return. */
+export type PendingTool = {
+  connectionId: string;
+  name: string;
+  serverUrl: string;
+  audienceCollectionId: string | null;
+};
+
 export const oauthState = pgTable(
   "oauth_state",
   {
@@ -427,6 +441,13 @@ export const oauthState = pgTable(
     stateHash: text("state_hash").notNull().unique(),
     /** The Connection whose credential the flow replaces (#255); null when it creates a new one. */
     connectionId: uuid("connection_id"),
+    /** #642: the Tool an Owner reconnects by the OAuth of its MCP server. */
+    toolId: uuid("tool_id"),
+    /**
+     * #642: the Tool an Owner creates by the OAuth of its MCP server, as asked at the start, created at the return; its
+     * Connection's id is chosen at the start, because the vault ties the pending authorization to it.
+     */
+    pendingTool: jsonb("pending_tool").$type<PendingTool>(),
     // Set from deps.clock, not by the database default: tests control it.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -443,7 +464,17 @@ export const oauthState = pgTable(
       columns: [table.workspaceId, table.connectionId],
       foreignColumns: [connection.workspaceId, connection.id],
     }),
-    check("oauth_state_provider_check", sql`${table.provider} in ('notion', 'google_drive')`),
+    foreignKey({
+      name: "oauth_state_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    check("oauth_state_provider_check", sql`${table.provider} in ('notion', 'google_drive', 'mcp')`),
+    // A Tool's flow creates one Tool or reconnects one; a source's names neither.
+    check(
+      "oauth_state_tool_check",
+      sql`case when ${table.provider} = 'mcp' then (${table.toolId} is null) <> (${table.pendingTool} is null) else ${table.toolId} is null and ${table.pendingTool} is null end`,
+    ),
   ],
 );
 
@@ -460,7 +491,7 @@ export const skill = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     // Written in the same transaction as the version it points to: the foreign key below is checked at commit
-    // (DEFERRABLE INITIALLY DEFERRED in migration 0038), because the Skill and its first version point at each other.
+    // (DEFERRABLE INITIALLY DEFERRED in migration 0039), because the Skill and its first version point at each other.
     currentVersionId: uuid("current_version_id").notNull(),
     createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
@@ -490,7 +521,7 @@ export const skill = pgTable(
 );
 
 /**
- * One saved configuration of a Skill. Insert only, with its Collections and Tools: a trigger in migration 0038
+ * One saved configuration of a Skill. Insert only, with its Collections and Tools: a trigger in migration 0039
  * refuses any update or delete, so what a Skill said at a time can always be told.
  */
 export const skillVersion = pgTable(

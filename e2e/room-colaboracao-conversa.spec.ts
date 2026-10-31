@@ -10,6 +10,7 @@ import {
   gate,
   leaveCitation,
   messages,
+  onlineFace,
   openCitation,
   type Person,
   send,
@@ -55,7 +56,7 @@ const test = collaboration.extend<{ room: Room }>({
     ]);
     const path = await createRoom(igor.page, `Conversation ${crypto.randomUUID().slice(0, 8)}`);
     await conversation(igor.page).getByRole("button", { name: "Add people" }).click();
-    const people = igor.page.getByRole("dialog", { name: "Add people" });
+    const people = igor.page.getByRole("region", { name: /^Add people to / });
     await people.getByText("julia@northwind.test").click();
     await people.getByText("helena@northwind.test").click();
     await people.getByRole("button", { name: "Add 2 members" }).click();
@@ -138,10 +139,9 @@ test("two and three people receive simultaneous messages once in the same persis
 // fails if: two people typing at once lose a name, or closing one tab takes the person offline while another is open
 test("typing and presence distinguish people from their multiple tabs", async ({ room }) => {
   const { igor, julia, helena, path } = room;
-  const online = igor.page.getByRole("list", { name: "Online" });
-  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
-  await expect(online.getByRole("listitem", { name: "Helena Prado", exact: true })).toHaveCount(1);
-  await expect(online.getByRole("listitem", { name: "Igor Santos", exact: true })).toHaveCount(0);
+  await expect(onlineFace(igor.page, "Julia Reis")).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Helena Prado")).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Igor Santos")).toHaveCount(0);
   await Promise.all([composer(igor.page).fill("Draft one"), composer(julia.page).fill("Draft two")]);
   const typing = helena.page.getByRole("status", { name: "Typing" });
   await expect(typing).toContainText("Igor Santos");
@@ -154,15 +154,15 @@ test("typing and presence distinguish people from their multiple tabs", async ({
   const secondTab = await julia.context.newPage();
   await secondTab.goto(path);
   await expect(messages(secondTab)).toHaveCount(2);
-  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Julia Reis")).toHaveCount(1);
   await julia.page.close();
   await send(igor.page, "Delivered to the remaining tab");
   await expect(messages(secondTab)).toHaveCount(3);
   await expect(messages(secondTab).last()).toHaveText("Delivered to the remaining tab");
-  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Julia Reis")).toHaveCount(1);
   await secondTab.close();
-  await expect(online.getByRole("listitem", { name: "Julia Reis", exact: true })).toHaveCount(0);
-  await expect(online.getByRole("listitem", { name: "Helena Prado", exact: true })).toHaveCount(1);
+  await expect(onlineFace(igor.page, "Julia Reis")).toHaveCount(0);
+  await expect(onlineFace(igor.page, "Helena Prado")).toHaveCount(1);
 });
 
 // fails if: a page that lost its connection does not resume from its cursor, or its offline outbox loses or repeats
@@ -350,14 +350,14 @@ test("an agent mention delivers one formatted cited answer to all three people",
   try {
     worker = await startRunWorker(await model.start());
     await conversation(igor.page).getByRole("button", { name: "Add agent" }).click();
-    const agents = igor.page.getByRole("dialog", { name: "Add agent" });
+    const agents = igor.page.getByRole("region", { name: /^Add agents to / });
     await agents.getByText("Summarizes what the Room agreed on.").click();
     await agents.getByRole("button", { name: "Add 1 agent" }).click();
     await expect(agents).toHaveCount(0);
 
     await syncedSource(helena.page, "Notion", "Handbook");
     await helena.page.goto("/library/collections");
-    await helena.page.getByRole("button", { name: "New collection", exact: true }).click();
+    await helena.page.getByRole("button", { name: "Create Collection", exact: true }).click();
     await helena.page.getByRole("button", { name: "Expand Notion" }).click();
     await tick(helena.page.getByRole("checkbox", { name: "Handbook", exact: true }));
     const collection = `Handbook ${crypto.randomUUID().slice(0, 8)}`;
@@ -374,7 +374,7 @@ test("an agent mention delivers one formatted cited answer to all three people",
     if (!(await settings.isVisible()))
       await igor.page.getByRole("button", { name: "Room settings", exact: true }).click();
     await settings.getByRole("button", { name: "Add Collection" }).click();
-    const collections = igor.page.getByRole("dialog", { name: /^Add Collections to/ });
+    const collections = igor.page.getByRole("region", { name: /^Add Collections to/ });
     await tick(collections.getByRole("checkbox", { name: new RegExp(collection) }));
     await collections.getByRole("button", { name: "Add 1 Collection" }).click();
     await expect(collections).toHaveCount(0);

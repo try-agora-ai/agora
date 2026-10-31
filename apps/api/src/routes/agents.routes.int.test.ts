@@ -10,7 +10,7 @@ import {
   ToolResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { createMcpToolServer, createSubscriptionModels } from "@agora/domain";
+import { createMcpToolServer, createOpenAiModels, createSubscriptionModels } from "@agora/domain";
 import { makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -144,6 +144,21 @@ it("lists the models of the providers", async () => {
       { id: "test-large", name: "Test large", provider: "test" },
     ],
   });
+});
+
+// fails if: the form is offered an OpenAI model the environment's key may not call (#646)
+it("lists only the OpenAI models the environment enables", async () => {
+  const deps = makeTestDeps();
+  const app = createApp({ ...deps, modelProviders: [createOpenAiModels(["gpt-5-mini"])] });
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const models = await expectJson(
+    await app.request("/agents/models", { headers: owner.session }),
+    200,
+    ModelListResponse,
+  );
+
+  expect(models).toEqual({ models: [{ id: "gpt-5-mini", name: "GPT-5 mini", provider: "openai" }] });
 });
 
 // fails if: a member not allowed creates through the API, or sees that they may

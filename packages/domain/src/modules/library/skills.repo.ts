@@ -199,7 +199,7 @@ export async function insertSkillVersion(
   }
 }
 
-/** A new Skill and its version 1; the foreign key between them is checked at commit (migration 0038). */
+/** A new Skill and its version 1; the foreign key between them is checked at commit (migration 0039). */
 export async function insertSkill(
   tx: Tx,
   auth: AuthContext,

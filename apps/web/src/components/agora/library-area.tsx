@@ -2,7 +2,8 @@ import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { ProviderReturn } from "@/lib/connections.ts";
-import { COLLECTIONS_PATH, collectionPath, type Route } from "@/lib/route.ts";
+import { COLLECTIONS_PATH, collectionPath, editAgentPath, NEW_AGENT_PATH, type Route } from "@/lib/route.ts";
+import { AgentBuilder } from "./agent-builder.tsx";
 import { AgentCatalog } from "./agent-catalog.tsx";
 import { CollectionEditor } from "./collection-editor.tsx";
 import { CollectionList } from "./collection-list.tsx";
@@ -22,6 +23,10 @@ type Props = {
   providerReturn: ProviderReturn | null;
   /** Opens another address of Work. */
   go: (path: string) => void;
+  /** #431: holds a move inside Work while a page has unsaved changes; `null` lets every move through. */
+  guardLeave: (guard: ((next: string) => boolean) | null) => void;
+  /** #649: opens a Room to try a saved agent in; resolves with what to show when it could not. */
+  onTryAgent: (agent: { id: string; name: string }) => Promise<string | null>;
   /** What the list of Collections holds, for the tree of Library, which then has no reading of its own (#425). */
   onCollectionsListed: (collections: Array<{ id: string; name: string }>) => void;
   /** The connection band, under the header (#121). */
@@ -39,6 +44,8 @@ export function LibraryArea({
   navigate,
   providerReturn,
   go,
+  guardLeave,
+  onTryAgent,
   onCollectionsListed,
   ...common
 }: Props) {
@@ -46,7 +53,24 @@ export function LibraryArea({
   // before stays on screen.
   switch (route.kind) {
     case "agents":
-      return <AgentCatalog {...common} workspaceName={workspace.name} />;
+      return (
+        <AgentCatalog {...common} onNew={() => go(NEW_AGENT_PATH)} onEdit={(agent) => go(editAgentPath(agent.id))} />
+      );
+    case "new-agent":
+    case "edit-agent":
+      return (
+        <AgentBuilder
+          key={route.kind === "edit-agent" ? route.agentId : "new"}
+          {...common}
+          agentId={route.kind === "edit-agent" ? route.agentId : null}
+          workspaceName={workspace.name}
+          go={go}
+          guardLeave={guardLeave}
+          onTry={onTryAgent}
+          // Library → Tools is the Owners' (#390): anyone else would land on Page not found.
+          canOpenTools={workspace.role === "owner"}
+        />
+      );
     case "collections":
       return (
         <CollectionList

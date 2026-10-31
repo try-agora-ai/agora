@@ -1,4 +1,4 @@
-import { Check, Lock, MailCheck } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils.ts";
@@ -8,12 +8,11 @@ type Props = {
   name: string;
   email: string;
   /**
-   * pen.dev: State=Unchecked|Checked|Missing access|Requested. Missing access is someone who lacks a Collection the
-   * Room requires (#3, P1): dimmed, the box turned off, with what they lack and Request access; Requested is the same
-   * row once the Owners were emailed (P6).
+   * Missing access is someone who lacks a Collection the Room requires (#3, P1): the box turned off, with what they
+   * lack and Request access; Requested is the same row once the Owners were emailed (P6).
    */
   state: "unchecked" | "checked" | "missing-access" | "requested";
-  /** "No access to Sales playbook", in Missing access and Requested. */
+  /** "Missing access · Sales playbook", in Missing access and Requested. */
   missing?: string;
   onToggle: () => void;
   onRequest?: () => void;
@@ -23,19 +22,19 @@ type Props = {
 };
 
 /**
- * pen.dev: Room / Candidate row (design/299-room-access, `design/spike-pen/lib/room.mjs`). A person of the workspace
- * in Add people; the box, the avatar and the texts are the checkbox's label, and Request access sits beside it.
+ * agora-design-system, RoomSettingsStep (#419): a person of the workspace in Add people; the box, the avatar and the
+ * texts are the checkbox's label. Who lacks a Collection reads "Missing access · …", with Request access under the
+ * texts, which turns into Requested, turned off, once the Owners were emailed.
  */
 export function CandidateRow({ name, email, state, missing, onToggle, onRequest, requesting, disabled }: Props) {
   const blocked = state === "missing-access" || state === "requested";
   const checked = state === "checked";
   return (
-    <li className="flex w-full shrink-0 items-center gap-3 rounded-md">
+    <li className="flex w-full shrink-0 flex-col gap-1 rounded-md">
       <label
         className={cn(
           "flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-          // The row's gap is all that separates the texts from what sits beside them (pen.dev: padding 8, gap 12).
-          blocked ? "cursor-default pr-0" : "cursor-pointer hover:bg-muted",
+          blocked ? "cursor-default" : "cursor-pointer hover:bg-muted",
         )}
       >
         <input
@@ -56,38 +55,28 @@ export function CandidateRow({ name, email, state, missing, onToggle, onRequest,
         >
           {checked && <Check className="size-3" />}
         </span>
-        <span className={cn("shrink-0", blocked && "opacity-50")}>
+        <span className="shrink-0">
           <Avatar kind="person" name={name} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={cn("truncate text-sm leading-normal font-medium", blocked && "opacity-50")}>{name}</span>
-          <span className={cn("truncate text-xs leading-normal text-muted-foreground", blocked && "opacity-50")}>
-            {email}
-          </span>
-          {blocked && missing && (
-            <span className="flex items-center gap-1 text-xs leading-normal text-muted-foreground">
-              <Lock aria-hidden className="size-3 shrink-0" />
-              {missing}
-            </span>
-          )}
+          <span className="truncate text-sm leading-normal font-medium">{name}</span>
+          <span className="truncate text-xs leading-normal text-muted-foreground">{email}</span>
+          {blocked && missing && <span className="text-xs leading-normal text-muted-foreground">{missing}</span>}
         </span>
       </label>
-      {state === "missing-access" && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onRequest}
-          disabled={requesting || disabled}
-          className="mr-2 shrink-0"
-        >
-          {requesting && <Spinner aria-hidden="true" />}
-          Request access
-        </Button>
-      )}
-      {state === "requested" && (
-        <span className="mr-2 flex shrink-0 items-center gap-1 text-xs leading-normal font-medium text-muted-foreground">
-          <MailCheck aria-hidden className="size-3.5" />
-          Requested
+      {blocked && (
+        // Under the texts: the box (16), the avatar (32), the gaps (12 each) and the padding (8) before them.
+        <span className="ml-20">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onRequest}
+            disabled={state === "requested" || requesting || disabled}
+          >
+            {requesting && <Spinner aria-hidden="true" />}
+            {state === "requested" ? "Requested" : "Request access"}
+          </Button>
         </span>
       )}
     </li>

@@ -2,7 +2,7 @@ import { createBetterAuthIdentity } from "../adapters/better-auth/better-auth-id
 import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
 import type { AgentSkills, AgentTools } from "../modules/agents/index.ts";
-import { agentSkills, agentTools } from "../modules/library/index.ts";
+import { agentSkills, agentTools, listCredentialOperations } from "../modules/library/index.ts";
 import { createRoomReaders } from "../modules/rooms/index.ts";
 import type { Clock } from "../platform/clock.ts";
 import { closeDb, createDb } from "../platform/db/create-db.ts";
@@ -94,7 +94,10 @@ export function testIdentity(
  */
 export function makeTestDeps(
   overrides: Partial<
-    Omit<Deps, "mailer" | "runLauncher" | "libraryIndex" | "librarySources" | "connectionCredentials">
+    Omit<
+      Deps,
+      "mailer" | "runLauncher" | "libraryIndex" | "librarySources" | "connectionCredentials" | "toolOperations"
+    >
   > = {},
   { directSignIn = false } = {},
 ): TestDeps {
@@ -133,6 +136,8 @@ export function makeTestDeps(
     ],
     // #382: the MCP servers in memory, unless a test brings the real client and the fake server on the network.
     toolServer: new FakeToolServer(),
+    // #642: no catalog unless a test brings one.
+    toolCatalogClients: [],
     ...overrides,
     db,
     redis,
@@ -145,10 +150,17 @@ export function makeTestDeps(
     agentTools,
     agentSkills,
   };
+  // #642: the Run Worker's listing, called in this process with the same vault and servers the test uses.
+  const toolDeps = { toolServer: base.toolServer, toolTokens: connectionCredentials };
+  const toolOperations: Deps["toolOperations"] = {
+    listWithCredential: (input) => listCredentialOperations(toolDeps, input),
+    // Nothing to end: no connection of its own.
+    close: async () => undefined,
+  };
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))
     : testIdentity(base, logger);
-  return { identity, ...base, logger, oauth };
+  return { identity, ...base, toolOperations, logger, oauth };
 }
 
 // Port 1 on localhost: nobody listens, the connection is refused right away.

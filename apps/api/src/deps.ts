@@ -12,6 +12,7 @@ import {
   createRoomReaders,
   createSubscriptionModels,
   createTemporalRunLauncher,
+  createTemporalToolOperations,
   createVaultConnectionCredentials,
   type Deps,
   errorFields,
@@ -25,6 +26,8 @@ import { tracedToolServer } from "./traced-tool-server.ts";
 /** The dependencies of the running API, and of the commands that act as it (the sample data). */
 export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger): Deps {
   const errorOptions = { fullErrorStack: config.fullErrorStack };
+  // Before any connection opens: a model the catalog does not know stops the start (#646).
+  const modelProviders = [createOpenAiModels(config.openAiModels), ...createSubscriptionModels(config.subscriptions)];
   const db = createDb({
     url: config.databaseUrl,
     onPoolError: (error) => logger.error("postgres pool error", errorFields(error, errorOptions)),
@@ -43,7 +46,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     clock: systemClock,
     logger,
     mailer,
-    modelProviders: [createOpenAiModels(), ...createSubscriptionModels(config.subscriptions)],
+    modelProviders,
     runLauncher: createTemporalRunLauncher(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.
     libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
@@ -52,6 +55,9 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     connectionCredentials: createVaultConnectionCredentials(config.credentials),
     // #382: the Tools' MCP servers, `https` on public addresses only, but for the hosts development allows.
     toolServer: tracedToolServer(createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts })),
+    // #642 (ADR-0077, D4): a Tool connected by OAuth is listed by the Run Worker, which may read its token.
+    toolOperations: createTemporalToolOperations(config.temporal),
+    toolCatalogClients: config.toolCatalogClients,
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,

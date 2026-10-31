@@ -17,6 +17,19 @@ const ApiEnv = DatabaseEnv.extend({
         .filter(Boolean),
     )
     .pipe(z.array(z.enum(["openai-codex", "anthropic"]))),
+  /**
+   * #646: the OpenAI models the run worker's key may call, separated by commas; the form offers only these. Unset, all
+   * of the catalog's.
+   */
+  OPENAI_MODELS: z
+    .string()
+    .optional()
+    .transform((value) =>
+      value
+        ?.split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
   SUBSCRIPTION_WORKSPACE_IDS: z
     .string()
     .default("")
@@ -120,6 +133,34 @@ const ApiEnv = DatabaseEnv.extend({
         .map((host) => host.trim())
         .filter((host) => host !== ""),
     ),
+  /**
+   * #642 (ADR-0077): the OAuth clients the catalog of Tools registered ahead of time with an MCP server's authorization
+   * server, as JSON: `[{ serverUrl, clientId, clientSecret, tokenEndpointAuthMethod, issuer }]`. The client of a server
+   * listed goes with every authorization at it. None by default: the vault registers a dynamic client.
+   */
+  TOOL_CATALOG_CLIENTS: z
+    .string()
+    .default("[]")
+    .transform((value, context) => {
+      try {
+        const parsed: unknown = JSON.parse(value);
+        return parsed;
+      } catch {
+        context.addIssue({ code: "custom", message: "TOOL_CATALOG_CLIENTS is not JSON" });
+        return z.NEVER;
+      }
+    })
+    .pipe(
+      z.array(
+        z.strictObject({
+          serverUrl: z.url(),
+          clientId: z.string().min(1),
+          clientSecret: z.string().min(1).nullable().default(null),
+          tokenEndpointAuthMethod: z.enum(["none", "client_secret_basic", "client_secret_post"]),
+          issuer: z.url(),
+        }),
+      ),
+    ),
 })
   .refine((env) => env.LOG_ERROR_STACK_FULL !== "true" || env.NODE_ENV === "development", {
     path: ["LOG_ERROR_STACK_FULL"],
@@ -208,6 +249,7 @@ export function loadConfig(env: Env = process.env) {
     shutdownTimeoutMs: parsed.SHUTDOWN_TIMEOUT_MS,
     logLevel: parsed.LOG_LEVEL,
     databaseUrl: parsed.API_DATABASE_URL,
+    openAiModels: parsed.OPENAI_MODELS,
     ...(parsed.SUBSCRIPTION_PROVIDERS.length && {
       subscriptions: {
         providers: parsed.SUBSCRIPTION_PROVIDERS,
@@ -246,6 +288,7 @@ export function loadConfig(env: Env = process.env) {
         : undefined,
     libraryUpload: { maxBytes: parsed.LIBRARY_UPLOAD_MAX_BYTES, kinds: parsed.LIBRARY_UPLOAD_TYPES },
     toolServerAllowedHosts: parsed.TOOL_SERVER_ALLOWED_HOSTS,
+    toolCatalogClients: parsed.TOOL_CATALOG_CLIENTS.map(({ serverUrl, ...client }) => ({ serverUrl, client })),
     resend:
       parsed.RESEND_API_KEY && parsed.RESEND_FROM
         ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }

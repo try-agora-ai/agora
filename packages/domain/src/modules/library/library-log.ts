@@ -49,11 +49,12 @@ export function logConnectionStep(
   });
 }
 
-type ToolAction = "create" | "replace token" | "retire";
+type ToolAction = "create" | "replace token" | "reconnect" | "retire";
 
 const TOOL_PAST: Record<ToolAction, string> = {
   create: "tool created",
   "replace token": "tool token replaced",
+  reconnect: "tool reconnected",
   retire: "tool retired",
 };
 
