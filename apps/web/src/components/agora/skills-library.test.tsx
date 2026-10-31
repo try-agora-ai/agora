@@ -96,7 +96,7 @@ it("creates a skill after reviewing it, and opens it", async () => {
   const api = renderList(
     {
       "/api/library/skills": { status: 200, body: { skills: [] } },
-      "/api/collections": { status: 200, body: { collections: [] } },
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
       "/api/library/tools": { status: 200, body: { tools: [] } },
       "POST /api/library/skills": { status: 201, body: RESEARCH },
     },

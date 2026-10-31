@@ -16,6 +16,7 @@ import {
 import { markOf } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { CollectionOption } from "./collection-option.tsx";
+import { ConfigurationChanges, selectionChange, textChange } from "./configuration-changes.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { ToolOption } from "./tool-option.tsx";
@@ -65,8 +66,9 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
   const [discarding, setDiscarding] = useState(false);
   const [collections, setCollections] = useState<Choice[] | "failed" | undefined>();
   const [tools, setTools] = useState<Choice[] | "failed" | undefined>();
+  // Trimmed, as the API keeps them and as What changed compares them: a space at the end is not a new version (#431).
   const dirty =
-    TEXT_FIELDS.some((key) => draft[key] !== initial[key]) ||
+    TEXT_FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) ||
     !sameSet(draft.collectionIds, initial.collectionIds) ||
     !sameSet(draft.toolIds, initial.toolIds);
 
@@ -172,7 +174,28 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     className: FIELD_CLASS,
   });
   const nameOf = (choices: Choice[] | "failed" | undefined, id: string) =>
-    (Array.isArray(choices) ? choices.find((each) => each.id === id)?.name : undefined) ?? "Unavailable";
+    (Array.isArray(choices) ? choices.find((each) => each.id === id)?.name : undefined) ??
+    [...(skill?.collections ?? []), ...(skill?.tools ?? [])].find((each) => each.id === id)?.name ??
+    "Unavailable";
+  // A Collection the Skill has that the Library no longer offers (removed since): listed, checked, so it can be taken
+  // away; the API refuses to save it again (`collection_not_found`).
+  const withUnavailable = (choices: Choice[] | "failed" | undefined): Choice[] | "failed" | undefined =>
+    Array.isArray(choices)
+      ? [
+          ...choices,
+          ...(skill?.collections ?? [])
+            .filter((each) => !choices.some((choice) => choice.id === each.id))
+            .map((each) => ({ id: each.id, name: each.name, meta: "Unavailable · removed from the Library" })),
+        ]
+      : choices;
+  const changes = [
+    ...textChange("Name", initial.name, draft.name),
+    ...textChange("Description", initial.description, draft.description),
+    ...textChange("When to use", initial.whenToUse, draft.whenToUse, true),
+    ...textChange("Instructions", initial.instructions, draft.instructions, true),
+    ...selectionChange("Collections", initial.collectionIds, draft.collectionIds, (id) => nameOf(collections, id)),
+    ...selectionChange("Tools", initial.toolIds, draft.toolIds, (id) => nameOf(tools, id)),
+  ];
 
   const resources = (key: "collectionIds" | "toolIds", title: string, choices: Choice[] | "failed" | undefined) => (
     <fieldset aria-labelledby={`skill-${key}-label`} className="flex flex-col gap-2">
@@ -295,25 +318,29 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
             <p className="text-xs leading-normal text-muted-foreground">
               Picking a Collection or a Tool doesn't grant access: a Room uses them only when it already allows them.
             </p>
-            {resources("collectionIds", "Collections", collections)}
+            {resources("collectionIds", "Collections", withUnavailable(collections))}
             {resources("toolIds", "Tools", tools)}
           </div>
         ) : (
           <div className="flex flex-col gap-4">
-            <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-13 leading-5">
-              <dt className="text-muted-foreground">Name</dt>
-              <dd className="break-words">{draft.name.trim()}</dd>
-              <dt className="text-muted-foreground">When to use</dt>
-              <dd className="break-words">{draft.whenToUse.trim()}</dd>
-              <dt className="text-muted-foreground">Collections</dt>
-              <dd>
-                {draft.collectionIds.length === 0
-                  ? "None"
-                  : draft.collectionIds.map((id) => nameOf(collections, id)).join(", ")}
-              </dd>
-              <dt className="text-muted-foreground">Tools</dt>
-              <dd>{draft.toolIds.length === 0 ? "None" : draft.toolIds.map((id) => nameOf(tools, id)).join(", ")}</dd>
-            </dl>
+            {editing ? (
+              <ConfigurationChanges changes={changes} />
+            ) : (
+              <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-13 leading-5">
+                <dt className="text-muted-foreground">Name</dt>
+                <dd className="break-words">{draft.name.trim()}</dd>
+                <dt className="text-muted-foreground">When to use</dt>
+                <dd className="break-words">{draft.whenToUse.trim()}</dd>
+                <dt className="text-muted-foreground">Collections</dt>
+                <dd>
+                  {draft.collectionIds.length === 0
+                    ? "None"
+                    : draft.collectionIds.map((id) => nameOf(collections, id)).join(", ")}
+                </dd>
+                <dt className="text-muted-foreground">Tools</dt>
+                <dd>{draft.toolIds.length === 0 ? "None" : draft.toolIds.map((id) => nameOf(tools, id)).join(", ")}</dd>
+              </dl>
+            )}
             {editing && (
               <section aria-labelledby="skill-affected-label" className="flex flex-col gap-2">
                 <h3 id="skill-affected-label" className="text-13 leading-5 font-medium">

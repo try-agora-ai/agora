@@ -1,10 +1,17 @@
 import type { SkillResponse } from "@agora/contracts";
 import { Bot, ChevronLeft, Layers, Wrench } from "lucide-react";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
-import { type ApiClient, type ApiFailure, archiveSkill, fetchSkill, restoreSkill } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  archiveSkill,
+  fetchCollections,
+  fetchSkill,
+  restoreSkill,
+} from "@/lib/api.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { ConnectionNotFound } from "./connection-page.tsx";
 import { LibraryEmpty } from "./library-empty.tsx";
@@ -34,6 +41,18 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
   const [archiving, setArchiving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  /** The active Collections of the Library, to mark one the Skill has that was removed since; `null` until read. */
+  const [activeCollections, setActiveCollections] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchCollections(client, controller.signal).then((result) => {
+      if (!controller.signal.aborted && result.ok) {
+        setActiveCollections(new Set(result.value.collections.map((each) => each.id)));
+      }
+    });
+    return () => controller.abort();
+  }, [client]);
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchSkill(client, skillId, signal), [client, skillId]),
@@ -98,12 +117,13 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
       {children}
     </section>
   );
-  const named = (icon: ReactNode, items: Array<{ id: string; name: string }>) => (
+  const named = (icon: ReactNode, items: Array<{ id: string; name: string; unavailable?: boolean }>) => (
     <ul className="flex flex-col gap-1.5">
       {items.map((item) => (
         <li key={item.id} className="flex items-center gap-2 text-sm">
           {icon}
           {item.name}
+          {item.unavailable && <span className="text-xs text-destructive">Unavailable · removed from the Library</span>}
         </li>
       ))}
     </ul>
@@ -164,7 +184,16 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
             {section("When to use", <p className="text-sm whitespace-pre-line">{skill.whenToUse}</p>)}
             {section("Instructions", <p className="text-sm whitespace-pre-line">{skill.instructions}</p>)}
             {skill.collections.length > 0 &&
-              section("Collections", named(<Layers aria-hidden className={iconClass} />, skill.collections))}
+              section(
+                "Collections",
+                named(
+                  <Layers aria-hidden className={iconClass} />,
+                  skill.collections.map((each) => ({
+                    ...each,
+                    unavailable: activeCollections !== null && !activeCollections.has(each.id),
+                  })),
+                ),
+              )}
             {skill.tools.length > 0 &&
               section("Tools", named(<Wrench aria-hidden className={iconClass} />, skill.tools))}
           </TabsContent>
@@ -174,11 +203,7 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
             ) : (
               <ul aria-label="Agents using this skill" className="flex flex-col border-t border-border">
                 {skill.usedBy.map((agent) => (
-                  <li
-                    key={agent.id}
-                    aria-label={agent.name}
-                    className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm"
-                  >
+                  <li key={agent.id} className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm">
                     <Bot aria-hidden className={iconClass} />
                     <span className="flex-1 font-medium">{agent.name}</span>
                     {agent.archived && <span className="text-xs text-muted-foreground">Archived agent</span>}

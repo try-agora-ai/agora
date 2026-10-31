@@ -20,8 +20,21 @@ const RESEARCH: SkillResponse = {
   usedBy: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1", name: "Atlas", archived: false }],
 };
 
+const INTERVIEWS = {
+  id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
+  name: "Interviews",
+  items: [],
+  createdAt: "2026-10-30T09:00:00.000Z",
+  canManage: true,
+};
+
 function renderPage(routes: Parameters<typeof fakeApiFetch>[0]) {
-  const api = fakeApiFetch({ [`/api/library/skills/${ID}`]: { status: 200, body: RESEARCH }, ...routes });
+  const api = fakeApiFetch({
+    [`/api/library/skills/${ID}`]: { status: 200, body: RESEARCH },
+    // The Library still has the Skill's Collection, unless a test says otherwise.
+    "/api/collections": { status: 200, body: { collections: [INTERVIEWS], canCreate: true } },
+    ...routes,
+  });
   render(
     <SkillPage
       client={createApiClient({ fetch: api.fetch })}
@@ -51,7 +64,7 @@ it("shows the skill's info and the agents that use it", async () => {
     expect(
       within(screen.getByRole("list", { name: "Agents using this skill" }))
         .getAllByRole("listitem")
-        .map((item) => item.getAttribute("aria-label")),
+        .map((item) => item.textContent),
     ).toEqual(["Atlas"]),
   );
 });
@@ -59,7 +72,6 @@ it("shows the skill's info and the agents that use it", async () => {
 // fails if: an edit saves without the review, the review does not name who is affected, or the page keeps the old text
 it("an edit is reviewed, naming the agents it reaches, before it is saved", async () => {
   const api = renderPage({
-    "/api/collections": { status: 200, body: { collections: [] } },
     "/api/library/tools": { status: 200, body: { tools: [] } },
     [`PUT /api/library/skills/${ID}`]: {
       status: 200,
@@ -73,6 +85,11 @@ it("an edit is reviewed, naming the agents it reaches, before it is saved", asyn
   fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
   expect(await screen.findByRole("heading", { name: "Review skill changes" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Who is affected" }).nextElementSibling).toHaveTextContent("Atlas");
+  expect(
+    within(screen.getByRole("list", { name: "What changed" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["InstructionsUpdated"]);
   fireEvent.click(screen.getByRole("button", { name: "Update skill" }));
 
   expect(await screen.findByText("Answer with a table.")).toBeInTheDocument();
@@ -106,6 +123,34 @@ it("a skill the API does not find reads Page not found", async () => {
   });
 
   expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+});
+
+// fails if: a Skill whose Collection was removed from the Library cannot drop it, the page does not say it is
+// unavailable, or the save still sends it (review of #645, finding 1)
+it("a skill with a removed Collection shows it as unavailable, and the editor takes it away", async () => {
+  const api = renderPage({
+    "/api/collections": [
+      { status: 200, body: { collections: [], canCreate: true } },
+      { status: 200, body: { collections: [], canCreate: true } },
+    ],
+    "/api/library/tools": { status: 200, body: { tools: [] } },
+    [`PUT /api/library/skills/${ID}`]: { status: 200, body: { ...RESEARCH, collections: [] } },
+  });
+
+  expect(await screen.findByText("Unavailable · removed from the Library")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  const removed = await screen.findByRole("checkbox", { name: /Interviews/ });
+  expect(removed).toBeChecked();
+  fireEvent.click(removed);
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  expect(
+    within(await screen.findByRole("list", { name: "What changed" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["CollectionsRemoved: Interviews"]);
+  fireEvent.click(screen.getByRole("button", { name: "Update skill" }));
+
+  await waitFor(() => expect(api.bodies).toEqual([{ ...pick(RESEARCH), collectionIds: [] }]));
 });
 
 function pick(skill: SkillResponse) {
