@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Shortcut, searchKeys } from "./shortcut.tsx";
 
 const RESULT_CLASS =
-  "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-13 leading-5 text-sidebar-foreground hover:bg-sidebar-accent focus-visible:bg-sidebar-accent focus-visible:outline-none [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0";
+  "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-13 leading-5 text-sidebar-foreground hover:bg-sidebar-accent focus-visible:bg-sidebar-accent [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0";
 const GROUP_LABEL =
   "flex items-center justify-between pt-3 pb-1 text-xs leading-normal font-normal text-sidebar-foreground";
 

@@ -241,8 +241,14 @@ export function CollectionPage({
           {collection.canManage ? (
             <Tabs defaultValue="access" className="gap-5">
               <TabsList className="w-fit">
-                <TabsTrigger value="access">{`Access · ${owners.length + given.length}`}</TabsTrigger>
-                <TabsTrigger value="content">{`Content · ${collection.items.length}`}</TabsTrigger>
+                <TabsTrigger
+                  className="text-muted-foreground"
+                  value="access"
+                >{`Access · ${owners.length + given.length}`}</TabsTrigger>
+                <TabsTrigger
+                  className="text-muted-foreground"
+                  value="content"
+                >{`Content · ${collection.items.length}`}</TabsTrigger>
               </TabsList>
               <TabsContent value="access" className="flex flex-col gap-4">
                 <div className="flex items-center gap-4">

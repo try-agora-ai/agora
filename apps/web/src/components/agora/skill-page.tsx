@@ -173,10 +173,10 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
         )}
         <Tabs defaultValue="info">
           <TabsList aria-label="Skill details" className="h-10">
-            <TabsTrigger value="info" className="px-3">
+            <TabsTrigger value="info" className="text-muted-foreground px-3">
               Info
             </TabsTrigger>
-            <TabsTrigger value="used-by" className="px-3">
+            <TabsTrigger value="used-by" className="text-muted-foreground px-3">
               {`Used by · ${skill.usedBy.length}`}
             </TabsTrigger>
           </TabsList>
