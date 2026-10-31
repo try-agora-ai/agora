@@ -18,6 +18,7 @@ const look = (badge: HTMLElement) => {
     radius: style.borderRadius,
     fontSize: style.fontSize,
     fontWeight: style.fontWeight,
+    lineHeight: style.lineHeight,
   };
 };
 
@@ -48,6 +49,7 @@ it("the Agent badge of a reply, of a row of the Room's agents and of the mention
     radius: "calc(var(--radius) * 0.6)",
     fontSize: "var(--text-xs)",
     fontWeight: "var(--font-weight-normal)",
+    lineHeight: "var(--leading-normal)",
   });
   expect(look(row)).toEqual(look(reply));
   expect(look(option)).toEqual(look(reply));
