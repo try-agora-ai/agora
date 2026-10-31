@@ -33,3 +33,65 @@ it.each<{ name: string; actor: ApprovalActor; accountOwner: string | null; expec
 ])("decide a personal write, $name: $expected", ({ actor, accountOwner, expected }) => {
   expect(canDecideApproval(actor, active("member"), { accountOwner })).toBe(expected);
 });
+
+// fails if: a request for the requester's own account is approved by hand, by them or anyone, is not approved by their
+// connecting it, cannot be dismissed by them or can by another member, or a write is approved by a connection (#626)
+it.each<{
+  name: string;
+  kind: "write" | "account";
+  decision: "approve" | "decline" | "approve_by_connection";
+  accountOwner: string;
+  expected: boolean;
+}>([
+  {
+    name: "an account request approved by hand by its requester",
+    kind: "account",
+    decision: "approve",
+    accountOwner: "ada",
+    expected: false,
+  },
+  {
+    name: "an account request approved by its requester's connection",
+    kind: "account",
+    decision: "approve_by_connection",
+    accountOwner: "ada",
+    expected: true,
+  },
+  {
+    name: "an account request dismissed by its requester",
+    kind: "account",
+    decision: "decline",
+    accountOwner: "ada",
+    expected: true,
+  },
+  {
+    name: "an account request dismissed by another member",
+    kind: "account",
+    decision: "decline",
+    accountOwner: "bea",
+    expected: false,
+  },
+  {
+    name: "an account request approved by another's connection",
+    kind: "account",
+    decision: "approve_by_connection",
+    accountOwner: "bea",
+    expected: false,
+  },
+  {
+    name: "a write approved by a connection",
+    kind: "write",
+    decision: "approve_by_connection",
+    accountOwner: "ada",
+    expected: false,
+  },
+  {
+    name: "a personal write approved by hand by its owner",
+    kind: "write",
+    decision: "approve",
+    accountOwner: "ada",
+    expected: true,
+  },
+])("$name: $expected", ({ kind, decision, accountOwner, expected }) => {
+  expect(canDecideApproval(ada, active("member"), { accountOwner, kind, decision })).toBe(expected);
+});
