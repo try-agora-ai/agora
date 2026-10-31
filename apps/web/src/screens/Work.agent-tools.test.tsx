@@ -1,7 +1,7 @@
 import type { AgentResponse } from "@agora/contracts";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { NO_ROOMS, renderApp, SIGNED_IN, USER } from "../testing/render-app.tsx";
+import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 // #390 (P8): whoever edits an agent picks its Tools in the editor, as design/379-tools draws Edit agent · Tools.
 
@@ -85,11 +85,40 @@ it("Edit agent saves the Tools picked, and the new version shows them checked", 
   expect(await within(again).findByRole("checkbox", { name: /Linear/ })).toBeChecked();
 });
 
-// fails if: the editor of a workspace without Tools leaves the section out, or does not say where to add one
-it("without Tools in the workspace, the section says to add one in Library → Tools", async () => {
+// fails if: the editor of a workspace without Tools leaves the section out, or its empty state does not lead to
+// Library → Tools (#647)
+it("without Tools in the workspace, the section links to Library → Tools, which closes the editor", async () => {
   renderApp(
     {
       "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([ATLAS]),
+      "/api/agents/models": MODELS,
+      "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+    },
+    "/library/agents",
+  );
+
+  const form = await editAtlas();
+  const tools = await within(form).findByRole("group", { name: "Tools" });
+  expect(await within(tools).findByText(/^No tools in Acme yet\. Add one in/)).toHaveTextContent(
+    "No tools in Acme yet. Add one in Library → Tools, then pick it here.",
+  );
+  expect(within(form).queryByRole("checkbox")).toBeNull();
+  const link = within(tools).getByRole("link", { name: "Library → Tools" });
+  expect(link).toHaveAttribute("href", "/library/tools");
+  fireEvent.click(link);
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(window.location.pathname).toBe("/library/tools");
+});
+
+// fails if: the empty Tools section links someone who is not an Owner to a page they get Page not found on (#647)
+it("for an agent creator who is not an Owner, the empty Tools section says who adds Tools, without a link", async () => {
+  renderApp(
+    {
+      "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } },
       "/api/rooms": NO_ROOMS,
       "/api/agents": catalog([ATLAS]),
       "/api/agents/models": MODELS,
@@ -99,11 +128,33 @@ it("without Tools in the workspace, the section says to add one in Library → T
   );
 
   const form = await editAtlas();
-
+  const tools = await within(form).findByRole("group", { name: "Tools" });
   expect(
-    await within(form).findByText("No tools in Acme yet. Add one in Library → Tools, then pick it here."),
+    await within(tools).findByText(
+      "No tools in Acme yet. An Owner adds them in Library → Tools, then you pick them here.",
+    ),
   ).toBeVisible();
-  expect(within(form).queryByRole("checkbox")).toBeNull();
+  expect(within(tools).queryByRole("link")).toBeNull();
+});
+
+// fails if: the Tools section does not count the Tools already picked, or the count does not follow a new pick (#647)
+it("the Tools section counts the Tools picked", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/agents": catalog([{ ...ATLAS, tools: [{ id: LINEAR.id, name: "Linear" }] }]),
+      "/api/agents/models": MODELS,
+      "/api/agents/tools": { status: 200, body: { tools: [LINEAR, SUPPORT] } },
+    },
+    "/library/agents",
+  );
+
+  const form = await editAtlas();
+  const tools = await within(form).findByRole("group", { name: "Tools" });
+  expect(await within(tools).findByText("1 selected")).toBeVisible();
+  fireEvent.click(within(tools).getByRole("checkbox", { name: /Support desk/ }));
+  expect(within(tools).getByText("2 selected")).toBeVisible();
 });
 
 // fails if: the API's refusal of a Tool does not show in the Tools section, or the form closes and loses the choice
