@@ -96,6 +96,13 @@ const replyText = async () => {
   return article;
 };
 
+/** #435: "N sources" at the end of the reply opens Room context, whose list of sources is the reply's. */
+const openSources = (article: HTMLElement, label: string) => {
+  fireEvent.click(within(article).getByRole("button", { name: label }));
+  const panel = screen.getByRole("complementary", { name: "Room context" });
+  return within(panel).getByRole("region", { name: "Sources" });
+};
+
 // fails if: the mark shows as text, or the citation does not show the passage kept in it on hover
 it("a message with a citation shows the number and, on hover, the passage", async () => {
   renderReply({ text: "Onboarding drop-off is above target. :cite[1]", citations: [ROADMAP] });
@@ -142,7 +149,7 @@ it("focusing a number shows the passage, and each opens its origin in another ta
 });
 
 // fails if: a source cited twice shows twice, or the list does not follow the numbers
-it("the list at the end of the message has each cited source once, in the order of the numbers", async () => {
+it("N sources at the end of the message opens Room context with each cited source once, in the order of the numbers", async () => {
   renderReply({
     text: "Drop-off is high :cite[1]. Pricing and support :cite[2,3]. Again, drop-off :cite[1].",
     citations: [SUPPORT, ROADMAP, PRICING],
@@ -159,12 +166,14 @@ it("the list at the end of the message has each cited source once, in the order 
     "Source 3: Support plan.pdf, Files",
     "Source 1: Roadmap, Notion",
   ]);
-  const sources = within(article).getByRole("region", { name: "Sources" });
+  expect(within(article).queryByRole("region", { name: "Sources" })).toBeNull();
+  const sources = openSources(article, "3 sources");
   expect(
     within(sources)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
   ).toEqual(["1NRoadmapNotion", "2Pricing reviewGoogle Drive", "3Support plan.pdfFiles"]);
+  expect(screen.getByRole("tab", { name: "Room context" })).toHaveAttribute("aria-selected", "true");
 });
 
 // fails if: a reply posted before #250, without citations, reads differently than it did
@@ -174,6 +183,7 @@ it("an agent's reply without citations reads as before, with no number and no li
   const article = await replyText();
   expect(within(article).getByTestId("message-text").textContent).toBe("Friday works for the review.");
   expect(within(article).queryByRole("region", { name: "Sources" })).toBeNull();
+  expect(within(article).queryByRole("button", { name: /sources?$/ })).toBeNull();
   expect(within(article).queryAllByRole("link")).toEqual([]);
 });
 
@@ -212,7 +222,7 @@ it("a citation of a document deleted at the source says so and opens nothing; ea
   expect(within(card).getByText("Deleted in Notion")).toBeTruthy();
   expect(within(card).queryByRole("link", { name: "Open in Notion" })).toBeNull();
 
-  const sources = within(article).getByRole("region", { name: "Sources" });
+  const sources = openSources(article, "2 sources");
   const [first, second] = within(sources).getAllByRole("listitem");
   expect(first?.textContent).toBe("1NRoadmapNotion · Product wikiDeleted in Notion");
   expect(first?.querySelector("a")).toBeNull();
@@ -277,8 +287,37 @@ it("a citation of a file sent says who sent it", async () => {
   );
 
   const article = await replyText();
-  const sources = within(article).getByRole("region", { name: "Sources" });
+  const sources = openSources(article, "1 source");
   await waitFor(() =>
     expect(within(sources).getByRole("listitem").textContent).toBe("3Support plan.pdfFiles · Uploaded by Ana Souza"),
   );
+});
+
+// fails if: the reply does not show the version of the agent that wrote it, or shows one for a reply written before the
+// version travelled with it (#435)
+it.each([
+  { agentVersion: 3, tag: "v3" },
+  { agentVersion: undefined, tag: null },
+])("the reply shows v{n} of the agent that wrote it beside the Agent badge: $tag", async ({ agentVersion, tag }) => {
+  renderReply({ text: "Friday works for the review.", ...(agentVersion !== undefined && { agentVersion }) });
+
+  const article = await replyText();
+  const header = within(article).getByText("Agent").parentElement;
+  if (!header) throw new Error("no header");
+  if (tag === null) expect(within(header).queryByText(/^v\d+$/)).toBeNull();
+  else expect(within(header).getByText(tag)).toHaveAttribute("title", "The version of Atlas that wrote this reply");
+});
+
+// fails if: Room context and Room settings are not two views of the same panel, so the person cannot move between them
+it("Room context and Room settings are tabs of the same side panel", async () => {
+  renderReply({ text: "Drop-off is high :cite[1].", citations: [ROADMAP] });
+
+  openSources(await replyText(), "1 source");
+  fireEvent.click(screen.getByRole("tab", { name: "Room settings" }));
+
+  expect(await screen.findByRole("complementary", { name: "Room settings" })).toBeVisible();
+  expect(screen.queryByRole("complementary", { name: "Room context" })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "Room context" }));
+  const panel = screen.getByRole("complementary", { name: "Room context" });
+  expect(within(within(panel).getByRole("region", { name: "Sources" })).getAllByRole("listitem")).toHaveLength(1);
 });

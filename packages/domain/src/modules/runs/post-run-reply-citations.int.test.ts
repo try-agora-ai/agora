@@ -87,6 +87,7 @@ it("the reply posted carries the citations of its marks, and a ref the run did n
     {
       text: "The review is on Thursday :cite[1] and we ship on Friday :cite[2].",
       replyToSeq: requestSeq,
+      agentVersion: 1,
       citations: [
         {
           number: 1,
@@ -129,7 +130,7 @@ it("posting the reply again writes neither a second message nor a second set of 
   expect(again).toEqual({ ok: true, value: { outcome: "posted", resent: true } });
   const { ref: _ref, ...cited } = plan;
   expect(await agentMessages(deps, owner, roomId)).toEqual([
-    { text: "Friday :cite[1].", replyToSeq: requestSeq, citations: [{ number: 1, ...cited }] },
+    { text: "Friday :cite[1].", replyToSeq: requestSeq, agentVersion: 1, citations: [{ number: 1, ...cited }] },
   ]);
 });
 
@@ -140,5 +141,7 @@ it("a reply that cites nothing is posted as before, without citations", async ()
 
   await postRunReply(deps, owner, { runId, text: "Friday.", sources: [plan] });
 
-  expect(await agentMessages(deps, owner, roomId)).toEqual([{ text: "Friday.", replyToSeq: requestSeq }]);
+  expect(await agentMessages(deps, owner, roomId)).toEqual([
+    { text: "Friday.", replyToSeq: requestSeq, agentVersion: 1 },
+  ]);
 });

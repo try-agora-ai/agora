@@ -175,6 +175,35 @@ it("the reply of a run reads in the log as a message of the agent with the seq o
   expect(events.at(-1)).toMatchObject({ type: "run.state_changed", payload: { status: "done" } });
 });
 
+// fails if: the reply does not say the version of the agent that wrote it, or says the agent's current one after an
+// edit (#435)
+it("the reply of a run says the version of the agent that wrote it, also once the agent is edited", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada: owner, roomId, atlasId } = await scenario(app, deps);
+  await post(app, owner.session, `/rooms/${roomId}/messages`, mentioningAtlas(atlasId));
+  const [launched] = deps.runLauncher.launched;
+  if (!launched) throw new Error("no run was launched");
+  const auth = { userId: launched.requestedBy, workspaceId: launched.workspaceId, role: launched.role };
+  await changeRunState(deps, auth, { runId: launched.runId, status: "working" });
+  await postRunReply(deps, auth, { runId: launched.runId, text: "Friday." });
+  const edited = await app.request(`/agents/${atlasId}`, {
+    method: "PUT",
+    headers: json(owner.session),
+    body: JSON.stringify({ name: "Atlas", description: "", instructions: "Be briefer.", model: "test-small" }),
+  });
+  expect(await expectJson(edited, 200, AgentResponse)).toMatchObject({ version: 2 });
+
+  const { events } = await expectJson(
+    await app.request(`/rooms/${roomId}/events`, { headers: owner.session }),
+    200,
+    RoomEventsResponse,
+  );
+
+  const reply = events.find((event) => event.type === "message.posted" && event.author.type === "agent");
+  expect(reply?.type === "message.posted" && reply.payload.agentVersion).toBe(1);
+});
+
 // fails if: the citations of a run's reply (#250) do not reach the web, or reach it with the ids as the database keeps
 // them instead of as the API names them
 it("the reply of a run reads in the log with its citations, in the ids of the API", async () => {
@@ -231,6 +260,7 @@ it("the reply of a run reads in the log with its citations, in the ids of the AP
   expect(reply?.payload).toEqual({
     text: "Friday :cite[1] :cite[2].",
     replyToSeq: 2,
+    agentVersion: 1,
     citations: [
       {
         number: 1,

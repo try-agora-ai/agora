@@ -18,6 +18,7 @@ import {
   type RefusedMention,
   renameRoom,
 } from "@/lib/api.ts";
+import { citedSources } from "@/lib/citations.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { nameAfter, type OpenedMember } from "@/lib/room-members.ts";
@@ -35,8 +36,10 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FirstAgentButton } from "./first-agent-button.tsx";
 import { PeopleGroup } from "./people-group.tsx";
 import { ReadOnlyBar } from "./read-only-bar.tsx";
+import { RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
+import type { SidePanelView } from "./side-panel-header.tsx";
 import { WorkHeader } from "./work-header.tsx";
 
 type Props = {
@@ -117,11 +120,30 @@ export function RoomView({
     showSettings(opened, opener);
     setStep(opened);
   };
+  // #435: Room context, the other view of the same panel: the sources of the reply whose "N sources" opened it.
+  const [contextOpen, setContextOpen] = useState(false);
+  const [contextSeq, setContextSeq] = useState<number | null>(null);
   const showSettings = (section: SettingsSection, opener: Element | null = document.activeElement) => {
     // A click does not focus a button in every browser: the trigger comes with it when it can.
-    if (settings === null && opener instanceof HTMLElement) settingsOpener.current = opener;
+    if (settings === null && !contextOpen && opener instanceof HTMLElement) settingsOpener.current = opener;
+    setContextOpen(false);
     setSettings(section);
     showSettingsSection(section);
+  };
+  /** Room context in place of Room settings, keeping who opened the panel for the focus when it closes. */
+  const showContext = (opener: Element | null = document.activeElement) => {
+    if (settings === null && !contextOpen && opener instanceof HTMLElement) settingsOpener.current = opener;
+    setSettings(null);
+    setStep(null);
+    showSettingsSection(null);
+    setContextOpen(true);
+  };
+  const showView = (view: SidePanelView) => (view === "context" ? showContext() : showSettings("people"));
+  const closeContext = () => {
+    setContextOpen(false);
+    const opener = settingsOpener.current;
+    settingsOpener.current = null;
+    (opener?.isConnected ? opener : settingsGear.current)?.focus();
   };
   const closeSettings = () => {
     setSettings(null);
@@ -170,6 +192,12 @@ export function RoomView({
     },
     [removed],
   );
+  // #435: through a ref, as the names: the refusal is made once, and Room settings opens with what the Room has then.
+  const viewAgents = useRef<() => void>(() => undefined);
+  viewAgents.current = () => {
+    setStep(null);
+    showSettings("agents");
+  };
   // Names come through a ref: the refusal of a mention says who, by the name the Room knows now (#17).
   const mentionName = useRef<(mention: { type: "agent" | "user"; id: string }) => string | undefined>(() => undefined);
   const onRefused = useCallback(
@@ -185,7 +213,12 @@ export function RoomView({
             : mention
               ? "Someone mentioned is no longer available in this Room. Remove the mention to send."
               : message;
-      composer.current?.giveBack(outgoing.text, why, outgoing.mentions?.mentionSpans);
+      // #435: an agent no longer mentionable leads to the Room's agents, where the person sees who is left.
+      const action =
+        code !== "agent_queue_full" && mention?.type === "agent"
+          ? { label: "View Room agents", onClick: () => viewAgents.current() }
+          : undefined;
+      composer.current?.giveBack(outgoing.text, why, outgoing.mentions?.mentionSpans, action);
     },
     [],
   );
@@ -422,6 +455,21 @@ export function RoomView({
     return failureText(result.failure);
   }
 
+  // #435: the reply Room context lists, with what its citations are now (#285).
+  const contextEvent = log.events.find((event) => event.seq === contextSeq);
+  const contextReply =
+    contextEvent?.type === "message.posted" && contextEvent.author.type === "agent"
+      ? {
+          agentName: agentName(contextEvent.author.id),
+          citations: citedSources(
+            room.id,
+            contextEvent.seq,
+            contextEvent.payload.citations ?? [],
+            citationStates.get(contextEvent.seq),
+          ),
+        }
+      : null;
+
   return (
     <div className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
@@ -457,6 +505,10 @@ export function RoomView({
           notices={notices}
           nameOf={nameOf}
           stickToBottom={stickToBottom}
+          onSources={(seq) => {
+            setContextSeq(seq);
+            showContext();
+          }}
           emptyPeople={
             <PeopleGroup
               who="room"
@@ -507,12 +559,16 @@ export function RoomView({
           />
         )}
       </div>
+      {settings === null && contextOpen && (
+        <RoomContext roomName={roomName} reply={contextReply} onView={showView} onClose={closeContext} />
+      )}
       {settings !== null && (
         <RoomSettings
           roomName={roomName}
           section={settings}
           onSection={(section) => showSettings(section)}
           onClose={closeSettings}
+          onView={showView}
           step={step}
           onStep={setStep}
           adding={{

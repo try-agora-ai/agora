@@ -1,5 +1,5 @@
 import { RenameRoomBody, type RoomResponse, type RoomToolListResponse } from "@agora/contracts";
-import { Bot, ChevronRight, Pencil, Plus, UserPlus, Users, XIcon } from "lucide-react";
+import { Bot, ChevronRight, Pencil, Plus, UserPlus } from "lucide-react";
 import {
   type ComponentProps,
   type FormEvent,
@@ -21,6 +21,7 @@ import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.t
 import { Notice } from "./notice.tsx";
 import { RoomSettingsStep } from "./room-settings-step.tsx";
 import { RoomToolRow } from "./room-tool-row.tsx";
+import { SidePanelHeader, type SidePanelView } from "./side-panel-header.tsx";
 
 type Member = RoomResponse["members"][number];
 type Agent = RoomResponse["agents"][number];
@@ -30,6 +31,8 @@ type Props = {
   section: SettingsSection;
   onSection: (section: SettingsSection) => void;
   onClose: () => void;
+  /** #435: the other views of the side panel; without it, Room settings is the only one. */
+  onView?: (view: SidePanelView) => void;
   /** The step of adding open in place of the sections (#421), or `null`. */
   step: SettingsStep | null;
   onStep: (step: SettingsStep | null) => void;
@@ -183,25 +186,8 @@ export function RoomSettings(props: Props) {
     >
       {/* Above the presence mark of the faces scrolled under it, which shadcn's Avatar raises to z-10. */}
       <div className="sticky top-0 z-20 bg-muted">
-        <header className="flex h-13 shrink-0 items-center gap-2 px-4 pt-4">
-          {/* #419: the bar of the side panel's views. Room settings is the only one the Room has today; Metis (#5) and
-              Sources join it when they exist. */}
-          <div role="tablist" aria-label="Side panel views" className="flex items-center gap-1">
-            <button
-              type="button"
-              role="tab"
-              aria-selected
-              className="flex h-9 items-center gap-2 rounded-lg bg-background px-2 text-sm leading-normal"
-            >
-              <Users aria-hidden className="size-[18px]" />
-              Room settings
-            </button>
-          </div>
-          <span className="flex-1" />
-          <Button variant="ghost" size="icon-sm" aria-label="Close Room settings" onClick={props.onClose}>
-            <XIcon className="size-[18px]" />
-          </Button>
-        </header>
+        {/* #419: the bar of the side panel's views; #435, Room context beside Room settings. Metis (#5) joins it. */}
+        <SidePanelHeader view="settings" onView={props.onView} onClose={props.onClose} />
         {step === null && (
           <>
             <div className="flex flex-col gap-2 px-5 pt-6 pb-4">

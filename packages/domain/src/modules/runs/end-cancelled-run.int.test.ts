@@ -56,7 +56,7 @@ it("the text of a cancelled run, ended twice, enters the Room once with the noti
   expect(await logOf(deps, owner, roomId)).toEqual([
     { status: "queued" },
     { status: "working" },
-    { text: "Na reunião decidimos\n\nAtlas was stopped before finishing.", replyToSeq: requestSeq },
+    { text: "Na reunião decidimos\n\nAtlas was stopped before finishing.", replyToSeq: requestSeq, agentVersion: 1 },
     { status: "cancelled", reason: "partial_posted", requestedBy: owner.userId },
   ]);
   expect(await listRunsNeedingAttention(deps, owner, { roomId })).toEqual({ ok: true, value: [] });
@@ -110,7 +110,7 @@ it("a run whose reply was already posted stays done when its cancellation comes 
   expect(await logOf(deps, owner, roomId)).toEqual([
     { status: "queued" },
     { status: "working" },
-    { text: "Resumo completo.", replyToSeq: requestSeq },
+    { text: "Resumo completo.", replyToSeq: requestSeq, agentVersion: 1 },
     { status: "done" },
   ]);
 });
