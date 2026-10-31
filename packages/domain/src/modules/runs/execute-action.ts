@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { agentTools, listRoomTools, markToolNeedsReconnecting, type RoomTool } from "../library/index.ts";
+import { listRoomTools, markToolNeedsReconnecting, type RoomTool, runToolIds } from "../library/index.ts";
 import { findEventByEventId, findPermissionsVersion, lockRoom } from "../rooms/index.ts";
 import { type ActDeps, type ActionResult, finished, recorded, requireApproval } from "./action-end.ts";
 import { hashOfArgs } from "./approval-args.ts";
@@ -139,7 +139,8 @@ async function toolAllowed(
 ): Promise<RoomTool | undefined> {
   if ((await findPermissionsVersion(tx, auth, run.roomId)) !== permissionsVersion) return undefined;
   if (!(await runMayAnswer({ db: tx, logger: deps.logger }, auth, run)).ok) return undefined;
-  const agentToolIds = (await agentTools.versionToolIds(tx, auth, [run.agentVersionId])).get(run.agentVersionId) ?? [];
+  // #644: the Tools of the version and of its Skills, as the run was offered them (ADR-0080).
+  const agentToolIds = await runToolIds(tx, auth, run.agentVersionId);
   const tool = (await listRoomTools(tx, auth, run.roomId, agentToolIds)).find((each) => each.id === approval.toolId);
   const operation = tool?.operations.find((each) => each.name === approval.operation);
   return operation !== undefined && operation.access !== "read" ? tool : undefined;
@@ -154,7 +155,13 @@ async function call(
   args: Record<string, unknown>,
 ): Promise<{ status: "executed" | "failed"; result: string; reached: boolean }> {
   const token = await deps.toolTokens.readToolToken({ workspaceId: auth.workspaceId, credentialId: tool.credentialId });
-  if (!token.ok) return { status: "failed", result: VAULT_UNAVAILABLE, reached: false };
+  if (!token.ok) {
+    if (token.error.code !== "credential_invalid")
+      return { status: "failed", result: VAULT_UNAVAILABLE, reached: false };
+    // #642 (ADR-0077): the vault's renewal met `invalid_grant`, which is the server refusing the account too.
+    await markToolNeedsReconnecting(deps, auth, tool, tool.credentialGrant);
+    return { status: "failed", result: TOKEN_REFUSED, reached: false };
+  }
   const called = await deps.toolServer.callOperation(
     { url: tool.serverUrl, token: token.value.token },
     { operation, args, timeoutMs: WRITE_TIMEOUT_MS },

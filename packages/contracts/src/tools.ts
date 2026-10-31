@@ -37,6 +37,36 @@ export const ClassifyToolOperationsBody = z.strictObject({
  */
 export const ReplaceToolTokenBody = z.strictObject({ token: ToolToken, accountName: AccountName.optional() });
 
+/**
+ * #642: body of `POST /library/tools/oauth/start`: the Tool an Owner connects by the OAuth of its MCP server, created
+ * at the return with the account authorized there. The answer is `StartConnectionResponse`.
+ */
+export const StartToolOAuthBody = z.strictObject({
+  name: z.string().trim().min(1).max(80),
+  serverUrl: z.string().trim().min(1).max(2048),
+  audience: ToolAudienceBody,
+});
+
+/**
+ * #642: why the return of a Tool's OAuth did not create or reconnect it, in the `error` of the web's address it
+ * redirects to: those of a source's return (`ConnectionErrorCode`), the Tool or the audience gone, and the server's
+ * refusals when the Run Worker listed its operations (`tool_oauth_unavailable`: no token could be read for it).
+ */
+export const ToolOAuthErrorCode = z.enum([
+  "oauth_state_invalid",
+  "oauth_denied",
+  "oauth_code_refused",
+  "provider_unavailable",
+  "forbidden",
+  "tool_not_found",
+  "audience_not_found",
+  "tool_server_refused",
+  "tool_server_unavailable",
+  "tool_token_refused",
+  "tool_oauth_unavailable",
+]);
+export type ToolOAuthErrorCode = z.infer<typeof ToolOAuthErrorCode>;
+
 /** The Tool of the routes under `/library/tools/:toolId`. */
 export const ToolParam = z.strictObject({ toolId: ToolId });
 
@@ -65,6 +95,8 @@ export const ToolResponse = z.strictObject({
   needsReconnecting: z.boolean(),
   /** #405: when the server first refused that token; null while it needs no reconnecting, or for a refusal before #405. */
   needsReconnectingSince: z.iso.datetime().nullable(),
+  /** #642: reconnected by a new API key (`POST …/token`) or by the server's OAuth (`POST …/reconnect`). */
+  authMethod: z.enum(["api_key", "oauth"]),
   operations: z.array(ToolOperationResponse),
 });
 export type ToolResponse = z.infer<typeof ToolResponse>;

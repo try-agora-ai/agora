@@ -1,8 +1,10 @@
+import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries, findAgentVersionById } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
+import { listRunSkills, type RunSkill } from "../library/index.ts";
 import { findRoomRoster, listMessagesUpTo, type RoomMessage, type RoomRoster } from "../rooms/index.ts";
 import { activityBoardSection } from "./activity-board.ts";
 import { findRun } from "./runs.repo.ts";
@@ -73,6 +75,27 @@ function contextSection(now: Date, agentName: string, roster: RoomRoster): strin
 }
 
 /**
+ * #644 (D2 of epic #643): the section after the agent's instructions with its Skills, each with its name and "when to
+ * use", and the Collections of it the Room uses, which `search_library` reaches; none without a Skill.
+ */
+function skillsSection(skills: RunSkill[]): string | null {
+  if (skills.length === 0) return null;
+  const blocks = skills.map((skill) =>
+    [
+      // The name is the Owner's text: a quote in it would close the attribute.
+      `<skill name="${skill.name.replaceAll('"', "'")}">`,
+      `When to use: ${skill.whenToUse}`,
+      skill.instructions,
+      ...(skill.collectionNames.length > 0
+        ? [`Search these Collections with search_library: ${skill.collectionNames.join(", ")}.`]
+        : []),
+      "</skill>",
+    ].join("\n"),
+  );
+  return [`Skills you have. Follow a Skill's instructions when its "When to use" applies:`, ...blocks].join("\n\n");
+}
+
+/**
  * The context of a run: the section of when and where it is (#315), the instructions of the agent's version the run
  * was asked with, and the Room's messages up to the request (`trigger_seq`) in the Room's order, each as
  * `[Mon 2026-01-05 09:00] [Name]: text`. Nothing written after the request goes. #18 decision: of a long
@@ -84,9 +107,12 @@ function contextSection(now: Date, agentName: string, roster: RoomRoster): strin
  *
  * #385: between the section and the instructions, the Room's activity board (`activityBoardSection`), an item of the
  * Room, when another of its runs is open.
+ *
+ * #644: after the instructions, the version's Skills (`skillsSection`), an item of the agent version, which chose them.
+ * The line "run skills used" counts them, never their text (ADR-0014).
  */
 export async function buildRunContext(
-  deps: Pick<Deps, "db" | "clock">,
+  deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
   input: { runId: string; contextTokens: number },
 ): Promise<Result<RunContext, { code: "run_not_found" }>> {
@@ -107,6 +133,17 @@ export async function buildRunContext(
     origin: { kind: "agent_version", agentVersionId: version.id },
     text: version.instructions,
   };
+  const skills = await listRunSkills(deps.db, auth, { agentVersionId: version.id, roomId: run.roomId });
+  const skillsText = skillsSection(skills);
+  const skillItems: ContextItem[] =
+    skillsText === null ? [] : [{ origin: { kind: "agent_version", agentVersionId: version.id }, text: skillsText }];
+  if (skills.length > 0) {
+    deps.logger.info("run skills used", {
+      runId: toPublicId("run", run.id),
+      agentId: toPublicId("agent", run.agentId),
+      skills: skills.length,
+    });
+  }
   const boardText = await activityBoardSection(deps, auth, run, stampOf);
   const board: ContextItem[] =
     boardText === null ? [] : [{ origin: { kind: "room", roomId: run.roomId }, text: boardText }];
@@ -141,9 +178,9 @@ export async function buildRunContext(
     upTo = oldest.seq - 1;
   }
 
-  checkRunContext(run, [section, ...board, instructions, ...lines]);
+  checkRunContext(run, [section, ...board, instructions, ...skillItems, ...lines]);
   return ok({
-    systemPrompt: [section, ...board, instructions].map((item) => item.text).join("\n\n"),
+    systemPrompt: [section, ...board, instructions, ...skillItems].map((item) => item.text).join("\n\n"),
     model: version.model,
     messages: lines.reverse().map((line) => line.text),
     contextSectionTokens: tokensOf(section.text),

@@ -905,6 +905,8 @@ model {
   agora.api.library -> agora.api.roomEngine 'vincula e desvincula Collections da Room pelo appendEvent, na mesma transação (collection.added, collection.removed)'
   agora.api.library -> agora.oauth 'guarda, troca e retira o token de uma Tool, provedor mcp; nunca o lê (#382, ADR-0063)'
   agora.api.library -> mcpExterno 'lista as operações de uma Tool com o token recebido, só https em endereço público (#382, ADR-0063)'
+  agora.api.library -> agora.oauth 'inicia e completa o OAuth de uma Tool (provedor mcp), com o client do catálogo quando há; troca a credencial ao reconectar (#642, ADR-0077)'
+  agora.api.library -[async]-> temporal 'pede ao Run Worker as operações de uma Tool por OAuth e espera a resposta (#642, ADR-0077)'
 
   temporal -[async]-> agora.runWorker.runExecutor 'entrega tarefas do workflow'
   agora.runWorker.runExecutor -> agora.runWorker.gate.g0 'G0: permissões da Room (a cada step e em toda retomada)'
@@ -925,6 +927,7 @@ model {
   agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'rotula ou retém cada tool result (durante o G3)'
   agora.runWorker.toolGateway -> mcpExterno 'operações das Tools por Streamable HTTP, com o token da conta da Tool: a leitura no laço (#384), a escrita aprovada uma vez (#386)'
   agora.runWorker.toolGateway -> agora.oauth 'lê o token de uma Tool (provedor mcp) com o token run-worker, a cada chamada (#384, ADR-0063)'
+  agora.runWorker.toolGateway -> mcpExterno 'lista as operações de uma Tool por OAuth para a API, com o token que só ele lê (#642, ADR-0077)'
   agora.runWorker.toolGateway -[dados]-> agora.postgres 'Tools da agent version que valem na Room, com a versão das permissões; marca a Connection a reconectar no 401'
   agora.runWorker.retrievalTools -[dados]-> agora.postgres 'recortes das Collections permitidas'
   agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias), com traceparent e o id do run no baggage (#332)'

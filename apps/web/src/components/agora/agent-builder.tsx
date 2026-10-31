@@ -2,10 +2,11 @@ import {
   AgentBody,
   type AgentResponse,
   type AgentRoomsResponse,
+  type AgentSkillChoiceListResponse,
   type AgentToolChoiceListResponse,
   type ModelListResponse,
 } from "@agora/contracts";
-import { Bot, ChevronDown, ChevronLeft, Wrench } from "lucide-react";
+import { Bot, ChevronDown, ChevronLeft, MessageSquare, Wrench } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -20,11 +21,12 @@ import {
   createAgent,
   editAgent,
   fetchAgentRooms,
+  fetchAgentSkillChoices,
   fetchAgents,
   fetchAgentToolChoices,
   fetchModels,
 } from "@/lib/api.ts";
-import { AGENTS_PATH, TOOLS_PATH } from "@/lib/route.ts";
+import { AGENTS_PATH, editAgentPath, TOOLS_PATH } from "@/lib/route.ts";
 import { markOf } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
@@ -38,6 +40,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
+import { SkillPicker } from "./skill-picker.tsx";
 import { ToolOption } from "./tool-option.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
@@ -51,6 +54,8 @@ type Common = {
   go: (path: string) => void;
   /** Holds a move inside Work while there are unsaved changes; `null` lets every move through. */
   guardLeave: (guard: ((next: string) => boolean) | null) => void;
+  /** #649: opens a Room to try the saved agent in; resolves with what to show when it could not. */
+  onTry: (agent: { id: string; name: string }) => Promise<string | null>;
   /** #647: the empty Tools section links to Library → Tools only for who may open it (an Owner). */
   canOpenTools: boolean;
   /** The connection band, under the header (#121). */
@@ -62,8 +67,8 @@ type Props = Common & {
   agentId: string | null;
 };
 
-// The text fields; the Tools are picked in their own section (#390).
-type AgentField = Exclude<keyof AgentBody, "toolIds">;
+// The text fields; the Tools (#390) and the Skills (#645) are picked in their own sections.
+type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds">;
 type Draft = Record<AgentField, string>;
 
 const FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model"];
@@ -140,11 +145,17 @@ function BuilderForm({
   guardLeave,
   canOpenTools,
   banner,
+  onTry,
 }: Common & { agent: AgentResponse | null }) {
   const initial = draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
   const [toolIds, setToolIds] = useState<string[]>(initialTools);
+  const initialSkills = agent?.skills.map((skill) => skill.id) ?? [];
+  const [skillIds, setSkillIds] = useState<string[]>(initialSkills);
+  const [skillsError, setSkillsError] = useState<string | null>(null);
+  /** #645: the workspace's active Skills to pick; `undefined` while being read. */
+  const [skills, setSkills] = useState<AgentSkillChoiceListResponse["skills"] | "failed" | undefined>();
   const [errors, setErrors] = useState<Partial<Record<AgentField, string>>>({});
   const [toolsError, setToolsError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -163,7 +174,9 @@ function BuilderForm({
   const toolsChanged =
     toolIds.length !== initialTools.length || toolIds.some((toolId) => !initialTools.includes(toolId));
   // Trimmed, as the API keeps them and as What changed compares them: a space at the end is not a new version.
-  const dirty = FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) || toolsChanged;
+  const skillsChanged =
+    skillIds.length !== initialSkills.length || skillIds.some((skillId) => !initialSkills.includes(skillId));
+  const dirty = FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) || toolsChanged || skillsChanged;
 
   const modelReading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchModels(client, signal), [client]),
@@ -183,6 +196,12 @@ function BuilderForm({
       if (result.ok) setTools(result.value.tools);
       else if (result.failure === "unauthenticated") onSignedOut();
       else setTools("failed");
+    });
+    void fetchAgentSkillChoices(client, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.ok) setSkills(result.value.skills);
+      else if (result.failure === "unauthenticated") onSignedOut();
+      else setSkills("failed");
     });
     return () => controller.abort();
   }, [client, onSignedOut]);
@@ -239,6 +258,10 @@ function BuilderForm({
     (Array.isArray(tools) ? tools.find((tool) => tool.id === id)?.name : undefined) ??
     agent?.tools.find((tool) => tool.id === id)?.name ??
     id;
+  const skillName = (id: string) =>
+    (Array.isArray(skills) ? skills.find((skill) => skill.id === id)?.name : undefined) ??
+    agent?.skills.find((skill) => skill.id === id)?.name ??
+    id;
 
   function change(key: AgentField, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -252,6 +275,13 @@ function BuilderForm({
     setToolsError(null);
   }
 
+  function toggleSkill(skillId: string) {
+    setSkillIds((current) =>
+      current.includes(skillId) ? current.filter((other) => other !== skillId) : [...current, skillId],
+    );
+    setSkillsError(null);
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (keepsUnavailable) {
@@ -260,17 +290,25 @@ function BuilderForm({
     }
     // The same rules the API applies, so a refused field never leaves the page. The Tools go only when they changed:
     // left out, the API keeps the agent's (#384).
-    const checked = AgentBody.safeParse(toolsChanged ? { ...draft, toolIds } : draft);
+    // #645: the Skills likewise.
+    const checked = AgentBody.safeParse({
+      ...draft,
+      ...(toolsChanged && { toolIds }),
+      ...(skillsChanged && { skillIds }),
+    });
     if (!checked.success) {
       const found: Partial<Record<AgentField, string>> = {};
       let toolsIssue: string | null = null;
+      let skillsIssue: string | null = null;
       for (const issue of checked.error.issues) {
         const key = FIELDS.find((field) => field === issue.path[0]);
         if (key !== undefined) found[key] ??= issue.message;
         else if (issue.path[0] === "toolIds") toolsIssue ??= issue.message;
+        else if (issue.path[0] === "skillIds") skillsIssue ??= issue.message;
       }
       setErrors(found);
       setToolsError(toolsIssue);
+      setSkillsError(skillsIssue);
       return;
     }
     // #431: an agent that exists is saved from Review changes; a new one has nothing to compare and is created at once.
@@ -284,7 +322,8 @@ function BuilderForm({
     const result = agent === null ? await createAgent(client, body) : await editAgent(client, agent.id, body);
     setSubmitting(false);
     if (result.ok) {
-      leave(AGENTS_PATH);
+      // #649: a new agent stays in its editor, now saved, where Try it in a Room is offered; an edit goes back to the list.
+      leave(agent === null ? editAgentPath(result.value.id) : AGENTS_PATH);
       return;
     }
     if (result.failure === "unauthenticated") {
@@ -297,6 +336,7 @@ function BuilderForm({
     if (field !== null) setReviewing(null);
     if (field === null) setSubmitError(message);
     else if (field === "toolIds") setToolsError(message);
+    else if (field === "skillIds") setSkillsError(message);
     else setErrors({ [field]: message });
   }
 
@@ -311,6 +351,7 @@ function BuilderForm({
             ? []
             : [{ label: "Model", detail: `${modelName(initial.model)} → ${modelName(draft.model)}` }]),
           ...selectionChange("Tools", initialTools, toolIds, toolName),
+          ...selectionChange("Skills", initialSkills, skillIds, skillName),
         ];
 
   const hint = (key: AgentField, text: string, warning = false) => (
@@ -484,6 +525,16 @@ function BuilderForm({
                   </p>
                 )}
               </fieldset>
+              <SkillPicker
+                skills={skills}
+                current={agent?.skills ?? []}
+                selected={skillIds}
+                onToggle={toggleSkill}
+                disabled={submitting}
+                error={skillsError}
+                canOpenSkills={canOpenTools}
+                go={go}
+              />
               <section className={section}>
                 <h2 className={heading}>Details</h2>
                 <Field className="gap-2">
@@ -537,6 +588,8 @@ function BuilderForm({
           description={draft.description}
           model={draft.model === "" ? null : modelName(draft.model)}
           tools={toolIds.length}
+          saved={agent && { id: agent.id, name: agent.name }}
+          onTry={onTry}
         />
       </div>
       <FormDialog
@@ -620,13 +673,31 @@ function AgentSummary({
   description,
   model,
   tools,
+  saved,
+  onTry,
 }: {
   name: string;
   description: string;
   model: string | null;
   tools: number;
+  /** The agent as saved: only a saved agent can be tried. */
+  saved: { id: string; name: string } | null;
+  onTry: (agent: { id: string; name: string }) => Promise<string | null>;
 }) {
   const shown = name.trim();
+  const [trying, setTrying] = useState(false);
+  const [tryError, setTryError] = useState<string | null>(null);
+
+  async function tryIt(agent: { id: string; name: string }) {
+    setTrying(true);
+    setTryError(null);
+    const message = await onTry(agent);
+    // A Room that opened takes the person away from this page; only a failure comes back here.
+    if (message !== null) {
+      setTrying(false);
+      setTryError(message);
+    }
+  }
   return (
     <aside aria-label="Agent summary" className="flex flex-col gap-4 overflow-y-auto bg-muted/40 px-6 py-8">
       <div className="flex flex-col items-center gap-2 text-center">
@@ -652,6 +723,16 @@ function AgentSummary({
       <p className="text-xs leading-normal text-muted-foreground">
         In a Room, the agent answers when someone mentions it, and uses that Room's Collections.
       </p>
+      {saved && (
+        <div className="flex flex-col gap-3 border-t border-border pt-4">
+          <p className="text-13 leading-5">{`${saved.name} is ready. Try it with you alone in a Room.`}</p>
+          <Button variant="outline" disabled={trying} onClick={() => void tryIt(saved)}>
+            {trying ? <Spinner aria-hidden="true" /> : <MessageSquare aria-hidden />}
+            Try it in a Room
+          </Button>
+          {tryError !== null && <Notice>{tryError}</Notice>}
+        </div>
+      )}
     </aside>
   );
 }

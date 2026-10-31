@@ -28,11 +28,18 @@ export async function replaceToolToken(
   deps: ReplaceDeps,
   auth: AuthContext,
   input: { toolId: string; token: string; accountName?: string | undefined },
-): Promise<Result<ToolView, { code: "tool_not_found" | "provider_unavailable" } | ToolServerRefusal>> {
+): Promise<
+  Result<
+    ToolView,
+    { code: "tool_not_found" | "provider_unavailable" | "tool_auth_method_mismatch" } | ToolServerRefusal
+  >
+> {
   const role = await findActiveRole(deps.db, auth, auth.userId);
   if (!role || !canManageTools({ role })) return err({ code: "tool_not_found" });
   const found = await findToolRecord(deps.db, auth, input.toolId);
   if (!found) return err({ code: "tool_not_found" });
+  // #642: the tokens of a Tool of OAuth come from the server's OAuth and are renewed by the vault; it is reconnected.
+  if (found.authMethod !== "api_key") return err({ code: "tool_auth_method_mismatch" });
 
   const listed = await deps.toolServer.listOperations({ url: found.serverUrl, token: input.token });
   if (!listed.ok) return err(toolServerRefusal(listed.error));

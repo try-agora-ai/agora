@@ -181,7 +181,7 @@ it("an Owner finds Tools in Library Setup", async () => {
     within(setup)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Connections", "Tools"]);
+  ).toEqual(["Connections", "Tools", "Skills"]);
   fireEvent.click(within(setup).getByRole("link", { name: "Tools" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/tools");

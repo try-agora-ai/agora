@@ -1,0 +1,152 @@
+import { expect, it } from "vitest";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { ATLAS } from "../../testing/runs.ts";
+import { createAgent } from "../agents/index.ts";
+import { archiveSkill } from "./archive-skill.ts";
+import { createCollection } from "./create-collection.ts";
+import { createSkill } from "./create-skill.ts";
+import { editSkill } from "./edit-skill.ts";
+import { getSkill } from "./get-skill.ts";
+import { listSkills } from "./list-skills.ts";
+import { restoreSkill } from "./restore-skill.ts";
+import type { SkillFields } from "./skills.repo.ts";
+
+// #644: an Owner creates, edits (a new version) and archives a Skill of the workspace, in Library → Skills.
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const max = { subject: "google-max", email: "max@acme.test", name: "Max" };
+const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
+
+const research: SkillFields = {
+  name: "Customer research",
+  description: "Turns interviews into findings",
+  whenToUse: "Use when the person asks about customer interviews.",
+  instructions: "Quote the customer, then name the pattern.",
+  collectionIds: [],
+  toolIds: [],
+};
+
+// fails if: a Skill is not saved with its version 1, or the list does not show it
+it("an Owner creates a Skill, with its Collection, and the list shows it", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const dataSourceId = deps.libraryIndex.addDataSource(owner.auth.workspaceId, { name: "Notes", kind: "notion" });
+  const collection = await createCollection(deps, owner.auth, { name: "Interviews", items: [{ dataSourceId }] });
+  if (!collection.ok) throw new Error(collection.error.code);
+
+  const created = await createSkill(deps, owner.auth, { ...research, collectionIds: [collection.value.id] });
+
+  expect(
+    created.ok && {
+      name: created.value.name,
+      version: created.value.version,
+      archived: created.value.archived,
+      collections: created.value.collections,
+    },
+  ).toEqual({
+    name: "Customer research",
+    version: 1,
+    archived: false,
+    collections: [{ id: collection.value.id, name: "Interviews" }],
+  });
+  const listed = await listSkills(deps, owner.auth);
+  expect(listed.ok && listed.value.map((skill) => skill.name)).toEqual(["Customer research"]);
+});
+
+// fails if: an edit overwrites the version, saving without a change writes one, or the name stays the old one
+it("an edit writes version 2 with the new name, and the same fields again write nothing", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const created = await createSkill(deps, owner.auth, research);
+  if (!created.ok) throw new Error(created.error.code);
+
+  const edited = await editSkill(deps, owner.auth, created.value.id, { ...research, name: "Interview notes" });
+  const again = await editSkill(deps, owner.auth, created.value.id, { ...research, name: "Interview notes" });
+
+  expect(edited.ok && [edited.value.name, edited.value.version]).toEqual(["Interview notes", 2]);
+  expect(again.ok && again.value.version).toBe(2);
+});
+
+// fails if: two active Skills share a name in other capitals
+it("a second Skill with the same name in other capitals is refused", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  await createSkill(deps, owner.auth, research);
+
+  const second = await createSkill(deps, owner.auth, { ...research, name: "customer RESEARCH" });
+
+  expect(second).toEqual({ ok: false, error: { code: "skill_name_taken" } });
+});
+
+// fails if: archiving does not mark the Skill, an archived one can be edited, or restoring does not bring it back
+it("an Owner archives a Skill, which cannot be edited until restored", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const created = await createSkill(deps, owner.auth, research);
+  if (!created.ok) throw new Error(created.error.code);
+
+  const archived = await archiveSkill(deps, owner.auth, created.value.id);
+  const edit = await editSkill(deps, owner.auth, created.value.id, { ...research, instructions: "Other" });
+  const restored = await restoreSkill(deps, owner.auth, created.value.id);
+
+  expect(archived.ok && archived.value.archived).toBe(true);
+  expect(edit).toEqual({ ok: false, error: { code: "skill_archived" } });
+  expect(restored.ok && restored.value.archived).toBe(false);
+});
+
+// fails if: a member creates, reads, edits or archives a Skill, or learns that one exists
+it("a member of the workspace is answered as for no Skill", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, max, "member");
+  const created = await createSkill(deps, owner.auth, research);
+  if (!created.ok) throw new Error(created.error.code);
+  const skillId = created.value.id;
+
+  expect(await createSkill(deps, member.auth, { ...research, name: "Other" })).toEqual({
+    ok: false,
+    error: { code: "forbidden" },
+  });
+  expect(await listSkills(deps, member.auth)).toEqual({ ok: false, error: { code: "forbidden" } });
+  const notFound = { ok: false, error: { code: "skill_not_found" } };
+  expect(await getSkill(deps, member.auth, skillId)).toEqual(notFound);
+  expect(await editSkill(deps, member.auth, skillId, { ...research, instructions: "Other" })).toEqual(notFound);
+  expect(await archiveSkill(deps, member.auth, skillId)).toEqual(notFound);
+});
+
+// fails if: a workspace reads, edits or archives another's Skill, or uses another's Collection
+it("the Owner of another workspace does not see the Skill nor give it a Collection of theirs", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const other = await ownerOfNewWorkspace(deps, bob, "Globex");
+  const created = await createSkill(deps, owner.auth, research);
+  if (!created.ok) throw new Error(created.error.code);
+  const dataSourceId = deps.libraryIndex.addDataSource(other.auth.workspaceId, { name: "Notes", kind: "notion" });
+  const theirs = await createCollection(deps, other.auth, { name: "Theirs", items: [{ dataSourceId }] });
+  if (!theirs.ok) throw new Error(theirs.error.code);
+
+  const notFound = { ok: false, error: { code: "skill_not_found" } };
+  expect(await getSkill(deps, other.auth, created.value.id)).toEqual(notFound);
+  expect(await editSkill(deps, other.auth, created.value.id, research)).toEqual(notFound);
+  expect(await archiveSkill(deps, other.auth, created.value.id)).toEqual(notFound);
+  expect(await listSkills(deps, other.auth)).toEqual({ ok: true, value: [] });
+  expect(await createSkill(deps, owner.auth, { ...research, name: "B", collectionIds: [theirs.value.id] })).toEqual({
+    ok: false,
+    error: { code: "collection_not_found" },
+  });
+});
+
+// fails if: "Used by" leaves out the agent that uses the Skill
+it("a Skill shows the agents that use it", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const created = await createSkill(deps, owner.auth, research);
+  if (!created.ok) throw new Error(created.error.code);
+  const agent = await createAgent(deps, owner.auth, { ...ATLAS, skillIds: [created.value.id] });
+  if (!agent.ok) throw new Error(agent.error.code);
+
+  const read = await getSkill(deps, owner.auth, created.value.id);
+
+  expect(read.ok && read.value.usedBy).toEqual([{ id: agent.value.id, name: "Atlas", archived: false }]);
+});

@@ -1,6 +1,7 @@
 import type { MeResponse } from "@agora/contracts";
 import {
   Activity,
+  Blocks,
   Bot,
   Folder,
   Library,
@@ -31,6 +32,7 @@ import {
   CONNECTIONS_PATH,
   PEOPLE_PATH,
   RUNS_PATH,
+  SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
@@ -67,11 +69,12 @@ type RoomsArea = {
   onNewRoom: () => void;
   /** Daily Library pages and Owner-only Setup (#416). */
   library?: {
-    page: "agents" | "connections" | "collections" | "tools";
+    page: "agents" | "connections" | "collections" | "tools" | "skills";
     onOpenAgents: () => void;
     onOpenConnections: () => void;
     onOpenCollections: () => void;
     onOpenTools: () => void;
+    onOpenSkills: () => void;
     /** The Collections the person sees, for the tree (#425); `null` before they are read. */
     collections: Array<{ id: string; name: string }> | null;
     /** The Collection open, if any. */
@@ -212,6 +215,13 @@ export function AppSidebar(props: Props) {
                     label="Tools"
                     href={TOOLS_PATH}
                     onOpen={props.library.onOpenTools}
+                  />
+                  <Item
+                    state={props.library.page === "skills" ? "active" : "default"}
+                    icon={Blocks}
+                    label="Skills"
+                    href={SKILLS_PATH}
+                    onOpen={props.library.onOpenSkills}
                   />
                 </SidebarMenu>
               </>

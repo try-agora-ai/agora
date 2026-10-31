@@ -16,3 +16,6 @@ export const hashOAuthState = (state: string): string => createHash("sha256").up
  * (BETTER_AUTH_URL). The same address goes in the authorization and in the exchange of the code, as OAuth requires.
  */
 export const oauthRedirectUri = (webOrigin: string): string => `${webOrigin}/api/library/connections/callback`;
+
+/** #642: where a Tool's MCP authorization server sends the browser back, apart from the sources' return. */
+export const toolOAuthRedirectUri = (webOrigin: string): string => `${webOrigin}/api/library/tools/oauth/callback`;

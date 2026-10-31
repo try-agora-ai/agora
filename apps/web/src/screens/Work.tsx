@@ -7,6 +7,7 @@ import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
+import { Notice } from "@/components/agora/notice.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
@@ -23,6 +24,7 @@ import type { ListedRoom } from "@/lib/api.ts";
 import {
   type ApiClient,
   type ApiFailure,
+  addRoomAgent,
   createRoom,
   fetchCollections,
   type fetchRoomEvents,
@@ -42,10 +44,12 @@ import {
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   collectionPath,
+  editAgentPath,
   libraryPageOf,
   NEW_AGENT_PATH,
   roomPath,
   routeOf,
+  SKILLS_PATH,
   TOOLS_PATH,
 } from "@/lib/route.ts";
 
@@ -79,6 +83,8 @@ type Props = {
   onSignOut: () => Promise<string | null>;
   /** Manage → Members, for an Owner. */
   onOpenManage: () => void;
+  /** #648: Manage → Runs with the run open, where the line of a run that failed leads an Owner. */
+  onOpenRun?: (runId: string) => void;
 };
 
 // How often the list of Rooms is read again while no Room is open (#17), or the one open is without access (#310).
@@ -107,6 +113,7 @@ export function Work({
   onSignedOut,
   onSignOut,
   onOpenManage,
+  onOpenRun,
 }: Props) {
   const { providerReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
@@ -123,6 +130,10 @@ export function Work({
   const [roomReads, setRoomReads] = useState(0);
   // #310: the Room whose stream ended with `suspended` while it was open; its No access screen says so (#3, E5).
   const [lostWhileOpen, setLostWhileOpen] = useState<{ roomId: string; name: string } | null>(null);
+  // #649: the Room "Try it in a Room" opened for an agent, and whether adding the agent to it failed.
+  const [trying, setTrying] = useState<{ roomId: string; agent: { id: string; name: string }; failed: boolean } | null>(
+    null,
+  );
   // Here, not in the Room: outside one the band still shows the browser being offline. Another Room opens a new
   // connection, so the count of a drop starts over with it, as when the page opens (#121, Connecting).
   const connection = useConnectionBanner(realtime);
@@ -364,6 +375,7 @@ export function Work({
   // The notice of a stream that ended is about that opening only: another Room, or this one opened again, goes without it.
   useEffect(() => {
     setLostWhileOpen((lost) => (lost?.roomId === roomId ? lost : null));
+    setTrying((tried) => (tried?.roomId === roomId ? tried : null));
   }, [roomId]);
 
   // #431: a page with unsaved changes (the agent's editor) may hold a move inside Work until the person decides.
@@ -402,6 +414,42 @@ export function Work({
       return null;
     }
     return "Couldn't create the Room. Try again; your text is kept.";
+  }
+
+  /**
+   * #649: "Try it in a Room": the Room "Test <agent>" with the agent in it, opened with the composer mentioning it.
+   * The person's Room of that name is used again, so trying again after a failure never makes a second one. Resolves
+   * with what to show in the editor when no Room could be opened, or `null`.
+   */
+  async function tryAgent(agent: { id: string; name: string }): Promise<string | null> {
+    const name = `Test ${agent.name}`;
+    let roomId = rooms?.find((listed) => listed.name === name && listed.access === "member")?.id;
+    if (roomId === undefined) {
+      const created = await createRoom(client, name);
+      if (!created.ok) {
+        if (created.failure === "unauthenticated") {
+          onSignedOut();
+          return null;
+        }
+        return created.failure === "refused" ? created.message : "Couldn't create the Room. Try again.";
+      }
+      roomId = created.value.id;
+      membership.current.set(roomId, { member: true, at: ++clock.current });
+      setRooms((listed) => [
+        { id: created.value.id, name: created.value.name, mentioned: false, access: "member" },
+        ...(listed ?? []).filter((other) => other.id !== created.value.id),
+      ]);
+    }
+    const added = await addRoomAgent(client, roomId, { eventId: crypto.randomUUID(), agentId: agent.id });
+    if (!added.ok && added.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    // Already in the Room from an earlier try: that is the Room ready to use.
+    const ready = added.ok || (added.failure === "refused" && added.code === "already_a_member");
+    setTrying({ roomId, agent, failed: !ready });
+    openRoom(roomId);
+    return null;
   }
 
   /**
@@ -488,6 +536,7 @@ export function Work({
                 onOpenConnections: () => go(CONNECTIONS_PATH),
                 onOpenCollections: () => go(COLLECTIONS_PATH),
                 onOpenTools: () => go(TOOLS_PATH),
+                onOpenSkills: () => go(SKILLS_PATH),
                 collections,
                 collectionId:
                   route.kind === "collection" || route.kind === "edit-collection" ? route.collectionId : null,
@@ -547,7 +596,21 @@ export function Work({
             onCreateAgent={() => go(NEW_AGENT_PATH)}
             onOpenAgents={() => go(AGENTS_PATH)}
             onOpenTools={() => go(TOOLS_PATH)}
-            banner={banner}
+            onOpenRun={onOpenRun}
+            onEditAgent={(agentId) => go(editAgentPath(agentId))}
+            initialMention={
+              trying?.roomId === room.room.id && !trying.failed ? { type: "agent", ...trying.agent } : undefined
+            }
+            banner={
+              trying?.roomId === room.room.id && trying.failed ? (
+                <>
+                  {banner}
+                  <Notice>{`Couldn't add ${trying.agent.name} to this Room. Go back to ${trying.agent.name} and choose Try it in a Room again.`}</Notice>
+                </>
+              ) : (
+                banner
+              )
+            }
           />
         )}
         {library && (
@@ -563,6 +626,7 @@ export function Work({
               providerReturn={providerReturn}
               go={go}
               guardLeave={guardLeave}
+              onTryAgent={tryAgent}
               onCollectionsListed={listCollections}
               banner={banner}
             />

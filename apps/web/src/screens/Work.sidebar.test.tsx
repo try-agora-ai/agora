@@ -41,6 +41,7 @@ it.each([
       ).toEqual([
         ["Connections", "/library/connections"],
         ["Tools", "/library/tools"],
+        ["Skills", "/library/skills"],
       ]);
     } else {
       expect(navigation.queryByRole("list", { name: "Setup" })).toBeNull();

@@ -9,6 +9,7 @@ import { CollectionEditor } from "./collection-editor.tsx";
 import { CollectionList } from "./collection-list.tsx";
 import { CollectionPage } from "./collection-page.tsx";
 import { connectionsPageOf } from "./connections-area.tsx";
+import { skillsPageOf } from "./skills-area.tsx";
 import { toolsPageOf } from "./tools-area.tsx";
 
 type Props = {
@@ -25,6 +26,8 @@ type Props = {
   go: (path: string) => void;
   /** #431: holds a move inside Work while a page has unsaved changes; `null` lets every move through. */
   guardLeave: (guard: ((next: string) => boolean) | null) => void;
+  /** #649: opens a Room to try a saved agent in; resolves with what to show when it could not. */
+  onTryAgent: (agent: { id: string; name: string }) => Promise<string | null>;
   /** What the list of Collections holds, for the tree of Library, which then has no reading of its own (#425). */
   onCollectionsListed: (collections: Array<{ id: string; name: string }>) => void;
   /** The connection band, under the header (#121). */
@@ -32,7 +35,7 @@ type Props = {
 };
 
 /**
- * The page of Library the address names: Agents, Collections, Connections or Tools. #457: a chunk of its own, which
+ * The page of Library the address names: Agents, Collections, Connections, Tools or Skills. #457: a chunk of its own, which
  * Work loads when the person enters Library.
  */
 export function LibraryArea({
@@ -43,6 +46,7 @@ export function LibraryArea({
   providerReturn,
   go,
   guardLeave,
+  onTryAgent,
   onCollectionsListed,
   ...common
 }: Props) {
@@ -63,6 +67,7 @@ export function LibraryArea({
           workspaceName={workspace.name}
           go={go}
           guardLeave={guardLeave}
+          onTry={onTryAgent}
           // Library → Tools is the Owners' (#390): anyone else would land on Page not found.
           canOpenTools={workspace.role === "owner"}
         />
@@ -110,7 +115,8 @@ export function LibraryArea({
     default:
       return (
         connectionsPageOf({ ...common, route, role: workspace.role, user, navigate, providerReturn, go }) ??
-        toolsPageOf({ ...common, route, role: workspace.role, go })
+        toolsPageOf({ ...common, route, role: workspace.role, go }) ??
+        skillsPageOf({ ...common, route, role: workspace.role, go })
       );
   }
 }
