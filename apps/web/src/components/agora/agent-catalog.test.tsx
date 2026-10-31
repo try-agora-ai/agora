@@ -68,6 +68,16 @@ it("each agent of the catalog shows the agent avatar", async () => {
   expect(kinds).toEqual(["agent", "agent"]);
 });
 
+// fails if: the row's name hides its description from a screen reader, or says more than the agent's name (#637)
+it("a screen reader hears each agent's row by its name, described by what the agent does", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT], canCreate: true } } });
+
+  const row = await screen.findByRole("listitem", { name: "Scout" });
+  const open = within(row).getAllByRole("button")[0];
+  expect(open).toHaveAccessibleName("Scout");
+  expect(open).toHaveAccessibleDescription("Finds the sources");
+});
+
 // fails if: archiving leaves the agent in Workspace, or the confirmation is skipped
 it("archiving after the confirmation moves the agent to Archived", async () => {
   const api = renderCatalog({
@@ -208,14 +218,14 @@ it("a search that finds nothing says so and Clear search brings the list back", 
 it("the profile ends in Archive and Edit, which open the confirmation and the form", async () => {
   renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS], canCreate: true } } });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Open Atlas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
   let profile = await screen.findByRole("dialog", { name: "Atlas" });
   fireEvent.click(within(profile).getByRole("button", { name: "Archive" }));
   expect(await screen.findByRole("alertdialog", { name: "Archive Atlas?" })).toBeVisible();
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
-  fireEvent.click(screen.getByRole("button", { name: "Open Atlas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Atlas" }));
   profile = await screen.findByRole("dialog", { name: "Atlas" });
   fireEvent.click(within(profile).getByRole("button", { name: "Edit" }));
   expect(await screen.findByRole("dialog", { name: "Edit agent" })).toBeVisible();
@@ -230,7 +240,7 @@ it("an archived agent's profile is marked Archived and ends in Restore", async (
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Archived" }));
   fireEvent.click(screen.getByRole("tab", { name: "Archived" }));
 
-  fireEvent.click(await screen.findByRole("button", { name: "Open Atlas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
   const profile = await screen.findByRole("dialog", { name: "Atlas" });
   expect(within(profile).getByText("Archived")).toBeVisible();
   expect(within(profile).queryByRole("button", { name: "Edit" })).toBeNull();
@@ -246,7 +256,7 @@ it("a person who may not manage the agent sees the profile without actions", asy
     "/api/agents": { status: 200, body: { agents: [{ ...ATLAS, canManage: false }], canCreate: false } },
   });
 
-  fireEvent.click(await screen.findByRole("button", { name: "Open Atlas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
   const profile = await screen.findByRole("dialog", { name: "Atlas" });
   expect(within(profile).queryByRole("button", { name: "Edit" })).toBeNull();
   expect(within(profile).queryByRole("button", { name: "Archive" })).toBeNull();

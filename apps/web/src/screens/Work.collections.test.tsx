@@ -53,7 +53,7 @@ it("a Collection of the list opens its page, and its address opens it again", as
     "/library/collections",
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "Open Product docs" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Product docs" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Product docs" })).toBeVisible();
   expect(window.location.pathname).toBe(`/library/collections/${DOCS.id}`);
 });

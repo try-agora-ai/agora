@@ -71,6 +71,7 @@ function StatusCell({ label, attention, detail }: { label: string; attention: bo
   return (
     <span className="flex max-w-50 shrink-0 flex-col items-end gap-0.5 text-right text-xs leading-5 text-muted-foreground">
       <LibraryStatus tone={attention ? "attention" : "neutral"}>{label}</LibraryStatus>
+      {/* #637: the space keeps the state apart from its line in the row's description; a flex column does not lay it out. */}{" "}
       {detail && <span className="line-clamp-2 break-words">{detail}</span>}
     </span>
   );

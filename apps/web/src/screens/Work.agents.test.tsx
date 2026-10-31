@@ -138,7 +138,7 @@ it("opening an agent shows its card: badge, description, model, version, creator
     "/library/agents",
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "Open Atlas" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Atlas" }));
 
   const card = await screen.findByRole("dialog", { name: "Atlas" });
   expect(within(card).getByText("Agent")).toBeVisible();
