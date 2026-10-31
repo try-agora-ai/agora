@@ -18,6 +18,8 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
     if (
       event.type === "message.posted" ||
       event.type === "room.renamed" ||
+      event.type === "room.archived" ||
+      event.type === "room.restored" ||
       event.type === "run.state_changed" ||
       event.type === "run.dismissed"
     )

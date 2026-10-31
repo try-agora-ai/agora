@@ -14,7 +14,8 @@ type RetryRunError =
   | RoomNotFound
   | { code: "run_not_found" }
   | { code: "cannot_retry_run" }
-  | { code: "run_not_retryable" };
+  | { code: "run_not_retryable" }
+  | { code: "room_archived" };
 
 /**
  * "Try again" on the Room's line of a run that failed or stopped at a limit (#233, founder's decision of 2026-10-17):
@@ -59,9 +60,11 @@ export async function retryRun(
       authorize: async (tx) => {
         const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
         if (!access.ok) return access;
-        return canRetryRun(auth, { ...access.value, requestedBy: original.requestedBy })
-          ? ok(undefined)
-          : err({ code: "cannot_retry_run" });
+        if (!canRetryRun(auth, { ...access.value, requestedBy: original.requestedBy })) {
+          return err({ code: "cannot_retry_run" });
+        }
+        // #439: an archived Room launches nothing again until it is restored.
+        return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);
       },
       change: async (tx) => {
         const current = await findRun(tx, auth, original.id);

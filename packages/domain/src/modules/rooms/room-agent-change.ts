@@ -13,6 +13,8 @@ export type RoomAgentRefusal =
   | { code: "agent_archived" }
   | { code: "agent_already_in_room" }
   | { code: "agent_not_in_room" }
+  // #439: an archived Room takes no agent.
+  | { code: "room_archived" }
   | EventIdConflict;
 
 export type RoomAgentResult<E extends RoomAgentRefusal> = Result<{ event: RoomEvent; resent: boolean }, E>;

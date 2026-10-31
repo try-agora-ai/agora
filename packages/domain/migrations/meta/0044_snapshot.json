@@ -1,5 +1,5 @@
 {
-  "id": "b6b17ffb-1628-47b5-865a-ad5542b270c5",
+  "id": "987a395d-d831-4daf-b925-be49f785c641",
   "prevId": "534bfd21-7f79-48b4-b14e-fb5671d62377",
   "version": "7",
   "dialect": "postgresql",
@@ -3772,6 +3772,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -3832,7 +3838,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "room_default_not_archived_check": {
+          "name": "room_default_not_archived_check",
+          "value": "not (\"room\".\"is_default\" and \"room\".\"archived_at\" is not null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.room_agent": {
@@ -4131,7 +4142,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",
@@ -4391,13 +4402,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'write'"
         }
       },
       "indexes": {
@@ -4527,10 +4531,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "approval_kind_check": {
-          "name": "approval_kind_check",
-          "value": "\"approval\".\"kind\" in ('write', 'account')"
-        },
         "approval_status_check": {
           "name": "approval_status_check",
           "value": "\"approval\".\"status\" in ('pending', 'approved', 'declined', 'expired', 'cancelled', 'executing', 'executed', 'failed', 'interrupted', 'not_allowed')"

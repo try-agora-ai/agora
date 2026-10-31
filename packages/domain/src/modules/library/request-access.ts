@@ -21,7 +21,8 @@ type RequestAccessError =
   | { code: "not_room_admin" }
   | { code: "person_not_found" }
   | { code: "nothing_to_request" }
-  | { code: "event_id_conflict" };
+  | { code: "event_id_conflict" }
+  | { code: "room_archived" };
 
 /** What the email to the Owners says: names of people, of the Room and of the Collections, never a message of it. */
 type Request = { adminName: string; personName: string; roomName: string; collections: NamedCollection[] };
@@ -72,6 +73,8 @@ export async function requestAccess(
     const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
     if (!access.ok) return access;
     if (!canRequestAccess(access.value)) return err({ code: "not_room_admin" });
+    // #439: the request is the step of adding a person, which an archived Room does not take.
+    if (access.value.archived) return err({ code: "room_archived" });
     const resent = await resendOf(tx, auth, input);
     if (resent) return resent;
 

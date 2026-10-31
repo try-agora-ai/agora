@@ -31,6 +31,9 @@ export const toRoomDto = (room: RoomDetail): RoomResponse => ({
   canManageMembers: room.canManageMembers,
   canManageAgents: room.canManageAgents,
   canManageCollections: room.canManageCollections,
+  archived: room.archived,
+  canArchive: room.canArchive,
+  canRestore: room.canRestore,
 });
 
 export const toMentionDto = <M extends Mention>(mention: M): M => ({
@@ -217,6 +220,9 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
   switch (event.type) {
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
+    case "room.archived":
+    case "room.restored":
+      return { ...base, type: event.type, payload: {} };
     case "run.dismissed":
       return {
         ...base,

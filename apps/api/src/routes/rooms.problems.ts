@@ -2,6 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type {
   addRoomAgent,
   addRoomMember,
+  archiveRoom,
   changeMemberRole,
   decideApproval,
   dismissRun,
@@ -12,6 +13,7 @@ import type {
   removeRoomMember,
   renameRoom,
   requestAccess,
+  restoreRoom,
   retryRun,
   stopRun,
   unlinkCollection,
@@ -20,6 +22,14 @@ import type { ProblemInput } from "../http/problem.ts";
 
 export const NOT_FOUND = { status: 404, code: "not_found", title: "Not found" } as const;
 // #162: says neither who wrote the stored event nor what it is.
+/** #439: every write of an archived Room, read-only until an admin restores it. */
+export const ROOM_ARCHIVED = {
+  status: 409,
+  code: "room_archived",
+  title: "Room archived",
+  detail: "This Room is archived. An admin of the Room can restore it.",
+} as const;
+
 export const EVENT_ID_CONFLICT = {
   status: 409,
   code: "event_id_conflict",
@@ -84,6 +94,8 @@ export function memberChangeProblem(error: MemberChangeError): ProblemInput<404 
       return missingAccessProblem(error.collections);
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
+    case "room_archived":
+      return ROOM_ARCHIVED;
     default:
       return assertNever(error);
   }
@@ -130,6 +142,8 @@ export function accessRequestProblem(error: AccessRequestError): ProblemInput<40
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
+    case "room_archived":
+      return ROOM_ARCHIVED;
     default:
       return assertNever(error);
   }
@@ -166,6 +180,8 @@ export function roomAgentProblem(error: RoomAgentError): ProblemInput<404 | 403 
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
+    case "room_archived":
+      return ROOM_ARCHIVED;
     default:
       return assertNever(error);
   }
@@ -207,6 +223,8 @@ export function roomCollectionProblem(error: RoomCollectionError): ProblemInput<
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
+    case "room_archived":
+      return ROOM_ARCHIVED;
     default:
       return assertNever(error);
   }
@@ -240,6 +258,60 @@ export function renameRoomProblem(error: RenameRoomError): ProblemInput<400 | 40
         code: "room_name_unchanged",
         title: "Name unchanged",
         detail: "The Room already has this name.",
+      };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    case "room_archived":
+      return ROOM_ARCHIVED;
+    default:
+      return assertNever(error);
+  }
+}
+
+type ArchiveRoomError = Exclude<Awaited<ReturnType<typeof archiveRoom>>, { ok: true }>["error"];
+type RestoreRoomError = Exclude<Awaited<ReturnType<typeof restoreRoom>>, { ok: true }>["error"];
+
+/** #439: archiving a Room, by an active admin of it or an Owner. */
+export function archiveRoomProblem(error: ArchiveRoomError): ProblemInput<403 | 404 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "not_room_admin":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only admins of the Room and Owners can archive it.",
+      };
+    case "default_room_not_archivable":
+      return {
+        status: 409,
+        code: "default_room_not_archivable",
+        title: "The default Room stays",
+        detail: "The workspace's default Room can't be archived.",
+      };
+    case "room_archived":
+      return { ...ROOM_ARCHIVED, detail: "This Room is archived already." };
+    case "event_id_conflict":
+      return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+/** #439: restoring an archived Room, by an active admin of it. */
+export function restoreRoomProblem(error: RestoreRoomError): ProblemInput<403 | 404 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "not_room_admin":
+      return { status: 403, code: "forbidden", title: "Forbidden", detail: "Only admins of the Room can restore it." };
+    case "room_not_archived":
+      return {
+        status: 409,
+        code: "room_not_archived",
+        title: "Room not archived",
+        detail: "This Room is not archived.",
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
@@ -298,6 +370,8 @@ export function retryRunProblem(error: RetryRunError): ProblemInput<404 | 403 | 
         title: "Nothing to try again",
         detail: "This run did not fail nor stop at a limit, or its line is gone.",
       };
+    case "room_archived":
+      return ROOM_ARCHIVED;
     default:
       return assertNever(error);
   }
@@ -335,6 +409,8 @@ export function decideApprovalProblem(error: DecideApprovalError): ProblemInput<
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
+    case "room_archived":
+      return ROOM_ARCHIVED;
     default:
       return assertNever(error);
   }

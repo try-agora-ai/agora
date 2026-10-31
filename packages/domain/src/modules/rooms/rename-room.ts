@@ -16,7 +16,8 @@ type RenameRoomError =
   | { code: "not_room_admin" }
   | { code: "room_name_required" }
   | { code: "room_name_too_long" }
-  | { code: "room_name_unchanged" };
+  | { code: "room_name_unchanged" }
+  | { code: "room_archived" };
 
 type RenameOutcome = { event: RoomEvent; resent: boolean };
 
@@ -53,7 +54,9 @@ export async function renameRoom(
           // A person outside the Room learns nothing about it, not even that it exists.
           const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
           if (!access.ok) return access;
-          return canRenameRoom(auth, access.value) ? ok(undefined) : err({ code: "not_room_admin" });
+          if (!canRenameRoom(auth, access.value)) return err({ code: "not_room_admin" });
+          // #439: an archived Room is read-only until an admin restores it.
+          return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);
         },
         change: async (tx) =>
           (await updateRoomName(tx, auth, input.roomId, name)) ? ok(undefined) : err({ code: "room_name_unchanged" }),

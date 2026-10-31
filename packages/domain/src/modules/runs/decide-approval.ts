@@ -22,7 +22,8 @@ type DecideApprovalError =
   | { code: "cannot_decide_approval" }
   | { code: "approval_not_pending" }
   | { code: "approval_expired" }
-  | { code: "event_id_conflict" };
+  | { code: "event_id_conflict" }
+  | { code: "room_archived" };
 
 /**
  * #386 (P9, E5 of epic #4): an active member of the Room approves or declines the write an agent's run asked for
@@ -80,13 +81,17 @@ export async function decideApproval(
         if (personal && accountOwner === null) throw new Error("An approval's run was not found");
         // #626 (ADR-0078): a request for the requester's own account is approved by their connecting it alone.
         const decision = to === "declined" ? "decline" : options.byConnection ? "approve_by_connection" : "approve";
-        return canDecideApproval({ type: "user", userId: auth.userId }, access.value, {
-          accountOwner,
-          kind: found.kind,
-          decision,
-        })
-          ? ok(undefined)
-          : err({ code: "cannot_decide_approval" });
+        if (
+          !canDecideApproval({ type: "user", userId: auth.userId }, access.value, {
+            accountOwner,
+            kind: found.kind,
+            decision,
+          })
+        ) {
+          return err({ code: "cannot_decide_approval" });
+        }
+        // #439: an archived Room decides nothing; what is pending there is #440's to cancel.
+        return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);
       },
       change: async (tx) => {
         const now = deps.clock.now();

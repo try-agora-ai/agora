@@ -776,6 +776,61 @@ it("the older page is asked about a screen before the top, and the message read 
   expect(box.scrollTop).toBe(1390);
 });
 
+const memberAdded = (seq: number) => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+  type: "member.added",
+  author: { type: "user", id: ADA.id },
+  payload: { userId: BEA_ID, name: "Bea Souza" },
+  createdAt: "2026-10-02T10:00:00.000Z",
+});
+const newMessages = () => screen.queryByRole("button", { name: /new messages?$/ });
+
+// fails if: messages that arrive while the person reads above come without a sign, count the person's own message or a
+// line of the log, take the focus, or the notice does not lead to the end and go (#473)
+it("reading above, messages of others show N new messages, which is announced, and leads to the end", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const api = renderRoom({ [EVENTS]: page([message(1, BEA_ID, "first")], 1) });
+  await screen.findByText("first");
+  const source = await connected(api.live);
+  const box = { scrollHeight: 1000, clientHeight: 400, scrollTop: 100 };
+  layOut(box);
+  const focused = document.activeElement;
+
+  act(() => source.emit("room.event", pushed(message(2, BEA_ID, "second")), "2"));
+  act(() => source.emit("room.event", pushed(message(3, ADA.id, "mine, from another tab")), "3"));
+  act(() => source.emit("room.event", { roomId: ROOM.id, event: memberAdded(4) }, "4"));
+  act(() => source.emit("room.event", pushed(message(5, BEA_ID, "third")), "5"));
+
+  const notice = await screen.findByRole("button", { name: "2 new messages" });
+  expect(screen.getByRole("status", { name: "New messages" })).toContainElement(notice);
+  expect(document.activeElement).toBe(focused);
+  box.scrollHeight = 1300;
+  fireEvent.click(notice);
+  expect(box.scrollTop).toBe(1300);
+  expect(newMessages()).toBeNull();
+});
+
+// fails if: reaching the end by scrolling leaves the notice, or one shows while the person is at the end (#473)
+it("scrolling to the end takes N new messages away, and at the end none shows", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const api = renderRoom({ [EVENTS]: page([message(1, BEA_ID, "first")], 1) });
+  await screen.findByText("first");
+  const source = await connected(api.live);
+  const box = { scrollHeight: 1000, clientHeight: 400, scrollTop: 100 };
+  const conversation = layOut(box);
+
+  act(() => source.emit("room.event", pushed(message(2, BEA_ID, "second")), "2"));
+  expect(await screen.findByRole("button", { name: "1 new message" })).toBeVisible();
+  box.scrollTop = 600;
+  fireEvent.scroll(conversation);
+  expect(newMessages()).toBeNull();
+  act(() => source.emit("room.event", pushed(message(3, BEA_ID, "third")), "3"));
+
+  expect(await screen.findByText("third")).toBeVisible();
+  expect(newMessages()).toBeNull();
+});
+
 // fails if: older messages that fail to load leave no trace, or Try again does not fetch them again
 it("older messages that fail to load show Couldn’t load earlier messages. with Try again, which loads them", async () => {
   const api = renderRoom({
