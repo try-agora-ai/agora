@@ -326,6 +326,7 @@ it("Change to member asks to confirm, sends the Member role and the row shows Me
 
 // fails if: an Owner who changes themself to Member keeps seeing Manage and the Owner's actions
 it("an Owner who changes themself to Member is taken to Work, without Manage", async () => {
+  window.history.replaceState(null, "", PATH);
   const { api } = renderApp(
     {
       "/api/me": [SIGNED_IN, { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role: "member" } } }],
