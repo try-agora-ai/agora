@@ -16,6 +16,14 @@ function watched() {
   return { live, told: () => told, stop };
 }
 
+// fails if: a Room opens with somebody typing or present before the stream says so
+it("a Room opens with nobody typing nor present", () => {
+  const live = createLiveRoom();
+
+  expect(live.typing()).toEqual([]);
+  expect(live.present()).toEqual([]);
+});
+
 // fails if: someone typing is not told, or the same typing again is
 it("a change of who is typing is told once; the same typing again is not", () => {
   const { live, told } = watched();
