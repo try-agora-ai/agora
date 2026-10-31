@@ -310,6 +310,12 @@ export const toolAccount = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    /**
+     * #625 (ADR-0078): when the server first refused this person's token during a run (401, 403, or `invalid_grant` at
+     * the vault's renewal): only this account needs reconnecting, by its person, and the Tool applies in none of their
+     * runs until they connect again, which makes a new row.
+     */
+    needsReconnectingSince: timestamp("needs_reconnecting_since", { withTimezone: true }),
   },
   (table) => [
     foreignKey({
