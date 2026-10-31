@@ -92,6 +92,9 @@ const colors = {
   "sidebar-destructive": "#f97066",
   "message-own": "#dcdad2",
   "agent-tint": "#edf2ff",
+  // #728: an agent's mention in a message, apart from a person's (accent); the text is 5.6:1 on it (WCAG AA).
+  "agent-mention": "#e4efe7",
+  "agent-mention-foreground": "#1d6a3e",
   "action-hover": "#1d4bd1",
 };
 
