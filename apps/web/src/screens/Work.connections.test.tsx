@@ -1285,8 +1285,7 @@ const shownConnections = () =>
     .map((item) => item.getAttribute("aria-label"));
 
 const chooseFilter = (name: string) => {
-  fireEvent.mouseDown(screen.getByRole("tab", { name }));
-  fireEvent.click(screen.getByRole("tab", { name }));
+  fireEvent.click(screen.getByRole("button", { name }));
 };
 
 // fails if: a filter shows a Connection in another state, Files leaves Connected or enters Not connected, or the count

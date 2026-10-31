@@ -141,7 +141,8 @@ button:not(:disabled),
 :is(button, a, [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [tabindex]):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
-  --tw-ring-shadow: 0 0 #0000;
+  /* Tailwind's own box shadow, without its two rings. */
+  box-shadow: var(--tw-inset-shadow), var(--tw-shadow);
 }
 /* Inside a menu, whose edge would cut it, the outline is drawn within the item. */
 :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):focus-visible {
