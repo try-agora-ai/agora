@@ -6,7 +6,7 @@ import {
   type ModelListResponse,
 } from "@agora/contracts";
 import { Bot, ChevronDown, ChevronLeft, Wrench } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -162,7 +162,8 @@ function BuilderForm({
 
   const toolsChanged =
     toolIds.length !== initialTools.length || toolIds.some((toolId) => !initialTools.includes(toolId));
-  const dirty = FIELDS.some((key) => draft[key] !== initial[key]) || toolsChanged;
+  // Trimmed, as the API keeps them and as What changed compares them: a space at the end is not a new version.
+  const dirty = FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) || toolsChanged;
 
   const modelReading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchModels(client, signal), [client]),
@@ -194,10 +195,17 @@ function BuilderForm({
     const controller = new AbortController();
     setRooms(null);
     void fetchAgentRooms(client, agentId, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setRooms(result.ok ? result.value : "failed");
+      if (controller.signal.aborted) return;
+      if (result.ok) setRooms(result.value);
+      else if (result.failure === "unauthenticated") onSignedOut();
+      else setRooms("failed");
     });
     return () => controller.abort();
-  }, [client, agentId, reviewOpen]);
+  }, [client, agentId, reviewOpen, onSignedOut]);
+
+  // A page opened from a button: the focus goes to its title, so the keyboard and a screen reader start there.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titleRef.current?.focus(), []);
 
   // A move inside Work with unsaved changes waits for Discard changes?; closing the tab asks the browser's question.
   useEffect(() => {
@@ -335,7 +343,12 @@ function BuilderForm({
         <Button variant="ghost" size="icon" aria-label="Back to agents" onClick={() => go(AGENTS_PATH)}>
           <ChevronLeft aria-hidden />
         </Button>
-        <h1 id="agent-builder-title" className="text-base leading-6 font-semibold">
+        <h1
+          ref={titleRef}
+          id="agent-builder-title"
+          tabIndex={-1}
+          className="text-base leading-6 font-semibold outline-none"
+        >
           {title}
         </h1>
         {dirty && <span className="text-xs leading-normal text-muted-foreground">Unsaved changes</span>}

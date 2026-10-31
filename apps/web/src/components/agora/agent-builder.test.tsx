@@ -254,6 +254,45 @@ it("an agent on a model no longer offered says so and reaches the review only on
   expect(api.bodies).toEqual([]);
 });
 
+// fails if: opening the page leaves the focus where the click was, so a keyboard or screen reader does not land on it
+it.each([
+  ["/library/agents/new", "New agent"],
+  [EDIT_PATH, "Edit Atlas"],
+])("opening %s puts the focus on its title", async (path, title) => {
+  renderEditor(path);
+
+  const heading = await screen.findByRole("heading", { level: 1, name: title });
+  await waitFor(() => expect(heading).toHaveFocus());
+});
+
+// fails if: a space typed at the end of a field counts as a change, enabling Save for a version that changes nothing
+it("spaces around a field are not a change: Save stays disabled and nothing is unsaved", async () => {
+  renderEditor(EDIT_PATH);
+  await screen.findByRole("heading", { level: 1, name: "Edit Atlas" });
+
+  type("Name", "Atlas ");
+  type("Instructions", " Be brief.\n");
+
+  expect(within(editor()).getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+});
+
+// fails if: a session that ended while Review changes reads the agent's Rooms leaves the person on the page
+it("a 401 to the agent's Rooms in Review changes signs the person out", async () => {
+  renderEditor(EDIT_PATH, {
+    [`/api/agents/${ATLAS.id}/rooms`]: {
+      status: 401,
+      body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+    },
+  });
+  await screen.findByRole("heading", { level: 1, name: "Edit Atlas" });
+
+  type("Description", "Summarizes the Room daily");
+  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
 // fails if: leaving an untouched editor asks for confirmation
 it("leaving without changes does not ask", async () => {
   renderEditor(EDIT_PATH);
