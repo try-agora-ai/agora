@@ -663,4 +663,7 @@ it("an Owner who is not the only one leaves the workspace after confirming, and 
 
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
   expect(api.requests).toContain(`DELETE ${MEMBERS}/${USER.id}`);
+  // #474: Work's shell goes home and has the session read again.
+  expect(api.requests.filter((request) => request === "GET /api/me")).toHaveLength(2);
+  expect(window.location.pathname).toBe("/");
 });

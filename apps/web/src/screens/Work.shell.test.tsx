@@ -23,6 +23,8 @@ it("going from a Room to Manage and back keeps the list of Rooms and opens the R
 
   fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
   expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  // Manage opens no Room, not even the one the person had open.
+  expect(readsOf(api.requests, `/api/rooms/${ROOM_A.id}`)).toBe(1);
   fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
 
   expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
@@ -54,4 +56,22 @@ it("back and forward move between Work, Library and Manage without reading the l
   act(() => window.history.forward());
   expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
   expect(readsOf(api.requests, "/api/rooms")).toBe(1);
+});
+
+// fails if: a member at an address of Manage gets Manage, or anything read for it, instead of Work (#474)
+it("a member at an address of Manage gets Work, with nothing of Manage read", async () => {
+  const { api } = renderApp(
+    {
+      "/api/me": {
+        status: 200,
+        body: { ...SIGNED_IN.body, workspace: { ...SIGNED_IN.body.workspace, role: "member" } },
+      },
+      "/api/rooms": ROOMS,
+    },
+    "/manage/rooms",
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+  expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
+  expect(api.requests.filter((request) => request.includes("/rooms/all") || request.includes("/members"))).toEqual([]);
 });

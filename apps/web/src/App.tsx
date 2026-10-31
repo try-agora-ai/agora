@@ -36,10 +36,11 @@ const { Area: Work } = work;
 const SIGN_IN_PATH = "/sign-in";
 
 /** #457: the area an address opens for a person signed in, whose chunk downloads once the session says there is one. */
-/** #474: every page signed in is in Work's shell; the page to sign in and the invite are not. */
 function areaAt(pathname: string) {
   const path = pathname.replace(/\/$/, "");
-  return path === SIGN_IN_PATH || path === INVITE_PATH ? null : work;
+  if (path === SIGN_IN_PATH || path === INVITE_PATH) return null;
+  // #474: every other page is in Work's shell, Library's and Manage's too.
+  return work;
 }
 
 type State =
@@ -105,7 +106,7 @@ function Screens({
   }, [path]);
 
   // #474: the address Work opens at, and the invite, as the browser moves before Work is open; Work follows it then.
-  useEffect(() => followLocation((next) => startTransition(() => setPath(next))), []);
+  useEffect(() => followLocation((next) => startTransition(() => setPath(next))));
 
   const reading = useReadRetry(
     useCallback(

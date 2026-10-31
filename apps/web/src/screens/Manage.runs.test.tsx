@@ -492,7 +492,7 @@ it("closing Run details cancels its reading", async () => {
 // fails if: the address of a run, where the line of a failure in a Room leads an Owner (#648), does not open that run's
 // detail with why it failed, also when the run is not on the list's first page, or closing it keeps the address
 it("the address of a run opens its detail with why it failed, and closing it goes back to Runs", async () => {
-  renderApp(
+  const { api } = renderApp(
     {
       "/api/me": SIGNED_IN,
       ...FILTERS,
@@ -512,4 +512,6 @@ it("the address of a run opens its detail with why it failed, and closing it goe
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(window.location.pathname).toBe("/manage/runs");
   expect(screen.getByRole("heading", { level: 1, name: "Runs" })).toBeVisible();
+  // #474: in Work's shell, which read the list of Rooms once.
+  expect(api.requests.filter((request) => request === "GET /api/rooms")).toHaveLength(1);
 });

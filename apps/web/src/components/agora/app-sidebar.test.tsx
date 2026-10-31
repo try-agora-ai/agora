@@ -54,33 +54,53 @@ it("Area=Library labels every area and hides the Rooms from Work", () => {
   expect(within(sidebar).queryByText("Launch plan")).toBeNull();
 });
 
-// fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization.
-it("Manage keeps People, All Rooms and Runs without Setup or Rooms", () => {
-  render(
-    <SidebarProvider>
-      <AppSidebar
-        area="manage"
-        page="members"
-        user={user}
-        workspace={workspace}
-        onOpenMembers={vi.fn()}
-        onOpenAllRooms={vi.fn()}
-        onOpenRuns={vi.fn()}
-        onOpenWork={vi.fn()}
-        onOpenLibrary={vi.fn()}
-        onOpenManage={vi.fn()}
-        onSignOut={vi.fn()}
-        signingOut={false}
-        signOutError={null}
-      />
-    </SidebarProvider>,
-  );
-  const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
-  expect(sidebar.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-    ["People", "/manage/people"],
-    ["All Rooms", "/manage/rooms"],
-    ["Runs", "/manage/runs"],
-  ]);
-  expect(sidebar.queryByText("Setup")).toBeNull();
-  expect(sidebar.queryByRole("list", { name: "Rooms" })).toBeNull();
-});
+// fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization; #474, or
+// draws the Rooms of the shell it shares with Work, or marks or opens another page than the one chosen.
+it.each(["people", "all-rooms", "runs"] as const)(
+  "Manage on %s keeps People, All Rooms and Runs without Setup or Rooms, and opens each",
+  (page) => {
+    const opened: string[] = [];
+    render(
+      <SidebarProvider>
+        <AppSidebar
+          area="manage"
+          manage={{
+            page,
+            onOpenPeople: () => opened.push("people"),
+            onOpenAllRooms: () => opened.push("all-rooms"),
+            onOpenRuns: () => opened.push("runs"),
+          }}
+          user={user}
+          workspace={workspace}
+          rooms={rooms}
+          roomsError={null}
+          onRetryRooms={vi.fn(async () => undefined)}
+          selectedRoomId={null}
+          onOpenRoom={vi.fn()}
+          onNewRoom={vi.fn()}
+          onOpenWork={vi.fn()}
+          onOpenLibrary={vi.fn()}
+          onOpenManage={vi.fn()}
+          onSignOut={vi.fn()}
+          signingOut={false}
+          signOutError={null}
+        />
+      </SidebarProvider>,
+    );
+    const sidebar = within(screen.getByRole("navigation", { name: "Sidebar" }));
+    const links = sidebar.getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["People", "/manage/people"],
+      ["All Rooms", "/manage/rooms"],
+      ["Runs", "/manage/runs"],
+    ]);
+    expect(
+      links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.textContent),
+    ).toEqual([{ people: "People", "all-rooms": "All Rooms", runs: "Runs" }[page]]);
+    for (const link of links) link.click();
+    expect(opened).toEqual(["people", "all-rooms", "runs"]);
+    expect(sidebar.queryByText("Setup")).toBeNull();
+    expect(sidebar.queryByRole("list", { name: "Rooms" })).toBeNull();
+    expect(sidebar.queryByText("Weekly sync")).toBeNull();
+  },
+);

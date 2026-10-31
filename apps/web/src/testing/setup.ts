@@ -21,12 +21,13 @@ beforeEach(() => {
 // reply that renders before the parser. Imported here, after the test file's own imports: `zod-config.test.ts` sets up
 // Zod before any contract is built.
 beforeAll(async () => {
-  const [{ work }, { preloadLibrary, preloadManage }, { loadMarkdown }] = await Promise.all([
+  const [{ work }, { preloadLibrary }, { loadMarkdown }] = await Promise.all([
     import("@/screens/areas.ts"),
     import("@/screens/Work.tsx"),
     import("@/lib/load-markdown.ts"),
   ]);
-  await Promise.all([work.preload(), preloadLibrary(), preloadManage(), loadMarkdown()]);
+  // #474: Manage downloads as a screen opens it, behind a transition.
+  await Promise.all([work.preload(), preloadLibrary(), loadMarkdown()]);
 });
 
 afterEach(() => {

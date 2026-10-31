@@ -73,8 +73,6 @@ export const preloadLibrary = library.preload;
 // #474: Manage too, in this shell, as Library is.
 const manage = lazyArea("manage", () => import("./ManageArea.tsx").then((module) => module.ManageArea));
 const { Area: ManageArea } = manage;
-/** Manage in, as the screen tests render it. */
-export const preloadManage = manage.preload;
 
 // #457: the Markdown parser downloads as Work does, beside the reading of the Room, which waits for it.
 void loadMarkdown();
@@ -250,16 +248,19 @@ export function Work({
 
   const showPath = useCallback(
     (next: string) => {
-      const manages = workspace.role === "owner" && managePageOf(next) !== null;
-      const home = routeOf(next).kind === "home" && !manages;
-      setReopening(home ? readLastRoom(user.id, workspace.id) : null);
-      // #108, #470: home rechecks membership even when it points at the Room that is already open.
-      if (home) setRoomReads((reads) => reads + 1);
-      // #457: while Manage's chunk is on its way, the page the person is on stays, sidebar and header.
-      if (manages && !manage.loaded()) startTransition(() => setPath(next));
-      else setPath(next);
+      const home = routeOf(next).kind === "home";
+      const move = () => {
+        setReopening(home ? readLastRoom(user.id, workspace.id) : null);
+        // #108, #470: home rechecks membership even when it points at the Room that is already open.
+        if (home) setRoomReads((reads) => reads + 1);
+        setPath(next);
+      };
+      // #457, #474: to Manage before its chunk is in, a transition, so the page the person is on stays, sidebar and
+      // header, until it arrives; all of the move in it, so nothing is read for the page left. Anywhere else, at once.
+      if (managePageOf(next) !== null && !manage.loaded()) startTransition(move);
+      else move();
     },
-    [user.id, workspace.id, workspace.role],
+    [user.id, workspace.id],
   );
   useEffect(() => followLocation(showPath), [showPath]);
 
@@ -559,72 +560,64 @@ export function Work({
       {room?.kind === "loaded" && !roomSuspended && (
         <SkipLink targetId={CONVERSATION_ID}>Skip to conversation</SkipLink>
       )}
-      {managePage !== null ? (
-        <AppSidebar
-          area="manage"
-          page={managePage.page === "people" ? "members" : managePage.page}
-          onOpenMembers={() => go(PEOPLE_PATH)}
-          onOpenAllRooms={() => go(ALL_ROOMS_PATH)}
-          onOpenRuns={() => go(RUNS_PATH)}
-          user={user}
-          workspace={workspace}
-          onOpenWork={() => go("/")}
-          onOpenLibrary={() => go(AGENTS_PATH)}
-          onOpenManage={() => undefined}
-          onSignOut={signOut}
-          signingOut={signingOut}
-          signOutError={signOutError}
-        />
-      ) : (
-        <AppSidebar
-          area={library ? "library" : "work"}
-          search={{
-            field: <WorkSearchField ref={searchField} value={search.query} onChange={search.setQuery} />,
-            results: search.active ? (
-              <WorkSearchResults
-                results={search.results}
-                query={search.query}
-                onOpenRoom={(id) => {
-                  search.setQuery("");
-                  openRoom(id);
-                }}
-              />
-            ) : null,
-          }}
-          library={
-            library
-              ? {
-                  page: libraryPage,
-                  onOpenAgents: () => go(AGENTS_PATH),
-                  onOpenConnections: () => go(CONNECTIONS_PATH),
-                  onOpenCollections: () => go(COLLECTIONS_PATH),
-                  onOpenTools: () => go(TOOLS_PATH),
-                  onOpenSkills: () => go(SKILLS_PATH),
-                  collections,
-                  collectionId:
-                    route.kind === "collection" || route.kind === "edit-collection" ? route.collectionId : null,
-                  onOpenCollection: (id) => go(collectionPath(id)),
-                }
-              : undefined
-          }
-          onOpenManage={() => go(PEOPLE_PATH)}
-          onOpenAccounts={() => go(ACCOUNTS_PATH)}
-          user={user}
-          workspace={workspace}
-          rooms={rooms}
-          roomsError={roomsError}
-          onRetryRooms={roomsReading.retry}
-          roomsPending={roomsReading.pending}
-          selectedRoomId={route.kind === "room" ? roomId : null}
-          onOpenRoom={openRoom}
-          onOpenLibrary={() => go(AGENTS_PATH)}
-          onOpenWork={() => go("/")}
-          onNewRoom={() => setCreatingRoom(true)}
-          onSignOut={signOut}
-          signingOut={signingOut}
-          signOutError={signOutError}
-        />
-      )}
+      <AppSidebar
+        area={managePage !== null ? "manage" : library ? "library" : "work"}
+        manage={
+          managePage === null
+            ? undefined
+            : {
+                page: managePage.page,
+                onOpenPeople: () => go(PEOPLE_PATH),
+                onOpenAllRooms: () => go(ALL_ROOMS_PATH),
+                onOpenRuns: () => go(RUNS_PATH),
+              }
+        }
+        search={{
+          field: <WorkSearchField ref={searchField} value={search.query} onChange={search.setQuery} />,
+          results: search.active ? (
+            <WorkSearchResults
+              results={search.results}
+              query={search.query}
+              onOpenRoom={(id) => {
+                search.setQuery("");
+                openRoom(id);
+              }}
+            />
+          ) : null,
+        }}
+        library={
+          library
+            ? {
+                page: libraryPage,
+                onOpenAgents: () => go(AGENTS_PATH),
+                onOpenConnections: () => go(CONNECTIONS_PATH),
+                onOpenCollections: () => go(COLLECTIONS_PATH),
+                onOpenTools: () => go(TOOLS_PATH),
+                onOpenSkills: () => go(SKILLS_PATH),
+                collections,
+                collectionId:
+                  route.kind === "collection" || route.kind === "edit-collection" ? route.collectionId : null,
+                onOpenCollection: (id) => go(collectionPath(id)),
+              }
+            : undefined
+        }
+        onOpenManage={() => go(PEOPLE_PATH)}
+        onOpenAccounts={() => go(ACCOUNTS_PATH)}
+        user={user}
+        workspace={workspace}
+        rooms={rooms}
+        roomsError={roomsError}
+        onRetryRooms={roomsReading.retry}
+        roomsPending={roomsReading.pending}
+        selectedRoomId={route.kind === "room" ? roomId : null}
+        onOpenRoom={openRoom}
+        onOpenLibrary={() => go(AGENTS_PATH)}
+        onOpenWork={() => go("/")}
+        onNewRoom={() => setCreatingRoom(true)}
+        onSignOut={signOut}
+        signingOut={signingOut}
+        signOutError={signOutError}
+      />
       <main className="min-w-0 flex-1 bg-background">
         {/* #497: always on the page, so a screen reader announces the access lost with the Room open; the Room's name
             only, never anything of its conversation. */}
