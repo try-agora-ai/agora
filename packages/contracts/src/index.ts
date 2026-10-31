@@ -10,7 +10,7 @@ export {
   ModelListResponse,
   RestoreAgentBody,
 } from "./agents.ts";
-export { AttachmentKind } from "./attachments.ts";
+export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
   CollectionGrantListResponse,
   CollectionGrantParam,

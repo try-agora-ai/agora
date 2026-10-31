@@ -56,7 +56,7 @@ it("an attachment sent to the Room goes with the message, by name, type and size
   const page = await listRoomEvents(deps, auth, { roomId, limit: 50 });
   if (!page.ok) throw new Error(page.error.code);
   const message = page.value.events.find((event) => event.type === "message.posted");
-  expect(message?.payload).toMatchObject({
+  expect(message?.payload).toEqual({
     text: "See the plan",
     attachments: [{ id: sent.id, name: "Plan.md", kind: "md", sizeBytes: 6 }],
   });
@@ -225,4 +225,29 @@ it.each(["Plan.md.sh", "Plan."])("%s is refused", async (name) => {
   const sent = await uploadAttachment(deps, auth, { roomId, name, content: bytes("x") });
 
   expect(sent).toEqual({ ok: false, error: { code: "file_type_not_supported" } });
+});
+
+// fails if: the files of a message lose the order they were named in, repeat, or a message without files gains a list
+it("two files go in the order the message names them, and a message without files has none", async () => {
+  const deps = makeTestDeps();
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  const roomId = await roomOf(deps, auth);
+  const first = await attach(deps, auth, roomId, "First.md");
+  const second = await attach(deps, auth, roomId, "Second.md");
+
+  await postMessage(deps, auth, { roomId, eventId: nextEventId(), text: "both", attachments: [second.id, first.id] });
+  await postMessage(deps, auth, { roomId, eventId: nextEventId(), text: "none" });
+
+  const page = await listRoomEvents(deps, auth, { roomId, limit: 50 });
+  if (!page.ok) throw new Error(page.error.code);
+  expect(page.value.events.filter((event) => event.type === "message.posted").map((event) => event.payload)).toEqual([
+    {
+      text: "both",
+      attachments: [
+        { id: second.id, name: "Second.md", kind: "md", sizeBytes: 6 },
+        { id: first.id, name: "First.md", kind: "md", sizeBytes: 6 },
+      ],
+    },
+    { text: "none" },
+  ]);
 });

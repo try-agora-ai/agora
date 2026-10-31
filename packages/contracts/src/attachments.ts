@@ -6,3 +6,8 @@ import { z } from "zod";
  */
 export const AttachmentKind = z.enum(["png", "jpg", "gif", "webp", "pdf", "txt", "md", "csv", "docx", "pptx", "xlsx"]);
 export type AttachmentKind = z.infer<typeof AttachmentKind>;
+
+/** #709: the files of a message as the Room's log keeps them in its payload, with bare ids (ADR-0013). */
+export const StoredAttachmentRefs = z.array(
+  z.strictObject({ id: z.string(), name: z.string(), kind: AttachmentKind, sizeBytes: z.number().int().min(0) }),
+);

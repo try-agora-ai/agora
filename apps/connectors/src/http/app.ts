@@ -209,39 +209,30 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
       const form = await c.req.parseBody().catch(() => undefined);
       const metadata = ConnectorsContract.AttachmentMetadata.safeParse(parseJson(form?.metadata));
       const file = form?.file;
-      const workspaceId = metadata.success ? fromPublicId("workspace", metadata.data.workspace_id) : undefined;
-      const roomId = metadata.success ? fromPublicId("room", metadata.data.room_id) : undefined;
-      const uploadedBy = metadata.success ? fromPublicId("user", metadata.data.uploaded_by) : undefined;
       // ADR-0014: the name is neither echoed in an error nor logged.
-      if (
-        !metadata.success ||
-        workspaceId === undefined ||
-        roomId === undefined ||
-        uploadedBy === undefined ||
-        !(file instanceof File)
-      ) {
+      if (!metadata.success || !(file instanceof File)) {
         return problem(c, 400, "invalid_request", "Invalid attachment");
       }
+      // The schema checked each prefix: what follows it is the bare id (ADR-0013).
       const stored = await storeAttachment(deps, {
-        workspaceId,
-        roomId,
+        workspaceId: metadata.data.workspace_id.slice("workspace_".length),
+        roomId: metadata.data.room_id.slice("room_".length),
         name: metadata.data.name,
         kind: metadata.data.kind,
         bytes: new Uint8Array(await file.arrayBuffer()),
-        uploadedBy,
+        uploadedBy: metadata.data.uploaded_by.slice("user_".length),
       });
       return c.json(toStoredAttachment(stored), 201);
     })
     // #709: the attachments of a Room among the ids asked, as a message that names them is posted.
     .get("/attachments", async (c) => {
       const query = ConnectorsContract.AttachmentListQuery.safeParse(c.req.query());
-      const workspaceId = query.success ? fromPublicId("workspace", query.data.workspace_id) : undefined;
-      const roomId = query.success ? fromPublicId("room", query.data.room_id) : undefined;
-      const ids = query.success ? query.data.file_ids.split(",").map((id) => fromPublicId("file", id)) : [];
-      if (workspaceId === undefined || roomId === undefined || ids.includes(undefined)) {
-        return problem(c, 400, "invalid_request", "Invalid query");
-      }
-      const found = await findAttachments(deps.db, { workspaceId, roomId, ids: ids.filter((id) => id !== undefined) });
+      if (!query.success) return problem(c, 400, "invalid_request", "Invalid query");
+      const found = await findAttachments(deps.db, {
+        workspaceId: query.data.workspace_id.slice("workspace_".length),
+        roomId: query.data.room_id.slice("room_".length),
+        ids: query.data.file_ids.split(",").map((id) => id.slice("file_".length)),
+      });
       return c.json({
         attachments: found.map(toStoredAttachment),
       } satisfies z.infer<typeof ConnectorsContract.AttachmentListResponse>);
@@ -249,11 +240,15 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
     // #709: an address that downloads an attachment for a few minutes; the API redirects to it whoever reads the Room.
     .get("/attachments/:fileId/url", async (c) => {
       const query = ConnectorsContract.AttachmentUrlQuery.safeParse(c.req.query());
-      const workspaceId = query.success ? fromPublicId("workspace", query.data.workspace_id) : undefined;
-      const roomId = query.success ? fromPublicId("room", query.data.room_id) : undefined;
-      if (workspaceId === undefined || roomId === undefined) return problem(c, 400, "invalid_request", "Invalid query");
+      if (!query.success) return problem(c, 400, "invalid_request", "Invalid query");
       const id = fromPublicId("file", c.req.param("fileId"));
-      const url = id === undefined ? undefined : await attachmentUrl(deps, { workspaceId, roomId, id });
+      const url =
+        id &&
+        (await attachmentUrl(deps, {
+          workspaceId: query.data.workspace_id.slice("workspace_".length),
+          roomId: query.data.room_id.slice("room_".length),
+          id,
+        }));
       if (!url) return problem(c, 404, "not_found", "Not found");
       return c.json({
         url: url.url,

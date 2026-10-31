@@ -12,22 +12,22 @@ import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 /** Founder's decision on #709: 10 MB a file. */
 export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
 
-// The type is told by the name: the browser's content type varies by system for the same file.
-const EXTENSIONS: Record<string, AttachmentKind> = {
-  png: "png",
-  jpg: "jpg",
-  jpeg: "jpg",
-  gif: "gif",
-  webp: "webp",
-  pdf: "pdf",
-  txt: "txt",
-  md: "md",
-  markdown: "md",
-  csv: "csv",
-  docx: "docx",
-  pptx: "pptx",
-  xlsx: "xlsx",
-};
+// The type is told by the name, its last extension in any case: the browser's content type varies by system.
+const KINDS = new Map<string | undefined, AttachmentKind>([
+  ["png", "png"],
+  ["jpg", "jpg"],
+  ["jpeg", "jpg"],
+  ["gif", "gif"],
+  ["webp", "webp"],
+  ["pdf", "pdf"],
+  ["txt", "txt"],
+  ["md", "md"],
+  ["markdown", "md"],
+  ["csv", "csv"],
+  ["docx", "docx"],
+  ["pptx", "pptx"],
+  ["xlsx", "xlsx"],
+]);
 
 type UploadError =
   | RoomNotFound
@@ -47,8 +47,7 @@ export async function uploadAttachment(
   if (!canPostMessage(auth, access.value)) return err({ code: "not_a_member" });
   if (access.value.archived) return err({ code: "room_archived" });
   if (input.content.byteLength > ATTACHMENT_MAX_BYTES) return err({ code: "file_too_large" });
-  const extension = /\.([^.]+)$/.exec(input.name)?.[1]?.toLowerCase();
-  const kind = extension === undefined ? undefined : EXTENSIONS[extension];
+  const kind = KINDS.get(/\.([^.]+)$/.exec(input.name.toLowerCase())?.[1]);
   if (kind === undefined) return err({ code: "file_type_not_supported" });
   return ok(
     await deps.messageAttachments.storeAttachment({

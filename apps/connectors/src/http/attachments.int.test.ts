@@ -201,7 +201,22 @@ it.each([
 
   expect({ status: answered.status, body: await answered.json() }).toMatchObject({
     status: 400,
-    body: { code: "invalid_request" },
+    body: { code: "invalid_request", title: "Invalid attachment" },
+  });
+});
+
+// fails if: a body that is not a form breaks the route instead of being refused
+it("a body that is not a form is refused", async () => {
+  const { app } = appWith();
+  const answered = await app.request("/v1/attachments", {
+    method: "POST",
+    headers: { ...auth, "content-type": "multipart/form-data; boundary=x" },
+    body: "not a form",
+  });
+
+  expect({ status: answered.status, body: await answered.json() }).toMatchObject({
+    status: 400,
+    body: { code: "invalid_request", title: "Invalid attachment" },
   });
 });
 
@@ -229,7 +244,7 @@ it.each([
 
   expect({ status: answered.status, body: await answered.json() }).toMatchObject({
     status: 400,
-    body: { code: "invalid_request" },
+    body: { code: "invalid_request", title: "Invalid query" },
   });
 });
 
@@ -238,5 +253,8 @@ it("an address for an id of another kind is not found", async () => {
   const { app } = appWith();
   const answered = await app.request(urlOf(toPublicId("room", roomA), workspaceA, roomA), { headers: auth });
 
-  expect(answered.status).toBe(404);
+  expect({ status: answered.status, body: await answered.json() }).toMatchObject({
+    status: 404,
+    body: { code: "not_found", title: "Not found" },
+  });
 });

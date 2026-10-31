@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { AttachmentKind } from "./attachments.ts";
+import { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 import { ConnectorsContract } from "./connectors.ts";
 import { ProblemCode } from "./problem.ts";
 import { AttachmentResponse, PostMessageBody, RoomAttachmentParam, RoomEvent, UploadAttachmentForm } from "./rooms.ts";
@@ -117,4 +117,16 @@ it("a stored attachment, its list and the query of its address keep their fields
   expect(ConnectorsContract.StoredAttachment.safeParse({ ...stored, size_bytes: 1.5 }).success).toBe(false);
   expect(ConnectorsContract.AttachmentUrlQuery.parse(query)).toEqual(query);
   expect(ConnectorsContract.AttachmentUrlQuery.safeParse({ workspace_id: metadata.workspace_id }).success).toBe(false);
+});
+
+// fails if: the files of a message are read from the log with a field missing, extra, or of the wrong kind
+it("the files of a message read from the log keep their bare id, name, kind and size, and nothing else", () => {
+  const stored = [{ id: "0199e5c2-0000-7000-8000-0000000000f1", name: "Plan.md", kind: "md", sizeBytes: 6 }];
+
+  expect(StoredAttachmentRefs.parse(stored)).toEqual(stored);
+  expect(StoredAttachmentRefs.safeParse([{ ...stored[0], kind: "sh" }]).success).toBe(false);
+  expect(StoredAttachmentRefs.safeParse([{ ...stored[0], sizeBytes: -1 }]).success).toBe(false);
+  expect(StoredAttachmentRefs.safeParse([{ ...stored[0], sizeBytes: 1.5 }]).success).toBe(false);
+  expect(StoredAttachmentRefs.safeParse([{ ...stored[0], url: "x" }]).success).toBe(false);
+  expect(StoredAttachmentRefs.safeParse({ ...stored[0] }).success).toBe(false);
 });

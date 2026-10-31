@@ -22,6 +22,7 @@ it("each file sent with a message is counted by its outcome, and by nothing else
   recordAttachmentUpload("file_too_large");
 
   const { resourceMetrics } = await reader.collect();
+  expect(resourceMetrics.scopeMetrics.map((scope) => scope.scope.name)).toEqual(["@agora/telemetry"]);
   const uploads = resourceMetrics.scopeMetrics
     .flatMap((scope) => scope.metrics)
     .map((metric) => ({
