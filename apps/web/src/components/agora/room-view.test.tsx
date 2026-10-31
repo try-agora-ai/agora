@@ -777,6 +777,29 @@ it("the older page is asked about a screen before the top, and the message read 
   expect(box.scrollTop).toBe(1390);
 });
 
+// fails if: a render that changes nothing the conversation holds reads its height, which lays out the whole
+// conversation, 500 messages long (#468)
+it("at the end, opening Room settings reads no height of the conversation", async () => {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  renderRoom({ [EVENTS]: page([message(3, BEA_ID, "third")], 3) });
+  await screen.findByText("third");
+  let reads = 0;
+  layOut({
+    get scrollHeight() {
+      reads += 1;
+      return 1000;
+    },
+    clientHeight: 400,
+    scrollTop: 600,
+  });
+  reads = 0;
+
+  fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
+
+  expect(screen.getByRole("complementary", { name: "Room settings" })).toBeVisible();
+  expect(reads).toBe(0);
+});
+
 const memberAdded = (seq: number) => ({
   seq,
   eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,

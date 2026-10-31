@@ -142,7 +142,10 @@ export function RoomConversation({
     const element = conversation.current;
     if (!element || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (keepFromBottom.current === null && stickToBottom.current) element.scrollTop = element.scrollHeight;
+      // #468: while the older page loads, the lines a jump to the top shows take their height from the guess (index.css);
+      // the distance from the end is the one they leave.
+      if (keepFromBottom.current !== null) keepFromBottom.current = element.scrollHeight - element.scrollTop;
+      else if (stickToBottom.current) element.scrollTop = element.scrollHeight;
     });
     heights.current = observer;
     return () => {
@@ -151,6 +154,9 @@ export function RoomConversation({
     };
   }, [stickToBottom]);
 
+  // #468: only when what the conversation holds changes; a render that changes none of it (Room settings opening, a
+  // quote marked) reads no height, which would lay out the whole conversation. Heights changed without a new line are
+  // the observer's (#469).
   useLayoutEffect(() => {
     const element = conversation.current;
     if (!element) return;
@@ -165,7 +171,7 @@ export function RoomConversation({
     } else if (stickToBottom.current) {
       element.scrollTop = element.scrollHeight;
     }
-  });
+  }, [log.events, log.pending, log.loadingOlder, log.olderFailed, log.history.kind, log.typing, stickToBottom]);
 
   // Counted by agent, not by name: an archived Atlas still working and the new Atlas are two.
   const writingAgents = [
@@ -213,7 +219,10 @@ export function RoomConversation({
   function onScroll() {
     const element = conversation.current;
     if (!element) return;
-    stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < AT_END_PX;
+    // #468: on the way to a quoted request the scroll starts from the end; that is not the person staying there, which
+    // would bring the conversation back to the end under the smooth scroll.
+    stickToBottom.current =
+      !quotes.travelling() && element.scrollHeight - element.scrollTop - element.clientHeight < AT_END_PX;
     setAtBottom(stickToBottom.current);
     if (stickToBottom.current) setUnseen(0);
     // #469: about a screen before the top, so the older page is often there before the person reaches it.
@@ -428,11 +437,14 @@ export function RoomConversation({
         role="log"
         aria-label="Conversation"
         onScroll={onScroll}
+        onScrollEnd={quotes.arrived}
+        // #468: each line off screen costs no layout nor paint (index.css).
+        data-conversation=""
         className="flex min-h-0 flex-1 flex-col justify-end-safe gap-5 overflow-y-auto outline-none"
       >
         {/* #469: the loading line lies over the top and takes no room, so it does not push what is read; always there,
             with the gap it would add taken back, so it never moves the rest when it shows. */}
-        <div className="sticky top-0 z-10 -mb-5 h-0 shrink-0">
+        <div data-overlay="" className="sticky top-0 z-10 -mb-5 h-0 shrink-0">
           {log.loadingOlder && <HistoryLoader kind="earlier" />}
         </div>
         {log.history.kind === "loading" && <HistoryLoader kind="opening" since={openedAt} />}
