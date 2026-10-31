@@ -62,7 +62,7 @@ try {
             document.addEventListener(
               "click",
               (event) => {
-                if (event.target.closest("button")?.getAttribute("aria-label") === "Members")
+                if (event.target.closest("button")?.getAttribute("aria-label") === "Room settings")
                   window.recordWorkload(document.querySelectorAll('[role="log"] article').length);
               },
               true,
