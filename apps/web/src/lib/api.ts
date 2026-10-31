@@ -179,9 +179,16 @@ export type ListedRoom = {
   access: "member" | "suspended";
 };
 
-/** The Rooms the person is a member of, active or suspended (#304), the most recent activity first; #439, not archived. */
-export async function fetchRooms(client: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ rooms: ListedRoom[] }>> {
-  const result = await read(() => client.rooms.$get({ query: {} }, { init: { signal } }), 200, RoomListResponse);
+/**
+ * The Rooms the person is a member of, active or suspended (#304), the most recent activity first; #439, not archived.
+ * #441: `archived`, only the archived ones, for the filter "Archived".
+ */
+export async function fetchRooms(
+  client: ApiClient,
+  signal?: AbortSignal,
+  query: { archived?: "true" } = {},
+): Promise<ApiResult<{ rooms: ListedRoom[] }>> {
+  const result = await read(() => client.rooms.$get({ query }, { init: { signal } }), 200, RoomListResponse);
   if (!result.ok) return result;
   const rooms = result.value.rooms.map((room) => ({
     id: room.id,
@@ -329,7 +336,11 @@ export async function postMessage(
     if (problem.success && problem.data.code === "suspended_since_opened") {
       return { ok: false, failure: "suspended_since_opened" };
     }
-    if (!problem.success || (!problem.data.mention && problem.data.code !== "too_many_agents"))
+    // #441: nor does an archived Room; the Room keeps the text for the person.
+    if (
+      !problem.success ||
+      (!problem.data.mention && !["too_many_agents", "room_archived"].includes(problem.data.code))
+    )
       return { ok: false, failure: "unexpected" };
     return {
       ok: false,
@@ -385,7 +396,7 @@ export async function sendTyping(client: ApiClient, roomId: string, typing: bool
 type RefusalDetails = { collections?: { collectionId: string; name: string }[]; userIds?: string[] };
 
 /** A change to the Room (its members, its name) the API refused (403, 404 or 409), with the message and the `code`. */
-type RoomChangeResult =
+export type RoomChangeResult =
   | ApiResult<RoomEvent>
   | ({ ok: false; failure: "refused"; message: string; code: ProblemCode } & RefusalDetails)
   | { ok: false; failure: "not_found" };
@@ -613,6 +624,14 @@ export async function renameRoom(
   if (res.status === 400) return refusal(res);
   return roomChange(async () => res);
 }
+
+/** #441: an admin of the Room, or an Owner from All rooms, archives it; read-only from then on (#439). */
+export const archiveRoom = (client: ApiClient, roomId: string, body: { eventId: string }) =>
+  roomChange(() => client.rooms[":roomId"].archive.$post({ param: { roomId }, json: body }));
+
+/** #441: an admin of the Room restores it, open to writing again. */
+export const restoreRoom = (client: ApiClient, roomId: string, body: { eventId: string }) =>
+  roomChange(() => client.rooms[":roomId"].restore.$post({ param: { roomId }, json: body }));
 
 /** An admin puts an agent of the catalog in the Room (#17). */
 export const addRoomAgent = (client: ApiClient, roomId: string, body: { eventId: string; agentId: string }) =>

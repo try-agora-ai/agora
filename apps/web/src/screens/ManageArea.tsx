@@ -17,6 +17,8 @@ type Props = {
   banner?: ReactNode;
   /** Moves within Work's shell, to a Room or back to Runs. */
   go: (path: string) => void;
+  /** #441: the Owner archived, from All rooms, a Room they are in. */
+  onRoomArchived: (room: { id: string; name: string }) => void;
   /** The person left the workspace or stopped being an Owner: who they are has to be read again. */
   onOwnAccessChanged: () => void;
 };
@@ -35,6 +37,7 @@ export function ManageArea({
   banner,
   go,
   onOwnAccessChanged,
+  onRoomArchived,
 }: Props) {
   if (page.page === "members") {
     return (
@@ -57,6 +60,7 @@ export function ManageArea({
         failureText={failureText}
         onSignedOut={onSignedOut}
         onOpenRoom={(roomId) => go(roomPath(roomId))}
+        onArchived={onRoomArchived}
         banner={banner}
       />
     );

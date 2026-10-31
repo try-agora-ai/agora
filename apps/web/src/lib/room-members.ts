@@ -83,3 +83,12 @@ export function nameAfter(opened: string, events: RoomEvent[]): string {
   );
   return renamed?.payload.name ?? opened;
 }
+
+/**
+ * #441: whether the Room is archived: as it opened, then as the last archive or restore of the log says (#439). The
+ * last one in the log is the latest, whether it happened before the Room was read or after.
+ */
+export function archivedAfter(opened: boolean, events: RoomEvent[]): boolean {
+  const last = events.findLast((event) => event.type === "room.archived" || event.type === "room.restored");
+  return last === undefined ? opened : last.type === "room.archived";
+}
