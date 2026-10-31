@@ -4,7 +4,8 @@
 // the crate or package of each keeps Dust's license in LICENSE-DUST.
 //
 // Usage: `node scripts/check-dust.mjs [root]`, as `bun run check:dust` in `bun run verify` and in the Rust CI job.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,25 +20,18 @@ const LICENSE_LINES = ["Copyright (c) 2022 Stanislas Polu", "Permission is hereb
 /** The notice sits in the first lines of the file, before any code. */
 const HEAD_LINES = 4;
 const TS_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts"];
-/** Build output and installed packages: never ours to check. */
-const SKIPPED_DIRS = new Set([
-  "node_modules",
-  ".git",
-  "dist",
-  "target",
-  "coverage",
-  "playwright-report",
-  "test-results",
-]);
 
-/** The files under `dir` with one of `extensions`, relative to `base`, outside build output. */
-function sourceFiles(dir, base, extensions) {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return SKIPPED_DIRS.has(entry.name) ? [] : sourceFiles(path, base, extensions);
-    return extensions.some((extension) => entry.name.endsWith(extension)) ? [path.slice(base.length + 1)] : [];
-  });
+/**
+ * The repository's files with one of `extensions`, relative to `root`: tracked or new, never ignored. Git lists them,
+ * as for check:glossary, so a copy outside it (a worktree under .claude/worktrees, build output) is not ours to check.
+ */
+function sourceFiles(root, extensions) {
+  return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+    cwd: root,
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter((file) => extensions.some((extension) => file.endsWith(extension)) && existsSync(join(root, file)));
 }
 
 /** The files a list names, without comments and without the Dust files each one comes from. */
@@ -77,9 +71,10 @@ function rustProblems(root) {
       problems.push(`rust/${crate}/LICENSE-DUST must hold Dust's MIT license, copyright notice included.`);
     }
   }
-  for (const file of sourceFiles(rust, rust, [".rs"])) {
-    if (readFileSync(join(rust, file), "utf8").includes(MARK) && !listed.includes(file)) {
-      problems.push(`rust/${file} says it is derived from Dust but is not listed in ${RUST_LIST}.`);
+  for (const file of sourceFiles(root, [".rs"])) {
+    if (!file.startsWith("rust/")) continue;
+    if (readFileSync(join(root, file), "utf8").includes(MARK) && !listed.includes(file.slice("rust/".length))) {
+      problems.push(`${file} says it is derived from Dust but is not listed in ${RUST_LIST}.`);
     }
   }
   return problems;
@@ -119,8 +114,7 @@ function typescriptProblems(repository) {
       problems.push(`${pkg}/LICENSE-DUST must hold Dust's MIT license, copyright notice included.`);
     }
   }
-  for (const file of sourceFiles(root, root, TS_EXTENSIONS)) {
-    if (file.startsWith("rust/")) continue;
+  for (const file of sourceFiles(root, TS_EXTENSIONS)) {
     if (TS_MARK.test(readFileSync(join(root, file), "utf8")) && !listed.includes(file)) {
       problems.push(`${file} says it is derived from Dust but is not listed in ${TS_LIST}.`);
     }

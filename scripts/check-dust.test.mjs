@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -26,6 +27,7 @@ function repository(files) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
+  spawnSync("git", ["init", "-q"], { cwd: root });
   return root;
 }
 
@@ -102,6 +104,17 @@ test("a TypeScript file with the notice that is not listed fails", (t) => {
   assert.deepEqual(findDustProblems(root), [
     "apps/api/src/pkce.ts says it is derived from Dust but is not listed in dust-derived.txt.",
   ]);
+});
+
+// fails if: a copy outside the repository's Git, as a worktree under .claude/worktrees, is read as one of our files
+test("a copy in a nested repository is not checked", (t) => {
+  const root = repository({
+    ...valid,
+    ".claude/worktrees/copy/apps/api/src/pkce.ts": `${TS_NOTICE}export const pkce = 1;\n`,
+  });
+  t.after(() => rmSync(root, { recursive: true }));
+  spawnSync("git", ["init", "-q"], { cwd: join(root, ".claude/worktrees/copy") });
+  assert.deepEqual(findDustProblems(root), []);
 });
 
 // fails if: the repository itself is out of order
