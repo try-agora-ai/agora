@@ -110,9 +110,10 @@ export type ConnectionCredentials = {
    * #642 (ADR-0077): the address where an Owner authorizes the vault at a Tool's remote MCP server, for the Connection
    * `connectionId`: the vault discovers the server's authorization server, registers a client or keeps `client`, and
    * keeps the PKCE verifier. `server_refused`: the server or an address its metadata names is not public `https`;
-   * `registration_unavailable`: the server registers no client and none was given; `issuer_refused`: the server names an
-   * authorization server other than the issuer of the catalog's `client`; `provider_unavailable`: the
-   * server, its authorization server or the vault did not answer.
+   * `registration_unavailable`: the server registers no client and none was given; `issuer_refused`: the vault refused
+   * the catalog's `client`, most often because the server names another authorization server than its issuer, else
+   * because the operator gave it wrong; `provider_unavailable`: the server, its authorization server or the vault did
+   * not answer.
    */
   mcpAuthorizationUrl(input: {
     workspaceId: string;

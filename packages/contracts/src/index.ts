@@ -163,6 +163,7 @@ export {
   ReplaceToolTokenBody,
   RoomToolListResponse,
   StartToolOAuthBody,
+  ToolCatalogResponse,
   ToolListResponse,
   ToolOAuthErrorCode,
   ToolParam,

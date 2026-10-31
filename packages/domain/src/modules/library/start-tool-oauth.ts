@@ -1,3 +1,4 @@
+import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
@@ -8,6 +9,7 @@ import { insertToolOAuthState } from "./connections.repo.ts";
 import { holdCollectionRecord } from "./library.repo.ts";
 import { logConnectionStep } from "./library-log.ts";
 import { newOAuthState, OAUTH_STATE_TTL_MS, toolOAuthRedirectUri } from "./oauth-state.ts";
+import { catalogClientFor, serverKey, TOOL_CATALOG } from "./tool-catalog.ts";
 import { lockToolRecord } from "./tools.repo.ts";
 
 type StartDeps = Pick<Deps, "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials" | "toolCatalogClients">;
@@ -109,8 +111,7 @@ async function authorize(
   auth: AuthContext,
   input: { connectionId: string; serverUrl: string; state: string },
 ): Promise<Started> {
-  const server = serverKey(input.serverUrl);
-  const client = deps.toolCatalogClients.find((each) => serverKey(each.serverUrl) === server)?.client ?? null;
+  const client = catalogClientFor(deps.toolCatalogClients, input.serverUrl);
   const authorized = await deps.connectionCredentials.mcpAuthorizationUrl({
     workspaceId: auth.workspaceId,
     connectionId: input.connectionId,
@@ -126,22 +127,17 @@ async function authorize(
       return err({ code: "tool_server_refused" });
     case "registration_unavailable":
       return err({ code: "tool_oauth_unavailable" });
-    case "issuer_refused":
+    case "issuer_refused": {
+      // #623: the vault refused the catalog's client: a server naming another issuer, or a client the operator gave
+      // wrong in TOOL_CATALOG_CLIENTS. The catalog's id tells which, never the address (ADR-0063).
+      const entry = TOOL_CATALOG.find((each) => serverKey(each.serverUrl) === serverKey(input.serverUrl));
+      deps.logger.warn("tool catalog client refused", {
+        workspaceId: toPublicId("workspace", auth.workspaceId),
+        catalogEntry: entry?.id ?? "unknown",
+      });
       return err({ code: "tool_issuer_refused" });
+    }
     case "provider_unavailable":
       return err({ code: "provider_unavailable" });
-  }
-}
-
-/**
- * #622: the address as the catalog is matched by: the host in lower case (URL does it) and no slash at the end, so
- * `https://MCP.linear.app/mcp/` still gets the catalog's client.
- */
-function serverKey(serverUrl: string): string {
-  try {
-    const url = new URL(serverUrl);
-    return `${url.origin}${url.pathname.replace(/\/+$/, "")}${url.search}`;
-  } catch {
-    return serverUrl;
   }
 }

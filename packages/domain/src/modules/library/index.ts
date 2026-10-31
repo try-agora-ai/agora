@@ -39,6 +39,7 @@ export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts"
 export { listLinkableCollections } from "./list-linkable-collections.ts";
 export { listRoomCollections } from "./list-room-collections.ts";
 export { listSkills } from "./list-skills.ts";
+export { listToolCatalog, type ToolCatalogItem } from "./list-tool-catalog.ts";
 export { listTools } from "./list-tools.ts";
 export { openCitedFile } from "./open-cited-file.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
