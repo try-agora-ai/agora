@@ -39,6 +39,12 @@ type Props = {
 };
 const time = (at: string) => formatTime(new Date(at));
 
+/** #493: an interruption, by whether the Tool was called first, when the Room was told. */
+const INTERRUPTED: Partial<Record<string, string>> = {
+  true: "interrupted after it was called, so check whether it happened in",
+  false: "interrupted before it was called, so nothing was done in",
+};
+
 const LOOK: Record<
   ApprovalState,
   { label: string; variant: "accent" | "secondary" | "outline" | "destructive"; icon: typeof Clock }
@@ -74,7 +80,7 @@ export function ApprovalCard({
   const owner = request.payload.accountOwner;
   const decides = viewer === "member" && (owner === undefined || owner === userId);
   const [expired, setExpired] = useState(false);
-  const { decidedBy, decidedAt, finishedAt, stoppedBy } = projected;
+  const { decidedBy, decidedAt, finishedAt, stoppedBy, toolCalled } = projected;
   const state = expired && projected.state === "pending" ? "expired" : projected.state;
   const pending = state === "pending";
   const [now, setNow] = useState(Date.now);
@@ -101,7 +107,7 @@ export function ApprovalCard({
             : state === "failed"
               ? `${by} · ${request.payload.toolName} returned an error, so nothing was done`
               : state === "interrupted"
-                ? `${by} · interrupted, so it may or may not have happened in ${request.payload.toolName}`
+                ? `${by} · ${INTERRUPTED[String(toolCalled)] ?? "interrupted, so it may or may not have happened in"} ${request.payload.toolName}`
                 : state === "notAllowed"
                   ? `${by} · No longer allowed in this Room, so it didn't run`
                   : state === "declined"

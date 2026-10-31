@@ -212,7 +212,12 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     };
     return event.type === "approval.expired"
       ? { ...header, type: event.type, author: { type: "system" }, payload: ids }
-      : { ...header, type: event.type, author: { type: "system" }, payload: { ...ids, status: event.payload.status } };
+      : {
+          ...header,
+          type: event.type,
+          author: { type: "system" },
+          payload: { ...ids, status: event.payload.status, toolCalled: event.payload.toolCalled },
+        };
   }
   // Every other event is written by a person.
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);

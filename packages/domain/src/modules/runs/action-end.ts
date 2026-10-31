@@ -63,7 +63,8 @@ export async function recorded(
 
 /**
  * `action.finished`, by the system, once whoever repeats it, after the transition that ended the action: a worker
- * that died between the two leaves it to the interruption, which writes it with the state recorded.
+ * that died between the two leaves it to the interruption, which writes it with the state recorded. #493: an
+ * interruption says whether the Tool was called first, when its writer knows (`toolCalled`).
  */
 export async function finished(
   deps: ActDeps,
@@ -72,6 +73,7 @@ export async function finished(
   approvalId: string,
   status: ActionStatus,
   result: string,
+  toolCalled?: boolean,
 ): Promise<ActionResult> {
   const written = await appendEvent(
     deps,
@@ -81,7 +83,7 @@ export async function finished(
       eventId: actionFinishedEventId(approvalId),
       type: "action.finished",
       author: { type: "system" },
-      payload: { approvalId, runId: run.id, status },
+      payload: { approvalId, runId: run.id, status, toolCalled },
     },
     // The system records a change already made (ADR-0030).
     { authorize: async () => ok(undefined) },
