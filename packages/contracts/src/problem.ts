@@ -89,6 +89,10 @@ export const ProblemCode = z.enum([
   "run_not_stoppable",
   // #365: the message was written in an opening of the Room read before the author's suspension in it; it is not sent.
   "suspended_since_opened",
+  // #644: another active Skill of the workspace has the name, in any capitals.
+  "skill_name_taken",
+  // #644: the Skill is archived; restore it before editing.
+  "skill_archived",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 

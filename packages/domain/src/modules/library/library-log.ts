@@ -74,3 +74,30 @@ export function logToolChange(
     ...(change.operations === undefined ? {} : { operations: change.operations }),
   });
 }
+
+type SkillAction = "create" | "edit" | "archive" | "restore";
+
+const SKILL_PAST: Record<SkillAction, string> = {
+  create: "skill created",
+  edit: "skill edited",
+  archive: "skill archived",
+  restore: "skill restored",
+};
+
+/**
+ * #644: one line per Skill created, edited, archived or restored: which one, who did it and its version. Ids and a
+ * number only: never its name nor its instructions, which an Owner wrote (ADR-0014).
+ */
+export function logSkillChange(
+  deps: Pick<Deps, "logger">,
+  auth: AuthContext,
+  action: SkillAction,
+  change: { skillId: string; version: number },
+): void {
+  deps.logger.info(SKILL_PAST[action], {
+    skillId: toPublicId("skill", change.skillId),
+    workspaceId: toPublicId("workspace", auth.workspaceId),
+    actorId: toPublicId("user", auth.userId),
+    version: change.version,
+  });
+}

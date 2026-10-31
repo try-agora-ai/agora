@@ -89,6 +89,7 @@ const FILTERS = {
           editedBy: { id: USER.id, name: USER.name },
           canManage: true,
           tools: [],
+          skills: [],
         },
       ],
       canCreate: true,

@@ -1,5 +1,8 @@
+export { listAgentSkillChoices } from "./agent-skill-choices.ts";
+export { agentSkills } from "./agent-skills.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
 export { agentTools } from "./agent-tools.ts";
+export { archiveSkill } from "./archive-skill.ts";
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 export { changeToolAudience } from "./change-tool-audience.ts";
 export { changeWorkspaceRole } from "./change-workspace-role.ts";
@@ -15,9 +18,12 @@ export {
   selectConnectionRoots,
 } from "./connection-sync.ts";
 export { createCollection } from "./create-collection.ts";
+export { createSkill } from "./create-skill.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
+export { editSkill } from "./edit-skill.ts";
 export { entryAccess } from "./entry-requirement.ts";
 export { getCollection } from "./get-collection.ts";
+export { getSkill } from "./get-skill.ts";
 export { getTool } from "./get-tool.ts";
 export { grantAccess } from "./grant-access.ts";
 // #386: an approval points at the Tool whose write it asks for.
@@ -30,6 +36,7 @@ export { listGrants } from "./list-grants.ts";
 export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts";
 export { listLinkableCollections } from "./list-linkable-collections.ts";
 export { listRoomCollections } from "./list-room-collections.ts";
+export { listSkills } from "./list-skills.ts";
 export { listTools } from "./list-tools.ts";
 export { openCitedFile } from "./open-cited-file.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
@@ -39,10 +46,12 @@ export { removeLibraryFile } from "./remove-library-file.ts";
 export { renameCollection } from "./rename-collection.ts";
 export { replaceToolToken } from "./replace-tool-token.ts";
 export { requestAccess } from "./request-access.ts";
+export { restoreSkill } from "./restore-skill.ts";
 export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
 export { listRoomTools, markToolNeedsReconnecting, type RoomTool } from "./room-tools.ts";
+export { listRunSkills, type RunSkill, runToolIds } from "./run-skills.ts";
 export {
   countOutsideRoomSlices,
   type RoomLibraryHit,
@@ -50,6 +59,7 @@ export {
   searchRoomLibrary,
 } from "./search-room-library.ts";
 export { setCollectionItems } from "./set-collection-items.ts";
+export type { SkillView } from "./skill-view.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";

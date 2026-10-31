@@ -5,6 +5,7 @@ export {
   AgentParam,
   AgentResponse,
   AgentRoomsResponse,
+  AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   ModelListResponse,
   RestoreAgentBody,
@@ -151,6 +152,7 @@ export {
   SLOT_GRANTED_SIGNAL,
   STOP_RUN_SIGNAL,
 } from "./runs.ts";
+export { SkillBody, SkillListResponse, SkillParam, SkillResponse } from "./skills.ts";
 export {
   ChangeToolAudienceBody,
   ClassifyToolOperationsBody,

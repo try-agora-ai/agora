@@ -17,7 +17,8 @@ import { FormDialog } from "./form-dialog.tsx";
 import { ToolOption } from "./tool-option.tsx";
 
 // The text fields; the Tools are picked in their own section (#390).
-type AgentField = Exclude<keyof AgentBody, "toolIds">;
+// #644: the Skills are picked apart, in #645; the form leaves them out, and the API keeps them.
+type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds">;
 
 /** Why the API refused to save, on a field (`name`, `toolIds`) or on none. */
 export type AgentSaveRefusal = { field: keyof AgentBody | null; message: string };

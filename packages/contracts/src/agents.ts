@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, RoomId, ToolId, UserId } from "./ids.ts";
+import { AgentId, RoomId, SkillId, ToolId, UserId } from "./ids.ts";
 
 // The catalog of agents of the workspace (#16): Library → Agents.
 
@@ -36,6 +36,15 @@ export const AgentBody = z.strictObject({
     .max(20, { error: "Choose at most 20 Tools." })
     .refine((ids) => new Set(ids).size === ids.length, { error: "Choose each Tool once." })
     .optional(),
+  /**
+   * #644: the Skills of the workspace the agent uses, each once; the API refuses one that is not an active Skill of the
+   * workspace, unless the agent already has it. Left out, kept as the Tools are; an empty list takes them away.
+   */
+  skillIds: z
+    .array(SkillId)
+    .max(20, { error: "Choose at most 20 Skills." })
+    .refine((ids) => new Set(ids).size === ids.length, { error: "Choose each Skill once." })
+    .optional(),
 });
 export type AgentBody = z.infer<typeof AgentBody>;
 
@@ -71,6 +80,8 @@ export const AgentResponse = z.strictObject({
   canManage: z.boolean(),
   /** #384: the active Tools of the current version, by name. Choosing one grants nothing: the Room decides. */
   tools: z.array(z.strictObject({ id: ToolId, name: z.string() })),
+  /** #644: the Skills of the current version, by name; an archived one still works for the agent (ADR-0079). */
+  skills: z.array(z.strictObject({ id: SkillId, name: z.string(), archived: z.boolean() })),
 });
 export type AgentResponse = z.infer<typeof AgentResponse>;
 
@@ -90,6 +101,15 @@ export const AgentToolChoiceListResponse = z.strictObject({
   ),
 });
 export type AgentToolChoiceListResponse = z.infer<typeof AgentToolChoiceListResponse>;
+
+/**
+ * Response of `GET /agents/skills` (#644): the active Skills of the workspace an agent may be given, by name, for whoever
+ * creates agents. What the choice needs: the name and the description.
+ */
+export const AgentSkillChoiceListResponse = z.strictObject({
+  skills: z.array(z.strictObject({ id: SkillId, name: z.string(), description: z.string() })),
+});
+export type AgentSkillChoiceListResponse = z.infer<typeof AgentSkillChoiceListResponse>;
 
 /** Response of `GET /agents`: every agent of the workspace, archived ones included, by name. */
 export const AgentListResponse = z.strictObject({

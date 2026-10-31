@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { findAgentManager, findPeopleNames } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
+import type { WithAgentSkills } from "./agent-skills.ts";
 import type { WithAgentTools } from "./agent-tools.ts";
 import type { AgentRecord } from "./agents.repo.ts";
 import { listSupportedModels } from "./models.ts";
@@ -22,11 +23,13 @@ export type AgentView = {
   canManage: boolean;
   /** #384: the active Tools of its current version, by name; one retired since is no longer shown. */
   tools: Array<{ id: string; name: string }>;
+  /** #644: the Skills of its current version, by name; an archived one still works for it (ADR-0079). */
+  skills: Array<{ id: string; name: string; archived: boolean }>;
 };
 
 /** Turns agents of the caller's workspace into what the caller sees, with who may change each. */
 export async function toAgentViews(
-  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools,
+  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills,
   auth: AuthContext,
   records: AgentRecord[],
 ): Promise<{ agents: AgentView[]; canCreate: boolean }> {
@@ -52,6 +55,19 @@ export async function toAgentViews(
         return name === undefined ? [] : [{ id, name }];
       })
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const versionSkills = await deps.agentSkills.versionSkillIds(
+    deps.db,
+    auth,
+    records.map((record) => record.current.id),
+  );
+  const skillNames = await deps.agentSkills.skillNames(deps.db, auth, [...new Set([...versionSkills.values()].flat())]);
+  const skillsOf = (record: AgentRecord) =>
+    (versionSkills.get(record.current.id) ?? [])
+      .flatMap((id) => {
+        const found = skillNames.get(id);
+        return found === undefined ? [] : [{ id, ...found }];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   // A person who left the workspace keeps their id on the agents they created; the name is no longer shown.
   const author = (id: string): Author => ({ id, name: names.get(id) ?? null });
   return {
@@ -67,6 +83,7 @@ export async function toAgentViews(
       editedBy: author(record.current.createdBy),
       canManage: viewer !== undefined && canManageAgents(viewer, record),
       tools: toolsOf(record),
+      skills: skillsOf(record),
     })),
     canCreate: viewer !== undefined && canManageAgents(viewer),
   };
@@ -74,7 +91,7 @@ export async function toAgentViews(
 
 /** One agent as the caller sees it. */
 export async function toAgentView(
-  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools,
+  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills,
   auth: AuthContext,
   record: AgentRecord,
 ): Promise<AgentView> {

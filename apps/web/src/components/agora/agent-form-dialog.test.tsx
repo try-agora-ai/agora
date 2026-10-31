@@ -21,6 +21,7 @@ const ATLAS: AgentResponse = {
   editedBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ada Lovelace" },
   canManage: true,
   tools: [],
+  skills: [],
 };
 
 /** The dialog as the catalog uses it: a button opens it, and it is only mounted while open. */

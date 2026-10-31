@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { agentTools, listRoomTools, markToolNeedsReconnecting, type RoomTool } from "../library/index.ts";
+import { listRoomTools, markToolNeedsReconnecting, type RoomTool, runToolIds } from "../library/index.ts";
 import { findEventByEventId, findPermissionsVersion, lockRoom } from "../rooms/index.ts";
 import { type ActDeps, type ActionResult, finished, recorded, requireApproval } from "./action-end.ts";
 import { hashOfArgs } from "./approval-args.ts";
@@ -139,7 +139,8 @@ async function toolAllowed(
 ): Promise<RoomTool | undefined> {
   if ((await findPermissionsVersion(tx, auth, run.roomId)) !== permissionsVersion) return undefined;
   if (!(await runMayAnswer({ db: tx, logger: deps.logger }, auth, run)).ok) return undefined;
-  const agentToolIds = (await agentTools.versionToolIds(tx, auth, [run.agentVersionId])).get(run.agentVersionId) ?? [];
+  // #644: the Tools of the version and of its Skills, as the run was offered them (ADR-0079).
+  const agentToolIds = await runToolIds(tx, auth, run.agentVersionId);
   const tool = (await listRoomTools(tx, auth, run.roomId, agentToolIds)).find((each) => each.id === approval.toolId);
   const operation = tool?.operations.find((each) => each.name === approval.operation);
   return operation !== undefined && operation.access !== "read" ? tool : undefined;

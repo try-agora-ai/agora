@@ -1,6 +1,6 @@
 # ADR-0064: Um run recebe as operações das Tools da sua agent version que valem na Room, relidas a cada chamada; a leitura roda no laço com o token lido do cofre pelo Run Worker e o resultado rotulado com a origem `tool`, e a escrita não roda
 
-Status: proposta; emendada (ADR-0078: na Tool pessoal, a credencial de quem pediu o run)
+Status: proposta; emendada (ADR-0078: na Tool pessoal, a credencial de quem pediu o run; ADR-0079: somam-se as Tools das Skills da versão)
 Data: 2026-10-25
 Origem: #384. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P4, P6, P8, E3, E4 e E13). Emenda o ADR-0048 e o ADR-0059; usa o ADR-0063.
 
