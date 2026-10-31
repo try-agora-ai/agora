@@ -14,6 +14,7 @@ import { FakeConnectionCredentials } from "./fakes/connection-credentials.ts";
 import { FakeLibraryIndex } from "./fakes/library-index.ts";
 import { FakeLibrarySources } from "./fakes/library-sources.ts";
 import { FakeMailer } from "./fakes/mailer.ts";
+import { FakeMessageAttachments } from "./fakes/message-attachments.ts";
 import { FakeModelProvider } from "./fakes/model-provider.ts";
 import { FakeOAuthProviders } from "./fakes/oauth-providers.ts";
 import { FakeRunLauncher } from "./fakes/run-launcher.ts";
@@ -28,6 +29,7 @@ type TestDeps = Deps & {
   runLauncher: FakeRunLauncher;
   libraryIndex: FakeLibraryIndex;
   librarySources: FakeLibrarySources;
+  messageAttachments: FakeMessageAttachments;
   connectionCredentials: FakeConnectionCredentials;
   /** #384: the Tools of the agent versions, as the API hands them to the agents' use cases. */
   agentTools: AgentTools;
@@ -96,7 +98,13 @@ export function makeTestDeps(
   overrides: Partial<
     Omit<
       Deps,
-      "mailer" | "runLauncher" | "libraryIndex" | "librarySources" | "connectionCredentials" | "toolOperations"
+      | "mailer"
+      | "runLauncher"
+      | "libraryIndex"
+      | "librarySources"
+      | "messageAttachments"
+      | "connectionCredentials"
+      | "toolOperations"
     >
   > = {},
   { directSignIn = false } = {},
@@ -145,6 +153,7 @@ export function makeTestDeps(
     runLauncher: new FakeRunLauncher(),
     libraryIndex,
     librarySources: new FakeLibrarySources(libraryIndex),
+    messageAttachments: new FakeMessageAttachments(),
     connectionCredentials,
     toolTokens: connectionCredentials,
     agentTools,

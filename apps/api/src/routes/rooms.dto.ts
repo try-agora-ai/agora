@@ -135,6 +135,26 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       if (citations === undefined) return { ...header, type: event.type, author, payload: reply };
       return { ...header, type: event.type, author, payload: { ...reply, citations: citations.map(toCitationDto) } };
     }
+    // #709: a message sent with files answers them, with its mentions when it has them.
+    const { attachments } = event.payload;
+    if (attachments !== undefined) {
+      return {
+        ...header,
+        type: event.type,
+        author,
+        payload: {
+          text,
+          ...(mentions !== undefined && { mentions: mentions.map(toMentionDto) }),
+          ...(mentionSpans !== undefined && { mentionSpans: mentionSpans.map(toMentionDto) }),
+          attachments: attachments.map(({ id, name, kind, sizeBytes }) => ({
+            id: toPublicId("file", id),
+            name,
+            kind,
+            sizeBytes,
+          })),
+        },
+      };
+    }
     // A message without mentions answers only its text, as before #17.
     if (mentions === undefined) return { ...header, type: event.type, author, payload: { text } };
     return {

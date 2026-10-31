@@ -9,7 +9,10 @@ import { logRunCreated, type QueuedRun, queueRuns, queueRunsIn } from "./queue-r
 import { countQueuedRuns } from "./runs.repo.ts";
 import { refuseAgentRequests, selectAgentsToRun } from "./select-agents.ts";
 
-type PostMessageDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "agentRequestCaps">;
+type PostMessageDeps = Pick<
+  Deps,
+  "db" | "redis" | "clock" | "logger" | "runLauncher" | "agentRequestCaps" | "messageAttachments"
+>;
 
 /**
  * The agents a message calls, and the launch of each run still queued (#18, items 1 and 2). For a resend of a message
