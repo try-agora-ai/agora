@@ -15,5 +15,10 @@ type ToolToken = { token: string; grant: number };
 
 export type ToolTokens = {
   /** The token the credential `credentialId` of the workspace holds now. */
-  readToolToken(input: { workspaceId: string; credentialId: string }): Promise<Result<ToolToken, ToolTokenError>>;
+  readToolToken(input: {
+    workspaceId: string;
+    credentialId: string;
+    /** #625: the person whose own account the credential is, on a personal Tool; the vault finds no other's. */
+    userId?: string;
+  }): Promise<Result<ToolToken, ToolTokenError>>;
 };

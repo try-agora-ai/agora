@@ -14,6 +14,7 @@ const GITHUB = {
   serverUrl: "https://api.githubcopilot.com/mcp/",
   audience: null,
   connectedAt: null,
+  needsReconnecting: false,
 };
 const BASE = { "/api/me": AS_MEMBER, "/api/rooms": NO_ROOMS };
 
@@ -167,5 +168,25 @@ it("reconnecting a personal Tool asks the Owner first, saying everyone connects 
   expect(api.requests.some((request) => request.endsWith("/reconnect"))).toBe(false);
   expect(within(confirm).getByText(/Everyone's own account on GitHub is disconnected/)).toBeVisible();
   fireEvent.click(within(confirm).getByRole("button", { name: "Reconnect" }));
+  await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
+});
+
+// fails if: a person whose own account a run's server refused does not see it, or cannot connect it again (#625)
+it("an account a run's server refused says Needs reconnecting and offers Reconnect", async () => {
+  const refused = { ...GITHUB, connectedAt: "2026-10-31T09:00:00.000Z", needsReconnecting: true };
+  const { visited } = renderApp(
+    {
+      ...BASE,
+      "/api/me/tools": { status: 200, body: { tools: [refused] } },
+      [`POST /api/me/tools/${TOOL_ID}/connect`]: { status: 200, body: { authorizationUrl: AUTHORIZE } },
+    },
+    "/accounts",
+  );
+  const row = await screen.findByRole("listitem", { name: "GitHub" });
+
+  expect(within(row).getByText("Needs reconnecting")).toBeVisible();
+  expect(within(row).getByRole("button", { name: "Disconnect" })).toBeVisible();
+  fireEvent.click(within(row).getByRole("button", { name: "Reconnect" }));
+
   await waitFor(() => expect(visited).toEqual([AUTHORIZE]));
 });

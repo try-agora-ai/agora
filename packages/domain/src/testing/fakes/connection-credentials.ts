@@ -364,9 +364,14 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
   }
 
   /** #384: the token of a Tool's credential, as the Run Worker reads it; only of the workspace's own credential. */
-  async readToolToken(input: { workspaceId: string; credentialId: string }) {
+  async readToolToken(input: { workspaceId: string; credentialId: string; userId?: string }) {
+    // #625: as the vault's, a personal credential is found only as its person's, and the workspace's as no one's.
     const credential = this.credentials.find(
-      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId && each.provider === "mcp",
+      (each) =>
+        each.id === input.credentialId &&
+        each.workspaceId === input.workspaceId &&
+        each.provider === "mcp" &&
+        each.userId === (input.userId ?? null),
     );
     const token = this.tokens.get(input.credentialId);
     if (!credential || token === undefined) return err({ code: "credential_not_found" as const });

@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { findToolAccountMode } from "../library/index.ts";
 import { canDecideApproval } from "../policy/index.ts";
 import {
   announceAttention,
@@ -13,6 +14,7 @@ import {
   requireRoomAccess,
 } from "../rooms/index.ts";
 import { findApproval, transitionApproval } from "./approvals.repo.ts";
+import { findRun } from "./runs.repo.ts";
 
 type DecideApprovalError =
   | RoomNotFound
@@ -70,7 +72,11 @@ export async function decideApproval(
       authorize: async (tx) => {
         const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
         if (!access.ok) return access;
-        return canDecideApproval({ type: "user", userId: auth.userId }, access.value)
+        // #625 (D2): a write with a person's own account is theirs alone to decide: who asked for the run.
+        const personal = (await findToolAccountMode(tx, auth, found.toolId)) === "personal";
+        const accountOwner = personal ? ((await findRun(tx, auth, found.runId))?.requestedBy ?? null) : null;
+        if (personal && accountOwner === null) throw new Error("An approval's run was not found");
+        return canDecideApproval({ type: "user", userId: auth.userId }, access.value, { accountOwner })
           ? ok(undefined)
           : err({ code: "cannot_decide_approval" });
       },

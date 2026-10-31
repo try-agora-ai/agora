@@ -26,6 +26,7 @@ export function createVaultToolTokens(
           body: JSON.stringify({
             workspace_id: toPublicId("workspace", input.workspaceId),
             credential_id: toPublicId("credential", input.credentialId),
+            ...(input.userId === undefined ? {} : { user_id: toPublicId("user", input.userId) }),
           }),
           signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
         });

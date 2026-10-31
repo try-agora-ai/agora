@@ -5,10 +5,13 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { canUseToolInRoom } from "../policy/index.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
 import {
+  listOwnToolAccounts,
   listToolOperationRecords,
   listToolRecords,
   markNeedsReconnecting,
+  markOwnToolAccountNeedsReconnecting,
   type ToolAccess,
+  type ToolAccountRecord,
   type ToolRecord,
 } from "./tools.repo.ts";
 
@@ -24,6 +27,11 @@ export type RoomTool = {
   connectionId: string;
   credentialId: string;
   credentialGrant: number;
+  /**
+   * #625 (ADR-0078): on a personal Tool, the person whose own account the run uses, who asked for it: the credential is
+   * theirs, read from the vault as theirs, and a refusal marks only their account. `null` on a shared Tool.
+   */
+  accountOwner: string | null;
   audience: { collectionId: string; name: string } | null;
   operations: Array<{
     name: string;
@@ -46,15 +54,19 @@ export async function listRoomTools(
   if (agentToolIds.length === 0) return [];
   const linked = await listRoomCollectionRecords(tx, auth, roomId);
   const roomCollectionIds = linked.map((each) => each.collectionId);
+  // #625: the run acts for who asked for it, `auth.userId`: on a personal Tool, their own account or nothing.
+  const accounts = new Map((await listOwnToolAccounts(tx, auth)).map((each) => [each.toolId, each]));
   const applying = (await listToolRecords(tx, auth)).filter((record) =>
     canUseToolInRoom({
       tool: {
         status: "active",
         audienceCollectionId: record.audienceCollectionId,
         needsReconnecting: record.needsReconnectingGrant === record.credentialGrant,
+        accountMode: record.accountMode,
       },
       agentHasTool: agentToolIds.includes(record.id),
       roomCollectionIds,
+      requesterAccount: requesterAccount(accounts.get(record.id)),
     }),
   );
   const operations = await listToolOperationRecords(
@@ -63,7 +75,19 @@ export async function listRoomTools(
     applying.map((record) => record.id),
   );
   const names = new Map(linked.map((each) => [each.collectionId, each.name]));
-  return applying.map((record) => toRoomTool(record, names, operations));
+  return applying.map((record) => {
+    const shared = toRoomTool(record, names, operations);
+    const account = accounts.get(record.id);
+    // A personal Tool applies only with the account, by the rule above.
+    if (record.accountMode !== "personal" || !account) return shared;
+    // The person's credential starts at the grant 1, which the vault's renewal keeps.
+    return { ...shared, credentialId: account.credentialId, credentialGrant: 1, accountOwner: auth.userId };
+  });
+}
+
+function requesterAccount(account: ToolAccountRecord | undefined): "connected" | "needs_reconnecting" | "missing" {
+  if (!account) return "missing";
+  return account.needsReconnectingSince === null ? "connected" : "needs_reconnecting";
 }
 
 function toRoomTool(
@@ -79,6 +103,7 @@ function toRoomTool(
     connectionId: record.connectionId,
     credentialId: record.credentialId,
     credentialGrant: record.credentialGrant,
+    accountOwner: null,
     audience:
       audienceCollectionId === null
         ? null
@@ -97,9 +122,19 @@ function toRoomTool(
 export async function markToolNeedsReconnecting(
   deps: Pick<Deps, "db" | "logger" | "clock">,
   auth: AuthContext,
-  tool: { id: string; connectionId: string; credentialId: string },
+  tool: { id: string; connectionId: string; credentialId: string; accountOwner?: string | null },
   grant: number,
 ): Promise<void> {
+  // #625 (ADR-0078): a person's own account refused needs reconnecting by them alone; the Tool stays for the others.
+  if (tool.accountOwner) {
+    const own = await markOwnToolAccountNeedsReconnecting(deps.db, auth, {
+      toolId: tool.id,
+      credentialId: tool.credentialId,
+      at: deps.clock.now(),
+    });
+    if (own) deps.logger.warn("tool account needs reconnecting", { toolId: toPublicId("tool", tool.id) });
+    return;
+  }
   const marked = await markNeedsReconnecting(deps.db, auth, {
     connectionId: tool.connectionId,
     credentialId: tool.credentialId,
