@@ -200,7 +200,7 @@ function MessageContent(props: Props) {
                       href={attachment.href}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex max-w-full items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium break-all hover:bg-accent"
+                      className="inline-flex max-w-full items-center rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium break-all hover:bg-accent"
                     >
                       {attachment.name}
                     </a>
