@@ -19,6 +19,7 @@ import {
 } from "@/lib/api.ts";
 import { forgetInviteToken, keepInviteToken, readInviteToken } from "@/lib/invite-token.ts";
 import { readLastRoom } from "@/lib/last-room.ts";
+import { keepListsOf } from "@/lib/list-memory.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
@@ -213,6 +214,8 @@ function Screens({
   }
 
   if (state.kind === "signed-out") {
+    // #476: no one is signed in to a workspace: the lists kept for one are forgotten.
+    keepListsOf(null);
     const onSignInPage = path === SIGN_IN_PATH;
     const invited = path === INVITE_PATH;
     // After the login the person comes back to the page they were opening; from the sign-in page itself (a login
@@ -239,6 +242,8 @@ function Screens({
   }
 
   const { me } = state;
+  // #476: the lists are kept for the workspace open, and forgotten for another.
+  keepListsOf(me.workspace?.id ?? null);
 
   async function endSession() {
     const result = await signOut(client);
