@@ -188,7 +188,7 @@ type ApprovalCancelled = {
 };
 
 /** #709: a file a message went with: its id in the Connectors, and what the Room shows of it. */
-export type MessageAttachmentRef = { id: string; name: string; kind: AttachmentKind; sizeBytes: number };
+type MessageAttachmentRef = { id: string; name: string; kind: AttachmentKind; sizeBytes: number };
 
 /**
  * The events this code writes. A new type is added here in the pull request that first writes it. A message without
