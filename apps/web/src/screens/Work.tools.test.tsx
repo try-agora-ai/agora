@@ -28,6 +28,7 @@ const LINEAR = {
   id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c1",
   name: "Linear",
   serverUrl: "https://mcp.linear.app/mcp",
+  authMethod: "api_key",
   audience: PRODUCT_DOCS,
   account: { name: "agora-bot@acme.com" },
   connectedBy: ANA,
@@ -44,6 +45,7 @@ const DOCS_SEARCH = {
   id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c2",
   name: "Docs search",
   serverUrl: "https://mcp.docs.acme.com/mcp",
+  authMethod: "api_key",
   audience: null,
   account: { name: "docs-bot@acme.com" },
   connectedBy: ANA,
@@ -181,7 +183,7 @@ it("an Owner finds Tools in Library Setup", async () => {
     within(setup)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Connections", "Tools"]);
+  ).toEqual(["Connections", "Tools", "Skills"]);
   fireEvent.click(within(setup).getByRole("link", { name: "Tools" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/tools");

@@ -5,6 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
+import { skillsOfVersion, versionSkills, type WithAgentSkills } from "./agent-skills.ts";
 import { sameTools, toolsOfVersion, versionTools, type WithAgentTools } from "./agent-tools.ts";
 import { type AgentView, toAgentView } from "./agent-view.ts";
 import {
@@ -27,7 +28,8 @@ type EditAgentError =
   | { code: "agent_archived" }
   | { code: "model_not_supported" }
   | { code: "agent_name_taken" }
-  | { code: "tool_not_found" };
+  | { code: "tool_not_found" }
+  | { code: "skill_not_found" };
 
 type Saved = { version: number; activeAgents: number; renamed: boolean } | "unchanged";
 type Outcome = { ok: true; record: AgentRecord; saved: Saved } | { ok: false; error: EditAgentError };
@@ -42,10 +44,10 @@ const unchanged = (current: AgentVersionRecord, fields: AgentFields) =>
  * The creator, while still allowed, or an Owner saves the agent's fields (#16). A change writes a new version and
  * points the agent at it, with its name, in one transaction; the earlier versions stay as they were. Saving without
  * a change writes nothing. Mentions keep the agent's id, so a new name shows in past messages too. #384: the Tools are
- * part of the version, as `versionTools` decides them.
+ * part of the version, as `versionTools` decides them; #644: and the Skills, as `versionSkills` does.
  */
 export async function editAgent(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> & WithAgentTools,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> & WithAgentTools & WithAgentSkills,
   auth: AuthContext,
   agentId: string,
   fields: AgentFields,
@@ -68,9 +70,17 @@ export async function editAgent(
       const current = await toolsOfVersion(tx, deps.agentTools, auth, agent.current.id);
       const tools = await versionTools(tx, deps.agentTools, auth, fields.toolIds, current);
       if (!tools.ok) return tools;
+      const currentSkills = await skillsOfVersion(tx, deps.agentSkills, auth, agent.current.id);
+      const skills = await versionSkills(tx, deps.agentSkills, auth, fields.skillIds, currentSkills);
+      if (!skills.ok) return skills;
       // Unchanged against the Tools the agent still has: one retired since is not a change of the editor's.
       const kept = await versionTools(tx, deps.agentTools, auth, undefined, current);
-      if (unchanged(agent.current, fields) && kept.ok && sameTools(tools.value, kept.value)) {
+      if (
+        unchanged(agent.current, fields) &&
+        kept.ok &&
+        sameTools(tools.value, kept.value) &&
+        sameTools(skills.value, currentSkills)
+      ) {
         return { ok: true, record: agent, saved: "unchanged" } as const;
       }
       // Its own name in other capitals is not taken; another active agent's is. The unique index guarantees it.
@@ -81,6 +91,7 @@ export async function editAgent(
       const version = agent.current.number + 1;
       await insertVersion(tx, auth, { agentId, versionId, number: version, fields, now });
       await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds: tools.value, now });
+      await deps.agentSkills.giveVersionSkills(tx, auth, { agentId, versionId, skillIds: skills.value, now });
       await setCurrentVersion(tx, auth, agentId, { versionId, name: fields.name });
       const record = await findWrittenAgentRecord(tx, auth, agentId);
       const activeAgents = await countActiveAgents(tx, auth);

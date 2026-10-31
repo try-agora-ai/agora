@@ -1,0 +1,153 @@
+import { afterEach, expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
+import { collectionInRoom } from "../../testing/library.ts";
+import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
+import { linearTool, toolServerFor } from "../../testing/tools.ts";
+import { editAgent } from "../agents/index.ts";
+import { archiveSkill, createCollection, createSkill, editSkill } from "../library/index.ts";
+import { generateRunReply } from "./generate-run-reply.ts";
+import { queueRuns } from "./queue-runs.ts";
+
+// #644 (D2 of epic #643): a run of an agent with Skills gets their instructions after the agent's, each with its name
+// and "when to use"; their Collections and Tools add to the agent's only where the Room allows them (ADR-0064).
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const TOKEN = "lin_api_dedicated-account";
+
+let linear: FakeLinearMcpServer | undefined;
+afterEach(async () => {
+  await linear?.close();
+  linear = undefined;
+});
+
+const research: Parameters<typeof createSkill>[2] = {
+  name: "Customer research",
+  description: "Turns interviews into findings",
+  whenToUse: "Use when the person asks about customer interviews.",
+  instructions: "Quote the customer, then name the pattern.",
+  collectionIds: [],
+  toolIds: [],
+};
+
+const generate = (deps: TestDeps, agentRuntime: FakeAgentRuntime, auth: AuthContext, runId: string) =>
+  generateRunReply({ ...deps, agentRuntime }, auth, {
+    runId,
+    contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
+    spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
+    onSpent: () => undefined,
+    unknownUsageCalls: 0,
+    onProgress: () => undefined,
+  });
+
+/** Ada's Room with Atlas given the Skill `setUp` creates, and a run queued for her request. */
+async function runWithSkill(deps: TestDeps, setUp: (owner: AuthContext, roomId: string) => Promise<string>) {
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas what did customers say?");
+  const skillId = await setUp(owner, roomId);
+  const edited = await editAgent(deps, owner, agentId, { ...ATLAS, skillIds: [skillId] });
+  if (!edited.ok) throw new Error(edited.error.code);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("no run was queued");
+  return { owner, runId: run.runId, skillId };
+}
+
+async function skillOf(deps: TestDeps, owner: AuthContext, fields: Partial<typeof research> = {}) {
+  const created = await createSkill(deps, owner, { ...research, ...fields });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+// fails if: the Skill's instructions do not reach the model, come before the agent's, lose the name or "when to use",
+// or the run does not log how many Skills it used, or logs their text
+it("a run gets the instructions of its agent's Skill after the agent's, and logs how many Skills it used", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId } = await runWithSkill(deps, (auth) => skillOf(deps, auth));
+  const runtime = new FakeAgentRuntime().willReply("They asked for exports.");
+
+  await generate(deps, runtime, owner, runId);
+
+  const prompt = String(runtime.calls[0]?.systemPrompt);
+  expect(prompt).toContain(
+    [
+      "Answer in one sentence.",
+      "",
+      'Skills you have. Follow a Skill\'s instructions when its "When to use" applies:',
+      "",
+      '<skill name="Customer research">',
+      "When to use: Use when the person asks about customer interviews.",
+      "Quote the customer, then name the pattern.",
+      "</skill>",
+    ].join("\n"),
+  );
+  const lines = deps.logger.lines.filter((line) => line.msg === "run skills used");
+  expect(lines.map((line) => line.skills)).toEqual([1]);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("Quote the customer");
+});
+
+// fails if: an edit of the Skill does not reach the next run, or an archived Skill stops working for the agent
+it("a run reads the Skill as it is now, archived or not", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId, skillId } = await runWithSkill(deps, (auth) => skillOf(deps, auth));
+  const edited = await editSkill(deps, owner, skillId, { ...research, instructions: "Answer with a table." });
+  if (!edited.ok) throw new Error(edited.error.code);
+  await archiveSkill(deps, owner, skillId);
+  const runtime = new FakeAgentRuntime().willReply("A table.");
+
+  await generate(deps, runtime, owner, runId);
+
+  const prompt = String(runtime.calls[0]?.systemPrompt);
+  expect(prompt).toContain("Answer with a table.");
+  expect(prompt).not.toContain("Quote the customer");
+});
+
+// fails if: a Collection of the Skill that the Room does not use is named to the model, or one it uses is not
+it("a run names the Skill's Collections only when the Room uses them", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId } = await runWithSkill(deps, async (auth, roomId) => {
+    const { collectionId } = await collectionInRoom(deps, auth, roomId, {
+      name: "Interviews",
+      source: { name: "Acme Notion", kind: "notion" },
+      documents: [{ documentId: "page-1", title: "Interview 1", text: "We need exports." }],
+    });
+    const dataSourceId = deps.libraryIndex.addDataSource(auth.workspaceId, { name: "HR", kind: "notion" });
+    const outside = await createCollection(deps, auth, { name: "Salaries", items: [{ dataSourceId }] });
+    if (!outside.ok) throw new Error(outside.error.code);
+    return skillOf(deps, auth, { collectionIds: [collectionId, outside.value.id] });
+  });
+  const runtime = new FakeAgentRuntime().willReply("Exports.");
+
+  await generate(deps, runtime, owner, runId);
+
+  const prompt = String(runtime.calls[0]?.systemPrompt);
+  expect(prompt).toContain("Search these Collections with search_library: Interviews.");
+  expect(prompt).not.toContain("Salaries");
+});
+
+// fails if: a Tool of the Skill whose audience is a Collection the Room does not use is offered, or one for the whole
+// workspace is not
+it("a Tool of the Skill is offered only where the Room allows it", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const server = linear;
+  const deps = makeTestDeps({ toolServer: toolServerFor(server) });
+  const { owner, runId } = await runWithSkill(deps, async (auth) => {
+    const dataSourceId = deps.libraryIndex.addDataSource(auth.workspaceId, { name: "Wiki", kind: "notion" });
+    const product = await createCollection(deps, auth, { name: "Product", items: [{ dataSourceId }] });
+    if (!product.ok) throw new Error(product.error.code);
+    const forProduct = await linearTool(deps, auth, server, { token: TOKEN, audienceCollectionId: product.value.id });
+    const forWorkspace = await linearTool(deps, auth, server, { token: TOKEN, name: "Tracker" });
+    return skillOf(deps, auth, { toolIds: [forProduct, forWorkspace] });
+  });
+  const runtime = new FakeAgentRuntime().willReply("Open.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(runtime.toolsOffered).toEqual([["tracker__create_issue", "tracker__get_issue", "tracker__list_issues"]]);
+});

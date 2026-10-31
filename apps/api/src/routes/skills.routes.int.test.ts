@@ -1,0 +1,151 @@
+import {
+  AgentResponse,
+  AgentSkillChoiceListResponse,
+  InviteSentResponse,
+  MeResponse,
+  Problem,
+  SkillListResponse,
+  SkillResponse,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { makeTestDeps, signIn } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+// #644: an Owner manages the Skills of Library → Skills through the API, and the editor of an agent turns them on.
+
+type App = ReturnType<typeof createApp>;
+type TestDeps = ReturnType<typeof makeTestDeps>;
+type Account = { subject: string; email: string; name: string };
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
+const tess = { subject: "google-tess", email: "tess@globex.test", name: "Tess" };
+
+const research = {
+  name: "Customer research",
+  description: "Turns interviews into findings",
+  whenToUse: "Use when the person asks about customer interviews.",
+  instructions: "Quote the customer, then name the pattern.",
+  collectionIds: [],
+  toolIds: [],
+};
+
+const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { ...Object.fromEntries(session), "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+async function ownerOf(app: App, deps: TestDeps, account: Account, name: string) {
+  const session = await signIn(deps, "google", account);
+  await expectJson(await send(app, session, "POST", "/workspaces", { name }), 201, WorkspaceResponse);
+  await expectJson(await app.request("/me", { headers: session }), 200, MeResponse);
+  return session;
+}
+
+async function memberOf(app: App, deps: TestDeps, owner: Headers, account: Account) {
+  await expectJson(await send(app, owner, "POST", "/invites", { email: account.email }), 201, InviteSentResponse);
+  const session = await signIn(deps, "google", account);
+  const token = new URL(deps.mailer.lastLinkTo(account.email)).hash.replace(/^#token=/, "");
+  await expectJson(await send(app, session, "POST", "/invites/accept", { token }), 200, WorkspaceResponse);
+  return session;
+}
+
+// fails if: the Skill is not created, edited into version 2, archived and restored through the API in the contract's
+// format, or the list does not carry it
+it("an Owner creates, edits, archives and restores a Skill", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const created = await expectJson(await send(app, owner, "POST", "/library/skills", research), 201, SkillResponse);
+  const edited = await expectJson(
+    await send(app, owner, "PUT", `/library/skills/${created.id}`, { ...research, instructions: "Use a table." }),
+    200,
+    SkillResponse,
+  );
+  const archived = await expectJson(
+    await send(app, owner, "POST", `/library/skills/${created.id}/archive`),
+    200,
+    SkillResponse,
+  );
+  const blocked = await expectJson(
+    await send(app, owner, "PUT", `/library/skills/${created.id}`, research),
+    409,
+    Problem,
+  );
+  const restored = await expectJson(
+    await send(app, owner, "POST", `/library/skills/${created.id}/restore`),
+    200,
+    SkillResponse,
+  );
+  const listed = await expectJson(await app.request("/library/skills", { headers: owner }), 200, SkillListResponse);
+
+  expect([created.version, edited.version, edited.instructions]).toEqual([1, 2, "Use a table."]);
+  expect([archived.archived, blocked.code, restored.archived]).toEqual([true, "skill_archived", false]);
+  expect(listed.skills.map((skill) => skill.id)).toEqual([created.id]);
+});
+
+// fails if: a member, or the Owner of another workspace, reads, edits or archives the Skill, or learns it exists
+it("a member and another workspace's Owner get 404 for the Skill", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner, grace);
+  const outsider = await ownerOf(app, deps, tess, "Globex");
+  const created = await expectJson(await send(app, owner, "POST", "/library/skills", research), 201, SkillResponse);
+
+  for (const session of [member, outsider]) {
+    const statuses = [
+      (await app.request(`/library/skills/${created.id}`, { headers: session })).status,
+      (await send(app, session, "PUT", `/library/skills/${created.id}`, research)).status,
+      (await send(app, session, "POST", `/library/skills/${created.id}/archive`)).status,
+    ];
+    expect(statuses).toEqual([404, 404, 404]);
+  }
+  expect((await send(app, member, "POST", "/library/skills", { ...research, name: "Other" })).status).toBe(404);
+  expect((await app.request("/library/skills", { headers: member })).status).toBe(404);
+  const theirs = await expectJson(await app.request("/library/skills", { headers: outsider }), 200, SkillListResponse);
+  expect(theirs.skills).toEqual([]);
+});
+
+// fails if: the editor of an agent cannot list the Skills to pick, turn one on and off, or is given another
+// workspace's
+it("the editor of an agent lists the Skills, turns one on and off, and cannot pick another workspace's", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const outsider = await ownerOf(app, deps, tess, "Globex");
+  const skill = await expectJson(await send(app, owner, "POST", "/library/skills", research), 201, SkillResponse);
+  const theirs = await expectJson(await send(app, outsider, "POST", "/library/skills", research), 201, SkillResponse);
+  const atlas = { name: "Atlas", description: "", instructions: "Answer in one sentence.", model: "test-small" };
+
+  const choices = await expectJson(
+    await app.request("/agents/skills", { headers: owner }),
+    200,
+    AgentSkillChoiceListResponse,
+  );
+  const agent = await expectJson(
+    await send(app, owner, "POST", "/agents", { ...atlas, skillIds: [skill.id] }),
+    201,
+    AgentResponse,
+  );
+  const off = await expectJson(
+    await send(app, owner, "PUT", `/agents/${agent.id}`, { ...atlas, skillIds: [] }),
+    200,
+    AgentResponse,
+  );
+  const refused = await expectJson(
+    await send(app, owner, "POST", "/agents", { ...atlas, name: "Scout", skillIds: [theirs.id] }),
+    422,
+    Problem,
+  );
+
+  expect(choices.skills).toEqual([{ id: skill.id, name: "Customer research", description: research.description }]);
+  expect(agent.skills).toEqual([{ id: skill.id, name: "Customer research", archived: false }]);
+  expect(off.skills).toEqual([]);
+  expect(refused.detail).toBe("skillIds: Choose Skills of this workspace that are not archived.");
+});

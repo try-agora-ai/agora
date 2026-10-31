@@ -1,0 +1,150 @@
+import type { SkillResponse } from "@agora/contracts";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createApiClient } from "@/lib/api.ts";
+import { AGENTS_PATH, routeOf } from "@/lib/route.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { skillsPageOf } from "./skills-area.tsx";
+import { SkillsLibrary } from "./skills-library.tsx";
+
+const skill = (id: string, name: string, overrides: Partial<SkillResponse> = {}): SkillResponse => ({
+  id: `skill_0199e5c2-7f3a-7b4c-8d5e-6f708192a3${id}`,
+  name,
+  description: `${name} for agents`,
+  whenToUse: "Use when asked.",
+  instructions: "Be brief.",
+  version: 1,
+  archived: false,
+  editedAt: "2026-10-31T09:00:00.000Z",
+  collections: [],
+  tools: [],
+  usedBy: [],
+  ...overrides,
+});
+
+const RESEARCH = skill("d1", "Customer research", {
+  usedBy: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1", name: "Atlas", archived: false }],
+});
+const OLD = skill("d2", "Old notes", { archived: true });
+
+function renderList(routes: Parameters<typeof fakeApiFetch>[0], onOpen: (id: string) => void = () => undefined) {
+  const api = fakeApiFetch(routes);
+  render(
+    <SkillsLibrary
+      client={createApiClient({ fetch: api.fetch })}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onOpen={onOpen}
+    />,
+  );
+  return api;
+}
+
+const rows = (list: string) =>
+  within(screen.getByRole("list", { name: list }))
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-label"));
+
+// fails if: an archived Skill shows in Workspace, the row leaves out how many agents use it, or the search ignores
+// the description
+it("lists the Workspace and Archived skills, with how many agents use each, and searches the description", async () => {
+  renderList({ "/api/library/skills": { status: 200, body: { skills: [RESEARCH, OLD] } } });
+
+  await waitFor(() => expect(rows("Workspace skills")).toEqual(["Customer research"]));
+  expect(screen.getByRole("button", { name: "Customer research" })).toHaveAccessibleDescription(
+    "Customer research for agents 1 agent",
+  );
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), { target: { value: "nothing" } });
+  expect(screen.getByRole("heading", { name: "No matching skills" })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), { target: { value: "" } });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Archived" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Archived" }));
+  await waitFor(() => expect(rows("Archived skills")).toEqual(["Old notes"]));
+});
+
+// fails if: a workspace without Skills shows a list, or the count is missing
+it("says there are no skills yet in an empty workspace", async () => {
+  renderList({ "/api/library/skills": { status: 200, body: { skills: [] } } });
+
+  expect(await screen.findByRole("heading", { name: "No skills yet" })).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("0 skills");
+});
+
+// fails if: the list shows nothing while it loads, or a failed reading has no way to try again
+it("shows the loading state, then the error with Try again, which reads again", async () => {
+  let answer: (reply: { status: number; body: unknown }) => void = () => undefined;
+  const api = renderList({
+    "/api/library/skills": [
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+      { status: 200, body: { skills: [RESEARCH] } },
+    ],
+  });
+
+  expect(screen.getByRole("status", { name: "Loading skills" })).toBeInTheDocument();
+  answer({ status: 503, body: {} });
+  expect(await screen.findByRole("heading", { name: "Couldn’t load skills" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(rows("Workspace skills")).toEqual(["Customer research"]));
+  expect(api.requests.filter((call) => call === "GET /api/library/skills")).toHaveLength(2);
+});
+
+// fails if: "Create skill" saves without the review, sends other fields than the ones typed, or does not open the Skill
+it("creates a skill after reviewing it, and opens it", async () => {
+  const opened: string[] = [];
+  const api = renderList(
+    {
+      "/api/library/skills": { status: 200, body: { skills: [] } },
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+      "/api/library/tools": { status: 200, body: { tools: [] } },
+      "POST /api/library/skills": { status: 201, body: RESEARCH },
+    },
+    (id) => opened.push(id),
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Create skill" }));
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Customer research" } });
+  fireEvent.change(screen.getByLabelText("When to use"), { target: { value: "Use when asked." } });
+  fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Be brief." } });
+  fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
+  expect(await screen.findByRole("heading", { name: "Review skill" })).toBeInTheDocument();
+  expect(api.bodies).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Create skill" }));
+
+  await waitFor(() => expect(opened).toEqual([RESEARCH.id]));
+  expect(api.bodies).toEqual([
+    {
+      name: "Customer research",
+      description: "",
+      whenToUse: "Use when asked.",
+      instructions: "Be brief.",
+      collectionIds: [],
+      toolIds: [],
+    },
+  ]);
+});
+
+// fails if: a member reaches Library → Skills, or the API is asked for them
+it("a member gets Page not found at Library → Skills, without asking the API", () => {
+  const api = fakeApiFetch({});
+  const opened: string[] = [];
+  render(
+    <>
+      {skillsPageOf({
+        route: routeOf("/library/skills"),
+        role: "member",
+        client: createApiClient({ fetch: api.fetch }),
+        failureText: () => "",
+        onSignedOut: () => undefined,
+        go: (path) => opened.push(path),
+      })}
+    </>,
+  );
+
+  expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Create skill" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Go to Agents" }));
+  expect(opened).toEqual([AGENTS_PATH]);
+  expect(api.requests).toEqual([]);
+});

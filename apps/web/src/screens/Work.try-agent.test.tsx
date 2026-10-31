@@ -19,6 +19,7 @@ const SCOUT: AgentResponse = {
   editedBy: ADA,
   canManage: true,
   tools: [],
+  skills: [],
 };
 const TEST_ROOM = {
   id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c7",
@@ -49,6 +50,7 @@ function renderEditor(path: string, routes: Parameters<typeof renderApp>[0]) {
       "/api/rooms": NO_ROOMS,
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
       [`/api/rooms/${TEST_ROOM.id}`]: roomDetail(TEST_ROOM),
       [`/api/rooms/${TEST_ROOM.id}/events`]: NO_EVENTS,
       [`/api/rooms/${TEST_ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
