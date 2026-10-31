@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { wasRead, writes } from "@/testing/requests.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "./testing/render-app.tsx";
@@ -177,6 +177,22 @@ it("with the API down, says it could not reach it", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Agora couldn't connect. Check your connection and try again.",
   );
+});
+
+// fails if: a screen outside Work waits for its chunk once the session is read, showing a skeleton or nothing, now that
+// it is a chunk of its own out of the entry (#706)
+it.each([
+  ["signed out", UNAUTHENTICATED, "heading", "Welcome to Agora"],
+  ["on the first access", FIRST_ACCESS, "button", "Create workspace"],
+  ["with the API down", new TypeError("Failed to fetch"), "button", "Try again"],
+] as const)("%s, the screen draws as the session is read, with no skeleton", async (_, reply, role, name) => {
+  const session = Promise.withResolvers<{ status: number; body: unknown } | Error>();
+  renderApp({ "/api/me": session.promise });
+
+  await act(async () => session.resolve(reply));
+
+  expect(screen.getByRole(role, { name })).toBeVisible();
+  expect(document.querySelector('[data-slot="skeleton"]')).toBeNull();
 });
 
 // fails if: a response outside the contract is shown as if it were valid

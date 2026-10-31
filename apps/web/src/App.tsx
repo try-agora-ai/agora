@@ -1,5 +1,5 @@
 import type { MeResponse, SignInPeopleResponse } from "@agora/contracts";
-import { type ComponentType, lazy, Suspense, startTransition, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentType, Suspense, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { RenderBoundary } from "@/components/agora/render-boundary.tsx";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
@@ -26,28 +26,19 @@ import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/s
 import { work } from "@/screens/areas.ts";
 import type { EmailLinkOutcome } from "@/screens/SignIn.tsx";
 
-// #706: the screens outside Work are a chunk of their own, out of the entry, downloaded as the entry runs, beside the
-// reading of the session, so the page to sign in does not wait for it.
+// #706: the screens outside Work are a chunk of their own, out of the entry. It downloads as the entry runs, beside the
+// reading of the session, which waits for it too (`Screens`): any of them draws at once, with no Suspense to throttle.
 const outside = import("@/screens/outside.tsx");
 let arrived: Awaited<typeof outside> | null = null;
 void outside.then((module) => {
   arrived = module;
 });
-/**
- * A screen of that chunk, waiting for it within a Suspense of its own: the one of `App` would hide the screens around
- * it and run their effects again when they show, reading the session once more.
- */
+/** A screen of that chunk; were it drawn before the chunk is in, it would wait for it in the Suspense of `App`. */
 function outsideScreen<P extends object>(pick: (module: Awaited<typeof outside>) => ComponentType<P>) {
-  const Screen = lazy(() => outside.then((module) => ({ default: pick(module) })));
   return function OutsideScreen(props: P) {
-    // Once the chunk is in, drawn at once: a screen that suspends shows only after React's throttle of a fallback.
-    const Arrived = arrived && pick(arrived);
-    if (Arrived) return <Arrived {...props} />;
-    return (
-      <Suspense fallback={null}>
-        <Screen {...props} />
-      </Suspense>
-    );
+    if (arrived === null) throw outside;
+    const Screen = pick(arrived);
+    return <Screen {...props} />;
   };
 }
 const SignIn = outsideScreen((module) => module.SignIn);
@@ -148,6 +139,8 @@ function Screens({
         preloading?.catch(() => undefined);
         const result = await (firstSession.current ?? fetchMe(client, signal));
         firstSession.current = undefined;
+        // #706: the screen the session leads to may be outside Work; its chunk has been on its way since the entry ran.
+        await outside;
         let roomOpening: RoomOpening | undefined;
         if (result.ok && result.value.workspace && opening === work && !signal.aborted) {
           // The remembered Room of `/` needs the person and the workspace, so it still waits for /me.
