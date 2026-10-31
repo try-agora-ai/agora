@@ -43,6 +43,8 @@ export async function decideApproval(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">,
   auth: AuthContext,
   input: { roomId: string; approvalId: string; eventId: string; decision: "approve" | "decline" },
+  /** #626: the requester connected their own account, which alone approves a request for it. */
+  options: { byConnection?: boolean } = {},
 ): Promise<
   Result<
     { decided: boolean; decision: "approved" | "declined"; waitedMs: number; noticed: number },
@@ -77,7 +79,15 @@ export async function decideApproval(
         const personal = (await findToolAccountMode(tx, auth, found.toolId)) === "personal";
         const accountOwner = personal ? ((await findRun(tx, auth, found.runId))?.requestedBy ?? null) : null;
         if (personal && accountOwner === null) throw new Error("An approval's run was not found");
-        if (!canDecideApproval({ type: "user", userId: auth.userId }, access.value, { accountOwner })) {
+        // #626 (ADR-0078): a request for the requester's own account is approved by their connecting it alone.
+        if (
+          !canDecideApproval({ type: "user", userId: auth.userId }, access.value, {
+            accountOwner,
+            kind: found.kind,
+            decision: input.decision,
+            byConnection: options.byConnection,
+          })
+        ) {
           return err({ code: "cannot_decide_approval" });
         }
         // #439: an archived Room decides nothing; what is pending there is #440's to cancel.
@@ -127,6 +137,8 @@ export async function decideApproval(
     deps.logger.warn("approval decision not told to the run", { ...ids, ...errorFields(error) });
   }
   // #388: the Room's pending approvals changed, for every active member's list of Rooms; a resend changed nothing.
-  const noticed = outcome.value.resent ? 0 : await announceAttention(deps, auth, found.roomId);
+  // #626: a request for an account is not counted there.
+  const noticed =
+    outcome.value.resent || found.kind === "account" ? 0 : await announceAttention(deps, auth, found.roomId);
   return ok({ decided: !outcome.value.resent, decision: to, waitedMs, noticed });
 }

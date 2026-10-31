@@ -55,7 +55,14 @@ export type RunToolsInput = {
 };
 
 /** #386: a write of a Tool the run waits for a person of the Room to approve, as the model asked for it. */
-export type PendingAction = { toolId: string; toolName: string; operation: string; args: Record<string, unknown> };
+export type PendingAction = {
+  toolId: string;
+  toolName: string;
+  operation: string;
+  args: Record<string, unknown>;
+  /** #626 (ADR-0078): the run waits for the requester's own account on a personal Tool, not for a decision. */
+  needsAccount?: true;
+};
 
 /**
  * The tools of the run of `run.roomId`, decided as its model's turn starts: `search_library` only when the Room has a

@@ -223,3 +223,30 @@ it("approval requests accept the public account label and historical requests wi
   const labeled = { ...request, payload: { ...request.payload, toolAccountName: "agora-bot@acme.test" } };
   expect(RoomEvent.safeParse(labeled)).toMatchObject({ success: true, data: labeled });
 });
+
+// fails if: a request for the requester's own account (#626) does not say so, or says it is not one
+it.each([
+  [true, true],
+  [false, false],
+])("an approval request with needsAccount %s is accepted: %s", (needsAccount, accepted) => {
+  const request = {
+    seq: 1,
+    eventId,
+    type: "approval.requested",
+    author: agent(atlas),
+    createdAt: "2026-10-26T14:02:00.000Z",
+    payload: {
+      approvalId: "approval_0199e5c2-7f3a-7b4c-8d5e-0000000000d1",
+      runId: "run_0199e5c2-7f3a-7b4c-8d5e-0000000000c1",
+      requestedBy: maya,
+      toolId: "tool_0199e5c2-7f3a-7b4c-8d5e-0000000000e1",
+      toolName: "GitHub",
+      operation: "list_issues",
+      args: {},
+      expiresAt: "2026-10-27T14:02:00.000Z",
+      accountOwner: maya,
+      needsAccount,
+    },
+  };
+  expect(RoomEvent.safeParse(request).success).toBe(accepted);
+});
