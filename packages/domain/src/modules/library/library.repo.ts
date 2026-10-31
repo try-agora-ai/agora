@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, exists, inArray, ne, notExists, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -344,4 +344,31 @@ const NAME_CONSTRAINT = "collection_workspace_id_name_active_key";
 export function isCollectionNameConflict(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : undefined;
   return typeof cause === "object" && cause !== null && "constraint" in cause && cause.constraint === NAME_CONSTRAINT;
+}
+
+/**
+ * #429: the active Collections that hold an active item of `dataSourceId`, the whole data source or a node of it, once
+ * each and by name: a Connection's "Used by".
+ */
+export async function listCollectionsOfDataSource(
+  db: Db | Tx,
+  auth: AuthContext,
+  dataSourceId: string,
+): Promise<Array<{ id: string; name: string }>> {
+  const holds = db
+    .select({ one: sql`1` })
+    .from(collectionItem)
+    .where(
+      and(
+        eq(collectionItem.workspaceId, collection.workspaceId),
+        eq(collectionItem.collectionId, collection.id),
+        eq(collectionItem.dataSourceId, dataSourceId),
+        eq(collectionItem.status, "active"),
+      ),
+    );
+  return db
+    .select({ id: collection.id, name: collection.name })
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.status, "active"), exists(holds)))
+    .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id));
 }
