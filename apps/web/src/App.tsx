@@ -1,8 +1,6 @@
 import type { MeResponse, SignInPeopleResponse } from "@agora/contracts";
-import { Suspense, startTransition, useCallback, useEffect, useRef, useState } from "react";
+import { type ComponentType, lazy, Suspense, startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
-import { AuthPage } from "@/components/agora/auth-page.tsx";
-import { LoadError } from "@/components/agora/load-error.tsx";
 import { RenderBoundary } from "@/components/agora/render-boundary.tsx";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
@@ -25,10 +23,30 @@ import type { Realtime } from "@/lib/realtime.ts";
 import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
 import { INVITE_PATH, PEOPLE_PATH, routeOf } from "@/lib/route.ts";
 import { forgetSignInEmail, readSignInEmail, rememberSignInEmail } from "@/lib/sign-in-email.ts";
-import { AcceptInvite } from "@/screens/AcceptInvite.tsx";
 import { work } from "@/screens/areas.ts";
-import { CreateWorkspace } from "@/screens/CreateWorkspace.tsx";
-import { type EmailLinkOutcome, SignIn } from "@/screens/SignIn.tsx";
+import type { EmailLinkOutcome } from "@/screens/SignIn.tsx";
+
+// #706: the screens outside Work are a chunk of their own, out of the entry, downloaded as the entry runs, beside the
+// reading of the session, so the page to sign in does not wait for it.
+const outside = import("@/screens/outside.tsx");
+/**
+ * A screen of that chunk, waiting for it within a Suspense of its own: the one of `App` would hide the screens around
+ * it and run their effects again when they show, reading the session once more.
+ */
+function outsideScreen<P extends object>(pick: (module: Awaited<typeof outside>) => ComponentType<P>) {
+  const Screen = lazy(() => outside.then((module) => ({ default: pick(module) })));
+  return function OutsideScreen(props: P) {
+    return (
+      <Suspense fallback={null}>
+        <Screen {...props} />
+      </Suspense>
+    );
+  };
+}
+const SignIn = outsideScreen((module) => module.SignIn);
+const AcceptInvite = outsideScreen((module) => module.AcceptInvite);
+const CreateWorkspace = outsideScreen((module) => module.CreateWorkspace);
+const SessionFailed = outsideScreen((module) => module.SessionFailed);
 
 const { Area: Work } = work;
 
@@ -68,7 +86,7 @@ export default function App(props: Props) {
       <Suspense
         fallback={
           <div className="p-6">
-            <AreaLoading className="h-24" />
+            <AreaLoading className="h-24 animate-pulse rounded-md bg-muted" />
           </div>
         }
       >
@@ -176,16 +194,12 @@ function Screens({
     // Padding, not a margin: a margin collapses through the body, which moves when the screen replaces it (#457, CLS).
     return (
       <div className="p-6">
-        <AreaLoading className="h-24" />
+        <AreaLoading className="h-24 animate-pulse rounded-md bg-muted" />
       </div>
     );
   }
   if (state.kind === "failed") {
-    return (
-      <AuthPage>
-        <LoadError message={readFailureText(state.failure)} pending={reading.pending} onRetry={reading.retry} />
-      </AuthPage>
-    );
+    return <SessionFailed message={readFailureText(state.failure)} pending={reading.pending} onRetry={reading.retry} />;
   }
 
   if (state.kind === "signed-out") {
