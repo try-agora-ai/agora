@@ -226,6 +226,8 @@ const WRITE_ROUTES = [
   "PUT /library/tools/:toolId/audience",
   "PUT /library/tools/:toolId/operations",
   "POST /library/tools/:toolId/token",
+  "POST /library/tools/oauth/start",
+  "POST /library/tools/:toolId/reconnect",
   "DELETE /library/tools/:toolId",
 ];
 
