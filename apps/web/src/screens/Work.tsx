@@ -642,6 +642,7 @@ export function Work({
           <RoomView
             key={`${room.room.id}:${roomReads}`}
             client={client}
+            navigate={navigate}
             realtime={realtime}
             room={room.room}
             initialHistory={room.history}
@@ -677,7 +678,7 @@ export function Work({
           />
         )}
         {library && (
-          <Suspense fallback={<AreaLoading className="m-7 h-13" />}>
+          <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
             <LibraryArea
               route={route}
               user={user}

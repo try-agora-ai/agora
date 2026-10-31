@@ -25,7 +25,8 @@ it("the real application root reports a render failure without publishing its pr
       await import("./main.tsx");
     });
 
-    expect(screen.getByRole("button", { name: "Reload" })).toBeVisible();
+    // #706: the page of a failed render opens the page's address again.
+    expect(await screen.findByRole("link", { name: "Reload" })).toHaveAttribute("href", window.location.href);
     expect(logged.mock.calls).toEqual([[new Error("Agora render failed.")]]);
     expect(consoleError.mock.calls).toEqual([]);
     expect(document.body.textContent).not.toContain(secret);

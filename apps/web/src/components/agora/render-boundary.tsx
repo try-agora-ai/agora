@@ -1,6 +1,9 @@
-import { Component, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { AuthHeader, AuthPage } from "./auth-page.tsx";
+import { Component, lazy, type ReactNode, Suspense } from "react";
+
+// #706: the page of a render that failed is a chunk of its own, out of the entry, downloaded as the entry runs: a
+// render that fails later must not wait for the network, nor find a chunk a deploy took away.
+const crashed = import("./app-crashed.tsx");
+const AppCrashed = lazy(() => crashed.then((module) => ({ default: module.AppCrashed })));
 
 /** The root's caught-error handler replaces React's default, which prints the error and may expose message text. */
 export function reportRenderError() {
@@ -24,10 +27,9 @@ export class RenderBoundary extends Component<{ children: ReactNode; scope: "app
       );
     }
     return (
-      <AuthPage>
-        <AuthHeader title="Something went wrong">Reload to continue.</AuthHeader>
-        <Button onClick={() => window.location.reload()}>Reload</Button>
-      </AuthPage>
+      <Suspense fallback={null}>
+        <AppCrashed />
+      </Suspense>
     );
   }
 }

@@ -51,6 +51,7 @@ const toWorkspaceRunDto = (run: WorkspaceRun): WorkspaceRunsResponse["runs"][num
   retriedBy: run.retriedBy === null ? null : toPublicId("run", run.retriedBy),
   gate: run.gate,
   checker: run.checker,
+  waitingForAccount: run.waitingForAccount,
 });
 
 const GATE_DECISIONS = { "gate.released": "released", "gate.redone": "redone", "gate.held": "held" } as const;

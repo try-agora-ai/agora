@@ -57,6 +57,7 @@ it("the states of a run in the log leave the conversation with its messages only
   });
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
       room={ROOM}
@@ -133,6 +134,7 @@ it("the request for an approval, its decision and its action leave the conversat
   });
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
       room={ROOM}

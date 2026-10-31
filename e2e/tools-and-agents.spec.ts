@@ -147,16 +147,20 @@ async function connectLinear(owner: Person) {
   const page = owner.page;
   await page.goto("/library/tools");
   await page.getByRole("button", { name: "Add tool", exact: true }).first().click();
-  const add = page.getByRole("dialog", { name: "Add tool", exact: true });
-  // #623: "Add tool" opens on the catalog; the fake Linear of the stack is a custom server.
-  await add.getByRole("listitem", { name: "Custom MCP server", exact: true }).getByRole("button").click();
+  // #623, #708: "Add tool" opens on the catalog, "Add tools"; the fake Linear of the stack is a custom server, added
+  // with Add MCP server in a dialog over it.
+  await page
+    .getByRole("dialog", { name: "Add tools", exact: true })
+    .getByRole("button", { name: "Add MCP server" })
+    .click();
+  const add = page.getByRole("dialog", { name: "Add MCP server", exact: true });
   // #622: the shared account signs in by default; this journey gives the fake server's token.
-  await add.getByRole("tab", { name: "Paste a token", exact: true }).click();
+  await add.getByRole("button", { name: "Use a token instead", exact: true }).click();
   await add.getByRole("textbox", { name: "Name", exact: true }).fill("Linear");
   await add.getByRole("textbox", { name: "Address", exact: true }).fill(stackInfo().toolServer.url);
   await add.getByRole("textbox", { name: "Token", exact: true }).fill(stackInfo().toolServer.token);
   await add.getByRole("textbox", { name: "Account", exact: true }).fill("agora-bot@northwind.test");
-  await add.getByRole("button", { name: "Connect", exact: true }).click();
+  await add.getByRole("button", { name: "Set up connection", exact: true }).click();
   const setup = page.getByRole("dialog", { name: "Set up Linear", exact: true });
   await expect(setup.getByRole("listitem")).toHaveCount(3);
   await setup.getByRole("button", { name: "Audience: Workspace", exact: true }).click();

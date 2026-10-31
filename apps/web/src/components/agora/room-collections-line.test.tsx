@@ -40,6 +40,7 @@ it("a member sees a line for each Collection an admin linked to the Room or unli
   });
   render(
     <RoomView
+      navigate={() => undefined}
       client={createApiClient({ fetch: api.fetch })}
       realtime={fakeRealtime().realtime}
       room={ROOM}
