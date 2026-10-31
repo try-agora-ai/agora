@@ -68,7 +68,6 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   const members = useMemo(() => membersAfter(room.members, log.events), [room.members, log.events]);
   const openedAgents = room.agents;
   const agents = useMemo(() => agentsAfter(openedAgents ?? [], log.events), [openedAgents, log.events]);
-  const isAdmin = members.some((member) => member.userId === user.id && member.role === "admin");
 
   const failureOf = (failure: Exclude<ApiFailure, "unauthenticated"> | "not_found") =>
     failure === "not_found" ? "Room not found." : failureText(failure);
@@ -276,7 +275,6 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   return {
     members,
     agents,
-    isAdmin,
     busy,
     busyAgent,
     loadAgentCandidates,

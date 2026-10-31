@@ -3,13 +3,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-type Props<Value extends string> = {
-  /** The filters, as the tabs show them. */
-  values: readonly Value[];
-  value: Value;
-  onChange: (value: Value) => void;
-  /** Names the tabs for a screen reader ("Agent catalogs"). */
-  tabLabel: string;
+/** The filter tabs; a list without filters (Collections) has only the search. */
+type FilterTabs<Value extends string> =
+  | {
+      /** The filters, as the tabs show them. */
+      values: readonly Value[];
+      value: Value;
+      onChange: (value: Value) => void;
+      /** Names the tabs for a screen reader ("Agent catalogs"). */
+      tabLabel: string;
+    }
+  | { values?: never; value?: never; onChange?: never; tabLabel?: never };
+
+type Props<Value extends string> = FilterTabs<Value> & {
   query: string;
   onQuery: (query: string) => void;
   placeholder: string;
@@ -29,15 +35,17 @@ export function LibraryFilters<Value extends string>({
 }: Props<Value>) {
   return (
     <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-      <Tabs value={value} onValueChange={(next) => onChange(values.find((item) => item === next) ?? value)}>
-        <TabsList aria-label={tabLabel} className="h-10">
-          {values.map((item) => (
-            <TabsTrigger key={item} value={item} className="px-3">
-              {item}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      {values !== undefined && (
+        <Tabs value={value} onValueChange={(next) => onChange(values.find((item) => item === next) ?? value)}>
+          <TabsList aria-label={tabLabel} className="h-10">
+            {values.map((item) => (
+              <TabsTrigger key={item} value={item} className="px-3">
+                {item}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
       <div className="flex h-11 w-full items-center gap-2 rounded-lg border border-border px-3 text-muted-foreground focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring sm:max-w-82.5">
         <Search aria-hidden className="size-4 shrink-0" />
         <Input

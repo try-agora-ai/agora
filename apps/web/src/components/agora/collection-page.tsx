@@ -4,7 +4,7 @@ import type {
   DataSourceListResponse,
   MemberResponse,
 } from "@agora/contracts";
-import { ChevronLeft, CircleHelp, Pencil, Trash2, UserPlus } from "lucide-react";
+import { ChevronLeft, CircleHelp, Layers, Pencil, Trash2, UserPlus } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,7 +24,6 @@ import {
 } from "@/lib/api.ts";
 import { dayOf, itemPath, originOf } from "@/lib/collections.ts";
 import { AccessRow } from "./access-row.tsx";
-import { CollectionTile } from "./collection-row.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GiveAccessDialog } from "./give-access-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
@@ -217,7 +216,9 @@ export function CollectionPage({
       {collection !== null && (
         <>
           <header className="flex items-center gap-4">
-            <CollectionTile />
+            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted">
+              <Layers className="size-5 text-muted-foreground" />
+            </span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <h1 className="truncate text-lg leading-normal font-semibold">{collection.name}</h1>
               <p className="truncate text-13 leading-normal text-muted-foreground">

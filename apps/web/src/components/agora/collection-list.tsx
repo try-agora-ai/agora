@@ -1,15 +1,17 @@
 import type { CollectionListResponse, DataSourceListResponse } from "@agora/contracts";
-import { Layers, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchCollections, fetchDataSources, removeCollection } from "@/lib/api.ts";
-import { originOf } from "@/lib/collections.ts";
-import { CollectionRow } from "./collection-row.tsx";
-import { LoadError } from "./load-error.tsx";
+import { COLLECTION_COLUMNS, CollectionCatalogItem } from "./collection-catalog-item.tsx";
+import { LibraryEmpty } from "./library-empty.tsx";
+import { LibraryFilters } from "./library-filters.tsx";
+import { LibraryHeading } from "./library-heading.tsx";
+import { LibraryListContent } from "./library-list-content.tsx";
 import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
-import { WorkEmptyState } from "./work-empty-state.tsx";
+
+type Listed = CollectionListResponse["collections"][number];
 
 type Props = {
   client: ApiClient;
@@ -18,37 +20,28 @@ type Props = {
   onOpen: (collectionId: string) => void;
   onNew: () => void;
   onEdit: (collectionId: string) => void;
+  /** What the list holds each time it changes, for the tree of Library (#425). */
+  onListed?: (collections: Listed[]) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
 
-type Listed = CollectionListResponse["collections"][number];
 type List = { collections: Listed[]; canCreate: boolean };
 
-/** "4 people have access", or that only Owners do, who always have it (#241). */
-function accessText(people: number | null): string | null {
-  if (people === null) return null;
-  if (people === 0) return "Only Owners have access";
-  return people === 1 ? "1 person has access" : `${people} people have access`;
-}
-
-/** "In 2 Rooms", or "Not in any Room" (#241). */
-function roomsText(rooms: number | null): string | null {
-  if (rooms === null) return null;
-  if (rooms === 0) return "Not in any Room";
-  return rooms === 1 ? "In 1 Room" : `In ${rooms} Rooms`;
-}
+const matches = (collection: Listed, query: string) =>
+  collection.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 
 /**
- * Library → Collections (#258), as `collections.pen` draws it (design/241-library-collections): an Owner sees every
- * Collection of the workspace, who has access and the row menu; a member sees only the ones given to them, without
- * actions. What shows is what the API answers for the person; it decides again on every change.
+ * Library → Collections (#258), as the Library list of agora-design-system#8 draws it (#423, #425): an Owner sees every
+ * Collection of the workspace, who has access, the Rooms that use it and the row menu; a member sees only the ones
+ * given to them, without actions. What shows is what the API answers for the person; it decides again on every change.
  */
-export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew, onEdit, banner }: Props) {
+export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew, onEdit, onListed, banner }: Props) {
   const [list, setList] = useState<List | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
   const [removing, setRemoving] = useState<Listed | null>(null);
+  const [query, setQuery] = useState("");
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchCollections(client, signal), [client]),
@@ -60,6 +53,9 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
       else setLoadError(failureText(result.failure));
     },
   );
+  useEffect(() => {
+    if (list !== null) onListed?.(list.collections);
+  }, [list, onListed]);
   const owner = list?.canCreate ?? false;
   useEffect(() => {
     const controller = new AbortController();
@@ -90,78 +86,78 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
     return outcome;
   }
 
+  const listed = (list?.collections ?? []).filter((collection) => matches(collection, query));
+  const managed = listed.some((collection) => collection.canManage);
+
   return (
-    <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-      <header className="flex items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="truncate text-lg leading-normal font-semibold">Collections</h1>
-          {list !== null && (
-            <p className="text-sm leading-normal text-muted-foreground">
-              {owner
-                ? "Pick what agents can search from your Connections, give people access, and link it to Rooms."
-                : "The Collections an Owner gave you access to. Link them to the Rooms you admin, so agents there can search them."}
-            </p>
-          )}
-        </div>
-        {owner && (list?.collections.length ?? 0) > 0 && (
-          <Button onClick={onNew} className="mt-1">
-            <Plus aria-hidden />
-            New collection
-          </Button>
-        )}
-      </header>
-      {banner}
-      {loadError !== null && <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} />}
-      {list === null && loadError === null && <Skeleton className="h-18" />}
-      {list !== null && list.collections.length === 0 && (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-          {owner ? (
-            <WorkEmptyState
-              icon={Layers}
-              title="No collections yet"
-              description="A Collection picks pages, folders and files from your Connections. Give people access, and they can link it to their Rooms."
-            >
+    <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
+      <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
+        <LibraryHeading
+          title="Collections"
+          description="Knowledge organized for your teams and agents."
+          action={
+            owner && (
               <Button onClick={onNew}>
                 <Plus aria-hidden />
-                New collection
+                Create Collection
               </Button>
-            </WorkEmptyState>
-          ) : (
-            <WorkEmptyState
-              icon={Layers}
-              title="No collections shared with you"
-              description="When an Owner gives you access to a Collection, it shows here."
-            />
-          )}
-        </div>
-      )}
-      {list !== null && list.collections.length > 0 && (
-        <ul aria-label="Collections" className="flex flex-col rounded-xl border border-border p-1">
-          {list.collections.map((collection) =>
-            collection.canManage ? (
-              <CollectionRow
-                key={collection.id}
-                view="owner"
-                name={collection.name}
-                meta={originOf(collection.items, dataSources)}
-                access={accessText(collection.peopleWithAccess)}
-                rooms={roomsText(collection.roomCount)}
-                onOpen={() => onOpen(collection.id)}
-                onEdit={() => onEdit(collection.id)}
-                onRemove={() => setRemoving(collection)}
-              />
+            )
+          }
+        />
+        {banner}
+        <LibraryFilters
+          query={query}
+          onQuery={setQuery}
+          placeholder="Search Collections…"
+          searchLabel="Search Collections"
+        />
+        {list === null || loadError !== null ? (
+          <LibraryListContent noun="Collections" error={loadError} pending={reading.pending} onRetry={reading.retry} />
+        ) : (
+          <div className="flex flex-col">
+            {listed.length > 0 ? (
+              <>
+                <div
+                  aria-hidden
+                  className="flex h-9 items-center gap-3 border-t border-border pr-3 pl-4 text-xs text-muted-foreground"
+                >
+                  <span className="flex-1">Collection</span>
+                  <span className={COLLECTION_COLUMNS}>
+                    <span>Sources</span>
+                    <span>Access</span>
+                    <span>Used by</span>
+                  </span>
+                  {/* The chevron, and the row menu when there is one. */}
+                  <span className={managed ? "w-15" : "w-8"} />
+                </div>
+                <ul aria-label="Collections" className="flex flex-col border-t border-border">
+                  {listed.map((collection) => (
+                    <CollectionCatalogItem
+                      key={collection.id}
+                      collection={collection}
+                      dataSources={collection.canManage ? dataSources : null}
+                      onOpen={() => onOpen(collection.id)}
+                      onEdit={() => onEdit(collection.id)}
+                      onRemove={() => setRemoving(collection)}
+                    />
+                  ))}
+                </ul>
+              </>
+            ) : list.collections.length === 0 ? (
+              <LibraryEmpty title="No Collections yet" description="Nothing to show here yet." />
             ) : (
-              <CollectionRow
-                key={collection.id}
-                view="member"
-                name={collection.name}
-                meta={originOf(collection.items, null)}
-                onOpen={() => onOpen(collection.id)}
-              />
-            ),
-          )}
-        </ul>
-      )}
+              <LibraryEmpty title="No Collections found" description="Try a different name or area of work.">
+                <Button variant="outline" onClick={() => setQuery("")}>
+                  Clear search
+                </Button>
+              </LibraryEmpty>
+            )}
+            <p role="status" className="mt-4.5 text-right text-xs leading-4.5 text-muted-foreground">
+              {listed.length} {listed.length === 1 ? "Collection" : "Collections"}
+            </p>
+          </div>
+        )}
+      </div>
       <RemoveCollectionDialog
         name={removing?.name ?? null}
         onClose={() => setRemoving(null)}

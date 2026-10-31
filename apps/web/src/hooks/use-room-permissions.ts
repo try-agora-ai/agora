@@ -17,6 +17,12 @@ const flagsOf = (room: Partial<RoomPermissions>): RoomPermissions => ({
 // A removal or a suspension ends the person's view of the Room instead (#14, #310).
 const ROLE_CHANGES = new Set<RoomEvent["type"]>(["member.added", "member.promoted", "member.demoted"]);
 
+/** The seq of the last event of the log that changed the person's role in the Room, if any. */
+export const lastOwnRoleChange = (events: RoomEvent[], userId: string) =>
+  events.findLast(
+    (event) => ROLE_CHANGES.has(event.type) && "userId" in event.payload && event.payload.userId === userId,
+  )?.seq;
+
 /**
  * What the person may change in the Room (#420), as the API decides it: read with the Room and read again when the
  * log changes the person's role in it (joined, promoted, demoted), never worked out from the roles here.
@@ -28,9 +34,7 @@ export function useRoomPermissions(
   events: RoomEvent[],
 ): RoomPermissions {
   const [permissions, setPermissions] = useState(() => flagsOf(room));
-  const ownChange = events.findLast(
-    (event) => ROLE_CHANGES.has(event.type) && "userId" in event.payload && event.payload.userId === userId,
-  )?.seq;
+  const ownChange = lastOwnRoleChange(events, userId);
   useEffect(() => {
     if (ownChange === undefined) return;
     const controller = new AbortController();

@@ -34,19 +34,21 @@ import {
 } from "./rooms.problems.ts";
 
 const toRunNeedingAttentionDto = (run: RunNeedingAttention): RunsNeedingAttentionResponse["runs"][number] => {
-  const ids = {
+  const line = {
     runId: toPublicId("run", run.runId),
     agentId: toPublicId("agent", run.agentId),
     triggerSeq: run.triggerSeq,
     requestedBy: toPublicId("user", run.requestedBy),
+    canDismiss: run.canDismiss,
+    canRetry: run.canRetry,
   };
   switch (run.status) {
     case "limit_reached":
-      return { ...ids, status: run.status, reason: run.reason };
+      return { ...line, status: run.status, reason: run.reason };
     case "failed":
-      return { ...ids, status: run.status };
+      return { ...line, status: run.status };
     case "cancelled":
-      return { ...ids, status: run.status, reason: run.reason };
+      return { ...line, status: run.status, reason: run.reason };
     default:
       throw new Error(`A run needing attention this code does not know: ${JSON.stringify(run satisfies never)}`);
   }
