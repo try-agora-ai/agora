@@ -108,22 +108,53 @@ it("an Owner sees each Tool with its audience, who connected it, its operations 
   expect(within(linear).getByText("Product docs")).toBeVisible();
   expect(within(linear).getByText("Active")).toBeVisible();
   expect(within(linear).getByText("3 operations · 2 Read")).toBeVisible();
-  expect(within(linear).getByRole("button", { name: "Manage" })).toBeVisible();
+  // #427: the row opens the Tool, as a row of the Library does; there is no Manage beside it.
+  expect(within(linear).getByRole("button", { name: "Linear" })).toBeVisible();
+  expect(within(linear).queryByRole("button", { name: "Manage" })).toBeNull();
   const docs = screen.getByRole("listitem", { name: "Docs search" });
   expect(within(docs).getByText("Workspace")).toBeVisible();
   expect(within(docs).getByText("1 operation · 1 Read")).toBeVisible();
 });
 
-// fails if: the empty list does not say so, or offers Add tool twice (the header's and the empty state's)
-it("an empty list says No tools yet and offers Add tool", async () => {
+// fails if: a filter of the list shows a Tool in another state, the search does not narrow it, or the count is not the
+// shown Tools' (#427, the Library's list)
+it("the filters show only the Tools in the chosen state, and the search narrows them", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/tools": { status: 200, body: { tools: [LINEAR, { ...DOCS_SEARCH, needsReconnecting: true }] } },
+    },
+    "/library/tools",
+  );
+  const shown = () =>
+    within(screen.getByRole("list", { name: "Tools" }))
+      .queryAllByRole("listitem")
+      .map((row) => row.getAttribute("aria-label"));
+  await screen.findByRole("listitem", { name: "Linear" });
+  const states = screen.getByRole("tablist", { name: "Tool states" });
+  const choose = (name: string) => {
+    fireEvent.mouseDown(within(states).getByRole("tab", { name }));
+    fireEvent.click(within(states).getByRole("tab", { name }));
+  };
+
+  choose("Needs reconnecting");
+  expect(shown()).toEqual(["Docs search"]);
+  expect(screen.getByText("1 Tool")).toBeVisible();
+  choose("Active");
+  expect(shown()).toEqual(["Linear"]);
+  choose("All");
+  expect(shown()).toEqual(["Linear", "Docs search"]);
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search Tools" }), { target: { value: "search" } });
+  expect(shown()).toEqual(["Docs search"]);
+});
+
+// fails if: the empty list does not say so as the approved capture (#423), or offers Add tool twice
+it("an empty list says No Tools yet and offers Add tool", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/library/tools": NO_TOOLS }, "/library/tools");
 
-  expect(await screen.findByRole("heading", { name: "No tools yet" })).toBeVisible();
-  expect(
-    screen.getByText(
-      "Connect Linear or another MCP server with a shared account. Then choose who can use it, and which of its operations only read.",
-    ),
-  ).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "No Tools yet" })).toBeVisible();
+  expect(screen.getByText("Nothing to show here yet.")).toBeVisible();
   expect(screen.getAllByRole("button", { name: "Add tool" })).toHaveLength(1);
 });
 
@@ -690,7 +721,7 @@ it("Remove tool asks first, retires the Tool and goes back to the list", async (
   ).toBeVisible();
   fireEvent.click(within(confirm).getByRole("button", { name: "Remove tool" }));
 
-  expect(await screen.findByRole("heading", { name: "No tools yet" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "No Tools yet" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/tools");
   expect(api.requests).toContain(`DELETE /api/library/tools/${LINEAR.id}`);
 });
