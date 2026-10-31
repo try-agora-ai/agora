@@ -13,7 +13,10 @@ const vite = join(web, "node_modules/.bin/vite");
 
 /** The chunk of each entry of the manifest, with the modules its source map names and its size. */
 let chunks;
-/** The chunks the browser loads before any `import()`: the entry and what it imports statically. */
+/**
+ * The chunks the sign-in page's document loads first: the entry and what it imports statically, and, since #706, the
+ * chunks it preloads with `modulepreload`, the screens outside Work and what they import (`build/app-html.ts`).
+ */
 let initial;
 
 before(() => {
@@ -49,13 +52,22 @@ before(() => {
       for (const imported of chunks.get(key)?.imports ?? []) visit(imported);
     };
     visit("index.html");
+    const byFile = new Map([...chunks].map(([key, chunk]) => [chunk.file, key]));
+    const html = readFileSync(join(out, "index.html"), "utf8");
+    const preloaded = [...html.matchAll(/<link rel="modulepreload"[^>]* href="\/([^"]+)"/g)].map(([, file]) => file);
+    for (const file of preloaded) {
+      const key = byFile.get(file);
+      assert.ok(key, `index.html preloads ${file}, which the manifest does not name`);
+      visit(key);
+    }
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
 });
 
 const LIBRARY = /src\/components\/agora\/(agent-catalog|collection-list|connection-list|tool-list)\.tsx$/;
-const MANAGE = /src\/screens\/(Members|ManageRuns|ManageAllRooms)\.tsx$/;
+// #474: Manage's pages, drawn in Work's shell.
+const MANAGE = /src\/screens\/(Members|ManageArea)\.tsx$/;
 const ROOM = /src\/components\/agora\/room-view\.tsx$/;
 const MARKDOWN = /node_modules\/.*(micromark|mdast-util-from-markdown)\//;
 
@@ -73,14 +85,17 @@ test("the chunks loaded first hold neither the Room, the Library, Manage nor the
   assert.ok(loaded.some((each) => each.endsWith("src/screens/SignIn.tsx")));
 });
 
-// fails if: an area is not a chunk of its own, so opening one downloads another
-test("the Library, Manage, Work with the Room, and the Markdown parser are each in chunks of their own", () => {
-  const areas = [LIBRARY, MANAGE, ROOM, MARKDOWN].map(lazyChunksWith);
+// fails if: an area is not a chunk of its own, so opening one downloads another; or Manage leaves Work's chunk, so going
+// to Manage from Work waits for a chunk (#474: Manage is drawn in Work's shell)
+test("the Library, Work with the Room and Manage, and the Markdown parser are each in chunks of their own", () => {
+  const [library, manage, room, markdown] = [LIBRARY, MANAGE, ROOM, MARKDOWN].map(lazyChunksWith);
   assert.deepEqual(
-    areas.map((keys) => keys.length > 0),
-    [true, true, true, true],
+    [library, room, markdown].map((keys) => keys.length > 0),
+    [true, true, true],
   );
-  assert.equal(new Set(areas.flat()).size, areas.flat().length);
+  assert.deepEqual(manage, room);
+  const areas = [...library, ...room, ...markdown];
+  assert.equal(new Set(areas).size, areas.length);
 });
 
 // fails if: a chunk is over the 500 kB past which Vite warns
