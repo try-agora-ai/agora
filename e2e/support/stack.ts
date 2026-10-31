@@ -373,6 +373,9 @@ export async function startStack(
         OPENAI_API_KEY: "fake-key-for-the-fake-model",
         CORE_URL: coreUrl,
         CORE_RUN_WORKER_TOKEN: TOKENS.coreRunWorker,
+        // #709: a run reads the files of the message that called its agent there, with the API's token.
+        CONNECTORS_URL: connectorsUrl,
+        CONNECTORS_API_TOKEN: TOKENS.connectors,
         // A restart hands the activity in flight back at once (SHUTDOWN_GRACE_MS=0); a provider that is down fails
         // the run after two attempts half a second apart, instead of four over 14 s.
         SHUTDOWN_GRACE_MS: "0",
