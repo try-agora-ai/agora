@@ -603,12 +603,20 @@ it("an Owner finds Connections in Library Setup", async () => {
 
 // fails if: the address of a Connection the workspace does not have shows anything but Page not found, or its
 // sentence and button name different places (#429, audit finding 12)
-it("the address of a Connection that is not there reads Page not found, and Go to Connections leads back", async () => {
+it.each([
+  ["missing from the list", NO_CONNECTIONS],
+  // Listed, but removed by the time its sync is read.
+  ["whose sync is not found", { status: 200, body: { connections: [NOTION] } }],
+])("the address of a Connection %s reads Page not found, and Go to Connections leads back", async (_, listed) => {
   renderApp(
     {
       "/api/me": SIGNED_IN,
       "/api/rooms": NO_ROOMS,
-      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/connections": listed,
+      [`/api/library/connections/${NOTION.id}/sync`]: {
+        status: 404,
+        body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
+      },
       "/api/library/files": NO_FILES,
     },
     `/library/connections/${NOTION.id}`,
