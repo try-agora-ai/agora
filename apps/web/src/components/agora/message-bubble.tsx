@@ -1,3 +1,4 @@
+import { BookOpen, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
@@ -8,7 +9,6 @@ import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
 import { MessageMarkdown } from "./message-markdown.tsx";
 import { RenderBoundary } from "./render-boundary.tsx";
-import { SourceItem } from "./source-item.tsx";
 
 /** Where a mention sits in the text of a message (#17). */
 type MentionSpan = { start: number; end: number; type: "agent" | "user"; id: string };
@@ -39,6 +39,10 @@ type Props = Variant & {
   highlighted?: boolean;
   /** The sources an agent's reply cites (#250), by number; a reply without them shows no list of sources. */
   citations?: CitedSource[];
+  /** #435: the version of the agent that wrote the reply; a reply written before it travelled with it has none. */
+  agentVersion?: number | undefined;
+  /** #435: "N sources", which opens the reply's sources in Room context. */
+  onSources?: (() => void) | undefined;
 };
 
 /**
@@ -97,6 +101,8 @@ function MessageContent(props: Props) {
     seq,
     highlighted = false,
     citations = [],
+    agentVersion,
+    onSources,
   } = props;
   const agent = actor === "agent";
   // pen.dev: the agent's bubble overrides the initials of People / Avatar, Kind=Agent, to the foreground (#176).
@@ -139,6 +145,15 @@ function MessageContent(props: Props) {
               <p className="flex items-center gap-2 text-13 leading-5 font-medium">
                 {authorName}
                 <Badge variant="agent">Agent</Badge>
+                {/* agora-design-system, `message-version` (#435): the version that wrote it, not the agent's current. */}
+                {agentVersion !== undefined && (
+                  <span
+                    title={`The version of ${authorName} that wrote this reply`}
+                    className="text-xs font-normal text-muted-foreground"
+                  >
+                    v{agentVersion}
+                  </span>
+                )}
               </p>
             ) : (
               <p className={cn("text-13 leading-5 font-medium", side === "end" && "sr-only")}>{authorName}</p>
@@ -156,16 +171,18 @@ function MessageContent(props: Props) {
                 {mentionSpans.length > 0 ? withMentions(text, mentionSpans, nameOf, runLabel) : text}
               </p>
             )}
-            {/* pen.dev, design/242-room-collections: "Sources", each source cited once, in the order of the numbers. */}
+            {/* agora-design-system, `evidence-toggle` (#435): the sources folded to their count, listed in Room context;
+                the chips in the text stay. */}
             {citations.length > 0 && (
-              <section aria-label="Sources" className="flex flex-col gap-1 border-t border-border pt-3">
-                <h3 className="text-xs leading-normal font-medium text-muted-foreground">Sources</h3>
-                <ol className="flex flex-col">
-                  {citations.map((cited) => (
-                    <SourceItem key={cited.number} cited={cited} />
-                  ))}
-                </ol>
-              </section>
+              <button
+                type="button"
+                onClick={onSources}
+                className="flex w-fit items-center gap-1.5 text-xs leading-5 text-muted-foreground hover:text-foreground"
+              >
+                <BookOpen aria-hidden className="size-3.5" />
+                {citations.length === 1 ? "1 source" : `${citations.length} sources`}
+                <ChevronRight aria-hidden className="size-3.5" />
+              </button>
             )}
           </div>
           {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
