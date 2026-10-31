@@ -31,7 +31,7 @@ views {
       notes 'O agent decide o que buscar, como na Dust. Não tem outro caminho até os dados além das tools.'
     }
     agora.runWorker.toolGateway -> agora.runWorker.retrievalTools 'credencial do run: permissões v4 da Room'
-    agora.runWorker.retrievalTools -> agora.core.search 'busca filtrada pelas Collections da Room e, se o agent pedir, por período (#319)'
+    agora.runWorker.retrievalTools -> agora.core.search 'busca filtrada pelas Collections do agent na Room (ADR-0082) e, se o agent pedir, por período (#319)'
     agora.core.search -> llm 'embedding da consulta'
     agora.core.search -> agora.qdrant 'filtro dentro da busca'
     agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'G2: rotula ou retém o resultado'
@@ -264,9 +264,9 @@ views {
     agora.runWorker.retrievalTools -> agora.core.search 'Collections que a pessoa acessa'
     agora.runWorker.agentRuntime -> llm 'gera resposta privada'
     membro -> agora.web '"prepara isso para a Room"'
-    agora.runWorker.metis -> agora.api.policy 'canPost do rascunho: as origens estão nas Collections declaradas da Room (v4) ou nas mensagens desta Room?'
+    agora.runWorker.metis -> agora.api.policy 'canPost do rascunho: as origens estão nas Collections da Room (v4) ou nas mensagens desta Room?'
     agora.runWorker.metis <- agora.api.policy 'compatível: pronto para publicar / com origens de fora da Room: lista quais são' {
-      notes 'O rascunho não amplia as permissões da Room (COP-03, DEC-050). Só o admin da Room inclui uma Collection na Room (fluxo 6).'
+      notes 'O rascunho não amplia as permissões da Room (COP-03, DEC-050). Uma Collection só entra na Room com um agent que a tem (fluxo 6, ADR-0082).'
     }
     agora.runWorker.metis -> agora.api.roomEngine 'prévia do rascunho no chat pessoal'
     agora.api.gateway <- agora.api.roomEngine 'novo evento'
@@ -277,7 +277,7 @@ views {
     agora.web -> agora.api.gateway 'publicar {draftId, roomId, versão vista, aprovação das origens de fora}' {
       notes 'As origens não vêm no pedido: o servidor usa as do rascunho salvo. O pedido só leva a aprovação explícita da pessoa, quando há origem de fora. Não passa pelo classificador (revisão da DEC-051).'
     }
-    agora.api.gateway -> agora.api.policy 'canPost(rascunho, Room): membro não suspenso; origens do rascunho salvo ⊆ Collections declaradas da versão atual, ou aprovação explícita da pessoa para as de fora; hash do texto só para detectar edição'
+    agora.api.gateway -> agora.api.policy 'canPost(rascunho, Room): membro não suspenso; origens do rascunho salvo ⊆ Collections da Room na versão atual, ou aprovação explícita da pessoa para as de fora; hash do texto só para detectar edição'
     agora.api.policy -> agora.postgres 'AuditEvent da tentativa e da aprovação: quem, quando e quais origens (fora do log da Room)'
     agora.api.gateway -> agora.api.roomEngine 'permitido: autor = pessoa, metadado assisted_by = Metis@v, origens, versão; append com CAS da versão'
     agora.api.gateway <- agora.api.roomEngine 'novo evento'
@@ -285,27 +285,28 @@ views {
   }
 
   dynamic view fluxoPermissoesRoom {
-    title 'Fluxo 6 · Admin da Room altera as permissões da Room'
+    title 'Fluxo 6 · Admin da Room adiciona um agent com conhecimento'
     description '''
-      Único evento que muda o conjunto de Collections da Room e sua versão: cada
-      vínculo e cada desvínculo incrementa room.permissions_version na transação
-      do evento (ADR-0053). O conteúdo
+      A Room não escolhe Collections: as dela são as dos agents ativos (ADR-0082).
+      Cada collection.added e collection.removed, gravado quando um agent entra,
+      sai, muda de conhecimento, é suspenso ou volta, incrementa
+      room.permissions_version na transação do evento (ADR-0053). O conteúdo
       dentro das Collections continua mudando por sync (páginas novas, DEC-053;
       exclusões, fluxo 3b) e por curadoria (fluxo 3c), sem mudar a versão. Ampliar
       exige que todos os membros ativos tenham acesso às novas Collections; os
       suspensos não contam (#301).
     '''
-    adminRoom -> agora.web 'adiciona a Collection "Financeiro" à Room'
-    agora.web -> agora.api.gateway 'POST Collection na Room'
-    agora.api.gateway -> agora.api.roomEngine 'collection.added pela Library, sob o lock da Room'
-    agora.api.roomEngine -> agora.api.policy 'canLinkCollection e canChangeRoomPermissions sob o mesmo lock'
+    adminRoom -> agora.web 'adiciona à Room o agent Atlas, que tem a Collection "Financeiro"'
+    agora.web -> agora.api.gateway 'POST agent na Room'
+    agora.api.gateway -> agora.api.roomEngine 'agent.added e collection.added (agentId) pela Library, sob o lock da Room'
+    agora.api.roomEngine -> agora.api.policy 'canAddAgentToRoom e canChangeRoomPermissions sob o mesmo lock'
     agora.api.policy -> agora.api.authz 'todos os membros ativos acessam "Financeiro"? (grants FOR SHARE, ou Owner pelo papel)'
     agora.api.authz -> agora.postgres 'consulta grants'
     agora.api.roomEngine -> agora.postgres 'grava o vínculo e collection.added com seq e permissionsVersion 5 (nova versão vigente)' {
       notes 'Runs em andamento com v4 têm o append recusado no G5 e são reavaliados com v5; numa ampliação postam sem regenerar.'
     }
     agora.api.roomEngine -> agora.redis 'após o commit: aviso { roomId, seq } do collection.added'
-    agora.web <- agora.api.gateway 'se algum membro ativo não acessa: 409 members_without_access com a lista de quem impede'
+    agora.web <- agora.api.gateway 'se algum membro ativo não acessa: 409 members_without_access com quem impede e as Collections; editar o agent depois, com Collection nova que alguém não lê, o suspende só naquela Room (agent.suspended)'
   }
 
   dynamic view fluxoSuspensao {
