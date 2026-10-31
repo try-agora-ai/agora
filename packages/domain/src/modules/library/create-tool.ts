@@ -78,6 +78,7 @@ export async function createTool(
       accountName: input.accountName,
       credentialId,
       now,
+      authMethod: "api_key",
     });
     await syncToolOperations(tx, auth, toolId, listed.value, now);
     await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.created", toolId, createdAt: now });

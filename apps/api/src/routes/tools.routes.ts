@@ -1,24 +1,32 @@
 import {
   ChangeToolAudienceBody,
   ClassifyToolOperationsBody,
+  ConnectionCallbackQuery,
   CreateToolBody,
   fromPublicId,
   ReplaceToolTokenBody,
+  type StartConnectionResponse,
+  StartToolOAuthBody,
   type ToolListResponse,
+  type ToolOAuthErrorCode,
   ToolParam,
   type ToolResponse,
   toPublicId,
 } from "@agora/contracts";
 import {
+  type CompleteToolOAuthError,
   type CreateToolError,
   changeToolAudience,
   classifyToolOperations,
+  completeToolOAuth,
   createTool,
   type Deps,
   getTool,
   listTools,
   replaceToolToken,
   retireTool,
+  startToolOAuth,
+  startToolReconnection,
   type ToolView,
 } from "@agora/domain";
 import type { Context } from "hono";
@@ -35,7 +43,9 @@ type ToolError =
   | CreateToolError
   | { code: "tool_not_found" }
   | { code: "tool_operation_not_found" }
-  | { code: "provider_unavailable" };
+  | { code: "provider_unavailable" }
+  | { code: "tool_oauth_unavailable" }
+  | { code: "tool_auth_method_mismatch" };
 
 const toToolDto = (tool: ToolView): ToolResponse => ({
   id: toPublicId("tool", tool.id),
@@ -50,6 +60,7 @@ const toToolDto = (tool: ToolView): ToolResponse => ({
   connectedAt: tool.connectedAt.toISOString(),
   needsReconnecting: tool.needsReconnecting,
   needsReconnectingSince: tool.needsReconnectingSince?.toISOString() ?? null,
+  authMethod: tool.authMethod,
   operations: tool.operations.map((operation) => ({
     name: operation.name,
     description: operation.description,
@@ -114,10 +125,32 @@ function toolProblem(c: Context, error: ToolError) {
         title: "The Tool has no such operation",
         detail: "operations: Classify the operations listed for the Tool.",
       });
+    case "tool_oauth_unavailable":
+      return problem(c, {
+        status: 422,
+        code: "tool_oauth_unavailable",
+        title: "This server cannot be connected by OAuth",
+        detail: "serverUrl: Connect it with an API key of a dedicated account.",
+      });
+    case "tool_auth_method_mismatch":
+      return problem(c, {
+        status: 409,
+        code: "tool_auth_method_mismatch",
+        title: "The Tool is connected another way",
+        detail: "Reconnect a Tool connected by OAuth, and give a new API key to one connected by an API key.",
+      });
     default:
       return assertNever(error);
   }
 }
+
+/** #642: the code of why a Tool's OAuth return did not create or reconnect it, for the web's page of Tools. */
+function oauthErrorCode(error: CompleteToolOAuthError): ToolOAuthErrorCode {
+  return error.code;
+}
+
+const toolsPage = (deps: Deps, query: Record<string, string>) =>
+  `${deps.webOrigin}/library/tools?${new URLSearchParams(query)}`;
 
 /**
  * The Tools an Owner binds to remote MCP servers with a shared account (#382, ADR-0063): create, list, read, change
@@ -139,6 +172,27 @@ export const toolRoutes = (deps: Deps) =>
       });
       if (!result.ok) return toolProblem(c, result.error);
       return c.json(toToolDto(result.value), 201);
+    })
+    // #642 (ADR-0077): an Owner connects a Tool by the OAuth of its MCP server; the Tool is created at the return.
+    .post("/oauth/start", validate("json", StartToolOAuthBody), async (c) => {
+      const body = c.req.valid("json");
+      const result = await startToolOAuth(deps, c.get("auth"), {
+        name: body.name,
+        serverUrl: body.serverUrl,
+        audienceCollectionId: audienceOf(body.audience),
+      });
+      if (!result.ok) return toolProblem(c, result.error);
+      const answer: StartConnectionResponse = { authorizationUrl: result.value.authorizationUrl };
+      return c.json(answer, 200);
+    })
+    // The authorization server sends the browser here: the answer is the web's page of Tools, with the Tool or the code
+    // of why not. The state and the code stay out of the logs (the request's line has no query).
+    .get("/oauth/callback", validate("query", ConnectionCallbackQuery), async (c) => {
+      const result = await completeToolOAuth(deps, c.get("auth"), c.req.valid("query"));
+      const query: Record<string, string> = !result.ok
+        ? { error: oauthErrorCode(result.error) }
+        : { [result.value.reconnected ? "reconnected" : "connected"]: toPublicId("tool", result.value.toolId) };
+      return c.redirect(toolsPage(deps, query), 302);
     })
     .get("/", async (c) => {
       const result = await listTools(deps, c.get("auth"));
@@ -182,6 +236,13 @@ export const toolRoutes = (deps: Deps) =>
       });
       if (!result.ok) return toolProblem(c, result.error);
       return c.json(toToolDto(result.value), 200);
+    })
+    // #642: an Owner reconnects a Tool connected by OAuth, on the same Tool, by the same flow as connecting it.
+    .post("/:toolId/reconnect", validate("param", ToolParam), async (c) => {
+      const result = await startToolReconnection(deps, c.get("auth"), { toolId: toolIdOf(c.req.valid("param")) });
+      if (!result.ok) return toolProblem(c, result.error);
+      const answer: StartConnectionResponse = { authorizationUrl: result.value.authorizationUrl };
+      return c.json(answer, 200);
     })
     .delete("/:toolId", validate("param", ToolParam), async (c) => {
       const result = await retireTool(deps, c.get("auth"), { toolId: toolIdOf(c.req.valid("param")) });

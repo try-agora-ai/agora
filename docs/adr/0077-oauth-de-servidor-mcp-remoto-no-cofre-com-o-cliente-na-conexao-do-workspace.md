@@ -1,6 +1,6 @@
 # ADR-0077: O cofre conecta um servidor MCP remoto por OAuth (descoberta, registro do cliente, PKCE S256 e `resource`), o cliente fica na conexão do workspace e as operações são listadas pelo Run Worker
 
-Status: aceita (fundador, 2026-10-30)
+Status: aceita (fundador, 2026-10-30); nota da #642 (2026-10-31): a listagem das operações pelo Run Worker é uma activity, num workflow curto (`toolOperationsWorkflow`) na task queue dos runs, que a API executa e espera pelo cliente do Temporal, com prazo de 60 s; a rota interna foi descartada porque o Run Worker não tem servidor HTTP, e o Temporal já liga a API a ele
 Data: 2026-10-30
 Origem: #619, fatia 0 do épico #618. Registra as decisões D3, D4, D5 e D6 do épico, tomadas pelo fundador em 2026-10-30. Emenda os ADRs 0043, 0044 e 0063.
 

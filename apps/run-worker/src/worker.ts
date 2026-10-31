@@ -10,6 +10,7 @@ import {
 import type { ActivityExecuteInput, ActivityInboundCallsInterceptor, Next } from "@temporalio/worker";
 import { type NativeConnection, Worker } from "@temporalio/worker";
 import { type ActivityDeps, createActivities, createApprovalActivities } from "./activities/index.ts";
+import { createToolActivities } from "./activities/tool-operations.ts";
 import type { RunSettings } from "./config.ts";
 import { tracedAgentRuntime } from "./traced-agent-runtime.ts";
 
@@ -78,6 +79,8 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ),
       // #386: the run's wait for an approval and its action.
       ...createApprovalActivities(options.deps, options.settings),
+      // #642: the operations of a Tool connected by OAuth, for the API.
+      ...createToolActivities(options.deps),
     },
     // ADR-0033: each activity runs in a span of the trace its workflow passed on, and the workflows' spans leave their
     // sandbox through the sink, to the same processor as every other span. With the telemetry off, both are inert.
