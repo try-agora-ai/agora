@@ -328,7 +328,7 @@ test("both people can inspect citations and a removed Collection causes the held
   );
   await mention(member.page, agents, "Check the discount again while access changes.");
   await expect.poll(() => firstRead).toEqual([true]);
-  await panel.getByRole("button", { name: `Remove ${collection}` }).click();
+  await panel.getByRole("button", { name: `Remove ${collection} from Room` }).click();
   await owner.page
     .getByRole("alertdialog", { name: `Remove ${collection}?` })
     .getByRole("button", { name: "Remove", exact: true })

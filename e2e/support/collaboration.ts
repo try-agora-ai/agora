@@ -33,6 +33,10 @@ export const test = base.extend<{ signIn: SignIn }>({
 });
 
 export const conversation = (page: Page) => page.getByRole("log", { name: "Conversation" });
+/** The faces of who else has the Room open, the button that opens Room settings at People (#635). */
+export const online = (page: Page) => page.getByRole("button", { name: /^View members:/ });
+/** One face among them, by the name in its title. */
+export const onlineFace = (page: Page, name: string) => online(page).locator(`[title="${name}"]`);
 
 /** The texts of the conversation's messages, people's and agents' alike. */
 export const messages = (page: Page) => conversation(page).getByTestId("message-text");

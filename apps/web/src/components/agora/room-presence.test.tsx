@@ -47,14 +47,11 @@ async function renderRoom() {
   return source;
 }
 
-const online = () => screen.queryByRole("list", { name: "Online" });
+// #635: the faces are the button that opens Room settings; each face says who by its title.
+const online = () => screen.queryByRole("button", { name: /^View members:/ });
 const onlineNames = () => {
-  const list = online();
-  return list
-    ? within(list)
-        .getAllByRole("listitem")
-        .map((item) => item.getAttribute("aria-label"))
-    : [];
+  const faces = online();
+  return faces ? [...faces.querySelectorAll("[title]")].map((face) => face.getAttribute("title")) : [];
 };
 
 // fails if: the header leaves out who else has the Room open, shows the person themself, or grows past three faces
