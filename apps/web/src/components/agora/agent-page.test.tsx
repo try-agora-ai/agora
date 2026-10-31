@@ -1,5 +1,5 @@
 import type { AgentResponse } from "@agora/contracts";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -38,19 +38,26 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0]) {
     [`/api/agents/${ID}/rooms`]: { status: 200, body: ROOMS },
     ...routes,
   });
-  render(
+  const client = createApiClient({ fetch: api.fetch });
+  const page = (agentId: string) => (
     <AgentPage
-      client={createApiClient({ fetch: api.fetch })}
-      agentId={ID}
+      client={client}
+      agentId={agentId}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
+      onSignedOut={() => calls.push("signed out")}
       onBack={() => calls.push("back")}
       onEdit={() => calls.push("edit")}
       onOpenRoom={(roomId) => calls.push(`room ${roomId}`)}
-    />,
+    />
   );
-  return api;
+  const { rerender } = render(page(ID));
+  return { api, show: (agentId: string) => rerender(page(agentId)) };
 }
+
+const problem = (status: number) => ({
+  status,
+  body: { type: "about:blank", title: "No", status, code: status === 401 ? "unauthenticated" : "service_unavailable" },
+});
 
 const openTab = (name: RegExp) => {
   fireEvent.mouseDown(screen.getByRole("tab", { name }));
@@ -68,6 +75,11 @@ it("Info shows the agent's model, version, authors, instructions, Tools and Skil
   for (const text of ["GPT-5", "v3", "Ada Lovelace", "A former member", "Be brief.", "Linear", "Customer research"]) {
     expect(within(info).getByText(text)).toBeVisible();
   }
+  expect(
+    within(info)
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent),
+  ).toEqual(["Instructions", "Tools", "Skills"]);
   expect(screen.queryByText("Archived")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(screen.getByRole("button", { name: "All agents" }));
@@ -89,7 +101,8 @@ it("Used by names the Rooms the person sees, counts the others, and opens a Room
   ).toEqual(["Launch", "Board"]);
   expect(within(list).getByRole("link", { name: "Launch" })).toHaveAttribute("href", `/rooms/${LAUNCH}`);
   expect(screen.getByText("1 other Room you're not in")).toBeVisible();
-  fireEvent.click(within(list).getByRole("link", { name: "Launch" }));
+  // The page opens the Room itself: the browser does not follow the link.
+  expect(fireEvent.click(within(list).getByRole("link", { name: "Launch" }))).toBe(false);
   expect(calls).toEqual([`room ${LAUNCH}`]);
 });
 
@@ -158,4 +171,66 @@ it("an agent the API does not find reads Page not found, back to Agents", async 
   expect(screen.getByText("Check the address, or go back to Agents.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Go to Agents" }));
   await waitFor(() => expect(calls).toEqual(["back"]));
+});
+
+// fails if: an agent without Tools or Skills shows their sections empty
+it("an agent without Tools or Skills shows neither section", async () => {
+  renderPage({ [`/api/agents/${ID}`]: { status: 200, body: { ...ATLAS, tools: [], skills: [] } } });
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+  expect(
+    within(info)
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent),
+  ).toEqual(["Instructions"]);
+});
+
+// fails if: while the agent is read the page shows an error, a failed reading does not say why with Try again, or
+// Try again does not read the agent again
+it("the page shows no error while it reads, says why a reading failed, and Try again reads it", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderPage({ [`/api/agents/${ID}`]: [held.promise, { status: 200, body: ATLAS }] });
+
+  expect(screen.getByRole("button", { name: "All agents" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  held.resolve(problem(503));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn’t load the agentCould not reach Agora. Your data is unchanged.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Atlas" })).toBeVisible();
+});
+
+// fails if: a session that ended while reading the agent or its Rooms does not sign the person out
+it.each([`/api/agents/${ID}`, `/api/agents/${ID}/rooms`])("a 401 on %s signs the person out", async (path) => {
+  renderPage({ [path]: problem(401) });
+  await waitFor(() => expect(calls).toEqual(["signed out"]));
+});
+
+// fails if: the page keeps reading the agent it opened with once it is given another
+it("given another agent, the page reads that one and its Rooms", async () => {
+  const other = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d9";
+  const { api, show } = renderPage({
+    [`/api/agents/${other}`]: { status: 200, body: { ...ATLAS, id: other, name: "Scout" } },
+    [`/api/agents/${other}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+  });
+  await screen.findByRole("heading", { level: 1, name: "Atlas" });
+
+  show(other);
+  await waitFor(() =>
+    expect(api.requests).toEqual(
+      expect.arrayContaining([`GET /api/agents/${other}`, `GET /api/agents/${other}/rooms`]),
+    ),
+  );
+});
+
+// fails if: leaving the page while the agent is read leaves its reading alive
+it("leaving the page cancels the reading of the agent", async () => {
+  const { api } = renderPage({ [`/api/agents/${ID}`]: Promise.withResolvers<never>().promise });
+  await waitFor(() => expect(api.requests).toContain(`GET /api/agents/${ID}`));
+  const index = api.requests.indexOf(`GET /api/agents/${ID}`);
+
+  cleanup();
+  expect(api.signals[index]?.aborted).toBe(true);
 });

@@ -39,17 +39,16 @@ const othersText = (count: number) => `${count} other ${count === 1 ? "Room" : "
  */
 export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, onEdit, onOpenRoom, banner }: Props) {
   const [agent, setAgent] = useState<AgentResponse | null>(null);
-  const [state, setState] = useState<"reading" | "missing" | string>("reading");
+  /** Why the agent is not on the page: still reading (`null`), not found, or the failure's text. */
+  const [state, setState] = useState<"missing" | string | null>(null);
   const [rooms, setRooms] = useState<AgentRoomsResponse | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchAgent(client, agentId, signal), [client, agentId]),
     (result) => {
-      if (result.ok) {
-        setAgent(result.value);
-        setState("read");
-      } else if (result.failure === "unauthenticated") onSignedOut();
+      if (result.ok) setAgent(result.value);
+      else if (result.failure === "unauthenticated") onSignedOut();
       else if (result.failure === "refused") setState("missing");
       else setState(failureText(result.failure));
     },
@@ -77,12 +76,7 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
       <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
         <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
           {back}
-          <LibraryListContent
-            noun="the agent"
-            error={state === "reading" ? null : state}
-            pending={reading.pending}
-            onRetry={reading.retry}
-          />
+          <LibraryListContent noun="the agent" error={state} pending={reading.pending} onRetry={reading.retry} />
         </div>
       </div>
     );
@@ -94,7 +88,6 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
       {children}
     </section>
   );
-  const iconClass = "size-4 text-muted-foreground";
   const named = (icon: ReactNode, items: Array<{ id: string; name: string }>) => (
     <ul className="flex flex-col gap-1.5">
       {items.map((item) => (
@@ -156,9 +149,9 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
             </dl>
             {section("Instructions", <p className="text-sm whitespace-pre-line">{agent.instructions}</p>)}
             {agent.tools.length > 0 &&
-              section("Tools", named(<Wrench aria-hidden className={iconClass} />, agent.tools))}
+              section("Tools", named(<Wrench aria-hidden className="size-4 text-muted-foreground" />, agent.tools))}
             {agent.skills.length > 0 &&
-              section("Skills", named(<Sparkles aria-hidden className={iconClass} />, agent.skills))}
+              section("Skills", named(<Sparkles aria-hidden className="size-4 text-muted-foreground" />, agent.skills))}
           </TabsContent>
           <TabsContent value="used-by" className="flex flex-col gap-3 pt-4">
             {roomsError !== null && (
@@ -177,7 +170,7 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
                       }}
                       className="flex items-center gap-3 font-medium hover:underline"
                     >
-                      <Hash aria-hidden className={iconClass} />
+                      <Hash aria-hidden className="size-4 text-muted-foreground" />
                       {room.name}
                     </a>
                   </li>

@@ -601,6 +601,24 @@ it("an Owner finds Connections in Library Setup", async () => {
   expect(window.location.pathname).toBe("/library/connections");
 });
 
+// fails if: the address of a Connection the workspace does not have shows anything but Page not found, or its
+// sentence and button name different places (#429, audit finding 12)
+it("the address of a Connection that is not there reads Page not found, and Go to Connections leads back", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  expect(await screen.findByText("Check the address, or go back to Connections.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Go to Connections" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+});
+
 // fails if: a member sees Connect or the upload, or learns that a Connection exists
 it.each(["/library/connections", "/library/connections/files", `/library/connections/${NOTION.id}`])(
   "a member at %s reads Page not found, with no Connect and no upload",

@@ -1,7 +1,18 @@
 import type { AgentResponse } from "@agora/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
+import {
+  NO_EVENTS,
+  NO_ROOMS,
+  ROOM_A,
+  ROOMS,
+  renderApp,
+  roomDetail,
+  SIGNED_IN,
+  sidebar,
+  USER,
+  WORKSPACE,
+} from "../testing/render-app.tsx";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -165,6 +176,45 @@ it("opening an agent goes to its page, at its own address, with Info and Used by
   expect(screen.getByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByRole("tab", { name: "Used by · 0" })).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+// fails if: the agent's page does not lead back to Agents, to its editor or to a Room of Used by
+it("the agent's page leads back to Agents, to its editor, and to a Room it is in", async () => {
+  const used = { rooms: [{ id: ROOM_A.id, name: ROOM_A.name }], otherRooms: 0 };
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": ROOMS,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+      "/api/agents": catalog([ATLAS]),
+      "/api/agents/models": MODELS,
+      "/api/agents/tools": { status: 200, body: { tools: [] } },
+      "/api/agents/skills": { status: 200, body: { skills: [] } },
+      [`/api/agents/${ATLAS.id}`]: { status: 200, body: ATLAS },
+      [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: used },
+    },
+    `/library/agents/${ATLAS.id}`,
+  );
+  const page = async () => {
+    window.history.replaceState(null, "", `/library/agents/${ATLAS.id}`);
+    fireEvent.popState(window);
+    return screen.findByRole("heading", { level: 1, name: "Atlas" });
+  };
+
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "All agents" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  await screen.findByRole("list", { name: "Workspace agents" });
+
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/agents/${ATLAS.id}/edit`));
+
+  await page();
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 1" }));
+  fireEvent.click(screen.getByRole("link", { name: ROOM_A.name }));
+  await waitFor(() => expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`));
 });
 
 // fails if: the address of an agent the API does not find, as one of another workspace, shows anything but Page not
