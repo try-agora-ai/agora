@@ -84,6 +84,7 @@ export {
   listLibraryNodes,
   listLinkableCollections,
   listRoomCollections,
+  listRoomSettingsTools,
   listSkills,
   listTools,
   openCitedFile,

@@ -159,6 +159,7 @@ export {
   ClassifyToolOperationsBody,
   CreateToolBody,
   ReplaceToolTokenBody,
+  RoomToolListResponse,
   StartToolOAuthBody,
   ToolListResponse,
   ToolOAuthErrorCode,
