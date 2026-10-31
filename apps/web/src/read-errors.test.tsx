@@ -222,7 +222,7 @@ it("Agents loads models only in its form and retries them without losing the dra
   await screen.findByRole("button", { name: "New agent" });
   expect(api.api.requests).not.toContain("GET /api/agents/models");
   fireEvent.click(screen.getByRole("button", { name: "New agent" }));
-  const form = within(await screen.findByRole("dialog"));
+  const form = within(await screen.findByRole("form", { name: "New agent" }));
   fireEvent.change(form.getByLabelText("Name"), { target: { value: "My draft" } });
   expect(await form.findByRole("alert")).toHaveTextContent(MESSAGE);
   const before = api.api.requests.length;
@@ -296,7 +296,7 @@ it.each([
   const onSignedOut = () => undefined;
   const view = (client: ReturnType<typeof createApiClient>) => {
     const props = { client, failureText: readFailureText, onSignedOut };
-    if (area === "Agents") return <AgentCatalog {...props} />;
+    if (area === "Agents") return <AgentCatalog {...props} onNew={() => undefined} onEdit={() => undefined} />;
     if (area === "Collections")
       return <CollectionList {...props} onOpen={() => undefined} onNew={() => undefined} onEdit={() => undefined} />;
     return <AllRooms {...props} workspaceName="Acme" onOpenRoom={() => undefined} />;

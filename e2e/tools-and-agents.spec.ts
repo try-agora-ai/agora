@@ -173,10 +173,13 @@ async function connectLinear(owner: Person) {
     .getByRole("button", { name: "Actions for Atlas" })
     .click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: "Edit agent", exact: true });
+  // #431: the editor is a page, and Save of an agent that exists goes through Review changes.
+  const edit = page.getByRole("form", { name: "Edit Atlas", exact: true });
   await tick(edit.getByRole("checkbox", { name: /Linear/ }));
   await edit.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(edit).toHaveCount(0);
+  const review = page.getByRole("dialog", { name: "Review changes", exact: true });
+  await review.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(/\/library\/agents$/);
   const stored = await bodyOf<{
     tools: Array<{
       name: string;
