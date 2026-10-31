@@ -3,11 +3,13 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { connectedSources } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { completeConnection } from "./complete-connection.ts";
 import { listConnectionUsers } from "./connection-users.ts";
 import { createCollection } from "./create-collection.ts";
 import { listConnections } from "./list-connections.ts";
 import { removeCollection } from "./remove-collection.ts";
 import { setCollectionItems } from "./set-collection-items.ts";
+import { startConnection } from "./start-connection.ts";
 
 // #429: a Connection's "Used by", the Collections that hold any of its content, for whoever manages the Library.
 
@@ -71,4 +73,21 @@ it("a Connection no Collection holds is used by none", async () => {
   const { connectionId } = await notionOf(deps, owner);
 
   expect(names(await listConnectionUsers(deps, owner, connectionId))).toEqual([]);
+});
+
+// fails if: a Connection whose data source the Core has not given yet is refused, or said to be used
+it("a Connection without its data source yet is used by none", async () => {
+  const deps = makeTestDeps();
+  const owner = (await ownerOfNewWorkspace(deps, ada)).auth;
+  const started = await startConnection(deps, owner, { provider: "notion" });
+  if (!started.ok) throw new Error(started.error.code);
+  const back = deps.connectionCredentials.approve(started.value.authorizationUrl, {
+    id: "notion-ws-1",
+    name: "Acme",
+    email: null,
+  });
+  const connected = await completeConnection(deps, owner, back);
+  if (!connected.ok) throw new Error(connected.error.code);
+
+  expect(names(await listConnectionUsers(deps, owner, connected.value.connectionId))).toEqual([]);
 });

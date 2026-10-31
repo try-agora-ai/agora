@@ -4,7 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { workspaceMember } from "../identity/index.ts";
-import { collection, collectionGrant, collectionItem, roomCollection } from "./library.schema.ts";
+import { collection, collectionGrant, collectionItem, connection, roomCollection } from "./library.schema.ts";
 
 /** An active Collection of the workspace, without its items. */
 export type CollectionRecord = { id: string; name: string; createdAt: Date };
@@ -347,23 +347,30 @@ export function isCollectionNameConflict(error: unknown): boolean {
 }
 
 /**
- * #429: the active Collections that hold an active item of `dataSourceId`, the whole data source or a node of it, once
- * each and by name: a Connection's "Used by".
+ * #429: the active Collections that hold an active item of the data source of `connectionId`, the whole data source or
+ * a node of it, once each and by name: a Connection's "Used by". A Connection without a data source yet holds nothing.
  */
-export async function listCollectionsOfDataSource(
+export async function listCollectionsOfConnection(
   db: Db | Tx,
   auth: AuthContext,
-  dataSourceId: string,
+  connectionId: string,
 ): Promise<Array<{ id: string; name: string }>> {
   const holds = db
-    .select({ one: sql`1` })
+    .select()
     .from(collectionItem)
+    .innerJoin(
+      connection,
+      and(
+        eq(connection.workspaceId, collectionItem.workspaceId),
+        eq(connection.dataSourceId, collectionItem.dataSourceId),
+      ),
+    )
     .where(
       and(
         eq(collectionItem.workspaceId, collection.workspaceId),
         eq(collectionItem.collectionId, collection.id),
-        eq(collectionItem.dataSourceId, dataSourceId),
         eq(collectionItem.status, "active"),
+        eq(connection.id, connectionId),
       ),
     );
   return db
