@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -7,22 +7,25 @@ import { RoomView } from "./room-view.tsx";
 
 // #626: the run paused for the own account of who asked for it, on a personal Tool they have not connected.
 
+beforeEach(() => vi.stubEnv("TZ", "UTC"));
+afterEach(() => vi.unstubAllEnvs());
+
 const ANA = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4", name: "Ana Souza", email: "ana@example.com" };
 const BRUNO = { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", name: "Bruno Lima", email: "bruno@example.com" };
+const STRANGER = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9";
 const ROOM = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
 const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
 const APPROVAL = "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
 const RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const TOOL = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2";
 const AT = "2026-10-26T14:02:00.000Z";
+const LATER = "2026-10-26T14:05:00.000Z";
 const decisionPath = `POST /api/rooms/${ROOM}/approvals/${APPROVAL}/decision`;
-const envelope = (seq: number) => ({
-  seq,
-  eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
-  createdAt: AT,
-});
-const message = {
-  ...envelope(1),
+const connectPath = `POST /api/me/tools/${TOOL}/connect`;
+const eventId = (seq: number) => `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`;
+const envelope = (seq: number, createdAt = AT) => ({ seq, eventId: eventId(seq), createdAt });
+const mention = (seq: number) => ({
+  ...envelope(seq),
   type: "message.posted",
   author: { type: "user", id: ANA.id },
   payload: {
@@ -30,20 +33,14 @@ const message = {
     mentions: [{ type: "agent", id: AGENT }],
     mentionSpans: [{ start: 0, end: 6, type: "agent", id: AGENT }],
   },
-};
-const paused = {
-  ...envelope(2),
-  type: "run.state_changed",
-  author: { type: "system" },
-  payload: { runId: RUN, agentId: AGENT, triggerSeq: 1, status: "awaiting_approval" },
-};
-const requested = {
-  ...envelope(3),
+});
+const requestOf = (seq: number, runId: string, approvalId: string, changes: Record<string, unknown> = {}) => ({
+  ...envelope(seq),
   type: "approval.requested",
   author: { type: "agent", id: AGENT },
   payload: {
-    approvalId: APPROVAL,
-    runId: RUN,
+    approvalId,
+    runId,
     requestedBy: ANA.id,
     toolId: TOOL,
     toolName: "GitHub",
@@ -52,19 +49,43 @@ const requested = {
     expiresAt: "2026-10-27T14:02:00.000Z",
     accountOwner: ANA.id,
     needsAccount: true,
+    ...changes,
   },
-};
+});
+const stateOf = (seq: number, runId: string, triggerSeq: number, status: string) => ({
+  ...envelope(seq),
+  type: "run.state_changed",
+  author: { type: "system" },
+  payload: { runId, agentId: AGENT, triggerSeq, status },
+});
+/** An event of the request, after it, at 2:05 PM. */
+const after = (seq: number, type: string, author: unknown, payload: Record<string, unknown> = {}) => ({
+  ...envelope(seq, LATER),
+  type,
+  author,
+  payload: { approvalId: APPROVAL, runId: RUN, ...payload },
+});
+const BASE = [mention(1), requestOf(2, RUN, APPROVAL), stateOf(3, RUN, 1, "awaiting_approval")];
+const problem = (status: number, code: string) => ({
+  status,
+  body: { type: "about:blank", title: "Refused", status, code, detail: "Server detail" },
+});
 
-function setup(user: typeof ANA, routes: Parameters<typeof fakeApiFetch>[0] = {}) {
+function setup(
+  user: typeof ANA,
+  { events = BASE, routes = {} }: { events?: unknown[]; routes?: Parameters<typeof fakeApiFetch>[0] } = {},
+) {
   const api = fakeApiFetch({
-    [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events: [message, paused, requested], lastSeq: 3 } },
+    [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events, lastSeq: events.length } },
     ...routes,
   });
   const navigated: string[] = [];
+  const signedOut = vi.fn();
+  const live = fakeRealtime();
   render(
     <RoomView
       client={createApiClient({ fetch: api.fetch })}
-      realtime={fakeRealtime().realtime}
+      realtime={live.realtime}
       navigate={(url) => navigated.push(url)}
       room={{
         id: ROOM,
@@ -79,62 +100,295 @@ function setup(user: typeof ANA, routes: Parameters<typeof fakeApiFetch>[0] = {}
       workspaceName="Acme"
       user={user}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
+      onSignedOut={signedOut}
       onRemoved={() => undefined}
     />,
   );
-  return { api, navigated };
+  const card = () => screen.findByRole("article", { name: "Atlas account request" });
+  return { api, navigated, signedOut, live, card };
 }
 
-// fails if: who asked for the run cannot connect their account from the Room, or is offered Approve and Decline
-it("who asked for the run connects their own account from the card", async () => {
-  const { api, navigated } = setup(ANA, {
-    [`POST /api/me/tools/${TOOL}/connect`]: {
-      status: 200,
-      body: { authorizationUrl: "https://github.test/authorize?state=s1" },
-    },
-  });
+// fails if: the pending request is not set apart, misses who asked, when, the Tool, its deadline or what to do, shows
+// an alert with nothing to say, or offers Approve and Decline
+it("who asked for the run sees the pending request and what connecting does", async () => {
+  const { card } = setup(ANA);
 
-  const card = await screen.findByRole("article", { name: "Atlas account request" });
-  expect(within(card).getByText("Waiting for an account")).toBeVisible();
-  expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
-  fireEvent.click(within(card).getByRole("button", { name: "Connect your account" }));
+  const shown = await card();
 
-  await waitFor(() => expect(navigated).toEqual(["https://github.test/authorize?state=s1"]));
-  expect(api.requests.filter((call) => call.startsWith("POST"))).toEqual([`POST /api/me/tools/${TOOL}/connect`]);
+  expect(shown).toHaveClass("rounded-lg", "border-primary");
+  expect(within(shown).getByText("Waiting for an account")).toHaveClass("bg-accent");
+  expect(within(shown).getByText("needs an account")).toBeVisible();
+  expect(within(shown).getByText("Asked by Ana Souza at 2:02 PM")).toBeVisible();
+  expect(within(shown).getByText("GitHub")).toBeVisible();
+  expect(within(shown).getByText("list_issues")).toBeVisible();
+  expect(
+    within(shown).getByText(
+      "GitHub acts with your own account, which you haven't connected. Connect it and Atlas goes on.",
+    ),
+  ).toBeVisible();
+  expect(within(shown).getByRole("status")).toHaveTextContent("Expires on Oct 27 at 2:02 PM");
+  expect(within(shown).queryByRole("alert")).toBeNull();
+  expect(
+    within(shown)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(["Dismiss", "Connect your account"]);
 });
 
-// fails if: dismissing sends anything but a decline of the request
-it("who asked for the run dismisses the request, which declines it", async () => {
-  const { api } = setup(ANA, {
-    [decisionPath]: { status: 204, body: null },
-    [`/api/rooms/${ROOM}/events?after=3`]: { status: 200, body: { events: [], lastSeq: 3 } },
+// fails if: connecting does not go to the Tool's server once, or lets a second action start meanwhile
+it("connecting goes to the Tool's sign-in, once", async () => {
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api, navigated, card } = setup(ANA, { routes: { [connectPath]: held.promise } });
+  const shown = await card();
+
+  fireEvent.click(within(shown).getByRole("button", { name: "Connect your account" }));
+
+  await waitFor(() => expect(within(shown).getByRole("button", { name: "Dismiss" })).toBeDisabled());
+  expect(within(shown).getByRole("button", { name: "Connect your account" })).toHaveAttribute("aria-busy", "true");
+  await act(async () => held.resolve({ status: 200, body: { authorizationUrl: "https://github.test/authorize?s=1" } }));
+  expect(navigated).toEqual(["https://github.test/authorize?s=1"]);
+  expect(api.requests.filter((call) => call.startsWith("POST"))).toEqual([connectPath]);
+});
+
+// fails if: a refused or failed start is not said, says the wrong thing, or leaves the buttons disabled
+it.each([
+  [problem(503, "provider_unavailable"), "GitHub can't be connected right now. Try again in a few minutes."],
+  [new Error("offline"), "Couldn't start connecting. Try again."],
+])("a start that does not go through says so and can be tried again (%#)", async (reply, text) => {
+  const { navigated, card } = setup(ANA, { routes: { [connectPath]: reply } });
+  const shown = await card();
+
+  fireEvent.click(within(shown).getByRole("button", { name: "Connect your account" }));
+
+  expect(await within(shown).findByRole("alert")).toHaveTextContent(text);
+  expect(within(shown).getByRole("button", { name: "Connect your account" })).toBeEnabled();
+  expect(navigated).toEqual([]);
+});
+
+// fails if: a session that ended while connecting or dismissing does not sign the person out
+it.each([
+  ["Connect your account", connectPath],
+  ["Dismiss", decisionPath],
+])("%s with an ended session signs out", async (button, path) => {
+  const { signedOut, card } = setup(ANA, { routes: { [path]: { status: 401, body: null } } });
+
+  fireEvent.click(within(await card()).getByRole("button", { name: button }));
+
+  await waitFor(() => expect(signedOut).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: dismissing sends anything but a decline, or the card does not show it dismissed, by whom and when
+it.each([
+  ["it is dismissed", { status: 204, body: null }, after(4, "approval.declined", { type: "user", id: ANA.id })],
+  [
+    "it was dismissed meanwhile",
+    problem(409, "approval_not_pending"),
+    after(4, "approval.declined", { type: "user", id: ANA.id }),
+  ],
+])("dismissing declines the request, and the card says %s", async (_, reply, declined) => {
+  const { api, card } = setup(ANA, {
+    routes: {
+      [decisionPath]: reply,
+      [`/api/rooms/${ROOM}/events?after=3`]: { status: 200, body: { events: [declined], lastSeq: 4 } },
+    },
   });
+  const shown = await card();
 
-  const card = await screen.findByRole("article", { name: "Atlas account request" });
-  fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
+  fireEvent.click(within(shown).getByRole("button", { name: "Dismiss" }));
 
-  await waitFor(() => expect(api.requests.filter((call) => call === decisionPath)).toHaveLength(1));
-  expect(api.bodies).toEqual([{ eventId: expect.any(String), decision: "decline" }]);
+  await waitFor(() => expect(shown).toHaveAttribute("data-state", "dismissed"));
+  expect(api.bodies).toEqual([{ eventId: expect.stringMatching(/^[0-9a-f-]{36}$/), decision: "decline" }]);
+  expect(within(shown).getByRole("status")).toHaveTextContent(
+    "Dismissed by Ana Souza at 2:05 PM · Atlas answers without GitHub",
+  );
+  expect(within(shown).queryByRole("alert")).toBeNull();
+});
+
+// fails if: a dismissal that came after the request expired does not show it expired
+it("a dismissal after the request expired shows it expired", async () => {
+  const { card } = setup(ANA, {
+    routes: {
+      [decisionPath]: problem(409, "approval_expired"),
+      [`/api/rooms/${ROOM}/events?after=3`]: {
+        status: 200,
+        body: { events: [after(4, "approval.expired", { type: "system" })], lastSeq: 4 },
+      },
+    },
+  });
+  const shown = await card();
+
+  fireEvent.click(within(shown).getByRole("button", { name: "Dismiss" }));
+
+  await waitFor(() => expect(shown).toHaveAttribute("data-state", "expired"));
+});
+
+// fails if: a dismissal whose answer did not arrive is not said, or a second try is a new decision
+it("a dismissal that did not go through is said, and trying again sends the same decision", async () => {
+  const { api, card } = setup(ANA, { routes: { [decisionPath]: [new Error("offline"), problem(404, "not_found")] } });
+  const shown = await card();
+
+  fireEvent.click(within(shown).getByRole("button", { name: "Dismiss" }));
+  expect(await within(shown).findByRole("alert")).toHaveTextContent("Couldn't dismiss the request. Try again.");
+  fireEvent.click(within(shown).getByRole("button", { name: "Dismiss" }));
+
+  await waitFor(() => expect(api.bodies).toHaveLength(2));
+  const [first, second] = api.bodies as Array<{ eventId: string }>;
+  expect(second?.eventId).toBe(first?.eventId);
+  expect(within(shown).getByRole("alert")).toHaveTextContent("Couldn't dismiss the request. Try again.");
+});
+
+// fails if: a dismissal whose Room could not be read again is not said, or the alert stays once the request is settled
+it("a dismissal whose Room could not be read again says so, until the request is settled", async () => {
+  const { live, card } = setup(ANA, {
+    routes: {
+      [decisionPath]: { status: 204, body: null },
+      [`/api/rooms/${ROOM}/events?after=3`]: { status: 500, body: null },
+    },
+  });
+  const shown = await card();
+  await waitFor(() => expect(live.opened).toHaveLength(1));
+
+  fireEvent.click(within(shown).getByRole("button", { name: "Dismiss" }));
+  expect(await within(shown).findByRole("alert")).toHaveTextContent("Couldn't refresh the request.");
+  await act(async () =>
+    live.latest().emit("room.event", {
+      roomId: ROOM,
+      event: after(4, "approval.declined", { type: "user", id: ANA.id }),
+    }),
+  );
+
+  await waitFor(() => expect(shown).toHaveAttribute("data-state", "dismissed"));
+  expect(within(shown).queryByRole("alert")).toBeNull();
+});
+
+// fails if: a settled request misses its state, its look, who settled it and when, or still offers an action
+it.each([
+  [
+    "connected",
+    [after(4, "approval.approved", { type: "user", id: ANA.id })],
+    "Connected",
+    "bg-secondary",
+    "Ana Souza connected their account at 2:05 PM",
+  ],
+  [
+    "connected, then done",
+    [
+      after(4, "approval.approved", { type: "user", id: ANA.id }),
+      after(5, "action.finished", { type: "system" }, { status: "executed" }),
+    ],
+    "Connected",
+    "bg-secondary",
+    "Ana Souza connected their account at 2:05 PM",
+  ],
+  [
+    "dismissed",
+    [after(4, "approval.declined", { type: "user", id: ANA.id })],
+    "Dismissed",
+    "bg-transparent",
+    "Dismissed by Ana Souza at 2:05 PM · Atlas answers without GitHub",
+  ],
+  [
+    "expired",
+    [after(4, "approval.expired", { type: "system" })],
+    "Expired",
+    "bg-transparent",
+    "Expired on Oct 27 at 2:02 PM · Atlas answers without GitHub",
+  ],
+  [
+    "stopped by a member",
+    [after(4, "approval.cancelled", { type: "system" }, { stoppedBy: BRUNO.id })],
+    "Not needed",
+    "bg-transparent",
+    "Not needed: Bruno Lima stopped Atlas.",
+  ],
+  [
+    "stopped by someone no longer in the Room",
+    [after(4, "approval.cancelled", { type: "system" }, { stoppedBy: STRANGER })],
+    "Not needed",
+    "bg-transparent",
+    "Not needed: Unknown person stopped Atlas.",
+  ],
+])("a request %s shows it, without an action", async (_, settled, label, look, status) => {
+  const { card } = setup(ANA, { events: [...BASE, ...settled] });
+
+  const shown = await card();
+
+  expect(shown).toHaveClass("border-border");
+  expect(within(shown).getByText(label)).toHaveClass(look);
+  expect(within(shown).getByRole("status")).toHaveTextContent(status);
+  expect(within(shown).queryByText(/acts with/)).toBeNull();
+  expect(within(shown).queryAllByRole("button")).toEqual([]);
 });
 
 // fails if: another member can connect or dismiss someone else's request, or does not see what the run waits for
 it("another member sees the run wait for the account, without an action", async () => {
-  setup(BRUNO);
+  const { card } = setup(BRUNO);
 
-  const card = await screen.findByRole("article", { name: "Atlas account request" });
+  const shown = await card();
+
   expect(
-    within(card).getByText("GitHub acts with Ana Souza's own account. Waiting for them to connect it."),
+    within(shown).getByText("GitHub acts with Ana Souza's own account. Waiting for them to connect it."),
   ).toBeVisible();
-  expect(within(card).queryAllByRole("button")).toEqual([]);
+  expect(within(shown).queryAllByRole("button")).toEqual([]);
 });
 
-// fails if: the run's label beside the mention says it awaits an approval when it waits for an account
-it("the run's label says it is waiting for an account", async () => {
-  setup(BRUNO);
+// fails if: a request of someone no longer in the Room names nobody, or offers them an action
+it("a request of someone no longer in the Room says Unknown person", async () => {
+  const { card } = setup(BRUNO, {
+    events: [mention(1), requestOf(2, RUN, APPROVAL, { requestedBy: STRANGER, accountOwner: STRANGER })],
+  });
 
-  const bubble = (await screen.findByTestId("message-text")).closest("article");
-  if (!bubble) throw new Error("Missing request bubble");
-  await waitFor(() => expect(within(bubble).getByText("Waiting for an account")).toBeVisible());
-  expect(within(bubble).queryByText("Awaiting approval")).toBeNull();
+  const shown = await card();
+
+  expect(within(shown).getByText("Asked by Unknown person at 2:02 PM")).toBeVisible();
+  expect(within(shown).queryAllByRole("button")).toEqual([]);
+});
+
+const OTHER_RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
+const OTHER_APPROVAL = "approval_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f3";
+const QUEUED_RUN = "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3";
+
+/** The label beside each mention, in order. */
+const labels = async () => {
+  await screen.findAllByTestId("message-text");
+  return screen
+    .getAllByTestId("message-text")
+    .map(
+      (text) =>
+        ["Waiting for an account", "Awaiting approval", "Queued", "Working"].find((label) =>
+          text.closest("article")?.textContent?.includes(label),
+        ) ?? null,
+    );
+};
+
+// fails if: a run's label beside its mention says it waits for an account when its own last request is a write, or
+// a run that went on, or one without a request, reads as waiting
+it("each run's label says what it waits for, from its own last request", async () => {
+  setup(BRUNO, {
+    events: [
+      ...BASE,
+      mention(4),
+      requestOf(5, OTHER_RUN, OTHER_APPROVAL, {
+        operation: "create_issue",
+        accountOwner: undefined,
+        needsAccount: undefined,
+      }),
+      stateOf(6, OTHER_RUN, 4, "awaiting_approval"),
+      mention(7),
+      stateOf(8, QUEUED_RUN, 7, "queued"),
+    ],
+  });
+
+  await waitFor(async () => expect(await labels()).toEqual(["Waiting for an account", "Awaiting approval", "Queued"]));
+  expect(screen.getByRole("article", { name: "Atlas approval request" })).toBeVisible();
+});
+
+// fails if: a run that went on once its account was connected still reads as waiting for it
+it("a run that went on once connected reads as working", async () => {
+  setup(BRUNO, {
+    events: [...BASE, after(4, "approval.approved", { type: "user", id: ANA.id }), stateOf(5, RUN, 1, "working")],
+  });
+
+  await waitFor(async () => expect(await labels()).toEqual(["Working"]));
 });

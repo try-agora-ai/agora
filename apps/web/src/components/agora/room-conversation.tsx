@@ -333,7 +333,6 @@ export function RoomConversation({
                 : undefined;
             // #626: the request the run paused on asks who asked for it to connect their own account.
             const forAccount =
-              run.status === "awaiting_approval" &&
               log.events.findLast(
                 (each): each is Extract<RoomEvent, { type: "approval.requested" }> =>
                   each.type === "approval.requested" && each.payload.runId === run.runId,
@@ -341,7 +340,8 @@ export function RoomConversation({
             return (
               <RunLabel
                 onAction={onRunAction ? () => onRunAction(run) : undefined}
-                state={target ? "waiting" : forAccount ? "awaiting_account" : run.status}
+                state={target ? "waiting" : run.status}
+                forAccount={forAccount}
                 waitingFor={target ? agentName(target) : undefined}
               />
             );

@@ -27,9 +27,8 @@ const RUN_STATE: Record<Run["status"], Look> = {
 
 /** A run's state, as its Badge says it; #626: one paused for who asked to connect their own account says so. */
 export const runState = (run: Pick<Run, "status" | "waitingForAccount">): Look =>
-  run.status === "awaiting_approval" && run.waitingForAccount
-    ? { label: "Waiting for an account", variant: "outline" }
-    : RUN_STATE[run.status];
+  // Only a run awaiting an approval waits for an account.
+  run.waitingForAccount ? { ...RUN_STATE.awaiting_approval, label: "Waiting for an account" } : RUN_STATE[run.status];
 
 /** #300: the gate's decision about the reply, `null` before it decides: Released, Redone ×n or Held. */
 function gateLook(gate: Run["gate"]): Look | null {

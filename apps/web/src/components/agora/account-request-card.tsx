@@ -72,7 +72,8 @@ export function AccountRequestCard({
           ? `Dismissed by ${requesterName} at ${time(projected.decidedAt ?? request.createdAt)} · ${without}`
           : state === "expired"
             ? `Expired on ${formatDate(new Date(expiresAt))} at ${time(expiresAt)} · ${without}`
-            : `Not needed: ${names.get(projected.stoppedBy ?? "") ?? "Unknown person"} stopped ${agentName}.`;
+            : // The stop that made it not needed says who stopped the run.
+              `Not needed: ${names.get(String(projected.stoppedBy)) ?? "Unknown person"} stopped ${agentName}.`;
   const look = LOOK[state];
   const StatusIcon = look.icon;
   const [busy, setBusy] = useState(false);

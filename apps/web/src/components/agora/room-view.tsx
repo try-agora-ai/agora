@@ -45,7 +45,7 @@ import { WorkHeader } from "./work-header.tsx";
 type Props = {
   client: ApiClient;
   /** #626: to the Tool's server, where the person connects their own account. */
-  navigate?: ((url: string) => void) | undefined;
+  navigate: (url: string) => void;
   /** The tab's realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
   /**
@@ -103,7 +103,7 @@ const SEEN_PAUSE_MS = 1_000;
  */
 export function RoomView({
   client,
-  navigate = (url) => window.location.assign(url),
+  navigate,
   realtime,
   room,
   initialHistory,

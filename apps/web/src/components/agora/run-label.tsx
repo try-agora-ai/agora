@@ -2,14 +2,16 @@ import { Clock, Hourglass, KeyRound, LoaderCircle, ShieldAlert } from "lucide-re
 import { Badge } from "@/components/ui/badge";
 
 type Props = {
-  /** #626: `awaiting_account`, paused for who asked to connect their own account to a Tool. */
-  state: "queued" | "working" | "waiting" | "awaiting_approval" | "awaiting_account";
+  state: "queued" | "working" | "waiting" | "awaiting_approval";
   waitingFor?: string | undefined;
+  /** #626: the last request of the run asks who asked for it to connect their own account to a Tool. */
+  forAccount?: boolean | undefined;
   onAction?: (() => void) | undefined;
 };
 
 /** design/381: Conversation / Run label, beside the agent's mention until its run ends. */
-export function RunLabel({ state, waitingFor, onAction }: Props) {
+export function RunLabel({ state: asked, waitingFor, forAccount, onAction }: Props) {
+  const state = asked === "awaiting_approval" && forAccount ? "awaiting_account" : asked;
   const Icon = {
     queued: Clock,
     working: LoaderCircle,
