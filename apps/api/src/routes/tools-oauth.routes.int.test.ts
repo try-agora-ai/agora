@@ -3,6 +3,7 @@ import {
   MeResponse,
   Problem,
   StartConnectionResponse,
+  ToolCatalogResponse,
   ToolResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
@@ -158,4 +159,22 @@ it("a server whose sign-in is not the catalog's gets 422 tool_server_refused, wi
     "tool_server_refused",
     "This server signs in somewhere else than the catalog says. Check the address, or connect it with an API key.",
   ]);
+});
+
+// fails if: the catalog leaves the Owner's routes, or does not say which server is installed (#623)
+it("the catalog answers the Owner with its servers, none installed yet, and a member gets 404", async () => {
+  const { deps, app } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner, grace);
+
+  const catalog = await expectJson(
+    await app.request("/library/tools/catalog", { headers: owner }),
+    200,
+    ToolCatalogResponse,
+  );
+  const refused = await app.request("/library/tools/catalog", { headers: member });
+
+  expect(catalog.items.map((item) => item.name).slice(0, 3)).toEqual(["Linear", "GitHub", "Notion"]);
+  expect(catalog.items.every((item) => item.tool === null)).toBe(true);
+  expect(refused.status).toBe(404);
 });
