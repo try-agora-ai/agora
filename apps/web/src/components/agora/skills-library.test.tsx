@@ -90,7 +90,7 @@ it("shows the loading state, then the error with Try again, which reads again", 
   expect(api.requests.filter((call) => call === "GET /api/library/skills")).toHaveLength(2);
 });
 
-// fails if: "New skill" saves without the review, sends other fields than the ones typed, or does not open the Skill
+// fails if: "Create skill" saves without the review, sends other fields than the ones typed, or does not open the Skill
 it("creates a skill after reviewing it, and opens it", async () => {
   const opened: string[] = [];
   const api = renderList(
@@ -103,7 +103,7 @@ it("creates a skill after reviewing it, and opens it", async () => {
     (id) => opened.push(id),
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "New skill" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create skill" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Customer research" } });
   fireEvent.change(screen.getByLabelText("When to use"), { target: { value: "Use when asked." } });
   fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Be brief." } });
@@ -143,7 +143,7 @@ it("a member gets Page not found at Library → Skills, without asking the API",
   );
 
   expect(screen.getByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "New skill" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Create skill" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Go to Agents" }));
   expect(opened).toEqual([AGENTS_PATH]);
   expect(api.requests).toEqual([]);

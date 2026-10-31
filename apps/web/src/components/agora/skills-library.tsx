@@ -67,7 +67,7 @@ export function SkillsLibrary({ client, failureText, onSignedOut, onOpen, banner
           action={
             <Button onClick={() => setCreating(true)}>
               <Plus aria-hidden />
-              New skill
+              Create skill
             </Button>
           }
         />
@@ -93,7 +93,11 @@ export function SkillsLibrary({ client, failureText, onSignedOut, onOpen, banner
                     key={skill.id}
                     title={skill.name}
                     description={skill.description}
-                    icon={<Blocks aria-hidden className="size-4.5 text-muted-foreground" />}
+                    icon={
+                      <span className="flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground">
+                        <Blocks aria-hidden className="size-4" />
+                      </span>
+                    }
                     columns={<span className="shrink-0 text-13 text-muted-foreground">{usedByText(skill)}</span>}
                     onOpen={() => onOpen(skill.id)}
                   />
