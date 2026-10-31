@@ -18,6 +18,11 @@ type Step =
   | { kind: "endless"; calls: number; usage: AgentUsage; partial: string }
   /** Replies once `gate` resolves; an abort before that ends it as an endless one, with no text. */
   | { kind: "gated"; gate: Promise<void>; usage: AgentUsage; text: string }
+  /**
+   * #522: one call to the model whose first token waits for `firstToken` and whose end waits for `end`, as a model
+   * that thinks, then writes; the provider's timing (`onModelTiming`) says when each came.
+   */
+  | { kind: "timed"; firstToken: Promise<void>; end: Promise<void>; usage: AgentUsage; text: string }
   /** Streams for `forMs`, a sign of life every `everyMs`, then replies; an abort before that ends it with no text. */
   | { kind: "streaming"; forMs: number; everyMs: number; usage: AgentUsage; text: string }
   /**
@@ -160,6 +165,12 @@ export class FakeAgentRuntime implements AgentRuntime {
     return this;
   }
 
+  /** #522: one call whose first token comes once `firstToken` settles, and its end once `end` does, then `text`. */
+  willThinkThenWrite(firstToken: Promise<void>, end: Promise<void>, text: string): this {
+    this.steps.push({ kind: "timed", firstToken, end, usage: usageOf({}), text });
+    return this;
+  }
+
   /** A long generation whose stream keeps sending: a sign of life every `everyMs`, and `text` after `forMs` (#37). */
   willStreamFor(forMs: number, everyMs: number, text: string): this {
     this.steps.push({ kind: "streaming", forMs, everyMs, usage: usageOf({}), text });
@@ -213,7 +224,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       afterModelCall,
       mayCallModelAgain,
       onProgress,
-      onModelTiming: _timing,
+      onModelTiming,
       tools = [],
       resume,
       ...received
@@ -289,6 +300,17 @@ export class FakeAgentRuntime implements AgentRuntime {
       this.resumedWith.push(resume.result);
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(resume.result), usage: step.usage };
+    }
+    if (step.kind === "timed") {
+      onModelTiming?.("request");
+      await step.firstToken;
+      // As the stream's first event, a sign of life before the first token.
+      onProgress();
+      onModelTiming?.("token");
+      await step.end;
+      onModelTiming?.("end");
+      callModel(1, step.usage);
+      return { kind: "finished", text: step.text, usage: step.usage };
     }
     if (step.kind === "endless") callModel(step.calls, step.usage);
     const aborted = new Promise<"aborted">((resolve) => {

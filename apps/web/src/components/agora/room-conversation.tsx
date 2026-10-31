@@ -145,8 +145,9 @@ export function RoomConversation({
   const writingAgents = [
     ...new Set(log.typing.filter((author) => author.type === "agent").map((author) => author.id)),
   ].map(agentName);
+  // #522: every step but a wait for another run, which the line says on its own.
   const [step] = log.typing.flatMap((author) =>
-    author.type === "agent" && author.step?.kind === "searching_library"
+    author.type === "agent" && author.step !== undefined && author.step.kind !== "waiting_for_run"
       ? [{ kind: author.step.kind, startedAt: author.step.startedAt }]
       : [],
   );

@@ -3,8 +3,9 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentRuntime, AgentTranscript, AgentUsage } from "../../ports/agent-runtime.ts";
-import type { RunLimit } from "../rooms/index.ts";
+import { listGateEntries, type RunLimit } from "../rooms/index.ts";
 import { markedSources, type RetrievedSource } from "./citations.ts";
+import { modelSteps } from "./model-steps.ts";
 import { type RunAccessLost, runMayAnswer } from "./run-access.ts";
 import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, reachedLimit } from "./run-budget.ts";
 import { buildRunContext } from "./run-context.ts";
@@ -190,6 +191,9 @@ async function generate(
   });
   const systemPrompt =
     instructions === null ? context.value.systemPrompt : `${context.value.systemPrompt}\n\n${instructions}`;
+  // #522: what the generation does shows on its agent's line; a generation after the gate refused one writes again.
+  const redone = (await listGateEntries(deps.db, auth, input.runId)).some((entry) => entry.type === "gate.redone");
+  const steps = modelSteps(deps, { roomId: run.roomId, agentId: run.agentId, runId: input.runId }, redone);
   let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
   try {
     reply = await deps.agentRuntime.reply({
@@ -197,7 +201,11 @@ async function generate(
       workspaceId: auth.workspaceId,
       systemPrompt,
       signal: input.signal,
-      onProgress: input.onProgress,
+      onProgress: () => {
+        steps.onProgress();
+        input.onProgress();
+      },
+      onModelTiming: steps.onModelTiming,
       tools,
       ...(resume !== undefined && { resume: { transcript: resume.transcript, result: resume.result } }),
       afterModelCall: (usage) => {
@@ -213,6 +221,7 @@ async function generate(
     });
   } finally {
     record(spent);
+    await steps.end();
   }
   // #37: stopped from outside, whether it passed a limit or not; the caller knows why.
   if (reply.kind === "aborted") return ok({ kind: "aborted", text: reply.text, spent });
