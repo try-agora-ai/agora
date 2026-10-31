@@ -153,21 +153,21 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
     return failureText(result.failure);
   }
 
-  /** "Add agent" (#17): the catalog's active agents not in the Room, or the message to show. */
+  /**
+   * "Add agent" (#17): the catalog's active agents, or the message to show. The step reads it once and leaves out the
+   * Room's agents as the log has them, so one removed while it is open can be added again (#421).
+   */
   const loadAgentCandidates = useCallback(
     async (signal?: AbortSignal): Promise<AgentResponse[] | string> => {
       const result = await fetchAgents(client, signal ? AbortSignal.any([readSignal(), signal]) : readSignal());
-      if (result.ok) {
-        const inRoom = new Set(agents.map((agent) => agent.agentId));
-        return result.value.agents.filter((agent) => !agent.archived && !inRoom.has(agent.id));
-      }
+      if (result.ok) return result.value.agents.filter((agent) => !agent.archived);
       if (result.failure === "unauthenticated") {
         signedOutRef.current();
         return "Your session ended.";
       }
       return failureText(result.failure);
     },
-    [client, agents, failureText],
+    [client, failureText],
   );
 
   /** Adds one agent; resolves with what to show when it was not added, or `null`. */

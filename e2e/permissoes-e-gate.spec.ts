@@ -267,10 +267,11 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
       .getByRole("listitem")
       .filter({ has: julia.page.getByRole("checkbox", { name: /Igor Santos/ }) });
     await expect(igor.getByRole("checkbox")).toBeDisabled();
-    await expect(igor.getByText(`No access to ${SALES}`)).toBeVisible();
+    await expect(igor.getByText(`Missing access · ${SALES}`)).toBeVisible();
     await igor.getByRole("button", { name: "Request access" }).click();
-    await expect(igor.getByText("Requested")).toBeVisible();
-    await dialog.getByRole("button", { name: "Back" }).click();
+    await expect(igor.getByRole("button", { name: "Requested" })).toBeDisabled();
+    // The focus stays in the step after the request (#421): Esc closes the panel.
+    await julia.page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
     // The screen only shows the refusal: the API itself refuses the entry, whoever sends it.

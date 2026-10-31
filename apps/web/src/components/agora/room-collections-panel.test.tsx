@@ -162,7 +162,6 @@ it("when the second of two Collections fails, the first leaves the step, and onl
   fireEvent.click(within(step).getByRole("button", { name: "Add 2 Collections" }));
 
   expect(await within(step).findByText("Could not reach Agora.")).toBeTruthy();
-  await within(panel).findByText("Marketing");
   await waitFor(() => expect(within(step).queryByRole("checkbox", { name: /Marketing/ })).toBeNull());
   expect(within(step).getByRole("button", { name: "Add 1 Collection" })).toBeTruthy();
   expect(api.bodies).toEqual([

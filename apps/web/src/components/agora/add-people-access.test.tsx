@@ -116,8 +116,8 @@ it("who lacks a Collection of the Room is listed turned off, with the Collection
   ).toBeVisible();
   expect(within(step).getByRole("checkbox", { name: /Diego Rocha/ })).toBeEnabled();
   expect(within(step).getByRole("checkbox", { name: /Bruno Lima/ })).toBeDisabled();
-  expect(within(rowOf(step, "Bruno Lima")).getByText("No access to Sales playbook")).toBeVisible();
-  expect(within(rowOf(step, "Hugo Martins")).getByText("No access to Product docs and Sales playbook")).toBeVisible();
+  expect(within(rowOf(step, "Bruno Lima")).getByText("Missing access · Sales playbook")).toBeVisible();
+  expect(within(rowOf(step, "Hugo Martins")).getByText("Missing access · Product docs, Sales playbook")).toBeVisible();
   expect(within(rowOf(step, "Diego Rocha")).queryByRole("button", { name: "Request access" })).toBeNull();
   expect(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" })).toBeEnabled();
 });
@@ -131,14 +131,15 @@ it("the list includes every candidate and the full missing-access explanation", 
   const hugo = rowOf(step, "Hugo Martins");
   expect(within(hugo).getByRole("checkbox", { name: /Hugo Martins/ })).toBeDisabled();
   expect(within(hugo).getByRole("button", { name: "Request access" })).toBeEnabled();
-  const explanation = within(hugo).getByText("No access to Product docs and Sales playbook");
+  const explanation = within(hugo).getByText("Missing access · Product docs, Sales playbook");
   applyAppStyles();
   expect(explanation).toBeVisible();
   expect(getComputedStyle(explanation).whiteSpace).not.toBe("nowrap");
   expect(getComputedStyle(explanation).textOverflow).not.toBe("ellipsis");
 });
 
-// fails if: Request access does not ask the API for that person, or the step does not confirm the email went out
+// fails if: Request access does not ask the API for that person, the step does not confirm the email went out, or the
+// focus falls out of the panel
 it("Request access emails the Owners: the row reads Requested and the step says what happens next", async () => {
   const api = renderRoom({
     [CANDIDATES]: CANDIDATE_LIST,
@@ -154,8 +155,10 @@ it("Request access emails the Owners: the row reads Requested and the step says 
       "We emailed the Owners. Bruno Lima can join once they have access to Sales playbook.",
     ),
   ).toBeVisible();
-  expect(within(rowOf(step, "Bruno Lima")).getByText("Requested")).toBeVisible();
+  expect(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Requested" })).toBeDisabled();
   expect(within(rowOf(step, "Bruno Lima")).queryByRole("button", { name: "Request access" })).toBeNull();
+  // The button that had the focus turned off: the step's title takes it, so Esc still closes the panel.
+  expect(within(step).getByRole("heading", { name: "Add people to launch-plan" })).toHaveFocus();
   expect(within(rowOf(step, "Hugo Martins")).getByRole("button", { name: "Request access" })).toBeEnabled();
   expect(
     RequestAccessBody.array()
@@ -177,7 +180,7 @@ it("trying Request access again after a lost answer resends the same eventId", a
   expect(await within(step).findByText("Could not reach Agora.")).toBeVisible();
   fireEvent.click(within(rowOf(step, "Bruno Lima")).getByRole("button", { name: "Request access" }));
 
-  expect(await within(rowOf(step, "Bruno Lima")).findByText("Requested")).toBeVisible();
+  expect(await within(rowOf(step, "Bruno Lima")).findByRole("button", { name: "Requested" })).toBeDisabled();
   const [first, second] = RequestAccessBody.array().parse(api.bodies);
   expect(second?.eventId).toBe(first?.eventId);
 });
@@ -237,7 +240,7 @@ it("someone who lost access after being chosen is named with the Collection, tur
   ).toBeVisible();
   expect(within(step).getByRole("checkbox", { name: /Elisa Prado/ })).toBeDisabled();
   expect(within(step).getByRole("checkbox", { name: /Elisa Prado/ })).not.toBeChecked();
-  expect(within(rowOf(step, "Elisa Prado")).getByText("No access to Sales playbook")).toBeVisible();
+  expect(within(rowOf(step, "Elisa Prado")).getByText("Missing access · Sales playbook")).toBeVisible();
   expect(within(rowOf(step, "Elisa Prado")).getByRole("button", { name: "Request access" })).toBeEnabled();
   expect(within(step).getByRole("button", { name: "Add members" })).toBeDisabled();
   await waitFor(() =>

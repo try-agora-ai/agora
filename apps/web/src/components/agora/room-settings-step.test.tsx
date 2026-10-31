@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -94,45 +94,77 @@ it("Add people is a step in the panel, and Back returns to People keeping the se
   expect(within(panel).getByRole("searchbox", { name: "Search people" })).toHaveValue("die");
 });
 
-// fails if: the Agents step reads the catalog again, or empties its list, when an agent joins or leaves the Room live
-it("the Agents step reads its candidates once and keeps them while agents are added and removed live", async () => {
-  const api = renderRoom(
-    {
-      "/api/agents": {
-        status: 200,
-        body: { agents: [catalogAgent(ATLAS, "Atlas"), catalogAgent(SCOUT, "Scout")], canCreate: true },
-      },
-    },
-    roomOf([{ agentId: ATLAS, name: "Atlas", archived: false }]),
-  );
+const agentChange = (seq: number, type: "agent.added" | "agent.removed", agentId = ATLAS, name = "Atlas") => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
+  type,
+  author: { type: "user", id: ADA.id },
+  payload: { agentId, name },
+  createdAt: "2026-10-02T10:00:00.000Z",
+});
+const CATALOG = {
+  status: 200,
+  body: { agents: [catalogAgent(ATLAS, "Atlas"), catalogAgent(SCOUT, "Scout")], canCreate: true },
+};
+const offeredAgents = (step: HTMLElement) =>
+  within(step)
+    .queryAllByRole("checkbox")
+    .map((box) => box.getAttribute("aria-label"));
+
+async function openAgentsStep(api: ReturnType<typeof renderRoom>) {
   const panel = await openPanel();
   act(() => api.live.latest().emit("ready", { rooms: [] }));
-
   fireEvent.click(within(panel).getByRole("button", { name: "Add agent" }));
   const step = within(panel).getByRole("region", { name: "Add agents to Launch plan" });
+  await within(step).findByRole("checkbox", { name: /Scout/ });
+  return { panel, step };
+}
+
+// fails if: the Agents step reads the catalog again or empties its list when an agent leaves or joins the Room live,
+// or an agent removed while it is open cannot be chosen
+it("the Agents step reads its candidates once, offers an agent removed live, and leaves it out when it joins again", async () => {
+  const api = renderRoom({ "/api/agents": CATALOG }, roomOf([{ agentId: ATLAS, name: "Atlas", archived: false }]));
+  const { step } = await openAgentsStep(api);
   expect(within(step).getByText("An agent acts only when someone in the Room mentions it.")).toBeVisible();
-  expect(await within(step).findByRole("checkbox", { name: /Scout/ })).toBeInTheDocument();
+  expect(offeredAgents(step)).toEqual(["Scout"]);
 
-  const change = (seq: number, type: "agent.added" | "agent.removed") => ({
-    seq,
-    eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
-    type,
-    author: { type: "user", id: ADA.id },
-    payload: { agentId: ATLAS, name: "Atlas" },
-    createdAt: "2026-10-02T10:00:00.000Z",
-  });
-  act(() => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: change(1, "agent.removed") }, "1"));
-  act(() => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: change(2, "agent.added") }, "2"));
+  act(() => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: agentChange(1, "agent.removed") }, "1"));
+  expect(await within(step).findByRole("checkbox", { name: "Atlas" })).toBeInTheDocument();
+  expect(offeredAgents(step)).toEqual(["Atlas", "Scout"]);
 
-  // Both changes reached the Room: the conversation shows their lines.
-  expect(
-    await within(screen.getByRole("log", { name: "Conversation" }))
-      .findAllByRole("note")
-      .then((notes) => notes.map((note) => note.textContent)),
-  ).toEqual(["Ada Lovelace removed Atlas", "Ada Lovelace added Atlas"]);
-  await act(async () => undefined);
-  expect(within(step).getByRole("checkbox", { name: /Scout/ })).toBeInTheDocument();
+  act(() => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: agentChange(2, "agent.added") }, "2"));
+  await waitFor(() => expect(offeredAgents(step)).toEqual(["Scout"]));
   expect(api.requests.filter((call) => call === "GET /api/agents")).toEqual(["GET /api/agents"]);
+});
+
+// fails if: an agent chosen here and added meanwhile by another admin stays counted and would be sent again
+it("an agent chosen here that another admin adds leaves the selection and the count", async () => {
+  const api = renderRoom({ "/api/agents": CATALOG });
+  const { step } = await openAgentsStep(api);
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Atlas" }));
+  expect(within(step).getByRole("button", { name: "Add 1 agent" })).toBeEnabled();
+
+  act(() => api.live.latest().emit("room.event", { roomId: ROOM_ID, event: agentChange(1, "agent.added") }, "1"));
+
+  await waitFor(() => expect(offeredAgents(step)).toEqual(["Scout"]));
+  expect(within(step).getByRole("button", { name: "Add agents" })).toBeDisabled();
+});
+
+// fails if: an add still on its way when the panel closes goes Back on the step opened afterwards
+it("an add answered after the panel closed does not close the step opened again", async () => {
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  const api = renderRoom({ "/api/agents": [CATALOG, CATALOG], [`POST /api/rooms/${ROOM_ID}/agents`]: pending.promise });
+  const { panel, step } = await openAgentsStep(api);
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+  expect(await within(step).findByRole("status")).toHaveTextContent("Adding…");
+
+  fireEvent.click(within(panel).getByRole("button", { name: "Close Room settings" }));
+  const reopened = await openAgentsStep(api);
+  await act(async () => pending.resolve({ status: 201, body: agentChange(1, "agent.added", SCOUT, "Scout") }));
+
+  expect(within(reopened.panel).getByRole("region", { name: "Add agents to Launch plan" })).toBeVisible();
+  await waitFor(() => expect(offeredAgents(reopened.step)).toEqual(["Atlas"]));
 });
 
 // fails if: Add people or Add agent at the start of an empty Room opens a dialog instead of the panel's step

@@ -1,6 +1,6 @@
 import type { AgentResponse } from "@agora/contracts";
 import { ArrowLeft, Check } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { LinkableCollection, LinkFailure } from "@/hooks/use-room-collections.ts";
@@ -69,14 +69,29 @@ const matches = (needle: string, ...texts: string[]) => texts.some((text) => tex
 
 /**
  * What the step offers and what was chosen. The candidates are read once, when the step opens (#421, audit finding
- * 18): a change of the Room heard live neither empties nor reads them again, so the loader goes through a ref.
+ * 18): a change of the Room heard live neither empties nor reads them again, so the loader goes through a ref. What
+ * joined the Room meanwhile (`inRoom`, as the log has it) leaves the selection.
  */
-function useStep<T>(load: (signal: AbortSignal) => Promise<T | string>, onBack: () => void) {
+function useStep<T>(
+  load: (signal: AbortSignal) => Promise<T | string>,
+  onBack: () => void,
+  inRoom: readonly string[] = [],
+) {
   const [loaded, setLoaded] = useState<T | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const loadRef = useRef(load);
+  // Closed (Back, the X, another step) while an add is on its way: its answer neither updates nor leaves this step.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  // Set while rendering, not in an effect, so no frame counts it (react.dev: adjusting state on a prop change).
+  if (chosen.some((id) => inRoom.includes(id))) setChosen(chosen.filter((id) => !inRoom.includes(id)));
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
@@ -99,7 +114,9 @@ function useStep<T>(load: (signal: AbortSignal) => Promise<T | string>, onBack: 
     setSubmitting(true);
     setError(null);
     for (const id of chosen) {
-      if (!(await add(id))) {
+      const added = await add(id);
+      if (!open.current) return;
+      if (!added) {
         setSubmitting(false);
         return;
       }
@@ -114,6 +131,8 @@ function useStep<T>(load: (signal: AbortSignal) => Promise<T | string>, onBack: 
 
 type FrameProps = {
   title: string;
+  /** The title takes the focus when the control that had it goes away (Request access turning Requested). */
+  titleRef?: Ref<HTMLHeadingElement>;
   hint?: string;
   search: string;
   query: string;
@@ -141,7 +160,12 @@ function StepFrame(props: FrameProps) {
         Back
       </Button>
       <div className="flex flex-col gap-2">
-        <h2 id="room-settings-step" className="font-serif text-2xl leading-display wrap-anywhere">
+        <h2
+          ref={props.titleRef}
+          id="room-settings-step"
+          tabIndex={-1}
+          className="font-serif text-2xl leading-display wrap-anywhere outline-none"
+        >
           {props.title}
         </h2>
         {props.hint && <p className="text-muted-foreground">{props.hint}</p>}
@@ -198,6 +222,7 @@ function PeopleStep(props: Props) {
   const [requested, setRequested] = useState<string[]>([]);
   const [requesting, setRequesting] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const people = loaded?.people ?? [];
   const needle = query.trim().toLowerCase();
   const shown = people.filter((person) => matches(needle, person.name, person.email));
@@ -234,6 +259,8 @@ function PeopleStep(props: Props) {
       state.setError(answer);
       return;
     }
+    // The button turns Requested and can no longer hold the focus: it stays in the step, where Esc still closes it.
+    title.current?.focus();
     setRequested((current) => [...current, person.userId]);
     setNotice(`We emailed the Owners. ${person.name} can join once they have access to ${listOf(answer.requested)}.`);
   }
@@ -242,6 +269,7 @@ function PeopleStep(props: Props) {
   return (
     <StepFrame
       title={`Add people to ${roomName}`}
+      titleRef={title}
       hint={requirement.length > 0 ? requirementText(roomName, requirement) : undefined}
       search="Search people"
       query={query}
@@ -278,7 +306,7 @@ function PeopleStep(props: Props) {
                   ? "checked"
                   : "unchecked"
             }
-            missing={lacks.length > 0 ? `No access to ${listOf(lacks)}` : undefined}
+            missing={lacks.length > 0 ? `Missing access · ${lacks.join(", ")}` : undefined}
             onToggle={() => state.toggle(person.userId)}
             onRequest={() => void request(person)}
             requesting={requesting === person.userId}
@@ -293,7 +321,7 @@ function PeopleStep(props: Props) {
 /** #17: the catalog's active agents outside the Room, each an Agents / Mention option with what it does. */
 function AgentsStep(props: Props) {
   const { roomName, query } = props;
-  const state = useStep(props.loadAgents, props.onBack);
+  const state = useStep(props.loadAgents, props.onBack, props.agentsInRoom);
   const { loaded, chosen } = state;
   const needle = query.trim().toLowerCase();
   const offered = (loaded ?? []).filter((agent) => !props.agentsInRoom.includes(agent.id));
@@ -360,16 +388,13 @@ function AgentsStep(props: Props) {
  */
 function CollectionsStep(props: Props) {
   const { roomName, query } = props;
-  const state = useStep(props.loadCollections, props.onBack);
+  const state = useStep(props.loadCollections, props.onBack, props.collectionsInRoom);
   const { loaded, chosen } = state;
   // ADR-0030: each chosen Collection keeps the `eventId` of its attempt while it is tried again; unchecked or linked,
   // it leaves with it, so choosing it again is a new attempt.
   const eventIds = useRef(new Map<string, string>());
   const [refusal, setRefusal] = useState<{ name: string; userIds: string[] } | null>(null);
   const inRoom = new Set(props.collectionsInRoom);
-  // A chosen Collection linked meanwhile (another admin, or the live stream after a lost answer) leaves the selection,
-  // set while rendering so no frame counts it (react.dev: adjusting state on a prop change).
-  if (chosen.some((id) => inRoom.has(id))) state.setChosen(chosen.filter((id) => !inRoom.has(id)));
   for (const id of eventIds.current.keys()) if (!chosen.includes(id)) eventIds.current.delete(id);
 
   const needle = query.trim().toLowerCase();

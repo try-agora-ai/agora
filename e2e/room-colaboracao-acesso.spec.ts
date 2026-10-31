@@ -343,12 +343,13 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
       .getByRole("listitem")
       .filter({ has: admin.page.getByRole("checkbox", { name: /Bruno Martins/ }) });
     await expect(blocked.getByRole("checkbox")).toBeDisabled();
-    await expect(blocked).toContainText(`No access to ${name}`);
+    await expect(blocked).toContainText(`Missing access · ${name}`);
     await tabTo(admin.page, blocked.getByRole("button", { name: "Request access", exact: true }));
     await admin.page.keyboard.press("Enter");
-    await expect(blocked.getByText("Requested", { exact: true })).toBeVisible();
+    await expect(blocked.getByRole("button", { name: "Requested", exact: true })).toBeDisabled();
     await expect(people.getByText(/^We emailed the Owners\./)).toBeVisible();
-    await people.getByRole("button", { name: "Back" }).click();
+    // The focus stays in the step after the request (#421): Esc closes the panel.
+    await admin.page.keyboard.press("Escape");
     await expect(people).toHaveCount(0);
 
     worker = await startRunWorker(await model.start());
