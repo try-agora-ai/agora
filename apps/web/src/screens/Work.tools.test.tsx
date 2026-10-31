@@ -347,8 +347,8 @@ const CATALOG = {
 };
 
 /**
- * Add tool, `server` chosen in the catalog (#623), with the shared account given by an API key: the way before #622,
- * now the second tab.
+ * Add tool, by Add MCP server with the shared account given by a token (#717: a server of the catalog only signs in);
+ * `server` "Linear" types Linear's name and address, "Add MCP server" leaves them to the test.
  */
 async function openAdd(routes: Parameters<typeof renderApp>[0], server = "Linear") {
   const rendered = renderApp(
@@ -363,9 +363,12 @@ async function openAdd(routes: Parameters<typeof renderApp>[0], server = "Linear
   );
   fireEvent.click(await screen.findByRole("button", { name: "Add tool" }));
   const catalog = screen.getByRole("dialog", { name: "Add tools" });
-  if (server === "Add MCP server") fireEvent.click(within(catalog).getByRole("button", { name: server }));
-  else fireEvent.click(within(await within(catalog).findByRole("listitem", { name: server })).getByRole("button"));
+  fireEvent.click(within(catalog).getByRole("button", { name: "Add MCP server" }));
   fireEvent.click(within(addDialog()).getByRole("button", { name: "Use a token instead" }));
+  if (server === "Linear") {
+    type("Name", "Linear");
+    type("Address", "https://mcp.linear.app/mcp");
+  }
   return rendered;
 }
 
@@ -380,9 +383,9 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
     [`PUT /api/library/tools/${LINEAR.id}/operations`]: { status: 200, body: LINEAR },
   });
 
-  // #623, #708: the server chosen in the catalog names the dialog that configures it.
-  expect(addDialog()).toHaveAccessibleName("Configure Linear");
-  type("API key", TOKEN);
+  // #717: a token only by Add MCP server.
+  expect(addDialog()).toHaveAccessibleName("Add MCP server");
+  type("Token", TOKEN);
   type("Account", "agora-bot@acme.com");
   fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
@@ -438,13 +441,13 @@ it("while Set up connection checks the token, the dialog says Connecting and wha
     "/api/library/tools": NO_TOOLS,
     "POST /api/library/tools": Promise.withResolvers<never>().promise,
   });
-  type("API key", TOKEN);
+  type("Token", TOKEN);
   type("Account", "agora-bot@acme.com");
   fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
   expect(await within(addDialog()).findByRole("button", { name: "Connecting…" })).toBeDisabled();
   expect(within(addDialog()).getByRole("status")).toHaveTextContent(
-    "Checking the API key and asking Linear for its operations…",
+    "Checking the token and asking Linear for its operations…",
   );
 });
 
@@ -487,8 +490,8 @@ it.each([
   {
     code: "tool_token_refused",
     reply: problem(422, "tool_token_refused"),
-    field: "API key",
-    text: "Linear refused this API key, so nothing was saved. Create a new one signed in as the dedicated account, and paste it here.",
+    field: "Token",
+    text: "Linear refused this token, so nothing was saved. Create a new one signed in as the dedicated account, and paste it here.",
   },
   {
     code: "tool_server_unavailable",
@@ -499,12 +502,12 @@ it.each([
 ])("Connect refused with $code says so and keeps the dialog open", async ({ reply, field, text }) => {
   await openAdd({ "/api/library/tools": NO_TOOLS, "POST /api/library/tools": reply });
 
-  type("API key", TOKEN);
+  type("Token", TOKEN);
   type("Account", "agora-bot@acme.com");
   fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
   expect(await within(addDialog()).findByText(text)).toBeVisible();
-  expect(within(addDialog()).getByLabelText("API key")).toHaveValue(field === "API key" ? "" : TOKEN);
+  expect(within(addDialog()).getByLabelText("Token")).toHaveValue(field === "Token" ? "" : TOKEN);
   expect(within(addDialog()).getByLabelText("Account")).toHaveValue("agora-bot@acme.com");
 });
 
@@ -533,7 +536,7 @@ it("Cancel on the second step removes the Tool Connect created", async () => {
     "POST /api/library/tools": { status: 201, body: CONNECTED },
     [`DELETE /api/library/tools/${LINEAR.id}`]: { status: 204, body: null },
   });
-  type("API key", TOKEN);
+  type("Token", TOKEN);
   type("Account", "agora-bot@acme.com");
   fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
@@ -559,7 +562,7 @@ it("a retry after a failed Add tool sends Workspace when the audience was saved 
       { status: 200, body: CONNECTED },
     ],
   });
-  type("API key", TOKEN);
+  type("Token", TOKEN);
   type("Account", "agora-bot@acme.com");
   fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
 
@@ -897,7 +900,7 @@ it("leaving Tool setup cancels its audience reading", async () => {
     "POST /api/library/tools": { status: 201, body: CONNECTED },
     "/api/collections": Promise.withResolvers<never>().promise,
   });
-  type("API key", TOKEN);
+  type("Token", TOKEN);
   type("Account", "agora-bot@acme.com");
   fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
   await screen.findByRole("dialog", { name: "Set up Linear" });

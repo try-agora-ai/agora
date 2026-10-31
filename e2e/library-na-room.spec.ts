@@ -378,18 +378,31 @@ const settledBox = (dialog: Locator) =>
 // fails if: Add tool sits where the approved screens do not put it at 1440 × 900 (#623: the catalog from y 40, not
 // centered, so its search does not move as its list filters; #708: as wide as Dust's Add tools, with the server
 // configured in a dialog over it), or the setup of the operations moves from y 40
-test("Add tool sits where the approved screens put it, at 1440 × 900, in each step", async ({ browser }) => {
+test("Add tool sits where the approved screens put it, at 1440 × 900, in each step", async ({ browser }, testInfo) => {
   const helena = await signedIn(browser, "Helena Prado");
   await helena.page.setViewportSize({ width: 1440, height: 900 });
   await openSidebarPage(helena.page, "Library", "Tools");
   await expect(helena.page.getByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   await helena.page.getByRole("button", { name: "Add tool" }).first().click();
 
-  // Add tools · Catalog (#708): from y 40, 760 wide.
+  // Add tools · Catalog (#708): from y 40, 760 wide; #717, min(85vh, 760px) high whatever the search leaves, with 9
+  // servers, 1 and none, as the captures of the description show.
   const add = helena.page.getByRole("dialog", { name: "Add tools" });
+  await expect(add.getByRole("listitem")).toHaveCount(9);
   const catalog = await settledBox(add);
-  expect(catalog.top).toBe(40);
-  expect(catalog.width).toBe(760);
+  expect(catalog).toEqual({ top: 40, width: 760, height: 760 });
+  await add.screenshot({ path: testInfo.outputPath("add-tools-9.png") });
+  const search = add.getByRole("searchbox", { name: "Search tools" });
+  for (const [query, shown] of [
+    ["linear", 1],
+    ["zzz", 0],
+  ] as const) {
+    await search.fill(query);
+    await expect(add.getByRole("listitem")).toHaveCount(shown);
+    expect(await settledBox(add)).toEqual(catalog);
+    await add.screenshot({ path: testInfo.outputPath(`add-tools-${shown}.png`) });
+  }
+  await search.fill("");
 
   // Add MCP server, with a token, over the catalog (#708). The fake Linear of the stack is a custom server: the
   // catalog's Linear signs in only with an app registered.
