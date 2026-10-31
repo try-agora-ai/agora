@@ -314,4 +314,16 @@ it("the Connectors are read with their address and the API's token, both or neit
   expect(() => loadConfig({ ...required, ...connectors, CONNECTORS_API_TOKEN: "short" })).toThrow(
     "CONNECTORS_API_TOKEN is invalid",
   );
+  expect(() => loadConfig({ ...required, ...connectors, CONNECTORS_URL: "ftp://connectors.internal" })).toThrow(
+    "CONNECTORS_URL is invalid",
+  );
+  expect(() => loadConfig({ ...required, ...connectors, CONNECTORS_URL: "xhttps://connectors.internal" })).toThrow(
+    "CONNECTORS_URL is invalid",
+  );
+  expect(() => loadConfig({ ...required, ...connectors, CONNECTORS_URL: "httpsx://connectors.internal" })).toThrow(
+    "CONNECTORS_URL is invalid",
+  );
+  expect(
+    loadConfig({ ...required, ...connectors, CONNECTORS_URL: "https://connectors.internal" }).connectors?.url,
+  ).toBe("https://connectors.internal");
 });

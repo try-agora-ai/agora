@@ -201,6 +201,18 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
+/** #709 (c2b): the Connectors' address and token, both or neither. */
+function connectorsOf(url: string | undefined, token: string | undefined) {
+  if (url === undefined && token === undefined) return undefined;
+  if (url === undefined || token === undefined) {
+    const missing = url === undefined ? "CONNECTORS_URL" : "CONNECTORS_API_TOKEN";
+    throw new ConfigError(
+      `Invalid environment: ${missing} is required (the Connectors need their address and the token)`,
+    );
+  }
+  return { url, token };
+}
+
 export function loadConfig(env: Env = process.env) {
   // A variable set to an empty string counts as missing.
   const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ""));
@@ -227,12 +239,6 @@ export function loadConfig(env: Env = process.env) {
   if ((parsed.CORE_URL === undefined) !== (parsed.CORE_RUN_WORKER_TOKEN === undefined)) {
     const missing = parsed.CORE_URL === undefined ? "CORE_URL" : "CORE_RUN_WORKER_TOKEN";
     throw new ConfigError(`Invalid environment: ${missing} is required (the Core needs its address and the token)`);
-  }
-  if ((parsed.CONNECTORS_URL === undefined) !== (parsed.CONNECTORS_API_TOKEN === undefined)) {
-    const missing = parsed.CONNECTORS_URL === undefined ? "CONNECTORS_URL" : "CONNECTORS_API_TOKEN";
-    throw new ConfigError(
-      `Invalid environment: ${missing} is required (the Connectors need their address and the token)`,
-    );
   }
   if ((parsed.CREDENTIALS_URL === undefined) !== (parsed.CREDENTIALS_RUN_WORKER_TOKEN === undefined)) {
     const missing = parsed.CREDENTIALS_URL === undefined ? "CREDENTIALS_URL" : "CREDENTIALS_RUN_WORKER_TOKEN";
@@ -269,10 +275,7 @@ export function loadConfig(env: Env = process.env) {
       parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN
         ? { url: parsed.CORE_URL, token: parsed.CORE_RUN_WORKER_TOKEN }
         : undefined,
-    connectors:
-      parsed.CONNECTORS_URL && parsed.CONNECTORS_API_TOKEN
-        ? { url: parsed.CONNECTORS_URL, token: parsed.CONNECTORS_API_TOKEN }
-        : undefined,
+    connectors: connectorsOf(parsed.CONNECTORS_URL, parsed.CONNECTORS_API_TOKEN),
     credentials:
       parsed.CREDENTIALS_URL && parsed.CREDENTIALS_RUN_WORKER_TOKEN
         ? { url: parsed.CREDENTIALS_URL, token: parsed.CREDENTIALS_RUN_WORKER_TOKEN }
