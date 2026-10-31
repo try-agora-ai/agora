@@ -38,6 +38,7 @@ import {
   RoomEventsResponse,
   RoomListResponse,
   RoomResponse,
+  RoomToolListResponse,
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
   type SkillBody,
@@ -454,6 +455,14 @@ export const fetchRoomCollections = (client: ApiClient, roomId: string, signal?:
     () => client.rooms[":roomId"].collections.$get({ param: { roomId } }, { init: { signal } }),
     200,
     RoomCollectionListResponse,
+  );
+
+/** #422: the Tools of the Room's agents, for the read-only Tools section of Room settings. */
+export const fetchRoomTools = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(
+    () => client.rooms[":roomId"].tools.$get({ param: { roomId } }, { init: { signal } }),
+    200,
+    RoomToolListResponse,
   );
 
 /** "Add collection": what the admin of the Room may link and the Room does not use yet. */

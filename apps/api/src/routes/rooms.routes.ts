@@ -35,6 +35,7 @@ import { roomCitationRoutes } from "./room-citations.routes.ts";
 import { roomCollectionRoutes } from "./room-collections.routes.ts";
 import { roomMemberRoutes } from "./room-members.routes.ts";
 import { roomRunRoutes } from "./room-runs.routes.ts";
+import { roomToolRoutes } from "./room-tools.routes.ts";
 import { fromMentionDto, toMentionDto, toRoomDto, toRoomEventDto, toRoomSummaryDto } from "./rooms.dto.ts";
 import { assertNever, EVENT_ID_CONFLICT, NOT_FOUND, renameRoomProblem } from "./rooms.problems.ts";
 
@@ -255,4 +256,5 @@ export const roomRoutes = (deps: Deps) =>
     .route("/", roomCitationRoutes(deps))
     .route("/", roomCollectionRoutes(deps))
     .route("/", roomMemberRoutes(deps))
-    .route("/", roomRunRoutes(deps));
+    .route("/", roomRunRoutes(deps))
+    .route("/", roomToolRoutes(deps));

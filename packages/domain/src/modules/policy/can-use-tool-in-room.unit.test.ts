@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { canUseToolInRoom } from "./can-use-tool-in-room.ts";
+import { canUseToolInRoom, toolRefusalInRoom } from "./can-use-tool-in-room.ts";
 
 const A = "collection-a";
 const B = "collection-b";
@@ -27,4 +27,27 @@ it.each([
 ])("a Tool $name: $expected", ({ facts, expected }) => {
   const { roomCollectionIds = [], agentHasTool = true, ...toolFacts } = facts;
   expect(canUseToolInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, roomCollectionIds })).toBe(expected);
+});
+
+// fails if: Room settings shows a Tool filtered without its reason, with the wrong one, or a usable Tool as filtered
+// (#422): the reason comes from the same rule the run uses
+it.each([
+  { name: "audience Workspace", facts: {}, expected: null },
+  { name: "audience A, in a Room with A", facts: { audienceCollectionId: A, roomCollectionIds: [A] }, expected: null },
+  {
+    name: "audience A, in a Room with B only",
+    facts: { audienceCollectionId: A, roomCollectionIds: [B] },
+    expected: "audience_not_in_room",
+  },
+  { name: "its Connection needs reconnecting", facts: { needsReconnecting: true }, expected: "needs_reconnecting" },
+  {
+    name: "needing reconnecting, with an audience out of the Room",
+    facts: { needsReconnecting: true, audienceCollectionId: A },
+    expected: "needs_reconnecting",
+  },
+  { name: "retired", facts: { status: "retired" as const }, expected: "retired" },
+  { name: "the agent's version does not have it", facts: { agentHasTool: false }, expected: "not_given" },
+])("the refusal of a Tool $name in a Room: $expected", ({ facts, expected }) => {
+  const { roomCollectionIds = [], agentHasTool = true, ...toolFacts } = facts;
+  expect(toolRefusalInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, roomCollectionIds })).toBe(expected);
 });
