@@ -14,17 +14,20 @@ import { holdCollectionRecord } from "./library.repo.ts";
 import type { PendingTool } from "./library.schema.ts";
 import { logConnectionStep, logToolChange } from "./library-log.ts";
 import { hashOAuthState, toolOAuthRedirectUri } from "./oauth-state.ts";
+import { completeOwnToolAccount } from "./own-tool-accounts.ts";
 import { markToolNeedsReconnecting } from "./room-tools.ts";
 import { type ToolServerRefusal, toolServerRefusal } from "./tool-view.ts";
 import {
   findToolRecord,
   insertTool,
   lockToolRecord,
+  removeToolAccounts,
   setReconnectedToolCredential,
   syncToolOperations,
 } from "./tools.repo.ts";
 
-export type CompleteToolOAuthError =
+/** Why the return changed nothing; `ownAccount` when it was a person's own account (#624), known once the state is. */
+export type CompleteToolOAuthError = (
   | {
       code:
         | "oauth_state_invalid"
@@ -36,9 +39,11 @@ export type CompleteToolOAuthError =
         | "audience_not_found"
         | "tool_oauth_unavailable";
     }
-  | ToolServerRefusal;
+  | ToolServerRefusal
+) & { ownAccount?: true };
 
-type Completed = Result<{ toolId: string; reconnected: boolean }, CompleteToolOAuthError>;
+/** `ownAccount` for the return of a person's own account on a personal Tool (#624), which lands on their accounts. */
+type Completed = Result<{ toolId: string; reconnected: boolean; ownAccount?: true }, CompleteToolOAuthError>;
 
 type CompleteDeps = Pick<Deps, "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials" | "toolOperations">;
 
@@ -68,14 +73,26 @@ async function complete(deps: CompleteDeps, auth: AuthContext, input: ProviderRe
     // The workspace row first (ADR-0026), then the state; the role may have changed since the start.
     const role = await holdActiveRole(tx, auth, auth.userId);
     const state = await consumeToolOAuthState(tx, auth, hashOAuthState(input.state), now);
-    if (!state) return err({ code: "oauth_state_invalid" as const });
-    if (!role || !canManageTools({ role })) return err({ code: "forbidden" as const });
+    // #624: whoever does not manage the Tools could only have come back from their own account: their accounts page
+    // says why, where the Tools' would say Page not found.
+    if (!state) {
+      const ownAccount = !role || !canManageTools({ role }) ? ({ ownAccount: true } as const) : {};
+      return err({ code: "oauth_state_invalid" as const, ...ownAccount });
+    }
+    // #624: a person's own account is theirs to connect, Owner or not; `completeOwnToolAccount` decides with the Tool.
+    const own = "toolId" in state && state.ownAccount;
+    if (!role || (!own && !canManageTools({ role }))) return err({ code: "forbidden" as const });
     return ok(state);
   });
   if (!taken.ok) return taken;
-  if (input.error !== undefined) return err({ code: "oauth_denied" });
-  if (input.code === undefined) return err({ code: "oauth_code_refused" });
+  const own = "toolId" in taken.value && taken.value.ownAccount ? ({ ownAccount: true } as const) : {};
+  if (input.error !== undefined) return err({ code: "oauth_denied", ...own });
+  if (input.code === undefined) return err({ code: "oauth_code_refused", ...own });
   const exchange = { state: input.state, code: input.code };
+  if ("toolId" in taken.value && taken.value.ownAccount) {
+    const completed = await completeOwnToolAccount(deps, auth, { toolId: taken.value.toolId, ...exchange });
+    return completed.ok ? completed : err({ ...completed.error, ownAccount: true });
+  }
   if ("toolId" in taken.value) return reconnect(deps, auth, { toolId: taken.value.toolId, ...exchange });
   return create(deps, auth, { pending: taken.value.pendingTool, ...exchange });
 }
@@ -115,6 +132,7 @@ async function create(
       credentialId,
       now,
       authMethod: "oauth",
+      accountMode: pending.accountMode ?? "shared",
     });
     const operations = await syncToolOperations(tx, auth, toolId, listed.value, now);
     await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.created", toolId, createdAt: now });
@@ -159,6 +177,9 @@ async function reconnect(
     const locked = await lockToolRecord(tx, auth, record.id);
     if (!locked) return err({ code: "tool_not_found" as const });
     await setReconnectedToolCredential(tx, auth, locked.connectionId, { credentialId, now });
+    // #624: retiring the workspace's credential to reconnect took the personal accounts with it in the vault (ADR-0077);
+    // each person connects theirs again.
+    await removeToolAccounts(tx, auth, locked.id, now);
     // The account works again even when the list could not be read now: the operations stay as they were.
     const operations = listed.ok ? await syncToolOperations(tx, auth, locked.id, listed.value, now) : undefined;
     await insertToolEntry(tx, auth, {

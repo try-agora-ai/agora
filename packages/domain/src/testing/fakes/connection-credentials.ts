@@ -29,6 +29,8 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     status: "active" | "invalid";
     /** The authorization the tokens came from: 1 at the connection, the next one at each reconnection, as the vault's. */
     grant: number;
+    /** #624: the person whose own account it is; `null` for the workspace's. */
+    userId: string | null;
   }> = [];
   /** #382: the token of each Tool's credential, by credential, apart from `credentials`, which never shows one. */
   private readonly tokens = new Map<string, string>();
@@ -40,6 +42,8 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     serverUrl: string;
     state: string;
     client: CatalogClient | null;
+    /** #624: the person of an authorization of their own account, which reuses the workspace's client. */
+    userId: string | null;
   }> = [];
   private readonly mcpCodes = new Map<string, { state: string; token: string }>();
   private unavailable = false;
@@ -158,6 +162,7 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
       account: granted.value,
       status: "active",
       grant: 1,
+      userId: null,
     });
     return ok({ credentialId: id, account: granted.value });
   }
@@ -207,6 +212,7 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
       serverUrl: input.serverUrl,
       state: input.state,
       client: input.client,
+      userId: null,
     });
     const query = new URLSearchParams({ state: input.state, redirect_uri: input.redirectUri });
     return ok(`https://oauth.test/mcp/authorize?${query}`);
@@ -223,15 +229,17 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
   async mcpConnect(input: Parameters<ConnectionCredentials["mcpConnect"]>[0]) {
     const granted = this.mcpCodes.get(input.code);
     this.mcpCodes.delete(input.code);
+    const userId = input.userId ?? null;
     const pending = this.mcpAuthorizations.find(
       (each) =>
         each.state === input.state &&
         each.connectionId === input.connectionId &&
-        each.workspaceId === input.workspaceId,
+        each.workspaceId === input.workspaceId &&
+        each.userId === userId,
     );
     if (!granted || !pending || granted.state !== input.state) return err({ code: "code_refused" as const });
-    // As the vault's `credential_connection_in_use`: one credential in use per Connection.
-    if (this.credentials.some((each) => each.connectionId === input.connectionId)) {
+    // As the vault's `credential_connection_in_use`: one credential in use per Connection and person.
+    if (this.credentials.some((each) => each.connectionId === input.connectionId && each.userId === userId)) {
       throw new Error("The vault answered 409 credential_exists");
     }
     const id = uuidv7(new Date());
@@ -244,9 +252,35 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
       account,
       status: "active",
       grant: 1,
+      userId,
     });
     this.tokens.set(id, granted.token);
     return ok({ credentialId: id });
+  }
+
+  /** #624: a person's own authorization, with the client of the workspace's connection, as the vault's. */
+  async mcpPersonalAuthorizationUrl(input: Parameters<ConnectionCredentials["mcpPersonalAuthorizationUrl"]>[0]) {
+    const shared = this.credentials.find(
+      (each) =>
+        each.workspaceId === input.workspaceId &&
+        each.connectionId === input.connectionId &&
+        each.provider === "mcp" &&
+        each.userId === null,
+    );
+    const started = this.mcpAuthorizations.find(
+      (each) => each.connectionId === input.connectionId && each.userId === null,
+    );
+    if (!shared || !started) return err({ code: "not_connected" as const });
+    this.mcpAuthorizations.push({
+      workspaceId: input.workspaceId,
+      connectionId: input.connectionId,
+      serverUrl: started.serverUrl,
+      state: input.state,
+      client: started.client,
+      userId: input.userId,
+    });
+    const query = new URLSearchParams({ state: input.state, redirect_uri: input.redirectUri });
+    return ok(`https://oauth.test/mcp/authorize?${query}`);
   }
 
   /** #642: the vault renewed the credential's access token: a new token of the same grant, as the vault's renewal. */
@@ -271,6 +305,7 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
       account,
       status: "active",
       grant: 1,
+      userId: null,
     });
     this.tokens.set(id, input.token);
     return ok({ credentialId: id });
@@ -309,12 +344,22 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     return ok({ grant: credential.grant });
   }
 
-  async retire(input: { workspaceId: string; credentialId: string }) {
-    const index = this.credentials.findIndex(
-      (each) => each.id === input.credentialId && each.workspaceId === input.workspaceId,
+  async retire(input: { workspaceId: string; credentialId: string; userId?: string }) {
+    const target = this.credentials.find(
+      (each) =>
+        each.id === input.credentialId &&
+        each.workspaceId === input.workspaceId &&
+        each.userId === (input.userId ?? null),
     );
-    if (index >= 0) this.credentials.splice(index, 1);
-    this.tokens.delete(input.credentialId);
+    if (!target) return ok(undefined);
+    // As the vault's: the workspace's retirement takes the personal accounts of its Connection with it (#624).
+    const retired = this.credentials.filter(
+      (each) => each === target || (target.userId === null && each.connectionId === target.connectionId),
+    );
+    for (const each of retired) {
+      this.credentials.splice(this.credentials.indexOf(each), 1);
+      this.tokens.delete(each.id);
+    }
     return ok(undefined);
   }
 

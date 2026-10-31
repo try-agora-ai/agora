@@ -54,6 +54,8 @@ type Common = {
   onSignOut: () => void;
   signingOut: boolean;
   signOutError: string | null;
+  /** #624: My accounts, the person's own accounts on the personal Tools. */
+  onOpenAccounts?: () => void;
 };
 
 /** Rooms belong to Work; Library receives the same shell state but never draws the list (#416). */
@@ -72,7 +74,7 @@ type RoomsArea = {
   search?: { field: ReactNode; results: ReactNode | null };
   /** Daily Library pages and Owner-only Setup (#416). */
   library?: {
-    page: "agents" | "connections" | "collections" | "tools" | "skills";
+    page: "agents" | "connections" | "collections" | "tools" | "skills" | "accounts";
     onOpenAgents: () => void;
     onOpenConnections: () => void;
     onOpenCollections: () => void;
@@ -99,7 +101,17 @@ type Props = Common & (RoomsArea | ManageArea);
 
 /** AppSidebar follows the approved #415 Workbench (agora-design-system, cb5e3cf); #416 keeps each area's content separate. */
 export function AppSidebar(props: Props) {
-  const { user, workspace, onOpenWork, onOpenLibrary, onOpenManage, onSignOut, signingOut, signOutError } = props;
+  const {
+    user,
+    workspace,
+    onOpenWork,
+    onOpenLibrary,
+    onOpenManage,
+    onSignOut,
+    signingOut,
+    signOutError,
+    onOpenAccounts,
+  } = props;
   const current = props.area;
   const areaButton = (area: typeof current) =>
     cn(
@@ -284,7 +296,13 @@ export function AppSidebar(props: Props) {
             {signOutError}
           </p>
         )}
-        <ProfileButton name={user.name} email={user.email} onSignOut={onSignOut} signingOut={signingOut} />
+        <ProfileButton
+          name={user.name}
+          email={user.email}
+          onSignOut={onSignOut}
+          signingOut={signingOut}
+          {...(onOpenAccounts === undefined ? {} : { onOpenAccounts })}
+        />
       </SidebarFooter>
     </Sidebar>
   );

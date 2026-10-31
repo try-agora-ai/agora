@@ -10,8 +10,8 @@ type Props = {
   meta: string;
   /** The Collection's name, or `null` for the whole workspace. */
   audience: string | null;
-  /** #622, as Dust's Account column: whose account agents act as; every Tool is Shared until personal ones (#624). */
-  account: "Shared";
+  /** #622, as Dust's Account column: whose account agents act as; #624: Personal, with how many connected. */
+  account: string;
   /** pen.dev: State=Active|Needs reconnecting. */
   state: "active" | "needs-reconnecting";
   /** "12 operations · 5 Read", or what the state means. */

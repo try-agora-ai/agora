@@ -76,6 +76,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0038_tool_oauth.sql",
     "0039_skills.sql",
     "0040_run_tool_call.sql",
+    "0041_personal_tool_accounts.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

@@ -177,6 +177,7 @@ export function createVaultConnectionCredentials(
         state: input.state,
         code: input.code,
         redirect_uri: input.redirectUri,
+        ...(input.userId === undefined ? {} : { user_id: toPublicId("user", input.userId) }),
       };
       const answer = await post("/v1/mcp/connect", body, CredentialsContract.ConnectResponse);
       if (!answer.ok) {
@@ -245,10 +246,32 @@ export function createVaultConnectionCredentials(
       throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
     },
 
+    async mcpPersonalAuthorizationUrl(input) {
+      const body = {
+        workspace_id: toPublicId("workspace", input.workspaceId),
+        connection_id: toPublicId("connection", input.connectionId),
+        user_id: toPublicId("user", input.userId),
+        state: input.state,
+        redirect_uri: input.redirectUri,
+      };
+      const answer = await post(
+        "/v1/mcp/personal-authorization-url",
+        body,
+        CredentialsContract.AuthorizationUrlResponse,
+      );
+      if (answer.ok) return ok(answer.value.authorization_url);
+      if (answer.code === "credential_not_found") return err({ code: "not_connected" as const });
+      if (answer.code === "unreachable" || answer.code === "provider_unavailable") {
+        return err({ code: "provider_unavailable" as const });
+      }
+      throw new VaultError(`The vault answered ${answer.status} ${answer.code}`);
+    },
+
     async retire(input) {
       const body = {
         workspace_id: toPublicId("workspace", input.workspaceId),
         credential_id: toPublicId("credential", input.credentialId),
+        ...(input.userId === undefined ? {} : { user_id: toPublicId("user", input.userId) }),
       };
       const answer = await post("/v1/credentials/retire", body, CredentialsContract.RetireCredentialResponse);
       if (answer.ok || answer.code === "credential_not_found") return ok(undefined);
