@@ -48,7 +48,8 @@ const scripted = (beats: Beat[], text = "The plan."): AgentRuntime => ({
     for (const beat of beats) {
       if (beat === "progress") input.onProgress();
       else if (beat === "fail") throw new AgentRuntimeError("the provider failed", { retryable: false, status: 500 });
-      else if (typeof beat === "string") input.onModelTiming?.(beat);
+      // The steps' own promise, when the observer gives one: the test reads the line once they are written.
+      else if (typeof beat === "string") await input.onModelTiming?.(beat);
       else if (typeof beat === "function") beat();
       else await beat;
     }
@@ -155,7 +156,19 @@ it("the step changes to writing when the first token comes", async () => {
   const firstToken = Promise.withResolvers<void>();
   const end = Promise.withResolvers<void>();
   let progressed = 0;
-  const model = scripted(["request", firstToken.promise, "progress", "token", end.promise, "token", "end"]);
+  const secondToken = Promise.withResolvers<void>();
+  const written = Promise.withResolvers<void>();
+  const model = scripted([
+    "request",
+    firstToken.promise,
+    "progress",
+    "token",
+    secondToken.promise,
+    "token",
+    () => written.resolve(),
+    end.promise,
+    "end",
+  ]);
 
   const generating = generate(deps, model, owner, runId, () => {
     progressed++;
@@ -165,6 +178,10 @@ it("the step changes to writing when the first token comes", async () => {
   firstToken.resolve();
   await view.until(agentWith(agentId, "writing", T0 + 3_000));
   clock.advance(5_000);
+  secondToken.resolve();
+  await written.promise;
+  // A later token neither starts the writing over nor ends it.
+  expect((await readRoomLiveState(deps, roomId)).typing).toEqual(agentWith(agentId, "writing", T0 + 3_000));
   end.resolve();
   const generated = await generating;
   await view.until(agentWith(agentId));

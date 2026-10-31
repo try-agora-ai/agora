@@ -33,10 +33,12 @@ export function modelSteps(deps: LiveDeps, run: Run, again: boolean) {
     });
   };
   return {
-    onModelTiming(event: "request" | "token" | "end") {
+    /** What the provider's timing says; the promise settles once its step is written, for whoever waits for it. */
+    onModelTiming(event: "request" | "token" | "end"): Promise<void> {
       if (event === "request") move(again ? "writing_again" : "waiting_for_model");
       else if (event === "token" && current?.step === "waiting_for_model") move("writing");
       else if (event === "end") move(undefined);
+      return written;
     },
     /** A sign of life of the model: a step that has gone on for a while keeps its entry. */
     onProgress() {
