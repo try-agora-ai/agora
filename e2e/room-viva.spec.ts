@@ -48,7 +48,7 @@ const conversation = (page: Page) => page.getByRole("log", { name: "Conversation
 
 /**
  * The text of every message in the conversation, people's and agents' alike, in the order the page shows them, as
- * it reads: a mention of an agent carries its "Agent" badge.
+ * it reads: #482, a mention of an agent is the name alone, without a badge.
  */
 const messagesOf = async (page: Page) =>
   (await conversation(page).getByTestId("message-text").allInnerTexts()).map((text) => text.replace(/\s+/g, " "));
@@ -192,9 +192,9 @@ test("the seven steps of the demo", async ({ browser }) => {
       "We ship on Friday",
       "Release notes by Thursday",
       "And support hears about it on Thursday afternoon",
-      "@Atlas Agent resuma o que combinamos",
+      "@Atlas resuma o que combinamos",
       SUMMARY,
-      "@Atlas Agent liste os próximos passos",
+      "@Atlas liste os próximos passos",
       NEXT_STEPS,
       "Julia, the launch moved to 10am",
       "Ping me when the notes are up",
