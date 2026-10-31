@@ -73,7 +73,9 @@ async function tick(checkbox: Locator) {
 async function connect(page: Page, source: "Notion" | "Google Drive", root: string) {
   await openSidebarPage(page, "Library", "Connections");
   await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
-  await page.getByRole("listitem", { name: source }).getByRole("button", { name: "Connect" }).click();
+  // #426: a provider not connected yet is added from Add Connection, not from a row of its own.
+  await page.getByRole("button", { name: "Add Connection" }).click();
+  await page.getByRole("menuitem", { name: new RegExp(`^${source}`) }).click();
   const provider = source === "Notion" ? "Notion" : "Google";
   const continueToProvider = () =>
     page
@@ -176,7 +178,7 @@ test("the six steps of the Library demo", async ({ browser }) => {
   await test.step("2. the Owner creates a Collection of pages and folders and gives one person access", async () => {
     await openSidebarPage(helena.page, "Library", "Collections");
     await expect(helena.page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible();
-    await helena.page.getByRole("button", { name: "New collection" }).click();
+    await helena.page.getByRole("button", { name: "Create Collection", exact: true }).click();
     await expect(helena.page.getByRole("heading", { level: 1, name: "New collection" })).toBeVisible();
     await helena.page.getByRole("button", { name: "Expand Notion" }).click();
     await tick(helena.page.getByRole("checkbox", { name: "Handbook" }));

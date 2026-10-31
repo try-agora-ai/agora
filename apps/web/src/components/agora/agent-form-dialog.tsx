@@ -10,6 +10,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { TOOLS_PATH } from "@/lib/route.ts";
 import { markOf } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -31,6 +32,8 @@ type Props = {
   tools?: AgentToolChoiceListResponse["tools"] | "failed";
   /** The workspace's name, which the Tools section names when it has none. */
   workspaceName?: string;
+  /** #647: Library → Tools, which the empty Tools section links to; left out for who may not open it (not an Owner). */
+  onOpenTools?: () => void;
   onClose: () => void;
   /** Resolves with the refusal to show, or `null` when the agent was saved. */
   onSave: (body: AgentBody) => Promise<AgentSaveRefusal | null>;
@@ -57,7 +60,16 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
  * design/178-agents-library draws it on Overlay / Dialog (Kind=Form, Size=Medium) and Controls / Form field. Leaving
  * with changes asks before throwing them away.
  */
-export function AgentFormDialog({ agent, models, modelNotice, tools, workspaceName, onClose, onSave }: Props) {
+export function AgentFormDialog({
+  agent,
+  models,
+  modelNotice,
+  tools,
+  workspaceName,
+  onOpenTools,
+  onClose,
+  onSave,
+}: Props) {
   const initial = draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
@@ -66,7 +78,8 @@ export function AgentFormDialog({ agent, models, modelNotice, tools, workspaceNa
   const [toolsError, setToolsError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [discarding, setDiscarding] = useState(false);
+  /** Where the person goes once the changes are thrown away: `onClose`, or Library → Tools. */
+  const [discarding, setDiscarding] = useState<(() => void) | null>(null);
   const toolsChanged =
     toolIds.length !== initialTools.length || toolIds.some((toolId) => !initialTools.includes(toolId));
   const dirty = FIELDS.some((key) => draft[key] !== initial[key]) || toolsChanged;
@@ -89,10 +102,12 @@ export function AgentFormDialog({ agent, models, modelNotice, tools, workspaceNa
     setErrors((current) => ({ ...current, [key]: undefined }));
   }
 
-  function close() {
-    if (dirty) setDiscarding(true);
-    else onClose();
+  function leave(to: () => void) {
+    if (dirty) setDiscarding(() => to);
+    else to();
   }
+
+  const close = () => leave(onClose);
 
   async function submit() {
     if (keepsUnavailable) {
@@ -245,8 +260,14 @@ export function AgentFormDialog({ agent, models, modelNotice, tools, workspaceNa
             {modelNotice}
           </Field>
           <fieldset aria-labelledby="agent-tools-label" className="flex flex-col gap-2">
-            <legend id="agent-tools-label" className="text-13 leading-5 font-medium">
-              Tools
+            {/* The group is named by "Tools" alone; the count beside it is read as its own text. */}
+            <legend className="flex w-full items-baseline justify-between gap-2">
+              <span id="agent-tools-label" className="text-13 leading-5 font-medium">
+                Tools
+              </span>
+              {Array.isArray(tools) && tools.length > 0 && (
+                <span className="text-xs leading-normal text-muted-foreground">{`${toolIds.length} selected`}</span>
+              )}
             </legend>
             <p className="text-xs leading-normal text-muted-foreground">
               What this agent may use. Picking a tool doesn't put it in every Room: a Room allows it only when its
@@ -262,7 +283,25 @@ export function AgentFormDialog({ agent, models, modelNotice, tools, workspaceNa
               <div className="flex flex-col items-center gap-3 rounded-lg border border-border px-4 py-5 text-center">
                 <Wrench aria-hidden className="size-5 text-muted-foreground" />
                 <p className="text-13 leading-5 text-muted-foreground">
-                  {`No tools in ${workspaceName ?? "this workspace"} yet. Add one in Library → Tools, then pick it here.`}
+                  {`No tools in ${workspaceName ?? "this workspace"} yet. `}
+                  {onOpenTools ? (
+                    <>
+                      Add one in{" "}
+                      <a
+                        href={TOOLS_PATH}
+                        className="font-medium text-foreground underline underline-offset-4"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          leave(onOpenTools);
+                        }}
+                      >
+                        Library → Tools
+                      </a>
+                      , then pick it here.
+                    </>
+                  ) : (
+                    "An Owner adds them in Library → Tools, then you pick them here."
+                  )}
                 </p>
               </div>
             )}
@@ -290,15 +329,15 @@ export function AgentFormDialog({ agent, models, modelNotice, tools, workspaceNa
         </div>
       </FormDialog>
       <ConfirmDialog
-        open={discarding}
-        onClose={() => setDiscarding(false)}
+        open={discarding !== null}
+        onClose={() => setDiscarding(null)}
         title="Discard changes?"
         description="What you changed in this agent will be lost."
         confirmLabel="Discard"
         // Discarding is immediate: it never shows as on its way.
         submittingLabel="Discarding…"
         submittingText="Discarding the changes…"
-        onConfirm={onClose}
+        onConfirm={() => discarding?.()}
         submitting={false}
         submitError={null}
       />

@@ -246,7 +246,7 @@ test("both people can inspect citations and a removed Collection causes the held
   const collection = `Partner sources ${roomId.slice(-8)}`;
   await syncedSource(owner.page, "Google Drive", "Partners");
   await owner.page.goto("/library/collections");
-  await owner.page.getByRole("button", { name: "New collection" }).click();
+  await owner.page.getByRole("button", { name: "Create Collection", exact: true }).click();
   await owner.page.getByRole("button", { name: "Expand Google Drive" }).click();
   await tick(owner.page.getByRole("checkbox", { name: "Partners" }));
   await owner.page.getByRole("textbox", { name: "Name" }).fill(collection);

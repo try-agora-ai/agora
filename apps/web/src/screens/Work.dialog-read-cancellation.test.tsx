@@ -26,7 +26,10 @@ it.each([
   );
   await screen.findByRole("button", { name: "Add agent" });
   if (name === "Add Collection") fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
-  const readings = () => api.signals.filter((_, index) => paths.some((path) => api.requests[index] === `GET ${path}`));
+  // #647: from here on, so the empty Room's own reading of the agents (Create your first agent) is not one of the dialog's.
+  const start = api.requests.length;
+  const readings = () =>
+    api.signals.filter((_, index) => index >= start && paths.some((path) => api.requests[index] === `GET ${path}`));
 
   for (let opening = 0; opening < 3; opening++) {
     fireEvent.click(screen.getByRole("button", { name }));
