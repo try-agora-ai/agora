@@ -5,7 +5,7 @@ import {
   type ApiFailure,
   fetchRoom,
   fetchRoomEvents,
-  type MessageMentions,
+  type MessageParts,
   postMessage,
   type RefusedMention,
 } from "@/lib/api.ts";
@@ -415,7 +415,7 @@ export function useRoomLog({
   );
 
   /** Queues the message; it shows at once as sending and is retried until stored. */
-  const send = useCallback((text: string, mentions?: MessageMentions) => {
+  const send = useCallback((text: string, mentions?: MessageParts) => {
     queueOfRoom.current?.add(text, mentions);
   }, []);
 

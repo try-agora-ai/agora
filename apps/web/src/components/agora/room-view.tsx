@@ -18,6 +18,7 @@ import {
   joinRoom,
   type RefusedMention,
   renameRoom,
+  uploadAttachment,
 } from "@/lib/api.ts";
 import { citedSources } from "@/lib/citations.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
@@ -251,7 +252,13 @@ export function RoomView({
         code !== "agent_queue_full" && mention?.type === "agent"
           ? { label: "View Room agents", onClick: () => viewAgents.current() }
           : undefined;
-      composer.current?.giveBack(outgoing.text, why, outgoing.mentions?.mentionSpans, action);
+      composer.current?.giveBack(
+        outgoing.text,
+        why,
+        outgoing.mentions?.mentionSpans,
+        action,
+        outgoing.mentions?.attachments,
+      );
     },
     [],
   );
@@ -634,10 +641,18 @@ export function RoomView({
             )}
             candidates={mentionCandidates}
             onViewMembers={showMembers}
+            onAttach={async (file) => {
+              const result = await uploadAttachment(client, room.id, file);
+              if (result.ok) return { ok: true, attachment: result.value };
+              if (result.failure === "refused") return { ok: false, message: result.message };
+              if (result.failure === "unauthenticated") onSignedOut();
+              return { ok: false, message: "Try again in a moment." };
+            }}
             onSend={(text, mentions) => {
               stickToBottom.current = true;
               // Never waits for the network: the message joins the conversation as sending and is retried by itself (#13).
-              log.send(text, mentions.mentions.length > 0 ? mentions : undefined);
+              const parts = mentions.mentions.length > 0 || mentions.attachments !== undefined;
+              log.send(text, parts ? mentions : undefined);
             }}
           />
         )}

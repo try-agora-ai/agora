@@ -1,5 +1,8 @@
-import { ArrowUp, AtSign, Mic } from "lucide-react";
+import type { AttachmentResponse } from "@agora/contracts";
+import { ArrowUp, AtSign, Loader2, Mic, Paperclip, X } from "lucide-react";
 import {
+  type ClipboardEvent,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
   type Ref,
@@ -9,10 +12,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { MessageMentions } from "@/lib/api.ts";
+import type { MessageParts } from "@/lib/api.ts";
+import { ATTACHMENT_ACCEPT, attachmentProblem, MAX_ATTACHMENTS } from "@/lib/attachments.ts";
 import { useDictation } from "@/lib/dictation.ts";
 import {
   type Draft,
@@ -40,15 +45,24 @@ export type ComposerHandle = {
   giveBack: (
     text: string,
     message: string,
-    mentionSpans?: MessageMentions["mentionSpans"],
+    mentionSpans?: MessageParts["mentionSpans"],
     action?: RefusalAction,
+    attachments?: AttachmentResponse[],
   ) => void;
 };
+
+/** #709: sends a file to the Room, before the message that goes with it; `message` says why it was refused. */
+export type ComposerAttach = (
+  file: File,
+) => Promise<{ ok: true; attachment: AttachmentResponse } | { ok: false; message: string }>;
+
+/** A file of the message being written: on its way to the Room until `attachment` is there. */
+type DraftFile = { key: string; name: string; attachment: AttachmentResponse | null };
 
 type Props = {
   roomName: string;
   /** A message ready to send, already trimmed, with who it mentions and where (#17). */
-  onSend: (text: string, mentions: MessageMentions) => void;
+  onSend: (text: string, mentions: MessageParts) => void;
   /** Every change of the text being written, including the empty composer after a send (#15). */
   onDraftChange: (text: string) => void;
   /** The names of who else is writing in the Room now (#15). */
@@ -59,6 +73,8 @@ type Props = {
   initialMention?: MentionTarget;
   /** "View Room members", at the foot of the list. */
   onViewMembers: () => void;
+  /** #709: without it, the composer offers no attachment. */
+  onAttach?: ComposerAttach;
   ref?: Ref<ComposerHandle>;
 };
 
@@ -68,6 +84,8 @@ const MAX_MESSAGE_LENGTH = 20_000;
 const NEAR_LIMIT_LENGTH = 19_000;
 const EMPTY_TEXT = "Write a message before sending it.";
 const TOO_LONG_TEXT = "This message is too long. Shorten it to send.";
+const ATTACHING_TEXT = "Wait for the files to finish attaching.";
+const TOO_MANY_FILES_TEXT = `Attach at most ${MAX_ATTACHMENTS} files to a message.`;
 
 function refusalOf(text: string): string | null {
   if (text.trim() === "") return EMPTY_TEXT;
@@ -150,6 +168,7 @@ export function Composer({
   candidates,
   onViewMembers,
   initialMention,
+  onAttach,
   ref,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
@@ -167,6 +186,10 @@ export function Composer({
   const noteId = useId();
   const listId = useId();
   const dictation = useDictation();
+  const [files, setFiles] = useState<DraftFile[]>([]);
+  // The files as of the last change, for several files chosen, dropped or pasted before the next render.
+  const filesNow = useRef<DraftFile[]>([]);
+  const chooser = useRef<HTMLInputElement>(null);
 
   const query = mentionQuery(draft, caret);
   const listOpen = query !== null && query.at !== dismissedAt;
@@ -177,11 +200,14 @@ export function Composer({
   useImperativeHandle(
     ref,
     () => ({
-      giveBack(text, message, mentionSpans = [], action) {
+      giveBack(text, message, mentionSpans = [], action, attachments = []) {
         setRefusal(message);
         setRefusalAction(action ?? null);
         // Give the message back, unless the person already started another one.
         setDraft((current) => (current.text === "" ? draftFromMessage(text, mentionSpans) : current));
+        if (filesNow.current.length === 0) {
+          updateFiles(attachments.map((attachment) => ({ key: attachment.id, name: attachment.name, attachment })));
+        }
       },
     }),
     [],
@@ -248,8 +274,60 @@ export function Composer({
     });
   }
 
+  function updateFiles(next: DraftFile[]) {
+    filesNow.current = next;
+    setFiles(next);
+  }
+
+  /** #709: each file goes to the Room at once, and shows as a chip until the message is sent or it is removed. */
+  function attach(chosen: File[]) {
+    if (!onAttach) return;
+    for (const [index, file] of chosen.entries()) {
+      if (filesNow.current.length >= MAX_ATTACHMENTS) {
+        setRefusal(TOO_MANY_FILES_TEXT);
+        return;
+      }
+      const problem = attachmentProblem(file);
+      if (problem !== null) {
+        setRefusal(`${file.name} was not attached. ${problem}`);
+        continue;
+      }
+      const key = `${Date.now()}-${index}-${file.name}`;
+      updateFiles([...filesNow.current, { key, name: file.name, attachment: null }]);
+      void onAttach(file).then((result) => {
+        const others = filesNow.current.filter((each) => each.key !== key);
+        // Removed while it was on its way: it is not part of the message anymore.
+        if (others.length === filesNow.current.length) return;
+        if (!result.ok) {
+          updateFiles(others);
+          setRefusal(`${file.name} was not attached. ${result.message}`);
+          return;
+        }
+        updateFiles(
+          filesNow.current.map((each) => (each.key === key ? { ...each, attachment: result.attachment } : each)),
+        );
+      });
+    }
+  }
+
+  function onDrop(event: DragEvent<HTMLFormElement>) {
+    if (!onAttach || event.dataTransfer.files.length === 0) return;
+    event.preventDefault();
+    attach(Array.from(event.dataTransfer.files));
+  }
+
+  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    if (!onAttach || event.clipboardData.files.length === 0) return;
+    event.preventDefault();
+    attach(Array.from(event.clipboardData.files));
+  }
+
   function submit(event?: FormEvent) {
     event?.preventDefault();
+    if (files.some((file) => file.attachment === null)) {
+      setRefusal(ATTACHING_TEXT);
+      return;
+    }
     const refused = refusalOf(draft.text);
     setRefusal(refused);
     if (refused !== null) return;
@@ -258,7 +336,9 @@ export function Composer({
     dictation.stop();
     change(emptyDraft, 0);
     setRefusal(null);
-    onSend(text, { mentions, mentionSpans });
+    const attachments = files.flatMap((file) => file.attachment ?? []);
+    updateFiles([]);
+    onSend(text, { mentions, mentionSpans, ...(attachments.length > 0 && { attachments }) });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -344,12 +424,35 @@ export function Composer({
           )}
         </div>
       )}
+      {files.length > 0 && (
+        // #709: the files of the message, as the prototype's chips; each one leaves it by its own button.
+        <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
+          {files.map((file) => (
+            <li key={file.key} aria-busy={file.attachment === null}>
+              <Badge variant="secondary" className="max-w-full gap-1.5 break-all whitespace-normal">
+                {file.attachment === null && <Loader2 aria-hidden className="size-3 animate-spin" />}
+                {file.name}
+                <button
+                  type="button"
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => updateFiles(filesNow.current.filter((each) => each.key !== file.key))}
+                  className="rounded-sm text-muted-foreground hover:text-foreground"
+                >
+                  <X aria-hidden className="size-3" />
+                </button>
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
       <form
         // #471: the box the Room's shell holds in place while the Room is read.
         data-slot="composer"
         // #475: a move to the Room takes the focus to its first field, the message (#108).
         data-editor
         onSubmit={submit}
+        onDragOver={(event) => onAttach && event.preventDefault()}
+        onDrop={onDrop}
         className={cn(
           "flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
           note?.error &&
@@ -377,6 +480,7 @@ export function Composer({
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
             aria-invalid={note?.error != null}
             aria-describedby={note !== null ? noteId : undefined}
             aria-controls={listOpen ? listId : undefined}
@@ -390,6 +494,27 @@ export function Composer({
           {/* #709: the actions on the draft, as in the prototype; each is reached by Tab and named in its tooltip. */}
           <TooltipProvider>
             <fieldset aria-label="Message actions" className="m-0 flex min-w-0 items-center gap-1 border-0 p-0">
+              {onAttach && (
+                <>
+                  <input
+                    ref={chooser}
+                    type="file"
+                    multiple
+                    accept={ATTACHMENT_ACCEPT}
+                    aria-label="Choose files to attach"
+                    tabIndex={-1}
+                    className="sr-only"
+                    onChange={(event) => {
+                      attach(Array.from(event.target.files ?? []));
+                      // The same file can be chosen again after it was removed.
+                      event.target.value = "";
+                    }}
+                  />
+                  <ComposerAction label="Attach files" onClick={() => chooser.current?.click()}>
+                    <Paperclip className="size-5" />
+                  </ComposerAction>
+                </>
+              )}
               <ComposerAction label="Mention someone" onClick={openMention}>
                 <AtSign className="size-5" />
               </ComposerAction>

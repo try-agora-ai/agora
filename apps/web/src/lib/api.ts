@@ -9,6 +9,7 @@ import {
   AgentSkillChoiceListResponse,
   AgentToolChoiceListResponse,
   AllRoomsResponse,
+  AttachmentResponse,
   CitationStatesResponse,
   CollectionGrantListResponse,
   CollectionListResponse,
@@ -297,10 +298,14 @@ export async function fetchRoomEvents(
   return read(async () => res, 200, RoomEventsResponse);
 }
 
-/** Who a message mentions, and where each mention sits in the trimmed text (#17). */
-export type MessageMentions = {
+/**
+ * Who a message mentions, and where each mention sits in the trimmed text (#17); #709: and the files it goes with,
+ * already sent to the Room.
+ */
+export type MessageParts = {
   mentions: Array<{ type: "agent" | "user"; id: string }>;
   mentionSpans: Array<{ start: number; end: number; type: "agent" | "user"; id: string }>;
+  attachments?: AttachmentResponse[];
 };
 
 /** The mention the API refused (409 `mention_not_available`): not in the Room anymore, or archived (#17). */
@@ -310,7 +315,7 @@ export type RefusedMention = { type: "agent" | "user"; id: string };
 export async function postMessage(
   client: ApiClient,
   roomId: string,
-  body: { eventId: string; text: string; openedAtSeq?: number } & Partial<MessageMentions>,
+  { attachments, ...body }: { eventId: string; text: string; openedAtSeq?: number } & Partial<MessageParts>,
 ): Promise<
   | ApiResult<RoomEvent>
   | {
@@ -325,7 +330,8 @@ export async function postMessage(
 > {
   let res: Response;
   try {
-    res = await client.rooms[":roomId"].messages.$post({ param: { roomId }, json: body });
+    const json = attachments?.length ? { ...body, attachments: attachments.map((attachment) => attachment.id) } : body;
+    res = await client.rooms[":roomId"].messages.$post({ param: { roomId }, json });
   } catch {
     return { ok: false, failure: "unreachable" };
   }
@@ -352,6 +358,30 @@ export async function postMessage(
     };
   }
   return read(async () => res, res.status === 200 ? 200 : 201, RoomEvent);
+}
+
+/**
+ * #709: a file sent to the Room before the message that goes with it. `refused` carries what to do, as the API said it:
+ * a file too large, of a type it does not take, or a Room the person cannot write in.
+ */
+export async function uploadAttachment(
+  client: ApiClient,
+  roomId: string,
+  file: File,
+): Promise<ApiResult<AttachmentResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"].attachments.$post({ param: { roomId }, form: { file } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if (res.status === 413 || res.status === 415 || res.status === 403 || res.status === 409) {
+    const problem = Problem.safeParse(await res.json().catch(() => undefined));
+    const detail = problem.success ? (problem.data.detail ?? problem.data.title) : "This file was not sent.";
+    // The API names the form's field first ("file: …"); the composer says it of the file.
+    return { ok: false, failure: "refused", message: detail.replace(/^file: /, "") };
+  }
+  return read(async () => res, 201, AttachmentResponse);
 }
 
 /**
