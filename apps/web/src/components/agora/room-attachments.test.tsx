@@ -200,6 +200,8 @@ it("a plain message the API refuses comes back to the composer", async () => {
   send("plain");
 
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("plain"));
+  // The files given back reach the composer by an effect after the text: let it run before looking.
+  await act(async () => undefined);
   expect(screen.queryByRole("list", { name: "Attachments" })).not.toBeInTheDocument();
 });
 
