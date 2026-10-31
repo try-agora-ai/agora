@@ -140,6 +140,8 @@ async function scenario() {
   const collection = await createCollection(deps, owner, { name: "Engineering", items: [{ dataSourceId }] });
   if (!collection.ok) throw new Error(collection.error.code);
   return {
+    deps,
+    askedRunId: toPublicId("run", asked.runId),
     collectionId: toPublicId("collection", collection.value.id),
     app,
     session,
@@ -203,6 +205,20 @@ it("an Owner who is not in the Room archives it, and All rooms says it is archiv
 });
 
 // fails if: the default Room can be archived, by its admin or by an Owner (decision 4 of epic #437)
+// fails if: the archive leaves the run waiting for a decision to go on, does not tell it to stop, or does not say in
+// its line how many runs and approvals it cancelled (#440)
+it("archiving stops the run waiting for a decision, and the line says one run and one approval were cancelled", async () => {
+  const s = await scenario();
+
+  const archived = await archive(s.app, s.session, s.roomId);
+
+  expect(await expectJson(archived, 201, RoomEvent)).toMatchObject({
+    type: "room.archived",
+    payload: { cancelled: { runs: 1, approvals: 1 } },
+  });
+  expect(s.deps.runLauncher.stops.map((runId) => toPublicId("run", runId))).toEqual([s.askedRunId]);
+});
+
 it("archiving the General is refused", async () => {
   const { app, session } = await scenario();
   const rooms = await expectJson(await app.request("/rooms", { headers: session }), 200, RoomListResponse);

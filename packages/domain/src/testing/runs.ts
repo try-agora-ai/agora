@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createAgent } from "../modules/agents/create-agent.ts";
 import { addRoomAgent } from "../modules/rooms/add-room-agent.ts";
+import { createRoom } from "../modules/rooms/create-room.ts";
 import { listRooms } from "../modules/rooms/list-rooms.ts";
 import { postMessage } from "../modules/rooms/post-message.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
@@ -36,10 +37,13 @@ export async function roomWithAgent(
   deps: TestDeps,
   account: FakeAccount,
   text = "@Atlas sum it up",
-  { model = ATLAS.model } = {},
+  // #440: `roomName`, a Room of the owner's own with that name in place of the default one, which is never archived.
+  { model = ATLAS.model, roomName }: { model?: string; roomName?: string } = {},
 ): Promise<{ owner: AuthContext; roomId: string; agentId: string; requestSeq: number }> {
   const { auth: owner } = await ownerOfNewWorkspace(deps, account);
-  const [room] = await listRooms(deps, owner);
+  const created = roomName === undefined ? undefined : await createRoom(deps, owner, { name: roomName });
+  if (created && !created.ok) throw new Error(created.error.code);
+  const [room] = created?.ok ? [created.value] : await listRooms(deps, owner);
   if (!room) throw new Error("the workspace has no default Room");
   const agent = await createAgent(deps, owner, { ...ATLAS, model });
   if (!agent.ok) throw new Error(agent.error.code);

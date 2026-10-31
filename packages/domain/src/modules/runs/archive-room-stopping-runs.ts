@@ -3,7 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { appendEventIn, archiveRoom } from "../rooms/index.ts";
-import { countPendingApprovals } from "./approvals.repo.ts";
+import { findRunApprovals } from "./approvals.repo.ts";
 import { findOpenRuns, markRunStopped, transitionRun } from "./runs.repo.ts";
 import { removedEvent } from "./stop-run.ts";
 
@@ -22,9 +22,8 @@ export async function archiveRoomStoppingRuns(
 ) {
   const told: string[] = [];
   const archived = await archiveRoom(deps, auth, input, async (tx, now) => {
-    // Counted before the runs move: each pending approval is of a run this archive stops.
-    const approvals = (await countPendingApprovals(tx, auth, [input.roomId])).get(input.roomId) ?? 0;
     let runs = 0;
+    let approvals = 0;
     for (const run of await findOpenRuns(tx, auth, input.roomId)) {
       if (run.status === "queued") {
         const removed = await transitionRun(tx, auth, {
@@ -43,9 +42,13 @@ export async function archiveRoomStoppingRuns(
         if (!written.ok) throw new Error(`A removed run's state could not be written: ${written.error.code}`);
         runs += 1;
       } else if (await markRunStopped(tx, auth, { runId: run.id, stoppedBy: auth.userId })) {
-        // Stopped already by a person, it is theirs: the archive neither counts nor tells it.
+        // Stopped already by a person, it is theirs: the archive neither counts nor tells it, nor its approval.
         told.push(run.id);
         runs += 1;
+        // Its pending approval is cancelled when the run ends stopped (`endStoppedRun`), after it is told.
+        approvals += (await findRunApprovals(tx, auth, run.id)).filter(
+          (approval) => approval.status === "pending",
+        ).length;
       }
     }
     return { runs, approvals };
