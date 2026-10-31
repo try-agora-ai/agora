@@ -4,7 +4,7 @@ import { type ApiClient, fetchRoom } from "@/lib/api.ts";
 
 export type RoomPermissions = Pick<
   RoomResponse,
-  "canRename" | "canManageMembers" | "canManageAgents" | "canManageCollections"
+  "canRename" | "canManageMembers" | "canManageAgents" | "canManageCollections" | "canArchive" | "canRestore"
 >;
 
 const flagsOf = (room: Partial<RoomPermissions>): RoomPermissions => ({
@@ -12,15 +12,23 @@ const flagsOf = (room: Partial<RoomPermissions>): RoomPermissions => ({
   canManageMembers: room.canManageMembers ?? false,
   canManageAgents: room.canManageAgents ?? false,
   canManageCollections: room.canManageCollections ?? false,
+  canArchive: room.canArchive ?? false,
+  canRestore: room.canRestore ?? false,
 });
 
 // A removal or a suspension ends the person's view of the Room instead (#14, #310).
 const ROLE_CHANGES = new Set<RoomEvent["type"]>(["member.added", "member.promoted", "member.demoted"]);
 
-/** The seq of the last event of the log that changed the person's role in the Room, if any. */
-export const lastOwnRoleChange = (events: RoomEvent[], userId: string) =>
+/**
+ * The seq of the last event of the log that changed the person's role in the Room, if any. #441: or archived or
+ * restored the Room, which changes what everyone in it may do.
+ */
+export const lastPermissionChange = (events: RoomEvent[], userId: string) =>
   events.findLast(
-    (event) => ROLE_CHANGES.has(event.type) && "userId" in event.payload && event.payload.userId === userId,
+    (event) =>
+      event.type === "room.archived" ||
+      event.type === "room.restored" ||
+      (ROLE_CHANGES.has(event.type) && "userId" in event.payload && event.payload.userId === userId),
   )?.seq;
 
 /**
@@ -34,7 +42,7 @@ export function useRoomPermissions(
   events: RoomEvent[],
 ): RoomPermissions {
   const [permissions, setPermissions] = useState(() => flagsOf(room));
-  const ownChange = lastOwnRoleChange(events, userId);
+  const ownChange = lastPermissionChange(events, userId);
   useEffect(() => {
     if (ownChange === undefined) return;
     const controller = new AbortController();

@@ -286,6 +286,22 @@ export function Work({
   );
   const loadRooms = roomsReading.load;
 
+  // #441: the filter "Archived" of the list, read when it is shown and again each time it opens.
+  const [showArchived, setShowArchived] = useState(false);
+  const [archivedRooms, setArchivedRooms] = useState<ListedRoom[] | null>(null);
+  const [archivedError, setArchivedError] = useState<string | null>(null);
+  const archivedReading = useReadRetry(
+    useCallback((signal: AbortSignal) => fetchRooms(client, signal, { archived: "true" }), [client]),
+    (result) => {
+      if (result.ok) {
+        setArchivedError(null);
+        setArchivedRooms(result.value.rooms);
+      } else if (result.failure === "unauthenticated") onSignedOut();
+      else setArchivedError(failureText(result.failure));
+    },
+    showArchived,
+  );
+
   // #425: the Collections the person sees, for the tree of Library. A failed reading leaves the tree as it was.
   const [collections, setCollections] = useState<Array<{ id: string; name: string }> | null>(null);
   const collectionsReading = useReadRetry(
@@ -481,13 +497,20 @@ export function Work({
   }
 
   /**
-   * The person left the Room or was taken out of it: it leaves the list, and its address reads "Room not found". An
-   * Owner reads every Room (#21), so for them the Room is read again: read-only now, or not found if they also lost the
-   * role. A list asked before does not bring it back.
+   * The Room leaves the person's list: they left it or were taken out of it (`leftRoom`), or it was archived (#441). A
+   * list asked before does not bring it back.
    */
-  function leftRoom(id: string) {
+  function dropRoom(id: string) {
     membership.current.set(id, { member: false, at: ++clock.current });
     setRooms((listed) => listed?.filter((other) => other.id !== id) ?? null);
+  }
+
+  /**
+   * The person left the Room or was taken out of it: its address reads "Room not found". An Owner reads every Room
+   * (#21), so for them the Room is read again: read-only now, or not found if they also lost the role.
+   */
+  function leftRoom(id: string) {
+    dropRoom(id);
     if (workspace.role === "owner") {
       setRoomReads((reads) => reads + 1);
       return;
@@ -518,11 +541,22 @@ export function Work({
    * An Owner joined the Room they were reading (#21), here or in another tab: it joins their Rooms, first, as one just
    * created, and a list asked before does not take it out.
    */
-  function joinedRoom(joined: RoomResponse) {
+  function joinedRoom(joined: { id: string; name: string }) {
     membership.current.set(joined.id, { member: true, at: ++clock.current });
     // Nobody could mention them before they joined (#17): the Room comes without the "@".
     const listed: ListedRoom = { id: joined.id, name: joined.name, mentioned: false, access: "member" };
     setRooms((current) => [listed, ...(current ?? []).filter((other) => other.id !== joined.id)]);
+  }
+
+  /**
+   * #441: the open Room was archived, or restored, here or by someone else: it leaves the person's Rooms for Archived,
+   * or comes back, at once. A list asked for before does not put it back, nor take it out (`membership`).
+   */
+  function archivedRoom(id: string, name: string, archived: boolean) {
+    if (archived) dropRoom(id);
+    else joinedRoom({ id, name });
+    // The filter "Archived" reads its list again, shown or not.
+    void archivedReading.load();
   }
 
   /** The open Room was renamed (#115): the list shows the new name at once. */
@@ -601,10 +635,11 @@ export function Work({
         onOpenAccounts={() => go(ACCOUNTS_PATH)}
         user={user}
         workspace={workspace}
-        rooms={rooms}
-        roomsError={roomsError}
-        onRetryRooms={roomsReading.retry}
-        roomsPending={roomsReading.pending}
+        rooms={showArchived ? archivedRooms : rooms}
+        roomsError={showArchived ? archivedError : roomsError}
+        onRetryRooms={showArchived ? archivedReading.retry : roomsReading.retry}
+        roomsPending={showArchived ? archivedReading.pending : roomsReading.pending}
+        archivedRooms={{ shown: showArchived, onToggle: () => setShowArchived((shown) => !shown) }}
         selectedRoomId={route.kind === "room" ? roomId : null}
         onOpenRoom={openRoom}
         onOpenLibrary={() => go(AGENTS_PATH)}
@@ -654,6 +689,7 @@ export function Work({
             onSuspended={() => lostAccess(room.room.id, room.room.name)}
             onJoined={(name) => joinedRoom({ ...room.room, name })}
             onRenamed={(name) => renamedRoom(room.room.id, name)}
+            onArchived={(archived, name) => archivedRoom(room.room.id, name, archived)}
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
             onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
             onCreateAgent={() => go(NEW_AGENT_PATH)}
@@ -710,6 +746,7 @@ export function Work({
               go("/");
               onSessionChanged();
             }}
+            onRoomArchived={(archived) => archivedRoom(archived.id, archived.name, true)}
           />
         )}
         {!library && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (

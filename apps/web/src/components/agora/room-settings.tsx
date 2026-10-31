@@ -1,5 +1,5 @@
 import { RenameRoomBody, type RoomResponse, type RoomToolListResponse } from "@agora/contracts";
-import { Bot, ChevronRight, Pencil, Plus, UserPlus } from "lucide-react";
+import { Archive, Bot, ChevronRight, Pencil, Plus, UserPlus } from "lucide-react";
 import {
   type ComponentProps,
   type FormEvent,
@@ -67,6 +67,10 @@ type Props = {
   onRename: (name: string) => Promise<string | null>;
   /** An Owner who only reads the Room (#21): "Join Room" in the summary. */
   onJoin?: () => void;
+  /** #441: the Room is archived, read-only (#439). */
+  archived?: boolean;
+  /** "Archive Room", for who the API lets archive it: never in the General. Opens its confirmation. */
+  onArchive?: () => void;
 };
 
 const TITLES: Record<SettingsSection, string> = {
@@ -75,7 +79,7 @@ const TITLES: Record<SettingsSection, string> = {
   collections: "Collections",
   tools: "Tools",
   access: "Access",
-  leave: "Leave",
+  leave: "Leave and archive",
 };
 const MAX_NAME = RenameRoomBody.shape.name.maxLength ?? 80;
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -462,7 +466,7 @@ export function RoomSettings(props: Props) {
               )}
               {known === "leave" && (
                 <>
-                  <SectionHeading title="Leave" />
+                  <SectionHeading title="Leave and archive" />
                   {self ? (
                     <>
                       <Button
@@ -481,6 +485,26 @@ export function RoomSettings(props: Props) {
                     </>
                   ) : (
                     <p className="text-muted-foreground">You're not a member of this Room.</p>
+                  )}
+                  {/* #441: the archive, after leaving, as the Dust puts the lasting actions last. */}
+                  {props.archived ? (
+                    <p className="text-muted-foreground">
+                      This Room is archived. Everyone in it reads it, and nobody writes; an admin restores it from the
+                      bar under the conversation.
+                    </p>
+                  ) : (
+                    props.onArchive && (
+                      <>
+                        <Button variant="outline" className="self-start" onClick={props.onArchive}>
+                          <Archive aria-hidden />
+                          Archive Room
+                        </Button>
+                        <p className="text-muted-foreground">
+                          The Room becomes read-only and moves to Archived for everyone in it. Queued runs, runs in
+                          progress and pending approvals are canceled.
+                        </p>
+                      </>
+                    )
                   )}
                 </>
               )}
