@@ -53,6 +53,7 @@ export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";
 export { hasRoomCollections } from "./room-collections.repo.ts";
 export { listRoomSettingsTools } from "./room-settings-tools.ts";
+export { namesOfToolsInRoom } from "./room-step-tools.ts";
 export { listRoomTools, markToolNeedsReconnecting, type RoomTool } from "./room-tools.ts";
 export { listRunSkills, type RunSkill, runToolIds } from "./run-skills.ts";
 export {

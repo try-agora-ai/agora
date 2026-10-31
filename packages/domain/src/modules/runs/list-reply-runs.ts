@@ -1,9 +1,10 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
+import { namesOfToolsInRoom } from "../library/index.ts";
 import { canSeeRuns } from "../policy/index.ts";
 import { findEventsBySeqs, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
-import { findPostedRuns } from "./runs.repo.ts";
+import { findPostedRuns, listToolCalls } from "./runs.repo.ts";
 
 /** #666: the run behind an agent's reply, as the header of the reply shows it. */
 type ReplyRun = {
@@ -14,6 +15,16 @@ type ReplyRun = {
   steps: number;
   /** Whether the reader may open the run in Manage → Runs. */
   canSeeRun: boolean;
+  /**
+   * #667: the run's tool calls, in order: its searches, its waits and the operations of the Tools the Room may name
+   * (`namesOfToolsInRoom`). Never what was asked nor what came back.
+   */
+  toolCalls: Array<{
+    kind: "search" | "operation" | "wait";
+    toolName: string | null;
+    operation: string | null;
+    outcome: string;
+  }>;
 };
 
 /**
@@ -36,6 +47,14 @@ export async function listReplyRuns(
   );
   const runs = await findPostedRuns(deps.db, auth, input.roomId, replies);
   const canSeeRun = canSeeRuns(auth);
+  const calls = await listToolCalls(
+    deps.db,
+    auth,
+    runs.map((each) => each.id),
+  );
+  const toolNames = await namesOfToolsInRoom(deps.db, auth, input.roomId, [
+    ...new Set(calls.flatMap((call) => (call.toolId === null ? [] : [call.toolId]))),
+  ]);
   return ok(
     replies.flatMap((reply) => {
       // The newest run that posted for this agent and message: the one whose reply this is.
@@ -48,6 +67,13 @@ export async function listReplyRuns(
           durationMs: posted.finishedAt === null ? null : posted.finishedAt.getTime() - posted.createdAt.getTime(),
           steps: posted.steps,
           canSeeRun,
+          toolCalls: calls
+            .filter((call) => call.runId === posted.id)
+            .flatMap(({ kind, toolId, operation, outcome }): ReplyRun["toolCalls"] => {
+              if (toolId === null) return [{ kind, toolName: null, operation, outcome }];
+              const toolName = toolNames.get(toolId);
+              return toolName === undefined ? [] : [{ kind, toolName, operation, outcome }];
+            }),
         },
       ];
     }),

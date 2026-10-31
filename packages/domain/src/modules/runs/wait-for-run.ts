@@ -12,6 +12,7 @@ import {
   startAgentStep,
 } from "../rooms/index.ts";
 import { readActivityBoard, requestOrders } from "./activity-board.ts";
+import { recordToolCall } from "./record-tool-call.ts";
 import { replyEventId } from "./run-event-id.ts";
 import { findRun, type RunRecord } from "./runs.repo.ts";
 import { quoted } from "./search-tool.ts";
@@ -108,7 +109,7 @@ export async function waitForRunTool(
     parameters: { run: { description: "The run's id, as the activity board shows it (run_…)." } },
     async execute(args: Record<string, string>, signal: AbortSignal): Promise<AgentToolOutput> {
       const startedAt = performance.now();
-      const ended = (content: string, outcome: WaitOutcome, waited?: RunRecord): AgentToolOutput => {
+      const ended = async (content: string, outcome: WaitOutcome, waited?: RunRecord): Promise<AgentToolOutput> => {
         const waitedMs = Math.round(performance.now() - startedAt);
         // ADR-0014: ids, how it ended and how long; never the reply waited for.
         deps.logger.info("run tool called", {
@@ -118,6 +119,7 @@ export async function waitForRunTool(
           durationMs: waitedMs,
           outcome,
         });
+        await recordToolCall(deps, auth, { runId: input.runId, kind: "wait", toolId: null, operation: null, outcome });
         return { content, resultCount: outcome === "answered" ? 1 : 0, outcome, waitedMs };
       };
       const version = await findPermissionsVersion(deps.db, auth, input.roomId);

@@ -15,7 +15,7 @@ import {
   type RunStop,
 } from "../rooms/index.ts";
 import type { RunSpent } from "./run-budget.ts";
-import { run } from "./runs.schema.ts";
+import { run, runToolCall } from "./runs.schema.ts";
 
 /** How a done run ended (#19): its reply posted, or why the reply did not enter the Room. */
 export type DoneOutcome = "posted" | "requester_lost_access" | "agent_not_in_room" | "held";
@@ -494,4 +494,48 @@ export async function findPostedRuns(
       ),
     )
     .orderBy(desc(run.createdAt), desc(run.id));
+}
+
+/** #667: what a run's tool call was, as recorded; never what was asked nor what came back. */
+export type ToolCallRecord = {
+  runId: string;
+  kind: "search" | "operation" | "wait";
+  toolId: string | null;
+  operation: string | null;
+  outcome: string;
+};
+
+/** #667: records one tool call of a run, after it ended. */
+export async function insertToolCall(
+  db: Db | Tx,
+  auth: AuthContext,
+  call: ToolCallRecord & { id: string; at: Date },
+): Promise<void> {
+  await db.insert(runToolCall).values({
+    id: call.id,
+    workspaceId: auth.workspaceId,
+    runId: call.runId,
+    kind: call.kind,
+    toolId: call.toolId,
+    operation: call.operation,
+    outcome: call.outcome,
+    createdAt: call.at,
+  });
+}
+
+/** #667: the tool calls of the runs `runIds`, in the order they were recorded. */
+export async function listToolCalls(db: Db | Tx, auth: AuthContext, runIds: string[]): Promise<ToolCallRecord[]> {
+  if (runIds.length === 0) return [];
+  const rows = await db
+    .select({
+      runId: runToolCall.runId,
+      kind: runToolCall.kind,
+      toolId: runToolCall.toolId,
+      operation: runToolCall.operation,
+      outcome: runToolCall.outcome,
+    })
+    .from(runToolCall)
+    .where(and(inWorkspace(runToolCall.workspaceId, auth), inArray(runToolCall.runId, runIds)))
+    .orderBy(asc(runToolCall.position));
+  return rows.map((row) => ({ ...row, kind: row.kind as ToolCallRecord["kind"] }));
 }
