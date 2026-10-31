@@ -185,6 +185,7 @@ it("an account a run's server refused says Needs reconnecting and offers Reconne
   const row = await screen.findByRole("listitem", { name: "GitHub" });
 
   expect(within(row).getByText("Needs reconnecting")).toBeVisible();
+  expect(within(row).getByRole("button", { name: "Disconnect" })).toBeVisible();
   fireEvent.click(within(row).getByRole("button", { name: "Reconnect" }));
 
   await waitFor(() => expect(visited).toEqual([AUTHORIZE]));

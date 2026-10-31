@@ -147,12 +147,21 @@ export function OwnAccounts({ client, failureText, onSignedOut, navigate, toolRe
                   </>
                 )}
               </div>
-              <div className="flex w-36 shrink-0 justify-end">
+              <div className="flex min-w-36 shrink-0 justify-end gap-2">
                 {tool.connectedAt === null || tool.needsReconnecting ? (
-                  <Button disabled={busy !== null} onClick={() => void connect(tool)}>
-                    <LogIn aria-hidden />
-                    {tool.connectedAt === null ? "Connect" : "Reconnect"}
-                  </Button>
+                  <>
+                    {/* #625: an account to reconnect may also just leave. */}
+                    {tool.needsReconnecting && (
+                      <Button variant="outline" disabled={busy !== null} onClick={() => void disconnect(tool)}>
+                        <Unplug aria-hidden />
+                        Disconnect
+                      </Button>
+                    )}
+                    <Button disabled={busy !== null} onClick={() => void connect(tool)}>
+                      <LogIn aria-hidden />
+                      {tool.connectedAt === null ? "Connect" : "Reconnect"}
+                    </Button>
+                  </>
                 ) : (
                   <Button variant="outline" disabled={busy !== null} onClick={() => void disconnect(tool)}>
                     <Unplug aria-hidden />
