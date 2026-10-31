@@ -4,6 +4,7 @@ import { type CSSProperties, Suspense, useCallback, useEffect, useRef, useState 
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
+import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
@@ -42,6 +43,7 @@ import {
   CONNECTIONS_PATH,
   collectionPath,
   libraryPageOf,
+  NEW_AGENT_PATH,
   roomPath,
   routeOf,
   TOOLS_PATH,
@@ -535,6 +537,7 @@ export function Work({
             onRenamed={(name) => renamedRoom(room.room.id, name)}
             // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
             onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
+            onCreateAgent={() => go(NEW_AGENT_PATH)}
             banner={banner}
           />
         )}
@@ -577,6 +580,7 @@ export function Work({
                   description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
                 >
                   {newRoom("default")}
+                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
                 </WorkEmptyState>
               )}
               {route.kind === "home" && rooms !== null && rooms.length > 0 && reopening === null && (
@@ -586,6 +590,7 @@ export function Work({
                   description="Pick a Room from the list to continue, or start a new one."
                 >
                   {newRoom("outline")}
+                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
                 </WorkEmptyState>
               )}
             </div>

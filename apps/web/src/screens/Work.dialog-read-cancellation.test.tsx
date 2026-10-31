@@ -35,7 +35,8 @@ it.each([
     await screen.findByRole("button", { name: "Add agent" });
     fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
     const panel = screen.getByRole("complementary", { name: "Room settings" });
-    // The panel reads the Room's Collections for itself while it is open: only what the steps read counts.
+    // Only what the steps read counts: the panel reads the Room's Collections for itself while it is open, and the empty
+    // Room reads the agents for Create your first agent (#647).
     await act(async () => undefined);
     const before = api.signals.length;
     const readings = () =>

@@ -2,7 +2,7 @@ import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { ProviderReturn } from "@/lib/connections.ts";
-import { COLLECTIONS_PATH, collectionPath, type Route } from "@/lib/route.ts";
+import { AGENTS_PATH, COLLECTIONS_PATH, collectionPath, type Route, TOOLS_PATH } from "@/lib/route.ts";
 import { AgentCatalog } from "./agent-catalog.tsx";
 import { CollectionEditor } from "./collection-editor.tsx";
 import { CollectionList } from "./collection-list.tsx";
@@ -45,8 +45,19 @@ export function LibraryArea({
   // The `key`s remount the page and the editor when the address names another Collection, so nothing read for the one
   // before stays on screen.
   switch (route.kind) {
+    // The same element for both: closing New agent keeps the catalog as read.
     case "agents":
-      return <AgentCatalog {...common} workspaceName={workspace.name} />;
+    case "new-agent":
+      return (
+        <AgentCatalog
+          {...common}
+          workspaceName={workspace.name}
+          creating={route.kind === "new-agent"}
+          onCreatingClosed={() => go(AGENTS_PATH)}
+          // Library → Tools is the Owners' (#390): anyone else would land on Page not found.
+          onOpenTools={workspace.role === "owner" ? () => go(TOOLS_PATH) : undefined}
+        />
+      );
     case "collections":
       return (
         <CollectionList

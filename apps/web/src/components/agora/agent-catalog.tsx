@@ -40,6 +40,12 @@ type Props = {
   onSignedOut: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
+  /** #647: the address is New agent, whose editor opens once the catalog says the person may create agents. */
+  creating?: boolean;
+  /** #647: Library → Tools, for who may open it (an Owner); the editor's empty Tools section links to it. */
+  onOpenTools?: () => void;
+  /** Leaves the address of New agent: its editor closed, or the person may not create agents. */
+  onCreatingClosed?: () => void;
 };
 
 type Catalog = { agents: AgentResponse[]; canCreate: boolean };
@@ -84,7 +90,16 @@ function archiveConsequence(rooms: AgentRoomsResponse | null): string {
  * Sheet. Anyone in the workspace sees it;
  * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
-export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, banner }: Props) {
+export function AgentCatalog({
+  client,
+  workspaceName,
+  failureText,
+  onSignedOut,
+  banner,
+  creating = false,
+  onCreatingClosed,
+  onOpenTools,
+}: Props) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>("Workspace");
@@ -101,6 +116,17 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
   /** #390: the workspace's Tools to pick, read each time the form opens; `undefined` while being read. */
   const [toolChoices, setToolChoices] = useState<AgentToolChoiceListResponse["tools"] | "failed" | undefined>();
   const formOpen = form !== null;
+  const canCreate = catalog?.canCreate;
+  useEffect(() => {
+    if (!creating || canCreate === undefined) return;
+    if (canCreate) setForm("new");
+    else onCreatingClosed?.();
+  }, [creating, canCreate, onCreatingClosed]);
+
+  function closeForm() {
+    setForm(null);
+    if (creating) onCreatingClosed?.();
+  }
   const [models, setModels] = useState<ModelListResponse["models"]>([]);
   const [modelsError, setModelsError] = useState<string | null>(null);
 
@@ -272,7 +298,8 @@ export function AgentCatalog({ client, workspaceName, failureText, onSignedOut, 
           }
           tools={toolChoices}
           workspaceName={workspaceName}
-          onClose={() => setForm(null)}
+          onOpenTools={onOpenTools}
+          onClose={closeForm}
           onSave={save}
         />
       )}
