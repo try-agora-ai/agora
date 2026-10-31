@@ -13,10 +13,10 @@ import {
   restoreSkill,
 } from "@/lib/api.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
-import { ConnectionNotFound } from "./connection-page.tsx";
 import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
+import { LibraryNotFound } from "./library-not-found.tsx";
 import { SkillEditor } from "./skill-editor.tsx";
 
 type Props = {
@@ -85,15 +85,7 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
     </Button>
   );
   if (state === "missing") {
-    return (
-      <ConnectionNotFound
-        action={
-          <Button variant="outline" onClick={onBack}>
-            Go to Skills
-          </Button>
-        }
-      />
-    );
+    return <LibraryNotFound destination="Skills" onBack={onBack} />;
   }
   if (skill === null) {
     return (

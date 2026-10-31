@@ -14,7 +14,6 @@ import {
 } from "@/lib/api.ts";
 import { listMemory, useRemembered } from "@/lib/list-memory.ts";
 import { AGENT_TABS, AgentList, type AgentTab } from "./agent-list.tsx";
-import { AgentProfile } from "./agent-profile.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
@@ -29,6 +28,8 @@ type Props = {
   banner?: ReactNode;
   /** #431: New agent and Edit open the agent's editor, a page of its own. */
   onNew: () => void;
+  /** #429: an agent opens its page. */
+  onOpen: (agent: AgentResponse) => void;
   onEdit: (agent: AgentResponse) => void;
 };
 
@@ -73,16 +74,15 @@ const remembered = listMemory<Catalog>();
 
 /**
  * Library → Agents (#16), as the Library list of agora-design-system#8 draws it (#423, #424): the agents of the
- * workspace in two filters, Workspace and Archived, with search by name and description, and each agent's profile in a
- * Sheet. Anyone in the workspace sees it;
+ * workspace in two filters, Workspace and Archived, with search by name and description; each agent opens its page
+ * (#429). Anyone in the workspace sees it;
  * "New agent", "Edit", "Archive" and "Restore" show only to who may use them, and the API decides again.
  */
-export function AgentCatalog({ client, failureText, onSignedOut, banner, onNew, onEdit }: Props) {
+export function AgentCatalog({ client, failureText, onSignedOut, banner, onNew, onOpen, onEdit }: Props) {
   const [catalog, setCatalog] = useRemembered(remembered);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>("Workspace");
   const [query, setQuery] = useState("");
-  const [profile, setProfile] = useState<AgentResponse | null>(null);
   const [archiving, setArchiving] = useState<AgentResponse | null>(null);
   /** The Rooms of the agent being archived, once read (#17); `null` while reading or when it failed. */
   const [archivingRooms, setArchivingRooms] = useState<(AgentRoomsResponse & { agentId: string }) | null>(null);
@@ -202,29 +202,13 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner, onNew, 
             query={query}
             noAgents={catalog.agents.length === 0}
             onClearSearch={() => setQuery("")}
-            onOpen={setProfile}
+            onOpen={onOpen}
             onEdit={onEdit}
             onArchive={confirmArchive}
             onRestore={(agent) => void restore(agent)}
           />
         )}
       </div>
-      <AgentProfile
-        agent={profile}
-        onClose={() => setProfile(null)}
-        onEdit={(agent) => {
-          setProfile(null);
-          onEdit(agent);
-        }}
-        onArchive={(agent) => {
-          setProfile(null);
-          confirmArchive(agent);
-        }}
-        onRestore={(agent) => {
-          setProfile(null);
-          void restore(agent);
-        }}
-      />
       <ConfirmDialog
         open={archiving !== null}
         onClose={() => {
