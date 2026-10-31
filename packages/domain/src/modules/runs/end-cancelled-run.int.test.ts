@@ -88,6 +88,8 @@ it("a cancelled run with only blanks posts nothing, and its line is listed until
         reason: "nothing_posted",
         canDismiss: true,
         canRetry: false,
+        canSeeRun: false,
+        canEditAgent: false,
       },
     ],
   });

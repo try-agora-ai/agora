@@ -118,6 +118,18 @@ it("wires subscription flags into the workspace catalog", async () => {
   ).toEqual(["gpt-5", "gpt-5-mini", "gpt-4.1"]);
 });
 
+// fails if: OPENAI_MODELS does not narrow the catalog, or a mistyped model starts the API anyway (#646)
+it("offers only the OpenAI models OPENAI_MODELS enables", async () => {
+  const { logger } = makeTestDeps();
+  const deps = apiDeps(loadConfig({ ...env, NODE_ENV: "development", OPENAI_MODELS: " gpt-5-mini, " }), logger);
+  expect(
+    (await Promise.all(deps.modelProviders.map((provider) => provider.listModels()))).flat().map((model) => model.id),
+  ).toEqual(["gpt-5-mini"]);
+  expect(() =>
+    createDeps(loadConfig({ ...env, NODE_ENV: "development", OPENAI_MODELS: "gpt-5-nano" }), logger),
+  ).toThrow("Unknown OpenAI models: gpt-5-nano");
+});
+
 // fails if: the API's own Tools' client reaches a server on this machine that development did not allow, or does not
 // reach one it allowed (#382, ADR-0063)
 it("the API's client of the Tools refuses a host of this machine unless TOOL_SERVER_ALLOWED_HOSTS names it", async () => {

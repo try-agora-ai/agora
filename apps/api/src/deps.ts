@@ -26,6 +26,8 @@ import { tracedToolServer } from "./traced-tool-server.ts";
 /** The dependencies of the running API, and of the commands that act as it (the sample data). */
 export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger): Deps {
   const errorOptions = { fullErrorStack: config.fullErrorStack };
+  // Before any connection opens: a model the catalog does not know stops the start (#646).
+  const modelProviders = [createOpenAiModels(config.openAiModels), ...createSubscriptionModels(config.subscriptions)];
   const db = createDb({
     url: config.databaseUrl,
     onPoolError: (error) => logger.error("postgres pool error", errorFields(error, errorOptions)),
@@ -44,7 +46,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     clock: systemClock,
     logger,
     mailer,
-    modelProviders: [createOpenAiModels(), ...createSubscriptionModels(config.subscriptions)],
+    modelProviders,
     runLauncher: createTemporalRunLauncher(config.temporal),
     // #332: a call to the Core goes on in the trace of the request that made it.
     libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),

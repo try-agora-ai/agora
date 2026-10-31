@@ -1,6 +1,6 @@
 /**
  * Where in Work the address points: the home, one Room by its public id, a Room address whose id cannot be read,
- * which is shown like a Room that does not exist, Library → Agents, Library → Collections: the list, New
+ * which is shown like a Room that does not exist, Library → Agents with New agent (#647) and an agent's editor (#431), Library → Collections: the list, New
  * collection, one Collection by its public id and its editor (#258), or Library → Connections: the list, Files and
  * one Connection by its public id (#257), or Library → Tools: the list and one Tool by its public id (#390).
  */
@@ -9,6 +9,8 @@ export type Route =
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
   | { kind: "agents" }
+  | { kind: "new-agent" }
+  | { kind: "edit-agent"; agentId: string }
   | { kind: "collections" }
   | { kind: "new-collection" }
   | { kind: "collection"; collectionId: string }
@@ -20,6 +22,8 @@ export type Route =
   | { kind: "tool"; toolId: string };
 
 export const AGENTS_PATH = "/library/agents";
+/** #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads. */
+export const NEW_AGENT_PATH = `${AGENTS_PATH}/new`;
 export const COLLECTIONS_PATH = "/library/collections";
 export const CONNECTIONS_PATH = "/library/connections";
 export const TOOLS_PATH = "/library/tools";
@@ -30,10 +34,15 @@ const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
 const COLLECTION_PATH = /^\/library\/collections\/([^/]+)(\/edit)?\/?$/;
 const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
 const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
+const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
 
 export function routeOf(pathname: string): Route {
   const path = pathname.replace(/\/$/, "");
   if (path === AGENTS_PATH) return { kind: "agents" };
+  if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
+  const editAgent = EDIT_AGENT_PATH.exec(pathname);
+  // An id that is not one reads as an agent that does not exist, as the API answers it.
+  if (editAgent?.[1]) return { kind: "edit-agent", agentId: safeDecode(editAgent[1]) ?? editAgent[1] };
   if (path === COLLECTIONS_PATH) return { kind: "collections" };
   if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
@@ -66,6 +75,8 @@ export function routeOf(pathname: string): Route {
 export function libraryPageOf(route: Route): "agents" | "collections" | "connections" | "tools" | null {
   switch (route.kind) {
     case "agents":
+    case "new-agent":
+    case "edit-agent":
       return "agents";
     case "collections":
     case "new-collection":
@@ -88,6 +99,8 @@ export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)
 
 export const collectionPath = (collectionId: string) => `${COLLECTIONS_PATH}/${encodeURIComponent(collectionId)}`;
 
+export const editAgentPath = (agentId: string) => `${AGENTS_PATH}/${encodeURIComponent(agentId)}/edit`;
+
 export const toolPath = (toolId: string) => `${TOOLS_PATH}/${encodeURIComponent(toolId)}`;
 
 export const connectionPath = (connectionId: string) => `${CONNECTIONS_PATH}/${encodeURIComponent(connectionId)}`;
@@ -108,6 +121,18 @@ export const ALL_ROOMS_PATH = "/manage/rooms";
 
 /** Manage → Runs, only for Owners (#22). */
 export const RUNS_PATH = "/manage/runs";
+
+const RUN_PATH = /^\/manage\/runs\/([^/]+)\/?$/;
+
+/** #648: Manage → Runs with the detail of one run open, where the line of a run that failed in a Room leads. */
+export const runPath = (runId: string) => `${RUNS_PATH}/${encodeURIComponent(runId)}`;
+
+/** Whether the address is Manage → Runs, with the run whose detail it opens (#648); `null` anywhere else. */
+export function runsRouteOf(pathname: string): { runId: string | null } | null {
+  if (pathname.replace(/\/$/, "") === RUNS_PATH) return { runId: null };
+  const run = RUN_PATH.exec(pathname);
+  return run?.[1] ? { runId: safeDecode(run[1]) ?? run[1] } : null;
+}
 
 /** Manage is for Owners only; All rooms and Runs have their addresses, and any other address under Manage opens People. */
 export const isManagePath = (pathname: string) => pathname === "/manage" || pathname.startsWith("/manage/");

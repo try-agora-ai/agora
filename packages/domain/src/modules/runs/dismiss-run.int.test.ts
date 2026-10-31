@@ -92,6 +92,8 @@ it("who asked dismisses the line of a run that failed: once in the log, and no l
       status: "failed",
       canDismiss: false,
       canRetry: false,
+      canSeeRun: false,
+      canEditAgent: false,
     },
   ]);
   expect(first).toEqual({ ok: true, value: { dismissed: true } });

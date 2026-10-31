@@ -1,7 +1,9 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
-import { canDismissRun, canRetryRun } from "../policy/index.ts";
+import { findAgentSummaries } from "../agents/index.ts";
+import { findAgentManager } from "../identity/index.ts";
+import { canDismissRun, canManageAgents, canRetryRun, canSeeRuns } from "../policy/index.ts";
 import { isRunLimit, type RoomNotFound, type RunLimit, requireRoomAccess } from "../rooms/index.ts";
 import { findUndismissedRuns } from "./runs.repo.ts";
 
@@ -18,6 +20,12 @@ export type RunNeedingAttention = {
   /** #632: whether the reader may dismiss the line and try the run again, so the web shows only what they may do. */
   canDismiss: boolean;
   canRetry: boolean;
+  /**
+   * #648: on a run that did not respond, whether the reader may open it in Runs, where why it failed is (ADR-0040),
+   * and edit its agent, so the line links only where the reader may go.
+   */
+  canSeeRun: boolean;
+  canEditAgent: boolean;
 } & (
   | { status: "limit_reached"; reason: RunLimit }
   | { status: "failed" }
@@ -37,17 +45,29 @@ export async function listRunsNeedingAttention(
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
   const runs = await findUndismissedRuns(deps.db, auth, input.roomId);
+  const [manager, agents] = await Promise.all([
+    findAgentManager(deps.db, auth),
+    findAgentSummaries(deps.db, auth, [...new Set(runs.map((run) => run.agentId))]),
+  ]);
+  const mayEdit = (agentId: string) => {
+    const agent = agents.get(agentId);
+    // An archived agent is not edited (#17); it is restored first.
+    return manager !== undefined && agent !== undefined && !agent.archived && canManageAgents(manager, agent);
+  };
   return ok(
     runs.map((run) => {
       const facts = { ...access.value, requestedBy: run.requestedBy };
+      const stopped = run.status === "cancelled";
       const base = {
         runId: run.id,
         agentId: run.agentId,
         triggerSeq: run.triggerSeq,
         requestedBy: run.requestedBy,
         canDismiss: canDismissRun(auth, facts),
-        // ADR-0040: a cancelled run was stopped by someone, and keeps only Dismiss.
-        canRetry: run.status !== "cancelled" && canRetryRun(auth, facts),
+        // ADR-0040: a cancelled run was stopped by someone, and keeps only Dismiss; #648, no failure to see either.
+        canRetry: !stopped && canRetryRun(auth, facts),
+        canSeeRun: !stopped && canSeeRuns(auth),
+        canEditAgent: !stopped && mayEdit(run.agentId),
       };
       // The check constraints give a run stopped at a limit one of the limits.
       if (run.status === "limit_reached" && isRunLimit(run.outcome)) {

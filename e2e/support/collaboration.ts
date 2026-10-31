@@ -33,6 +33,10 @@ export const test = base.extend<{ signIn: SignIn }>({
 });
 
 export const conversation = (page: Page) => page.getByRole("log", { name: "Conversation" });
+/** The faces of who else has the Room open, the button that opens Room settings at People (#635). */
+export const online = (page: Page) => page.getByRole("button", { name: /^View members:/ });
+/** One face among them, by the name in its title. */
+export const onlineFace = (page: Page, name: string) => online(page).locator(`[title="${name}"]`);
 
 /** The texts of the conversation's messages, people's and agents' alike. */
 export const messages = (page: Page) => conversation(page).getByTestId("message-text");
@@ -121,10 +125,11 @@ export async function tick(checkbox: Locator) {
  */
 export async function syncedSource(page: Page, source: "Notion" | "Google Drive", root: string) {
   await page.goto("/library/connections");
-  const row = page.getByRole("listitem", { name: source, exact: true });
-  await expect(row.getByRole("button", { name: /^(Connect|Manage)$/ })).toBeVisible();
-  if (await row.getByRole("button", { name: "Connect", exact: true }).isVisible()) {
-    await row.getByRole("button", { name: "Connect", exact: true }).click();
+  // #426: the list shows only the Connections there are, and Files always: once Files shows, the list was read.
+  await expect(page.getByRole("listitem", { name: "Files", exact: true })).toBeVisible();
+  if ((await page.getByRole("listitem", { name: source, exact: true }).count()) === 0) {
+    await page.getByRole("button", { name: "Add Connection" }).click();
+    await page.getByRole("menuitem", { name: new RegExp(`^${source}`) }).click();
     await page
       .getByRole("dialog", { name: `Connect ${source}` })
       .getByRole("button", { name: `Continue to ${source === "Notion" ? "Notion" : "Google"}` })

@@ -20,6 +20,8 @@ type Props =
       /** Whether Room settings is open; the name and the gear open it, at People, and close it. */
       settingsOpen: boolean;
       toggleSettings: (trigger: HTMLElement) => void;
+      /** #635: the online faces open Room settings at People, wherever it was. */
+      showPeople?: (trigger: HTMLElement) => void;
       /** The gear, which takes the focus back when the panel opened by the address closes. */
       settingsRef?: Ref<HTMLButtonElement>;
     };
@@ -52,11 +54,12 @@ export function WorkHeader(props: Props) {
         props.action
       ) : (
         <>
-          <PeopleGroup who="online" people={props.online} />
+          <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
           <Button
             variant="ghost"
             size="icon"
-            className="size-9 aria-expanded:bg-secondary"
+            // #419: open or closed, the gear is the icon alone.
+            className="size-9 aria-expanded:bg-transparent aria-expanded:text-primary"
             ref={props.settingsRef}
             aria-label="Room settings"
             aria-expanded={props.settingsOpen}

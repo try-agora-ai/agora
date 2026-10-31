@@ -100,12 +100,12 @@ test("the seven steps of the demo", async ({ browser }) => {
     roomPath = new URL(page.url()).pathname;
 
     await conversation(page).getByRole("button", { name: "Add people" }).click();
-    const people = page.getByRole("dialog", { name: "Add people" });
+    const people = page.getByRole("region", { name: /^Add people to / });
     // The checkbox is visually hidden; a person clicks the row with the name.
     await people.getByText("julia@northwind.test").click();
     await people.getByRole("button", { name: "Add 1 member" }).click();
     await conversation(page).getByRole("button", { name: "Add agent" }).click();
-    const agents = page.getByRole("dialog", { name: "Add agent" });
+    const agents = page.getByRole("region", { name: /^Add agents to / });
     await agents.getByText("Summarizes what the Room agreed on.").click();
     await agents.getByRole("button", { name: "Add 1 agent" }).click();
     await expect(conversation(page).getByText("Igor Santos added Atlas")).toBeVisible();

@@ -44,6 +44,8 @@ type Props = {
   typingNames: string[];
   /** Who can be mentioned now: the Room's agents not archived, then its people (#17). */
   candidates: MentionTarget[];
+  /** #649: the composer starts with this mention and a space, as "Try it in a Room" opens the Room. */
+  initialMention?: MentionTarget;
   /** "View Room members", at the foot of the list. */
   onViewMembers: () => void;
   ref?: Ref<ComposerHandle>;
@@ -60,6 +62,15 @@ function refusalOf(text: string): string | null {
   if (text.trim() === "") return EMPTY_TEXT;
   if (text.trim().length > MAX_MESSAGE_LENGTH) return TOO_LONG_TEXT;
   return null;
+}
+
+/** A draft that is the mention alone, chosen as from the list, and a space after it. */
+function draftMentioning(target: MentionTarget): Draft {
+  const text = `@${target.name}`;
+  return {
+    text: `${text} `,
+    mentions: [{ type: target.type, id: target.id, start: 0, end: text.length, origin: "list" }],
+  };
 }
 
 /** The State of Room / Composer in the library; Refused is a message the API gave back, with its reason. */
@@ -120,8 +131,17 @@ function MentionHighlights({ draft, scrollTop }: { draft: Draft; scrollTop: numb
  * the mention button, opens the list of who can be mentioned; a name written whole by hand becomes a mention too.
  * Nothing runs before the message is sent: a mention is part of the draft until then.
  */
-export function Composer({ roomName, onSend, onDraftChange, typingNames, candidates, onViewMembers, ref }: Props) {
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+export function Composer({
+  roomName,
+  onSend,
+  onDraftChange,
+  typingNames,
+  candidates,
+  onViewMembers,
+  initialMention,
+  ref,
+}: Props) {
+  const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
   const [caret, setCaret] = useState(0);
   const [refusal, setRefusal] = useState<string | null>(null);
   // The `@` whose list the person closed with Esc; it opens again once the draft changes.

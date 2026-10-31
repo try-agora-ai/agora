@@ -10,7 +10,9 @@ import { type ApiClient, dismissRun, fetchRunsNeedingAttention, retryRun } from 
 export type RunNeedingAttention = RunsNeedingAttentionResponse["runs"][number];
 
 /** A line as the log tells it, before the list says what the person may do with it. */
-type Line<Run = RunNeedingAttention> = Run extends unknown ? Omit<Run, "canDismiss" | "canRetry"> : never;
+type Line<Run = RunNeedingAttention> = Run extends unknown
+  ? Omit<Run, "canDismiss" | "canRetry" | "canSeeRun" | "canEditAgent">
+  : never;
 
 type Options = { client: ApiClient; roomId: string; userId: string; events: RoomEvent[] };
 
@@ -34,7 +36,8 @@ function readList(client: ApiClient, roomId: string, answer: (runs: RunNeedingAt
  * (#233). Both reads only add runs and dismissals, so their order does not matter. `dismiss` and `retry` take the
  * line away at once, so a second click finds nothing to click, and put it back only if the API refused.
  *
- * #632: whether the person may dismiss a line or try it again comes only from the API's list, never from roles here.
+ * #632: whether the person may dismiss a line or try it again, and #648 open its run in Runs or edit its agent, comes
+ * only from the API's list, never from roles here.
  * After the first answer, the list is read again when the log brings a line it did not have, or a change of the
  * person's role in the Room newer than the log at that answer; until then such a line offers neither. Opening the
  * Room reads it once (#470).
@@ -70,6 +73,8 @@ export function useRunsNeedingAttention({ client, roomId, userId, events }: Opti
       ...run,
       canDismiss: allowed.get(run.runId)?.canDismiss ?? false,
       canRetry: allowed.get(run.runId)?.canRetry ?? false,
+      canSeeRun: allowed.get(run.runId)?.canSeeRun ?? false,
+      canEditAgent: allowed.get(run.runId)?.canEditAgent ?? false,
     }));
   const unlisted = runs
     .filter((run) => !allowed.has(run.runId))
