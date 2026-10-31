@@ -56,5 +56,6 @@ window.matchMedia ??= (query: string): MediaQueryList => ({
   dispatchEvent: () => false,
 });
 
-// jsdom has no layout; the production browser audit verifies mention scrolling and reduced motion.
-Element.prototype.scrollIntoView ??= () => undefined;
+// jsdom has no layout; the production browser audit verifies mention scrolling and reduced motion. #420: it answers a
+// Promise, as Chrome does, so an effect that returns what it answers fails here as it does in the browser.
+Element.prototype.scrollIntoView ??= () => Promise.resolve();

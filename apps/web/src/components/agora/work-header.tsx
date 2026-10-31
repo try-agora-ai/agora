@@ -1,5 +1,5 @@
 import { ChevronDown, Settings } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { PeopleGroup } from "./people-group.tsx";
 
@@ -20,6 +20,8 @@ type Props =
       /** Whether Room settings is open; the name and the gear open it, at People, and close it. */
       settingsOpen: boolean;
       toggleSettings: (trigger: HTMLElement) => void;
+      /** The gear, which takes the focus back when the panel opened by the address closes. */
+      settingsRef?: Ref<HTMLButtonElement>;
     };
 
 /**
@@ -55,6 +57,7 @@ export function WorkHeader(props: Props) {
             variant="ghost"
             size="icon"
             className="size-9 aria-expanded:bg-secondary"
+            ref={props.settingsRef}
             aria-label="Room settings"
             aria-expanded={props.settingsOpen}
             onClick={(event) => props.toggleSettings(event.currentTarget)}

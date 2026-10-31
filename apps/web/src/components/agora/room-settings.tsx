@@ -157,6 +157,13 @@ export function RoomSettings(props: Props) {
                 value={draft}
                 maxLength={MAX_NAME}
                 onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  // Esc here cancels the rename only; the panel stays as it was.
+                  if (event.key !== "Escape" || saving) return;
+                  event.stopPropagation();
+                  setDraft(null);
+                  setRenameError(null);
+                }}
               />
               {renameError !== null && (
                 <p role="alert" className="text-xs text-destructive">

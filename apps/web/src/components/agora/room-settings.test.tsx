@@ -149,3 +149,33 @@ it("closing with the X or Esc gives the focus back to what opened the panel", as
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room settings" })).toBeNull());
   expect(document.activeElement).toBe(name);
 });
+
+// fails if: a panel opened by the address leaves the focus on the page when it closes
+it.each(["X", "Esc"])("opened by the address, closing with %s gives the focus to the gear", async (how) => {
+  window.history.replaceState(null, "", `/rooms/${ROOM_ID}?panel=settings&section=people`);
+  renderRoom(BEA, NO_FLAGS);
+
+  const settings = await panel();
+  if (how === "X") fireEvent.click(within(settings).getByRole("button", { name: "Close Room settings" }));
+  else fireEvent.keyDown(settings, { key: "Escape" });
+
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room settings" })).toBeNull());
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Room settings" }));
+});
+
+// fails if: Esc in the name field closes the panel, or keeps the name being typed
+it("Esc in the Room name field cancels the rename and keeps the panel open where it was", async () => {
+  window.history.replaceState(null, "", `/rooms/${ROOM_ID}?panel=settings&section=collections`);
+  renderRoom(ADA, ALL_FLAGS);
+  const settings = await panel();
+  fireEvent.click(within(settings).getByRole("button", { name: "Rename Room" }));
+  const field = within(settings).getByRole("textbox", { name: "Room name" });
+  fireEvent.change(field, { target: { value: "Something else" } });
+
+  fireEvent.keyDown(field, { key: "Escape" });
+
+  expect(within(settings).queryByRole("textbox", { name: "Room name" })).toBeNull();
+  expect(within(settings).getByRole("heading", { name: "Launch plan" })).toBeTruthy();
+  expect(screen.getByRole("complementary", { name: "Room settings" })).toBe(settings);
+  expect(within(settings).getByRole("button", { name: "Collections" })).toHaveAttribute("aria-current", "location");
+});

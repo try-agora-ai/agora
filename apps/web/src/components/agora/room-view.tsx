@@ -88,6 +88,7 @@ export function RoomView({
   // what opened it (the name, the gear or the faces).
   const [settings, setSettings] = useState<SettingsSection | null>(() => settingsSectionOf(window.location.search));
   const settingsOpener = useRef<HTMLElement | null>(null);
+  const settingsGear = useRef<HTMLButtonElement>(null);
   const showSettings = (section: SettingsSection, opener: Element | null = document.activeElement) => {
     // A click does not focus a button in every browser: the trigger comes with it when it can.
     if (settings === null && opener instanceof HTMLElement) settingsOpener.current = opener;
@@ -97,7 +98,10 @@ export function RoomView({
   const closeSettings = () => {
     setSettings(null);
     showSettingsSection(null);
-    settingsOpener.current?.focus();
+    // Opened by the address, nothing opened it here: the gear takes the focus.
+    const opener = settingsOpener.current;
+    settingsOpener.current = null;
+    (opener?.isConnected ? opener : settingsGear.current)?.focus();
   };
   const showMembers = () => showSettings("people");
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
@@ -390,6 +394,7 @@ export function RoomView({
           title={roomName}
           online={active.filter((member) => member.userId !== user.id && present.has(member.userId))}
           settingsOpen={settings !== null}
+          settingsRef={settingsGear}
           toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
         />
         {banner}
