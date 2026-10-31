@@ -12,7 +12,7 @@ import {
   toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { changeRunState, endRunWithoutReply } from "@agora/domain";
+import { changeRunState, createCollection, endRunWithoutReply } from "@agora/domain";
 import {
   askApproval,
   type FakeLinearMcpServer,
@@ -135,7 +135,12 @@ async function scenario() {
   const olgaPerson = await person(olga, "owner");
   const bobSession = await signIn(deps, "google", bob);
   await post(app, bobSession, "/workspaces", { name: "Globex" });
+  // A Collection of the workspace not linked to the Room, for the Room to refuse.
+  const dataSourceId = deps.libraryIndex.addDataSource(workspaceId, { name: "Engineering wiki", kind: "notion" });
+  const collection = await createCollection(deps, owner, { name: "Engineering", items: [{ dataSourceId }] });
+  if (!collection.ok) throw new Error(collection.error.code);
   return {
+    collectionId: toPublicId("collection", collection.value.id),
     app,
     session,
     roomId,
@@ -227,6 +232,10 @@ it("an archived Room refuses every write with room_archived, and is still read",
       post(app, session, `/rooms/${roomId}/access-requests`, { eventId: nextEventId(), userId: s.cal.userId }),
     ],
     ["agent", post(app, session, `/rooms/${roomId}/agents`, { eventId: nextEventId(), agentId: s.irisId })],
+    [
+      "Collection",
+      post(app, session, `/rooms/${roomId}/collections`, { eventId: nextEventId(), collectionId: s.collectionId }),
+    ],
     [
       "rename",
       app.request(`/rooms/${roomId}`, {
