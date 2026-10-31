@@ -451,6 +451,18 @@ it("while Set up connection checks the token, the dialog says Connecting and wha
   );
 });
 
+// fails if: a token left empty, or only spaces, is sent instead of asked for (#717: on Add MCP server)
+it("Set up connection asks for the token and the account before anything is sent", async () => {
+  const { api } = await openAdd({ "/api/library/tools": NO_TOOLS });
+  type("Token", "   ");
+
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
+
+  expect(within(addDialog()).getByLabelText("Token")).toHaveAccessibleDescription("Paste the token.");
+  expect(within(addDialog()).getByLabelText("Account")).toHaveAccessibleDescription("Enter the account.");
+  expect(api.bodies).toEqual([]);
+});
+
 // fails if: another MCP server is not sent by the name and address typed
 it("adding another MCP server sends the name and address typed, with its token", async () => {
   const docs = { ...DOCS_SEARCH, operations: [operation("search", "write", true)] };
