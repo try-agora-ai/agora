@@ -1,6 +1,7 @@
 import type { MeResponse, RoomEvent } from "@agora/contracts";
-import { Hash } from "lucide-react";
-import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, Hash } from "lucide-react";
+import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useQuoteNavigation } from "@/hooks/use-quote-navigation.ts";
 import type { ReplyRun } from "@/hooks/use-reply-runs.ts";
 import type { useRoomLog } from "@/hooks/use-room-log.ts";
@@ -150,12 +151,39 @@ export function RoomConversation({
   );
   const queued = [...runs.values()].filter((run) => run.status === "queued").length;
   const [atBottom, setAtBottom] = useState(true);
+  // #473: the messages of others that arrived while the person read above, until they reach the end. The person's own
+  // messages and the lines of the log do not count; older pages have lower seqs, so they never do.
+  const [unseen, setUnseen] = useState(0);
+  const lastSeen = useRef<number | null>(null);
+  useEffect(() => {
+    if (log.history.kind !== "loaded") return;
+    const newest = log.events.at(-1)?.seq ?? 0;
+    const since = lastSeen.current;
+    lastSeen.current = Math.max(since ?? 0, newest);
+    if (since === null || stickToBottom.current) return;
+    const arrived = log.events.filter(
+      (event) =>
+        event.seq > since &&
+        event.type === "message.posted" &&
+        !(event.author.type === "user" && event.author.id === user.id),
+    ).length;
+    if (arrived > 0) setUnseen((count) => count + arrived);
+  }, [log.events, log.history.kind, stickToBottom, user.id]);
+
+  function toEnd() {
+    const element = conversation.current;
+    if (element) element.scrollTop = element.scrollHeight;
+    stickToBottom.current = true;
+    setAtBottom(true);
+    setUnseen(0);
+  }
 
   function onScroll() {
     const element = conversation.current;
     if (!element) return;
     stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < AT_END_PX;
     setAtBottom(stickToBottom.current);
+    if (stickToBottom.current) setUnseen(0);
     // #469: about a screen before the top, so the older page is often there before the person reaches it.
     if (element.scrollTop <= element.clientHeight && log.hasOlder && !log.loadingOlder && !log.olderFailed) {
       void log.loadOlder();
@@ -385,6 +413,21 @@ export function RoomConversation({
           />
         )}
       </section>
+      {/* #473 (#472, ADR-0079): floating over the end of the conversation, above the pinned working line, so it covers
+          neither it nor the composer; always there, with the column's gap taken back, and announced politely. */}
+      <div role="status" aria-label="New messages" className="relative -mt-5 h-0">
+        {unseen > 0 && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={toEnd}
+            className="absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full shadow-sm motion-safe:animate-in motion-safe:fade-in-0"
+          >
+            <ArrowDown aria-hidden />
+            {unseen === 1 ? "1 new message" : `${unseen} new messages`}
+          </Button>
+        )}
+      </div>
       {!atBottom && (
         <WorkingLine
           names={writingAgents}
