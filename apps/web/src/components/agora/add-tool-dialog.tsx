@@ -93,11 +93,27 @@ function CatalogMark({ id }: { id: string | null }) {
  */
 export function AddToolDialog(props: Props) {
   const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [tool, setTool] = useState<Tool | null>(null);
+  if (tool !== null) {
+    const { client, failureText, onSignedOut, onClose, onAdded } = props;
+    return (
+      <SetUpStep
+        client={client}
+        tool={tool}
+        failureText={failureText}
+        onSignedOut={onSignedOut}
+        onClose={onClose}
+        onAdded={onAdded}
+      />
+    );
+  }
   // #708: the server chosen is configured in a dialog over the catalog, which stays as it was.
   return (
     <>
       <CatalogStep {...props} onChoose={setChosen} />
-      {chosen !== null && <ConnectStep {...props} chosen={chosen} onBack={() => setChosen(null)} />}
+      {chosen !== null && (
+        <ConnectStep {...props} chosen={chosen} onBack={() => setChosen(null)} onConnected={setTool} />
+      )}
     </>
   );
 }
@@ -265,11 +281,10 @@ function ConnectStep({
   navigate,
   failureText,
   onSignedOut,
-  onClose,
-  onAdded,
   chosen,
   onBack,
-}: Props & { chosen: Chosen; onBack: () => void }) {
+  onConnected,
+}: Omit<Props, "onClose" | "onAdded"> & { chosen: Chosen; onBack: () => void; onConnected: (tool: Tool) => void }) {
   const [method, setMethod] = useState<Method>("oauth");
   // #624 (ADR-0078): signed in, the account agents act as is the shared one, or each person's own.
   const [personal, setPersonal] = useState(false);
@@ -277,8 +292,6 @@ function ConnectStep({
   const [errors, setErrors] = useState<Partial<Record<ConnectField, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [tool, setTool] = useState<Tool | null>(null);
-
   const item = chosen.kind === "catalog" ? chosen.item : null;
   const name = item ? item.name : draft.name.trim();
   const serverUrl = item ? item.serverUrl : draft.serverUrl.trim();
@@ -359,7 +372,7 @@ function ConnectStep({
     if (result.ok) {
       // The token goes with the first step: nothing keeps it once the server took it.
       setDraft((current) => ({ ...current, token: "" }));
-      setTool(result.value);
+      onConnected(result.value);
       return;
     }
     if (result.failure !== "refused") return failed(result.failure);
@@ -379,19 +392,6 @@ function ConnectStep({
       default:
         setSubmitError(result.message);
     }
-  }
-
-  if (tool !== null) {
-    return (
-      <SetUpStep
-        client={client}
-        tool={tool}
-        failureText={failureText}
-        onSignedOut={onSignedOut}
-        onClose={onClose}
-        onAdded={onAdded}
-      />
-    );
   }
 
   const hint = (key: ConnectField, text: string) => (
