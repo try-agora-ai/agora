@@ -12,6 +12,9 @@ import { agentVersionTool, connection, tool, toolOperation } from "./library.sch
 
 export type ToolAccess = "read" | "write";
 
+/** #642: how the Tool's account was connected: a pasted API key, or the server's OAuth (ADR-0077). */
+export type ToolAuthMethod = "api_key" | "oauth";
+
 /** An active Tool and what its Connection says of it: who connected it, when, the account and the credential. */
 export type ToolRecord = {
   id: string;
@@ -29,6 +32,7 @@ export type ToolRecord = {
   needsReconnectingGrant: number | null;
   /** #405: when the server first refused the token of `needsReconnectingGrant`. */
   needsReconnectingSince: Date | null;
+  authMethod: ToolAuthMethod;
 };
 
 export type ToolOperationRecord = {
@@ -59,9 +63,14 @@ const toolColumns = {
   connectedAt: connection.connectedAt,
   needsReconnectingGrant: connection.needsReconnectingGrant,
   needsReconnectingSince: connection.needsReconnectingSince,
+  authMethod: tool.authMethod,
 };
 
-type ToolRow = Omit<ToolRecord, "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt"> & {
+type ToolRow = Omit<
+  ToolRecord,
+  "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt" | "authMethod"
+> & {
+  authMethod: string;
   credentialId: string | null;
   credentialGrant: number | null;
   accountName: string | null;
@@ -76,7 +85,19 @@ function toToolRecord(row: ToolRow): ToolRecord {
     throw new Error("A Tool's Connection lacks who connected it, its account or its credential");
   }
   // Null until the first replacement is recorded: the credential still holds the grant the vault starts it with.
-  return { ...row, credentialId, credentialGrant: credentialGrant ?? 1, accountName, connectedBy, connectedAt };
+  // tool_auth_method_check allows only these.
+  if (row.authMethod !== "api_key" && row.authMethod !== "oauth") {
+    throw new Error(`A Tool has an unknown way of connecting: ${row.authMethod}`);
+  }
+  return {
+    ...row,
+    authMethod: row.authMethod,
+    credentialId,
+    credentialGrant: credentialGrant ?? 1,
+    accountName,
+    connectedBy,
+    connectedAt,
+  };
 }
 
 const isActiveTool = eq(tool.status, "active");
@@ -180,6 +201,7 @@ export async function insertTool(
     accountName: string;
     credentialId: string;
     now: Date;
+    authMethod: ToolAuthMethod;
   },
 ): Promise<void> {
   await tx.insert(connection).values({
@@ -204,6 +226,7 @@ export async function insertTool(
     audienceCollectionId: row.audienceCollectionId,
     createdAt: row.now,
     status: "active",
+    authMethod: row.authMethod,
   });
 }
 
@@ -317,6 +340,29 @@ export async function setToolConnectionAccount(
     .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), eq(connection.kind, "mcp")));
 }
 
+/**
+ * #642: the Tool's Connection was reconnected now by the caller, through the server's OAuth: it holds the new credential
+ * `credentialId`, whose grant starts again, and nothing refused of the old one counts any more.
+ */
+export async function setReconnectedToolCredential(
+  tx: Tx,
+  auth: AuthContext,
+  connectionId: string,
+  change: { credentialId: string; now: Date },
+): Promise<void> {
+  await tx
+    .update(connection)
+    .set({
+      connectedBy: auth.userId,
+      connectedAt: change.now,
+      credentialId: change.credentialId,
+      credentialGrant: null,
+      needsReconnectingGrant: null,
+      needsReconnectingSince: null,
+    })
+    .where(and(inWorkspace(connection.workspaceId, auth), eq(connection.id, connectionId), eq(connection.kind, "mcp")));
+}
+
 /** Marks the Tool retired by the caller, and its Connection removed with it (ADR-0024). */
 export async function markToolRetired(
   tx: Tx,
@@ -384,7 +430,7 @@ export async function insertVersionTools(
 export async function markNeedsReconnecting(
   db: Db | Tx,
   auth: AuthContext,
-  change: { connectionId: string; grant: number; at: Date },
+  change: { connectionId: string; credentialId: string; grant: number; at: Date },
 ): Promise<boolean> {
   const marked = await db
     .update(connection)
@@ -399,6 +445,9 @@ export async function markNeedsReconnecting(
         eq(connection.id, change.connectionId),
         eq(connection.kind, "mcp"),
         eq(connection.status, "active"),
+        // #642: a reconnection by OAuth gives a new credential, whose grant starts again at 1; a refusal of the old
+        // one's token, heard late, marks nothing.
+        eq(connection.credentialId, change.credentialId),
         // Null until the first replacement: the credential still holds the grant the vault starts it with.
         sql`coalesce(${connection.credentialGrant}, 1) = ${change.grant}`,
       ),

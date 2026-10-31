@@ -7,6 +7,17 @@ import type { Result } from "../platform/result.ts";
 
 export type OAuthProvider = "notion" | "google_drive";
 
+/**
+ * #642 (ADR-0077): the client the catalog of Tools registered ahead of time with an MCP server's authorization server,
+ * sent every time a Tool of the catalog is authorized; without it, the vault registers a dynamic client.
+ */
+export type CatalogClient = {
+  clientId: string;
+  clientSecret: string | null;
+  tokenEndpointAuthMethod: "none" | "client_secret_basic" | "client_secret_post";
+  issuer: string;
+};
+
 /** The account at the provider that authorized: a Notion workspace, a Google account. */
 export type ConnectedAccount = { id: string; name: string | null; email: string | null };
 
@@ -95,6 +106,35 @@ export type ConnectionCredentials = {
       { code: "vault_unavailable" | "credential_not_found" } | { code: "credential_superseded"; grant: number }
     >
   >;
+  /**
+   * #642 (ADR-0077): the address where an Owner authorizes the vault at a Tool's remote MCP server, for the Connection
+   * `connectionId`: the vault discovers the server's authorization server, registers a client or keeps `client`, and
+   * keeps the PKCE verifier. `server_refused`: the server or an address its metadata names is not public `https`;
+   * `registration_unavailable`: the server registers no client and none was given; `provider_unavailable`: the
+   * server, its authorization server or the vault did not answer.
+   */
+  mcpAuthorizationUrl(input: {
+    workspaceId: string;
+    connectionId: string;
+    serverUrl: string;
+    state: string;
+    redirectUri: string;
+    client: CatalogClient | null;
+  }): Promise<
+    Result<string, { code: "server_refused" | "registration_unavailable" | "provider_unavailable" }>
+  >;
+  /**
+   * #642: exchanges the code of the authorization `state` started for `connectionId`, and keeps the tokens, with their
+   * renewal, as the Connection's credential. `code_refused` when the code or the authorization is not taken (used,
+   * expired), `provider_unavailable` as in `connect`: nothing is kept in either case.
+   */
+  mcpConnect(input: {
+    workspaceId: string;
+    connectionId: string;
+    state: string;
+    code: string;
+    redirectUri: string;
+  }): Promise<Result<{ credentialId: string }, { code: "code_refused" | "provider_unavailable" }>>;
   /**
    * Retires the credential (ADR-0024): its tokens are no longer read. One already gone counts as retired;
    * `vault_unavailable` when the vault could not be asked.

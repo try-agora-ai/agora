@@ -4,7 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import type { ConnectedAccount, OAuthProvider } from "../../ports/connection-credentials.ts";
-import { collectionItem, connection, oauthState } from "./library.schema.ts";
+import { collectionItem, connection, oauthState, type PendingTool } from "./library.schema.ts";
 
 // The only functions that touch `connection` and `oauth_state`. Each one is limited to the caller's workspace.
 
@@ -166,12 +166,68 @@ export async function consumeOAuthState(
         // Against CSRF: a state brought back in another person's session is not theirs to take.
         eq(oauthState.userId, auth.userId),
         eq(oauthState.stateHash, stateHash),
+        // #642: a Tool's state is taken only by the Tools' return.
+        ne(oauthState.provider, "mcp"),
         isNull(oauthState.consumedAt),
         gt(oauthState.expiresAt, now),
       ),
     )
     .returning({ provider: oauthState.provider, connectionId: oauthState.connectionId });
   return row && { provider: asProvider(row.provider), connectionId: row.connectionId };
+}
+
+/**
+ * #642: keeps the state of a Tool's OAuth flow the caller starts: the Tool it creates at the return, or the Tool it
+ * reconnects.
+ */
+export async function insertToolOAuthState(
+  tx: Tx,
+  auth: AuthContext,
+  row: { id: string; stateHash: string; now: Date; expiresAt: Date } & (
+    | { pendingTool: PendingTool }
+    | { toolId: string }
+  ),
+): Promise<void> {
+  await tx.insert(oauthState).values({
+    id: row.id,
+    workspaceId: auth.workspaceId,
+    userId: auth.userId,
+    provider: "mcp",
+    stateHash: row.stateHash,
+    toolId: "toolId" in row ? row.toolId : null,
+    pendingTool: "pendingTool" in row ? row.pendingTool : null,
+    createdAt: row.now,
+    expiresAt: row.expiresAt,
+  });
+}
+
+/** #642: takes a Tool's OAuth state once, as `consumeOAuthState` takes a source's: the Tool it creates or reconnects. */
+export async function consumeToolOAuthState(
+  tx: Tx,
+  auth: AuthContext,
+  stateHash: string,
+  now: Date,
+): Promise<{ pendingTool: PendingTool } | { toolId: string } | undefined> {
+  const [row] = await tx
+    .update(oauthState)
+    .set({ consumedAt: now })
+    .where(
+      and(
+        inWorkspace(oauthState.workspaceId, auth),
+        // Against CSRF: a state brought back in another person's session is not theirs to take.
+        eq(oauthState.userId, auth.userId),
+        eq(oauthState.stateHash, stateHash),
+        eq(oauthState.provider, "mcp"),
+        isNull(oauthState.consumedAt),
+        gt(oauthState.expiresAt, now),
+      ),
+    )
+    .returning({ toolId: oauthState.toolId, pendingTool: oauthState.pendingTool });
+  if (!row) return undefined;
+  // oauth_state_tool_check: a Tool's state has exactly one of the two.
+  if (row.toolId !== null) return { toolId: row.toolId };
+  if (row.pendingTool !== null) return { pendingTool: row.pendingTool };
+  throw new Error("A Tool's OAuth state names no Tool");
 }
 
 /** A Connection to Notion or Google Drive, as connected by an Owner. */

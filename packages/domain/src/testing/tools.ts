@@ -2,8 +2,10 @@ import { createMcpToolServer } from "../adapters/mcp/mcp-tool-server.ts";
 import { editAgent } from "../modules/agents/edit-agent.ts";
 import { getAgent } from "../modules/agents/get-agent.ts";
 import { classifyToolOperations } from "../modules/library/classify-tool-operations.ts";
+import { completeToolOAuth } from "../modules/library/complete-tool-oauth.ts";
 import { createTool } from "../modules/library/create-tool.ts";
 import { markToolNeedsReconnecting } from "../modules/library/room-tools.ts";
+import { startToolOAuth } from "../modules/library/start-tool-oauth.ts";
 import { findToolRecord } from "../modules/library/tools.repo.ts";
 import { beginGeneration } from "../modules/runs/begin-generation.ts";
 import { changeRunState } from "../modules/runs/change-run-state.ts";
@@ -46,6 +48,31 @@ export async function linearTool(
     if (!classified.ok) throw new Error(classified.error.code);
   }
   return created.value.id;
+}
+
+/**
+ * #642: a Tool of `owner`'s workspace for the whole workspace, connected to the fake Linear by OAuth: the Owner starts,
+ * authorizes at the server's authorization server, which grants `token`, and comes back. The operations in `read` are
+ * marked "Read" by the Owner. `deps.toolServer` must reach the fake (`toolServerFor`).
+ */
+export async function oauthLinearTool(
+  deps: TestDeps,
+  owner: AuthContext,
+  linear: FakeLinearMcpServer,
+  input: { token: string; read?: string[] },
+): Promise<string> {
+  const started = await startToolOAuth(deps, owner, { name: "Linear", serverUrl: linear.url, audienceCollectionId: null });
+  if (!started.ok) throw new Error(started.error.code);
+  const back = deps.connectionCredentials.approveMcp(started.value.authorizationUrl, input.token);
+  const completed = await completeToolOAuth(deps, owner, back);
+  if (!completed.ok) throw new Error(completed.error.code);
+  const read = input.read ?? [];
+  if (read.length > 0) {
+    const operations = read.map((name) => ({ name, access: "read" as const }));
+    const classified = await classifyToolOperations(deps, owner, { toolId: completed.value.toolId, operations });
+    if (!classified.ok) throw new Error(classified.error.code);
+  }
+  return completed.value.toolId;
 }
 
 /** #384: the agent `agentId`, as it is, given `toolIds` in a new version. */

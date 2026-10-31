@@ -1,6 +1,11 @@
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
-import type { ConnectedAccount, ConnectionCredentials, OAuthProvider } from "../../ports/connection-credentials.ts";
+import type {
+  CatalogClient,
+  ConnectedAccount,
+  ConnectionCredentials,
+  OAuthProvider,
+} from "../../ports/connection-credentials.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
 
 type ConnectInput = Parameters<ConnectionCredentials["connect"]>[0];
@@ -28,6 +33,15 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
   /** #382: the token of each Tool's credential, by credential, apart from `credentials`, which never shows one. */
   private readonly tokens = new Map<string, string>();
   private readonly codes = new Map<string, { provider: OAuthProvider; account: ConnectedAccount }>();
+  /** #642: each authorization at a Tool's MCP server the vault was asked for, with the catalog's client it was sent. */
+  readonly mcpAuthorizations: Array<{
+    workspaceId: string;
+    connectionId: string;
+    serverUrl: string;
+    state: string;
+    client: CatalogClient | null;
+  }> = [];
+  private readonly mcpCodes = new Map<string, { state: string; token: string }>();
   private unavailable = false;
   private held: { arrived: () => void; released: Promise<void> } | undefined;
   private heldAnswer: { arrived: () => void; released: Promise<void> } | undefined;
@@ -178,6 +192,61 @@ export class FakeConnectionCredentials implements ConnectionCredentials, ToolTok
     if (!credential || credential.grant !== input.grant) return ok(false);
     credential.status = "invalid";
     return ok(true);
+  }
+
+  async mcpAuthorizationUrl(input: Parameters<ConnectionCredentials["mcpAuthorizationUrl"]>[0]) {
+    this.mcpAuthorizations.push({
+      workspaceId: input.workspaceId,
+      connectionId: input.connectionId,
+      serverUrl: input.serverUrl,
+      state: input.state,
+      client: input.client,
+    });
+    const query = new URLSearchParams({ state: input.state, redirect_uri: input.redirectUri });
+    return ok(`https://oauth.test/mcp/authorize?${query}`);
+  }
+
+  /** #642: the Owner authorizes at the MCP server's authorization server, which will grant `token`. */
+  approveMcp(authorizationUrl: string, token: string): ProviderReturn {
+    const state = new URL(authorizationUrl).searchParams.get("state") ?? "";
+    const code = `code-${uuidv7(new Date())}`;
+    this.mcpCodes.set(code, { state, token });
+    return { state, code };
+  }
+
+  async mcpConnect(input: Parameters<ConnectionCredentials["mcpConnect"]>[0]) {
+    const granted = this.mcpCodes.get(input.code);
+    this.mcpCodes.delete(input.code);
+    const pending = this.mcpAuthorizations.find(
+      (each) =>
+        each.state === input.state &&
+        each.connectionId === input.connectionId &&
+        each.workspaceId === input.workspaceId,
+    );
+    if (!granted || !pending || granted.state !== input.state) return err({ code: "code_refused" as const });
+    // As the vault's `credential_connection_in_use`: one credential in use per Connection.
+    if (this.credentials.some((each) => each.connectionId === input.connectionId)) {
+      throw new Error("The vault answered 409 credential_exists");
+    }
+    const id = uuidv7(new Date());
+    const account = { id: pending.serverUrl, name: null, email: null };
+    this.credentials.push({
+      id,
+      workspaceId: input.workspaceId,
+      connectionId: input.connectionId,
+      provider: "mcp",
+      account,
+      status: "active",
+      grant: 1,
+    });
+    this.tokens.set(id, granted.token);
+    return ok({ credentialId: id });
+  }
+
+  /** #642: the vault renewed the credential's access token: a new token of the same grant, as the vault's renewal. */
+  renewToolToken(credentialId: string, token: string): void {
+    if (!this.tokens.has(credentialId)) throw new Error("No such Tool credential");
+    this.tokens.set(credentialId, token);
   }
 
   /** #382: the token the Tool's credential holds now, as the Run Worker would read it; undefined when there is none. */

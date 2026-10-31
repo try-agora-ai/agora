@@ -97,11 +97,12 @@ function toRoomTool(
 export async function markToolNeedsReconnecting(
   deps: Pick<Deps, "db" | "logger" | "clock">,
   auth: AuthContext,
-  tool: { id: string; connectionId: string },
+  tool: { id: string; connectionId: string; credentialId: string },
   grant: number,
 ): Promise<void> {
   const marked = await markNeedsReconnecting(deps.db, auth, {
     connectionId: tool.connectionId,
+    credentialId: tool.credentialId,
     grant,
     at: deps.clock.now(),
   });

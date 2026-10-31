@@ -15,6 +15,7 @@ export {
   selectConnectionRoots,
 } from "./connection-sync.ts";
 export { createCollection } from "./create-collection.ts";
+export { type CompleteToolOAuthError, completeToolOAuth } from "./complete-tool-oauth.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
 export { entryAccess } from "./entry-requirement.ts";
 export { getCollection } from "./get-collection.ts";
@@ -30,6 +31,7 @@ export { listGrants } from "./list-grants.ts";
 export { type LibraryFileView, listLibraryFiles } from "./list-library-files.ts";
 export { listLinkableCollections } from "./list-linkable-collections.ts";
 export { listRoomCollections } from "./list-room-collections.ts";
+export { listCredentialOperations } from "./list-credential-operations.ts";
 export { listTools } from "./list-tools.ts";
 export { openCitedFile } from "./open-cited-file.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
@@ -52,6 +54,7 @@ export {
 export { setCollectionItems } from "./set-collection-items.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
+export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export type { ToolView } from "./tool-view.ts";
 export { unlinkCollection } from "./unlink-collection.ts";
