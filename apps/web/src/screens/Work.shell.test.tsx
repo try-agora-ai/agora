@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { rememberLastRoom } from "@/lib/last-room.ts";
 import {
@@ -135,4 +135,27 @@ it("a member at an address of Manage gets the Room they had open last, as Work's
 
   expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
   expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
+});
+
+// fails if: a member who goes back to an address of Manage in the browser stays on an empty page, not Work's home (#474)
+it("a member who goes back to an address of Manage gets Work's home", async () => {
+  renderApp(
+    {
+      ...ROUTES,
+      "/api/me": {
+        status: 200,
+        body: { ...SIGNED_IN.body, workspace: { ...SIGNED_IN.body.workspace, role: "member" } },
+      },
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("heading", { level: 1, name: "Product launch" });
+
+  act(() => {
+    window.history.pushState(null, "", "/manage/rooms");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+
+  await waitFor(() => expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`));
+  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
 });

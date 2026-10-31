@@ -253,12 +253,13 @@ export function Work({
     },
     [user.id, workspace.id],
   );
-  useEffect(() => followLocation(showPath), [showPath]);
+  // Followed again at each render, with the `showPath` of that render: never one of a render before.
+  useEffect(() => followLocation(showPath));
   // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address.
   useEffect(() => {
     if (route.kind !== "manage" || workspace.role === "owner") return;
-    window.history.replaceState(null, "", "/");
-    showPath("/");
+    window.history.replaceState(window.history.state, document.title, "/");
+    showPath(window.location.pathname);
   }, [route.kind, workspace.role, showPath]);
 
   const listShown = useRef(false);
