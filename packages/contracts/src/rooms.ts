@@ -550,6 +550,11 @@ const ApprovalRequested = z.strictObject({
     operation: z.string(),
     args: z.record(z.string(), z.unknown()),
     expiresAt: z.iso.datetime(),
+    /**
+     * #693 (D2, ADR-0078): the write is made with this person's own account, on a personal Tool: only they decide it.
+     * Absent for a shared Tool, and in the requests written before #693.
+     */
+    accountOwner: UserId.optional(),
   }),
   createdAt: z.iso.datetime(),
 });

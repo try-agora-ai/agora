@@ -34,6 +34,8 @@ type Props = {
   events: RoomEvent[];
   names: ReadonlyMap<string, string>;
   viewer: "member" | "reader";
+  /** #693: who is looking: a write with a person's own account is decided by that person alone. */
+  userId: string;
 };
 const time = (at: string) => formatTime(new Date(at));
 
@@ -61,12 +63,16 @@ export function ApprovalCard({
   agentName,
   requesterName,
   viewer,
+  userId,
   events,
   names,
   refresh,
   onSignedOut,
 }: Props) {
   const projected = approvalAfter(request, events);
+  // #693 (D2, ADR-0078): a member decides, unless the write uses someone's own account, which only they decide.
+  const owner = request.payload.accountOwner;
+  const decides = viewer === "member" && (owner === undefined || owner === userId);
   const [expired, setExpired] = useState(false);
   const { decidedBy, decidedAt, finishedAt, stoppedBy } = projected;
   const state = expired && projected.state === "pending" ? "expired" : projected.state;
@@ -112,7 +118,7 @@ export function ApprovalCard({
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function decide(decision: "approve" | "decline") {
-    if (sending.current || !pending || viewer !== "member") return;
+    if (sending.current || !pending || !decides) return;
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -235,7 +241,7 @@ export function ApprovalCard({
         </div>
       )}
       {pending &&
-        (viewer === "member" ? (
+        (decides ? (
           <footer className="flex justify-end gap-2">
             <Button variant="outline" disabled={busy || uncertain} onClick={() => void decide("decline")}>
               Decline
@@ -246,7 +252,9 @@ export function ApprovalCard({
           </footer>
         ) : (
           <p className="text-xs leading-normal text-muted-foreground">
-            Members of the Room approve or decline. Join to decide.
+            {viewer === "member"
+              ? `This action uses ${names.get(owner ?? "") ?? "someone"}'s own account: only they approve or decline it.`
+              : "Members of the Room approve or decline. Join to decide."}
           </p>
         ))}
     </article>

@@ -73,7 +73,8 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
   const files = value?.files ?? null;
   const loadError = failure === null ? null : failureText(failure.failure);
   const [uploads, setUploads] = useState<Upload[]>([]);
-  const [refusals, setRefusals] = useState<string[]>([]);
+  // #485: each refusal has an id of its own, as two files can be refused with the same words.
+  const [refusals, setRefusals] = useState<Array<{ id: string; why: string }>>([]);
   // #652: the files not sent because the Library was down, which Try again sends again.
   const [unsent, setUnsent] = useState<File[]>([]);
   const [dragged, setDragged] = useState<number | null>(null);
@@ -86,7 +87,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
   async function send(picked: File[]) {
     const refused = picked.flatMap((file) => {
       const why = refusalOf(file);
-      return why === null ? [] : [why];
+      return why === null ? [] : [{ id: crypto.randomUUID(), why }];
     });
     setRefusals(refused);
     for (const file of picked.filter((each) => refusalOf(each) === null)) {
@@ -126,7 +127,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
               : result.code === "forbidden"
                 ? `${file.name} wasn't uploaded: only Owners upload files.`
                 : `${file.name} wasn't uploaded: the Library didn't answer. Try again in a few minutes.`;
-      setRefusals((shown) => [...shown, why]);
+      setRefusals((shown) => [...shown, { id: crypto.randomUUID(), why }]);
     }
   }
 
@@ -197,8 +198,8 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
         </div>
       </header>
       {banner}
-      {refusals.map((why) => (
-        <Notice key={why}>{why}</Notice>
+      {refusals.map(({ id, why }) => (
+        <Notice key={id}>{why}</Notice>
       ))}
       {unsent.length > 0 && (
         <Notice action={{ label: "Try again", onClick: sendAgain }}>

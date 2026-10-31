@@ -184,6 +184,7 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         operation: payload.operation,
         args: payload.args,
         expiresAt: payload.expiresAt,
+        ...(payload.accountOwner === undefined ? {} : { accountOwner: toPublicId("user", payload.accountOwner) }),
       },
     };
   }

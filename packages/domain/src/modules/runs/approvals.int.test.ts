@@ -163,6 +163,8 @@ it("the request carries every argument, the run waits for it, and asking again f
   const requests = log.value.events.filter((event) => event.type === "approval.requested");
   expect(requests).toHaveLength(1);
   expect(requests[0]?.payload).toMatchObject({ args: ISSUE, operation: "create_issue", requestedBy: run.owner.userId });
+  // #693: a shared Tool's write is anyone's in the Room to decide.
+  expect(requests[0]?.type === "approval.requested" && requests[0].payload.accountOwner).toBeUndefined();
   expect(linear.calls).toEqual([]);
 });
 

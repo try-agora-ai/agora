@@ -65,8 +65,11 @@ type Props = {
   onRemoved: () => void;
   /** #310: the stream of the open Room ended because the person was suspended in it (#3, P5). */
   onSuspended?: () => void;
-  /** An Owner who read the Room joined it (#21), here or in another tab: it now belongs in their Rooms. */
-  onJoined?: () => void;
+  /**
+   * An Owner who read the Room joined it (#21), here or in another tab: it now belongs in their Rooms, with the name
+   * its log gives now (#485), which may not be the one it had when it was opened.
+   */
+  onJoined?: (name: string) => void;
   /** The Room has a new name, renamed here or by someone else while it was open (#115). */
   onRenamed?: (name: string) => void;
   /** The connection band, under the header (#121). */
@@ -276,9 +279,9 @@ export function RoomView({
   const wasMember = useRef(!readOnly);
   useLayoutEffect(() => {
     if (wasMember.current && readOnly) removed();
-    if (!wasMember.current && !readOnly) joinedRef.current?.();
+    if (!wasMember.current && !readOnly) joinedRef.current?.(roomName);
     wasMember.current = !readOnly;
-  }, [readOnly, removed]);
+  }, [readOnly, removed, roomName]);
   const [joining, setJoining] = useState<"default" | "joining" | "failed">("default");
   // The eventId of a join left without a definite answer: trying again with it gets the stored entry back.
   const joinEventId = useRef<string | null>(null);
@@ -339,6 +342,7 @@ export function RoomView({
     limit: run.status === "limit_reached" ? run.reason : undefined,
     onDismiss: run.canDismiss ? () => void attention.dismiss(run.runId) : undefined,
     onRetry: run.canRetry ? () => void attention.retry(run.runId) : undefined,
+    failed: run.failed,
     // #648: why it failed stays in Runs (ADR-0040); the line only leads there, and to the agent, for who may go.
     seeRun: run.canSeeRun && onOpenRun ? { href: runPath(run.runId), open: () => onOpenRun(run.runId) } : undefined,
     editAgent:

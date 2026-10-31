@@ -940,6 +940,7 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const ids = ["approvalId", "runId", "requestedBy", "toolId", "toolName", "operation", "expiresAt"] as const;
     const [approvalId, runId, requestedBy, toolId, toolName, operation, expiresAt] = ids.map(field);
     const args = field("args");
+    const accountOwner = field("accountOwner");
     if (
       typeof approvalId !== "string" ||
       typeof runId !== "string" ||
@@ -966,6 +967,8 @@ function toRoomEvent(row: EventRow): RoomEvent {
         operation,
         args: { ...args },
         expiresAt,
+        // #693: only in the requests of a write with a person's own account, written since.
+        ...(typeof accountOwner === "string" ? { accountOwner } : {}),
       },
     };
   }
