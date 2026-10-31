@@ -1,5 +1,7 @@
 import type { RoomEvent } from "@agora/contracts";
 import {
+  Archive,
+  ArchiveRestore,
   Bot,
   BotOff,
   LayersMinus,
@@ -59,6 +61,9 @@ function lineOf(
       };
     return null;
   }
+  // #439: who archived or restored the Room; the banner and Restore of the archived Room are #441's.
+  if (event.type === "room.archived") return { icon: Archive, text: `${authorName} archived the Room` };
+  if (event.type === "room.restored") return { icon: ArchiveRestore, text: `${authorName} restored the Room` };
   if (event.type === "room.renamed") {
     return { icon: Pencil, text: `${authorName} renamed the Room to ${event.payload.name}` };
   }

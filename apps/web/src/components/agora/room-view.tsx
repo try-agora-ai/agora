@@ -48,9 +48,16 @@ type Props = {
   navigate?: ((url: string) => void) | undefined;
   /** The tab's realtime connection, shared by the Rooms it opens. */
   realtime: Realtime;
-  /** The Room as opened; one read before #17 has no agents, one before #310 no member status, and one before #420 no flags. */
-  room: Omit<RoomResponse, "agents" | "members" | keyof RoomPermissions> &
-    Partial<RoomPermissions> & { agents?: RoomResponse["agents"]; members: OpenedMember[] };
+  /**
+   * The Room as opened; one read before #17 has no agents, one before #310 no member status, and one before #420 no
+   * flags; one before #439 neither its archived state nor who archives or restores it.
+   */
+  room: Omit<RoomResponse, "agents" | "members" | keyof RoomPermissions | "archived" | "canArchive" | "canRestore"> &
+    Partial<RoomPermissions> &
+    Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore">> & {
+      agents?: RoomResponse["agents"];
+      members: OpenedMember[];
+    };
   initialHistory?: ReturnType<typeof fetchRoomEvents>;
   workspaceName: string;
   user: MeResponse["user"];
@@ -73,6 +80,8 @@ type Props = {
   onSeen?: (seq: number, keepalive?: boolean) => Promise<boolean>;
   /** #649: the mention the composer starts with, when "Try it in a Room" opened the Room. */
   initialMention?: MentionTarget;
+  /** #471: when the person chose the Room, from which the skeleton's second is counted. */
+  openedAt?: number | undefined;
   /** #647: opens the editor of a new agent, which the empty Room offers while the workspace has none. */
   onCreateAgent?: () => void;
   /** #635: "About" on an agent of Room settings opens Library → Agents. */
@@ -110,6 +119,7 @@ export function RoomView({
   onSeen,
   onCreateAgent,
   initialMention,
+  openedAt,
   onOpenAgents,
   onOpenTools,
   onOpenRun,
@@ -496,6 +506,7 @@ export function RoomView({
         />
         {banner}
         <RoomConversation
+          openedAt={openedAt}
           client={client}
           navigate={navigate}
           onSignedOut={onSignedOut}

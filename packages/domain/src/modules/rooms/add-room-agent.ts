@@ -5,7 +5,7 @@ import { err, ok } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { canManageRoomAgents } from "../policy/index.ts";
 import { appendEvent } from "./append-event.ts";
-import { authorizeMemberChange } from "./member-change.ts";
+import { authorizeAdding } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
 import { insertRoomAgent, listRoomAgentIds } from "./rooms.repo.ts";
@@ -19,6 +19,7 @@ type AddRoomAgentError = Extract<
       | "agent_not_found"
       | "agent_archived"
       | "agent_already_in_room"
+      | "room_archived"
       | "event_id_conflict";
   }
 >;
@@ -52,7 +53,7 @@ export async function addRoomAgent(
     },
     {
       // ADR-0030: the permission comes first under the lock, so a resend reaches only an admin of the Room.
-      authorize: authorizeMemberChange(deps, auth, input.roomId, (facts) => canManageRoomAgents(auth, facts)),
+      authorize: authorizeAdding(deps, auth, input.roomId, (facts) => canManageRoomAgents(auth, facts)),
       change: async (tx) => {
         const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);
         if (!agent) return err({ code: "agent_not_found" });

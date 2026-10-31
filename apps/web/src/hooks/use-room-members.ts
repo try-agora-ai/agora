@@ -24,11 +24,18 @@ export type Candidates = { people: RoomCandidatesResponse["people"]; requirement
 /** Why a person was not added: the message to show, or the Collections they lost access to after being chosen. */
 export type AddFailure = string | { missing: RoomCandidatesResponse["people"][number]["missingCollections"] };
 type Agent = RoomResponse["agents"][number];
-/** The Room as opened; one read before #17 has no agents, and one before #310 no member status. */
-type OpenedRoom = Omit<RoomResponse, "agents" | "members" | keyof RoomPermissions> & {
-  agents?: Agent[];
-  members: OpenedMember[];
-};
+/**
+ * The Room as opened; one read before #17 has no agents, and one before #310 no member status. #439: its archived
+ * state and who archives or restores it, which the screens of #441 read, may be absent.
+ */
+type OpenedRoom = Omit<
+  RoomResponse,
+  "agents" | "members" | keyof RoomPermissions | "archived" | "canArchive" | "canRestore"
+> &
+  Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore">> & {
+    agents?: Agent[];
+    members: OpenedMember[];
+  };
 /** A destructive change waiting for the person to confirm it. */
 type Confirming = { action: "remove" | "leave"; member: Member };
 

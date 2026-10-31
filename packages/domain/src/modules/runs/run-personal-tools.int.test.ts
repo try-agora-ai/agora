@@ -101,6 +101,7 @@ async function runAskedBy(deps: TestDeps, person: AuthContext, roomId: string, a
   });
   return {
     offered: agentRuntime.toolsOffered.flat(),
+    writes: agentRuntime.toolsDescribed.flat().flatMap((tool) => (tool.write ? [tool.name] : [])),
     text: reply.ok && reply.value.kind === "finished" ? reply.value.text : undefined,
   };
 }
@@ -138,6 +139,11 @@ it("a run asked by someone without their own account reaches nothing, and is tol
   const byBea = await runAskedBy(deps, member, roomId, agentId);
 
   expect(byBea.text).toBe(MISSING);
+  // A run that cannot pause is offered nothing that would pause it (#626).
+  expect(byBea.writes).toEqual([]);
+  expect(deps.logger.lines.filter((line) => line.msg === "run tool called").map((line) => line.outcome)).toEqual([
+    "not_available",
+  ]);
   expect(toolServer.requests.filter((request) => request.kind === "call")).toEqual([]);
 });
 

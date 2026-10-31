@@ -10,6 +10,7 @@ import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
 import { RoomNoAccess } from "@/components/agora/room-no-access.tsx";
+import { RoomShell } from "@/components/agora/room-shell.tsx";
 import { RoomView } from "@/components/agora/room-view.tsx";
 import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
@@ -17,7 +18,6 @@ import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { WorkSearchField, WorkSearchResults } from "@/components/agora/work-search.tsx";
 import { Button } from "@/components/ui/button";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useProviderReturn } from "@/hooks/use-provider-return.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
@@ -159,6 +159,11 @@ export function Work({
   // #310 (#3, P5): a Room the person is suspended in opens on its name alone, without reading the Room or its log. Until
   // the list arrives, the one whose stream just ended that way counts as such.
   const listedRoom = roomId === null ? undefined : rooms?.find((listed) => listed.id === roomId);
+  // #471: when the address came to name this Room, so the skeleton's second (#111) is counted from the click, not from
+  // when the Room's conversation mounts.
+  const opened = useRef<{ roomId: string | null; at: number } | null>(null);
+  if (opened.current?.roomId !== roomId) opened.current = { roomId, at: Date.now() };
+  const openedAt = opened.current.at;
   const roomSuspended =
     listedRoom === undefined ? roomId !== null && lostWhileOpen?.roomId === roomId : listedRoom.access === "suspended";
 
@@ -528,6 +533,10 @@ export function Work({
   const notFound = route.kind === "room-not-found" || (room?.kind === "not-found" && !roomSuspended);
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
+  // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
+  const answered =
+    room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
+  const readingId = !roomSuspended && !answered ? roomId : null;
   const newRoom = (variant: "default" | "outline") => (
     <Button variant={variant} onClick={() => setCreatingRoom(true)}>
       New room
@@ -596,7 +605,15 @@ export function Work({
             ? `You no longer have access to ${lostWhileOpen.name}.`
             : ""}
         </p>
-        {room?.kind === "loading" && <Skeleton className="m-7 h-13" />}
+        {readingId !== null && (
+          <RoomShell
+            key={readingId}
+            roomName={listedRoom?.name ?? ""}
+            since={openedAt}
+            member={listedRoom?.access === "member"}
+            banner={banner}
+          />
+        )}
         {roomSuspended && (
           <RoomNoAccess
             roomName={listedRoom?.name ?? lostWhileOpen?.name ?? ""}
@@ -604,7 +621,7 @@ export function Work({
             banner={banner}
           />
         )}
-        {room?.kind === "loaded" && !roomSuspended && (
+        {room?.kind === "loaded" && answered && !roomSuspended && (
           <RoomView
             key={`${room.room.id}:${roomReads}`}
             client={client}
@@ -612,6 +629,7 @@ export function Work({
             realtime={realtime}
             room={room.room}
             initialHistory={room.history}
+            openedAt={openedAt}
             workspaceName={workspace.name}
             user={user}
             failureText={failureText}

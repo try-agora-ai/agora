@@ -13,6 +13,8 @@ export type RoomCollectionRefusal =
   | { code: "collection_not_in_room" }
   // #301: the link would leave these active members of the Room unable to read the Collection.
   | { code: "members_without_access"; userIds: string[] }
+  // #439: an archived Room takes no Collection.
+  | { code: "room_archived" }
   | { code: "event_id_conflict" };
 
 export type RoomCollectionResult<E extends RoomCollectionRefusal> = Result<{ event: RoomEvent; resent: boolean }, E>;

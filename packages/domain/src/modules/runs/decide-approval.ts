@@ -22,7 +22,8 @@ type DecideApprovalError =
   | { code: "cannot_decide_approval" }
   | { code: "approval_not_pending" }
   | { code: "approval_expired" }
-  | { code: "event_id_conflict" };
+  | { code: "event_id_conflict" }
+  | { code: "room_archived" };
 
 /**
  * #386 (P9, E5 of epic #4): an active member of the Room approves or declines the write an agent's run asked for
@@ -74,18 +75,23 @@ export async function decideApproval(
       authorize: async (tx) => {
         const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
         if (!access.ok) return access;
-        // #626 (ADR-0078): a request for the requester's own account is approved by their connecting it, never by hand;
-        // they may decline it.
-        if (found.kind === "account" && to === "approved" && !options.byConnection) {
-          return err({ code: "cannot_decide_approval" });
-        }
         // #625 (D2): a write with a person's own account is theirs alone to decide: who asked for the run.
         const personal = (await findToolAccountMode(tx, auth, found.toolId)) === "personal";
         const accountOwner = personal ? ((await findRun(tx, auth, found.runId))?.requestedBy ?? null) : null;
         if (personal && accountOwner === null) throw new Error("An approval's run was not found");
-        return canDecideApproval({ type: "user", userId: auth.userId }, access.value, { accountOwner })
-          ? ok(undefined)
-          : err({ code: "cannot_decide_approval" });
+        // #626 (ADR-0078): a request for the requester's own account is approved by their connecting it alone.
+        if (
+          !canDecideApproval({ type: "user", userId: auth.userId }, access.value, {
+            accountOwner,
+            kind: found.kind,
+            decision: input.decision,
+            byConnection: options.byConnection,
+          })
+        ) {
+          return err({ code: "cannot_decide_approval" });
+        }
+        // #439: an archived Room decides nothing; what is pending there is #440's to cancel.
+        return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);
       },
       change: async (tx) => {
         const now = deps.clock.now();
@@ -131,6 +137,8 @@ export async function decideApproval(
     deps.logger.warn("approval decision not told to the run", { ...ids, ...errorFields(error) });
   }
   // #388: the Room's pending approvals changed, for every active member's list of Rooms; a resend changed nothing.
-  const noticed = outcome.value.resent ? 0 : await announceAttention(deps, auth, found.roomId);
+  // #626: a request for an account is not counted there.
+  const noticed =
+    outcome.value.resent || found.kind === "account" ? 0 : await announceAttention(deps, auth, found.roomId);
   return ok({ decided: !outcome.value.resent, decision: to, waitedMs, noticed });
 }

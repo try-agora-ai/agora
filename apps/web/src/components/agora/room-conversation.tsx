@@ -55,6 +55,8 @@ type Props = {
   sourcesShown?: { seq: number; controls: string } | null;
   /** Whether the conversation follows new messages; the composer sets it when the person sends. */
   stickToBottom: RefObject<boolean>;
+  /** #471: when the person chose the Room, from which the skeleton's second is counted. */
+  openedAt?: number | undefined;
 };
 
 // How close to the end the conversation must be to follow new messages.
@@ -91,6 +93,7 @@ export function RoomConversation({
   onSources,
   sourcesShown = null,
   stickToBottom,
+  openedAt,
 }: Props) {
   // #666: a reply's run, once read, with its steps from what the Room holds: the actions it asked for, its sources.
   const runOfReply = (seq: number, cited: Array<{ title: string }>) => {
@@ -385,7 +388,7 @@ export function RoomConversation({
         <div className="sticky top-0 z-10 -mb-5 h-0 shrink-0">
           {log.loadingOlder && <HistoryLoader kind="earlier" />}
         </div>
-        {log.history.kind === "loading" && <HistoryLoader kind="opening" />}
+        {log.history.kind === "loading" && <HistoryLoader kind="opening" since={openedAt} />}
         {log.history.kind === "failed" && <LoadError message={log.history.message} onRetry={log.retryHistory} />}
         {atStart && (
           <div className="flex flex-1 items-center justify-center">

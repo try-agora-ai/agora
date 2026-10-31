@@ -27,6 +27,9 @@ export type RenameRoomBody = z.infer<typeof RenameRoomBody>;
 
 export const RoomParam = z.strictObject({ roomId: RoomId });
 
+/** #439: body of `POST /rooms/:roomId/archive` and `…/restore`; `eventId` as in a message, a resend changes nothing. */
+export const RoomArchiveBody = z.strictObject({ eventId: EventId });
+
 /** #250: `GET /rooms/:roomId/messages/:seq/citations/:number/file`: the file a citation of the message points at. */
 export const CitationFileParam = z.strictObject({
   roomId: RoomId,
@@ -124,6 +127,9 @@ export type RoomCreatedResponse = z.infer<typeof RoomCreatedResponse>;
  * requests of its agents wait for a member's decision there, for "Approval needed". #417: `agentWorking` says whether
  * at least one run is working; queued or awaiting approval does not count.
  */
+/** #439: query of `GET /rooms`: `archived=true` lists the person's archived Rooms, its Archived list, in place of the rest. */
+export const RoomListQuery = z.strictObject({ archived: z.enum(["true", "false"]).optional() });
+
 export const RoomListResponse = z.strictObject({
   rooms: z.array(
     z.union([
@@ -169,6 +175,11 @@ export const RoomResponse = RoomSummary.extend({
   canManageMembers: z.boolean().default(false),
   canManageAgents: z.boolean().default(false),
   canManageCollections: z.boolean().default(false),
+  // #439: the Room is archived, read-only; whether the person archives it and whether they restore it. False in an
+  // answer of an API from before #439.
+  archived: z.boolean().default(false),
+  canArchive: z.boolean().default(false),
+  canRestore: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 
@@ -203,6 +214,9 @@ export const RoomEventType = z.enum([
   "action.finished",
   // #387: a person stopped the run that asked for the approval, which is no longer needed.
   "approval.cancelled",
+  // #439: an admin or an Owner archived the Room, read-only from then on; an admin restored it.
+  "room.archived",
+  "room.restored",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -412,6 +426,20 @@ const RoomRenamed = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * #439: an admin of the Room, or an Owner of the workspace, archived it: read-only from this event on, and out of its
+ * members' list. An admin restored it: open to writing again. The author is who did it; nothing else is said.
+ */
+const roomArchiveChange = <T extends "room.archived" | "room.restored">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal(type),
+    author: z.strictObject({ type: z.literal("user"), id: UserId }),
+    payload: z.strictObject({}),
+    createdAt: z.iso.datetime(),
+  });
+
 const runOf = { runId: RunId, agentId: AgentId, triggerSeq: z.number().int().positive() };
 
 /**
@@ -602,6 +630,8 @@ export const RoomEvent = z.discriminatedUnion("type", [
   memberAccessChange("member.suspended"),
   memberAccessChange("member.reinstated"),
   RoomRenamed,
+  roomArchiveChange("room.archived"),
+  roomArchiveChange("room.restored"),
   RunStateChanged,
   RunDismissed,
   ApprovalRequested,
@@ -688,6 +718,8 @@ export const AllRoomsResponse = z.strictObject({
       admins: z.array(z.strictObject({ userId: UserId, name: z.string() })),
       memberCount: z.number().int().min(0),
       isMember: z.boolean(),
+      // #439: false in an answer of an API from before #439.
+      archived: z.boolean().default(false),
     }),
   ),
 });
