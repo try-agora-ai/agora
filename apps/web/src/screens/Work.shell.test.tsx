@@ -1,6 +1,17 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { NO_EVENTS, ROOM_A, ROOMS, renderApp, roomDetail, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
+import { rememberLastRoom } from "@/lib/last-room.ts";
+import {
+  NO_EVENTS,
+  ROOM_A,
+  ROOMS,
+  renderApp,
+  roomDetail,
+  SIGNED_IN,
+  sidebar,
+  USER,
+  WORKSPACE,
+} from "../testing/render-app.tsx";
 
 // #474: one shell for Work, Library and Manage. Going from one area to another changes only what is beside the
 // sidebar: the list of Rooms, and the Room the person had open, stay in the shell.
@@ -58,8 +69,9 @@ it("back and forward move between Work, Library and Manage without reading the l
   expect(readsOf(api.requests, "/api/rooms")).toBe(1);
 });
 
-// fails if: a member at an address of Manage gets Manage, or anything read for it, instead of Work (#474)
-it("a member at an address of Manage gets Work, with nothing of Manage read", async () => {
+// fails if: a member at an address of Manage gets Manage, anything read for it, or an empty center instead of Work's
+// home at its address (#474)
+it("a member at an address of Manage gets Work's home, with nothing of Manage read", async () => {
   const { api } = renderApp(
     {
       "/api/me": {
@@ -71,7 +83,8 @@ it("a member at an address of Manage gets Work, with nothing of Manage read", as
     "/manage/rooms",
   );
 
-  expect(await screen.findByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Choose a Room" })).toBeVisible();
+  expect(window.location.pathname).toBe("/");
   expect(within(sidebar()).queryByRole("button", { name: "Manage" })).toBeNull();
   expect(api.requests.filter((request) => request.includes("/rooms/all") || request.includes("/members"))).toEqual([]);
 });
@@ -104,4 +117,22 @@ it("the address of Manage alone opens People", async () => {
 
   expect(await screen.findByRole("heading", { level: 1, name: "People" })).toBeVisible();
   expect(within(sidebar()).getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+});
+
+// fails if: a member at an address of Manage does not get the Room they had open last, as Work's home opens it (#474)
+it("a member at an address of Manage gets the Room they had open last, as Work's home opens it", async () => {
+  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_A.id);
+  renderApp(
+    {
+      ...ROUTES,
+      "/api/me": {
+        status: 200,
+        body: { ...SIGNED_IN.body, workspace: { ...SIGNED_IN.body.workspace, role: "member" } },
+      },
+    },
+    "/manage/people",
+  );
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Product launch" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/rooms/${ROOM_A.id}`);
 });

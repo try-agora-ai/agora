@@ -253,7 +253,13 @@ export function Work({
     },
     [user.id, workspace.id],
   );
-  useEffect(() => followLocation(showPath));
+  useEffect(() => followLocation(showPath), [showPath]);
+  // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address.
+  useEffect(() => {
+    if (route.kind !== "manage" || workspace.role === "owner") return;
+    window.history.replaceState(null, "", "/");
+    showPath("/");
+  }, [route.kind, workspace.role, showPath]);
 
   const listShown = useRef(false);
   const roomsReading = useReadRetry(
