@@ -21,6 +21,10 @@ const NONCE_LENGTH: usize = 12;
 pub enum Field {
     AccessToken,
     RefreshToken,
+    /// #621: the PKCE verifier of an authorization, in the context of its Connection.
+    CodeVerifier,
+    /// #621: an OAuth client's secret, in the context of the client's row (see `Context`).
+    ClientSecret,
 }
 
 impl Field {
@@ -28,11 +32,14 @@ impl Field {
         match self {
             Self::AccessToken => "access_token",
             Self::RefreshToken => "refresh_token",
+            Self::CodeVerifier => "code_verifier",
+            Self::ClientSecret => "client_secret",
         }
     }
 }
 
-/// Where a sealed value belongs; it opens only in the same place.
+/// Where a sealed value belongs; it opens only in the same place. An OAuth client's secret belongs to no Connection: its
+/// `connection` is the id of the client's row (#621), which no Connection shares, and its field is its own.
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
     pub workspace: WorkspaceId,

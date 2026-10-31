@@ -102,7 +102,7 @@ impl Vault {
 }
 
 /// The return address is the API's; the provider checks it against the one registered with the client.
-fn check_redirect(redirect_uri: &str) -> Result<(), VaultError> {
+pub(super) fn check_redirect(redirect_uri: &str) -> Result<(), VaultError> {
     let valid = (redirect_uri.starts_with("https://") || redirect_uri.starts_with("http://"))
         && redirect_uri.len() <= MAX_FIELD_BYTES;
     if !valid {

@@ -30,6 +30,9 @@ pub struct Config {
     pub encryption_key: [u8; KEY_LENGTH],
     pub callers: Vec<Caller>,
     pub providers: Providers,
+    /// #621: the hosts (`host:port`) of MCP servers the vault may reach over plain HTTP on this machine, for development
+    /// and the tests, as the API's `TOOL_SERVER_ALLOWED_HOSTS` (ADR-0063). Empty, every one is `https` at a public address.
+    pub mcp_allowed_hosts: Vec<String>,
 }
 
 /// Without the database address, the key and the tokens.
@@ -39,6 +42,7 @@ impl fmt::Debug for Config {
             .field("port", &self.port)
             .field("callers", &self.callers)
             .field("providers", &self.providers)
+            .field("mcp_allowed_hosts", &self.mcp_allowed_hosts)
             .finish_non_exhaustive()
     }
 }
@@ -196,6 +200,22 @@ impl Config {
             google: read_provider(&read, &GOOGLE, &mut problems),
         };
 
+        let mcp_allowed_hosts: Vec<String> = read("CREDENTIALS_MCP_ALLOWED_HOSTS")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|host| !host.is_empty())
+            .map(str::to_string)
+            .collect();
+        // ADR-0077: the vault has no environment name to refuse the list in production with, so it refuses any host of
+        // another machine: plain HTTP to a fake server is for development and the tests only.
+        if !mcp_allowed_hosts.iter().all(|host| is_local_host(host)) {
+            problems.push(
+                "CREDENTIALS_MCP_ALLOWED_HOSTS names a host other than this machine's (127.0.0.1, [::1] or localhost, with a port)"
+                    .to_string(),
+            );
+        }
+
         if !problems.is_empty() {
             return Err(ConfigError(problems));
         }
@@ -205,8 +225,15 @@ impl Config {
             encryption_key,
             callers,
             providers,
+            mcp_allowed_hosts,
         })
     }
+}
+
+/// `127.0.0.1:<port>`, `[::1]:<port>` or `localhost:<port>`, as a URL's `host:port` writes them.
+fn is_local_host(host: &str) -> bool {
+    host.rsplit_once(':')
+        .is_some_and(|(name, port)| matches!(name, "127.0.0.1" | "[::1]" | "localhost") && port.parse::<u16>().is_ok())
 }
 
 /// 64 hexadecimal characters, as `openssl rand -hex 32` writes them.
@@ -350,6 +377,43 @@ mod tests {
             !printed.contains(TOKEN) && !printed.contains("agora_credentials"),
             "{printed}"
         );
+    }
+
+    // fails if: the vault starts with a host of another machine in the hosts it may reach over plain HTTP, or quotes it
+    // (#621, ADR-0077: only development and the tests use the list)
+    #[test]
+    fn only_hosts_of_this_machine_may_be_reached_over_plain_http() {
+        let tokens = format!("api={TOKEN}");
+        let base = [
+            ("CREDENTIALS_DATABASE_URL", "postgres://x/agora_credentials"),
+            ("CREDENTIALS_ENCRYPTION_KEY", KEY),
+            ("CREDENTIALS_CALLER_TOKENS", tokens.as_str()),
+        ];
+        let local = "127.0.0.1:4100, [::1]:4101,localhost:4102";
+        let ok = config(&[base[0], base[1], base[2], ("CREDENTIALS_MCP_ALLOWED_HOSTS", local)]).unwrap();
+        assert_eq!(
+            ok.mcp_allowed_hosts,
+            vec!["127.0.0.1:4100", "[::1]:4101", "localhost:4102"]
+        );
+
+        for hosts in [
+            "mcp.zqhostcanary.example:443",
+            "127.0.0.1:4100,10.0.0.5:80",
+            "169.254.169.254:80",
+            "localhost",
+            "127.0.0.1",
+            "localhost.zqhostcanary.example:80",
+        ] {
+            let error = config(&[base[0], base[1], base[2], ("CREDENTIALS_MCP_ALLOWED_HOSTS", hosts)]).unwrap_err();
+            assert_eq!(
+                error.0,
+                vec![
+                    "CREDENTIALS_MCP_ALLOWED_HOSTS names a host other than this machine's (127.0.0.1, [::1] or localhost, with a port)"
+                ],
+                "{hosts}"
+            );
+            assert!(!error.to_string().contains("zqhostcanary") && !error.to_string().contains("10.0.0.5"));
+        }
     }
 
     // fails if: half a client is accepted, an endpoint is not an address, or Debug prints the client secret
