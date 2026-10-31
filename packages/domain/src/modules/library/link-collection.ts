@@ -24,6 +24,7 @@ type LinkCollectionError = Extract<
       | "collection_not_found"
       | "collection_already_in_room"
       | "members_without_access"
+      | "room_archived"
       | "event_id_conflict";
   }
 >;
@@ -69,6 +70,8 @@ export async function linkCollection(
         const room = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
         if (!room.ok) return room;
         if (role === null) return err({ code: "room_not_found" });
+        // #439: an archived Room takes no Collection; who may not manage them is told so first, below.
+        const archived = room.value.archived;
         const collection = await holdCollectionRecord(tx, auth, input.collectionId);
         // An Owner sees every Collection: the grant is read only for a member.
         const granted = role === "owner" ? false : await hasActiveGrant(tx, auth, input.collectionId, auth.userId);
@@ -84,6 +87,7 @@ export async function linkCollection(
             ? err({ code: decision.reason, userIds: decision.userIds })
             : err({ code: decision.reason });
         }
+        if (archived) return err({ code: "room_archived" });
         if (!collection) return err({ code: "collection_not_found" });
         payload.name = collection.name;
         return ok(undefined);

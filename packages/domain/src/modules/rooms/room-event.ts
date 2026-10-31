@@ -56,6 +56,9 @@ type CollectionChange = {
 /** An admin renamed the Room (#115): its name from this event on. */
 type RoomRenamed = { type: "room.renamed"; payload: { name: string } };
 
+/** #439: an admin or an Owner archived the Room, read-only from this event on; an admin restored it. Who is the author. */
+type RoomArchiveChange = { type: "room.archived" | "room.restored"; payload: Record<string, never> };
+
 /**
  * Where a run of an agent is (#18): asked for, generating, finished; or, posting nothing, stopped at one of its limits
  * or failed (#20); or cancelled while it worked, with what it had written posted, if anything (#37).
@@ -195,6 +198,7 @@ type RoomEventBody =
   | AgentChange
   | CollectionChange
   | RoomRenamed
+  | RoomArchiveChange
   | RunStateChanged
   | RunDismissed
   | ApprovalRequested

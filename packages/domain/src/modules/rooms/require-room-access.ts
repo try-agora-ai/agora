@@ -21,6 +21,10 @@ export type RoomAccess = {
   membership: Membership | null;
   workspaceRole: WorkspaceRole | null;
   lastSeq: number;
+  /** #439: the Room is archived, read-only; every write of it refuses with `room_archived`. */
+  archived: boolean;
+  /** The workspace's default Room, the General (#115), which is never archived. */
+  isDefault: boolean;
 };
 
 /**

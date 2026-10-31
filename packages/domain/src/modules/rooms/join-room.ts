@@ -13,7 +13,7 @@ import { findMembership, insertMember } from "./rooms.repo.ts";
 
 type JoinRoomError = Extract<
   MemberChangeRefusal,
-  { code: "room_not_found" | "not_owner" | "already_a_member" | "event_id_conflict" }
+  { code: "room_not_found" | "not_owner" | "already_a_member" | "event_id_conflict" | "room_archived" }
 >;
 
 /**
@@ -52,7 +52,13 @@ export async function joinRoom(
         workspaceRole = await holdActiveRole(tx, auth, auth.userId);
       },
       // Under the Room's lock and before a resend is answered (#162): only someone who is Owner now joins.
-      authorize: async () => (canJoinThemself({ workspaceRole }) ? ok(undefined) : err({ code: "not_owner" })),
+      authorize: async (tx) => {
+        if (!canJoinThemself({ workspaceRole })) return err({ code: "not_owner" });
+        // #439: an archived Room takes no one new; read under its lock, as the archive that would race with this.
+        const held = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
+        if (!held.ok) return held;
+        return held.value.archived ? err({ code: "room_archived" }) : ok(undefined);
+      },
       change: async (tx) => {
         const facts = await entry.hold(tx, auth, { roomId: input.roomId, userId: auth.userId });
         const decision = canJoin(

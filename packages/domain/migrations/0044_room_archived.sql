@@ -1,0 +1,4 @@
+ALTER TABLE "room_event" DROP CONSTRAINT "room_event_type_check";--> statement-breakpoint
+ALTER TABLE "room" ADD COLUMN "archived_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "room" ADD CONSTRAINT "room_default_not_archived_check" CHECK (not ("room"."is_default" and "room"."archived_at" is not null));--> statement-breakpoint
+ALTER TABLE "room_event" ADD CONSTRAINT "room_event_type_check" CHECK ("room_event"."type" in ('message.posted', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored'));

@@ -6,6 +6,8 @@ import { canSeeAllRooms } from "../policy/index.ts";
 import { listMembersOfWorkspaceRooms, listRoomsOfWorkspace, type RoomView } from "./rooms.repo.ts";
 
 export type RoomOfWorkspace = RoomView & {
+  /** #439: archived, read-only and out of its members' lists. */
+  archived: boolean;
   admins: Array<{ userId: string; name: string }>;
   memberCount: number;
   /** Whether the Owner looking is an active member of it. */
@@ -14,7 +16,7 @@ export type RoomOfWorkspace = RoomView & {
 
 /**
  * "All rooms", in Manage (#21): every Room of the workspace, the most recent first, with its admins, how many members
- * it has and whether the Owner is one of them. Only an Owner sees it. Listing opens no Room, so nothing is recorded.
+ * it has and whether the Owner is one of them; #439, whether it is archived. Only an Owner sees it. Listing opens no Room, so nothing is recorded.
  */
 export async function listAllRooms(
   deps: Pick<Deps, "db">,

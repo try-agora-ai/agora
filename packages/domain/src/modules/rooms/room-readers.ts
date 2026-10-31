@@ -58,7 +58,9 @@ type LiveAsking = {
   reject: (error: unknown) => void;
 };
 
-type RoomFacts = { room: RoomView; memberships: Map<string, Membership>; lastSeq: number } | undefined;
+type RoomFacts =
+  | { room: RoomView; memberships: Map<string, Membership>; lastSeq: number; archived: boolean; isDefault: boolean }
+  | undefined;
 
 export function createRoomReaders(): RoomReaders {
   const waiting = new Map<string, Together>();

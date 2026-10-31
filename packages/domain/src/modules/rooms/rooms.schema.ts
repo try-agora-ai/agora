@@ -45,12 +45,19 @@ export const room = pgTable(
      * A trigger in migration 0007 refuses to delete it or to take the mark off.
      */
     isDefault: boolean("is_default").notNull().default(false),
+    /**
+     * #439: when an admin or an Owner archived the Room, `null` while it is active. Archived, it is read-only and
+     * leaves its members' list; restoring sets it back to `null`. Nothing of it is deleted (ADR-0029).
+     */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
     unique("room_workspace_id_id_key").on(table.workspaceId, table.id),
     // One default Room per workspace, also when two transactions try at once.
     uniqueIndex("room_workspace_id_default_key").on(table.workspaceId).where(sql`${table.isDefault}`),
+    // #439 (decision 4 of epic #437): the default Room is never archived.
+    check("room_default_not_archived_check", sql`not (${table.isDefault} and ${table.archivedAt} is not null)`),
   ],
 );
 

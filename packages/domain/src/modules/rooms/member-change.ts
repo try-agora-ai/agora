@@ -21,6 +21,8 @@ export type MemberChangeRefusal =
   | { code: "last_admin" }
   // #303: the person does not read these Collections of the Room's entry requirement.
   | { code: "missing_access"; collections: NamedCollection[] }
+  // #439: an archived Room takes no one new.
+  | { code: "room_archived" }
   | EventIdConflict;
 
 export type MemberChangeResult<E extends MemberChangeRefusal> = Result<{ event: RoomEvent; resent: boolean }, E>;
@@ -39,6 +41,24 @@ export function authorizeMemberChange(
     const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, roomId);
     if (!access.ok) return access;
     return may(access.value) ? ok(undefined) : err({ code: "not_room_admin" });
+  };
+}
+
+/**
+ * #439: `authorizeMemberChange` for adding a person or an agent, which an archived Room does not take. Removing and
+ * changing roles stay open in it (epic #437); who may not manage the Room is told so first.
+ */
+export function authorizeAdding(
+  deps: Pick<Deps, "logger">,
+  auth: AuthContext,
+  roomId: string,
+  may: (facts: RoomAccessFacts) => boolean,
+): (tx: Tx) => Promise<Result<void, RoomNotFound | { code: "not_room_admin" } | { code: "room_archived" }>> {
+  return async (tx) => {
+    const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, roomId);
+    if (!access.ok) return access;
+    if (!may(access.value)) return err({ code: "not_room_admin" });
+    return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);
   };
 }
 

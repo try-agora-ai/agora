@@ -2,8 +2,15 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { findPeopleNames } from "../identity/index.ts";
-import { canManageMembers, canManageRoomAgents, canManageRoomCollections, canRenameRoom } from "../policy/index.ts";
+import { findActiveRole, findPeopleNames } from "../identity/index.ts";
+import {
+  canArchiveRoom,
+  canManageMembers,
+  canManageRoomAgents,
+  canManageRoomCollections,
+  canRenameRoom,
+  canRestoreRoom,
+} from "../policy/index.ts";
 import { openRoomForReading } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
 import { listLiveMembers, listRoomAgentIds, type RoomRole, type RoomView } from "./rooms.repo.ts";
@@ -20,6 +27,10 @@ export type RoomDetail = RoomView & {
   canManageMembers: boolean;
   canManageAgents: boolean;
   canManageCollections: boolean;
+  /** #439: the Room is archived, read-only; who may archive it and who may restore it, by the `policy` module. */
+  archived: boolean;
+  canArchive: boolean;
+  canRestore: boolean;
 };
 
 export async function getRoom(
@@ -37,13 +48,21 @@ export async function getRoom(
   );
   const agentIds = await listRoomAgentIds(deps.db, auth, roomId);
   const agents = await findAgentSummaries(deps.db, auth, agentIds);
+  const { archived } = access.value;
+  // #439: archiving reads the role always, an Owner may be a member; the reading reads it only for someone outside.
+  const workspaceRole = access.value.workspaceRole ?? (await findActiveRole(deps.db, auth, auth.userId));
+  const archiveFacts = { ...access.value, workspaceRole };
   return ok({
     ...access.value.room,
     lastSeq: access.value.lastSeq,
-    canRename: canRenameRoom(auth, access.value),
-    canManageMembers: canManageMembers(auth, access.value),
-    canManageAgents: canManageRoomAgents(auth, access.value),
-    canManageCollections: canManageRoomCollections(access.value),
+    // An archived Room takes no change until it is restored, whoever asks.
+    canRename: !archived && canRenameRoom(auth, access.value),
+    canManageMembers: !archived && canManageMembers(auth, access.value),
+    canManageAgents: !archived && canManageRoomAgents(auth, access.value),
+    canManageCollections: !archived && canManageRoomCollections(access.value),
+    archived,
+    canArchive: !archived && canArchiveRoom(auth, archiveFacts),
+    canRestore: archived && canRestoreRoom(auth, archiveFacts),
     agents: agentIds.map((agentId) => {
       const agent = agents.get(agentId);
       // room_agent points to agent with a foreign key in the same workspace, and agents are never deleted.
