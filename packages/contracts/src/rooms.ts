@@ -88,6 +88,19 @@ export const ReplyRunsResponse = z.strictObject({
       durationMs: z.number().int().min(0).nullable(),
       steps: z.number().int().min(0),
       canSeeRun: z.boolean(),
+      /**
+       * #667: the run's tool calls, in order: a search of the Library, a wait for another run, or an operation of a
+       * Tool the Room may name, and how each ended (`found`, `ok`, `needs_approval`…). Never what was asked nor what
+       * came back.
+       */
+      toolCalls: z.array(
+        z.strictObject({
+          kind: z.enum(["search", "operation", "wait"]),
+          toolName: z.string().nullable(),
+          operation: z.string().nullable(),
+          outcome: z.string(),
+        }),
+      ),
     }),
   ),
 });

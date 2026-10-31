@@ -238,3 +238,43 @@ export const approval = pgTable(
     ),
   ],
 );
+
+/**
+ * #667: one call of a tool by a run, as the steps of its reply list it: the kind of tool (`search` is `search_library`,
+ * `operation` an operation of a Tool, `wait` is `wait_for_run`), the Tool and its operation, how it ended and when.
+ * Never what the model asked nor what came back (ADR-0014). Only inserted, as the run's log of what it did.
+ */
+export const runToolCall = pgTable(
+  "run_tool_call",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    kind: text("kind").notNull(),
+    toolId: uuid("tool_id"),
+    operation: text("operation"),
+    outcome: text("outcome").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    // The order the calls were recorded in: the clock may give two calls the same instant.
+    position: bigint("position", { mode: "number" }).generatedAlwaysAsIdentity().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "run_tool_call_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [run.workspaceId, run.id],
+    }),
+    foreignKey({
+      name: "run_tool_call_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    index("run_tool_call_workspace_id_run_id_idx").on(table.workspaceId, table.runId),
+    check("run_tool_call_kind_check", sql`${table.kind} in ('search', 'operation', 'wait')`),
+    // An operation names its Tool and operation; a search or a wait names neither.
+    check(
+      "run_tool_call_operation_check",
+      sql`(${table.kind} = 'operation') = (${table.toolId} is not null) and (${table.toolId} is null) = (${table.operation} is null)`,
+    ),
+  ],
+);
