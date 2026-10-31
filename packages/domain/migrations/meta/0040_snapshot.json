@@ -1,5 +1,5 @@
 {
-  "id": "6182acc9-f810-410b-ac22-ca324d58cbc2",
+  "id": "fd1dfd3b-f1c8-4b42-bcdd-0938252c047e",
   "prevId": "77365052-859d-46c0-b3f5-d3caeb916ab5",
   "version": "7",
   "dialect": "postgresql",
@@ -1990,13 +1990,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "own_account": {
-          "name": "own_account",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2089,10 +2082,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "oauth_state_own_account_check": {
-          "name": "oauth_state_own_account_check",
-          "value": "not \"oauth_state\".\"own_account\" or \"oauth_state\".\"tool_id\" is not null"
-        },
         "oauth_state_provider_check": {
           "name": "oauth_state_provider_check",
           "value": "\"oauth_state\".\"provider\" in ('notion', 'google_drive', 'mcp')"
@@ -2880,13 +2869,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'api_key'"
-        },
-        "account_mode": {
-          "name": "account_mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'shared'"
         }
       },
       "indexes": {
@@ -2989,159 +2971,6 @@
         "tool_auth_method_check": {
           "name": "tool_auth_method_check",
           "value": "\"tool\".\"auth_method\" in ('api_key', 'oauth')"
-        },
-        "tool_account_mode_check": {
-          "name": "tool_account_mode_check",
-          "value": "\"tool\".\"account_mode\" in ('shared', 'personal')"
-        },
-        "tool_personal_oauth_check": {
-          "name": "tool_personal_oauth_check",
-          "value": "\"tool\".\"account_mode\" = 'shared' or \"tool\".\"auth_method\" = 'oauth'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.tool_account": {
-      "name": "tool_account",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tool_id": {
-          "name": "tool_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credential_id": {
-          "name": "credential_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "tool_account_tool_id_user_id_active_key": {
-          "name": "tool_account_tool_id_user_id_active_key",
-          "columns": [
-            {
-              "expression": "tool_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"tool_account\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tool_account_workspace_id_tool_id_idx": {
-          "name": "tool_account_workspace_id_tool_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "tool_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tool_account_tool_fk": {
-          "name": "tool_account_tool_fk",
-          "tableFrom": "tool_account",
-          "tableTo": "tool",
-          "columnsFrom": [
-            "workspace_id",
-            "tool_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "tool_account_user_fk": {
-          "name": "tool_account_user_fk",
-          "tableFrom": "tool_account",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "tool_account_status_check": {
-          "name": "tool_account_status_check",
-          "value": "\"tool_account\".\"status\" in ('active', 'removed')"
-        },
-        "tool_account_removed_at_check": {
-          "name": "tool_account_removed_at_check",
-          "value": "(\"tool_account\".\"status\" = 'removed') = (\"tool_account\".\"removed_at\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -4967,6 +4796,146 @@
         "run_spent_check": {
           "name": "run_spent_check",
           "value": "\"run\".\"steps\" >= 0 and \"run\".\"active_ms\" >= 0 and \"run\".\"input_tokens\" >= 0 and \"run\".\"output_tokens\" >= 0 and \"run\".\"cost_micro_usd\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.run_tool_call": {
+      "name": "run_tool_call",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool_id": {
+          "name": "tool_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operation": {
+          "name": "operation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "run_tool_call_position_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        }
+      },
+      "indexes": {
+        "run_tool_call_workspace_id_run_id_idx": {
+          "name": "run_tool_call_workspace_id_run_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "run_tool_call_run_fk": {
+          "name": "run_tool_call_run_fk",
+          "tableFrom": "run_tool_call",
+          "tableTo": "run",
+          "columnsFrom": [
+            "workspace_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "run_tool_call_tool_fk": {
+          "name": "run_tool_call_tool_fk",
+          "tableFrom": "run_tool_call",
+          "tableTo": "tool",
+          "columnsFrom": [
+            "workspace_id",
+            "tool_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "run_tool_call_kind_check": {
+          "name": "run_tool_call_kind_check",
+          "value": "\"run_tool_call\".\"kind\" in ('search', 'operation', 'wait')"
+        },
+        "run_tool_call_operation_check": {
+          "name": "run_tool_call_operation_check",
+          "value": "(\"run_tool_call\".\"kind\" = 'operation') = (\"run_tool_call\".\"tool_id\" is not null) and (\"run_tool_call\".\"tool_id\" is null) = (\"run_tool_call\".\"operation\" is null)"
         }
       },
       "isRLSEnabled": false

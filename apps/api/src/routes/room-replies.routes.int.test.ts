@@ -40,7 +40,9 @@ it("answers the Room's reader within the contract and someone of another workspa
   const refused = await expectJson(await app.request(path, { headers: outsider }), 404, Problem);
 
   expect(read).toEqual({
-    replies: [{ seq: replySeq, runId: toPublicId("run", run.runId), durationMs: 0, steps: 0, canSeeRun: true }],
+    replies: [
+      { seq: replySeq, runId: toPublicId("run", run.runId), durationMs: 0, steps: 0, canSeeRun: true, toolCalls: [] },
+    ],
   });
   expect(refused.code).toBe("not_found");
 });
