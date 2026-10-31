@@ -375,8 +375,8 @@ const settledBox = (dialog: Locator) =>
     return { top: Math.round(top), height: Math.round(height) };
   });
 
-// fails if: Add tool sits where the approved screens of design/379-tools do not put it at 1440 × 900 (centered, or
-// taller from the spacing of its fields), in either step
+// fails if: Add tool sits where the approved screens do not put it at 1440 × 900 (#623: every step from y 40, not
+// centered, so the catalog's search does not move as its list filters; or taller from the spacing of its fields)
 test("Add tool sits where the approved screens put it, at 1440 × 900, in both steps", async ({ browser }) => {
   const helena = await signedIn(browser, "Helena Prado");
   await helena.page.setViewportSize({ width: 1440, height: 900 });
@@ -384,17 +384,19 @@ test("Add tool sits where the approved screens put it, at 1440 × 900, in both s
   await expect(helena.page.getByRole("heading", { level: 1, name: "Tools" })).toBeVisible();
   await helena.page.getByRole("button", { name: "Add tool" }).first().click();
 
-  // Add tool · Linear: y 88 to 745.
+  // Add tool · Catalog (#623): y 40 to 697.
   const add = helena.page.getByRole("dialog", { name: "Add tool" });
-  await add.getByRole("textbox", { name: "API key", exact: true }).fill(stackInfo().toolServer.token);
-  await add.getByRole("textbox", { name: "Account", exact: true }).fill("agora-bot@acme.com");
-  const linear = await settledBox(add);
-  expect(linear.top).toBe(88);
-  expect(Math.abs(linear.height - 657)).toBeLessThanOrEqual(2);
+  const catalog = await settledBox(add);
+  expect(catalog.top).toBe(40);
+  expect(Math.abs(catalog.height - 657)).toBeLessThanOrEqual(2);
 
-  // Add tool · Other MCP server: from y 40, as it is taller.
-  await add.getByText("Other MCP server", { exact: true }).click();
-  await expect(add.getByRole("radio", { name: /^Other MCP server/ })).toBeChecked();
+  // Add tool · Custom MCP server with a token (#623, in place of Other MCP server): from y 40, as it is taller. The
+  // fake Linear of the stack is a custom server: the catalog's Linear signs in only with an app registered.
+  await add.getByRole("listitem", { name: "Custom MCP server", exact: true }).getByRole("button").click();
+  await add.getByRole("tab", { name: "Paste a token", exact: true }).click();
+  await expect(add.getByRole("tab", { name: "Paste a token", exact: true })).toHaveAttribute("aria-selected", "true");
+  await add.getByRole("textbox", { name: "Token", exact: true }).fill(stackInfo().toolServer.token);
+  await add.getByRole("textbox", { name: "Account", exact: true }).fill("agora-bot@acme.com");
   expect((await settledBox(add)).top).toBe(40);
 
   // Add tool · Operations: from y 40.
