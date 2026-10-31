@@ -14,8 +14,8 @@ type Props = {
   onClose: () => void;
   /** Asks the API where to authorize and takes the browser there; resolves with the message of why not. */
   onContinue: () => Promise<string | null>;
-  /** #738: opened over Add connections, its other button goes back to the catalog. */
-  overCatalog?: boolean;
+  /** #738: what its other button says, "Back" over Add connections, which it goes back to. */
+  cancelLabel?: string | undefined;
 };
 
 function textsOf(target: NonNullable<Props["target"]>) {
@@ -60,7 +60,7 @@ function textsOf(target: NonNullable<Props["target"]>) {
  * (design/240-library-connections): the access Agora reads with, the dedicated account, and what comes next. The
  * main action names where the browser goes.
  */
-export function ConnectDialog({ target, onClose, onContinue, overCatalog = false }: Props) {
+export function ConnectDialog({ target, onClose, onContinue, cancelLabel }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = target !== null;
@@ -100,7 +100,7 @@ export function ConnectDialog({ target, onClose, onContinue, overCatalog = false
       submitting={submitting}
       dirty={false}
       submitError={error}
-      cancelLabel={overCatalog ? "Back" : "Cancel"}
+      cancelLabel={cancelLabel}
     >
       <div className="flex flex-col gap-4">
         <Notice variant="info" label="Which account">

@@ -32,7 +32,7 @@ type Props = {
   /** Nothing to submit (pen.dev: Add · No access, design/242-room-collections): only Close is left. */
   closeOnly?: boolean;
   /** #738: what the button beside the main action says, "Back" for a dialog over a catalog it goes back to. */
-  cancelLabel?: string;
+  cancelLabel?: string | undefined;
   /** Where the dialog sits, when its approved screens do not center it (design/379-tools). */
   className?: string;
   children: ReactNode;

@@ -320,7 +320,10 @@ export function ConnectionList({
         <AddConnectionDialog
           choices={(["notion", "google_drive"] as const).map((kind) => {
             const connection = existing(kind);
-            return { kind, connection, ready: connection !== undefined && (connectedById[connection.id] ?? true) };
+            // One whose row has not read its sync yet counts as connected, as on the list.
+            return connection === undefined
+              ? { kind, connection, ready: false }
+              : { kind, connection, ready: connectedById[connection.id] ?? true };
           })}
           onClose={() => setAdding(false)}
           onAuthorize={({ kind, connection }) =>
@@ -333,7 +336,7 @@ export function ConnectionList({
         />
       )}
       <ConnectDialog
-        overCatalog
+        cancelLabel="Back"
         target={authorizing}
         onClose={() => setAuthorizing(null)}
         onContinue={() =>
@@ -341,9 +344,9 @@ export function ConnectionList({
             ? Promise.resolve(null)
             : goAuthorize(
                 client,
-                authorizing.kind === "connect"
-                  ? { provider: authorizing.provider, connectionId: null }
-                  : { provider: authorizing.connection.kind, connectionId: authorizing.connection.id },
+                authorizing.kind === "reconnect"
+                  ? { provider: authorizing.connection.kind, connectionId: authorizing.connection.id }
+                  : { provider: authorizing.provider, connectionId: null },
                 { navigate, onSignedOut, failureText },
               )
         }

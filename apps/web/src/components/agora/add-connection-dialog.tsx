@@ -7,7 +7,9 @@ import { ProviderMark } from "./provider-mark.tsx";
 type Kind = Connection["kind"];
 
 /** A provider of the catalog, with its Connection if the workspace has one, and whether it is ready. */
-export type ConnectionChoice = { kind: Kind; connection: Connection | undefined; ready: boolean };
+export type ConnectionChoice =
+  | { kind: Kind; connection: Connection; ready: boolean }
+  | { kind: Kind; connection: undefined; ready: false };
 
 type Props = {
   /** Notion and Google Drive, each with how the workspace stands with it. */
@@ -27,7 +29,9 @@ const DESCRIPTIONS: Record<Kind | "files", string> = {
 };
 
 /** A card of the catalog: a source, how the workspace stands with it, and what choosing it does. */
-type Card = { key: Kind | "files"; name: string; state: string | undefined; open: () => void };
+type Card = { key: Kind | "files"; name: string; state: "Connected" | "Reconnect" | undefined; open: () => void };
+
+const LOOKS = { Connected: "secondary", Reconnect: "destructive" } as const;
 
 /** "1 connection", "3 connections": how many the search shows. */
 const shownText = (count: number) => `${count} ${count === 1 ? "connection" : "connections"}`;
@@ -41,16 +45,14 @@ export function AddConnectionDialog({ choices, onClose, onAuthorize, onOpenConne
   const [query, setQuery] = useState("");
   const words = query.trim().toLowerCase();
   const all: Card[] = [
-    ...choices.map((choice) => ({
-      key: choice.kind,
-      name: PROVIDER_NAMES[choice.kind],
-      state: choice.connection === undefined ? undefined : choice.ready ? "Connected" : "Reconnect",
-      open: () => {
-        const { connection } = choice;
-        if (connection !== undefined && choice.ready) onOpenConnection(connection.id);
-        else onAuthorize(choice);
-      },
-    })),
+    ...choices.map(
+      (choice): Card => ({
+        key: choice.kind,
+        name: PROVIDER_NAMES[choice.kind],
+        state: choice.connection === undefined ? undefined : choice.ready ? "Connected" : "Reconnect",
+        open: () => (choice.ready ? onOpenConnection(choice.connection.id) : onAuthorize(choice)),
+      }),
+    ),
     { key: "files", name: "Files", state: "Connected", open: onOpenFiles },
   ];
   const cards = all.filter((card) => `${card.name} ${DESCRIPTIONS[card.key]}`.toLowerCase().includes(words));
@@ -76,7 +78,10 @@ export function AddConnectionDialog({ choices, onClose, onAuthorize, onOpenConne
                 <ProviderMark provider={card.key} size="small" />
                 <span className="min-w-0 flex-1 truncate text-sm leading-normal font-medium">{card.name}</span>
                 {card.state && (
-                  <Badge variant={card.state === "Connected" ? "secondary" : "destructive"}>{card.state}</Badge>
+                  // The state's look, as a test reads it (#464).
+                  <span data-look={LOOKS[card.state]} className="contents">
+                    <Badge variant={LOOKS[card.state]}>{card.state}</Badge>
+                  </span>
                 )}
               </span>
               <span className="line-clamp-3 text-xs leading-normal text-muted-foreground">

@@ -1376,6 +1376,29 @@ it("in the catalog, a connected provider and Files lead to their pages", async (
   expect(screen.queryByRole("dialog", { name: "Add connections" })).toBeNull();
 });
 
+// fails if: Add Connection opens before the Connections are read, or takes a Connection whose state is not read yet
+// for one to reconnect (#738)
+it("Add Connection waits for the Connections, and a Connection not read yet shows Connected", async () => {
+  const connections = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": connections.promise,
+      "/api/library/files": NO_FILES,
+      // Its sync never answers in this test.
+      [`/api/library/connections/${NOTION.id}/sync`]: Promise.withResolvers<{ status: number; body: unknown }>()
+        .promise,
+    },
+    "/library/connections",
+  );
+
+  expect(await screen.findByRole("button", { name: "Add Connection" })).toBeDisabled();
+  connections.resolve({ status: 200, body: { connections: [NOTION] } });
+
+  expect(card(await openCatalog(), "Notion")).toHaveTextContent("Connected");
+});
+
 // fails if: the search does not filter the catalog by name and description, or says nothing when nothing is left
 it("the catalog's search filters by name and description, and says when nothing matches", async () => {
   renderApp(
@@ -1394,16 +1417,32 @@ it("the catalog's search filters by name and description, and says when nothing 
       .map((item) => item.getAttribute("aria-label"));
   const search = within(catalog).getByRole("searchbox", { name: "Search connections" });
 
-  expect(names()).toEqual(["Notion", "Google Drive", "Files"]);
-  expect(within(catalog).getByRole("status")).toHaveTextContent("3 connections");
+  expect(
+    within(catalog)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual([
+    // Notion's mark is its N.
+    "NNotionPages and databases your workspace keeps in Notion.",
+    "Google DriveDocs, Sheets, Slides and files in Drive and shared drives.",
+    "FilesConnectedFiles you upload to Agora, for every Collection to use.",
+  ]);
+  expect(within(card(catalog, "Files")).getByText("Connected").closest("[data-look]")).toHaveAttribute(
+    "data-look",
+    "secondary",
+  );
+  expect(within(catalog).getByRole("status")).toHaveTextContent(/^3 connections$/);
   fireEvent.change(search, { target: { value: "shared drives" } });
   expect(names()).toEqual(["Google Drive"]);
-  expect(within(catalog).getByRole("status")).toHaveTextContent("1 connection");
+  expect(within(catalog).getByRole("status")).toHaveTextContent(/^1 connection$/);
   fireEvent.change(search, { target: { value: " NOTION " } });
   expect(names()).toEqual(["Notion"]);
-  fireEvent.change(search, { target: { value: "zzz" } });
+  fireEvent.change(search, { target: { value: " zzz " } });
   expect(names()).toEqual([]);
-  expect(within(catalog).getByRole("status")).toHaveTextContent('No connection matches "zzz".');
+  expect(within(catalog).getByRole("status")).toHaveTextContent(/^No connection matches "zzz"\.$/);
+  // Esc closes the catalog, and it opens again from the start.
+  fireEvent.keyDown(search, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add connections" })).toBeNull());
 });
 
 // fails if: choosing a provider does not open its Connect over the catalog, or Back does not go back to the catalog as
@@ -1468,6 +1507,9 @@ it("Add Connection offers Reconnect for a Connection that needs it, and leads a 
   const catalog = await openCatalog();
   expect(card(catalog, "Google Drive")).toHaveTextContent("Connected");
   expect(card(catalog, "Notion")).toHaveTextContent("Reconnect");
+  const lookOf = (name: string, state: string) =>
+    within(card(catalog, name)).getByText(state).closest("[data-look]")?.getAttribute("data-look");
+  expect([lookOf("Google Drive", "Connected"), lookOf("Notion", "Reconnect")]).toEqual(["secondary", "destructive"]);
   fireEvent.click(card(catalog, "Notion"));
 
   const dialog = await screen.findByRole("dialog", { name: "Reconnect Notion" });
