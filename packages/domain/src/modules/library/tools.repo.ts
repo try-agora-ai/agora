@@ -5,7 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import type { ToolServerOperation } from "../../ports/tool-server.ts";
-import { agentVersionTool, connection, tool, toolOperation } from "./library.schema.ts";
+import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "./library.schema.ts";
 
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
 // limited to the caller's workspace, and no reading sees a retired Tool or a removed operation (ADR-0024).
@@ -14,6 +14,9 @@ export type ToolAccess = "read" | "write";
 
 /** #642: how the Tool's account was connected: a pasted API key, or the server's OAuth (ADR-0077). */
 export type ToolAuthMethod = "api_key" | "oauth";
+
+/** #624 (ADR-0078): whose account agents act as: the workspace's shared one, or each member's own. */
+export type ToolAccountMode = "shared" | "personal";
 
 /** An active Tool and what its Connection says of it: who connected it, when, the account and the credential. */
 export type ToolRecord = {
@@ -33,6 +36,7 @@ export type ToolRecord = {
   /** #405: when the server first refused the token of `needsReconnectingGrant`. */
   needsReconnectingSince: Date | null;
   authMethod: ToolAuthMethod;
+  accountMode: ToolAccountMode;
 };
 
 export type ToolOperationRecord = {
@@ -64,13 +68,15 @@ const toolColumns = {
   needsReconnectingGrant: connection.needsReconnectingGrant,
   needsReconnectingSince: connection.needsReconnectingSince,
   authMethod: tool.authMethod,
+  accountMode: tool.accountMode,
 };
 
 type ToolRow = Omit<
   ToolRecord,
-  "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt" | "authMethod"
+  "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt" | "authMethod" | "accountMode"
 > & {
   authMethod: string;
+  accountMode: string;
   credentialId: string | null;
   credentialGrant: number | null;
   accountName: string | null;
@@ -89,9 +95,14 @@ function toToolRecord(row: ToolRow): ToolRecord {
   if (row.authMethod !== "api_key" && row.authMethod !== "oauth") {
     throw new Error(`A Tool has an unknown way of connecting: ${row.authMethod}`);
   }
+  // tool_account_mode_check allows only these.
+  if (row.accountMode !== "shared" && row.accountMode !== "personal") {
+    throw new Error(`A Tool has an unknown account mode: ${row.accountMode}`);
+  }
   return {
     ...row,
     authMethod: row.authMethod,
+    accountMode: row.accountMode,
     credentialId,
     credentialGrant: credentialGrant ?? 1,
     accountName,
@@ -202,6 +213,7 @@ export async function insertTool(
     credentialId: string;
     now: Date;
     authMethod: ToolAuthMethod;
+    accountMode?: ToolAccountMode;
   },
 ): Promise<void> {
   await tx.insert(connection).values({
@@ -227,6 +239,7 @@ export async function insertTool(
     createdAt: row.now,
     status: "active",
     authMethod: row.authMethod,
+    accountMode: row.accountMode ?? "shared",
   });
 }
 
@@ -454,4 +467,76 @@ export async function markNeedsReconnecting(
     )
     .returning({ id: connection.id });
   return marked.length > 0;
+}
+
+/** #624: a person's own account on a personal Tool, in use. */
+export type ToolAccountRecord = { id: string; toolId: string; credentialId: string; connectedAt: Date };
+
+const isActiveAccount = eq(toolAccount.status, "active");
+
+/** #624: the caller's own accounts in use, by Tool. Only theirs: no reading here takes another person. */
+export async function listOwnToolAccounts(db: Db | Tx, auth: AuthContext): Promise<ToolAccountRecord[]> {
+  return db
+    .select({
+      id: toolAccount.id,
+      toolId: toolAccount.toolId,
+      credentialId: toolAccount.credentialId,
+      connectedAt: toolAccount.createdAt,
+    })
+    .from(toolAccount)
+    .where(and(inWorkspace(toolAccount.workspaceId, auth), eq(toolAccount.userId, auth.userId), isActiveAccount));
+}
+
+/** #624: how many people have their own account in use on each of `toolIds`; never who (ADR-0078). */
+export async function countToolAccounts(db: Db | Tx, auth: AuthContext, toolIds: string[]): Promise<Map<string, number>> {
+  if (toolIds.length === 0) return new Map();
+  const rows = await db
+    .select({ toolId: toolAccount.toolId, count: sql<number>`count(*)::int` })
+    .from(toolAccount)
+    .where(and(inWorkspace(toolAccount.workspaceId, auth), inArray(toolAccount.toolId, toolIds), isActiveAccount))
+    .groupBy(toolAccount.toolId);
+  return new Map(rows.map((row) => [row.toolId, row.count]));
+}
+
+/** #624: the caller's own account on the Tool is now `credentialId`; one before it, if any, is marked removed. */
+export async function replaceOwnToolAccount(
+  tx: Tx,
+  auth: AuthContext,
+  change: { id: string; toolId: string; credentialId: string; now: Date },
+): Promise<void> {
+  await removeOwnToolAccount(tx, auth, change.toolId, change.now);
+  await tx.insert(toolAccount).values({
+    id: change.id,
+    workspaceId: auth.workspaceId,
+    toolId: change.toolId,
+    userId: auth.userId,
+    credentialId: change.credentialId,
+    createdAt: change.now,
+    status: "active",
+  });
+}
+
+/** #624: marks the caller's own account on the Tool removed; whether there was one. */
+export async function removeOwnToolAccount(tx: Tx, auth: AuthContext, toolId: string, now: Date): Promise<boolean> {
+  const removed = await tx
+    .update(toolAccount)
+    .set({ status: "removed", removedAt: now })
+    .where(
+      and(
+        inWorkspace(toolAccount.workspaceId, auth),
+        eq(toolAccount.toolId, toolId),
+        eq(toolAccount.userId, auth.userId),
+        isActiveAccount,
+      ),
+    )
+    .returning({ id: toolAccount.id });
+  return removed.length > 0;
+}
+
+/** #624: the Tool retired takes every personal account on it, which the vault retires with its connection. */
+export async function removeToolAccounts(tx: Tx, auth: AuthContext, toolId: string, now: Date): Promise<void> {
+  await tx
+    .update(toolAccount)
+    .set({ status: "removed", removedAt: now })
+    .where(and(inWorkspace(toolAccount.workspaceId, auth), eq(toolAccount.toolId, toolId), isActiveAccount));
 }

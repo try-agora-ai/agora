@@ -10,6 +10,7 @@ export { canManageMembers, canRemoveMember } from "./can-manage-members.ts";
 export { canManageRoomAgents } from "./can-manage-room-agents.ts";
 export { canManageRoomCollections } from "./can-manage-room-collections.ts";
 export { canManageSkills } from "./can-manage-skills.ts";
+export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export { canManageTools } from "./can-manage-tools.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";

@@ -67,6 +67,12 @@ export type { SkillView } from "./skill-view.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
 export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
+export {
+  disconnectOwnToolAccount,
+  listOwnToolAccountViews,
+  type OwnToolAccountView,
+  startOwnToolAccount,
+} from "./own-tool-accounts.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export type { ToolView } from "./tool-view.ts";
 export { unlinkCollection } from "./unlink-collection.ts";

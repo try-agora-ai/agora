@@ -14,6 +14,7 @@ import { holdCollectionRecord } from "./library.repo.ts";
 import type { PendingTool } from "./library.schema.ts";
 import { logConnectionStep, logToolChange } from "./library-log.ts";
 import { hashOAuthState, toolOAuthRedirectUri } from "./oauth-state.ts";
+import { completeOwnToolAccount } from "./own-tool-accounts.ts";
 import { markToolNeedsReconnecting } from "./room-tools.ts";
 import { type ToolServerRefusal, toolServerRefusal } from "./tool-view.ts";
 import {
@@ -38,7 +39,8 @@ export type CompleteToolOAuthError =
     }
   | ToolServerRefusal;
 
-type Completed = Result<{ toolId: string; reconnected: boolean }, CompleteToolOAuthError>;
+/** `ownAccount` for the return of a person's own account on a personal Tool (#624), which lands on their accounts. */
+type Completed = Result<{ toolId: string; reconnected: boolean; ownAccount?: true }, CompleteToolOAuthError>;
 
 type CompleteDeps = Pick<Deps, "db" | "clock" | "logger" | "webOrigin" | "connectionCredentials" | "toolOperations">;
 
@@ -69,13 +71,18 @@ async function complete(deps: CompleteDeps, auth: AuthContext, input: ProviderRe
     const role = await holdActiveRole(tx, auth, auth.userId);
     const state = await consumeToolOAuthState(tx, auth, hashOAuthState(input.state), now);
     if (!state) return err({ code: "oauth_state_invalid" as const });
-    if (!role || !canManageTools({ role })) return err({ code: "forbidden" as const });
+    // #624: a person's own account is theirs to connect, Owner or not; `completeOwnToolAccount` decides with the Tool.
+    const own = "toolId" in state && state.ownAccount;
+    if (!role || (!own && !canManageTools({ role }))) return err({ code: "forbidden" as const });
     return ok(state);
   });
   if (!taken.ok) return taken;
   if (input.error !== undefined) return err({ code: "oauth_denied" });
   if (input.code === undefined) return err({ code: "oauth_code_refused" });
   const exchange = { state: input.state, code: input.code };
+  if ("toolId" in taken.value && taken.value.ownAccount) {
+    return completeOwnToolAccount(deps, auth, { toolId: taken.value.toolId, ...exchange });
+  }
   if ("toolId" in taken.value) return reconnect(deps, auth, { toolId: taken.value.toolId, ...exchange });
   return create(deps, auth, { pending: taken.value.pendingTool, ...exchange });
 }
@@ -115,6 +122,7 @@ async function create(
       credentialId,
       now,
       authMethod: "oauth",
+      accountMode: pending.accountMode ?? "shared",
     });
     const operations = await syncToolOperations(tx, auth, toolId, listed.value, now);
     await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.created", toolId, createdAt: now });

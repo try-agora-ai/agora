@@ -185,7 +185,7 @@ export async function insertToolOAuthState(
   auth: AuthContext,
   row: { id: string; stateHash: string; now: Date; expiresAt: Date } & (
     | { pendingTool: PendingTool }
-    | { toolId: string }
+    | { toolId: string; ownAccount?: boolean }
   ),
 ): Promise<void> {
   await tx.insert(oauthState).values({
@@ -196,6 +196,7 @@ export async function insertToolOAuthState(
     stateHash: row.stateHash,
     toolId: "toolId" in row ? row.toolId : null,
     pendingTool: "pendingTool" in row ? row.pendingTool : null,
+    ownAccount: "toolId" in row && row.ownAccount === true,
     createdAt: row.now,
     expiresAt: row.expiresAt,
   });
@@ -207,7 +208,7 @@ export async function consumeToolOAuthState(
   auth: AuthContext,
   stateHash: string,
   now: Date,
-): Promise<{ pendingTool: PendingTool } | { toolId: string } | undefined> {
+): Promise<{ pendingTool: PendingTool } | { toolId: string; ownAccount: boolean } | undefined> {
   const [row] = await tx
     .update(oauthState)
     .set({ consumedAt: now })
@@ -222,10 +223,10 @@ export async function consumeToolOAuthState(
         gt(oauthState.expiresAt, now),
       ),
     )
-    .returning({ toolId: oauthState.toolId, pendingTool: oauthState.pendingTool });
+    .returning({ toolId: oauthState.toolId, pendingTool: oauthState.pendingTool, ownAccount: oauthState.ownAccount });
   if (!row) return undefined;
   // oauth_state_tool_check: a Tool's state has exactly one of the two.
-  if (row.toolId !== null) return { toolId: row.toolId };
+  if (row.toolId !== null) return { toolId: row.toolId, ownAccount: row.ownAccount };
   if (row.pendingTool !== null) return { pendingTool: row.pendingTool };
   throw new Error("A Tool's OAuth state names no Tool");
 }

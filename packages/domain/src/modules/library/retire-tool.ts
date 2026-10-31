@@ -7,7 +7,7 @@ import { holdActiveRole } from "../identity/index.ts";
 import { canManageTools } from "../policy/index.ts";
 import { insertToolEntry } from "../rooms/index.ts";
 import { logToolChange } from "./library-log.ts";
-import { lockToolRecord, markToolRetired } from "./tools.repo.ts";
+import { lockToolRecord, markToolRetired, removeToolAccounts } from "./tools.repo.ts";
 
 /**
  * An Owner retires a Tool (#382): it and its Connection are marked (ADR-0024), with the entry in the log of audit, and
@@ -26,6 +26,8 @@ export async function retireTool(
     const record = await lockToolRecord(tx, auth, input.toolId);
     if (!record) return err({ code: "tool_not_found" as const });
     await markToolRetired(tx, auth, record, now);
+    // #624: the personal accounts go with it; the vault retires them with the workspace's credential.
+    await removeToolAccounts(tx, auth, record.id, now);
     await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.retired", toolId: record.id, createdAt: now });
     return ok(record.credentialId);
   });

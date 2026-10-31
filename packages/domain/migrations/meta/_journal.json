@@ -281,6 +281,13 @@
       "when": 1793423879196,
       "tag": "0039_skills",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1793428181299,
+      "tag": "0040_personal_tool_accounts",
+      "breakpoints": true
     }
   ]
 }
