@@ -69,6 +69,16 @@ export const CollectionListResponse = z.strictObject({
 });
 export type CollectionListResponse = z.infer<typeof CollectionListResponse>;
 
+/**
+ * #429: response of `GET /collections/:collectionId/rooms`, the Collection's "Used by": the Rooms it is in that the
+ * person is a member of, by name, and how many others there are, only as a number (#17).
+ */
+export const CollectionRoomsResponse = z.strictObject({
+  rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
+  otherRooms: z.number().int().min(0),
+});
+export type CollectionRoomsResponse = z.infer<typeof CollectionRoomsResponse>;
+
 /** A person as the list names them; `name` is `null` once they left the workspace. */
 const Person = z.strictObject({ id: UserId, name: z.string().nullable() });
 

@@ -110,6 +110,15 @@ export async function countRoomsUsing(db: Db | Tx, auth: AuthContext, collection
   return row?.n ?? 0;
 }
 
+/** #429: the Rooms the Collection is linked to now, each once. */
+export async function listRoomIdsUsing(db: Db | Tx, auth: AuthContext, collectionId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ roomId: roomCollection.roomId })
+    .from(roomCollection)
+    .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.collectionId, collectionId)));
+  return rows.map((row) => row.roomId);
+}
+
 /** #316: how many Rooms use any of the Collections, and how many of them are linked to a Room. */
 export async function countRoomsUsingAny(
   db: Db | Tx,

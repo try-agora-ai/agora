@@ -579,6 +579,36 @@ export async function listRoomsOfAgent(
 }
 
 /**
+ * #429: the Rooms of the ids, by name, each saying whether the caller is an active member of it: what a "Used by" may
+ * name, the others being only counted (#17).
+ */
+export async function listRoomsSeenByCaller(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomIds: string[],
+): Promise<Array<RoomView & { visible: boolean }>> {
+  return db
+    .select({
+      id: room.id,
+      name: room.name,
+      createdAt: room.createdAt,
+      visible: sql<boolean>`${roomMember.id} is not null`,
+    })
+    .from(room)
+    .leftJoin(
+      roomMember,
+      and(
+        eq(roomMember.roomId, room.id),
+        inWorkspace(roomMember.workspaceId, auth),
+        eq(roomMember.userId, auth.userId),
+        eq(roomMember.status, "active"),
+      ),
+    )
+    .where(and(inWorkspace(room.workspaceId, auth), inArray(room.id, roomIds)))
+    .orderBy(asc(sql`lower(${room.name})`), asc(room.id));
+}
+
+/**
  * Locks the default Room of the caller's workspace, as `lockRoom` does; its id, or `undefined` for a workspace
  * created before default Rooms existed (#115).
  */
