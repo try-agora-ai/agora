@@ -134,7 +134,11 @@ it("a conversation past the size limit is refused as too large", async () => {
     Problem,
   );
 
-  expect(refused).toMatchObject({ code: "payload_too_large", detail: "messages: Close the editor to start again." });
+  expect(refused).toMatchObject({
+    code: "payload_too_large",
+    title: "The conversation is too large",
+    detail: "messages: Close the editor to start again.",
+  });
   expect(deps.metisModel.calls).toEqual([]);
 });
 
@@ -148,7 +152,7 @@ it("a member not allowed to create agents gets not found, and the model is not c
 
   const refused = await expectJson(await postJson(app, member, "/agents/assist", asking), 404, Problem);
 
-  expect(refused.code).toBe("not_found");
+  expect(refused).toMatchObject({ code: "not_found", title: "Not found" });
   expect(deps.metisModel.calls).toEqual([]);
 });
 
@@ -163,6 +167,7 @@ it("a model that fails answers 503 unavailable, saying to try again", async () =
 
   expect(refused).toMatchObject({
     code: "agent_assist_unavailable",
+    title: "Metis is unavailable",
     detail: "Metis could not answer now. Try again in a moment.",
   });
 });
