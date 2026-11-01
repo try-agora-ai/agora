@@ -38,8 +38,11 @@ mentioning it.
 
 ## Adding an agent to a Room
 
-An admin of the Room adds it in Room settings → Agents (**Add agent**). The agent then uses that Room's Collections and
-the Tools the Room allows.
+An admin of the Room adds it in Room settings → Agents (**Add agent**). The agent brings its knowledge into the Room: it
+enters only if every active member can read each Collection it knows; otherwise Agora says who lacks access. In the
+Room, the agent searches only the Collections it knows (and those an admin added to the Room), never another agent's.
+A Tool for a Collection works for it only when it knows that Collection. Taking the agent out of the Room takes its
+Collections out too, unless another agent keeps them there.
 
 ## Archiving and restoring
 
