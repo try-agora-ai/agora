@@ -500,11 +500,19 @@ it("a member asks the Owners for the Collections of an agent they cannot read, a
   expect(emails[0]?.text).toContain("Pricing");
   expect(emails[0]?.text).not.toContain("Product docs");
   const ownersOwn = await send(app, owner.session, "POST", path, { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a757" });
-  expect((await expectJson(ownersOwn, 409, Problem)).code).toBe("nothing_to_request");
+  expect(await expectJson(ownersOwn, 409, Problem)).toMatchObject({
+    code: "nothing_to_request",
+    title: "Nothing to request",
+    detail: "You can already read everything this agent knows.",
+  });
   const reused = await send(app, owner.session, "POST", path, { eventId });
-  expect((await expectJson(reused, 409, Problem)).code).toBe("event_id_conflict");
+  expect(await expectJson(reused, 409, Problem)).toMatchObject({
+    code: "event_id_conflict",
+    title: "Event id already used",
+    detail: "This eventId was already used for another request. Send it with a new eventId.",
+  });
   const outsider = await ownerOf(app, deps, linus, "Globex");
   const foreign = await send(app, outsider.session, "POST", path, { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a758" });
-  expect((await expectJson(foreign, 404, Problem)).code).toBe("not_found");
+  expect(await expectJson(foreign, 404, Problem)).toMatchObject({ code: "not_found", title: "Not found" });
   expect((await send(app, member.session, "POST", path, { eventId: "not-a-uuid" })).status).toBe(400);
 });

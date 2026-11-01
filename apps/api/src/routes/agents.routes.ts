@@ -80,6 +80,23 @@ type AgentError =
   | { code: "knowledge_forbidden" };
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
+/** #756: the answers to a person's request for an agent's Collections that are refused, by the domain's code. */
+const AGENT_ACCESS_PROBLEMS = {
+  agent_not_found: { status: 404, code: "not_found", title: "Not found" },
+  nothing_to_request: {
+    status: 409,
+    code: "nothing_to_request",
+    title: "Nothing to request",
+    detail: "You can already read everything this agent knows.",
+  },
+  event_id_conflict: {
+    status: 409,
+    code: "event_id_conflict",
+    title: "Event id already used",
+    detail: "This eventId was already used for another request. Send it with a new eventId.",
+  },
+} as const satisfies Record<string, ProblemInput<404 | 409>>;
+
 function agentProblem(c: Context, error: AgentError) {
   switch (error.code) {
     case "agent_not_found":
@@ -312,28 +329,7 @@ export const agentRoutes = (base: Deps) => {
             agentId: agentIdOf(c.req.valid("param")),
             eventId: c.req.valid("json").eventId,
           });
-          if (!result.ok) {
-            switch (result.error.code) {
-              case "agent_not_found":
-                return problem(c, { status: 404, code: "not_found", title: "Not found" });
-              case "nothing_to_request":
-                return problem(c, {
-                  status: 409,
-                  code: "nothing_to_request",
-                  title: "Nothing to request",
-                  detail: "You can already read everything this agent knows.",
-                });
-              case "event_id_conflict":
-                return problem(c, {
-                  status: 409,
-                  code: "event_id_conflict",
-                  title: "Event id already used",
-                  detail: "This eventId was already used for another request. Send it with a new eventId.",
-                });
-              default:
-                return assertNever(result.error);
-            }
-          }
+          if (!result.ok) return problem(c, AGENT_ACCESS_PROBLEMS[result.error.code]);
           const body: AgentAccessRequestResponse = { hiddenCollectionCount: result.value.requested };
           return c.json(body, result.value.resent ? 200 : 201);
         },
