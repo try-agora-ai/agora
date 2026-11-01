@@ -190,7 +190,10 @@ it("a member not allowed to create agents gets not found, and the model is not c
   const member = await signIn(deps, "google", max);
   await joinWorkspace(deps, member, fromPublicId("workspace", workspaceId) ?? "", "member");
 
-  const refused = await expectJson(await postJson(app, member, "/agents/assist", asking), 404, Problem);
+  const res = await postJson(app, member, "/agents/assist", asking);
+  const refused = await expectJson(res, 404, Problem);
+  // Only a refusal for asking too often says when to ask again.
+  expect(res.headers.get("retry-after")).toBeNull();
 
   expect(refused).toMatchObject({ code: "not_found", title: "Not found" });
   expect(deps.metisModel.calls).toEqual([]);
@@ -203,7 +206,10 @@ it("a model that fails answers 503 unavailable, saying to try again", async () =
   const { session } = await ownerOf(app, deps);
   deps.metisModel.willFail(500, true);
 
-  const refused = await expectJson(await postJson(app, session, "/agents/assist", asking), 503, Problem);
+  const res = await postJson(app, session, "/agents/assist", asking);
+  const refused = await expectJson(res, 503, Problem);
+  // Only a refusal for asking too often says when to ask again.
+  expect(res.headers.get("retry-after")).toBeNull();
 
   expect(refused).toMatchObject({
     code: "agent_assist_unavailable",
