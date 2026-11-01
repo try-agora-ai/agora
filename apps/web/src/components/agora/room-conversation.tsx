@@ -411,6 +411,7 @@ export function RoomConversation({
           event={event}
           authorName={"stoppedBy" in event.payload ? (names.get(event.payload.stoppedBy) ?? "Someone") : "Someone"}
           agentName={agentName(event.payload.agentId)}
+          nameOfAgent={agentName}
         />
       );
     }
@@ -424,9 +425,7 @@ export function RoomConversation({
       return null;
     // #304: the system writes a suspension the reconciliation found; no line names it.
     const authorName = event.author.type === "system" ? "Someone" : (names.get(event.author.id) ?? "Someone");
-    // #756: a Collection an agent brought in names the agent.
-    const agent = "agentId" in event.payload && event.payload.agentId ? agentName(event.payload.agentId) : undefined;
-    return <SystemLine event={event} authorName={authorName} agentName={agent} />;
+    return <SystemLine event={event} authorName={authorName} nameOfAgent={agentName} />;
   }
 
   return (

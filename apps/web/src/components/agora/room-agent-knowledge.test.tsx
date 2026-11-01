@@ -128,14 +128,15 @@ const refused = (userIds: string[], collections: { collectionId: string; name: s
     code: "members_without_access",
     title: "Members without access",
     detail: "Members of the Room cannot read what this agent knows.",
-    userIds,
+    ...(userIds.length > 0 && { userIds }),
     ...(collections.length > 0 && { collections }),
     ...(hidden > 0 && { hiddenCollectionCount: hidden }),
   },
 });
 
 // fails if: the refusal leaves out who lacks access or what they lack, lists more than five people, names a Collection
-// the admin cannot read, offers to request access for them, or keeps the refused agent chosen
+// the admin cannot read, offers to request access for them, keeps the refused agent chosen, or drops the agents
+// chosen after it
 it("a refused agent names who can't read it and what they need, and tells them to ask on the agent's page", async () => {
   const api = renderRoom({
     "/api/agents": CATALOG,
@@ -147,7 +148,8 @@ it("a refused agent names who can't read it and what they need, and tells them t
   });
   const step = await openAgentsStep(api);
   fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
-  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Nova" }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 2 agents" }));
 
   const alert = await within(step).findByRole("alert");
   expect([...alert.querySelectorAll("p, li")].map((line) => line.textContent)).toEqual([
@@ -160,17 +162,15 @@ it("a refused agent names who can't read it and what they need, and tells them t
   expect(within(step).queryByRole("button", { name: /Request access/ })).toBeNull();
   expect(AddRoomAgentBody.parse(api.bodies.at(-1))).toMatchObject({ agentId: SCOUT });
   expect(within(step).getByRole("checkbox", { name: "Scout" })).not.toBeChecked();
-  expect(within(step).getByRole("button", { name: "Add agents" })).toBeDisabled();
+  expect(within(step).getByRole("checkbox", { name: "Nova" })).toBeChecked();
+  expect(within(step).getByRole("button", { name: "Add 1 agent" })).toBeEnabled();
 });
 
-// fails if: a refusal whose Collections the admin reads none of names none, or one of a single person counts "more"
+// fails if: a refusal whose Collections the admin reads none of names none, or one of five people counts "more"
 it("a refusal of Collections the admin reads none of only counts them", async () => {
-  const [bea] = MEMBERS;
+  const five = MEMBERS.slice(0, 5).map((member) => member.userId);
   const step = await openAgentsStep(
-    renderRoom({
-      "/api/agents": CATALOG,
-      [`POST /api/rooms/${ROOM_ID}/agents`]: refused([bea?.userId ?? ""], [], 1),
-    }),
+    renderRoom({ "/api/agents": CATALOG, [`POST /api/rooms/${ROOM_ID}/agents`]: refused(five, [], 1) }),
   );
   fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
   fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
@@ -179,7 +179,7 @@ it("a refusal of Collections the admin reads none of only counts them", async ()
   expect([...alert.querySelectorAll("p, li")].map((line) => line.textContent)).toEqual([
     "Can't add Scout",
     "These people can't read what Scout knows:",
-    "Bea Souza",
+    ...NAMES.slice(0, 5),
     "They need access to 1 Collection you can't read. Each of them can ask the Owners for it on Scout's page, in Library → Agents. Then add Scout again.",
   ]);
 });
@@ -216,4 +216,47 @@ it("another refusal shows its message, and adding again clears the refusal of ac
     ),
   );
   expect(within(step).queryByText("Can't add Scout")).toBeNull();
+});
+
+// fails if: an agent added leaves the step open, or an agent the API could not be asked about shows no failure
+it("an added agent closes the step, and one the API could not be reached for says so", async () => {
+  const api = renderRoom({
+    "/api/agents": CATALOG,
+    [`POST /api/rooms/${ROOM_ID}/agents`]: [
+      new TypeError("Failed to fetch"),
+      {
+        status: 201,
+        body: {
+          seq: 1,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000001",
+          type: "agent.added",
+          author: { type: "user", id: ADA.id },
+          payload: { agentId: NOVA, name: "Nova" },
+          createdAt: "2026-10-02T10:00:00.000Z",
+        },
+      },
+    ],
+  });
+  const step = await openAgentsStep(api);
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Nova" }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+
+  expect(await within(step).findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+
+  const panel = screen.getByRole("complementary", { name: "Room settings" });
+  await waitFor(() => expect(within(panel).queryByRole("region", { name: "Add agents to Launch plan" })).toBeNull());
+});
+
+// fails if: a refusal of access the API sent without its people breaks the step
+it("a refusal of access without its people still says the agent can't be added", async () => {
+  const step = await openAgentsStep(
+    renderRoom({ "/api/agents": CATALOG, [`POST /api/rooms/${ROOM_ID}/agents`]: refused([], [], 1) }),
+  );
+  fireEvent.click(within(step).getByRole("checkbox", { name: "Scout" }));
+  fireEvent.click(within(step).getByRole("button", { name: "Add 1 agent" }));
+
+  const alert = await within(step).findByRole("alert");
+  expect(alert.querySelectorAll("li")).toHaveLength(0);
+  expect(alert).toHaveTextContent("Can't add Scout");
 });

@@ -337,10 +337,12 @@ function AgentsStep(props: Props) {
   const { roomName, query } = props;
   const state = useStep(props.loadAgents, props.onBack, props.agentsInRoom);
   const { loaded, chosen } = state;
-  const [refusal, setRefusal] = useState<{ name: string; failure: Exclude<AgentAddFailure, string> } | null>(null);
+  const [refusal, setRefusal] = useState<{ agentId: string; failure: Exclude<AgentAddFailure, string> } | null>(null);
   const needle = query.trim().toLowerCase();
   const offered = (loaded ?? []).filter((agent) => !props.agentsInRoom.includes(agent.id));
   const shown = offered.filter((agent) => matches(needle, agent.name, agent.description));
+  // The catalog as read, which keeps the refused agent.
+  const refused = loaded?.find((agent) => agent.id === refusal?.agentId)?.name;
 
   async function add(agentId: string) {
     const failure = await props.onAddAgent(agentId);
@@ -348,8 +350,7 @@ function AgentsStep(props: Props) {
     if (typeof failure === "string") state.setError(failure);
     else {
       // Nothing to try again until they get access or leave the Room, as a refused Collection.
-      const name = offered.find((agent) => agent.id === agentId)?.name ?? "the agent";
-      setRefusal({ name, failure });
+      setRefusal({ agentId, failure });
       state.setChosen((current) => current.filter((each) => each !== agentId));
     }
     return false;
@@ -369,8 +370,8 @@ function AgentsStep(props: Props) {
       notice={
         refusal && (
           <div role="alert" className="flex flex-col gap-1 rounded-lg border border-border p-4">
-            <p className="font-semibold">{`Can't add ${refusal.name}`}</p>
-            <p>{`These people can't read what ${refusal.name} knows:`}</p>
+            <p className="font-semibold">{`Can't add ${refused}`}</p>
+            <p>{`These people can't read what ${refused} knows:`}</p>
             <ul>
               {refusal.failure.userIds.slice(0, SHOWN).map((userId) => (
                 <li key={userId}>{props.memberName(userId)}</li>
@@ -383,7 +384,7 @@ function AgentsStep(props: Props) {
                   refusal.failure.collections.map((collection) => collection.name),
                   refusal.failure.hiddenCollectionCount,
                 ),
-              )}. Each of them can ask the Owners for it on ${refusal.name}'s page, in Library → Agents. Then add ${refusal.name} again.`}
+              )}. Each of them can ask the Owners for it on ${refused}'s page, in Library → Agents. Then add ${refused} again.`}
             </p>
           </div>
         )

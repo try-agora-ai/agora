@@ -33,7 +33,10 @@ const ROOMS = {
 
 let calls: string[] = [];
 
-function renderPage(routes: Parameters<typeof fakeApiFetch>[0]) {
+function renderPage(
+  routes: Parameters<typeof fakeApiFetch>[0],
+  failureText: (failure: string) => string = () => "Could not reach Agora.",
+) {
   calls = [];
   const api = fakeApiFetch({
     [`/api/agents/${ID}`]: { status: 200, body: ATLAS },
@@ -45,7 +48,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0]) {
     <AgentPage
       client={client}
       agentId={agentId}
-      failureText={() => "Could not reach Agora."}
+      failureText={failureText}
       onSignedOut={() => calls.push("signed out")}
       onBack={() => calls.push("back")}
       onEdit={() => calls.push("edit")}
@@ -294,10 +297,13 @@ it("Request access tried again after a failure keeps its eventId, and a refusal 
       detail: "You can already read everything this agent knows.",
     },
   };
-  const { api } = renderPage({
-    [`/api/agents/${ID}`]: knowing(1),
-    [REQUEST]: [new TypeError("Failed to fetch"), nothing, { status: 200, body: { hiddenCollectionCount: 1 } }],
-  });
+  const { api } = renderPage(
+    {
+      [`/api/agents/${ID}`]: knowing(1),
+      [REQUEST]: [new TypeError("Failed to fetch"), nothing, { status: 200, body: { hiddenCollectionCount: 1 } }],
+    },
+    (failure) => (failure === "unreachable" ? "Could not reach Agora." : `Failed: ${failure}`),
+  );
   const button = await screen.findByRole("button", { name: "Request access" });
   expect(
     screen.getByText("1 Collection you can't read. Ask the Owners for access to use Atlas in your Rooms."),
@@ -327,4 +333,24 @@ it("a 401 on Request access signs the person out", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Request access" }));
 
   await waitFor(() => expect(calls).toEqual(["signed out"]));
+});
+
+// fails if: Knowledge is left out for an agent whose Collections the person reads none of, or Request access can be
+// sent again while the first is on its way
+it("Knowledge of Collections the person reads none of only counts them, and Request access waits for its answer", async () => {
+  const pending = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderPage({
+    [`/api/agents/${ID}`]: { status: 200, body: { ...ATLAS, hiddenCollectionCount: 3 } },
+    [REQUEST]: pending.promise,
+  });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Knowledge" })).toBeVisible();
+  expect(
+    screen.getByText("3 Collections you can't read. Ask the Owners for access to use Atlas in your Rooms."),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+
+  expect(screen.getByRole("button", { name: "Request access" })).toBeDisabled();
+  pending.resolve({ status: 201, body: { hiddenCollectionCount: 3 } });
+  expect(await screen.findByRole("status")).toHaveTextContent("about the 3 Collections you can't read");
 });

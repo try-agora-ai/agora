@@ -193,11 +193,11 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
       log.record(result.value);
       return null;
     }
-    if (result.failure === "refused" && result.code === "members_without_access") {
-      const { userIds = [], collections = [], hiddenCollectionCount = 0 } = result;
-      return { userIds, collections, hiddenCollectionCount };
+    if (result.failure === "refused") {
+      const { code, userIds = [], collections = [], hiddenCollectionCount = 0 } = result;
+      // #756: who cannot read what the agent knows, for the step to name; any other refusal is its message.
+      return code === "members_without_access" ? { userIds, collections, hiddenCollectionCount } : result.message;
     }
-    if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {
       onSignedOut();
       return null;
