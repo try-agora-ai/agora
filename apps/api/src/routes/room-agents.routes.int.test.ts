@@ -585,8 +585,22 @@ it("an edit of an agent's knowledge a member does not read suspends it in the Ro
         name: "Navigator",
         collections: [{ collectionId: pricing, name: "Pricing" }],
         userIds: [bea.userId],
+        hiddenCollectionCount: 0,
       },
     ],
     ["agent.reinstated", { type: "user", id: ada.userId }, { agentId: navigator, name: "Navigator" }],
   ]);
+  // Bea does not read Pricing: the suspension counts it to her, by neither name nor id (ADR-0082, as #754's refusal).
+  const read = await app.request(`/rooms/${roomId}/events?limit=100`, { headers: json(bea.session) });
+  const text = await read.text();
+  const toBea = RoomEventsResponse.parse(JSON.parse(text)).events.find((event) => event.type === "agent.suspended");
+  expect(toBea && "payload" in toBea && toBea.payload).toEqual({
+    agentId: navigator,
+    name: "Navigator",
+    collections: [],
+    userIds: [bea.userId],
+    hiddenCollectionCount: 1,
+  });
+  expect(text).not.toContain("Pricing");
+  expect(text).not.toContain(pricing);
 });

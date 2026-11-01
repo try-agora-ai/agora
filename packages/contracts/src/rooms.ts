@@ -675,6 +675,8 @@ export const RoomEvent = z.discriminatedUnion("type", [
       name: z.string(),
       collections: z.array(z.strictObject({ collectionId: CollectionId, name: z.string() })),
       userIds: z.array(UserId),
+      // As the person reading reads them: `collections` names only those they read; this counts the others.
+      hiddenCollectionCount: z.number().int().min(0),
     }),
   }),
   agentChange("agent.reinstated"),

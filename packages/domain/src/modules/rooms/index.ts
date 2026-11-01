@@ -96,6 +96,7 @@ export {
   findEventBySeq,
   findEventSeqs,
   findEventsBySeqs,
+  findLastAgentSuspension,
   findLastSeq,
   findMembership,
   findPermissionsVersion,

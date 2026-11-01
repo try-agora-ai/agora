@@ -7,6 +7,7 @@ import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { createAgent, editAgent } from "../agents/index.ts";
 import { findActiveRoles } from "../identity/index.ts";
 import { missingCollections } from "../policy/index.ts";
@@ -16,6 +17,7 @@ import {
   createRoom,
   findRoomAgentStatus,
   listActiveMemberIds,
+  listAgentRooms,
   listRoomAgentIds,
   listRoomEvents,
   postMessage,
@@ -27,6 +29,7 @@ import { createTool } from "./create-tool.ts";
 import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { findGrantedCollectionIds } from "./grants.repo.ts";
+import { readableCollections } from "./readable-collections.ts";
 import { listAgentRoomCollectionIds, listRoomCollectionRecords } from "./room-collections.repo.ts";
 import { listRoomTools } from "./room-tools.ts";
 
@@ -104,7 +107,7 @@ async function lastSeq(deps: TestDeps, viewer: AuthContext, roomId: string) {
 
 /** The Room's events after `after`, by type and what they name. */
 async function eventsAfter(deps: TestDeps, viewer: AuthContext, roomId: string, after: number) {
-  const page = await listRoomEvents(deps, viewer, { roomId, after, limit: 50 });
+  const page = await listRoomEvents({ ...deps, readableCollections }, viewer, { roomId, after, limit: 50 });
   if (!page.ok) throw new Error(page.error.code);
   return page.value.events.map((event) => {
     if (event.type === "collection.added" || event.type === "collection.removed") {
@@ -351,7 +354,7 @@ it("a suspended agent's run uses no Tool in the Room, even one for the whole wor
 // announces or logs a change
 it("an edit announces each Room it wrote in once, with the Room's last seq; an identical save announces nothing", async () => {
   const deps = newDeps();
-  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const { owner, member, pricing, agentId, rooms } = await acme(deps);
   const roadmap = await collectionOf(deps, owner, "Roadmap");
   const heard: unknown[] = [];
   const probed = {
@@ -369,16 +372,17 @@ it("an edit announces each Room it wrote in once, with the Room's last seq; an i
   const first = heard.splice(0);
   const logged = edited();
 
-  // Cal reads Roadmap no more than Pricing: Deals keeps the agent suspended and writes nothing.
-  expect((await knowing(probed, owner, agentId, [roadmap])).ok).toBe(true);
+  // Cal reads Roadmap: Deals still lacks only Pricing for Cal, keeps the agent suspended as it was and writes nothing.
+  await grantAccess(deps, owner, { collectionId: roadmap, userId: member.userId });
+  expect((await knowing(probed, owner, agentId, [pricing, roadmap])).ok).toBe(true);
   const second = heard.splice(0);
-  expect((await knowing(probed, owner, agentId, [roadmap])).ok).toBe(true);
+  expect((await knowing(probed, owner, agentId, [pricing, roadmap])).ok).toBe(true);
 
   expect(first).toEqual(
     [
-      { roomId: rooms.launch, seq: (await lastSeq(deps, owner, rooms.launch)) - 2 },
+      { roomId: rooms.launch, seq: (await lastSeq(deps, owner, rooms.launch)) - 1 },
       { roomId: rooms.deals, seq: await lastSeq(deps, owner, rooms.deals) },
-      { roomId: rooms.board, seq: (await lastSeq(deps, owner, rooms.board)) - 2 },
+      { roomId: rooms.board, seq: (await lastSeq(deps, owner, rooms.board)) - 1 },
     ].sort((a, b) => (a.roomId < b.roomId ? -1 : 1)),
   );
   expect(second).toEqual(
@@ -454,4 +458,155 @@ it("a suspended agent is already in its Room, and can be taken out of it", async
   expect(out.ok).toBe(true);
   // Out of the Room: neither active nor suspended there.
   expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBeUndefined();
+});
+
+// fails if: an agent's suspension names to a member a Collection they do not read, or does not count it (N1 of the
+// review: the rule of #754's refusal)
+it("each person reads an agent's suspension naming only the Collections they read, and counting the others", async () => {
+  const deps = newDeps();
+  const { owner, member, pricing, agentId, rooms } = await acme(deps);
+  const seq = await lastSeq(deps, owner, rooms.deals);
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+
+  const readBy = async (viewer: AuthContext, reader?: typeof readableCollections) => {
+    const page = await listRoomEvents({ ...deps, ...(reader && { readableCollections: reader }) }, viewer, {
+      roomId: rooms.deals,
+      after: seq,
+      limit: 10,
+    });
+    if (!page.ok) throw new Error(page.error.code);
+    return page.value.events.flatMap((event) =>
+      event.type === "agent.suspended"
+        ? [[event.payload.collections.map((collection) => collection.name), event.payload.hiddenCollectionCount]]
+        : [],
+    );
+  };
+
+  expect(await readBy(owner, readableCollections)).toEqual([[["Pricing"], 0]]);
+  expect(await readBy(member, readableCollections)).toEqual([[[], 1]]);
+  // Without the Library's reader, nobody is told a name.
+  expect(await readBy(owner)).toEqual([[[], 1]]);
+});
+
+// fails if: the suspension or the return of an agent in a Room is not logged with its result, or is logged with a
+// name (ADR-0082, observability; ADR-0014)
+it("the suspension and the return of an agent in a Room are logged by result, with ids and a count", async () => {
+  const deps = newDeps();
+  const { owner, sales, pricing, agentId, rooms } = await acme(deps);
+
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+  expect((await knowing(deps, owner, agentId, [sales])).ok).toBe(true);
+
+  const lines = deps.logger.lines.filter((line) => line.msg === "room agent access changed");
+  expect(
+    lines.map(({ roomId, agentId: agent, actorId, result, missingCount }) => [
+      roomId,
+      agent,
+      actorId,
+      result,
+      missingCount,
+    ]),
+  ).toEqual([
+    [`room_${rooms.deals}`, `agent_${agentId}`, `user_${owner.userId}`, "agent_suspended", 1],
+    [`room_${rooms.deals}`, `agent_${agentId}`, `user_${owner.userId}`, "agent_reinstated", undefined],
+  ]);
+  expect(lines.map((line) => line.seq)).toEqual([
+    (await lastSeq(deps, owner, rooms.deals)) - 2,
+    await lastSeq(deps, owner, rooms.deals),
+  ]);
+  expect(JSON.stringify(lines)).not.toMatch(/Pricing|Sales|Atlas/);
+});
+
+// fails if: an agent still suspended, now for another Collection, keeps the old suspension as the last word (N3)
+it("an agent still suspended for something else is suspended again, saying what it lacks now", async () => {
+  const deps = newDeps();
+  const { owner, member, pricing, agentId, rooms } = await acme(deps);
+  const roadmap = await collectionOf(deps, owner, "Roadmap");
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+  const seq = await lastSeq(deps, owner, rooms.deals);
+
+  expect((await knowing(deps, owner, agentId, [roadmap])).ok).toBe(true);
+  const roadmapSeq = await lastSeq(deps, owner, rooms.deals);
+  // Cal now reads Roadmap, and Pricing comes back with it: what is lacking is Pricing again.
+  await grantAccess(deps, owner, { collectionId: roadmap, userId: member.userId });
+  expect((await knowing(deps, owner, agentId, [roadmap, pricing])).ok).toBe(true);
+
+  expect(await eventsAfter(deps, owner, rooms.deals, seq)).toEqual([
+    ["agent.suspended", ["Roadmap"], [member.userId]],
+    ["agent.suspended", ["Pricing"], [member.userId]],
+  ]);
+  expect(roadmapSeq).toBe(seq + 1);
+  expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("suspended");
+});
+
+// fails if: the Rooms of an agent leave out those where it is suspended, or do not mark them (N4)
+it("the Rooms of an agent include those where it is suspended, marked", async () => {
+  const deps = newDeps();
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+
+  const listed = await listAgentRooms(deps, owner, agentId);
+
+  expect(listed.ok && listed.value.rooms.map((room) => [room.id, room.suspended])).toEqual([
+    [rooms.board, false],
+    [rooms.deals, true],
+    [rooms.launch, false],
+  ]);
+});
+
+// fails if: an edit takes a member's grants Room by Room, out of id order, and deadlocks with a change of another of
+// their grants, which takes them all in order (B1 of the review, ADR-0054)
+it("an edit holding a member's grants waits for a change of another of their grants, in id order, with no deadlock", async () => {
+  const deps = newDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const member = (await personIn(deps, owner.workspaceId, cal, "member")).auth;
+  const early = await collectionOf(deps, owner, "Early");
+  const late = await collectionOf(deps, owner, "Late");
+  // Cal's grant to Early is older, so of a smaller id, than the one to Late.
+  await grantAccess(deps, owner, { collectionId: early, userId: member.userId });
+  await grantAccess(deps, owner, { collectionId: late, userId: member.userId });
+  const scout = await createAgent(deps, owner, { ...ATLAS, name: "Scout", collectionIds: [early] });
+  const atlas = await createAgent(deps, owner, { ...ATLAS, collectionIds: [] });
+  if (!scout.ok || !atlas.ok) throw new Error("no agent");
+  // The first Room already has Early, by Scout: there the edit adds only Late; in the second, both.
+  const first = await roomOf(deps, owner, "First", [member]);
+  const second = await roomOf(deps, owner, "Second", [member]);
+  for (const [roomId, agentId] of [
+    [first, scout.value.id],
+    [first, atlas.value.id],
+    [second, atlas.value.id],
+  ] as const) {
+    expect((await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId })).ok).toBe(true);
+  }
+  const grantOf = async (collectionId: string) => {
+    const { rows } = await testWorker().db.$client.query<{ id: string }>(
+      "select id from collection_grant where collection_id = $1 and user_id = $2",
+      [collectionId, member.userId],
+    );
+    return rows[0]?.id;
+  };
+  const [smaller, larger] = [await grantOf(early), await grantOf(late)];
+  // A change of another grant of Cal's, as a revoke takes them: all of them, by id; here, the smaller one taken.
+  const changing = await testWorker().db.$client.connect();
+  let editing: { pending: ReturnType<typeof editAgent> } | undefined;
+  let largerTaken: unknown;
+  try {
+    await changing.query("begin");
+    await changing.query("set local lock_timeout = '3s'");
+    await changing.query("select id from collection_grant where id = $1 for update", [smaller]);
+    editing = await startAndWait(1, () => knowing(deps, owner, atlas.value.id, [early, late]));
+    // The edit waits for the smaller grant holding no other: the change takes the larger one too.
+    largerTaken = await changing.query("select id from collection_grant where id = $1 for update", [larger]).then(
+      () => "taken",
+      (error: Error) => error.message,
+    );
+  } finally {
+    await changing.query("rollback");
+    changing.release();
+  }
+
+  expect(largerTaken).toBe("taken");
+  expect((await editing?.pending)?.ok).toBe(true);
+  expect((smaller ?? "") < (larger ?? "")).toBe(true);
+  expect(await collectionsIn(deps, owner, second)).toEqual([early, late].sort());
 });

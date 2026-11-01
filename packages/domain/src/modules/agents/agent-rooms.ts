@@ -2,8 +2,15 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 
-/** A Room that took new events, to be announced once the transaction commits (ADR-0005). */
-export type RoomNotice = { roomId: string; seq: number };
+/**
+ * A Room that took new events, to be announced once the transaction commits (ADR-0005); and, when the agent was
+ * suspended there or came back, that result, for the log (ADR-0082, ADR-0014: ids and counts only).
+ */
+export type RoomNotice = {
+  roomId: string;
+  seq: number;
+  access?: { result: "agent_suspended"; missingCount: number } | { result: "agent_reinstated" };
+};
 
 /**
  * #757 (ADR-0082): what a change of an agent's knowledge writes in the Rooms it is in. The rooms and library modules
@@ -26,8 +33,12 @@ export type AgentRooms = {
     auth: AuthContext,
     input: { agentId: string; name: string; roomIds: string[]; collectionIds: string[] },
   ): Promise<RoomNotice[]>;
-  /** Tells each Room of `notices` its new events, after the commit. */
-  announce(deps: Pick<Deps, "redis" | "logger">, notices: RoomNotice[]): Promise<void>;
+  /** Tells each Room of `notices` its new events, after the commit, and logs the agent's access there. */
+  announce(
+    deps: Pick<Deps, "redis" | "logger">,
+    auth: AuthContext,
+    change: { agentId: string; notices: RoomNotice[] },
+  ): Promise<void>;
 };
 
 /** What the use cases that change an agent's knowledge need of its Rooms. */

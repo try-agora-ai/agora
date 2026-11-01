@@ -250,20 +250,26 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
         type: event.type,
         payload: { agentId: toPublicId("agent", event.payload.agentId), name: event.payload.name },
       };
-    case "agent.suspended":
+    case "agent.suspended": {
+      // ADR-0082: the domain names to each person only what they read and counts the rest. An event that did not go
+      // through that reading names nothing.
+      const hidden = event.payload.hiddenCollectionCount;
+      const named = hidden === undefined ? [] : event.payload.collections;
       return {
         ...base,
         type: event.type,
         payload: {
           agentId: toPublicId("agent", event.payload.agentId),
           name: event.payload.name,
-          collections: event.payload.collections.map((one) => ({
+          collections: named.map((one) => ({
             collectionId: toPublicId("collection", one.collectionId),
             name: one.name,
           })),
           userIds: event.payload.userIds.map((userId) => toPublicId("user", userId)),
+          hiddenCollectionCount: hidden ?? event.payload.collections.length,
         },
       };
+    }
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
     case "room.archived":

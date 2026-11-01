@@ -47,10 +47,15 @@ it("a restore reads as a restore", () => {
 
 // fails if: an agent's suspension does not say what is lacking and by how many people, or its return reads otherwise
 // (#757, ADR-0082)
+// fails if: a Collection the reader does not read is named, or not counted
 it.each([
-  [["Pricing"], 1, "Atlas is suspended: a member can't read Pricing"],
-  [["Pricing", "Sales playbook"], 2, "Atlas is suspended: 2 members can't read Pricing, Sales playbook"],
-])("a suspension of an agent lacking %o for %d people reads %s", (names, people, line) => {
+  [["Pricing"], 0, 1, "Atlas is suspended: a member can't read Pricing"],
+  [["Pricing", "Sales playbook"], 0, 2, "Atlas is suspended: 2 members can't read Pricing, Sales playbook"],
+  [["Pricing"], 1, 1, "Atlas is suspended: a member can't read Pricing, 1 Collection more"],
+  [["Pricing"], 2, 1, "Atlas is suspended: a member can't read Pricing, 2 Collections more"],
+  [[], 1, 1, "Atlas is suspended: a member can't read 1 Collection"],
+  [[], 3, 2, "Atlas is suspended: 2 members can't read 3 Collections"],
+])("a suspension of an agent naming %o and hiding %d for %d people reads %s", (names, hidden, people, line) => {
   const event: Extract<RoomEvent, { type: "agent.suspended" }> = {
     seq: 9,
     eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2",
@@ -64,6 +69,7 @@ it.each([
         name,
       })),
       userIds: Array.from({ length: people }, (_, index) => `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f${index}`),
+      hiddenCollectionCount: hidden,
     },
     createdAt: "2026-11-01T10:00:00.000Z",
   };

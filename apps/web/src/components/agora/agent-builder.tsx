@@ -637,6 +637,7 @@ function WhoIsAffected({ rooms }: { rooms: AgentRoomsResponse | "failed" | null 
           {read.rooms.map((room) => (
             <li key={room.id} className="text-13 leading-5 font-medium">
               {room.name}
+              {room.suspended && <span className="font-normal text-muted-foreground"> · suspended</span>}
             </li>
           ))}
         </ul>

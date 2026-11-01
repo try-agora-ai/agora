@@ -369,6 +369,7 @@ const suspension = {
   name: "Atlas",
   collections: [{ collectionId: PRICING, name: "Pricing" }],
   userIds: [CAL],
+  hiddenCollectionCount: 1,
 };
 
 // fails if: the log refuses an agent's suspension or return, or takes one with a payload of another shape

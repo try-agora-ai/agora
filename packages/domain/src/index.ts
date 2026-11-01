@@ -93,6 +93,7 @@ export {
   listTools,
   listToolUsers,
   openCitedFile,
+  readableCollections,
   reconcileRoomAccess,
   refreshConnectionRoots,
   removeCollection,

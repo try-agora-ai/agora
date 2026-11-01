@@ -142,7 +142,7 @@ export async function editAgent(
   if (outcome.saved !== "unchanged") {
     const { notices, ...saved } = outcome.saved;
     logAgentChange(deps, auth, "edit", { agentId, ...saved });
-    await deps.agentRooms.announce(deps, notices);
+    await deps.agentRooms.announce(deps, auth, { agentId, notices });
   }
   return ok(await toAgentView(deps, auth, outcome.record));
 }

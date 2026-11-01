@@ -557,6 +557,35 @@ export async function markRoomAgentRemoved(
   return rows.length > 0;
 }
 
+/**
+ * #757: what the agent's last suspension in the Room said was lacking, by id: the Collections and the people. Read
+ * under the Room's lock, so an agent still suspended for the same lack is not suspended again.
+ */
+export async function findLastAgentSuspension(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+): Promise<{ collectionIds: string[]; userIds: string[] } | undefined> {
+  const [row] = await tx
+    .select({
+      collectionIds: sql<string[]>`jsonb_path_query_array(${roomEvent.payload}, '$.collections[*].collectionId')`,
+      userIds: sql<string[]>`${roomEvent.payload}->'userIds'`,
+    })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "agent.suspended"),
+        sql`${roomEvent.payload}->>'agentId' = ${agentId}`,
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(1);
+  return row;
+}
+
 /** #757: whether the agent is in the Room, and how: `active`, `suspended`, or `undefined` when it is not. */
 export async function findRoomAgentStatus(
   db: Db | Tx,
@@ -614,13 +643,15 @@ export async function listRoomsOfAgent(
   db: Db,
   auth: AuthContext,
   agentId: string,
-): Promise<Array<RoomView & { visible: boolean }>> {
+): Promise<Array<RoomView & { visible: boolean; suspended: boolean }>> {
   return db
     .select({
       id: room.id,
       name: room.name,
       createdAt: room.createdAt,
       visible: sql<boolean>`${roomMember.id} is not null`,
+      // #757: a Room where the agent is suspended is still one of its Rooms.
+      suspended: sql<boolean>`${roomAgent.status} = 'suspended'`,
     })
     .from(roomAgent)
     .innerJoin(room, and(eq(room.id, roomAgent.roomId), eq(room.workspaceId, roomAgent.workspaceId)))
@@ -634,7 +665,11 @@ export async function listRoomsOfAgent(
       ),
     )
     .where(
-      and(inWorkspace(roomAgent.workspaceId, auth), eq(roomAgent.agentId, agentId), eq(roomAgent.status, "active")),
+      and(
+        inWorkspace(roomAgent.workspaceId, auth),
+        eq(roomAgent.agentId, agentId),
+        inArray(roomAgent.status, ["active", "suspended"]),
+      ),
     )
     .orderBy(asc(sql`lower(${room.name})`), asc(room.id));
 }

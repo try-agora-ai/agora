@@ -31,6 +31,8 @@ type AgentAccessChange =
         name: string;
         collections: Array<{ collectionId: string; name: string }>;
         userIds: string[];
+        /** Set as each person reads the event: how many of the Collections it does not name to them. */
+        hiddenCollectionCount?: number;
       };
     }
   | { type: "agent.reinstated"; payload: { agentId: string; name: string } };

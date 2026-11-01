@@ -292,7 +292,11 @@ export const agentRoutes = (base: Deps) => {
         const result = await listAgentRooms(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
         if (!result.ok) return agentProblem(c, result.error);
         const body: AgentRoomsResponse = {
-          rooms: result.value.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
+          rooms: result.value.rooms.map((room) => ({
+            id: toPublicId("room", room.id),
+            name: room.name,
+            ...(room.suspended && { suspended: true as const }),
+          })),
           otherRooms: result.value.otherRooms,
         };
         return c.json(body, 200);

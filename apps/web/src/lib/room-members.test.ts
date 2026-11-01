@@ -43,7 +43,7 @@ const suspended = (seq: number, agentId: string, name: string): RoomEvent => ({
   eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
   type: "agent.suspended",
   author: { type: "user", id: ADA },
-  payload: { agentId, name, collections: [], userIds: [ADA] },
+  payload: { agentId, name, collections: [], userIds: [ADA], hiddenCollectionCount: 0 },
   createdAt: "2026-11-01T00:00:00.000Z",
 });
 const reinstated = (seq: number, agentId: string, name: string): RoomEvent => ({
