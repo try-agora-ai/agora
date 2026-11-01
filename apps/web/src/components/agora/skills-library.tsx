@@ -20,6 +20,12 @@ type Props = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onOpen: (skillId: string) => void;
+  /** #777: the editor of a new Skill is open over the list, at its own address. */
+  creating: boolean;
+  /** Opens it: Create skill. */
+  onCreate: () => void;
+  /** Closes it, back to the list. */
+  onCloseEditor: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -40,12 +46,20 @@ const remembered = listMemory<SkillResponse[]>();
  * with the Workspace and Archived tabs of Dust's "Manage skills" (journeys, dust/02). "Agora" skills and importing a
  * file are out of #645. Only an Owner reaches it.
  */
-export function SkillsLibrary({ client, failureText, onSignedOut, onOpen, banner }: Props) {
+export function SkillsLibrary({
+  client,
+  failureText,
+  onSignedOut,
+  onOpen,
+  creating,
+  onCreate,
+  onCloseEditor,
+  banner,
+}: Props) {
   const [skills, setSkills] = useRemembered(remembered);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<SkillTab>("Workspace");
   const [query, setQuery] = useState("");
-  const [creating, setCreating] = useState(false);
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchSkills(client, signal), [client]),
@@ -68,7 +82,7 @@ export function SkillsLibrary({ client, failureText, onSignedOut, onOpen, banner
           title="Skills"
           description="Reusable instructions and resources for your agents."
           action={
-            <Button onClick={() => setCreating(true)}>
+            <Button onClick={onCreate}>
               <Plus aria-hidden />
               Create skill
             </Button>
@@ -134,11 +148,8 @@ export function SkillsLibrary({ client, failureText, onSignedOut, onOpen, banner
           skill={null}
           failureText={failureText}
           onSignedOut={onSignedOut}
-          onClose={() => setCreating(false)}
-          onSaved={(skill) => {
-            setCreating(false);
-            onOpen(skill.id);
-          }}
+          onClose={onCloseEditor}
+          onSaved={(skill) => onOpen(skill.id)}
         />
       )}
     </div>

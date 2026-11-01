@@ -1,5 +1,6 @@
 import type { SkillResponse } from "@agora/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { AGENTS_PATH, routeOf } from "@/lib/route.ts";
@@ -26,16 +27,25 @@ const RESEARCH = skill("d1", "Customer research", {
 });
 const OLD = skill("d2", "Old notes", { archived: true });
 
-function renderList(routes: Parameters<typeof fakeApiFetch>[0], onOpen: (id: string) => void = () => undefined) {
-  const api = fakeApiFetch(routes);
-  render(
+/** The list, with its editor open as its address would open it (#777). */
+function List({ client, onOpen }: { client: ReturnType<typeof createApiClient>; onOpen: (id: string) => void }) {
+  const [creating, setCreating] = useState(false);
+  return (
     <SkillsLibrary
-      client={createApiClient({ fetch: api.fetch })}
+      client={client}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onOpen={onOpen}
-    />,
+      creating={creating}
+      onCreate={() => setCreating(true)}
+      onCloseEditor={() => setCreating(false)}
+    />
   );
+}
+
+function renderList(routes: Parameters<typeof fakeApiFetch>[0], onOpen: (id: string) => void = () => undefined) {
+  const api = fakeApiFetch(routes);
+  render(<List client={createApiClient({ fetch: api.fetch })} onOpen={onOpen} />);
   return api;
 }
 
@@ -146,3 +156,19 @@ it("a member gets Page not found at Library → Skills, without asking the API",
   expect(opened).toEqual([AGENTS_PATH]);
   expect(api.requests).toEqual([]);
 });
+
+// fails if: an address outside Library → Skills, even beside its editor's, gets a page of Skills (#777)
+it.each(["/library/tools", "/library/agents/new", "/library/skills/skill_1/history"])(
+  "%s is no page of Skills",
+  (path) => {
+    const page = skillsPageOf({
+      route: routeOf(path),
+      role: "owner",
+      client: createApiClient({ fetch: fakeApiFetch({}).fetch }),
+      failureText: () => "",
+      onSignedOut: () => undefined,
+      go: () => undefined,
+    });
+    expect(page).toBeNull();
+  },
+);
