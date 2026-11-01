@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, SkillId, ToolId } from "./ids.ts";
+import { AgentId, SkillId, ToolId } from "./ids.ts";
 
 // #644: the Skills of the workspace, Library → Skills: instructions and resources an Owner writes once and agents use.
 
@@ -11,8 +11,8 @@ const ids = <T extends z.ZodType<string>>(id: T, what: string) =>
 
 /**
  * Body of `POST /library/skills` and `PUT /library/skills/:skillId`: every field, also the unchanged ones. The lengths
- * follow the prototype's editor (`skills-library.tsx`). The API refuses a Collection or a Tool that is not an active one
- * of the workspace.
+ * follow the prototype's editor (`skills-library.tsx`). The API refuses a Tool that is not an active one of the
+ * workspace. ADR-0082: a Skill has no Collections; the knowledge is the agent's.
  */
 export const SkillBody = z.strictObject({
   name: z
@@ -32,7 +32,6 @@ export const SkillBody = z.strictObject({
     .trim()
     .min(1, { error: "Enter the instructions." })
     .max(20_000, { error: "Use at most 20,000 characters." }),
-  collectionIds: ids(CollectionId, "Collections"),
   toolIds: ids(ToolId, "Tools"),
 });
 export type SkillBody = z.infer<typeof SkillBody>;
@@ -51,7 +50,6 @@ export const SkillResponse = z.strictObject({
   version: z.number().int().positive(),
   archived: z.boolean(),
   editedAt: z.iso.datetime(),
-  collections: z.array(z.strictObject({ id: CollectionId, name: z.string() })),
   /** The active Tools of the current version; a retired one is no longer shown. */
   tools: z.array(z.strictObject({ id: ToolId, name: z.string() })),
   /** "Used by": the agents whose current version uses it. */
