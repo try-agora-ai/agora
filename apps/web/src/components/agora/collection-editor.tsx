@@ -16,7 +16,8 @@ import {
   renameCollection,
   setCollectionItems,
 } from "@/lib/api.ts";
-import { itemPath } from "@/lib/collections.ts";
+import { collectionFromConnection, itemPath, readConnectionChoice } from "@/lib/collections.ts";
+import { PROVIDER_NAMES } from "@/lib/connections.ts";
 import { cn } from "@/lib/utils.ts";
 import { CollectionTree, type Picked, togglePicked } from "./collection-tree.tsx";
 import { LoadError } from "./load-error.tsx";
@@ -28,6 +29,8 @@ type Props = {
   client: ApiClient;
   /** `null` creates a Collection; an id edits it. */
   collectionId: string | null;
+  /** #739: a new Collection starts from what this Connection syncs, after choosing it; only with `collectionId` null. */
+  fromConnectionId?: string | null;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onCancel: () => void;
@@ -53,8 +56,19 @@ const bodyOf = (items: Picked[]) =>
  * name, the tree of the workspace's Connections (`CollectionTree`) and what is picked. Picking a node picks everything
  * under it, also what is added there later (#2).
  */
-export function CollectionEditor({ client, collectionId, failureText, onSignedOut, onCancel, onSaved, banner }: Props) {
+export function CollectionEditor({
+  client,
+  collectionId,
+  fromConnectionId = null,
+  failureText,
+  onSignedOut,
+  onCancel,
+  onSaved,
+  banner,
+}: Props) {
   const [dataSources, setDataSources] = useState<DataSource[] | null>(null);
+  // #739: the provider of the Connection the Collection started from, whose first sync may not have reached the Library.
+  const [startedFrom, setStartedFrom] = useState<string | null>(null);
   const [original, setOriginal] = useState<CollectionResponse | null>(null);
   const [loadError, setLoadError] = useState<Failure | null>(null);
   // #652: Try again reads the page again.
@@ -83,8 +97,21 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
-    void fetchDataSources(client, controller.signal).then((result) => {
+    // #739: the form shows once what the Connection syncs is picked too, so nothing typed is replaced. Without the
+    // Connection or its roots, New collection opens empty, as from Create Collection.
+    const choice = fromConnectionId === null ? null : readConnectionChoice(client, fromConnectionId, controller.signal);
+    void Promise.all([fetchDataSources(client, controller.signal), choice]).then(([result, chosen]) => {
       if (!current) return;
+      if (chosen === "signed-out") {
+        onSignedOut();
+        return;
+      }
+      if (result.ok && chosen !== null) {
+        const start = collectionFromConnection(chosen.connection, chosen.roots, result.value.dataSources);
+        setName(start.name);
+        setPicked(start.items.map((item) => ({ ...item, ancestors: null })));
+        setStartedFrom(PROVIDER_NAMES[chosen.connection.kind]);
+      }
       if (result.ok) setDataSources(result.value.dataSources);
       else setLoadError(failureOf(result.failure));
     });
@@ -108,7 +135,7 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
       controller.abort();
       current = false;
     };
-  }, [client, collectionId, failureOf, attempt]);
+  }, [client, collectionId, fromConnectionId, failureOf, onSignedOut, attempt]);
 
   function readAgain() {
     setLoadError(null);
@@ -164,7 +191,14 @@ export function CollectionEditor({ client, collectionId, failureText, onSignedOu
   }
 
   function refusalOf(result: CollectionRefusal | { ok: false; failure: ApiFailure }) {
-    if (result.failure === "refused") return { field: result.field, message: result.message, retry: false };
+    if (result.failure === "refused") {
+      // #739: right after the sync starts, what it syncs reaches the Library with its first documents.
+      if (result.code === "node_not_found" && startedFrom !== null) {
+        const message = `${startedFrom} is still syncing what you chose. Try again once its first documents show on the Connection.`;
+        return { field: null, message, retry: true };
+      }
+      return { field: result.field, message: result.message, retry: false };
+    }
     const failure = failureOf(result.failure);
     return failure === null ? null : { field: null, ...failure };
   }
