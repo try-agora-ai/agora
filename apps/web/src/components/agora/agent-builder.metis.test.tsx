@@ -403,3 +403,26 @@ it("with unsaved changes and no conversation, closing names only the changes", a
     "What you changed in this agent will be lost.",
   );
 });
+
+// fails if: a new agent saved from Metis's tab stays on it, instead of opening Summary with Try it in a Room (#649)
+it("a new agent saved while Metis is open opens on Summary", async () => {
+  renderEditor(NEW_PATH, {
+    "/api/agents": [
+      { status: 200, body: { agents: [], canCreate: true } },
+      { status: 200, body: { agents: [], canCreate: true } },
+      { status: 200, body: { agents: [ATLAS], canCreate: true } },
+      { status: 200, body: { agents: [ATLAS], canCreate: true } },
+    ],
+    "POST /api/agents": { status: 201, body: ATLAS },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  fireEvent.change(field("Name"), { target: { value: "Atlas" } });
+  fireEvent.change(field("Instructions"), { target: { value: "Be brief." } });
+  await within(field("Model")).findByRole("option", { name: "GPT-5" });
+  fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe(EDIT_PATH));
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true"));
+});

@@ -19,7 +19,7 @@ type Card = { key: string; suggestion: AgentSuggestion; applied: SuggestionView 
 type Turn = { key: string; from: "person"; text: string } | { key: string; from: "metis"; text: string; cards: Card[] };
 
 /** Metis's first message, written here: it calls no model (ADR-0083), as Dust's Sidekick opens. */
-export const METIS_GREETING =
+const METIS_GREETING =
   "Not sure where to start? Tell me what this agent should do and I'll draft the instructions and pick its capabilities.";
 
 const WAIT_TEXT = "Wait for Metis to answer.";

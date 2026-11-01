@@ -385,7 +385,8 @@ it("New agent opens over the catalog at its own address, gives the focus back, a
 
   const form = await screen.findByRole("form", { name: "Create new agent" });
   expect(window.location.pathname).toBe("/library/agents/new");
-  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  // #762: a new agent opens on Metis.
+  expect(screen.getByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
   // The catalog stays under it, out of reach.
   expect(opener.closest('[aria-hidden="true"]')).not.toBeNull();
   fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
