@@ -22,7 +22,7 @@ Até aqui, o admin da Room escolhia as Collections da Room (ADR-0047), e só ela
 - **Skills (emenda do ADR-0080).** A Skill deixa de ter Collections: é nome, descrição, "quando usar", instruções e, opcionalmente, Tools. `collectionIds` sai do contrato da Skill e do editor; `skill_version_collection` deixa de receber linhas e de ser lida (as antigas ficam, ADR-0024); a versão seguinte da Skill nasce sem elas, e o run não as nomeia mais.
 - **Library.** Remover uma Collection é recusado também quando a versão atual de um agent a usa: `collection_in_use` ganha `agentCount`. A Collection mostra "Used by" com os agents e as Rooms.
 - **Chat pessoal.** Usar um agent no chat pessoal exige ler todas as Collections dele.
-- **Migração do que existe: retirar e avisar.** Um comando único (`library:retire-room-collections`, idempotente) grava, para cada linha ativa de `room_collection` sem agent, `collection.removed` com autor `system` e `reason: "knowledge_moved_to_agents"` no payload, sob a trava da Room. O P9 continua valendo para o que já foi usado em respostas, então ninguém é suspenso nem perde acesso por isso. A linha do tempo mostra "Sales playbook left this Room: knowledge now comes from its agents.", e o painel da Room mostra ao admin, uma vez, o que saiu e o caminho "Add knowledge" no editor do agent. Não convertemos as Collections da Room em Collections dos agents dela.
+- **Migração do que existe: retirar sem aviso.** Ainda não há clientes (decisão do fundador de 2026-10-31: "não temos usuários ainda, pode fazer as migrações sem avisos, faça funcionar"). Um comando único (`library:retire-room-collections`, idempotente) grava, para cada linha ativa de `room_collection` sem agent, `collection.removed` com autor `system` e `reason: "knowledge_moved_to_agents"` no payload, sob a trava da Room. O evento continua sendo gravado porque só `appendEvent` muda a Room e cada `collection.*` sobe a versão das permissões; o P9 continua valendo para o que já foi usado em respostas, então ninguém é suspenso nem perde acesso por isso. A linha do tempo não mostra esses eventos (a web ignora `collection.removed` com esse `reason`), e o painel da Room não avisa nada ao admin. Não convertemos as Collections da Room em Collections dos agents dela.
 - **O painel de Collections da Room** vira "Knowledge", só de leitura: as Collections de cada agent ativo, os agents suspensos com quem não lê o quê e "Request access", e o requisito de entrada. Não há "Add" nem "Remove".
 - **Observabilidade (ADR-0014).** As linhas de log e o contador `agora.library.room_collection.change` ganham o resultado `agent_suspended` e `agent_reinstated`; nunca o nome de Collection, agent ou pessoa.
 
@@ -41,7 +41,7 @@ Até aqui, o admin da Room escolhia as Collections da Room (ADR-0047), e só ela
 
 - Mais fácil: um lugar para o conhecimento; o agent responde com o mesmo conhecimento em toda Room e no chat pessoal; a garantia do épico 3 vale sem regra nova.
 - Mais difícil: adicionar um agent pode ser recusado; editar um agent escreve em várias Rooms e pode suspendê-lo em algumas; a concessão de um grant passa a olhar também os agents suspensos. Um agent com Collection restrita na Room padrão faz quem entra sem ler entrar suspenso (P7).
-- O que o admin escolheu como Collection da Room sai dela na migração; quem quiser o mesmo efeito põe as Collections no agent.
+- O que o admin escolheu como Collection da Room sai dela na migração, sem aviso na conversa nem no painel; quem quiser o mesmo efeito põe as Collections no agent.
 - Proibido: gravar `room_collection` sem `agent_id` ou fora da transação do `agent.added`, do `agent.removed`, da edição do agent, da suspensão ou do retorno; um agent buscar no que outro trouxe; pôr um agent numa Room sem `canAddAgentToRoom`; deixar um agent ativo numa Room com membro ativo que não lê uma Collection dele.
 
 ## Como é conferido
@@ -49,7 +49,7 @@ Até aqui, o admin da Room escolhia as Collections da Room (ADR-0047), e só ela
 Ainda não está no código; entra pelas fatias de `slices-knowledge-metis` (K1 a K6). Os testes previstos:
 
 - `policy/can-add-agent-to-room.unit.test.ts` e `can-edit-agent-knowledge.unit.test.ts`, com a propriedade "depois de qualquer entrada, edição ou retorno aceitos, nenhum membro ativo deixa de ler uma Collection de um agent ativo".
-- `library/agent-knowledge.int.test.ts`: versão nova com as Collections; recusa sem gravar; suspensão e retorno do agent, com barreira contra a concessão e a retirada de um grant; dois workspaces; `collection_in_use` com `agentCount`; o comando de migração, duas vezes.
+- `library/agent-knowledge.int.test.ts`: versão nova com as Collections; recusa sem gravar; suspensão e retorno do agent, com barreira contra a concessão e a retirada de um grant; dois workspaces; `collection_in_use` com `agentCount`; o comando de migração, duas vezes, sem linha visível na conversa.
 - `runs/run-agent-knowledge.int.test.ts`: o agent não busca no que outro trouxe; a Tool com público numa Collection do agent; o run do agent suspenso no meio não posta.
 
 ## Quando rever
@@ -58,4 +58,4 @@ Se clientes pedirem agent com conhecimento restrito em Rooms onde nem todos o le
 
 ## Em linguagem simples
 
-O conhecimento agora mora só nos agents: quem edita um agent escolhe as Collections dele, e a Room deixa de ter uma lista própria. O que uma Room sabe é a soma do que os seus agents sabem. Para não mostrar a ninguém o que ele não pode ler, um agent só entra numa Room se todas as pessoas dela leem as Collections dele; se alguém não lê, o sistema diz quem e oferece pedir acesso. Se o agent ganha uma Collection que alguém da Room não lê, ele fica suspenso só ali até essa pessoa ganhar acesso. As Collections que os admins tinham posto nas Rooms saem delas, com aviso na conversa, e as Skills deixam de ter Collections.
+O conhecimento agora mora só nos agents: quem edita um agent escolhe as Collections dele, e a Room deixa de ter uma lista própria. O que uma Room sabe é a soma do que os seus agents sabem. Para não mostrar a ninguém o que ele não pode ler, um agent só entra numa Room se todas as pessoas dela leem as Collections dele; se alguém não lê, o sistema diz quem e oferece pedir acesso. Se o agent ganha uma Collection que alguém da Room não lê, ele fica suspenso só ali até essa pessoa ganhar acesso. As Collections que os admins tinham posto nas Rooms saem delas, sem aviso, porque ainda não há clientes, e as Skills deixam de ter Collections.
