@@ -258,6 +258,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           const [model, context, settings] = args;
           return models.streamSimple(model, context, {
             ...settings,
+            ...(input.maxOutputTokens !== undefined && { maxTokens: input.maxOutputTokens }),
             ...(subscription && {
               maxRetries: 0,
               transport: "sse",

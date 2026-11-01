@@ -1,0 +1,123 @@
+import { AgentAssistResponse, CollectionResponse, fromPublicId, Problem, WorkspaceResponse } from "@agora/contracts";
+import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+// #761, ADR-0083: `POST /agents/assist`, Metis in the agent's editor: its answer in the contract's shape, and who may
+// not edit agents answered as for nothing there.
+
+type App = ReturnType<typeof createApp>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const max = { subject: "google-max", email: "max@acme.test", name: "Max" };
+
+const postJson = (app: App, session: Headers, path: string, body: unknown) =>
+  app.request(path, {
+    method: "POST",
+    headers: { ...Object.fromEntries(session), "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+const draft = {
+  name: "",
+  description: "",
+  instructions: "",
+  model: "",
+  toolIds: [],
+  skillIds: [],
+  collectionIds: [],
+};
+const asking = { draft, messages: [{ from: "person", text: "A pricing agent, please" }] };
+
+async function ownerOf(app: App, deps: ReturnType<typeof makeTestDeps>) {
+  const session = await signIn(deps, "google", ada);
+  const workspace = await expectJson(
+    await postJson(app, session, "/workspaces", { name: "Acme" }),
+    201,
+    WorkspaceResponse,
+  );
+  return { session, workspaceId: workspace.id };
+}
+
+// fails if: the answer does not come back in the contract's shape, or a suggested Collection is not by its public id
+it("an Owner gets Metis's text and suggestions, the ids public", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session } = await ownerOf(app, deps);
+  const product = await expectJson(
+    await postJson(app, session, "/collections", { name: "Product docs", items: [] }),
+    201,
+    CollectionResponse,
+  );
+  deps.metisModel.willReply(
+    JSON.stringify({
+      text: "Here is a start.",
+      suggestions: [
+        { field: "name", value: "Pricing" },
+        { field: "collectionIds", value: [product.id] },
+      ],
+    }),
+  );
+
+  const answer = await expectJson(await postJson(app, session, "/agents/assist", asking), 200, AgentAssistResponse);
+
+  expect(answer).toEqual({
+    text: "Here is a start.",
+    suggestions: [
+      { field: "name", value: "Pricing" },
+      { field: "collectionIds", value: [product.id] },
+    ],
+  });
+});
+
+// fails if: a member who may not create agents learns Metis is there, or reaches the model
+it("a member not allowed to create agents gets not found, and the model is not called", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { workspaceId } = await ownerOf(app, deps);
+  const member = await signIn(deps, "google", max);
+  await joinWorkspace(deps, member, fromPublicId("workspace", workspaceId) ?? "", "member");
+
+  const refused = await expectJson(await postJson(app, member, "/agents/assist", asking), 404, Problem);
+
+  expect(refused.code).toBe("not_found");
+  expect(deps.metisModel.calls).toEqual([]);
+});
+
+// fails if: a model that fails is answered as anything but unavailable, with what the web shows to try again
+it("a model that fails answers 503 unavailable, saying to try again", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session } = await ownerOf(app, deps);
+  deps.metisModel.willFail(500, true);
+
+  const refused = await expectJson(await postJson(app, session, "/agents/assist", asking), 503, Problem);
+
+  expect(refused).toMatchObject({
+    code: "agent_assist_unavailable",
+    detail: "Metis could not answer now. Try again in a moment.",
+  });
+});
+
+// fails if: a conversation that does not end with the person's question, or one without a session, reaches Metis
+it("a conversation ending with Metis is invalid, and without a session there is no Metis", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session } = await ownerOf(app, deps);
+
+  const invalid = await expectJson(
+    await postJson(app, session, "/agents/assist", { draft, messages: [{ from: "metis", text: "Hi" }] }),
+    400,
+    Problem,
+  );
+  const anonymous = await app.request("/agents/assist", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(asking),
+  });
+
+  expect(invalid.code).toBe("validation_failed");
+  expect(anonymous.status).toBe(401);
+  expect(deps.metisModel.calls).toEqual([]);
+});

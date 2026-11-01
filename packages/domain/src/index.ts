@@ -12,6 +12,7 @@ export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-check
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { createSubscriptionModels, subscriptionModel } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
+export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
@@ -119,6 +120,7 @@ export {
   unlinkCollection,
   uploadLibraryFile,
 } from "./modules/library/index.ts";
+export { assistAgent, writeAgentAssist } from "./modules/metis/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,

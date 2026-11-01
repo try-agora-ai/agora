@@ -11,6 +11,7 @@ import {
   createResendMailer,
   createRoomReaders,
   createSubscriptionModels,
+  createTemporalAgentAssistant,
   createTemporalDraftRewriter,
   createTemporalRunLauncher,
   createTemporalToolOperations,
@@ -63,6 +64,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     toolOperations: createTemporalToolOperations(config.temporal),
     // #709 (d), ADR-0084: a draft rewritten by the workspace's model, on the Run Worker.
     draftRewriter: createTemporalDraftRewriter(config.temporal),
+    // #761, ADR-0083: Metis in the agent's editor, answered by the workspace's model on the Run Worker.
+    agentAssistant: createTemporalAgentAssistant(config.temporal),
     toolCatalogClients: config.toolCatalogClients,
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,

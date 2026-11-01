@@ -1,0 +1,55 @@
+import { StoredAgentAssist } from "@agora/contracts";
+import type { Deps } from "../../deps.ts";
+import type { AgentAssistAsk } from "../../ports/agent-assistant.ts";
+import type { AgentRuntime } from "../../ports/agent-runtime.ts";
+
+// #761, ADR-0083: the Run Worker's half of Metis in the agent's editor, as the draft's rewrite (ADR-0084): the ask and
+// the answer pass by Valkey under ids, for a short time; neither goes to Temporal's history nor to a log.
+
+/** How long an ask and its answer wait in Valkey. */
+export const ASK_TTL_SECONDS = 120;
+
+/** How long the model has to answer: a person waits for it, the editor open. */
+const MODEL_DEADLINE_MS = 45_000;
+
+/** The ceiling of tokens the model writes in an answer: whole instructions of 20,000 characters fit in it. */
+const MAX_OUTPUT_TOKENS = 8_000;
+
+/** Bound to the workspace and the person who asked, besides the ask's own id. */
+export const askKey = (ask: AgentAssistAsk) => `agent-assist:${ask.workspaceId}:${ask.userId}:${ask.requestId}`;
+export const answerKey = (ask: AgentAssistAsk) => `${askKey(ask)}:result`;
+
+/**
+ * Takes the ask left for `ask`, has the model answer it once, with the ceiling of tokens, and leaves the answer next to
+ * it. An ask gone, a model that fails, or one that answers nothing, leaves no answer.
+ */
+export async function writeAgentAssist(
+  deps: Pick<Deps, "redis"> & { agentRuntime: AgentRuntime },
+  ask: AgentAssistAsk,
+): Promise<void> {
+  const stored = await deps.redis.take(askKey(ask));
+  if (stored === null) return;
+  const asked = StoredAgentAssist.parse(JSON.parse(stored));
+  let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
+  try {
+    reply = await deps.agentRuntime.reply({
+      workspaceId: ask.workspaceId,
+      systemPrompt: asked.systemPrompt,
+      messages: asked.messages,
+      model: asked.model,
+      signal: AbortSignal.timeout(MODEL_DEADLINE_MS),
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      afterModelCall: () => true,
+      // Metis has no tools: one call to the model.
+      mayCallModelAgain: () => false,
+      onProgress: () => undefined,
+    });
+  } catch {
+    // ADR-0014: the error is not kept, since the provider's message may quote the draft; no answer is left.
+    return;
+  }
+  const text = reply.kind === "finished" ? reply.text.trim() : "";
+  // The API leaves an empty mark where the answer goes while it waits, and takes it when it stops waiting: an answer
+  // that comes later finds no mark and is not left behind. An empty answer leaves the mark as it was: no answer.
+  await deps.redis.replaceExpiring(answerKey(ask), text, ASK_TTL_SECONDS);
+}

@@ -1,0 +1,230 @@
+import { toPublicId } from "@agora/contracts";
+import { expect, it } from "vitest";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
+import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { setAgentPermission } from "../identity/index.ts";
+import { archiveSkill, createCollection, createSkill, createTool, grantAccess } from "../library/index.ts";
+import { answerKey, askKey } from "./agent-assists.ts";
+import { assistAgent } from "./assist-agent.ts";
+
+// #761, ADR-0083: Metis in the agent's editor sees only what the person may choose, suggests, and saves nothing; the
+// draft, the conversation and the answer stay out of the logs.
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
+const max = { subject: "google-max", email: "max@acme.test", name: "Max" };
+const tess = { subject: "google-tess", email: "tess@globex.test", name: "Tess" };
+const SERVER = "https://mcp.linear.test/mcp";
+const TOKEN = "lin_api_dedicated-account";
+
+const skill = (name: string) => ({
+  name,
+  description: `${name} skill`,
+  whenToUse: "Use when asked.",
+  instructions: "Do it well.",
+  collectionIds: [],
+  toolIds: [],
+});
+
+const emptyDraft = {
+  name: "",
+  description: "",
+  instructions: "zqdraft answer pricing questions",
+  model: "",
+  toolIds: [],
+  skillIds: [],
+  collectionIds: [],
+};
+const asking = { draft: emptyDraft, messages: [{ from: "person" as const, text: "zqask a pricing agent" }] };
+
+function withServer() {
+  const toolServer = new FakeToolServer();
+  toolServer.serve(SERVER, TOKEN, [
+    { name: "list_issues", description: null, inputSchema: { type: "object" }, readOnlyHint: true },
+  ]);
+  return makeTestDeps({ toolServer });
+}
+
+async function toolIn(deps: ReturnType<typeof makeTestDeps>, auth: Parameters<typeof createTool>[1], name: string) {
+  const created = await createTool(deps, auth, {
+    name,
+    serverUrl: SERVER,
+    token: TOKEN,
+    accountName: "bot@acme.test",
+    audienceCollectionId: null,
+  });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+async function collectionIn(
+  deps: ReturnType<typeof makeTestDeps>,
+  auth: Parameters<typeof createTool>[1],
+  name: string,
+) {
+  const created = await createCollection(deps, auth, { name, items: [] });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+async function skillIn(deps: ReturnType<typeof makeTestDeps>, auth: Parameters<typeof createTool>[1], name: string) {
+  const created = await createSkill(deps, auth, skill(name));
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+/** Grace, a member allowed to create agents, who reads "Product docs" but not "Board". */
+async function graceAndTheLibrary(deps: ReturnType<typeof makeTestDeps>) {
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, grace, "member");
+  const allowed = await setAgentPermission(deps, owner.auth, { userId: member.auth.userId, allowed: true });
+  if (!allowed.ok) throw new Error(allowed.error.code);
+  const product = await collectionIn(deps, owner.auth, "Product docs");
+  const board = await collectionIn(deps, owner.auth, "Board");
+  await grantAccess(deps, owner.auth, { collectionId: product, userId: member.auth.userId });
+  const linear = await toolIn(deps, owner.auth, "Linear");
+  const research = await skillIn(deps, owner.auth, "Research");
+  const old = await skillIn(deps, owner.auth, "Old playbook");
+  await archiveSkill(deps, owner.auth, old);
+  return { owner, member, product, board, linear, research, old };
+}
+
+// fails if: a suggestion keeps a Tool of another workspace, an archived Skill, a Collection the person does not read or
+// a model not offered; the model sees another's choices; or an id of the person's lists is dropped
+it("the suggestions keep only what the person may choose, and the model is shown only that", async () => {
+  const deps = withServer();
+  const { member, product, board, linear, research, old } = await graceAndTheLibrary(deps);
+  const other = await ownerOfNewWorkspace(deps, tess);
+  const elsewhere = await toolIn(deps, other.auth, "Globex Linear");
+  deps.metisModel.willReply(
+    JSON.stringify({
+      text: "Here is a start.",
+      suggestions: [
+        { field: "name", value: "Pricing" },
+        { field: "model", value: "test-large" },
+        { field: "model", value: "gpt-not-offered" },
+        { field: "toolIds", value: [toPublicId("tool", linear), toPublicId("tool", elsewhere)] },
+        { field: "skillIds", value: [toPublicId("skill", research), toPublicId("skill", old)] },
+        { field: "collectionIds", value: [toPublicId("collection", product), toPublicId("collection", board)] },
+        { field: "toolIds", value: [toPublicId("tool", elsewhere)] },
+        { field: "color", value: "blue" },
+      ],
+    }),
+  );
+
+  const answer = await assistAgent(deps, member.auth, asking);
+
+  expect(answer).toEqual({
+    ok: true,
+    value: {
+      text: "Here is a start.",
+      suggestions: [
+        { field: "name", value: "Pricing" },
+        { field: "model", value: "test-large" },
+        { field: "toolIds", value: [linear] },
+        { field: "skillIds", value: [research] },
+        { field: "collectionIds", value: [product] },
+      ],
+    },
+  });
+  const [call] = deps.metisModel.calls;
+  expect(call?.model).toBe("test-small");
+  expect(call?.maxOutputTokens).toBe(8_000);
+  expect(call?.messages).toEqual(["[Person]: zqask a pricing agent"]);
+  expect(call?.systemPrompt).toContain(toPublicId("collection", product));
+  expect(call?.systemPrompt).not.toContain(toPublicId("collection", board));
+  expect(call?.systemPrompt).not.toContain(toPublicId("tool", elsewhere));
+  expect(call?.systemPrompt).not.toContain(toPublicId("skill", old));
+  expect(call?.systemPrompt).toContain("zqdraft answer pricing questions");
+});
+
+// fails if: the draft, the conversation or the answer reaches a log, or the log does not count suggestions and drops
+it("the log counts the suggestions and the drops, and keeps nothing of the draft, the conversation or the answer", async () => {
+  const deps = withServer();
+  const { member, linear } = await graceAndTheLibrary(deps);
+  deps.metisModel.willReply(
+    JSON.stringify({
+      text: "zqanswer try this",
+      suggestions: [
+        { field: "instructions", value: "zqanswer You answer pricing questions." },
+        { field: "toolIds", value: [toPublicId("tool", linear), "tool_00000000-0000-7000-8000-000000000000"] },
+      ],
+    }),
+  );
+
+  await assistAgent(deps, member.auth, asking);
+
+  expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
+    expect.objectContaining({
+      userId: toPublicId("user", member.auth.userId),
+      target: "agent",
+      outcome: "answered",
+      suggestions: 2,
+      dropped: 1,
+    }),
+  ]);
+  const logged = JSON.stringify(deps.logger.lines);
+  expect(logged).not.toContain("zqdraft");
+  expect(logged).not.toContain("zqask");
+  expect(logged).not.toContain("zqanswer");
+});
+
+// fails if: a person who may not create agents reaches the model, or is told anything but that there is nothing
+it("a member not allowed to create agents is answered as for nothing there, and the model is not called", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const member = await personIn(deps, owner.auth.workspaceId, max, "member");
+
+  await expect(assistAgent(deps, member.auth, asking)).resolves.toEqual({ ok: false, error: { code: "not_found" } });
+  expect(deps.metisModel.calls).toEqual([]);
+});
+
+// fails if: a model that fails leaves an answer, a Valkey key behind, or a log of anything but the outcome
+it("a model that fails answers unavailable, and nothing of the ask stays in Valkey", async () => {
+  const deps = withServer();
+  const { member } = await graceAndTheLibrary(deps);
+  deps.metisModel.willFail(500, true);
+
+  const answer = await assistAgent(deps, member.auth, asking);
+
+  expect(answer).toEqual({ ok: false, error: { code: "agent_assist_unavailable" } });
+  const [ask] = deps.agentAssistant.requests;
+  if (!ask) throw new Error("Metis was not asked");
+  expect(await deps.redis.take(askKey(ask))).toBeNull();
+  expect(await deps.redis.take(answerKey(ask))).toBeNull();
+  expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
+    expect.objectContaining({ outcome: "unavailable" }),
+  ]);
+});
+
+// fails if: a workspace without a model asks the Run Worker anyway, or says something other than unavailable
+it("without a model in the workspace, Metis is unavailable and the Run Worker is not asked", async () => {
+  const deps = makeTestDeps({ modelProviders: [new FakeModelProvider([])] });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+
+  const answer = await assistAgent(deps, owner.auth, asking);
+
+  expect(answer).toEqual({ ok: false, error: { code: "agent_assist_unavailable" } });
+  expect(deps.agentAssistant.requests).toEqual([]);
+  expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
+    expect.objectContaining({ outcome: "no_model" }),
+  ]);
+});
+
+// fails if: an answer in a fenced block loses its suggestions, or one that is not JSON is lost instead of read as text
+it.each([
+  ['```json\n{"text": "Fenced.", "suggestions": [{"field": "name", "value": "Pricing"}]}\n```', "Fenced.", 1],
+  ["Just a sentence, no JSON.", "Just a sentence, no JSON.", 0],
+  ['{"suggestions": []}', '{"suggestions": []}', 0],
+])("the answer %j reads as text %j with %i suggestions", async (reply, text, count) => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  deps.metisModel.willReply(reply);
+
+  const answer = await assistAgent(deps, owner.auth, asking);
+
+  expect(answer.ok && answer.value.text).toBe(text);
+  expect(answer.ok && answer.value.suggestions.length).toBe(count);
+});
