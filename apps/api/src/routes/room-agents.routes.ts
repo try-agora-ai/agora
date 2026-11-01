@@ -1,5 +1,5 @@
 import { AddRoomAgentBody, fromPublicId, RemoveRoomAgentBody, RoomAgentParam, RoomParam } from "@agora/contracts";
-import { addRoomAgent, type Deps, removeRoomAgent } from "@agora/domain";
+import { addRoomAgent, type Deps, removeRoomAgent, withAgentLibrary } from "@agora/domain";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -13,9 +13,13 @@ const agentIds = (param: { roomId: string; agentId: string }) => ({
   agentId: fromPublicId("agent", param.agentId) ?? "",
 });
 
-/** The agents of a Room (#17). Mounted only by `roomRoutes`, behind its session and workspace check. */
-export const roomAgentRoutes = (deps: Deps) =>
-  new Hono<WorkspaceEnv>()
+/**
+ * The agents of a Room (#17). Mounted only by `roomRoutes`, behind its session and workspace check. #754: an agent
+ * brings its Collections in and takes them out, as the Library hands them (`withAgentLibrary`).
+ */
+export const roomAgentRoutes = (base: Deps) => {
+  const deps = withAgentLibrary(base);
+  return new Hono<WorkspaceEnv>()
     .post("/:roomId/agents", validate("param", RoomParam), validate("json", AddRoomAgentBody), async (c) => {
       const body = c.req.valid("json");
       const result = await addRoomAgent({ ...deps, logger: c.get("logger") }, c.get("auth"), {
@@ -39,3 +43,4 @@ export const roomAgentRoutes = (deps: Deps) =>
         return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
       },
     );
+};

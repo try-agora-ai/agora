@@ -51,7 +51,8 @@ type AgentChange = { type: AgentChangeType; payload: { agentId: string; name: st
 export type CollectionChangeType = "collection.added" | "collection.removed";
 type CollectionChange = {
   type: CollectionChangeType;
-  payload: { collectionId: string; name: string; permissionsVersion?: number };
+  /** #754 (ADR-0082): `agentId` when an agent brought the Collection in or took it out; never for an admin's link. */
+  payload: { collectionId: string; name: string; permissionsVersion?: number; agentId?: string };
 };
 
 /** An admin renamed the Room (#115): its name from this event on. */

@@ -463,6 +463,11 @@ export const roomCollection = pgTable(
     roomId: uuid("room_id").notNull(),
     collectionId: uuid("collection_id").notNull(),
     linkedBy: uuid("linked_by").notNull(),
+    /**
+     * #754 (ADR-0082): the agent that brought the Collection into the Room as it entered; `null` only on the links an
+     * admin made before the knowledge moved to the agents. Each agent has its row: the Collection stays while one does.
+     */
+    agentId: uuid("agent_id"),
     // When it was linked; set from deps.clock.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
@@ -491,10 +496,8 @@ export const roomCollection = pgTable(
       columns: [table.workspaceId, table.removedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    // A Collection is linked to a Room once at a time; linking twice at the same time leaves one.
-    uniqueIndex("room_collection_room_id_collection_id_active_key")
-      .on(table.roomId, table.collectionId)
-      .where(sql`${table.status} = 'active'`),
+    // #754: the agent's foreign key and the unique index of a Collection once per agent in the Room are in migration
+    // 0047, in the reviewed SQL only, as the insert-only triggers are.
     // The Rooms that use a Collection, counted when it is removed.
     index("room_collection_workspace_id_collection_id_idx")
       .on(table.workspaceId, table.collectionId)

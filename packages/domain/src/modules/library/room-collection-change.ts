@@ -11,6 +11,8 @@ export type RoomCollectionRefusal =
   | { code: "collection_not_found" }
   | { code: "collection_already_in_room" }
   | { code: "collection_not_in_room" }
+  // #754: an agent of the Room brought the same Collection, which stays while it does; the admin's link stays too.
+  | { code: "collection_kept_by_agent" }
   // #301: the link would leave these active members of the Room unable to read the Collection.
   | { code: "members_without_access"; userIds: string[] }
   // #439: an archived Room takes no Collection.

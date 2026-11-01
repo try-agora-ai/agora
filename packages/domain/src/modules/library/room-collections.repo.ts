@@ -1,8 +1,9 @@
-import { and, asc, count, countDistinct, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { collection, collectionItem, roomCollection } from "./library.schema.ts";
 import type { RoomSearchItem } from "./search-labels.ts";
 
@@ -11,13 +12,16 @@ export type RoomCollectionRecord = { collectionId: string; name: string; linkedB
 
 const isActive = eq(roomCollection.status, "active");
 
-/** The Collections linked to the Room, by name. A Collection is never removed while linked (#248). */
+/**
+ * The Collections linked to the Room, by name, each once: #754, an admin's link and each agent that brought it have a
+ * row of their own, and the first one says who linked it. A Collection is never removed while linked (#248).
+ */
 export async function listRoomCollectionRecords(
   db: Db | Tx,
   auth: AuthContext,
   roomId: string,
 ): Promise<RoomCollectionRecord[]> {
-  return db
+  const rows = await db
     .select({
       collectionId: roomCollection.collectionId,
       name: collection.name,
@@ -30,7 +34,8 @@ export async function listRoomCollectionRecords(
       and(eq(collection.workspaceId, roomCollection.workspaceId), eq(collection.id, roomCollection.collectionId)),
     )
     .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.roomId, roomId)))
-    .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id));
+    .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id), asc(roomCollection.createdAt));
+  return rows.filter((row, index) => rows[index - 1]?.collectionId !== row.collectionId);
 }
 
 /**
@@ -79,7 +84,7 @@ export async function hasRoomCollections(db: Db | Tx, auth: AuthContext, roomId:
   return row !== undefined;
 }
 
-/** Whether the Collection is linked to the Room now. */
+/** Whether an admin linked the Collection to the Room, and it is linked now; #754: an agent's row is not that. */
 export async function isCollectionLinked(
   db: Db | Tx,
   auth: AuthContext,
@@ -95,16 +100,17 @@ export async function isCollectionLinked(
         isActive,
         eq(roomCollection.roomId, roomId),
         eq(roomCollection.collectionId, collectionId),
+        isNull(roomCollection.agentId),
       ),
     )
     .limit(1);
   return row !== undefined;
 }
 
-/** How many Rooms the Collection is linked to now. */
+/** How many Rooms the Collection is linked to now, each once, by an admin or by an agent. */
 export async function countRoomsUsing(db: Db | Tx, auth: AuthContext, collectionId: string): Promise<number> {
   const [row] = await db
-    .select({ n: count() })
+    .select({ n: countDistinct(roomCollection.roomId) })
     .from(roomCollection)
     .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.collectionId, collectionId)));
   return row?.n ?? 0;
@@ -154,7 +160,10 @@ export async function insertRoomCollection(
   });
 }
 
-/** Marks the link unlinked by the caller and keeps the row (ADR-0024); `false` when the Collection was not linked. */
+/**
+ * Marks the admin's link unlinked by the caller and keeps the row (ADR-0024); `false` when the Collection was not
+ * linked by an admin. #754: the rows of the agents that brought it stay, until the agent leaves.
+ */
 export async function markRoomCollectionRemoved(
   tx: Tx,
   auth: AuthContext,
@@ -169,10 +178,65 @@ export async function markRoomCollectionRemoved(
         isActive,
         eq(roomCollection.roomId, values.roomId),
         eq(roomCollection.collectionId, values.collectionId),
+        isNull(roomCollection.agentId),
       ),
     )
     .returning({ id: roomCollection.id });
   return rows.length > 0;
+}
+
+/** #754 (ADR-0082): the Collections in the Room now, each once, whoever brought them: what an agent entering adds to. */
+export async function listRoomCollectionIds(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ collectionId: roomCollection.collectionId })
+    .from(roomCollection)
+    .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.roomId, roomId)));
+  return rows.map((row) => row.collectionId);
+}
+
+/** #754: the agent brings its Collections into the Room, a row each, by the admin who added it. */
+export async function insertAgentRoomCollections(
+  tx: Tx,
+  auth: AuthContext,
+  values: { roomId: string; agentId: string; collectionIds: readonly string[]; now: Date },
+): Promise<void> {
+  if (values.collectionIds.length === 0) return;
+  await tx.insert(roomCollection).values(
+    values.collectionIds.map((collectionId) => ({
+      id: uuidv7(values.now),
+      workspaceId: auth.workspaceId,
+      roomId: values.roomId,
+      collectionId,
+      agentId: values.agentId,
+      linkedBy: auth.userId,
+      createdAt: values.now,
+      status: "active",
+    })),
+  );
+}
+
+/**
+ * #754: the agent leaves the Room and takes its rows, marked removed by the caller and kept (ADR-0024); the Collections
+ * they were. Another agent's row, or an admin's link, of the same Collection stays.
+ */
+export async function markAgentRoomCollectionsRemoved(
+  tx: Tx,
+  auth: AuthContext,
+  values: { roomId: string; agentId: string; now: Date },
+): Promise<string[]> {
+  const rows = await tx
+    .update(roomCollection)
+    .set({ status: "removed", removedBy: auth.userId, removedAt: values.now })
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, values.roomId),
+        eq(roomCollection.agentId, values.agentId),
+      ),
+    )
+    .returning({ collectionId: roomCollection.collectionId });
+  return rows.map((row) => row.collectionId);
 }
 
 /**
@@ -199,4 +263,27 @@ export async function holdRoomCollections(tx: Tx, auth: AuthContext, roomId: str
     )
     .orderBy(asc(collection.id))
     .for("share", { of: collection });
+}
+
+/** #754: whether an agent of the Room brought the Collection into it, and keeps it there now. */
+export async function isCollectionBroughtByAgent(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  collectionId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ agents: countDistinct(roomCollection.agentId) })
+    .from(roomCollection)
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        eq(roomCollection.collectionId, collectionId),
+        isNotNull(roomCollection.agentId),
+      ),
+    );
+  // An aggregate answers one row.
+  return rows.reduce((total, row) => total + row.agents, 0) > 0;
 }

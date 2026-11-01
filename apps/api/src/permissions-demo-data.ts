@@ -1,4 +1,12 @@
-import { addRoomAgent, addRoomMember, createRoom, type Deps, entryAccess, listRooms } from "@agora/domain";
+import {
+  addRoomAgent,
+  addRoomMember,
+  createRoom,
+  type Deps,
+  entryAccess,
+  listRooms,
+  withAgentLibrary,
+} from "@agora/domain";
 import { seedLibraryDemoData } from "./library-demo-data.ts";
 import { messageEventId } from "./sample-data.ts";
 
@@ -41,7 +49,7 @@ export async function seedPermissionsDemoData(deps: Deps): Promise<void> {
       throw new Error(`${email} was refused in the permissions' Room: ${added.error.code}`);
     }
   }
-  const agentAdded = await addRoomAgent(deps, julia, {
+  const agentAdded = await addRoomAgent(withAgentLibrary(deps), julia, {
     roomId,
     eventId: messageEventId("Atlas", `${ROOM}\nagent`, 0),
     agentId: atlasId,

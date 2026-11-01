@@ -8,7 +8,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
  */
 export type RemoveOutcome =
   | { kind: "removed" }
-  | { kind: "in-use"; roomCount: number | null; collectionCount: number | null }
+  | { kind: "in-use"; roomCount: number | null; collectionCount: number | null; agentCount?: number | null }
   | { kind: "failed"; message: string };
 
 type Target = "collection" | "file" | "connection";
@@ -27,9 +27,22 @@ const counted = (count: number | null, noun: string) => {
   return count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
 };
 
-/** #248: "is in 2 Rooms (…) Take it out of these Rooms first". */
-const collectionRefusal = (name: string, { roomCount }: InUse) =>
-  `${name} is in ${counted(roomCount, "Room")}, so it wasn't removed. Take it out of these Rooms first, then try again.`;
+/**
+ * #248: "is in 2 Rooms (…) Take it out of these Rooms first"; #754: "is known by 2 agents", when agents know it, and
+ * both when both hold it.
+ */
+function collectionRefusal(name: string, { roomCount, agentCount = null }: InUse) {
+  if (agentCount === null) {
+    return `${name} is in ${counted(roomCount, "Room")}, so it wasn't removed. Take it out of these Rooms first, then try again.`;
+  }
+  const known = `known by ${counted(agentCount, "agent")}`;
+  if (roomCount === null) {
+    return `${name} is ${known}, so it wasn't removed. Take it out of what ${agentCount === 1 ? "it knows" : "they know"} first, then try again.`;
+  }
+  const rooms = roomCount === 1 ? "the Room" : "the Rooms";
+  const agents = agentCount === 1 ? "the agent knows" : "the agents know";
+  return `${name} is in ${counted(roomCount, "Room")} and ${known}, so it wasn't removed. Take it out of ${rooms} and of what ${agents} first, then try again.`;
+}
 
 /** #316: "feeds 2 Collections used in 3 Rooms (…) Take those Collections out of the Rooms first". */
 function sourceRefusal(name: string, { roomCount, collectionCount }: InUse) {
@@ -107,7 +120,9 @@ export function collectionOutcomeOf(
   failureText: Failure,
 ): RemoveOutcome | null {
   if (result.ok) return { kind: "removed" };
-  if (result.failure === "in_use") return { kind: "in-use", roomCount: result.roomCount, collectionCount: null };
+  if (result.failure === "in_use") {
+    return { kind: "in-use", roomCount: result.roomCount, collectionCount: null, agentCount: result.agentCount };
+  }
   if (result.failure === "refused") return { kind: "failed", message: result.message };
   if (result.failure === "unauthenticated") return null;
   return { kind: "failed", message: failureText(result.failure) };
