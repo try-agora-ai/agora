@@ -315,6 +315,33 @@ it("a connection that does not reconnect fails with the connection error when Re
   expect(client.isOpen).toBe(false);
 });
 
+type Domain = ReturnType<typeof makeTestDeps>["redis"];
+
+// A process uses Valkey as soon as it starts: the Run Worker may take a task, and the API a request, before the first
+// connection is ready. Each command, on a connection just created and never pinged.
+const firstCommands: Array<[string, (redis: Domain) => Promise<unknown>]> = [
+  ["countInWindow", (redis) => redis.countInWindow("early:window", 60)],
+  ["putExpiring", (redis) => redis.putExpiring("early:put", "v", 30)],
+  ["take", (redis) => redis.take("early:take")],
+  ["replaceExpiring", (redis) => redis.replaceExpiring("early:replace", "v", 30)],
+  ["addToExpiringSet", (redis) => redis.addToExpiringSet("early:set", "m", 1_000, 60_000)],
+  [
+    "renewInExpiringSet",
+    (redis) => redis.renewInExpiringSet("early:set", "m", { nowMs: 0, expiresAtMs: 1_000, keyTtlMs: 60_000 }),
+  ],
+  ["removeFromExpiringSet", (redis) => redis.removeFromExpiringSet("early:set", "m")],
+  ["readExpiringSets", (redis) => redis.readExpiringSets(["early:set"], 0)],
+  ["publish", (redis) => redis.publish("early:channel", "hello")],
+];
+
+// fails if: a command sent before the first connection is ready fails as "The client is offline" instead of waiting for
+// that first attempt, as ping does
+it.each(firstCommands)("%s right after the connection is created waits for it instead of failing", async (_, send) => {
+  const { redis } = makeTestDeps();
+
+  await expect(send(redis)).resolves.not.toThrow();
+});
+
 // #709 (d): a draft and its rewrite pass between the API and the Run Worker by Valkey, never by Temporal's history.
 // fails if: a value put misses the prefix or its expiry, is read twice, or survives its time to live
 it("a value put with an expiry is taken once, under the prefix, and is gone once its time passes", async () => {
