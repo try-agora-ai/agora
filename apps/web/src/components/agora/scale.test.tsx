@@ -36,7 +36,12 @@ it("the own message has the color of its token, and the bubble's width comes fro
   if (!own || !other) throw new Error("A message has no bubble");
   expect(style(own).backgroundColor).toBe("var(--message-own)");
   expect(style(other).backgroundColor).toBe("var(--muted)");
-  expect(own.parentElement && style(own.parentElement).maxWidth).toBe("min(calc(var(--spacing) * 135), 80%)");
+  if (!own.parentElement || !other.parentElement) throw new Error("A bubble has no column");
+  expect(style(own.parentElement).maxWidth).toBe("min(calc(var(--spacing) * 135), 80%)");
+  expect(style(other.parentElement).maxWidth).toBe("min(calc(var(--spacing) * 135), 80%)");
+  // The own message's column ends at the right; the others' starts at the left.
+  expect(style(own.parentElement).alignItems).toBe("flex-end");
+  expect(style(other.parentElement).alignItems).not.toBe("flex-end");
 });
 
 // fails if: the letter of a provider's mark leaves the type scale
@@ -47,6 +52,17 @@ it.each(["notion", "linear"] as const)("the letter of the %s mark is a step of t
   const mark = container.querySelector(`[data-provider="${provider}"]`);
   if (!mark) throw new Error("No mark");
   expect(style(mark).fontSize).toBe("var(--text-lg)");
+});
+
+// fails if: a mark without a letter takes the letter's size or another provider's colors
+it("a mark without a letter keeps its own colors and no letter size", () => {
+  applyAppStyles();
+  const { container } = render(<ProviderMark provider="google_drive" />);
+
+  const mark = container.querySelector('[data-provider="google_drive"]');
+  if (!mark) throw new Error("No mark");
+  expect(style(mark).backgroundColor).toBe("var(--accent)");
+  expect(style(mark).fontSize).not.toBe("var(--text-lg)");
 });
 
 // fails if: the working dots leave the spacing scale
