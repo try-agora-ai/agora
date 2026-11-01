@@ -87,7 +87,7 @@ function contextSection(now: Date, agentName: string, roster: RoomRoster): strin
 
 /**
  * #644 (D2 of epic #643): the section after the agent's instructions with its Skills, each with its name and "when to
- * use", and the Collections of it the Room uses, which `search_library` reaches; none without a Skill.
+ * use"; none without a Skill. ADR-0082: a Skill has no Collections; what the agent searches is its own knowledge.
  */
 function skillsSection(skills: RunSkill[]): string | null {
   if (skills.length === 0) return null;
@@ -97,9 +97,6 @@ function skillsSection(skills: RunSkill[]): string | null {
       `<skill name="${skill.name.replaceAll('"', "'")}">`,
       `When to use: ${skill.whenToUse}`,
       skill.instructions,
-      ...(skill.collectionNames.length > 0
-        ? [`Search these Collections with search_library: ${skill.collectionNames.join(", ")}.`]
-        : []),
       "</skill>",
     ].join("\n"),
   );
@@ -149,7 +146,7 @@ export async function buildRunContext(
     origin: { kind: "agent_version", agentVersionId: version.id },
     text: version.instructions,
   };
-  const skills = await listRunSkills(deps.db, auth, { agentVersionId: version.id, roomId: run.roomId });
+  const skills = await listRunSkills(deps.db, auth, version.id);
   const skillsText = skillsSection(skills);
   const skillItems: ContextItem[] =
     skillsText === null ? [] : [{ origin: { kind: "agent_version", agentVersionId: version.id }, text: skillsText }];

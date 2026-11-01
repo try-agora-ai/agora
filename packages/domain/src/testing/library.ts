@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 import { completeConnection } from "../modules/library/complete-connection.ts";
 import { listConnectionRoots } from "../modules/library/connection-sync.ts";
 import { createCollection } from "../modules/library/create-collection.ts";
 import { ensureFilesConnection } from "../modules/library/files-connection.ts";
+import { skill, skillVersionCollection } from "../modules/library/library.schema.ts";
 import { linkCollection } from "../modules/library/link-collection.ts";
 import { startConnection } from "../modules/library/start-connection.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
@@ -82,4 +84,32 @@ export async function connectedCollectionInRoom(
   const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: created.value.id });
   if (!linked.ok) throw new Error(linked.error.code);
   return { collectionId: created.value.id, ...sources };
+}
+
+/**
+ * ADR-0082: the Skill's current version as one saved before a Skill lost its Collections, with rows of
+ * `skill_version_collection` for `collectionIds`, which nothing writes anymore.
+ */
+export async function giveSkillOldCollections(
+  deps: TestDeps,
+  auth: AuthContext,
+  skillId: string,
+  collectionIds: string[],
+): Promise<void> {
+  const [row] = await deps.db
+    .select({ versionId: skill.currentVersionId })
+    .from(skill)
+    .where(and(eq(skill.workspaceId, auth.workspaceId), eq(skill.id, skillId)));
+  if (!row?.versionId) throw new Error("the Skill has no current version");
+  const versionId = row.versionId;
+  await deps.db.insert(skillVersionCollection).values(
+    collectionIds.map((collectionId) => ({
+      id: randomUUID(),
+      workspaceId: auth.workspaceId,
+      skillId,
+      skillVersionId: versionId,
+      collectionId,
+      createdAt: new Date(),
+    })),
+  );
 }

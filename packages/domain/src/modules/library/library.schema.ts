@@ -614,7 +614,10 @@ export const skillVersion = pgTable(
   ],
 );
 
-/** A Collection a Skill version brings. It grants nothing: a run cites it only in a Room that uses it (ADR-0080). */
+/**
+ * A Collection a Skill version brought before ADR-0082. No longer written nor read: a Skill has no Collections, the
+ * agent does. The rows stay (ADR-0024).
+ */
 export const skillVersionCollection = pgTable(
   "skill_version_collection",
   {

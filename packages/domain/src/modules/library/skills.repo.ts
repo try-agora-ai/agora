@@ -5,15 +5,17 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { agent } from "../agents/index.ts";
-import { agentVersionSkill, skill, skillVersion, skillVersionCollection, skillVersionTool } from "./library.schema.ts";
+import { agentVersionSkill, skill, skillVersion, skillVersionTool } from "./library.schema.ts";
 
-/** What a version of a Skill says, as the contract takes it (`SkillBody`), with the resources by bare id. */
+/**
+ * What a version of a Skill says, as the contract takes it (`SkillBody`), with its Tools by bare id. ADR-0082: a Skill
+ * has no Collections; the `skill_version_collection` rows of older versions stay, and are no longer read.
+ */
 export type SkillFields = {
   name: string;
   description: string;
   whenToUse: string;
   instructions: string;
-  collectionIds: string[];
   toolIds: string[];
 };
 
@@ -53,27 +55,14 @@ async function readSkills(db: Db | Tx, auth: AuthContext, where = sql`true`): Pr
     .where(and(inWorkspace(skill.workspaceId, auth), where))
     .orderBy(asc(sql`lower(${skill.name})`), asc(skill.id));
   const versionIds = rows.map((row) => row.versionId);
-  const resources = new Map<string, { collectionIds: string[]; toolIds: string[] }>(
-    versionIds.map((id) => [id, { collectionIds: [], toolIds: [] }]),
-  );
+  const toolIds = new Map<string, string[]>(versionIds.map((id) => [id, []]));
   if (versionIds.length > 0) {
-    const collections = await db
-      .select({ versionId: skillVersionCollection.skillVersionId, id: skillVersionCollection.collectionId })
-      .from(skillVersionCollection)
-      .where(
-        and(
-          inWorkspace(skillVersionCollection.workspaceId, auth),
-          inArray(skillVersionCollection.skillVersionId, versionIds),
-        ),
-      )
-      .orderBy(asc(skillVersionCollection.collectionId));
     const tools = await db
       .select({ versionId: skillVersionTool.skillVersionId, id: skillVersionTool.toolId })
       .from(skillVersionTool)
       .where(and(inWorkspace(skillVersionTool.workspaceId, auth), inArray(skillVersionTool.skillVersionId, versionIds)))
       .orderBy(asc(skillVersionTool.toolId));
-    for (const row of collections) resources.get(row.versionId)?.collectionIds.push(row.id);
-    for (const row of tools) resources.get(row.versionId)?.toolIds.push(row.id);
+    for (const row of tools) toolIds.get(row.versionId)?.push(row.id);
   }
   return rows.map((row) => ({
     id: row.id,
@@ -89,8 +78,7 @@ async function readSkills(db: Db | Tx, auth: AuthContext, where = sql`true`): Pr
       instructions: row.instructions,
       createdBy: row.editedBy,
       createdAt: row.editedAt,
-      collectionIds: resources.get(row.versionId)?.collectionIds ?? [],
-      toolIds: resources.get(row.versionId)?.toolIds ?? [],
+      toolIds: toolIds.get(row.versionId) ?? [],
     },
   }));
 }
@@ -153,7 +141,7 @@ export function isSkillNameConflict(error: unknown): boolean {
   return typeof cause === "object" && cause !== null && "constraint" in cause && cause.constraint === NAME_CONSTRAINT;
 }
 
-/** Writes a version of the Skill with its Collections and Tools; a trigger refuses any later change. */
+/** Writes a version of the Skill with its Tools; a trigger refuses any later change. */
 export async function insertSkillVersion(
   tx: Tx,
   auth: AuthContext,
@@ -173,18 +161,6 @@ export async function insertSkillVersion(
     createdBy: auth.userId,
     createdAt: now,
   });
-  if (fields.collectionIds.length > 0) {
-    await tx.insert(skillVersionCollection).values(
-      fields.collectionIds.map((collectionId) => ({
-        id: uuidv7(now),
-        workspaceId,
-        skillId,
-        skillVersionId: versionId,
-        collectionId,
-        createdAt: now,
-      })),
-    );
-  }
   if (fields.toolIds.length > 0) {
     await tx.insert(skillVersionTool).values(
       fields.toolIds.map((toolId) => ({

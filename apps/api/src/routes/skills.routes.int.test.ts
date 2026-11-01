@@ -28,7 +28,6 @@ const research = {
   description: "Turns interviews into findings",
   whenToUse: "Use when the person asks about customer interviews.",
   instructions: "Quote the customer, then name the pattern.",
-  collectionIds: [],
   toolIds: [],
 };
 
@@ -87,6 +86,27 @@ it("an Owner creates, edits, archives and restores a Skill", async () => {
   expect([created.version, edited.version, edited.instructions]).toEqual([1, 2, "Use a table."]);
   expect([archived.archived, blocked.code, restored.archived]).toEqual([true, "skill_archived", false]);
   expect(listed.skills.map((skill) => skill.id)).toEqual([created.id]);
+});
+
+// fails if: a Skill still takes Collections, or its answer still carries them (ADR-0082)
+it("a Skill takes no Collections and its answer names none", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const refused = await expectJson(
+    await send(app, owner, "POST", "/library/skills", {
+      ...research,
+      collectionIds: ["collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4c1"],
+    }),
+    400,
+    Problem,
+  );
+  const created = await send(app, owner, "POST", "/library/skills", research);
+
+  expect(refused.code).toBe("validation_failed");
+  expect(created.status).toBe(201);
+  expect(Object.keys(await created.json())).not.toContain("collections");
 });
 
 // fails if: a member, or the Owner of another workspace, reads, edits or archives the Skill, or learns it exists

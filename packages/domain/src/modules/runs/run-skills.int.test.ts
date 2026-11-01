@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
-import { collectionInRoom } from "../../testing/library.ts";
+import { collectionInRoom, giveSkillOldCollections } from "../../testing/library.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { linearTool, toolServerFor } from "../../testing/tools.ts";
 import { editAgent } from "../agents/index.ts";
@@ -12,7 +12,8 @@ import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 
 // #644 (D2 of epic #643): a run of an agent with Skills gets their instructions after the agent's, each with its name
-// and "when to use"; their Collections and Tools add to the agent's only where the Room allows them (ADR-0064).
+// and "when to use"; their Tools add to the agent's only where the Room allows them (ADR-0064), and they name no
+// Collection (ADR-0082).
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -30,7 +31,6 @@ const research: Parameters<typeof createSkill>[2] = {
   description: "Turns interviews into findings",
   whenToUse: "Use when the person asks about customer interviews.",
   instructions: "Quote the customer, then name the pattern.",
-  collectionIds: [],
   toolIds: [],
 };
 
@@ -108,8 +108,8 @@ it("a run reads the Skill as it is now, archived or not", async () => {
   expect(prompt).not.toContain("Quote the customer");
 });
 
-// fails if: a Collection of the Skill that the Room does not use is named to the model, or one it uses is not
-it("a run names the Skill's Collections only when the Room uses them", async () => {
+// fails if: a Collection a Skill had before ADR-0082 is named to the model, even one the Room uses
+it("a run names no Collection of a Skill, even one it had and the Room uses", async () => {
   const deps = makeTestDeps();
   const { owner, runId } = await runWithSkill(deps, async (auth, roomId) => {
     const { collectionId } = await collectionInRoom(deps, auth, roomId, {
@@ -117,18 +117,17 @@ it("a run names the Skill's Collections only when the Room uses them", async () 
       source: { name: "Acme Notion", kind: "notion" },
       documents: [{ documentId: "page-1", title: "Interview 1", text: "We need exports." }],
     });
-    const dataSourceId = deps.libraryIndex.addDataSource(auth.workspaceId, { name: "HR", kind: "notion" });
-    const outside = await createCollection(deps, auth, { name: "Salaries", items: [{ dataSourceId }] });
-    if (!outside.ok) throw new Error(outside.error.code);
-    return skillOf(deps, auth, { collectionIds: [collectionId, outside.value.id] });
+    const skillId = await skillOf(deps, auth, {});
+    await giveSkillOldCollections(deps, auth, skillId, [collectionId]);
+    return skillId;
   });
   const runtime = new FakeAgentRuntime().willReply("Exports.");
 
   await generate(deps, runtime, owner, runId);
 
   const prompt = String(runtime.calls[0]?.systemPrompt);
-  expect(prompt).toContain("Search these Collections with search_library: Interviews.");
-  expect(prompt).not.toContain("Salaries");
+  expect(prompt).toContain("Quote the customer, then name the pattern.");
+  expect(prompt).not.toContain("Search these Collections");
 });
 
 // fails if: a Tool of the Skill whose audience is a Collection the Room does not use is offered, or one for the whole
