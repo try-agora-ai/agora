@@ -56,6 +56,14 @@ async function worker({ directory, mutate, configFile, tempDirName }) {
   return resultCode(results);
 }
 
+// #769: one handler for the whole run, installed before any work and never removed: a second signal while the source
+// is restored would otherwise kill the CLI with the source still instrumented.
+const run = { interrupted: 0, stop: () => undefined };
+function onSignal(signal) {
+  run.interrupted ||= signal === "SIGINT" ? 130 : 143;
+  run.stop();
+}
+
 async function runWorker(cwd, input, remaining) {
   const child = spawn(process.execPath, [script, "--worker", JSON.stringify(input)], {
     cwd,
@@ -71,35 +79,31 @@ async function runWorker(cwd, input, remaining) {
       if (error.code !== "ESRCH") throw error;
     }
   };
-  let interrupted = 0;
-  const onSignal = (signal) => {
-    interrupted = signal === "SIGINT" ? 130 : 143;
-    stop();
-  };
+  let timedOut = false;
   const onTimeout = () => {
     console.error("mutation: time budget exceeded");
-    interrupted = 2;
+    timedOut = true;
     stop();
   };
   const timer = setTimeout(onTimeout, Math.max(1, remaining));
-  process.on("SIGTERM", onSignal);
-  process.on("SIGINT", onSignal);
+  run.stop = stop;
   try {
     const code = await new Promise((resolve, reject) => {
       child.once("error", reject);
       child.once("exit", (code) => resolve(code ?? 2));
     });
-    return interrupted || code;
+    return run.interrupted || (timedOut ? 2 : code);
   } finally {
     clearTimeout(timer);
+    run.stop = () => undefined;
     stop();
-    process.off("SIGTERM", onSignal);
-    process.off("SIGINT", onSignal);
   }
 }
 
 async function main(args) {
   if (args[0] === "--worker") return worker(JSON.parse(args[1]));
+  process.on("SIGTERM", onSignal);
+  process.on("SIGINT", onSignal);
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const base = args[0] === "--base" ? args[1] : "origin/development";
   const budget = args.includes("--timeout-ms")
@@ -110,6 +114,7 @@ async function main(args) {
   const plan = mutationPlan(root, base);
   if (plan.length === 0) console.log("mutation: no changed TypeScript source lines");
   for (const group of plan) {
+    if (run.interrupted) return run.interrupted;
     const cwd = join(root, group.directory);
     const setups = () => readdirSync(cwd).filter((file) => /^stryker-setup-\d+\.js$/.test(file));
     if (setups().length > 0) {
@@ -139,7 +144,7 @@ return {...config, test: {...config.test, ${group.tests.length ? `include: ${JSO
       rmSync(tempDirName, { recursive: true, force: true });
     }
   }
-  return 0;
+  return run.interrupted;
 }
 
 if (process.argv[1] === script) process.exitCode = await main(process.argv.slice(2));
