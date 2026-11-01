@@ -3,6 +3,7 @@ import {
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionResponse,
+  CollectionRoomsResponse,
   DataSourceListResponse,
   fromPublicId,
   InviteSentResponse,
@@ -283,4 +284,42 @@ it("a person of another workspace gets 404 for the Collection", async () => {
     CollectionListResponse,
   );
   expect(listed.collections).toEqual([]);
+});
+
+// fails if: a Collection's Used by names a Room to someone who is not its member, or answers anything but 404 to a
+// member without access or a person of another workspace (#429)
+it("Used by of a Collection names the Rooms the person is in and counts the others; without access, 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, collection } = await scenario(app, deps);
+  const path = `/collections/${collection.id}/rooms`;
+  const room = await expectJson(
+    await send(app, owner.session, "POST", "/rooms", { name: "Launch" }),
+    201,
+    RoomCreatedResponse,
+  );
+  const linked = await send(app, owner.session, "POST", `/rooms/${room.id}/collections`, {
+    eventId: randomUUID(),
+    collectionId: collection.id,
+  });
+  expect(linked.status).toBe(201);
+
+  const forOwner = await expectJson(await app.request(path, { headers: owner.session }), 200, CollectionRoomsResponse);
+  expect(forOwner).toEqual({ rooms: [{ id: room.id, name: "Launch" }], otherRooms: 0 });
+  expect((await expectJson(await app.request(path, { headers: member.session }), 404, Problem)).code).toBe("not_found");
+
+  expect((await send(app, owner.session, "PUT", `/collections/${collection.id}/grants/${member.userId}`)).status).toBe(
+    204,
+  );
+  const forMember = await expectJson(
+    await app.request(path, { headers: member.session }),
+    200,
+    CollectionRoomsResponse,
+  );
+  expect(forMember).toEqual({ rooms: [], otherRooms: 1 });
+
+  const outsider = await ownerOf(app, deps, linus, "Globex");
+  expect((await expectJson(await app.request(path, { headers: outsider.session }), 404, Problem)).code).toBe(
+    "not_found",
+  );
 });

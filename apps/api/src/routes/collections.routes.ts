@@ -5,6 +5,7 @@ import {
   type CollectionListResponse,
   CollectionParam,
   type CollectionResponse,
+  type CollectionRoomsResponse,
   CreateCollectionBody,
   fromPublicId,
   RenameCollectionBody,
@@ -16,6 +17,7 @@ import {
   type Deps,
   getCollection,
   grantAccess,
+  listCollectionRooms,
   listCollections,
   listGrants,
   removeCollection,
@@ -178,6 +180,16 @@ export const collectionRoutes = (deps: Deps) =>
       );
       if (!result.ok) return collectionProblem(c, result.error);
       return c.body(null, 204);
+    })
+    // #429: the Collection's "Used by".
+    .get("/:collectionId/rooms", validate("param", CollectionParam), async (c) => {
+      const result = await listCollectionRooms(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));
+      if (!result.ok) return collectionProblem(c, result.error);
+      const body: CollectionRoomsResponse = {
+        rooms: result.value.rooms.map((room) => ({ id: toPublicId("room", room.id), name: room.name })),
+        otherRooms: result.value.otherRooms,
+      };
+      return c.json(body, 200);
     })
     .get("/:collectionId/grants", validate("param", CollectionParam), async (c) => {
       const result = await listGrants(deps, c.get("auth"), collectionIdOf(c.req.valid("param")));

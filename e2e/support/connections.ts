@@ -17,6 +17,10 @@ export async function chooseSourceRoot(page: Page, source: "Notion" | "Google Dr
   await expect(checkbox).toBeChecked();
   await choose.getByRole("button", { name: "Start syncing" }).click();
   await expect(choose).toHaveCount(0);
+  // #739: the end of the choice offers a Collection of it; the journey makes its Collection from Library instead.
+  const end = page.getByRole("dialog", { name: `Syncing from ${source}` });
+  await end.getByRole("button", { name: "Not now" }).click();
+  await expect(end).toHaveCount(0);
 }
 
 /** An abandoned browser request can still fail inside the API; a later tree must not hide that server error. */
