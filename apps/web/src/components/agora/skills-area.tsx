@@ -1,7 +1,7 @@
 import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
-import { AGENTS_PATH, type Route, SKILLS_PATH, skillPath } from "@/lib/route.ts";
+import { AGENTS_PATH, editSkillPath, NEW_SKILL_PATH, type Route, SKILLS_PATH, skillPath } from "@/lib/route.ts";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { SkillPage } from "./skill-page.tsx";
 import { SkillsLibrary } from "./skills-library.tsx";
@@ -24,11 +24,36 @@ type Props = {
  * and the API is not asked, as Library → Tools does.
  */
 export function skillsPageOf({ route, role, go, ...common }: Props): ReactNode {
-  if (route.kind !== "skills" && route.kind !== "skill") return null;
+  if (route.kind !== "skills" && route.kind !== "new-skill" && route.kind !== "skill" && route.kind !== "edit-skill") {
+    return null;
+  }
   if (role !== "owner") {
     return <LibraryNotFound destination="Agents" onBack={() => go(AGENTS_PATH)} />;
   }
-  if (route.kind === "skills") return <SkillsLibrary {...common} onOpen={(id) => go(skillPath(id))} />;
+  // #777: the editor opens over the list or the Skill's page, which stays under it, so closing it gives the focus back
+  // to what opened it.
+  if (route.kind === "skills" || route.kind === "new-skill") {
+    return (
+      <SkillsLibrary
+        {...common}
+        onOpen={(id) => go(skillPath(id))}
+        creating={route.kind === "new-skill"}
+        onCreate={() => go(NEW_SKILL_PATH)}
+        onCloseEditor={() => go(SKILLS_PATH)}
+      />
+    );
+  }
+  const { skillId } = route;
   // The `key` remounts the page when the address names another Skill, so nothing read for it stays.
-  return <SkillPage key={route.skillId} {...common} skillId={route.skillId} onBack={() => go(SKILLS_PATH)} />;
+  return (
+    <SkillPage
+      key={skillId}
+      {...common}
+      skillId={skillId}
+      onBack={() => go(SKILLS_PATH)}
+      editing={route.kind === "edit-skill"}
+      onEdit={() => go(editSkillPath(skillId))}
+      onCloseEditor={() => go(skillPath(skillId))}
+    />
+  );
 }

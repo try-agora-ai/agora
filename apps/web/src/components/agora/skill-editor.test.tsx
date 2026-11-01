@@ -41,17 +41,18 @@ const RESEARCH: SkillResponse = {
 function renderEditor(routes: Parameters<typeof fakeApiFetch>[0], skill: SkillResponse | null = null) {
   const api = fakeApiFetch(routes);
   const saved: SkillResponse[] = [];
+  const closed: true[] = [];
   render(
     <SkillEditor
       client={createApiClient({ fetch: api.fetch })}
       skill={skill}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
-      onClose={() => undefined}
+      onClose={() => closed.push(true)}
       onSaved={(each) => saved.push(each)}
     />,
   );
-  return { api, saved };
+  return { api, saved, closed };
 }
 
 const tools = () => screen.getByRole("group", { name: /^Tools/ });
@@ -91,7 +92,8 @@ it("a new Skill picks Tools from the workspace's, reviews them by name and sends
   fillNew();
   fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
 
-  expect((await screen.findByText("Tools")).nextElementSibling).toHaveTextContent(/^Linear, Tracker$/);
+  const review = await screen.findByRole("dialog", { name: "Review skill" });
+  expect(within(review).getByText("Tools").nextElementSibling).toHaveTextContent(/^Linear, Tracker$/);
   fireEvent.click(screen.getByRole("button", { name: "Create skill" }));
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(api.bodies).toEqual([
@@ -152,7 +154,8 @@ it("a new Skill without Tools reviews them as None", async () => {
   fillNew();
   fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
 
-  expect((await screen.findByText("Tools")).nextElementSibling).toHaveTextContent(/^None$/);
+  const review = await screen.findByRole("dialog", { name: "Review skill" });
+  expect(within(review).getByText("Tools").nextElementSibling).toHaveTextContent(/^None$/);
 });
 
 // fails if: a workspace without Tools shows an empty list or an error instead of saying so
@@ -248,4 +251,124 @@ it("a refusal about the Tools is shown at the Tools, and choosing one clears it"
   );
   fireEvent.click(within(screen.getByRole("list", { name: "Tools of the workspace" })).getByRole("checkbox"));
   expect(within(tools()).queryByRole("alert")).toBeNull();
+});
+
+// #777: the editor of a Skill on the surface of the agent's (#741).
+
+const NO_TOOLS = { "/api/library/tools": { status: 200, body: { tools: [] } } };
+const USED: SkillResponse = {
+  ...RESEARCH,
+  description: "Turns interviews into findings",
+  tools: [],
+  usedBy: [
+    { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1", name: "Atlas", archived: false },
+    { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2", name: "Scout", archived: false },
+  ],
+};
+const summary = () =>
+  within(screen.getByRole("tabpanel", { name: "Summary" })).getByRole("complementary", { name: "Skill summary" });
+const facts = () =>
+  within(summary())
+    .getAllByRole("definition")
+    .map((each) => each.textContent);
+
+// fails if: the editor is not the surface named by what it opens, or the Summary does not follow what is typed
+it("a new Skill opens on the surface, with a Summary that follows the form", async () => {
+  renderEditor({ "/api/library/tools": { status: 200, body: { tools: [LINEAR] } } });
+
+  expect(screen.getByRole("dialog", { name: "Create new skill" })).toBeVisible();
+  expect(screen.getByRole("form", { name: "Create new skill" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  expect(within(summary()).getByRole("heading", { name: "Your skill" })).toBeVisible();
+  expect(within(summary()).getByText("Your description will appear here.")).toBeVisible();
+  expect(facts()).toEqual(["Not set", "None", "No agents"]);
+
+  fillNew();
+  fireEvent.change(screen.getByLabelText("Description"), { target: { value: " Finds patterns " } });
+  fireEvent.click(await within(tools()).findByRole("checkbox", { name: /Linear/ }));
+
+  expect(within(summary()).getByRole("heading", { name: "Customer research" })).toBeVisible();
+  expect(within(summary()).getByText("Finds patterns")).toBeVisible();
+  expect(facts()).toEqual(["Use when asked.", "1", "No agents"]);
+});
+
+// fails if: an edit is not named by its Skill, or its Summary does not count the agents that use it
+it("an edit opens on the surface named by the Skill, counting the agents that use it", () => {
+  renderEditor(NO_TOOLS, USED);
+
+  expect(screen.getByRole("dialog", { name: "Edit Customer research" })).toBeVisible();
+  expect(facts()).toEqual(["Use when asked.", "None", "2"]);
+  expect(screen.getByRole("button", { name: "Review changes" })).toBeDisabled();
+});
+
+// fails if: the X, Esc or Cancel of an editor with changes closes it without asking, Cancel of the question loses the
+// text, or Discard does not close it
+it.each([
+  ["the X", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+  ["Esc", () => fireEvent.keyDown(screen.getByRole("dialog", { name: "Edit Customer research" }), { key: "Escape" })],
+  ["Cancel", () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }))],
+])("with changes, %s asks Discard skill changes? first", async (_, close) => {
+  const { closed } = renderEditor(NO_TOOLS, USED);
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Answer with a table." } });
+  expect(screen.getByText("Unsaved changes")).toBeVisible();
+
+  close();
+  let confirm = await screen.findByRole("alertdialog", { name: "Discard skill changes?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.getByLabelText("Instructions")).toHaveValue("Answer with a table.");
+  expect(closed).toEqual([]);
+
+  close();
+  confirm = await screen.findByRole("alertdialog", { name: "Discard skill changes?" });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Discard" }));
+  expect(closed).toEqual([true]);
+});
+
+// fails if: the X, Esc or Cancel of an editor without changes asks anything before closing it
+it.each([
+  ["the X", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+  ["Esc", () => fireEvent.keyDown(screen.getByRole("dialog", { name: "Edit Customer research" }), { key: "Escape" })],
+  ["Cancel", () => fireEvent.click(screen.getByRole("button", { name: "Cancel" }))],
+])("without changes, %s closes at once", (_, close) => {
+  const { closed } = renderEditor(NO_TOOLS, USED);
+
+  close();
+
+  expect(closed).toEqual([true]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+// fails if: Who is affected does not come before an edit is saved, or going back from it loses the edit (ADR-0080)
+it("an edit names who is affected before saving, and going back keeps it", async () => {
+  const { api } = renderEditor(NO_TOOLS, USED);
+  fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Answer with a table." } });
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+
+  const review = await screen.findByRole("dialog", { name: "Review skill changes" });
+  expect(within(review).getByRole("heading", { name: "Who is affected" }).nextElementSibling).toHaveTextContent(
+    /^Atlas, Scout$/,
+  );
+  fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Review skill changes" })).toBeNull());
+  expect(screen.getByLabelText("Instructions")).toHaveValue("Answer with a table.");
+  expect(api.bodies).toEqual([]);
+});
+
+// fails if: closing the tab or reloading with changes does not ask the browser's question, or asks it without them
+it("closing the tab asks first only with changes", () => {
+  renderEditor(NO_TOOLS, USED);
+  const leave = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  expect(leave()).toBe(false);
+  fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Answer with a table." } });
+  expect(leave()).toBe(true);
+  fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: RESEARCH.instructions } });
+  expect(leave()).toBe(false);
 });

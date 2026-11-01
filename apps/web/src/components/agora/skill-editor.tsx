@@ -1,5 +1,7 @@
 import { SkillBody, type SkillResponse } from "@agora/contracts";
+import { Blocks } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,6 +11,7 @@ import { markOf } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
 import { ConfigurationChanges, selectionChange, textChange } from "./configuration-changes.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { ToolOption } from "./tool-option.tsx";
 
@@ -44,7 +47,8 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
 /**
  * Prototype: the editor of `skills-library.tsx` (#645): name, description, when to use, instructions and, optionally,
  * Tools, then a review before anything is saved ("Review configuration" or "Review changes"), which
- * names the agents an edit reaches: their next requests use it (ADR-0080). Picking a Tool grants nothing. A Skill has
+ * names the agents an edit reaches: their next requests use it (ADR-0080). #777: over the whole screen, as the agent's
+ * editor (#741), with the Skill's Summary in the side panel. Picking a Tool grants nothing. A Skill has
  * no Collections: the knowledge is the agent's (ADR-0082).
  */
 export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, onSaved }: Props) {
@@ -94,11 +98,19 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     setErrors((current) => ({ ...current, toolIds: undefined }));
   }
 
+  // The X, Esc and Cancel: with changes, Discard skill changes? asks first, as the agent's editor (#741).
   function close() {
-    if (step === "review") setStep("edit");
-    else if (dirty) setDiscarding(true);
+    if (dirty) setDiscarding(true);
     else onClose();
   }
+
+  // Closing the tab or reloading with changes asks the browser's question.
+  useEffect(() => {
+    if (!dirty) return;
+    const unload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", unload);
+    return () => window.removeEventListener("beforeunload", unload);
+  }, [dirty]);
 
   /** The same rules the API applies, so a refused field never leaves the editor. */
   function review() {
@@ -209,77 +221,83 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
   );
 
   const editing = skill !== null;
+  const title = editing ? `Edit ${skill.name}` : "Create new skill";
   return (
-    <>
-      <FormDialog
-        open
-        onClose={close}
-        title={
-          step === "review"
-            ? editing
-              ? "Review skill changes"
-              : "Review skill"
-            : editing
-              ? "Edit skill"
-              : "Create skill"
-        }
-        description={
-          step === "review"
-            ? editing
+    <EditorSurface onClose={close}>
+      <EditorLayout title={title} tabs={[{ label: "Summary", content: <SkillSummary draft={draft} skill={skill} /> }]}>
+        <form
+          aria-label={title}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            review();
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
+            <div className="mx-auto flex max-w-170 flex-col gap-4">
+              <Field className="gap-2">
+                {label("name", "Name")}
+                <Input {...common("name")} placeholder="e.g. Customer research" autoComplete="off" />
+                {hint("name", "Agents and people see this name.")}
+              </Field>
+              <Field className="gap-2">
+                {label("description", "Description")}
+                <Input {...common("description")} placeholder="What does this skill help with?" autoComplete="off" />
+                {hint("description", "Up to 180 characters.")}
+              </Field>
+              <Field className="gap-2">
+                {label("whenToUse", "When to use")}
+                <Textarea {...common("whenToUse")} placeholder="Use when the person asks to…" rows={3} />
+                {hint("whenToUse", "The agent follows the skill when this applies.")}
+              </Field>
+              <Field className="gap-2">
+                {label("instructions", "Instructions")}
+                <Textarea
+                  {...common("instructions")}
+                  placeholder="Describe the steps, output and limits."
+                  rows={7}
+                  className={cn(FIELD_CLASS, "min-h-36")}
+                />
+                {hint("instructions", "Added after the agent's own instructions.")}
+              </Field>
+              <p className="text-xs leading-normal text-muted-foreground">
+                Picking a Tool doesn't grant access: a Room uses it only when it already allows it.
+              </p>
+              {toolChoices}
+            </div>
+          </div>
+          <footer className="flex items-center justify-between gap-3 border-t border-border px-7 py-3">
+            <Button type="button" variant="outline" onClick={close} disabled={submitting}>
+              Cancel
+            </Button>
+            <div className="flex items-center gap-3">
+              {dirty && <span className="text-xs leading-normal text-muted-foreground">Unsaved changes</span>}
+              {/* A Skill that exists has nothing to review until something changed. */}
+              <Button type="submit" disabled={submitting || (editing && !dirty)}>
+                {editing ? "Review changes" : "Review configuration"}
+              </Button>
+            </div>
+          </footer>
+        </form>
+        {/* ADR-0080: what an edit reaches is confirmed before anything is saved. */}
+        <FormDialog
+          open={step === "review"}
+          onClose={() => setStep("edit")}
+          title={editing ? "Review skill changes" : "Review skill"}
+          description={
+            editing
               ? "New requests from the agents that use it will follow these changes. Existing messages stay unchanged."
               : "Confirm the guidance and resources before making this skill available."
-            : "Changes stay in this editor until you confirm."
-        }
-        submitLabel={
-          step === "review"
-            ? editing
-              ? "Update skill"
-              : "Create skill"
-            : editing
-              ? "Review changes"
-              : "Review configuration"
-        }
-        submittingText={editing ? "Updating…" : "Creating…"}
-        onSubmit={step === "review" ? () => void save() : review}
-        submitting={submitting}
-        submitDisabled={step === "edit" && editing && !dirty}
-        dirty={dirty}
-        submitError={submitError}
-        size="medium"
-      >
-        {step === "edit" ? (
-          <div className="-mx-1 flex max-h-[calc(85svh-13rem)] flex-col gap-4 overflow-y-auto px-1">
-            <Field className="gap-2">
-              {label("name", "Name")}
-              <Input {...common("name")} placeholder="e.g. Customer research" autoComplete="off" />
-              {hint("name", "Agents and people see this name.")}
-            </Field>
-            <Field className="gap-2">
-              {label("description", "Description")}
-              <Input {...common("description")} placeholder="What does this skill help with?" autoComplete="off" />
-              {hint("description", "Up to 180 characters.")}
-            </Field>
-            <Field className="gap-2">
-              {label("whenToUse", "When to use")}
-              <Textarea {...common("whenToUse")} placeholder="Use when the person asks to…" rows={3} />
-              {hint("whenToUse", "The agent follows the skill when this applies.")}
-            </Field>
-            <Field className="gap-2">
-              {label("instructions", "Instructions")}
-              <Textarea
-                {...common("instructions")}
-                placeholder="Describe the steps, output and limits."
-                rows={7}
-                className={cn(FIELD_CLASS, "min-h-36 max-h-60")}
-              />
-              {hint("instructions", "Added after the agent's own instructions.")}
-            </Field>
-            <p className="text-xs leading-normal text-muted-foreground">
-              Picking a Tool doesn't grant access: a Room uses it only when it already allows it.
-            </p>
-            {toolChoices}
-          </div>
-        ) : (
+          }
+          submitLabel={editing ? "Update skill" : "Create skill"}
+          submittingText={editing ? "Updating…" : "Creating…"}
+          onSubmit={() => void save()}
+          submitting={submitting}
+          dirty={false}
+          submitError={submitError}
+          size="medium"
+        >
           <div className="flex flex-col gap-4">
             {editing ? (
               <ConfigurationChanges changes={changes} />
@@ -306,20 +324,49 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
               </section>
             )}
           </div>
-        )}
-      </FormDialog>
-      <ConfirmDialog
-        open={discarding}
-        onClose={() => setDiscarding(false)}
-        title="Discard skill changes?"
-        description="Your unsaved changes will be lost."
-        confirmLabel="Discard"
-        submittingLabel="Discarding…"
-        submittingText="Discarding the changes…"
-        onConfirm={onClose}
-        submitting={false}
-        submitError={null}
-      />
-    </>
+        </FormDialog>
+        <ConfirmDialog
+          open={discarding}
+          onClose={() => setDiscarding(false)}
+          title="Discard skill changes?"
+          description="Your unsaved changes will be lost."
+          confirmLabel="Discard"
+          submittingLabel="Discarding…"
+          submittingText="Discarding the changes…"
+          onConfirm={onClose}
+          submitting={false}
+          submitError={null}
+        />
+      </EditorLayout>
+    </EditorSurface>
+  );
+}
+
+/** The side panel's Summary (#777): the Skill as agents and people will see it, as it is typed. */
+function SkillSummary({ draft, skill }: { draft: Draft; skill: SkillResponse | null }) {
+  const name = draft.name.trim();
+  const description = draft.description.trim();
+  const whenToUse = draft.whenToUse.trim();
+  return (
+    <aside aria-label="Skill summary" className="flex min-h-full flex-col gap-4 bg-muted/40 px-6 py-8">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <span className="flex size-8 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+          <Blocks aria-hidden className="size-4" />
+        </span>
+        <h2 className="text-base leading-6 font-semibold break-words">{name || "Your skill"}</h2>
+        <span className="text-xs leading-normal text-muted-foreground">Workspace skill</span>
+      </div>
+      <p className="text-13 leading-5 break-words text-muted-foreground">
+        {description || "Your description will appear here."}
+      </p>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-13 leading-5">
+        <dt className="text-muted-foreground">When to use</dt>
+        <dd className="break-words">{whenToUse || "Not set"}</dd>
+        <dt className="text-muted-foreground">Tools</dt>
+        <dd>{draft.toolIds.length || "None"}</dd>
+        <dt className="text-muted-foreground">Used by</dt>
+        <dd>{skill?.usedBy.length || "No agents"}</dd>
+      </dl>
+    </aside>
   );
 }
