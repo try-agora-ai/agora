@@ -587,7 +587,6 @@ export async function listRoomsSeenByCaller(
   auth: AuthContext,
   roomIds: string[],
 ): Promise<Array<RoomView & { visible: boolean }>> {
-  if (roomIds.length === 0) return [];
   return db
     .select({
       id: room.id,
