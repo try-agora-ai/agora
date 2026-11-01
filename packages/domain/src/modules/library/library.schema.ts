@@ -379,12 +379,13 @@ export const toolOperation = pgTable(
 /**
  * #753 (ADR-0082): a Collection an agent version knows. In the Library, which owns the Collections, as the Tools of a
  * version are (ADR-0064). Insert only, as its version: a trigger in migration 0046 refuses any update or delete, so a
- * run can always tell what the agent knew. A Collection removed later keeps its row (ADR-0024).
+ * run can always tell what the agent knew. A Collection removed later keeps its row (ADR-0024). Each Collection once per
+ * version: a unique index in migration 0046, beside the trigger, where the reviewed SQL keeps them.
  */
 export const agentVersionCollection = pgTable(
   "agent_version_collection",
   {
-    id: uuid("id").primaryKey(),
+    id: uuid().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     agentId: uuid("agent_id").notNull(),
     agentVersionId: uuid("agent_version_id").notNull(),
@@ -408,10 +409,6 @@ export const agentVersionCollection = pgTable(
       columns: [table.workspaceId, table.collectionId],
       foreignColumns: [collection.workspaceId, collection.id],
     }),
-    uniqueIndex("agent_version_collection_agent_version_id_collection_id_key").on(
-      table.agentVersionId,
-      table.collectionId,
-    ),
   ],
 );
 

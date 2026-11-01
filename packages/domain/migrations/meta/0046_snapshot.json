@@ -1,5 +1,5 @@
 {
-  "id": "ec2f52e2-7fb1-4458-a077-7f3c272af2ea",
+  "id": "66de7fc4-5494-4864-83d9-e99b9a84139e",
   "prevId": "59c6d327-68bf-41d6-b9ce-c81e639b8626",
   "version": "7",
   "dialect": "postgresql",
@@ -1067,29 +1067,7 @@
           "notNull": true
         }
       },
-      "indexes": {
-        "agent_version_collection_agent_version_id_collection_id_key": {
-          "name": "agent_version_collection_agent_version_id_collection_id_key",
-          "columns": [
-            {
-              "expression": "agent_version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "collection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "agent_version_collection_agent_fk": {
           "name": "agent_version_collection_agent_fk",

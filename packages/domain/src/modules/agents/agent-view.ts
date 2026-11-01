@@ -84,9 +84,10 @@ export async function toAgentViews(
     ...new Set([...versionCollections.values()].flat()),
   ]);
   const collectionsOf = (record: AgentRecord) => {
-    const ids = versionCollections.get(record.current.id) ?? [];
     // A Collection removed since is no longer the agent's to show, nor to count.
-    const active = [...collectionFacts].filter(([id, facts]) => facts.active && ids.includes(id));
+    const active = [...collectionFacts].filter(
+      ([id, facts]) => facts.active && (versionCollections.get(record.current.id)?.includes(id) ?? false),
+    );
     // The session's role: the view only shows the agent, and saving reads the role again under a lock.
     const readable = active.filter(([, facts]) => canSeeCollection(auth, facts));
     return {

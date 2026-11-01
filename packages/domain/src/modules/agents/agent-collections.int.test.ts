@@ -206,7 +206,8 @@ it("restoring an agent under a new name keeps its Collections", async () => {
   expect(knowledge(restored)).toEqual({ version: 2, collections: [{ id: sales, name: "Sales playbook" }], hidden: 0 });
 });
 
-// fails if: the Collections a version was given can be changed or deleted by any path, SQL included
+// fails if: the Collections a version was given can be changed or deleted by any path, SQL included, or one is given
+// twice to the same version
 it("the database refuses to change or delete the Collections of a version", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
@@ -222,4 +223,12 @@ it("the database refuses to change or delete the Collections of a version", asyn
   await expect(
     deps.db.$client.query("delete from agent_version_collection where agent_id = $1", [agent.value.id]),
   ).rejects.toThrow(/agent_version_collection only receives inserts: DELETE refused/);
+  await expect(
+    deps.db.$client.query(
+      `insert into agent_version_collection (id, workspace_id, agent_id, agent_version_id, collection_id, created_at)
+       select gen_random_uuid(), workspace_id, agent_id, agent_version_id, collection_id, now()
+       from agent_version_collection where agent_id = $1`,
+      [agent.value.id],
+    ),
+  ).rejects.toThrow(/agent_version_collection_agent_version_id_collection_id_key/);
 });
