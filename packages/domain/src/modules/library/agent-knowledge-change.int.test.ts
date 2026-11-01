@@ -113,6 +113,7 @@ async function eventsAfter(deps: TestDeps, viewer: AuthContext, roomId: string, 
     if (event.type === "agent.suspended") {
       return [event.type, event.payload.collections.map((collection) => collection.name), event.payload.userIds];
     }
+    if (event.type === "agent.reinstated") return [event.type, event.payload.name, event.payload.agentId];
     return [event.type];
   });
 }
@@ -167,7 +168,7 @@ it("the next edit every member reads brings the suspended agent back, with its C
 
   expect(back.ok).toBe(true);
   expect(await eventsAfter(deps, owner, rooms.deals, seq)).toEqual([
-    ["agent.reinstated"],
+    ["agent.reinstated", "Atlas", agentId],
     ["collection.added", "Sales playbook"],
   ]);
   expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("active");
