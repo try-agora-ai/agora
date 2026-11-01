@@ -113,7 +113,7 @@ function collectionProblem(c: Context, error: CollectionError) {
         title: "The Collection is in use",
         detail: inUseDetail(error),
         ...(error.roomCount > 0 ? { roomCount: error.roomCount } : {}),
-        ...(error.agentCount > 0 ? { agentCount: error.agentCount } : {}),
+        extensions: error.agentCount > 0 ? { agentCount: error.agentCount } : {},
       });
     default:
       return assertNever(error);

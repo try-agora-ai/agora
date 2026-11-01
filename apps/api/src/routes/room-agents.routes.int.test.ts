@@ -431,6 +431,7 @@ it("an agent whose Collection a member does not read answers 409 naming who and 
 
   expect(refused).toMatchObject({
     code: "members_without_access",
+    title: "Members without access",
     detail: "Members of the Room cannot read what this agent knows.",
     userIds: [bea.userId],
     collections: [{ collectionId: pricing, name: "Pricing" }],
