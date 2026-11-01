@@ -31,9 +31,10 @@ import {
 } from "@agora/domain";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
-import { problem } from "../http/problem.ts";
+import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 
 const toAgentDto = (agent: AgentView): AgentResponse => ({
@@ -152,6 +153,26 @@ function agentProblem(c: Context, error: AgentError) {
  */
 const MAX_ASSIST_BYTES = 6 * 1024 * 1024;
 
+/** #761: what each refusal of Metis answers; the type keeps it whole. */
+const ASSIST_PROBLEMS: Record<
+  Extract<Awaited<ReturnType<typeof assistAgent>>, { ok: false }>["error"]["code"],
+  ProblemInput<ContentfulStatusCode>
+> = {
+  not_found: { status: 404, code: "not_found", title: "Not found" },
+  rate_limited: {
+    status: 429,
+    code: "rate_limited",
+    title: "Too many questions to Metis",
+    detail: "Wait a minute before asking Metis again.",
+  },
+  agent_assist_unavailable: {
+    status: 503,
+    code: "agent_assist_unavailable",
+    title: "Metis is unavailable",
+    detail: "Metis could not answer now. Try again in a moment.",
+  },
+};
+
 /** #761: the draft as the domain takes it, its ids bare (ADR-0013), checked by the schema already. */
 const assistDraftOf = (draft: AgentAssistBody["draft"]) => ({
   ...draft,
@@ -260,28 +281,11 @@ export const agentRoutes = (base: Deps) => {
             messages: body.messages,
           });
           if (!result.ok) {
-            switch (result.error.code) {
-              case "not_found":
-                return problem(c, { status: 404, code: "not_found", title: "Not found" });
-              // Review N1: as the draft's rewrite, 10 asks a minute a person.
-              case "rate_limited":
-                c.header("retry-after", String(result.error.retryAfterSeconds));
-                return problem(c, {
-                  status: 429,
-                  code: "rate_limited",
-                  title: "Too many questions to Metis",
-                  detail: "Wait a minute before asking Metis again.",
-                });
-              case "agent_assist_unavailable":
-                return problem(c, {
-                  status: 503,
-                  code: "agent_assist_unavailable",
-                  title: "Metis is unavailable",
-                  detail: "Metis could not answer now. Try again in a moment.",
-                });
-              default:
-                return assertNever(result.error);
+            // Review N1: as the draft's rewrite, 10 asks a minute a person.
+            if (result.error.code === "rate_limited") {
+              c.header("retry-after", String(result.error.retryAfterSeconds));
             }
+            return problem(c, ASSIST_PROBLEMS[result.error.code]);
           }
           const answer: AgentAssistResponse = {
             text: result.value.text,
