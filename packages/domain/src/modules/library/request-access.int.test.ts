@@ -95,7 +95,7 @@ it("an access request emails each Owner the person, the Room and the Collections
   );
   expect(deps.mailer.sent.some((sent) => `${sent.subject}${sent.text}`.includes(CANARY))).toBe(false);
   expect(await findAccessRequest(deps.db, bea, eventId)).toEqual([
-    { roomId, subjectId: cal.userId, collectionId: sales },
+    { roomId, agentId: null, subjectId: cal.userId, collectionId: sales },
   ]);
 });
 
@@ -180,7 +180,7 @@ it.each([
     expect([codeOf(await first.pending), codeOf(await second.pending)]).toEqual(["ok", "event_id_conflict"]);
     expect(deps.mailer.sent.map((email) => email.to).sort()).toEqual(["ada@acme.test", "eve@acme.test"]);
     expect(await findAccessRequest(deps.db, bea, eventId)).toEqual([
-      { roomId, subjectId: cal.userId, collectionId: sales },
+      { roomId, agentId: null, subjectId: cal.userId, collectionId: sales },
     ]);
   },
 );

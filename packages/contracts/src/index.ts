@@ -1,4 +1,6 @@
 export {
+  AgentAccessRequestBody,
+  AgentAccessRequestResponse,
   AgentBody,
   AgentListResponse,
   AgentName,

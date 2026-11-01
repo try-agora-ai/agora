@@ -37,11 +37,12 @@ const focusOnMount = (title: HTMLHeadingElement | null) => title?.focus();
 
 /**
  * What the editor shows: its title with the X, what is edited below them, and the side panel of tabs, which folds away
- * and gives its width to the form. The panel starts with Summary; the assistant's tab comes with ADR-0083.
+ * and gives its width to the form. #762 (ADR-0083): the agent's editor has Metis's tab first, then Summary.
  */
 export function EditorLayout({
   title,
   tabs,
+  openTab,
   banner,
   children,
 }: {
@@ -49,6 +50,8 @@ export function EditorLayout({
   title: string;
   /** The side panel's tabs, the first one open; without them there is no panel. */
   tabs?: [Tab, ...Tab[]] | undefined;
+  /** The label of the tab open first; the first tab without it. */
+  openTab?: string | undefined;
   /** The connection band, under the title (#121). */
   banner?: ReactNode;
   /** Under the title: the form, with its own scrolling body and fixed footer. */
@@ -86,7 +89,10 @@ export function EditorLayout({
       </div>
       {tabs && panelOpen && (
         // Below the width of two columns the form keeps the screen; the panel is for wide screens, as Dust's.
-        <Tabs defaultValue={tabs[0].label} className="hidden h-svh min-w-0 gap-0 border-l border-border lg:flex">
+        <Tabs
+          defaultValue={openTab ?? tabs[0].label}
+          className="hidden h-svh min-w-0 gap-0 border-l border-border lg:flex"
+        >
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <Button variant="ghost" size="icon" aria-expanded onClick={() => setPanelOpen(false)}>
               <PanelRightClose aria-hidden />

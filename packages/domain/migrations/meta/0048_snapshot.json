@@ -1,5 +1,5 @@
 {
-  "id": "ac91980a-af32-4e76-be9a-16a93079c8fe",
+  "id": "c7b4b791-c352-4a18-8072-c4b9417ebdf1",
   "prevId": "949d77c6-2fac-403f-9023-abf8776a9529",
   "version": "7",
   "dialect": "postgresql",
@@ -3483,6 +3483,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3768,7 +3774,7 @@
         },
         "audit_entry_subject_check": {
           "name": "audit_entry_subject_check",
-          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'tool.account_withdrawn'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" in ('connection.removed', 'file.removed') or \"audit_entry\".\"type\" like 'tool.%'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
+          "value": "case when \"audit_entry\".\"type\" in ('access.granted', 'access.revoked')\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'access.requested'\n        then (\"audit_entry\".\"room_id\" is null) <> (\"audit_entry\".\"agent_id\" is null) and \"audit_entry\".\"collection_id\" is not null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" = 'tool.account_withdrawn'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is not null\n        when \"audit_entry\".\"type\" in ('connection.removed', 'file.removed') or \"audit_entry\".\"type\" like 'tool.%'\n        then \"audit_entry\".\"room_id\" is null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null\n        else \"audit_entry\".\"room_id\" is not null and \"audit_entry\".\"collection_id\" is null and \"audit_entry\".\"subject_id\" is null end"
         },
         "audit_entry_event_id_check": {
           "name": "audit_entry_event_id_check",
@@ -3857,19 +3863,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'room'"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -3934,22 +3927,6 @@
         "room_default_not_archived_check": {
           "name": "room_default_not_archived_check",
           "value": "not (\"room\".\"is_default\" and \"room\".\"archived_at\" is not null)"
-        },
-        "room_kind_check": {
-          "name": "room_kind_check",
-          "value": "\"room\".\"kind\" in ('room', 'personal')"
-        },
-        "room_personal_not_default_check": {
-          "name": "room_personal_not_default_check",
-          "value": "not (\"room\".\"kind\" = 'personal' and \"room\".\"is_default\")"
-        },
-        "room_personal_not_archived_check": {
-          "name": "room_personal_not_archived_check",
-          "value": "not (\"room\".\"kind\" = 'personal' and \"room\".\"archived_at\" is not null)"
-        },
-        "room_deleted_personal_check": {
-          "name": "room_deleted_personal_check",
-          "value": "\"room\".\"deleted_at\" is null or \"room\".\"kind\" = 'personal'"
         }
       },
       "isRLSEnabled": false

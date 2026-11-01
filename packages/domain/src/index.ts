@@ -101,6 +101,7 @@ export {
   renameCollection,
   replaceToolToken,
   requestAccess,
+  requestAgentAccess,
   restoreSkill,
   retireTool,
   revokeAccess,
