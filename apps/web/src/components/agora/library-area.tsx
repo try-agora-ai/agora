@@ -141,6 +141,7 @@ export function LibraryArea({
           onBack={() => go(COLLECTIONS_PATH)}
           onEdit={() => go(`${collectionPath(route.collectionId)}/edit`)}
           onRemoved={() => go(COLLECTIONS_PATH)}
+          onOpenRoom={(roomId) => go(roomPath(roomId))}
         />
       );
     case "accounts":

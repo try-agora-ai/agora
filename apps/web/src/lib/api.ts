@@ -14,6 +14,7 @@ import {
   CollectionGrantListResponse,
   CollectionListResponse,
   CollectionResponse,
+  CollectionRoomsResponse,
   ConnectionChildListResponse,
   ConnectionDocumentListResponse,
   ConnectionListResponse,
@@ -901,6 +902,14 @@ export const fetchAgentRooms = (client: ApiClient, agentId: string, signal?: Abo
     () => client.agents[":agentId"].rooms.$get({ param: { agentId } }, { init: { signal } }),
     200,
     AgentRoomsResponse,
+  );
+
+/** #429: a Collection's Used by, the Rooms it is in: by name those the person is in, the others counted. */
+export const fetchCollectionRooms = (client: ApiClient, collectionId: string, signal?: AbortSignal) =>
+  read(
+    () => client.collections[":collectionId"].rooms.$get({ param: { collectionId } }, { init: { signal } }),
+    200,
+    CollectionRoomsResponse,
   );
 
 /** Library → Collections (#245): an Owner gets every Collection, a member the ones they were given access to. */

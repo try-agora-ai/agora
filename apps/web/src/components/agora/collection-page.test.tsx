@@ -54,6 +54,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOC
     [`/api/collections/${collection.id}`]: { status: 200, body: collection },
     "/api/library/data-sources": DATA_SOURCES,
     "/api/members": MEMBERS,
+    [`/api/collections/${collection.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     ...routes,
   });
   const went: string[] = [];
@@ -66,6 +67,7 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0], collection = DOC
       onBack={() => went.push("back")}
       onEdit={() => went.push("edit")}
       onRemoved={() => went.push("removed")}
+      onOpenRoom={(roomId) => went.push(`room ${roomId}`)}
     />,
   );
   return { api, went };
@@ -182,7 +184,7 @@ it("removing a person's access, after the confirmation, takes them off the list"
 });
 
 // fails if: a member sees the access list, Edit or Remove, or the page asks for what only Owners read
-it("a member sees what the Collection picks, without the access list nor actions", async () => {
+it("a member sees what the Collection picks and its Used by, without the access list nor actions", async () => {
   const { api } = renderPage({}, { ...DOCS, canManage: false });
 
   const content = await screen.findByRole("list", { name: "Content" });
@@ -191,7 +193,10 @@ it("a member sees what the Collection picks, without the access list nor actions
       .getAllByRole("listitem")
       .map((item) => item.getAttribute("aria-label")),
   ).toEqual(["Roadmap", "Files"]);
-  expect(screen.queryByRole("tab")).toBeNull();
+  // #429: Used by is for whoever sees the Collection; Access stays the Owners'.
+  await waitFor(() =>
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Content · 2", "Used by · 0"]),
+  );
   expect(screen.queryByRole("button", { name: /Edit|Remove|Give access/ })).toBeNull();
   expect(wasRead(api.requests, GRANTS_URL)).toBe(false);
   expect(writes(api.requests)).toEqual([]);
@@ -274,6 +279,7 @@ it.each(["loaded", "failed", "grant-failed"])(
       onBack: () => undefined,
       onEdit: () => undefined,
       onRemoved: () => undefined,
+      onOpenRoom: () => undefined,
     };
     const view = render(<CollectionPage {...props} collectionId={DOCS.id} />);
     if (previous === "loaded") await screen.findByRole("listitem", { name: "Bruno Costa" });
@@ -296,3 +302,52 @@ it.each(["loaded", "failed", "grant-failed"])(
     await act(async () => heldGrants.resolve({ status: 200, body: { grants: [] } }));
   },
 );
+
+const LAUNCH = { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a4d1", name: "Launch" };
+const PRICING = { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a4d2", name: "Pricing" };
+const ROOMS_URL = `/api/collections/${DOCS.id}/rooms`;
+
+// fails if: Used by leaves out a Room the person is in, names one they are not in instead of counting it, or a Room's
+// name does not open that Room (#429)
+it("Used by names the Rooms the person is in, counts the others, and opens a Room", async () => {
+  const { went } = renderPage({ [ROOMS_URL]: { status: 200, body: { rooms: [LAUNCH, PRICING], otherRooms: 1 } } });
+
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 3" }), { button: 0 });
+  const rooms = await screen.findByRole("list", { name: "Rooms with this Collection" });
+  expect(
+    within(rooms)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Launch", "Pricing"]);
+  expect(screen.getByText("1 other Room you're not in")).toBeVisible();
+  fireEvent.click(within(rooms).getByRole("link", { name: "Pricing" }));
+  expect(went).toEqual([`room ${PRICING.id}`]);
+});
+
+// fails if: a Collection in no Room shows an empty list instead of saying so
+it("Used by of a Collection in no Room says it is not in a Room yet", async () => {
+  renderPage({});
+
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 0" }), { button: 0 });
+  expect(await screen.findByRole("heading", { name: "Not in a Room yet" })).toBeVisible();
+  expect(screen.queryByRole("list", { name: "Rooms with this Collection" })).toBeNull();
+});
+
+// fails if: a failed reading of Used by takes the page down, or Try again does not read it again
+it("a failure to read Used by stays in its tab, and Try again reads it again", async () => {
+  const { api } = renderPage({
+    [ROOMS_URL]: [
+      { status: 503, body: {} },
+      { status: 200, body: { rooms: [LAUNCH], otherRooms: 0 } },
+    ],
+  });
+
+  expect(await screen.findByRole("heading", { name: "Product docs" })).toBeVisible();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Used by" }), { button: 0 });
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Could not reach Agora.");
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  const rooms = await screen.findByRole("list", { name: "Rooms with this Collection" });
+  expect(within(rooms).getByRole("link", { name: "Launch" })).toBeVisible();
+  expect(api.requests.filter((request) => request === `GET ${ROOMS_URL}`)).toHaveLength(2);
+});
