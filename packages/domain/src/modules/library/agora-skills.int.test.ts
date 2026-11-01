@@ -41,7 +41,16 @@ it("an Owner of any workspace reads Agora help, of origin Agora, and their own S
   ]);
   expect(await getSkill(deps, owner.auth, AGORA_HELP.id)).toEqual({ ok: true, value: AGORA_HELP });
   expect(await getSkill(deps, other.auth, AGORA_HELP.id)).toEqual({ ok: true, value: AGORA_HELP });
-  expect(AGORA_HELP).toMatchObject({ name: "Agora help", origin: "agora", archived: false, tools: [], usedBy: [] });
+  expect(AGORA_HELP).toMatchObject({
+    name: "Agora help",
+    description: "How to use Agora, answered from its usage guide.",
+    version: 1,
+    editedAt: new Date("2026-11-01T00:00:00.000Z"),
+    origin: "agora",
+    archived: false,
+    tools: [],
+    usedBy: [],
+  });
   expect(AGORA_HELP.instructions).toContain("read_agora_help");
 });
 

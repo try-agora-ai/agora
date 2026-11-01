@@ -19,6 +19,9 @@ it("is read_agora_help, with an optional page named after the guide's pages", ()
   const tool = agoraHelpTool(GUIDE);
 
   expect(tool.name).toBe("read_agora_help");
+  expect(tool.description).toBe(
+    "Reads a page of Agora's usage guide, which describes what Agora does today with the names on screen. Without a page, gives the guide's start and the names of its pages.",
+  );
   expect("parameters" in tool && tool.parameters).toEqual({
     page: { description: "The page's name: knowledge, rooms.", optional: true },
   });
