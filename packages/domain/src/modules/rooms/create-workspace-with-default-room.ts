@@ -46,7 +46,7 @@ async function startDefaultRoom(tx: Tx, deps: Pick<Deps, "clock">, auth: AuthCon
  */
 export async function createWorkspaceWithDefaultRoom(
   deps: Pick<Deps, "db" | "clock" | "logger">,
-  viewer: Viewer,
+  viewer: { user: Pick<Viewer["user"], "id"> },
   input: { name: string },
 ) {
   const created = await createWorkspace(deps, viewer, input, (tx, auth) => startDefaultRoom(tx, deps, auth));
