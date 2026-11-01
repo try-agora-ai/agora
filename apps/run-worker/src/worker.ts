@@ -9,6 +9,7 @@ import {
 } from "@temporalio/interceptors-opentelemetry-v2/lib/worker/index.js";
 import type { ActivityExecuteInput, ActivityInboundCallsInterceptor, Next } from "@temporalio/worker";
 import { type NativeConnection, Worker } from "@temporalio/worker";
+import { createDraftActivities } from "./activities/draft-rewrites.ts";
 import { type ActivityDeps, createActivities, createApprovalActivities } from "./activities/index.ts";
 import { createToolActivities } from "./activities/tool-operations.ts";
 import type { RunSettings } from "./config.ts";
@@ -81,6 +82,8 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createApprovalActivities(options.deps, options.settings),
       // #642: the operations of a Tool connected by OAuth, for the API.
       ...createToolActivities(options.deps),
+      // #709 (d): a draft rewritten by the workspace's model.
+      ...createDraftActivities({ ...options.deps, agentRuntime: tracedAgentRuntime(options.deps.agentRuntime) }),
     },
     // ADR-0033: each activity runs in a span of the trace its workflow passed on, and the workflows' spans leave their
     // sandbox through the sink, to the same processor as every other span. With the telemetry off, both are inert.

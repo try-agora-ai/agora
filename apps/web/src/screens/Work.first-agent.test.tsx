@@ -19,6 +19,8 @@ const ATLAS: AgentResponse = {
   canManage: true,
   tools: [],
   skills: [],
+  collections: [],
+  hiddenCollectionCount: 0,
 };
 const MODELS = { status: 200, body: { models: [{ id: "gpt-5", name: "GPT-5", provider: "openai" }] } };
 const NO_TOOLS = { status: 200, body: { tools: [] } };

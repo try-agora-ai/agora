@@ -4,6 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
+import { versionCollections, type WithAgentCollections } from "./agent-collections.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import { versionSkills, type WithAgentSkills } from "./agent-skills.ts";
 import { versionTools, type WithAgentTools } from "./agent-tools.ts";
@@ -24,14 +25,19 @@ type CreateAgentError =
   | { code: "model_not_supported" }
   | { code: "agent_name_taken" }
   | { code: "tool_not_found" }
-  | { code: "skill_not_found" };
+  | { code: "skill_not_found" }
+  | { code: "collection_not_found" }
+  | { code: "knowledge_forbidden" };
 
 /**
  * An Owner, or a member an Owner allowed, creates an agent (#16): the agent and its version 1, in one transaction.
  * `fields` comes already in the format of the contract (`AgentBody`: trimmed, within the limits).
  */
 export async function createAgent(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> & WithAgentTools & WithAgentSkills,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> &
+    WithAgentTools &
+    WithAgentSkills &
+    WithAgentCollections,
   auth: AuthContext,
   fields: AgentFields,
 ): Promise<Result<AgentView, CreateAgentError>> {
@@ -56,10 +62,20 @@ export async function createAgent(
       if (!tools.ok) return tools;
       const skills = await versionSkills(tx, deps.agentSkills, auth, fields.skillIds, []);
       if (!skills.ok) return skills;
+      // #753 (ADR-0082): the Collections chosen, each an active one of the workspace the creator reads.
+      const collections = await versionCollections(tx, deps.agentCollections, auth, {
+        actor,
+        agent: undefined,
+        requested: fields.collectionIds,
+        current: [],
+      });
+      if (!collections.ok) return collections;
       const versionId = uuidv7(now);
       await insertAgent(tx, auth, { agentId, versionId, fields, now });
       await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds: tools.value, now });
       await deps.agentSkills.giveVersionSkills(tx, auth, { agentId, versionId, skillIds: skills.value, now });
+      const { collectionIds } = collections.value;
+      await deps.agentCollections.giveVersionCollections(tx, auth, { agentId, versionId, collectionIds, now });
       const record = await findWrittenAgentRecord(tx, auth, agentId);
       return { ok: true, record, activeAgents: await countActiveAgents(tx, auth) } as const;
     });
