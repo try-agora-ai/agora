@@ -33,7 +33,9 @@ const directSignInPlugin = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createDevIdentity(options: BetterAuthIdentityOptions): IdentityProvider {
+export function createDevIdentity(
+  options: BetterAuthIdentityOptions,
+): IdentityProvider & Required<Pick<IdentityProvider, "directSignIn">> {
   options.logger.warn("development sign-in is on: anyone can sign in as any person");
   const auth = createAuth(options, { plugins: [directSignInPlugin] });
   const webOrigin = new URL(options.baseUrl).origin;
