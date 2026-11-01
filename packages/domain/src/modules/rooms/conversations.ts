@@ -22,10 +22,6 @@ export type ConversationView = { id: string; title: string | null; createdAt: Da
 
 export type ConversationNotFound = { code: "conversation_not_found" };
 
-type TitleError = { code: "conversation_title_required" } | { code: "conversation_title_too_long" };
-
-const MAX_TITLE_LENGTH = 80;
-
 /** How many conversations one page of the list brings, at most. */
 export const CONVERSATION_PAGE_MAX = 50;
 
@@ -34,14 +30,6 @@ const toView = (row: ConversationRow): ConversationView => ({
   title: row.name === "" ? null : row.name,
   createdAt: row.createdAt,
 });
-
-/** The title a conversation is given: trimmed, not empty, at most 80 characters, as a Room's name. */
-function checkTitle(raw: string): Result<string, TitleError> {
-  const title = raw.trim();
-  if (title === "") return err({ code: "conversation_title_required" });
-  if (title.length > MAX_TITLE_LENGTH) return err({ code: "conversation_title_too_long" });
-  return ok(title);
-}
 
 /** ADR-0014: ids only; the title is the person's content and stays out. */
 function logConversation(deps: Pick<Deps, "logger">, auth: AuthContext, message: string, conversationId: string) {
@@ -55,24 +43,24 @@ function logConversation(deps: Pick<Deps, "logger">, auth: AuthContext, message:
 /**
  * ADR-0086: any person of the workspace starts a conversation of their personal chat, of which they are the one
  * member, as a plain member: no admin powers of a Room. That they are still in the workspace is read in the same
- * transaction, holding the workspace row (ADR-0026), as when creating a Room.
+ * transaction, holding the workspace row (ADR-0026), as when creating a Room. The title, when given, comes checked
+ * by the contract (`ConversationTitle`: trimmed, 1 to 80 characters).
  */
 export async function createConversation(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
   input: { title?: string | undefined },
-): Promise<Result<ConversationView, TitleError | { code: "not_in_workspace" }>> {
-  let title = "";
-  if (input.title !== undefined) {
-    const checked = checkTitle(input.title);
-    if (!checked.ok) return checked;
-    title = checked.value;
-  }
+): Promise<Result<ConversationView, { code: "not_in_workspace" }>> {
   const now = deps.clock.now();
   const created = await deps.db.transaction(
     async (tx): Promise<Result<ConversationRow, { code: "not_in_workspace" }>> => {
       if (!(await holdActiveMembership(tx, auth, auth.userId))) return err({ code: "not_in_workspace" });
-      const row = await insertRoom(tx, auth, { id: uuidv7(now), name: title, createdAt: now, kind: "personal" });
+      const row = await insertRoom(tx, auth, {
+        id: uuidv7(now),
+        name: input.title ?? "",
+        createdAt: now,
+        kind: "personal",
+      });
       await insertMember(tx, auth, {
         id: uuidv7(now),
         roomId: row.id,
@@ -124,14 +112,12 @@ export async function getConversation(
   return ok({ ...toView(room), lastSeq });
 }
 
-/** ADR-0086: the owner gives the conversation a title. */
+/** ADR-0086: the owner gives the conversation a title, checked by the contract as when creating it. */
 export async function renameConversation(
   deps: Pick<Deps, "db" | "logger">,
   auth: AuthContext,
   input: { conversationId: string; title: string },
-): Promise<Result<ConversationView, ConversationNotFound | TitleError>> {
-  const checked = checkTitle(input.title);
-  if (!checked.ok) return checked;
+): Promise<Result<ConversationView, ConversationNotFound>> {
   const renamed = await deps.db.transaction(async (tx) => {
     const access = await requireRoomAccess(
       { db: tx, logger: deps.logger },
@@ -140,7 +126,7 @@ export async function renameConversation(
       canChangeConversation,
     );
     if (!access.ok) return undefined;
-    return updateConversationTitle(tx, auth, input.conversationId, checked.value);
+    return updateConversationTitle(tx, auth, input.conversationId, input.title);
   });
   if (!renamed) return err({ code: "conversation_not_found" });
   logConversation(deps, auth, "conversation renamed", renamed.id);

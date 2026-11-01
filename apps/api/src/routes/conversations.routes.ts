@@ -22,7 +22,7 @@ import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
-import { assertNever, NOT_FOUND } from "./rooms.problems.ts";
+import { NOT_FOUND } from "./rooms.problems.ts";
 
 const toSummaryDto = (conversation: ConversationView): ConversationSummary => ({
   id: toPublicId("room", conversation.id),
@@ -38,24 +38,14 @@ export const conversationRoutes = (deps: Deps) =>
   factory
     .createApp()
     .use(requireSession(deps), requireWorkspace)
-    .post("/", validate("json", CreateConversationBody), async (c) => {
+    // "" and "/" are the same path for Hono: `/conversations` itself.
+    .post("", validate("json", CreateConversationBody), async (c) => {
       const result = await createConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"));
-      if (!result.ok) {
-        switch (result.error.code) {
-          // The schema already refused these; the domain checks them again for any other caller.
-          case "conversation_title_required":
-          case "conversation_title_too_long":
-            return problem(c, { status: 400, code: "validation_failed", title: "Invalid request" });
-          // Removed from the workspace while the request ran: the same answer as their next request gets.
-          case "not_in_workspace":
-            return problem(c, { status: 401, code: "unauthorized", title: "Sign in to continue" });
-          default:
-            return assertNever(result.error);
-        }
-      }
+      // Removed from the workspace while the request ran: the same answer as their next request gets.
+      if (!result.ok) return problem(c, { status: 401, code: "unauthorized", title: "Sign in to continue" });
       return c.json(toSummaryDto(result.value), 201);
     })
-    .get("/", validate("query", ConversationListQuery), async (c) => {
+    .get("", validate("query", ConversationListQuery), async (c) => {
       const { before, limit } = c.req.valid("query");
       const page = await listConversations(deps, c.get("auth"), {
         before: before === undefined ? undefined : fromPublicId("room", before),
@@ -84,17 +74,7 @@ export const conversationRoutes = (deps: Deps) =>
           conversationId: fromPublicId("room", c.req.valid("param").conversationId) ?? "",
           title: c.req.valid("json").title,
         });
-        if (!result.ok) {
-          switch (result.error.code) {
-            case "conversation_not_found":
-              return problem(c, NOT_FOUND);
-            case "conversation_title_required":
-            case "conversation_title_too_long":
-              return problem(c, { status: 400, code: "validation_failed", title: "Invalid request" });
-            default:
-              return assertNever(result.error);
-          }
-        }
+        if (!result.ok) return problem(c, NOT_FOUND);
         return c.json(toSummaryDto(result.value), 200);
       },
     )

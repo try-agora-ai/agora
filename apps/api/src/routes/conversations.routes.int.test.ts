@@ -10,7 +10,7 @@ import {
   RoomListResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { holdingWorkspace, joinWorkspace, makeTestDeps, signIn, startAndWait } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -64,7 +64,12 @@ async function scenario(app: App, deps: TestDeps) {
   const beaSession = await signIn(deps, "google", bea);
   await joinWorkspace(deps, beaSession, fromPublicId("workspace", acme.workspaceId) ?? "", "member");
   await expectJson(await app.request("/me", { headers: beaSession }), 200, MeResponse);
-  return { owner: acme.session, bea: beaSession, outsider: globex.session };
+  return {
+    owner: acme.session,
+    bea: beaSession,
+    outsider: globex.session,
+    workspaceId: fromPublicId("workspace", acme.workspaceId) ?? "",
+  };
 }
 
 // fails if: the owner cannot create, list, open, write in, rename or delete their conversation through the routes,
@@ -154,4 +159,22 @@ it("an Owner and another workspace get 404 on every route of someone's conversat
     ConversationListResponse,
   );
   expect(second).toEqual({ conversations: [expect.objectContaining({ id, title: "Private" })] });
+});
+
+// fails if: a person removed from the workspace while the request ran gets a conversation instead of 401
+it("a person removed from the workspace while creating a conversation gets 401", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { bea, workspaceId } = await scenario(app, deps);
+  const me = await expectJson(await app.request("/me", { headers: bea }), 200, MeResponse);
+  const userId = fromPublicId("user", me.user.id) ?? "";
+  const { pending } = await holdingWorkspace(workspaceId, async () => {
+    const creating = await startAndWait(1, async () => send(app, bea, "POST", "/conversations", { title: "Late" }));
+    await deps.db.$client.query(
+      "update workspace_member set status = 'removed', removed_at = now() where workspace_id = $1 and user_id = $2",
+      [workspaceId, userId],
+    );
+    return creating;
+  });
+  expect((await expectJson(await pending, 401, Problem)).code).toBe("unauthorized");
 });

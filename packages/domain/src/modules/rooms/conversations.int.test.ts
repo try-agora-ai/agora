@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { createAgent } from "../agents/index.ts";
@@ -78,7 +79,7 @@ it("the owner creates, lists, opens, writes in, renames and deletes their conver
 
   const untitled = await createConversation(deps, bea, {});
   expect(untitled.ok && untitled.value.title).toBe(null);
-  const id = await conversationOf(deps, bea, "  Launch notes  ");
+  const id = await conversationOf(deps, bea, "Launch notes");
   expect(await getConversation(deps, bea, id)).toMatchObject({
     ok: true,
     value: { title: "Launch notes", lastSeq: 0 },
@@ -96,14 +97,6 @@ it("the owner creates, lists, opens, writes in, renames and deletes their conver
   expect(await renameConversation(deps, bea, { conversationId: id, title: "Launch" })).toMatchObject({
     ok: true,
     value: { id, title: "Launch" },
-  });
-  expect(await renameConversation(deps, bea, { conversationId: id, title: "   " })).toEqual({
-    ok: false,
-    error: { code: "conversation_title_required" },
-  });
-  expect(await renameConversation(deps, bea, { conversationId: id, title: "x".repeat(81) })).toEqual({
-    ok: false,
-    error: { code: "conversation_title_too_long" },
   });
   const listed = await listConversations(deps, bea, { limit: 10 });
   expect(listed.conversations.map((conversation) => [conversation.id, conversation.title])).toEqual([
@@ -123,6 +116,23 @@ it("the owner creates, lists, opens, writes in, renames and deletes their conver
   const postedAfter = await postMessage(deps, bea, { roomId: id, eventId: randomUUID(), text: "Still here?" });
   expect(postedAfter).toEqual({ ok: false, error: { code: "room_not_found" } });
   expect((await listConversations(deps, bea, { limit: 10 })).conversations.map((c) => c.id)).not.toContain(id);
+});
+
+// fails if: a person removed from the workspace while their conversation was being created still gets it
+it("a person removed from the workspace while creating a conversation gets none", async () => {
+  const deps = makeTestDeps();
+  const { member: bea } = await people(deps);
+  const { pending } = await holdingWorkspace(bea.workspaceId, async () => {
+    const creating = await startAndWait(1, () => createConversation(deps, bea, { title: "Late" }));
+    await deps.db.$client.query(
+      "update workspace_member set status = 'removed', removed_at = now() where workspace_id = $1 and user_id = $2",
+      [bea.workspaceId, bea.userId],
+    );
+    return creating;
+  });
+  expect(await pending).toEqual({ ok: false, error: { code: "not_in_workspace" } });
+  const { rows } = await deps.db.$client.query("select id from room where kind = 'personal'");
+  expect(rows).toEqual([]);
 });
 
 // fails if: a page repeats or skips a conversation, the order is not the most recent first, or the last page says
