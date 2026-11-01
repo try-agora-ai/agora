@@ -77,10 +77,10 @@ export function AddKnowledgeDialog({ offered, empty, workspaceName, canOpenLibra
         </p>
       ) : (
         <>
-          {/* ADR-0082: the agent searches its Collections in any Room it answers in, for the people there who read them. */}
+          {/* ADR-0082: the Rooms take an agent's knowledge in the next slices (K2, K3); until then, say what holds now. */}
           <p className="text-xs leading-normal text-muted-foreground">
-            The agent searches these Collections in every Room it answers in. A Room takes it only when all its members
-            can read them.
+            Only Collections you can read are listed. Rooms start searching an agent's own knowledge soon; until then,
+            they search their own Collections.
           </p>
           <ul aria-label="Collections" className="grid grid-cols-1 gap-3 empty:hidden sm:grid-cols-3">
             {visible.map((choice) => (
