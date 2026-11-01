@@ -1,9 +1,47 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createSecureServer } from "node:http2";
 import { extname, resolve, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 
-export async function serveBuild(directory, compressed) {
+/**
+ * #686: a certificate for 127.0.0.1 that lives one run, made by openssl into memory: the key is never written to disk,
+ * and never to the build that the server serves.
+ */
+function localCertificate() {
+  const pem = execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:P-256",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+      "-keyout",
+      "-",
+      "-out",
+      "-",
+    ],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  );
+  const block = (label) => pem.match(new RegExp(`-----BEGIN ${label}-----[\\s\\S]+?-----END ${label}-----`))[0];
+  return { key: block("PRIVATE KEY"), cert: block("CERTIFICATE") };
+}
+
+/**
+ * The production build, as the staging serves it: HTTP/2 over TLS, as the Cloudflare speaks to the browser (#686), or
+ * HTTP/1.1 without TLS (`protocol: "http/1.1"`), the method before #686, to compare the two on one commit.
+ */
+export async function serveBuild(directory, compressed, { protocol = "h2" } = {}) {
   const root = resolve(directory);
   const types = {
     ".js": "application/javascript",
@@ -14,7 +52,7 @@ export async function serveBuild(directory, compressed) {
     ".woff2": "font/woff2",
   };
   const cache = new Map();
-  const server = createServer(async (request, response) => {
+  const handle = async (request, response) => {
     try {
       const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
       // The measurement server can never proxy to the real API, even if a fixture route is missing.
@@ -46,16 +84,25 @@ export async function serveBuild(directory, compressed) {
     } catch {
       response.writeHead(404).end();
     }
+  };
+  const server = protocol === "h2" ? createSecureServer(localCertificate(), handle) : createServer(handle);
+  // An HTTP/2 server has no closeAllConnections: its sessions are kept to be closed with it.
+  const sessions = new Set();
+  server.on("session", (session) => {
+    sessions.add(session);
+    session.once("close", () => sessions.delete(session));
   });
   await new Promise((done, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", done);
   });
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `${protocol === "h2" ? "https" : "http"}://127.0.0.1:${server.address().port}`,
+    protocol,
     close: () =>
       new Promise((done, reject) => {
-        server.closeAllConnections();
+        if (protocol === "h2") for (const session of sessions) session.destroy();
+        else server.closeAllConnections();
         server.close((error) => (error ? reject(error) : done()));
       }),
   };
