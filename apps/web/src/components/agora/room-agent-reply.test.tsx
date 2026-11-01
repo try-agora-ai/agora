@@ -156,6 +156,53 @@ it("while an agent searches the Library the line says so with the time, and goes
   expect(workingLine()).toHaveTextContent(/^Atlas is writing…$/);
 });
 
+// fails if: the line does not say what the run does at each step of the model and the gate, with each step's time
+// counting every second from its own start (#522)
+it("the line says the agent thinks, writes, checks its answer and writes it again, each counting every second", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+  const step = (kind: string) =>
+    act(() =>
+      source.emit("room.typing", {
+        roomId: ROOM_ID,
+        typing: [{ type: "agent", id: ATLAS, step: { kind, elapsedMs: 0 } }],
+      }),
+    );
+  const seconds = async (count: number, text: string) => {
+    for (let second = 0; second <= count; second++) {
+      expect(workingLine()).toHaveTextContent(`Atlas ${text} · 0:0${second}`);
+      if (second < count) await act(() => vi.advanceTimersByTimeAsync(1_000));
+    }
+  };
+
+  step("waiting_for_model");
+  await seconds(3, "is thinking");
+  step("writing");
+  await seconds(5, "is writing");
+  step("checking_reply");
+  await seconds(1, "is checking its answer");
+  step("writing_again");
+  await seconds(2, "is writing it again");
+});
+
+// fails if: a wait for another run takes the place of a step with a time of its own on the line (#522)
+it("a wait for another run says who it waits for, without a time of its own", async () => {
+  const { live } = renderRoom({ [EVENTS]: page([message(1, ADA.id, "@Atlas sum it up")], 1) });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+
+  act(() =>
+    source.emit("room.typing", {
+      roomId: ROOM_ID,
+      typing: [{ type: "agent", id: ATLAS, step: { kind: "waiting_for_run", agentId: IRIS, elapsedMs: 18_000 } }],
+    }),
+  );
+
+  expect(workingLine()).toHaveTextContent(/^Atlas is working · Atlas is waiting for @Iris$/);
+});
+
 // fails if: the time of the step starts again from what the server said when the line moves between the conversation
 // and above the composer, so it goes back (#320, 1st review of #349)
 it("scrolled up while an agent searches, the pinned line keeps the time counted", async () => {
