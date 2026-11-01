@@ -18,20 +18,21 @@ const RESEARCH: SkillResponse = {
   editedAt: "2026-10-31T09:00:00.000Z",
   tools: [],
   usedBy: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1", name: "Atlas", archived: false }],
+  origin: "workspace",
 };
 
-function renderPage(routes: Parameters<typeof fakeApiFetch>[0]) {
+function renderPage(routes: Parameters<typeof fakeApiFetch>[0], opened = false) {
   const api = fakeApiFetch({
     [`/api/library/skills/${ID}`]: { status: 200, body: RESEARCH },
     ...routes,
   });
-  render(<Page client={createApiClient({ fetch: api.fetch })} />);
+  render(<Page client={createApiClient({ fetch: api.fetch })} opened={opened} />);
   return api;
 }
 
 /** The page, with its editor open as its address would open it (#777). */
-function Page({ client }: { client: ReturnType<typeof createApiClient> }) {
-  const [editing, setEditing] = useState(false);
+function Page({ client, opened }: { client: ReturnType<typeof createApiClient>; opened: boolean }) {
+  const [editing, setEditing] = useState(opened);
   return (
     <SkillPage
       client={client}
@@ -156,3 +157,33 @@ function pick(skill: SkillResponse) {
     toolIds: skill.tools.map((each) => each.id),
   };
 }
+
+// #766, ADR-0083: a Skill of origin Agora, which an Owner reads and never edits nor archives.
+
+// fails if: "Agora help" offers Edit or Archive, does not say it is Agora's, or its editor opens at its address
+it("Agora help reads as Agora's, without Edit nor Archive, and its address of editing opens no editor", async () => {
+  renderPage(
+    {
+      [`/api/library/skills/${ID}`]: {
+        status: 200,
+        body: { ...RESEARCH, name: "Agora help", usedBy: [], origin: "agora" },
+      },
+    },
+    true,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Agora help" })).toBeVisible();
+  expect(screen.getByText("By Agora · read only")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+// fails if: a Skill of the workspace stops saying it is the workspace's, or loses Edit and Archive
+it("a Skill of the workspace says so, with Edit and Archive", async () => {
+  renderPage({});
+
+  expect(await screen.findByText("Workspace skill · v2")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Archive" })).toBeVisible();
+});

@@ -117,6 +117,7 @@ export function SkillPage({
   );
   const iconClass = "size-4 text-muted-foreground";
 
+  const byAgora = skill.origin === "agora";
   return (
     <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
       <div className="mx-auto flex w-full max-w-230 flex-col gap-6">
@@ -124,34 +125,37 @@ export function SkillPage({
         <LibraryHeading
           title={skill.name}
           description={skill.description}
+          // #766, ADR-0083: a Skill of origin Agora is read here, never edited nor archived.
           action={
-            <div className="flex gap-2">
-              {skill.archived ? (
-                <Button variant="outline" disabled={busy} onClick={() => void change(restoreSkill)}>
-                  Restore skill
-                </Button>
-              ) : (
-                <>
-                  <Button variant="outline" onClick={onEdit}>
-                    Edit
+            byAgora ? undefined : (
+              <div className="flex gap-2">
+                {skill.archived ? (
+                  <Button variant="outline" disabled={busy} onClick={() => void change(restoreSkill)}>
+                    Restore skill
                   </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setActionError(null);
-                      setArchiving(true);
-                    }}
-                  >
-                    Archive
-                  </Button>
-                </>
-              )}
-            </div>
+                ) : (
+                  <>
+                    <Button variant="outline" onClick={onEdit}>
+                      Edit
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setActionError(null);
+                        setArchiving(true);
+                      }}
+                    >
+                      Archive
+                    </Button>
+                  </>
+                )}
+              </div>
+            )
           }
         />
         {banner}
         <span className="self-start rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground">
-          {skill.archived ? "Archived" : `Workspace skill · v${skill.version}`}
+          {byAgora ? "By Agora · read only" : skill.archived ? "Archived" : `Workspace skill · v${skill.version}`}
         </span>
         {actionError !== null && !archiving && (
           <p role="alert" className="text-xs text-destructive">
@@ -190,7 +194,7 @@ export function SkillPage({
           </TabsContent>
         </Tabs>
       </div>
-      {editing && (
+      {editing && !byAgora && (
         <SkillEditor
           client={client}
           skill={skill}

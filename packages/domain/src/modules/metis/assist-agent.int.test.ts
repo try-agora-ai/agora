@@ -312,6 +312,10 @@ it("the model reads Metis's instructions and whose turn each is; an empty list s
   });
   const [call] = deps.metisModel.calls;
   expect(call?.systemPrompt.startsWith("You are Metis, the assistant of the Agora workspace")).toBe(true);
+  // #766, ADR-0083: Metis is equipped with the "Agora help" Skill, which reads the guide with its tool.
+  expect(call?.systemPrompt).toContain(
+    'Your Skill "Agora help". When to use: Use when the person asks how Agora works or how to do something in it.\nAnswer from Agora\'s usage guide, never from memory: read it with the read_agora_help tool.',
+  );
   expect(call?.messages.slice(1)).toEqual(["[Person]: Hi", "[Metis]: Hello, what should it do?", "[Person]: Pricing"]);
   expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
     expect.objectContaining({ suggestions: 2, dropped: 0 }),

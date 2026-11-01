@@ -36,6 +36,7 @@ const RESEARCH: SkillResponse = {
   editedAt: "2026-10-31T09:00:00.000Z",
   tools: [{ id: LINEAR.id, name: "Linear" }],
   usedBy: [],
+  origin: "workspace",
 };
 
 function renderEditor(routes: Parameters<typeof fakeApiFetch>[0], skill: SkillResponse | null = null) {
