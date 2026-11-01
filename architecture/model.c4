@@ -528,7 +528,7 @@ model {
       }
 
       metis = modulo 'Metis' {
-        #typescript #v1 #proprio #e6
+        #typescript #v1 #proprio #e6 #construindo
         description '''
           Agent pessoal e único assistente da plataforma (ADR-0083). Lê tudo a que a
           pessoa tem acesso, responde em privado e

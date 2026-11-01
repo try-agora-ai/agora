@@ -83,6 +83,15 @@ export {
   MemberResponse,
   MembersResponse,
 } from "./members.ts";
+export {
+  AgentAssistBody,
+  AgentAssistResponse,
+  type AgentSuggestion,
+  MetisAnswer,
+  MetisIdsSuggestion,
+  MetisTextSuggestion,
+  StoredAgentAssist,
+} from "./metis.ts";
 export { Problem, ProblemCode } from "./problem.ts";
 export {
   RealtimeAttention,
@@ -151,6 +160,7 @@ export {
   WorkSearchResponse,
 } from "./rooms.ts";
 export {
+  AGENT_ASSIST_WORKFLOW,
   AGENT_QUEUE_WORKFLOW,
   APPROVAL_DECIDED_SIGNAL,
   agentQueueWorkflowId,
