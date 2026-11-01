@@ -4,6 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
+import { collectionsOfVersion, versionCollections, type WithAgentCollections } from "./agent-collections.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import { skillsOfVersion, versionSkills, type WithAgentSkills } from "./agent-skills.ts";
 import { sameTools, toolsOfVersion, versionTools, type WithAgentTools } from "./agent-tools.ts";
@@ -29,7 +30,9 @@ type EditAgentError =
   | { code: "model_not_supported" }
   | { code: "agent_name_taken" }
   | { code: "tool_not_found" }
-  | { code: "skill_not_found" };
+  | { code: "skill_not_found" }
+  | { code: "collection_not_found" }
+  | { code: "knowledge_forbidden" };
 
 type Saved = { version: number; activeAgents: number; renamed: boolean } | "unchanged";
 type Outcome = { ok: true; record: AgentRecord; saved: Saved } | { ok: false; error: EditAgentError };
@@ -47,7 +50,10 @@ const unchanged = (current: AgentVersionRecord, fields: AgentFields) =>
  * part of the version, as `versionTools` decides them; #644: and the Skills, as `versionSkills` does.
  */
 export async function editAgent(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> & WithAgentTools & WithAgentSkills,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> &
+    WithAgentTools &
+    WithAgentSkills &
+    WithAgentCollections,
   auth: AuthContext,
   agentId: string,
   fields: AgentFields,
@@ -73,13 +79,22 @@ export async function editAgent(
       const currentSkills = await skillsOfVersion(tx, deps.agentSkills, auth, agent.current.id);
       const skills = await versionSkills(tx, deps.agentSkills, auth, fields.skillIds, currentSkills);
       if (!skills.ok) return skills;
+      // #753 (ADR-0082): the Collections, which whoever saves must read, before and after.
+      const collections = await versionCollections(tx, deps.agentCollections, auth, {
+        actor,
+        agent,
+        requested: fields.collectionIds,
+        current: await collectionsOfVersion(tx, deps.agentCollections, auth, agent.current.id),
+      });
+      if (!collections.ok) return collections;
       // Unchanged against the Tools the agent still has: one retired since is not a change of the editor's.
       const kept = await versionTools(tx, deps.agentTools, auth, undefined, current);
       if (
         unchanged(agent.current, fields) &&
         kept.ok &&
         sameTools(tools.value, kept.value) &&
-        sameTools(skills.value, currentSkills)
+        sameTools(skills.value, currentSkills) &&
+        sameTools(collections.value.collectionIds, collections.value.kept)
       ) {
         return { ok: true, record: agent, saved: "unchanged" } as const;
       }
@@ -92,6 +107,8 @@ export async function editAgent(
       await insertVersion(tx, auth, { agentId, versionId, number: version, fields, now });
       await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds: tools.value, now });
       await deps.agentSkills.giveVersionSkills(tx, auth, { agentId, versionId, skillIds: skills.value, now });
+      const { collectionIds } = collections.value;
+      await deps.agentCollections.giveVersionCollections(tx, auth, { agentId, versionId, collectionIds, now });
       await setCurrentVersion(tx, auth, agentId, { versionId, name: fields.name });
       const record = await findWrittenAgentRecord(tx, auth, agentId);
       const activeAgents = await countActiveAgents(tx, auth);

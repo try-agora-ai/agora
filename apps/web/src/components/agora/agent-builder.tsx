@@ -65,8 +65,9 @@ type Props = Common & {
   agentId: string | null;
 };
 
-// The text fields; the Tools (#390) and the Skills (#645) are picked in Capabilities and knowledge (#740).
-type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds">;
+// The text fields; the Tools (#390) and the Skills (#645) are picked in Capabilities and knowledge (#740). The
+// Collections (#753) are not sent yet: left out, a save keeps the agent's.
+type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds" | "collectionIds">;
 type Draft = Record<AgentField, string>;
 
 const FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model"];

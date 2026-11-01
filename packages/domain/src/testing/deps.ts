@@ -1,8 +1,8 @@
 import { createBetterAuthIdentity } from "../adapters/better-auth/better-auth-identity.ts";
 import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
-import type { AgentSkills, AgentTools } from "../modules/agents/index.ts";
-import { agentSkills, agentTools, listCredentialOperations } from "../modules/library/index.ts";
+import type { AgentCollections, AgentSkills, AgentTools } from "../modules/agents/index.ts";
+import { agentCollections, agentSkills, agentTools, listCredentialOperations } from "../modules/library/index.ts";
 import { createRoomReaders } from "../modules/rooms/index.ts";
 import type { Clock } from "../platform/clock.ts";
 import { closeDb, createDb } from "../platform/db/create-db.ts";
@@ -35,6 +35,7 @@ type TestDeps = Deps & {
   agentTools: AgentTools;
   /** #644: the Skills of the agent versions, handed in the same way. */
   agentSkills: AgentSkills;
+  agentCollections: AgentCollections;
   /** #384: the vault as the Run Worker reads a Tool's token from it: the same fake as `connectionCredentials`. */
   toolTokens: FakeConnectionCredentials;
 };
@@ -158,6 +159,7 @@ export function makeTestDeps(
     toolTokens: connectionCredentials,
     agentTools,
     agentSkills,
+    agentCollections,
   };
   // #642: the Run Worker's listing, called in this process with the same vault and servers the test uses.
   const toolDeps = { toolServer: base.toolServer, toolTokens: connectionCredentials };

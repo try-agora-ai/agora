@@ -1,6 +1,7 @@
 import {
   addRoomAgent,
   addRoomMember,
+  agentCollections,
   agentSkills,
   agentTools,
   createAgent,
@@ -59,7 +60,7 @@ export async function seedActionsDemoData(deps: Deps): Promise<void> {
   if (!linked.ok && linked.error.code !== "collection_already_in_room") {
     throw new Error(`The actions' Collection link was refused: ${linked.error.code}`);
   }
-  const withTools = { ...deps, agentTools, agentSkills };
+  const withTools = { ...deps, agentTools, agentSkills, agentCollections };
   const agentIds = [atlasId];
   for (const [name, instructions] of [
     ["Analista", "You are Analista. Compute the requested number and post it in this Room."],

@@ -3,8 +3,16 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { workspaceMember } from "../identity/index.ts";
-import { collection, collectionGrant, collectionItem, connection, roomCollection } from "./library.schema.ts";
+import {
+  agentVersionCollection,
+  collection,
+  collectionGrant,
+  collectionItem,
+  connection,
+  roomCollection,
+} from "./library.schema.ts";
 
 /** An active Collection of the workspace, without its items. */
 export type CollectionRecord = { id: string; name: string; createdAt: Date };
@@ -378,4 +386,86 @@ export async function listCollectionsOfConnection(
     .from(collection)
     .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.status, "active"), exists(holds)))
     .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id));
+}
+
+/**
+ * #753 (ADR-0082): the Collections of the caller's workspace among `collectionIds`, removed ones included, with whether
+ * each is active and whether the caller holds an active grant to it.
+ */
+export async function findCollectionFacts(
+  db: Db | Tx,
+  auth: AuthContext,
+  collectionIds: string[],
+): Promise<Map<string, { name: string; active: boolean; hasActiveGrant: boolean }>> {
+  if (collectionIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: collection.id,
+      name: collection.name,
+      status: collection.status,
+      hasActiveGrant: exists(
+        db
+          .select({ id: collectionGrant.id })
+          .from(collectionGrant)
+          .where(
+            and(
+              eq(collectionGrant.workspaceId, collection.workspaceId),
+              eq(collectionGrant.collectionId, collection.id),
+              eq(collectionGrant.userId, auth.userId),
+              eq(collectionGrant.status, "active"),
+            ),
+          ),
+      ).mapWith(Boolean),
+    })
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, collectionIds)));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      { name: row.name, active: row.status === "active", hasActiveGrant: row.hasActiveGrant },
+    ]),
+  );
+}
+
+/** #753: the Collections each agent version was given, removed ones included, by version. */
+export async function listVersionCollectionIds(
+  db: Db | Tx,
+  auth: AuthContext,
+  versionIds: string[],
+): Promise<Map<string, string[]>> {
+  if (versionIds.length === 0) return new Map();
+  const rows = await db
+    .select({ versionId: agentVersionCollection.agentVersionId, collectionId: agentVersionCollection.collectionId })
+    .from(agentVersionCollection)
+    .where(
+      and(
+        inWorkspace(agentVersionCollection.workspaceId, auth),
+        inArray(agentVersionCollection.agentVersionId, versionIds),
+      ),
+    )
+    .orderBy(asc(agentVersionCollection.collectionId));
+  const byVersion = new Map<string, string[]>();
+  for (const row of rows) {
+    byVersion.set(row.versionId, [...(byVersion.get(row.versionId) ?? []), row.collectionId]);
+  }
+  return byVersion;
+}
+
+/** #753: gives a version its Collections; a trigger refuses any later change. */
+export async function insertVersionCollections(
+  tx: Tx,
+  auth: AuthContext,
+  input: { agentId: string; versionId: string; collectionIds: string[]; now: Date },
+): Promise<void> {
+  if (input.collectionIds.length === 0) return;
+  await tx.insert(agentVersionCollection).values(
+    input.collectionIds.map((collectionId) => ({
+      id: uuidv7(input.now),
+      workspaceId: auth.workspaceId,
+      agentId: input.agentId,
+      agentVersionId: input.versionId,
+      collectionId,
+      createdAt: input.now,
+    })),
+  );
 }

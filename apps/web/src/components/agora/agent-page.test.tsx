@@ -20,6 +20,8 @@ const ATLAS: AgentResponse = {
   canManage: true,
   tools: [{ id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c1", name: "Linear" }],
   skills: [{ id: "skill_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1", name: "Customer research", archived: false }],
+  collections: [],
+  hiddenCollectionCount: 0,
 };
 const ROOMS = {
   rooms: [

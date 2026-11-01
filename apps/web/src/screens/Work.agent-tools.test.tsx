@@ -19,6 +19,8 @@ const ATLAS: AgentResponse = {
   canManage: true,
   tools: [],
   skills: [],
+  collections: [],
+  hiddenCollectionCount: 0,
 };
 const LINEAR = {
   id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c1",

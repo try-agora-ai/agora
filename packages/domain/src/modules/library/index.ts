@@ -1,3 +1,4 @@
+export { agentCollections } from "./agent-collections.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
 export { agentSkills } from "./agent-skills.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";

@@ -45,6 +45,7 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
+  agentCollections,
   agentSkills,
   agentTools,
   archiveSkill,

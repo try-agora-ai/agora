@@ -377,6 +377,45 @@ export const toolOperation = pgTable(
 );
 
 /**
+ * #753 (ADR-0082): a Collection an agent version knows. In the Library, which owns the Collections, as the Tools of a
+ * version are (ADR-0064). Insert only, as its version: a trigger in migration 0046 refuses any update or delete, so a
+ * run can always tell what the agent knew. A Collection removed later keeps its row (ADR-0024).
+ */
+export const agentVersionCollection = pgTable(
+  "agent_version_collection",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    agentVersionId: uuid("agent_version_id").notNull(),
+    collectionId: uuid("collection_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "agent_version_collection_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    // The version is one of this agent's own, so it sits in the agent's workspace too.
+    foreignKey({
+      name: "agent_version_collection_version_fk",
+      columns: [table.agentId, table.agentVersionId],
+      foreignColumns: [agentVersion.agentId, agentVersion.id],
+    }),
+    foreignKey({
+      name: "agent_version_collection_collection_fk",
+      columns: [table.workspaceId, table.collectionId],
+      foreignColumns: [collection.workspaceId, collection.id],
+    }),
+    uniqueIndex("agent_version_collection_agent_version_id_collection_id_key").on(
+      table.agentVersionId,
+      table.collectionId,
+    ),
+  ],
+);
+
+/**
  * #384 (P8): a Tool an agent version may use. Choosing it grants nothing: a run of the version gets the Tool's
  * operations only in a Room where the Tool applies (ADR-0064). In the Library, which owns the Tools, and not in the
  * agents' module, which the Library's tables already depend on through the Rooms'. Insert only, as its version: a
