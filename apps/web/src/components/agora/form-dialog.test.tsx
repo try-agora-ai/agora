@@ -48,3 +48,35 @@ it.each([
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(opener).toHaveFocus());
 });
+
+// fails if: the button beside the main action does not say what it was given, Cancel when nothing, or Close alone when
+// there is nothing to submit (#738: Back over a catalog)
+it.each([
+  { props: {}, buttons: ["Cancel", "Create", "Close"] },
+  { props: { cancelLabel: "Back" }, buttons: ["Back", "Create", "Close"] },
+  { props: { closeOnly: true, cancelLabel: "Back" }, buttons: ["Close", "Close"] },
+])("its footer says $buttons", ({ props, buttons }) => {
+  render(
+    <FormDialog
+      open
+      onClose={() => undefined}
+      title="New thing"
+      description="Name the thing."
+      submitLabel="Create"
+      onSubmit={() => undefined}
+      submittingText="Creating…"
+      submitting={false}
+      dirty={false}
+      submitError={null}
+      {...props}
+    >
+      <input aria-label="Name" />
+    </FormDialog>,
+  );
+
+  // The X is a button too, named Close; the footer's are the others, in order.
+  const footer = within(dialog())
+    .getAllByRole("button")
+    .filter((button) => button.textContent !== "");
+  expect(footer.map((button) => button.textContent)).toEqual(buttons);
+});
