@@ -333,7 +333,9 @@ it("the 11th ask of a person in a minute is refused with when to ask again, and 
   expect(!refused.ok && refused.error.code === "rate_limited" && refused.error.retryAfterSeconds).toBeGreaterThan(0);
   expect(other.ok).toBe(true);
   expect(deps.metisModel.calls).toHaveLength(11);
-  expect(deps.logger.lines.filter((line) => line.outcome === "rate_limited")).toHaveLength(1);
+  expect(
+    deps.logger.lines.filter((line) => line.msg === "metis assist" && line.outcome === "rate_limited"),
+  ).toHaveLength(1);
   // The count is kept under the person's own key: one more hit there is the 12th.
   const counted = await deps.redis.countInWindow(
     `metis-assist-limit:${owner.auth.workspaceId}:${owner.auth.userId}`,
@@ -370,11 +372,15 @@ it("a suggested name and description are trimmed and cut to 30 and 160, and a na
       suggestions: [
         { field: "name", value: `  ${"N".repeat(40)}  ` },
         { field: "name", value: " Pricing " },
+        { field: "name", value: `${"P".repeat(29)} desk` },
         { field: "name", value: `${"A".repeat(35)}@team` },
         { field: "name", value: "Two\nlines" },
         { field: "name", value: "   " },
         { field: "description", value: ` ${"d".repeat(200)} ` },
         { field: "description", value: "  Answers pricing questions  " },
+        { field: "description", value: `${"e".repeat(159)} more` },
+        { field: "instructions", value: `  ${"Answer pricing questions with the playbook. ".repeat(2)}` },
+        { field: "model", value: " test-small" },
       ],
     }),
   );
@@ -388,12 +394,17 @@ it("a suggested name and description are trimmed and cut to 30 and 160, and a na
       suggestions: [
         { field: "name", value: "N".repeat(30) },
         { field: "name", value: "Pricing" },
+        // Cut at 30, the space it ends on goes too.
+        { field: "name", value: "P".repeat(29) },
         { field: "description", value: "d".repeat(160) },
         { field: "description", value: "Answers pricing questions" },
+        { field: "description", value: "e".repeat(159) },
+        // Instructions are neither trimmed nor cut to a name's or a description's limits.
+        { field: "instructions", value: `  ${"Answer pricing questions with the playbook. ".repeat(2)}` },
       ],
     },
   });
   expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
-    expect.objectContaining({ suggestions: 4, dropped: 3 }),
+    expect.objectContaining({ suggestions: 7, dropped: 4 }),
   ]);
 });
