@@ -3,9 +3,16 @@ import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { personIn } from "../../testing/people.ts";
-import { roomWithAgent } from "../../testing/runs.ts";
+import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { entryAccess } from "../library/index.ts";
-import { addRoomMember, postMessage, removeRoomAgent, removeRoomMember, renameRoom } from "../rooms/index.ts";
+import {
+  addRoomMember,
+  postMessage,
+  removeRoomAgent,
+  removeRoomMember,
+  renameRoom,
+  uploadAttachment,
+} from "../rooms/index.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 
@@ -169,4 +176,41 @@ it("nothing of the prompt is logged: not the Room's name, a member's name nor a 
     [],
   );
   expect(JSON.stringify(deps.logger.lines).toLowerCase()).not.toContain("zzcanary");
+});
+
+// fails if: the run asks the Connectors for an image its model cannot see, or does not hand one it can see to the model
+// (#709 c2b, review N2)
+it.each([
+  [true, ["Board.png"]],
+  [false, []],
+])("a model that sees images (%s) gets the request's image: %j", async (sees, shown) => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "we ship on Friday");
+  const sent = await uploadAttachment(deps, owner, { roomId, name: "Board.png", content: new Uint8Array([1, 2]) });
+  if (!sent.ok) throw new Error(sent.error.code);
+  deps.messageAttachments.willRead(sent.value.id, { kind: "image", mediaType: "image/png", data: "AQI=" });
+  const words = "@Atlas look";
+  const request = await postMessage(deps, owner, {
+    roomId,
+    eventId: randomUUID(),
+    text: words,
+    ...mentionOf(words, agentId),
+    attachments: [sent.value.id],
+  });
+  if (!request.ok) throw new Error(request.error.code);
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: request.value.event.seq, agentIds: [agentId] });
+  const agentRuntime = new FakeAgentRuntime().willReply("A board.");
+  if (sees) agentRuntime.willSeeImages();
+
+  await generateRunReply({ ...deps, agentRuntime }, owner, {
+    runId: run?.runId ?? "",
+    contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    ...budget,
+  });
+
+  expect(agentRuntime.calls.map((call) => (call.images ?? []).map((image) => image.name))).toEqual([shown]);
+  expect(deps.messageAttachments.contentsRead).toEqual(sees ? [sent.value.id] : []);
 });

@@ -1,7 +1,7 @@
 import { ConnectorsContract, fromPublicId, toPublicId } from "@agora/contracts";
 import { err, ok } from "../../platform/result.ts";
 import type { LibraryFile, LibrarySources, SourceRootList, SourceSync } from "../../ports/library-sources.ts";
-import type { MessageAttachment, MessageAttachments } from "../../ports/message-attachments.ts";
+import type { AttachmentContent, MessageAttachment, MessageAttachments } from "../../ports/message-attachments.ts";
 import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 
 // #246, #251: the Library's sources through the Connectors' internal HTTP API (ADR-0044), with their contract from
@@ -252,6 +252,33 @@ export function createConnectorsLibrarySources(
       // No such attachment in the Room.
       if (answer.status === 404) return undefined;
       throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+    },
+
+    // #709 (c2b): asked by a run; the Connectors or the Core down is a file the run cannot read now, not a failed run.
+    async attachmentContent(workspaceId, roomId, id): Promise<AttachmentContent | undefined> {
+      const query = new URLSearchParams({
+        workspace_id: toPublicId("workspace", workspaceId),
+        room_id: toPublicId("room", roomId),
+      });
+      const path = `/v1/attachments/${toPublicId("file", id)}/content?${query}`;
+      try {
+        const answer = await send(path, {}, ConnectorsContract.AttachmentContentResponse);
+        if (answer.ok) {
+          const content = answer.value;
+          return content.kind === "image"
+            ? { kind: "image", mediaType: content.media_type, data: content.data }
+            : content;
+        }
+        // No such attachment in the Room.
+        if (answer.status === 404) return undefined;
+        // #652: the Connectors, or what stands in front of them, down.
+        if (!DOWN.includes(answer.status)) {
+          throw new ConnectorsError(`The Connectors answered ${answer.status} ${answer.code}`);
+        }
+      } catch (error) {
+        if (!unreachable(error)) throw error;
+      }
+      return { kind: "unreadable", reason: "unavailable" };
     },
 
     async ensureConnector(input) {
