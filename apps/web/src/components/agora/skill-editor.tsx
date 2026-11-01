@@ -157,10 +157,8 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     onChange: (event: { target: { value: string } }) => change(key, event.target.value),
     className: FIELD_CLASS,
   });
-  const nameOf = (id: string) =>
-    (Array.isArray(tools) ? tools.find((each) => each.id === id)?.name : undefined) ??
-    skill?.tools.find((each) => each.id === id)?.name ??
-    "Unavailable";
+  // A Tool is added or taken away only from the list, so the list names every Tool of a change.
+  const nameOf = (id: string) => (Array.isArray(tools) ? tools.find((each) => each.id === id)?.name : undefined) ?? id;
   const changes = [
     ...textChange("Name", initial.name, draft.name),
     ...textChange("Description", initial.description, draft.description),

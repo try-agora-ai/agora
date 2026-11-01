@@ -106,7 +106,7 @@ it("a Skill takes no Collections and its answer names none", async () => {
 
   expect(refused.code).toBe("validation_failed");
   expect(created.status).toBe(201);
-  expect(Object.keys(await created.json())).not.toContain("collections");
+  expect(await created.json()).not.toHaveProperty("collections");
 });
 
 // fails if: a member, or the Owner of another workspace, reads, edits or archives the Skill, or learns it exists
