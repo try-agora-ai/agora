@@ -12,7 +12,7 @@ import { createNotionRootsActivities } from "./activities/notion-roots.ts";
 import { createSyncActivities } from "./activities/sync.ts";
 import { createSyncDelayActivities } from "./activities/sync-delay.ts";
 import type { Deps } from "./deps.ts";
-import { CONNECTORS_TASK_QUEUE, UPSERT_TASK_QUEUE } from "./queues.ts";
+import { CONNECTORS_TASK_QUEUE, ROOTS_TASK_QUEUE, UPSERT_TASK_QUEUE } from "./queues.ts";
 
 /** The workflows from source, bundled when the worker starts: in development and in tests. */
 export const workflowsPath = fileURLToPath(new URL("./workflows/index.ts", import.meta.url));
@@ -61,7 +61,8 @@ export function createSyncWorker(options: WorkerOptions): Promise<Worker> {
     namespace: options.namespace,
     taskQueue: CONNECTORS_TASK_QUEUE,
     // The activities of both sources' syncs, of their delays (#317) and of the reads of Notion's roots (#318): their
-    // names do not overlap.
+    // names do not overlap. ADR-0085: a read now runs on its own queue; the roots' activities stay here for a read
+    // started on this queue before, which schedules them here.
     activities: Object.assign(
       createSyncActivities(options.deps),
       createDriveSyncActivities(options.deps),
@@ -69,6 +70,29 @@ export function createSyncWorker(options: WorkerOptions): Promise<Worker> {
       createNotionRootsActivities(options.deps),
     ),
     maxConcurrentActivityTaskExecutions: options.concurrency,
+    interceptors: {
+      ...("workflowsPath" in options.workflows ? { workflowModules: workflowInterceptorModules } : {}),
+      activity: [(context) => ({ inbound: new OpenTelemetryActivityInboundInterceptor(context) })],
+    },
+    sinks: { exporter: makeWorkflowExporter(workflowSpans().processor, workflowSpans().resource) },
+    ...options.workflows,
+  });
+}
+
+/**
+ * #571 (ADR-0085): the worker of the reads of Notion's roots (#318), apart from the syncs': an Owner waits for a read
+ * in "Choose what to sync", and it never waits for a slot that a sync of another connector holds. `concurrency` is how
+ * many reads run at a time.
+ */
+export function createRootsWorker(options: WorkerOptions): Promise<Worker> {
+  return Worker.create({
+    connection: options.connection,
+    namespace: options.namespace,
+    taskQueue: ROOTS_TASK_QUEUE,
+    activities: createNotionRootsActivities(options.deps),
+    maxConcurrentActivityTaskExecutions: options.concurrency,
+    // A read's workflow lives seconds: a small cache keeps the worker's memory small beside the syncs' (ADR-0085).
+    maxCachedWorkflows: 20,
     interceptors: {
       ...("workflowsPath" in options.workflows ? { workflowModules: workflowInterceptorModules } : {}),
       activity: [(context) => ({ inbound: new OpenTelemetryActivityInboundInterceptor(context) })],
