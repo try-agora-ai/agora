@@ -73,3 +73,17 @@ it("a suspended agent leaves the list of agents and comes back with its return; 
   ]);
   expect(membersAfter(people, [suspended(6, ATLAS, "Atlas"), reinstated(7, ATLAS, "Atlas")])).toEqual(people);
 });
+
+// fails if: an add or a return of an agent already in the list moves it or doubles it, or an agent's event changes
+// the people of the Room
+it("an add or a return of an agent already listed keeps the list as it was, and the people too", () => {
+  const opened = [
+    { agentId: ATLAS, name: "Atlas", archived: false },
+    { agentId: NOVA, name: "Nova", archived: false },
+  ];
+  const people = [{ userId: ADA, name: "Ada", role: "admin" as const, status: "active" as const }];
+  const log = [agentEvent(8, "agent.added", ATLAS, "Atlas"), reinstated(9, ATLAS, "Atlas")];
+
+  expect(agentsAfter(opened, log)).toEqual(opened);
+  expect(membersAfter(people, [...log, agentEvent(10, "agent.removed", NOVA, "Nova")])).toEqual(people);
+});
