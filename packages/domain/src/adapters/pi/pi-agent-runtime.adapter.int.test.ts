@@ -46,6 +46,22 @@ describe("the pi agent runtime", () => {
     },
   );
 
+  // fails if: a ceiling of output tokens does not reach the provider, or stays on a reply that gave none (#761)
+  it("a ceiling of output tokens goes to the provider; without one, the model's own limit does", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "reply", text: "Short.", usage: { input: 1, output: 1 } },
+      { kind: "reply", text: "Short.", usage: { input: 1, output: 1 } },
+    );
+
+    await runtime.reply({ ...input(), maxOutputTokens: 1234 });
+    await runtime.reply(input());
+
+    expect(Object(fake.requests[0]?.body).max_output_tokens).toBe(1234);
+    // pi's limit for the model, as before any ceiling.
+    expect(Object(fake.requests[1]?.body).max_output_tokens).toBe(32768);
+  });
+
   // fails if: the adapter does not return the final text, or reads the usage or the cost from the wrong fields
   it("returns the reply's text and its usage, with the cost from the model's prices", async () => {
     const runtime = await startRuntime();
