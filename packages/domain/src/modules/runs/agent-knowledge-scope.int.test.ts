@@ -216,7 +216,15 @@ it("an approved write is done with the Tool it was approved for, the second of t
     ]);
     toolServer.willAnswer(url, "create_issue", { text: `${name} made it`, isError: false });
   }
-  const deps = makeTestDeps({ toolServer });
+  // A clock that moves, so the First Tool is created, and listed, before the Second.
+  let now = new Date("2026-11-01T10:00:00.000Z").getTime();
+  const clock = {
+    now: () => {
+      now += 1_000;
+      return new Date(now);
+    },
+  };
+  const deps = makeTestDeps({ toolServer, clock });
   const { owner, roomId, launch, atlas } = await twoAgents(deps);
   const toolIds: string[] = [];
   for (const [name, serverUrl] of Object.entries(servers)) {
