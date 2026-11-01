@@ -490,7 +490,7 @@ export function Composer({
         onDragOver={(event) => onAttach && event.preventDefault()}
         onDrop={onDrop}
         className={cn(
-          "flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
+          "flex h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
           note?.error &&
             "border-destructive ring-1 ring-destructive focus-within:border-destructive focus-within:ring-destructive",
         )}
@@ -536,7 +536,7 @@ export function Composer({
                 // input, and the same file can be chosen again.
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <label className="relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[min(var(--radius-md),12px)] text-muted-foreground transition-all focus-within:ring-3 focus-within:ring-ring/50 hover:bg-accent">
+                    <label className="relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-all focus-within:ring-3 focus-within:ring-ring/50 hover:bg-accent">
                       <input
                         key={files.length}
                         type="file"
@@ -576,7 +576,7 @@ export function Composer({
               )}
             </fieldset>
           </TooltipProvider>
-          <Button type="submit" size="icon" className="size-9 rounded-[10px]" aria-label="Send message">
+          <Button type="submit" size="icon" className="size-9 rounded-md" aria-label="Send message">
             <ArrowUp className="size-5" />
           </Button>
         </div>

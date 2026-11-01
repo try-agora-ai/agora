@@ -16,10 +16,10 @@ const SLOW_OPENING_MS = 1_000;
 
 // The shapes of Kind=Opening: side, block height and width, from the top.
 const SKELETON = [
-  { side: "start", className: "h-[72px] w-[420px]" },
-  { side: "end", className: "h-11 w-[300px]" },
-  { side: "start", className: "h-24 w-[480px]" },
-  { side: "end", className: "h-11 w-[360px]" },
+  { side: "start", className: "h-18 w-105" },
+  { side: "end", className: "h-11 w-75" },
+  { side: "start", className: "h-24 w-120" },
+  { side: "end", className: "h-11 w-90" },
 ] as const;
 
 /**

@@ -73,7 +73,7 @@ export function GiveAccessDialog({ open, onClose, collectionName, people, withAc
         {offered.length === 0 ? (
           <p className="text-sm text-muted-foreground">Everyone in the workspace is an Owner.</p>
         ) : (
-          <div className="flex max-h-[min(372px,45vh)] flex-col overflow-y-auto rounded-lg border border-border p-1">
+          <div className="flex max-h-[min(--spacing(93),45vh)] flex-col overflow-y-auto rounded-lg border border-border p-1">
             {offered.map((person) => (
               <PersonOption
                 key={person.userId}

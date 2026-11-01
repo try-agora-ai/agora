@@ -39,7 +39,7 @@ const ALL = "all";
 const openedAt = (iso: string) => `${formatDate(new Date(iso))} · ${formatTime(new Date(iso))}`;
 
 /** The columns of the Access log, header and rows alike, with the widths of the design. */
-const COLUMNS_LOG = "grid grid-cols-[minmax(0,1fr)_240px_200px] items-center gap-4 px-3";
+const COLUMNS_LOG = "grid grid-cols-[minmax(0,1fr)_--spacing(60)_--spacing(50)] items-center gap-4 px-3";
 
 /**
  * Manage → All rooms (pen.dev, #21: Manage / All rooms): every Room of the workspace, with its admins, how many members
@@ -112,7 +112,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
 
   return (
     // #433: the top, the side and the width of Library's pages (agent-catalog.tsx): 920 px in the middle, 28 px apart.
-    <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(1.75rem,calc((100%-57.5rem)/2))] pt-12 pb-8">
+    <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(--spacing(7),calc((100%-(--spacing(230)))/2))] pt-12 pb-8">
       <LibraryHeading
         title="All rooms"
         description={`Every Room in ${workspaceName}. Opening a Room you're not in is recorded in the Access log.`}
@@ -145,7 +145,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                 {/* The columns of the rows: #441, the last one for the row menu. */}
                 <div
                   aria-hidden
-                  className="grid h-9 grid-cols-[minmax(0,1fr)_280px_96px_16px_28px] items-center gap-4 px-3 text-xs text-muted-foreground"
+                  className="grid h-9 grid-cols-[minmax(0,1fr)_--spacing(70)_--spacing(24)_--spacing(4)_--spacing(7)] items-center gap-4 px-3 text-xs text-muted-foreground"
                 >
                   <span>Room</span>
                   <span>Admins</span>
@@ -157,7 +157,7 @@ export function AllRooms({ client, workspaceName, failureText, onSignedOut, onOp
                     .map((room) => (
                       <li
                         key={room.id}
-                        className="grid grid-cols-[minmax(0,1fr)_280px_96px_16px_28px] items-center gap-4 rounded-md pr-3 hover:bg-muted/50"
+                        className="grid grid-cols-[minmax(0,1fr)_--spacing(70)_--spacing(24)_--spacing(4)_--spacing(7)] items-center gap-4 rounded-md pr-3 hover:bg-muted/50"
                       >
                         <a
                           href={roomPath(room.id)}

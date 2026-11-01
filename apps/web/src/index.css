@@ -51,11 +51,17 @@
   --color-background: var(--background);
   /* #176: the tint of an agent's avatar and badge. */
   --color-agent-tint: var(--agent-tint);
+  /* #481: the person's own message, as the prototype's bubble. */
+  --color-message-own: var(--message-own);
   /* #728: an agent's mention in a message, in a tint of its own, apart from a person's (accent). */
   --color-agent-mention: var(--agent-mention);
   --color-agent-mention-foreground: var(--agent-mention-foreground);
   /* #176, Conversation / Working line, Placement=Pinned (Figma 380:23138): black at 6 %, 2 px down, 8 px blur. */
   --shadow-pinned: 0 2px 8px rgb(0 0 0 / 0.06);
+  /* #481: the shadow of every dialog (Overlay / Dialog), black at 8 %, 6 px down, 24 px blur. */
+  --shadow-dialog: 0 6px 24px rgb(0 0 0 / 0.08);
+  /* #481: the corner of the composer and of the bars that stand in for it, as a radius step: rounded-composer. */
+  --radius-composer: var(--composer-radius);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);

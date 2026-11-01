@@ -4,10 +4,12 @@ import {
   type AgentRoomsResponse,
   type AgentSkillChoiceListResponse,
   type AgentToolChoiceListResponse,
+  type CollectionListResponse,
+  type DataSourceListResponse,
   type ModelListResponse,
 } from "@agora/contracts";
 import { Bot, ChevronDown, MessageSquare } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -24,6 +26,8 @@ import {
   fetchAgentSkillChoices,
   fetchAgents,
   fetchAgentToolChoices,
+  fetchCollections,
+  fetchDataSources,
   fetchModels,
 } from "@/lib/api.ts";
 import { AGENTS_PATH, editAgentPath } from "@/lib/route.ts";
@@ -68,8 +72,8 @@ type Props = Common & {
   agentId: string | null;
 };
 
-// The text fields; the Tools (#390) and the Skills (#645) are picked in Capabilities and knowledge (#740). The
-// Collections (#753) are not sent yet: left out, a save keeps the agent's.
+// The text fields; the Tools (#390), the Skills (#645) and the Collections (#756) are picked in Capabilities and
+// knowledge (#740).
 type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds" | "collectionIds">;
 type Draft = Record<AgentField, string>;
 
@@ -160,6 +164,25 @@ function BuilderForm({
   const initialSkills = agent?.skills.map((skill) => skill.id) ?? [];
   const [skillIds, setSkillIds] = useState<string[]>(initialSkills);
   const [skillsError, setSkillsError] = useState<string | null>(null);
+  // #756 (ADR-0082): the Collections the agent knows, of the ones the person reads.
+  const initialCollections = agent?.collections.map((collection) => collection.id) ?? [];
+  const [collectionIds, setCollectionIds] = useState<string[]>(initialCollections);
+  const [collectionsError, setCollectionsError] = useState<string | null>(null);
+  /** The Collections the person reads, to pick; `undefined` while being read. */
+  const [collections, setCollections] = useState<CollectionListResponse["collections"] | "failed" | undefined>();
+  /** The name of each Collection a change may name: the agent's, then the ones the person reads once read. */
+  const [collectionNames, setCollectionNames] = useState(
+    () => new Map(agent?.collections.map((collection) => [collection.id, collection.name])),
+  );
+  // Of setters alone, so the reading of the Collections, in the effect below, can use it.
+  const listCollections = useRef((listed: CollectionListResponse["collections"]) => {
+    setCollections(listed);
+    setCollectionNames((now) => new Map([...now, ...listed.map((one) => [one.id, one.name] as const)]));
+  }).current;
+  /** Whether the person reads the data sources (an Owner), as when the editor opened. */
+  const readsDataSources = useRef(canOpenTools);
+  /** Where their content comes from, which only an Owner reads; `null` for anyone else, or until read. */
+  const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
   /** #645: the workspace's active Skills to pick; `undefined` while being read. */
   const [skills, setSkills] = useState<AgentSkillChoiceListResponse["skills"] | "failed" | undefined>();
   const [errors, setErrors] = useState<Partial<Record<AgentField, string>>>({});
@@ -182,7 +205,14 @@ function BuilderForm({
   // Trimmed, as the API keeps them and as What changed compares them: a space at the end is not a new version.
   const skillsChanged =
     skillIds.length !== initialSkills.length || skillIds.some((skillId) => !initialSkills.includes(skillId));
-  const dirty = FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) || toolsChanged || skillsChanged;
+  const collectionsChanged =
+    collectionIds.length !== initialCollections.length ||
+    collectionIds.some((collectionId) => !initialCollections.includes(collectionId));
+  // The API keeps the fields trimmed, so the saved ones need no trimming.
+  const dirty =
+    FIELDS.some((key) => draft[key].trim() !== initial[key]) || toolsChanged || skillsChanged || collectionsChanged;
+  // ADR-0082: who does not read every Collection the agent knows cannot save it.
+  const locked = agent !== null && agent.hiddenCollectionCount > 0;
 
   const modelReading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchModels(client, signal), [client]),
@@ -209,6 +239,22 @@ function BuilderForm({
       else if (result.failure === "unauthenticated") onSignedOut();
       else setSkills("failed");
     });
+    // #756: the Collections the person reads, whose names also name the review's changes.
+    void fetchCollections(client, controller.signal).then(
+      (result) =>
+        controller.signal.aborted ||
+        (result.ok
+          ? listCollections(result.value.collections)
+          : result.failure === "unauthenticated"
+            ? onSignedOut()
+            : setCollections("failed")),
+    );
+    // The Connection of each Collection, for its mark and its origin: the data sources are an Owner's to read.
+    if (readsDataSources.current) {
+      void fetchDataSources(client, controller.signal).then(
+        (result) => controller.signal.aborted || (result.ok && setDataSources(result.value.dataSources)),
+      );
+    }
     return () => controller.abort();
   }, [client, onSignedOut]);
 
@@ -265,6 +311,8 @@ function BuilderForm({
     agent?.skills.find((skill) => skill.id === id)?.name ??
     id;
 
+  const collectionName = (id: string) => collectionNames.get(id) ?? id;
+
   function change(key: AgentField, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
@@ -273,8 +321,10 @@ function BuilderForm({
   function changeCapabilities(next: Capabilities) {
     setToolIds(next.toolIds);
     setSkillIds(next.skillIds);
+    setCollectionIds(next.collectionIds);
     setToolsError(null);
     setSkillsError(null);
+    setCollectionsError(null);
   }
 
   function submit(event: FormEvent) {
@@ -290,20 +340,26 @@ function BuilderForm({
       ...draft,
       ...(toolsChanged && { toolIds }),
       ...(skillsChanged && { skillIds }),
+      // #756: the Collections likewise.
+      ...(collectionsChanged && { collectionIds }),
     });
     if (!checked.success) {
       const found: Partial<Record<AgentField, string>> = {};
       let toolsIssue: string | null = null;
       let skillsIssue: string | null = null;
+      let collectionsIssue: string | null = null;
       for (const issue of checked.error.issues) {
         const key = FIELDS.find((field) => field === issue.path[0]);
         if (key !== undefined) found[key] ??= issue.message;
         else if (issue.path[0] === "toolIds") toolsIssue ??= issue.message;
         else if (issue.path[0] === "skillIds") skillsIssue ??= issue.message;
+        // The only field of the body left.
+        else collectionsIssue ??= issue.message;
       }
       setErrors(found);
       setToolsError(toolsIssue);
       setSkillsError(skillsIssue);
+      setCollectionsError(collectionsIssue);
       return;
     }
     // #431: an agent that exists is saved from Review changes; a new one has nothing to compare and is created at once.
@@ -333,6 +389,7 @@ function BuilderForm({
     if (field === null) setSubmitError(message);
     else if (field === "toolIds") setToolsError(message);
     else if (field === "skillIds") setSkillsError(message);
+    else if (field === "collectionIds") setCollectionsError(message);
     else setErrors({ [field]: message });
   }
 
@@ -348,6 +405,7 @@ function BuilderForm({
             : [{ label: "Model", detail: `${modelName(initial.model)} → ${modelName(draft.model)}` }]),
           ...selectionChange("Tools", initialTools, toolIds, toolName),
           ...selectionChange("Skills", initialSkills, skillIds, skillName),
+          ...selectionChange("Knowledge", initialCollections, collectionIds, collectionName),
         ];
 
   const hint = (key: AgentField, text: string, warning = false) => (
@@ -456,11 +514,13 @@ function BuilderForm({
               <CapabilitiesBlock
                 tools={tools}
                 skills={skills}
+                collections={collections}
+                dataSources={dataSources}
                 agent={agent}
-                selected={{ toolIds, skillIds }}
+                selected={{ toolIds, skillIds, collectionIds }}
                 onChange={changeCapabilities}
                 disabled={submitting}
-                errors={[toolsError, skillsError].filter((error) => error !== null)}
+                errors={[toolsError, skillsError, collectionsError].filter((error) => error !== null)}
                 workspaceName={workspaceName}
                 canOpenLibrary={canOpenTools}
                 go={go}
@@ -507,7 +567,7 @@ function BuilderForm({
               {dirty && <span className="text-xs leading-normal text-muted-foreground">Unsaved changes</span>}
               {submitError !== null && reviewing === null && <Notice>{submitError}</Notice>}
               {/* An agent that exists has nothing to review until something changed; a new one is created at once. */}
-              <Button type="submit" disabled={submitting || (agent !== null && !dirty)}>
+              <Button type="submit" disabled={submitting || locked || (agent !== null && !dirty)}>
                 {submitting && reviewing === null && <Spinner aria-hidden="true" />}
                 {agent === null ? "Save" : "Review changes"}
               </Button>
@@ -644,7 +704,8 @@ function AgentSummary({
         <dd>{tools === 0 ? "None" : tools}</dd>
       </dl>
       <p className="text-xs leading-normal text-muted-foreground">
-        In a Room, the agent answers when someone mentions it, and uses that Room's Collections.
+        {/* ADR-0082: the knowledge is the agent's, not the Room's. */}
+        In a Room, the agent answers when someone mentions it, with its own knowledge.
       </p>
       {saved && (
         <div className="flex flex-col gap-3 border-t border-border pt-4">

@@ -868,6 +868,8 @@ type AgentField = keyof AgentBody;
 export type AgentRefusal = { ok: false; failure: "refused"; field: AgentField | null; message: string };
 
 const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model", "toolIds", "skillIds"];
+// #756: a refusal of the Collections shows in Capabilities and knowledge.
+const REFUSABLE_FIELDS: readonly AgentField[] = [...AGENT_FIELDS, "collectionIds"];
 
 async function agentChange(
   request: () => Promise<Response>,
@@ -885,7 +887,7 @@ async function agentChange(
     if (!problem.success) return { ok: false, failure: "unexpected" };
     // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
     const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
-    const field = AGENT_FIELDS.find((known) => known === prefix);
+    const field = REFUSABLE_FIELDS.find((known) => known === prefix);
     if (field !== undefined && message !== undefined) return { ok: false, failure: "refused", field, message };
     return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
   }
@@ -1036,11 +1038,16 @@ export const setCollectionItems = (client: ApiClient, collectionId: string, item
     noContent,
   );
 
-/** `in_use`: the Collection is linked to Rooms and was not removed; `roomCount` is `null` when the API did not say. */
+/**
+ * `in_use`: the Collection is linked to Rooms, or known by agents (#754), and was not removed; each count is `null`
+ * when the API did not say.
+ */
 export async function removeCollection(
   client: ApiClient,
   collectionId: string,
-): Promise<ApiResult<null> | Refused | { ok: false; failure: "in_use"; roomCount: number | null }> {
+): Promise<
+  ApiResult<null> | Refused | { ok: false; failure: "in_use"; roomCount: number | null; agentCount: number | null }
+> {
   let res: Response;
   try {
     res = await client.collections[":collectionId"].$delete({ param: { collectionId } });
@@ -1051,7 +1058,12 @@ export async function removeCollection(
     const body: unknown = await res.json().catch(() => undefined);
     const problem = Problem.safeParse(body);
     if (problem.success && problem.data.code === "collection_in_use") {
-      return { ok: false, failure: "in_use", roomCount: problem.data.roomCount ?? null };
+      return {
+        ok: false,
+        failure: "in_use",
+        roomCount: problem.data.roomCount ?? null,
+        agentCount: problem.data.agentCount ?? null,
+      };
     }
     return refusalOf(body);
   }

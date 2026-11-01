@@ -1,27 +1,42 @@
-import type { AgentResponse, AgentSkillChoiceListResponse, AgentToolChoiceListResponse } from "@agora/contracts";
-import { Blocks, BookOpen, Check, Grid2x2Plus, X } from "lucide-react";
+import type {
+  AgentResponse,
+  AgentSkillChoiceListResponse,
+  AgentToolChoiceListResponse,
+  CollectionListResponse,
+  DataSourceListResponse,
+} from "@agora/contracts";
+import { Blocks, BookOpen, Check, Folder, Grid2x2Plus, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { originOf } from "@/lib/collections.ts";
 import { SKILLS_PATH, TOOLS_PATH } from "@/lib/route.ts";
 import { markOf } from "@/lib/tools.ts";
+import { AddKnowledgeDialog } from "./add-knowledge-dialog.tsx";
 import { CatalogDialog } from "./catalog-dialog.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 
-/** What the agent's draft holds: the ids of its Tools and of its Skills. */
-export type Capabilities = { toolIds: string[]; skillIds: string[] };
+/** What the agent's draft holds: the ids of its Tools, of its Skills and of its Collections (#756, ADR-0082). */
+export type Capabilities = { toolIds: string[]; skillIds: string[]; collectionIds: string[] };
+
+type Collection = CollectionListResponse["collections"][number];
+type DataSource = DataSourceListResponse["dataSources"][number];
 
 type Props = {
   /** The Tools of the workspace (`GET /agents/tools`); left out while read, `"failed"` if not read. */
   tools: AgentToolChoiceListResponse["tools"] | "failed" | undefined;
   /** The active Skills of the workspace (`GET /agents/skills`); left out while read, `"failed"` if not read. */
   skills: AgentSkillChoiceListResponse["skills"] | "failed" | undefined;
+  /** #756: the Collections the person reads (`GET /collections`); left out while read, `"failed"` if not read. */
+  collections: Collection[] | "failed" | undefined;
+  /** Where each Collection's content comes from, which only an Owner reads; `null` for anyone else. */
+  dataSources: DataSource[] | null;
   /** The agent as saved, `null` while new: it names what the workspace's lists no longer offer, as an archived Skill. */
   agent: AgentResponse | null;
   selected: Capabilities;
   onChange: (next: Capabilities) => void;
   disabled: boolean;
-  /** Why the API, or the contract, refused the Tools or the Skills. */
+  /** Why the API, or the contract, refused the Tools, the Skills or the Collections. */
   errors: string[];
   /** The workspace's name, which the empty catalog names. */
   workspaceName: string;
@@ -32,8 +47,11 @@ type Props = {
 };
 
 type Kind = "skill" | "tool";
-/** A Skill or a Tool as a card. Ids carry their kind's prefix (ADR-0013), so an id alone tells two apart. */
-type Capability = { kind: Kind; id: string; name: string; meta: string; mark: ReactNode };
+/**
+ * A Skill, a Tool or a Collection as a card. Ids carry their kind's prefix (ADR-0013), so an id alone tells them apart;
+ * `kind` is what the filters of Add capabilities read, and a Collection, which they never list, has none.
+ */
+type Capability = { kind: Kind | null; id: string; name: string; meta: string; mark: ReactNode };
 type Filter = "all" | Kind;
 
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
@@ -54,6 +72,25 @@ const SKILL_MARK = (
   </span>
 );
 
+/** A Collection whose Connection the person does not read: a folder. */
+const FOLDER_MARK = (
+  <span
+    aria-hidden
+    data-provider="collection"
+    className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground"
+  >
+    <Folder className="size-4" />
+  </span>
+);
+
+/** The mark of a Collection: the Connection its content comes from, when the person reads the data sources. */
+function collectionMarkOf(collection: Collection, dataSources: DataSource[] | null): ReactNode {
+  const source = dataSources?.find((each) => collection.items.some((item) => item.dataSourceId === each.id));
+  if (source === undefined) return FOLDER_MARK;
+  // An upload's data source is Files.
+  return <ProviderMark provider={source.kind === "upload" ? "files" : source.kind} size="small" />;
+}
+
 const toolOf = (tool: AgentToolChoiceListResponse["tools"][number]): Capability => ({
   kind: "tool",
   id: tool.id,
@@ -73,12 +110,14 @@ const skillOf = (skill: AgentSkillChoiceListResponse["skills"][number]): Capabil
  * #740: the agent's Skills and Tools in one block, as Dust's "Capabilities and knowledge"
  * (journeys/dust/09-capabilities-knowledge.png, AgentBuilderCapabilitiesBlock): empty, a card with the strip of logos and
  * the two buttons; with something chosen, a card for each and the buttons in the header. Add capabilities opens the
- * catalog, which marks several and adds them at once. Add knowledge saves nothing yet: an agent's knowledge comes in
- * the slices of ADR-0082.
+ * catalog, which marks several and adds them at once. #756: Add knowledge, the Collections the person reads (ADR-0082),
+ * shown as cards after the Skills and the Tools.
  */
 export function CapabilitiesBlock({
   tools,
   skills,
+  collections,
+  dataSources,
   agent,
   selected,
   onChange,
@@ -89,12 +128,20 @@ export function CapabilitiesBlock({
   go,
 }: Props) {
   const [adding, setAdding] = useState(false);
-  const [knowledgeAsked, setKnowledgeAsked] = useState(false);
+  const [addingKnowledge, setAddingKnowledge] = useState(false);
   const toolList = Array.isArray(tools) ? tools : [];
   const skillList = Array.isArray(skills) ? skills : [];
+  const collectionList = Array.isArray(collections) ? collections : [];
   // What the agent has, by id: it names what left the workspace's lists.
   const had = new Map<string, { name: string; archived?: boolean }>();
-  if (agent !== null) for (const one of [...agent.tools, ...agent.skills]) had.set(one.id, one);
+  if (agent !== null) for (const one of [...agent.tools, ...agent.skills, ...agent.collections]) had.set(one.id, one);
+  const collectionOf = (collection: Collection): Capability => ({
+    kind: null,
+    id: collection.id,
+    name: collection.name,
+    meta: originOf(collection.items, dataSources),
+    mark: collectionMarkOf(collection, dataSources),
+  });
 
   // What the agent has, as cards: the Skills, then the Tools, by the workspace's lists or, when they left them, by the
   // agent. An archived Skill shows only here, to be removed, never to be added anew (#644).
@@ -117,14 +164,23 @@ export function CapabilitiesBlock({
       const mark = <ProviderMark provider="mcp_server" size="small" />;
       return { kind: "tool" as const, id, name: had.get(id)?.name ?? id, meta: "", mark };
     }),
+    ...selected.collectionIds.map((id) => {
+      const listed = collectionList.find((collection) => collection.id === id);
+      if (listed !== undefined) return collectionOf(listed);
+      return { kind: null, id, name: had.get(id)?.name ?? id, meta: "", mark: FOLDER_MARK };
+    }),
   ];
-  const body = tools === undefined || skills === undefined ? "reading" : chosen.length === 0 ? "empty" : "chosen";
+  const reading = tools === undefined || skills === undefined || collections === undefined;
+  const body = reading ? "reading" : chosen.length === 0 ? "empty" : "chosen";
+  // ADR-0082: who does not read every Collection the agent knows cannot save it; their names never reach them.
+  const hidden = agent?.hiddenCollectionCount ?? 0;
 
   // Ids carry their kind (ADR-0013): taking one off both lists takes it off the one it is in.
   function remove(capability: Capability) {
     onChange({
       toolIds: selected.toolIds.filter((id) => id !== capability.id),
       skillIds: selected.skillIds.filter((id) => id !== capability.id),
+      collectionIds: selected.collectionIds.filter((id) => id !== capability.id),
     });
   }
 
@@ -134,7 +190,7 @@ export function CapabilitiesBlock({
         <Grid2x2Plus aria-hidden />
         Add capabilities
       </Button>
-      <Button type="button" variant="outline" onClick={() => setKnowledgeAsked(true)} disabled={disabled}>
+      <Button type="button" variant="outline" onClick={() => setAddingKnowledge(true)} disabled={disabled}>
         <BookOpen aria-hidden />
         Add knowledge
       </Button>
@@ -154,9 +210,9 @@ export function CapabilitiesBlock({
         </div>
         {body === "chosen" && <div className="flex shrink-0 items-center gap-2">{buttons}</div>}
       </header>
-      {knowledgeAsked && (
-        <p role="status" className="text-xs leading-normal text-muted-foreground">
-          Knowledge for agents is coming soon.
+      {hidden > 0 && (
+        <p role="alert" className="text-xs leading-normal text-destructive">
+          {`Needs access you don't have: this agent knows ${hidden === 1 ? "a Collection" : `${hidden} Collections`} you can't read, so you can't save it. Ask an Owner for access.`}
         </p>
       )}
       {body === "reading" && <Skeleton className="h-36" />}
@@ -168,6 +224,11 @@ export function CapabilitiesBlock({
       {skills === "failed" && (
         <p role="alert" className="text-xs leading-normal text-destructive">
           Couldn't read the skills of the workspace. Open the editor again; the agent keeps the ones it has.
+        </p>
+      )}
+      {collections === "failed" && (
+        <p role="alert" className="text-xs leading-normal text-destructive">
+          Couldn't read the Collections you can see. Open the editor again; the agent keeps the ones it has.
         </p>
       )}
       {body === "empty" && (
@@ -238,10 +299,27 @@ export function CapabilitiesBlock({
           onClose={() => setAdding(false)}
           onAdd={(marked) => {
             onChange({
+              ...selected,
               toolIds: [...selected.toolIds, ...marked.filter((one) => one.kind === "tool").map((one) => one.id)],
               skillIds: [...selected.skillIds, ...marked.filter((one) => one.kind === "skill").map((one) => one.id)],
             });
             setAdding(false);
+          }}
+        />
+      )}
+      {addingKnowledge && (
+        <AddKnowledgeDialog
+          offered={collectionList
+            .filter((collection) => !selected.collectionIds.includes(collection.id))
+            .map(collectionOf)}
+          empty={collectionList.length === 0}
+          workspaceName={workspaceName}
+          canOpenLibrary={canOpenLibrary}
+          go={go}
+          onClose={() => setAddingKnowledge(false)}
+          onAdd={(collectionIds) => {
+            onChange({ ...selected, collectionIds: [...selected.collectionIds, ...collectionIds] });
+            setAddingKnowledge(false);
           }}
         />
       )}

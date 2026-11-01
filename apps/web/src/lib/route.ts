@@ -25,6 +25,9 @@ export type Route =
   | { kind: "tool"; toolId: string }
   | { kind: "skills" }
   | { kind: "skill"; skillId: string }
+  /** #777: the editor of a Skill, over the list (New skill) or over the Skill's page (Edit). */
+  | { kind: "new-skill" }
+  | { kind: "edit-skill"; skillId: string }
   | { kind: "accounts" }
   /** #474: any address under Manage, in Work's shell; an Owner's page of it is `managePageOf`. */
   | { kind: "manage" };
@@ -36,6 +39,8 @@ export const COLLECTIONS_PATH = "/library/collections";
 export const CONNECTIONS_PATH = "/library/connections";
 export const TOOLS_PATH = "/library/tools";
 export const SKILLS_PATH = "/library/skills";
+/** #777: Library → Skills with the editor of a new Skill open over it. */
+export const NEW_SKILL_PATH = `${SKILLS_PATH}/new`;
 /** #624: the person's own accounts on the personal Tools; any person of the workspace opens it. */
 export const ACCOUNTS_PATH = "/accounts";
 // Files is a Connection of the list (design/240-library-connections, decision 2), at an address of its own.
@@ -47,6 +52,7 @@ const NEW_COLLECTION_FROM_PATH = /^\/library\/collections\/new\/from\/([^/]+)\/?
 const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
 const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
 const SKILL_PATH = /^\/library\/skills\/([^/]+)\/?$/;
+const EDIT_SKILL_PATH = /^\/library\/skills\/([^/]+)\/edit\/?$/;
 const EDIT_AGENT_PATH = /^\/library\/agents\/([^/]+)\/edit\/?$/;
 const AGENT_PATH = /^\/library\/agents\/([^/]+)\/?$/;
 
@@ -70,6 +76,10 @@ export function routeOf(pathname: string): Route {
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
   if (path === TOOLS_PATH) return { kind: "tools" };
   if (path === SKILLS_PATH) return { kind: "skills" };
+  // Before a Skill by id: "new" is not one.
+  if (path === NEW_SKILL_PATH) return { kind: "new-skill" };
+  const editSkill = EDIT_SKILL_PATH.exec(pathname);
+  if (editSkill?.[1]) return { kind: "edit-skill", skillId: safeDecode(editSkill[1]) ?? editSkill[1] };
   if (path === ACCOUNTS_PATH) return { kind: "accounts" };
   const skill = SKILL_PATH.exec(pathname);
   // An id that is not one reads as a Skill that does not exist, as the API answers it.
@@ -122,6 +132,8 @@ export function libraryPageOf(
       return "tools";
     case "skills":
     case "skill":
+    case "new-skill":
+    case "edit-skill":
       return "skills";
     // #624: a page of Library's area, which no item of its navigation names.
     case "accounts":
@@ -142,6 +154,28 @@ export const editAgentPath = (agentId: string) => `${AGENTS_PATH}/${encodeURICom
 export const toolPath = (toolId: string) => `${TOOLS_PATH}/${encodeURIComponent(toolId)}`;
 
 export const skillPath = (skillId: string) => `${SKILLS_PATH}/${encodeURIComponent(skillId)}`;
+
+export const editSkillPath = (skillId: string) => `${skillPath(skillId)}/edit`;
+
+/**
+ * The page an address shows, under the editor it may open: an editor of an agent (#741) or of a Skill (#777) opens
+ * over the list or the Skill's page, which stays the page. Opening and closing it is no move to another page (#475),
+ * so the focus goes to the editor and back to what opened it, not to the page's title.
+ */
+export function pagePathOf(path: string): string {
+  const route = routeOf(path);
+  switch (route.kind) {
+    case "new-agent":
+    case "edit-agent":
+      return AGENTS_PATH;
+    case "new-skill":
+      return SKILLS_PATH;
+    case "edit-skill":
+      return skillPath(route.skillId);
+    default:
+      return path;
+  }
+}
 
 /** #739: New collection with what the Connection syncs already picked, where the end of its sync choice leads. */
 export const newCollectionFromPath = (connectionId: string) =>

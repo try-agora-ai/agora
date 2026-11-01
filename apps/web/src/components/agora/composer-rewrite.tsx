@@ -100,7 +100,7 @@ export function RewriteNote({
     return (
       <section
         aria-label="Suggestion"
-        className="flex flex-col gap-2 rounded-[var(--composer-radius)] border border-border bg-muted p-3"
+        className="flex flex-col gap-2 rounded-composer border border-border bg-muted p-3"
       >
         <p className="text-sm leading-normal break-words whitespace-pre-wrap">{rewrite.text}</p>
         <div className="flex justify-end gap-2">

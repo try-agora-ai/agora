@@ -284,6 +284,8 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
           ...(event.payload.permissionsVersion === undefined
             ? {}
             : { permissionsVersion: event.payload.permissionsVersion }),
+          // #754: the agent that brought it in or took it out; an admin's link has none.
+          ...(event.payload.agentId === undefined ? {} : { agentId: toPublicId("agent", event.payload.agentId) }),
         },
       };
     default:

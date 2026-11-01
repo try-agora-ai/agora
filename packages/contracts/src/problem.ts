@@ -43,6 +43,8 @@ export const ProblemCode = z.enum([
   "too_many_agents",
   // #709 (d): the draft could not be rewritten now: no model of the workspace, or it did not answer in time.
   "draft_rewrite_unavailable",
+  // #761: Metis could not answer now: no model of the workspace, or it failed or did not answer in time.
+  "agent_assist_unavailable",
   // #709 (d): too many rewrites asked by the person in a minute; `retryAfterSeconds` says when to ask again.
   "rate_limited",
   // #383: an agent the message mentions already has the most requests waiting in the Room (5 by default); `mention`
@@ -130,11 +132,17 @@ export const Problem = z.strictObject({
   // An extension member of `collection_in_use` (#248): how many Rooms the Collection is linked to; and of
   // `source_in_use` (#316): how many Rooms use a Collection the Connection or the file feeds.
   roomCount: z.number().int().positive().optional(),
+  // An extension member of `collection_in_use` (#754, ADR-0082): how many agents know the Collection now.
+  agentCount: z.number().int().positive().optional(),
+  // An extension member of `members_without_access` when an agent brings them (#754): how many of the Collections
+  // its members lack are not named, because the person adding the agent does not read them.
+  hiddenCollectionCount: z.number().int().positive().optional(),
   // An extension member of `source_in_use` (#316): how many of those Collections are linked to a Room.
   collectionCount: z.number().int().positive().optional(),
   // An extension member of `members_without_access` (#301): the active members of the Room who lack access.
   userIds: z.array(UserId).min(1).optional(),
-  // An extension member of `missing_access` (#303): the Collections of the Room's entry requirement the person lacks.
+  // An extension member of `missing_access` (#303): the Collections of the Room's entry requirement the person lacks;
+  // #754: and of `members_without_access` when an agent brings them: the ones its members do not all read.
   collections: z
     .array(z.strictObject({ collectionId: CollectionId, name: z.string() }))
     .min(1)
