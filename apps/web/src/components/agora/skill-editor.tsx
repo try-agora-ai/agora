@@ -1,4 +1,4 @@
-import { SkillBody, type SkillResponse } from "@agora/contracts";
+import { type SkillAssistResponse, SkillBody, type SkillResponse } from "@agora/contracts";
 import { Blocks } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,23 +6,40 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { type ApiClient, type ApiFailure, createSkill, editSkill, fetchTools, type SkillRefusal } from "@/lib/api.ts";
+import {
+  type ApiClient,
+  type ApiFailure,
+  assistSkill,
+  createSkill,
+  editSkill,
+  fetchTools,
+  type SkillRefusal,
+} from "@/lib/api.ts";
 import { markOf } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
-import { ConfigurationChanges, selectionChange, textChange } from "./configuration-changes.tsx";
+import {
+  type ConfigurationChange,
+  ConfigurationChanges,
+  selectionChange,
+  textChange,
+} from "./configuration-changes.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 import { FormDialog } from "./form-dialog.tsx";
+import { MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
 import { ToolOption } from "./tool-option.tsx";
 
 type TextField = "name" | "description" | "whenToUse" | "instructions";
 type Draft = Record<TextField, string> & { toolIds: string[] };
 type Choice = { id: string; name: string; meta: string; serverUrl: string };
+type SkillSuggestion = SkillAssistResponse["suggestions"][number];
 
 type Props = {
   client: ApiClient;
   /** `null` creates a Skill; a Skill opens it for editing. */
   skill: SkillResponse | null;
+  /** #764: a new Skill opens on Metis (Create skill ▾ With Metis); From scratch and an edit, on Summary. */
+  withMetis: boolean;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onClose: () => void;
@@ -51,7 +68,7 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
  * editor (#741), with the Skill's Summary in the side panel. Picking a Tool grants nothing. A Skill has
  * no Collections: the knowledge is the agent's (ADR-0082).
  */
-export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, onSaved }: Props) {
+export function SkillEditor({ client, skill, withMetis, failureText, onSignedOut, onClose, onSaved }: Props) {
   const initial = draftOf(skill);
   const [draft, setDraft] = useState<Draft>(initial);
   // ADR-0080: what the save will do is reviewed before anything is saved.
@@ -99,19 +116,38 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     setErrors((current) => ({ ...current, toolIds: undefined }));
   }
 
-  // The X, Esc and Cancel: with changes, Discard skill changes? asks first, as the agent's editor (#741).
+  // #764 (ADR-0083): Metis reads the Skill as the editor holds it, cut to what a Skill may hold.
+  const metis = useMetisConversation({
+    failureText,
+    onSignedOut,
+    ask: (messages) =>
+      assistSkill(client, {
+        draft: {
+          name: draft.name.slice(0, 60),
+          description: draft.description.slice(0, 180),
+          whenToUse: draft.whenToUse.slice(0, 2_000),
+          instructions: draft.instructions.slice(0, 20_000),
+          toolIds: draft.toolIds,
+        },
+        messages,
+      }),
+  });
+  const talked = metis.turns.length > 0;
+  const losing = dirty || talked;
+
+  // The X, Esc and Cancel: with changes or a conversation with Metis, the editor asks first, as the agent's (#741).
   function close() {
-    if (dirty) setDiscarding(true);
+    if (losing) setDiscarding(true);
     else onClose();
   }
 
-  // Closing the tab or reloading with changes asks the browser's question.
+  // Closing the tab or reloading with changes or a conversation asks the browser's question.
   useEffect(() => {
-    if (!dirty) return;
+    if (!losing) return;
     const unload = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", unload);
     return () => window.removeEventListener("beforeunload", unload);
-  }, [dirty]);
+  }, [losing]);
 
   /** The same rules the API applies, so a refused field never leaves the editor. */
   function review() {
@@ -181,6 +217,35 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     ...selectionChange("Tools", initial.toolIds, draft.toolIds, nameOf),
   ];
 
+  /** What a suggestion of Metis changes in the editor as it is now. */
+  function viewOf(suggestion: SkillSuggestion): SuggestionView {
+    // The card's label is the change's: one name for both.
+    const said = (label: string, changesOf: (label: string) => ConfigurationChange[]) => ({
+      label,
+      detail: changesOf(label)[0]?.detail ?? "Already as suggested",
+    });
+    switch (suggestion.field) {
+      case "instructions":
+        return { label: "Instructions", before: draft.instructions, after: suggestion.value };
+      case "name":
+        return said("Name", (label) => textChange(label, draft.name, suggestion.value));
+      case "description":
+        return said("Description", (label) => textChange(label, draft.description, suggestion.value));
+      case "whenToUse":
+        return said("When to use", (label) => textChange(label, draft.whenToUse, suggestion.value));
+      case "toolIds":
+        return said("Tools", (label) => selectionChange(label, draft.toolIds, suggestion.value, nameOf));
+    }
+  }
+
+  /** Puts Metis's suggestion in the editor, as if the person typed or picked it; nothing is saved. */
+  function apply(suggestion: SkillSuggestion) {
+    if (suggestion.field === "toolIds") {
+      setDraft((current) => ({ ...current, toolIds: suggestion.value }));
+      setErrors((current) => ({ ...current, toolIds: undefined }));
+    } else change(suggestion.field, suggestion.value);
+  }
+
   const toolChoices = (
     <fieldset aria-labelledby="skill-toolIds-label" className="flex flex-col gap-2">
       <legend className="flex w-full items-baseline justify-between gap-2">
@@ -225,7 +290,25 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
   const title = editing ? `Edit ${skill.name}` : "Create new skill";
   return (
     <EditorSurface onClose={close}>
-      <EditorLayout title={title} tabs={[{ label: "Summary", content: <SkillSummary draft={draft} skill={skill} /> }]}>
+      <EditorLayout
+        title={title}
+        // #764: Metis first, as in the agent's editor; a new Skill With Metis opens on it, ready to write to it.
+        openTab={withMetis ? "Metis" : "Summary"}
+        tabs={[
+          {
+            label: "Metis",
+            content: (
+              <MetisTab
+                conversation={metis}
+                greeting="Not sure where to start? Tell me what this skill should help with and I'll draft its instructions and pick its Tools."
+                viewOf={viewOf}
+                onApply={apply}
+              />
+            ),
+          },
+          { label: "Summary", content: <SkillSummary draft={draft} skill={skill} /> },
+        ]}
+      >
         <form
           aria-label={title}
           noValidate
@@ -328,8 +411,14 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
         <ConfirmDialog
           open={discarding}
           onClose={() => setDiscarding(false)}
-          title="Discard skill changes?"
-          description="Your unsaved changes will be lost."
+          title={dirty ? "Discard skill changes?" : "Close the editor?"}
+          description={
+            dirty && talked
+              ? "Your unsaved changes and your conversation with Metis will be lost."
+              : dirty
+                ? "Your unsaved changes will be lost."
+                : "Your conversation with Metis will be lost."
+          }
           confirmLabel="Discard"
           submittingLabel="Discarding…"
           submittingText="Discarding the changes…"
