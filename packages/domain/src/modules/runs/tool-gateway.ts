@@ -76,11 +76,14 @@ export async function runTools(
 ): Promise<RunTools> {
   // #644: with the Tools of the version's Skills (ADR-0080); the Room still decides which apply.
   const agentToolIds = await runToolIds(deps.db, auth, input.agentVersionId);
-  const scope = await readRoomSearchScope(deps, auth, input.roomId, agentToolIds);
+  const scope = await readRoomSearchScope(deps, auth, { ...input, agentToolIds });
   // The run points at its Room by a foreign key, and Rooms are never deleted (ADR-0024).
   if (scope === undefined) throw new Error("The Room of a run was not found");
   const operations = operationTools(deps, auth, input, agentToolIds, scope.tools);
-  const search = (await hasRoomCollections(deps.db, auth, input.roomId)) ? searchTool(deps, auth, input) : [];
+  // #755: only a Room where the run's agent reaches a Collection offers its search.
+  const search = (await hasRoomCollections(deps.db, auth, input.roomId, input.agentId))
+    ? searchTool(deps, auth, input)
+    : [];
   const wait = await waitForRunTool(deps, auth, input);
   const instructions = [
     ...(search.length > 0 ? [CITATION_INSTRUCTIONS] : []),

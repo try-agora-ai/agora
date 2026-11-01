@@ -164,7 +164,7 @@ function operationTool(
         });
         return { content, resultCount: outcome === "ok" || outcome === "error" ? 1 : 0, outcome };
       };
-      const scope = await readRoomSearchScope(deps, auth, input.roomId, agentToolIds);
+      const scope = await readRoomSearchScope(deps, auth, { ...input, agentToolIds });
       if (scope === undefined) throw new Error("The Room of a run was not found");
       if (input.permissionsVersion !== null && scope.permissionsVersion !== input.permissionsVersion) {
         input.onPermissionsChanged(scope.permissionsVersion);

@@ -48,17 +48,19 @@ export type RoomTool = {
 
 /**
  * The Tools of the workspace a run of an agent version given `agentToolIds` may use in the Room, by `canUseToolInRoom`,
- * read inside `tx`: the caller's snapshot of the Room's permissions (G2). In the order the Tools were created.
+ * read inside `tx`: the caller's snapshot of the Room's permissions (G2). In the order the Tools were created. #755:
+ * a Tool for a Collection applies only when the run's agent, `agentId`, reaches that Collection in the Room.
  */
 export async function listRoomTools(
   tx: Tx,
   auth: AuthContext,
   roomId: string,
+  agentId: string,
   agentToolIds: string[],
 ): Promise<RoomTool[]> {
   if (agentToolIds.length === 0) return [];
-  const linked = await listRoomCollectionRecords(tx, auth, roomId);
-  const roomCollectionIds = linked.map((each) => each.collectionId);
+  const linked = await listRoomCollectionRecords(tx, auth, roomId, agentId);
+  const collectionIds = linked.map((each) => each.collectionId);
   // #625: the run acts for who asked for it, `auth.userId`: on a personal Tool, their own account or nothing.
   const accounts = new Map((await listOwnToolAccounts(tx, auth)).map((each) => [each.toolId, each]));
   const refusals = new Map<string, ReturnType<typeof toolRefusalInRoom>>();
@@ -71,7 +73,7 @@ export async function listRoomTools(
         accountMode: record.accountMode,
       },
       agentHasTool: agentToolIds.includes(record.id),
-      roomCollectionIds,
+      collectionIds,
       requesterAccount: requesterAccount(accounts.get(record.id)),
     });
     refusals.set(record.id, refusal);

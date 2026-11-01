@@ -182,7 +182,7 @@ export function searchTool(
       };
       // #307: the version and the Collections it searches are read together, so the search sees exactly the version
       // compared here (G2).
-      const scope = await readRoomSearchScope(deps, auth, input.roomId);
+      const scope = await readRoomSearchScope(deps, auth, input);
       // The run points at its Room by a foreign key, and Rooms are never deleted (ADR-0024).
       if (scope === undefined) throw new Error("The Room of a run was not found");
       if (input.permissionsVersion !== null && scope.permissionsVersion !== input.permissionsVersion) {
@@ -215,6 +215,7 @@ export function searchTool(
       try {
         searched = await searchRoomLibrary(deps, auth, {
           roomId: input.roomId,
+          agentId: input.agentId,
           query: args.query ?? "",
           topK: input.topK,
           updatedAfter,

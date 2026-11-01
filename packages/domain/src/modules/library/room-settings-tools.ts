@@ -47,19 +47,33 @@ export async function listRoomSettingsTools(
     auth,
     agents.map((agent) => agent.current.id),
   );
-  const roomCollectionIds = (await listRoomCollectionRecords(deps.db, auth, roomId)).map((each) => each.collectionId);
+  // #755 (ADR-0082): a Tool for a Collection applies for an agent that reaches the Collection in the Room.
+  const reach = await Promise.all(
+    agents.map(async (agent) => ({
+      agent,
+      collectionIds: (await listRoomCollectionRecords(deps.db, auth, roomId, agent.id)).map(
+        (each) => each.collectionId,
+      ),
+    })),
+  );
   const given = (await listToolRecords(deps.db, auth)).flatMap((record) => {
-    const holders = agents.filter((agent) => byVersion.get(agent.current.id)?.includes(record.id));
-    if (holders.length === 0) return [];
-    const refusal = toolRefusalInRoom({
-      tool: {
-        status: "active",
-        audienceCollectionId: record.audienceCollectionId,
-        needsReconnecting: record.needsReconnectingGrant === record.credentialGrant,
-      },
-      agentHasTool: true,
-      roomCollectionIds,
-    });
+    const holding = reach.filter(({ agent }) => byVersion.get(agent.current.id)?.includes(record.id));
+    if (holding.length === 0) return [];
+    const holders = holding.map(({ agent }) => agent);
+    const refusals = holding.map(({ collectionIds }) =>
+      toolRefusalInRoom({
+        tool: {
+          status: "active",
+          audienceCollectionId: record.audienceCollectionId,
+          needsReconnecting: record.needsReconnectingGrant === record.credentialGrant,
+        },
+        agentHasTool: true,
+        collectionIds,
+      }),
+    );
+    // It applies in the Room when it applies for one of its agents; otherwise the reason is the same for all of them,
+    // as only the audience differs among them.
+    const refusal = refusals.includes(null) ? null : (refusals[0] ?? null);
     // Given and active by the reading above, and no person's account read (#625): only two reasons are left.
     if (refusal === "not_given" || refusal === "retired" || refusal === "no_own_account") return [];
     return [{ record, holders, refusal }];
