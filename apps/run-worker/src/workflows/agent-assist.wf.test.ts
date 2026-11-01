@@ -70,8 +70,8 @@ it("Metis answers with the Run Worker's model, within its ceiling of tokens, and
     ok: true,
     value: { text: "zqanswer Here is a start.", suggestions: [{ field: "name", value: "Pricing" }] },
   });
-  expect(model.calls.map((call) => [call.messages, call.maxOutputTokens])).toEqual([
-    [["[Person]: zqask a pricing agent"], 8_000],
+  expect(model.calls.map((call) => [call.messages.at(-1), call.maxOutputTokens])).toEqual([
+    ["[Person]: zqask a pricing agent", 8_000],
   ]);
   const [history] = await histories();
   const started = history?.events?.find((event) => event.workflowExecutionStartedEventAttributes);

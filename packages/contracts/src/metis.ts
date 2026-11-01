@@ -35,7 +35,11 @@ export const AgentAssistBody = z.strictObject({
     .array(AgentAssistMessage)
     .min(1)
     .max(40, { error: "The conversation is too long: close the editor to start again." })
-    .refine((messages) => messages.at(-1)?.from === "person", { error: "The last message is the person's." }),
+    .refine((messages) => messages.at(-1)?.from === "person", { error: "The last message is the person's." })
+    // Review N2: what goes to the model each time, the whole conversation, has a ceiling of its own.
+    .refine((messages) => messages.reduce((total, message) => total + message.text.length, 0) <= 80_000, {
+      error: "The conversation passed 80,000 characters: close the editor to start again.",
+    }),
 });
 export type AgentAssistBody = z.infer<typeof AgentAssistBody>;
 

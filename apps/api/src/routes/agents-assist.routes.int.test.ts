@@ -113,8 +113,10 @@ it("an Owner gets Metis's text and suggestions, the ids of the draft and of the 
         { field: "collectionIds", value: [product.id] },
       ],
     });
-    const prompt = deps.metisModel.calls[0]?.systemPrompt ?? "";
-    expect(prompt).toContain(`"toolIds":["${tool.id}"],"skillIds":["${skill.id}"],"collectionIds":["${product.id}"]`);
+    const draftMessage = deps.metisModel.calls[0]?.messages[0] ?? "";
+    expect(draftMessage).toContain(
+      `"toolIds":["${tool.id}"],"skillIds":["${skill.id}"],"collectionIds":["${product.id}"]`,
+    );
   } finally {
     await linear.close();
   }
@@ -138,6 +140,45 @@ it("a conversation past the size limit is refused as too large", async () => {
     title: "The conversation is too large",
     detail: "messages: Close the editor to start again.",
   });
+  expect(deps.metisModel.calls).toEqual([]);
+});
+
+// fails if: the 11th ask of a minute reaches Metis, or is refused without when to ask again (review N1)
+it("the 11th ask of a minute answers 429 with Retry-After", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session } = await ownerOf(app, deps);
+  for (let ask = 0; ask < 10; ask++) {
+    deps.metisModel.willReply('{"text": "Ok."}');
+    expect((await postJson(app, session, "/agents/assist", asking)).status).toBe(200);
+  }
+
+  const refused = await postJson(app, session, "/agents/assist", asking);
+
+  expect(await expectJson(refused.clone(), 429, Problem)).toMatchObject({
+    code: "rate_limited",
+    title: "Too many questions to Metis",
+    detail: "Wait a minute before asking Metis again.",
+  });
+  expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(deps.metisModel.calls).toHaveLength(10);
+});
+
+// fails if: a conversation past 80,000 characters in all reaches Metis, or is refused without saying why (review N2)
+it("a conversation past 80,000 characters in all is refused, saying to start again", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session } = await ownerOf(app, deps);
+  const long = { from: "person", text: "a".repeat(20_000) };
+
+  const refused = await expectJson(
+    await postJson(app, session, "/agents/assist", { draft, messages: [long, long, long, long, long] }),
+    400,
+    Problem,
+  );
+
+  expect(refused.code).toBe("validation_failed");
+  expect(refused.detail).toContain("The conversation passed 80,000 characters: close the editor to start again.");
   expect(deps.metisModel.calls).toEqual([]);
 });
 

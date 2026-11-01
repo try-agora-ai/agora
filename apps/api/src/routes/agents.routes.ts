@@ -260,15 +260,28 @@ export const agentRoutes = (base: Deps) => {
             messages: body.messages,
           });
           if (!result.ok) {
-            if (result.error.code === "not_found") {
-              return problem(c, { status: 404, code: "not_found", title: "Not found" });
+            switch (result.error.code) {
+              case "not_found":
+                return problem(c, { status: 404, code: "not_found", title: "Not found" });
+              // Review N1: as the draft's rewrite, 10 asks a minute a person.
+              case "rate_limited":
+                c.header("retry-after", String(result.error.retryAfterSeconds));
+                return problem(c, {
+                  status: 429,
+                  code: "rate_limited",
+                  title: "Too many questions to Metis",
+                  detail: "Wait a minute before asking Metis again.",
+                });
+              case "agent_assist_unavailable":
+                return problem(c, {
+                  status: 503,
+                  code: "agent_assist_unavailable",
+                  title: "Metis is unavailable",
+                  detail: "Metis could not answer now. Try again in a moment.",
+                });
+              default:
+                return assertNever(result.error);
             }
-            return problem(c, {
-              status: 503,
-              code: "agent_assist_unavailable",
-              title: "Metis is unavailable",
-              detail: "Metis could not answer now. Try again in a moment.",
-            });
           }
           const answer: AgentAssistResponse = {
             text: result.value.text,

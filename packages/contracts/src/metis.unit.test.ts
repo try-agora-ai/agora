@@ -53,6 +53,17 @@ it("an ask is the draft and a conversation of at most 40 messages that ends with
   ).toBe(false);
 });
 
+// fails if: a conversation past 80,000 characters in all reaches the model, or one of exactly 80,000 is refused
+it("a conversation holds at most 80,000 characters in all", () => {
+  const person = (text: string) => ({ from: "person", text });
+  const quarter = person("a".repeat(20_000));
+
+  expect(AgentAssistBody.safeParse({ draft, messages: [quarter, quarter, quarter, quarter] }).success).toBe(true);
+  expect(issuesOf({ draft, messages: [quarter, quarter, quarter, quarter, person("a")] })).toEqual([
+    "The conversation passed 80,000 characters: close the editor to start again.",
+  ]);
+});
+
 // fails if: a suggestion with an id without its prefix, or of an unknown field, reaches the web
 it("an answer's suggestions are typed by field, with their ids public", () => {
   const answer = (suggestions: unknown[]) => AgentAssistResponse.safeParse({ text: "Hi", suggestions }).success;
