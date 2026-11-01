@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { connect as connectHttp2 } from "node:http2";
+import { get as getHttps } from "node:https";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -46,7 +47,8 @@ const refused = (url) =>
       .once("error", done),
   );
 
-// fails if: the server does not speak HTTP/2 over TLS by default (#686) or HTTP/1.1 when asked, compression lies about
+// fails if: the server does not speak HTTP/2 over TLS by default (#686), nor HTTP/1.1 over it to a client of HTTP/1.1
+// alone, nor HTTP/1.1 when asked, compression lies about
 // its body, the SPA link fails or gets the sign-in page's document, or the sign-in or invite page does not (#679), an
 // API request escapes, a key or certificate is written beside the build, or close leaves its port listening
 test("the isolated server serves the built SPA over HTTP/2 or HTTP/1.1, with optional gzip, and releases its port", async (t) => {
@@ -72,6 +74,16 @@ test("the isolated server serves the built SPA over HTTP/2 or HTTP/1.1, with opt
         assert.equal(text(await get(server, "/rooms/room_test")), "<h1>App</h1>");
         for (const entry of ["/", "/sign-in", "/invite"]) {
           assert.equal(text(await get(server, entry)), "<h1>Production</h1>");
+        }
+        if (protocol === undefined) {
+          // Playwright's request, which reads the scripts again for their gzip size, speaks HTTP/1.1 alone.
+          const http1 = await new Promise((done, reject) =>
+            getHttps(`${server.url}/assets/app.js`, { rejectUnauthorized: false }, (response) => {
+              response.resume();
+              done({ status: response.statusCode, alpn: response.socket.alpnProtocol });
+            }).once("error", reject),
+          );
+          assert.deepEqual(http1, { status: 200, alpn: false });
         }
         assert.equal((await get(server, "/api/me")).status, 502);
         assert.equal((await get(server, "/assets/missing.js")).status, 404);
