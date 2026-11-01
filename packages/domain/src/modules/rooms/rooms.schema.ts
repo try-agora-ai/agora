@@ -54,7 +54,7 @@ export const room = pgTable(
      * ADR-0086: `room` for a Room; `personal` for a conversation of the personal chat, kept in the same log but not a
      * Room for the product: one member, its owner, who alone reads it. Every read of Rooms filters `room`.
      */
-    kind: text("kind").notNull().default("room"),
+    kind: text().notNull().default("room"),
     /**
      * ADR-0086 (D3): when the owner deleted the personal conversation, `null` while it is kept. Deleted, no read sees
      * it; a separate purge later removes its events. Only a personal conversation is ever deleted.

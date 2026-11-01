@@ -285,6 +285,13 @@ it("the live stream reads a conversation's events to its owner only", async () =
 
   expect(theirs.events.map((read) => read.seq)).toEqual([event.seq]);
   expect(ownerOfWorkspace).toEqual({ events: [], ended: "not_a_member", reading: false });
+
+  // A Room of Bea's, which the Owner reads without being a member of it (#21).
+  const room = await createRoom(deps, bea, { name: "Team" });
+  if (!room.ok) throw new Error(room.error.code);
+  const inRoom = await post(deps, bea, room.value.id, "team");
+  const read = await deps.roomReaders.read(deps, owner, { roomId: room.value.id, after: 0 });
+  expect([read.events.map((one) => one.seq), read.reading]).toEqual([[inRoom.event.seq], true]);
 });
 
 // fails if: the database lets a second person or an admin into a personal conversation, an agent of a Room into it,
