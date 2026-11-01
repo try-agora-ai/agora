@@ -82,7 +82,7 @@ export async function runTools(
   const operations = operationTools(deps, auth, input, agentToolIds, scope.tools);
   // #755: only a Room where the run's agent reaches a Collection offers its search.
   const search = (await hasRoomCollections(deps.db, auth, input.roomId, input.agentId))
-    ? searchTool(deps, auth, input)
+    ? searchTool(deps, auth, input, agentToolIds)
     : [];
   const wait = await waitForRunTool(deps, auth, input);
   const instructions = [

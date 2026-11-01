@@ -36,8 +36,15 @@ const titlesOf = (searched: Awaited<ReturnType<typeof searchRoomLibrary>>) =>
  */
 const ANY_AGENT = "0199e5c2-7f3a-7b4c-8d5e-6f708192a4f9";
 
-const search = (deps: TestDeps, auth: AuthContext, roomId: string, query: string) =>
-  searchRoomLibrary(deps, auth, { roomId, agentId: ANY_AGENT, query, topK: 8 });
+/** The Room's scope as a run of `ANY_AGENT` reads it, without Tools. */
+async function scopeOf(deps: TestDeps, auth: AuthContext, roomId: string) {
+  const scope = await readRoomSearchScope(deps, auth, { roomId, agentId: ANY_AGENT, agentToolIds: [] });
+  if (scope === undefined) throw new Error("the Room has no scope");
+  return scope;
+}
+
+const search = async (deps: TestDeps, auth: AuthContext, roomId: string, query: string) =>
+  searchRoomLibrary(deps, auth, { query, topK: 8, scope: await scopeOf(deps, auth, roomId) });
 
 // fails if: the search of a Room reaches a Collection linked only to another Room, or the Core gets a filter wider
 // than the Room's Collections
@@ -134,7 +141,10 @@ it("a person of another workspace finds nothing through this workspace's Room", 
   });
   const { auth: outsider } = await ownerOfNewWorkspace(deps, bob, "Globex");
 
-  expect(await search(deps, outsider, launchId, "Friday")).toEqual({ kind: "no_collection" });
+  // #755: the search goes only through a scope, and another workspace's person reads none of this Room.
+  expect(await readRoomSearchScope(deps, outsider, { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] })).toBe(
+    undefined,
+  );
   expect(deps.libraryIndex.searches).toEqual([]);
 });
 
@@ -164,8 +174,7 @@ it("between two documents with the same text, a search cut by time finds only th
   const cut = new Date("2026-10-16T10:00:00.000Z");
 
   const searched = await searchRoomLibrary(deps, owner, {
-    roomId: launchId,
-    agentId: ANY_AGENT,
+    scope: await scopeOf(deps, owner, launchId),
     query: "ship",
     topK: 8,
     updatedAfter: cut,
@@ -261,7 +270,7 @@ it.each([
 
     const reading = await holdingCollectionItems(async () => {
       const started = await startAndWait(1, () =>
-        readRoomSearchScope(deps, owner, { roomId: launchId, agentId: ANY_AGENT }),
+        readRoomSearchScope(deps, owner, { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] }),
       );
       const changed =
         change === "link"
@@ -284,7 +293,7 @@ it.each([
       version: 1,
       collections: ["Launch"],
     });
-    const after = await readRoomSearchScope(deps, owner, { roomId: launchId, agentId: ANY_AGENT });
+    const after = await readRoomSearchScope(deps, owner, { roomId: launchId, agentId: ANY_AGENT, agentToolIds: [] });
     expect({ version: after?.permissionsVersion, collections: collectionsOf(after) }).toEqual({
       version: 2,
       collections: [...linkedAfter].sort(),

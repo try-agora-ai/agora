@@ -5,17 +5,21 @@ import type { ToolTokens } from "../../ports/tool-tokens.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
+import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
-import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
+import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { createAgent } from "../agents/index.ts";
-import { createCollection, linkCollection, setCollectionItems } from "../library/index.ts";
-import { addRoomAgent, listRooms, postMessage } from "../rooms/index.ts";
+import { createCollection, createTool, linkCollection, setCollectionItems } from "../library/index.ts";
+import { addRoomAgent, findPermissionsVersion, listRooms, postMessage } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
+import { decideApproval } from "./decide-approval.ts";
+import { executeAction } from "./execute-action.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
+import { resumeAfterDecision } from "./resume-after-decision.ts";
 
 // #755 (ADR-0082): a run searches, cites and uses Tools by what its own agent knows in the Room, never by what another
 // agent of the Room brought.
@@ -200,4 +204,47 @@ it("an agent's context still holds the other agent's reply in the Room (G1)", as
   await generate(deps, runtime, owner, atlasRun);
 
   expect(runtime.calls[0]?.messages.some((message) => message.includes("The beta ships in March."))).toBe(true);
+});
+
+// fails if: an approved write is done with another Tool the agent may use in the Room than the one it was approved for
+it("an approved write is done with the Tool it was approved for, the second of the agent's two", async () => {
+  const toolServer = new FakeToolServer();
+  const servers = { First: "https://mcp.first.test/mcp", Second: "https://mcp.second.test/mcp" };
+  for (const [name, url] of Object.entries(servers)) {
+    toolServer.serve(url, "token", [
+      { name: "create_issue", description: null, inputSchema: { type: "object" }, readOnlyHint: false },
+    ]);
+    toolServer.willAnswer(url, "create_issue", { text: `${name} made it`, isError: false });
+  }
+  const deps = makeTestDeps({ toolServer });
+  const { owner, roomId, launch, atlas } = await twoAgents(deps);
+  const toolIds: string[] = [];
+  for (const [name, serverUrl] of Object.entries(servers)) {
+    const created = await createTool(deps, owner, {
+      name,
+      serverUrl,
+      token: "token",
+      accountName: "agora-bot@acme.test",
+      audienceCollectionId: launch,
+    });
+    if (!created.ok) throw new Error(created.error.code);
+    toolIds.push(created.value.id);
+  }
+  await giveAtlasTools(deps, owner, atlas, toolIds);
+  const asked = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "File it." });
+  if (!asked.ok) throw new Error(asked.error.code);
+  const { runId, approvalId } = await askApproval(deps, owner, {
+    roomId,
+    agentId: atlas,
+    triggerSeq: asked.value.event.seq,
+    toolId: toolIds[1] ?? "",
+    args: { title: "Ship" },
+  });
+  await decideApproval(deps, owner, { roomId, approvalId, eventId: randomUUID(), decision: "approve" });
+  await resumeAfterDecision(deps, owner, { runId, approvalId });
+  const permissionsVersion = (await findPermissionsVersion(deps.db, owner, roomId)) ?? 0;
+
+  const acted = await executeAction(deps, owner, { runId, approvalId, permissionsVersion });
+
+  expect(acted.ok && acted.value.result).toContain("Second made it");
 });

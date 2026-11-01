@@ -5,7 +5,7 @@ import { findAgentRecord } from "../agents/index.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canManageTools, toolRefusalInRoom } from "../policy/index.ts";
 import { listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
-import { listRoomCollectionRecords } from "./room-collections.repo.ts";
+import { listCollectionsReachedBy } from "./room-collections.repo.ts";
 import { listToolOperationRecords, listToolRecords, listVersionToolIds } from "./tools.repo.ts";
 
 /** A Tool of the Room's agents in Room settings (#422): who has it, its operations by access, and why the Room filters it. */
@@ -51,9 +51,7 @@ export async function listRoomSettingsTools(
   const reach = await Promise.all(
     agents.map(async (agent) => ({
       agent,
-      collectionIds: (await listRoomCollectionRecords(deps.db, auth, roomId, agent.id)).map(
-        (each) => each.collectionId,
-      ),
+      collectionIds: (await listCollectionsReachedBy(deps.db, auth, roomId, agent.id)).map((each) => each.collectionId),
     })),
   );
   const given = (await listToolRecords(deps.db, auth)).flatMap((record) => {

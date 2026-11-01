@@ -3,7 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { toolRefusalInRoom } from "../policy/index.ts";
-import { listRoomCollectionRecords } from "./room-collections.repo.ts";
+import { listCollectionsReachedBy } from "./room-collections.repo.ts";
 import {
   listOwnToolAccounts,
   listToolOperationRecords,
@@ -59,7 +59,7 @@ export async function listRoomTools(
   agentToolIds: string[],
 ): Promise<RoomTool[]> {
   if (agentToolIds.length === 0) return [];
-  const linked = await listRoomCollectionRecords(tx, auth, roomId, agentId);
+  const linked = await listCollectionsReachedBy(tx, auth, roomId, agentId);
   const collectionIds = linked.map((each) => each.collectionId);
   // #625: the run acts for who asked for it, `auth.userId`: on a personal Tool, their own account or nothing.
   const accounts = new Map((await listOwnToolAccounts(tx, auth)).map((each) => [each.toolId, each]));

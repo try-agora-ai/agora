@@ -46,9 +46,9 @@ function connectionOf(account: ConnectionAccount | undefined): string | null {
 export async function readRoomSearchScope(
   deps: Pick<Deps, "db">,
   auth: AuthContext,
-  input: { roomId: string; agentId: string; agentToolIds?: string[] },
+  input: { roomId: string; agentId: string; agentToolIds: string[] },
 ): Promise<RoomSearchScope | undefined> {
-  const { roomId, agentId, agentToolIds = [] } = input;
+  const { roomId, agentId, agentToolIds } = input;
   return deps.db.transaction(
     async (tx) => {
       const permissionsVersion = await findPermissionsVersion(tx, auth, roomId);
@@ -91,23 +91,21 @@ export async function countOutsideRoomSlices(
  * Collection, it is not asked at all. #319: `updatedAfter` cuts the search to documents changed after it, inside the
  * Core's filter.
  *
- * #307, G2: `scope`, when given, is the one the caller read and compared with its permissions' version, so the search
- * sees exactly that; without it, the Room's now, as `agentId` reaches it (#755). Each chunk the Core gives back is labelled with the Collections that
+ * #307, G2: `scope` is the one the caller read and compared with its permissions' version, so the search sees exactly
+ * that; #755, as the run's agent reaches the Room. Each chunk the Core gives back is labelled with the Collections that
  * cover it, by the same slices; one none covers is not returned, whatever the index answered (defence in depth).
  */
 export async function searchRoomLibrary(
   deps: Pick<Deps, "db" | "libraryIndex">,
   auth: AuthContext,
   input: {
-    roomId: string;
-    agentId: string;
     query: string;
     topK: number;
     updatedAfter?: Date | undefined;
-    scope?: RoomSearchScope | undefined;
+    scope: RoomSearchScope;
   },
 ): Promise<RoomLibrarySearch> {
-  const items = input.scope?.items ?? (await readRoomSearchScope(deps, auth, input))?.items ?? [];
+  const { items } = input.scope;
   const [first, ...rest] = slicesOf(items);
   if (!first) return { kind: "no_collection" };
   const found = await deps.libraryIndex.search(auth.workspaceId, {
