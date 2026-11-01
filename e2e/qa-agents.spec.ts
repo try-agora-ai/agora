@@ -282,6 +282,37 @@ test("a short conversation rests above the composer while its agent works", asyn
   expect(highlighted.x - before.x).toBe(-8);
 });
 
+// fails if: a request far above, its line off screen and not laid out (#468), is not where its reply's quote leads
+test("a reply's quote leads to its request sixty messages above, off screen", async ({ browser }) => {
+  const { owner, agents, room } = await sharedRoom(browser);
+  const held = gate();
+  model.willAnswer({ kind: "reply", text: "The answer far below.", after: held.opened });
+  await send(owner, agents, "The request far above.");
+  await expect(working(owner)).toBeVisible();
+  const headers = { origin: new URL(stackInfo().webUrl).origin };
+  for (let index = 0; index < 60; index++) {
+    const posted = await owner.request.post(`/api/rooms/${room.id}/messages`, {
+      headers,
+      data: { eventId: randomUUID(), text: `Between ${index}` },
+    });
+    expect(posted.status()).toBe(201);
+  }
+  await expect(conversation(owner).getByTestId("message-text").filter({ hasText: "Between 59" })).toBeVisible();
+  held.open();
+  await expect(replies(owner)).toHaveCount(1);
+  const request = conversation(owner)
+    .locator('[data-actor="self"]')
+    .filter({ has: owner.getByTestId("message-text").filter({ hasText: "The request far above." }) });
+  await expect(request).not.toBeInViewport();
+
+  await replies(owner)
+    .getByRole("button", { name: /^Go to the request of / })
+    .click();
+
+  await expect(request).toHaveAttribute("data-highlighted", "true");
+  await expect(request).toBeInViewport();
+});
+
 // fails if: the Stop alert drifts from the approved 1440 × 900 screen, or Cancel sends a stop request.
 test("the Stop confirmation matches its approved placement and Cancel keeps the run working", async ({ browser }) => {
   const { owner, agents, room } = await sharedRoom(browser);

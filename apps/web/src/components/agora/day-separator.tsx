@@ -5,7 +5,7 @@
  */
 export function DaySeparator({ label }: { label: string }) {
   return (
-    <div className="flex justify-center py-1 text-xs leading-normal text-muted-foreground">
+    <div data-not-a-line="" className="flex justify-center py-1 text-xs leading-normal text-muted-foreground">
       <hr aria-label={label} className="sr-only" />
       <span aria-hidden="true">{label}</span>
     </div>
