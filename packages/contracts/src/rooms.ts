@@ -881,3 +881,27 @@ export const RunsNeedingAttentionResponse = z.strictObject({
   ),
 });
 export type RunsNeedingAttentionResponse = z.infer<typeof RunsNeedingAttentionResponse>;
+
+/** #709 (d): how a draft is rewritten: its mistakes fixed, made shorter, or made more formal. */
+export const DraftRewriteStyle = z.enum(["fix", "shorten", "formal"]);
+export type DraftRewriteStyle = z.infer<typeof DraftRewriteStyle>;
+
+/** #709 (d): body of `POST /rooms/:roomId/draft-rewrites`: the draft being written, and how to rewrite it. */
+export const RewriteDraftBody = z.strictObject({
+  text: z
+    .string()
+    .trim()
+    .min(1, { error: "Write something to rewrite." })
+    .max(MESSAGE_MAX_LENGTH, { error: "Use at most 20,000 characters in a message." }),
+  style: DraftRewriteStyle,
+});
+
+/** #709 (d): the rewrite, for the person to take or leave; nothing is sent. */
+export const RewriteDraftResponse = z.strictObject({ text: z.string() });
+export type RewriteDraftResponse = z.infer<typeof RewriteDraftResponse>;
+
+/**
+ * #709 (d), ADR-0084: a draft as the API leaves it in Valkey for the Run Worker, under the id the workflow carries:
+ * never in Temporal's history.
+ */
+export const StoredDraftRewrite = z.strictObject({ text: z.string(), style: DraftRewriteStyle, model: z.string() });

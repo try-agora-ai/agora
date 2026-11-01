@@ -11,6 +11,7 @@ import {
   createResendMailer,
   createRoomReaders,
   createSubscriptionModels,
+  createTemporalDraftRewriter,
   createTemporalRunLauncher,
   createTemporalToolOperations,
   createVaultConnectionCredentials,
@@ -60,6 +61,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     toolServer: tracedToolServer(createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts })),
     // #642 (ADR-0077, D4): a Tool connected by OAuth is listed by the Run Worker, which may read its token.
     toolOperations: createTemporalToolOperations(config.temporal),
+    // #709 (d), ADR-0084: a draft rewritten by the workspace's model, on the Run Worker.
+    draftRewriter: createTemporalDraftRewriter(config.temporal),
     toolCatalogClients: config.toolCatalogClients,
     // The login routes sit on the web's origin (BETTER_AUTH_URL), so the links in emails point there too.
     webOrigin: new URL(config.auth.baseUrl).origin,

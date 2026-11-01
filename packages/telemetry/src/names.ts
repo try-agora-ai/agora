@@ -422,3 +422,7 @@ export const ATTR_AGORA_RUN_STOPPED_FROM = "agora.run.stopped_from";
 /** #709: the files sent with the Rooms' messages, by outcome only; never the workspace, the Room, the name nor the size. */
 export const METRIC_ROOM_ATTACHMENT_UPLOAD_COUNT = "agora.room.attachment.upload.count";
 export const ATTR_AGORA_ROOM_ATTACHMENT_UPLOAD_OUTCOME = "agora.room.attachment.upload.outcome";
+
+/** #709 (d): the drafts rewritten by the workspace's model, by outcome only; never the draft nor the rewrite. */
+export const METRIC_ROOM_DRAFT_REWRITE_COUNT = "agora.room.draft_rewrite.count";
+export const ATTR_AGORA_ROOM_DRAFT_REWRITE_OUTCOME = "agora.room.draft_rewrite.outcome";

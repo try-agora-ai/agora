@@ -42,6 +42,7 @@ import { roomAgentRoutes } from "./room-agents.routes.ts";
 import { roomAttachmentRoutes } from "./room-attachments.routes.ts";
 import { roomCitationRoutes } from "./room-citations.routes.ts";
 import { roomCollectionRoutes } from "./room-collections.routes.ts";
+import { roomDraftRewriteRoutes } from "./room-draft-rewrites.routes.ts";
 import { roomMemberRoutes } from "./room-members.routes.ts";
 import { roomRunRoutes } from "./room-runs.routes.ts";
 import { roomToolRoutes } from "./room-tools.routes.ts";
@@ -330,6 +331,7 @@ export const roomRoutes = (deps: Deps) =>
     // The sub-apps sit behind the session and workspace check above.
     .route("/", roomAgentRoutes(deps))
     .route("/:roomId", roomAttachmentRoutes(deps))
+    .route("/:roomId", roomDraftRewriteRoutes(deps))
     .route("/", roomCitationRoutes(deps))
     .route("/", roomCollectionRoutes(deps))
     .route("/", roomMemberRoutes(deps))
