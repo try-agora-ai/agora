@@ -1,23 +1,26 @@
 import { PanelRightClose, PanelRightOpen, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogPortal, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ReturningContent } from "./returning-content.tsx";
 
 /**
- * #741: the editor of an agent over the whole screen, as Dust's builder (journeys/dust/06-builder-sidekick.jpg,
- * AgentBuilderLayout), and later the one of a Skill. A modal dialog: the page behind is out of reach, and the focus goes
- * back to what opened it. It stays the same dialog while what is in it is read, so it keeps what opened it; X and Esc
- * ask `onClose`, which may ask Discard changes? first. What goes in it is an `EditorLayout`.
+ * #741: the editor of an agent, as Dust's builder (journeys/dust/06-builder-sidekick.jpg, AgentBuilderLayout), and the
+ * one of a Skill (#777). A modal dialog: the page behind is out of reach, and the focus goes back to what opened it. It
+ * stays the same dialog while what is in it is read, so it keeps what opened it; X and Esc ask `onClose`, which may ask
+ * Discard changes? first. What goes in it is an `EditorLayout`. #812: about 80% of the screen over the darkened page,
+ * in the warm palette of what floats over a page (#716); below 768 px it keeps the whole screen.
  */
 export function EditorSurface({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogPortal>
+        <DialogOverlay className="bg-black/50" />
         <ReturningContent
           aria-describedby={undefined}
-          className="fixed inset-0 z-50 grid auto-cols-[minmax(0,1fr)] grid-flow-col bg-background text-sm text-foreground outline-none"
+          data-surface="floating"
+          className="fixed inset-0 z-50 grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-[minmax(0,1fr)] bg-background text-sm text-foreground outline-none md:inset-[10%] md:overflow-hidden md:rounded-xl md:shadow-xl md:ring-1 md:ring-foreground/10"
         >
           {children}
         </ReturningContent>
@@ -60,7 +63,7 @@ export function EditorLayout({
   const [panelOpen, setPanelOpen] = useState(true);
   return (
     <>
-      <div className="flex h-svh min-w-0 flex-col">
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
         <header className="flex items-center gap-2 border-b border-border px-5 py-3">
           <DialogTitle asChild>
             <h1
@@ -91,7 +94,7 @@ export function EditorLayout({
         // Below the width of two columns the form keeps the screen; the panel is for wide screens, as Dust's.
         <Tabs
           defaultValue={openTab ?? tabs[0].label}
-          className="hidden h-svh min-w-0 gap-0 border-l border-border lg:flex"
+          className="hidden h-full min-h-0 min-w-0 gap-0 border-l border-border lg:flex"
         >
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <Button variant="ghost" size="icon" aria-expanded onClick={() => setPanelOpen(false)}>
