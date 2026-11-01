@@ -218,6 +218,10 @@ export const RoomEventType = z.enum([
   // #439: an admin or an Owner archived the Room, read-only from then on; an admin restored it.
   "room.archived",
   "room.restored",
+  // #757 (ADR-0082): an agent suspended in the Room because a member does not read a Collection it now knows, and its
+  // return once every member reads them all.
+  "agent.suspended",
+  "agent.reinstated",
 ]);
 
 const MESSAGE_MAX_LENGTH = 20_000;
@@ -421,6 +425,41 @@ const NamedCollection = z.strictObject({ collectionId: CollectionId, name: z.str
  * reconciliation, which nobody typed; on entering the default Room suspended (#303), the person
  * who accepted the invite.
  */
+/** Who changed an agent's place in the Room: a person, or the system when nobody did. */
+const AgentAccessAuthor = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("user"), id: UserId }),
+  z.strictObject({ type: z.literal("system") }),
+]);
+
+/**
+ * #757 (ADR-0082): an agent suspended in the Room after its knowledge changed, because these active members do not
+ * read these Collections it would bring, each with its name when it happened. It stays in the Room, but nobody can
+ * mention it, until they all read them.
+ */
+const AgentSuspended = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: z.uuid(),
+  type: z.literal("agent.suspended"),
+  author: AgentAccessAuthor,
+  payload: z.strictObject({
+    agentId: AgentId,
+    name: z.string(),
+    collections: z.array(z.strictObject({ collectionId: CollectionId, name: z.string() })),
+    userIds: z.array(UserId),
+  }),
+  createdAt: z.iso.datetime(),
+});
+
+/** #757: the suspended agent back in the Room, every active member reading what it knows. */
+const AgentReinstated = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: z.uuid(),
+  type: z.literal("agent.reinstated"),
+  author: AgentAccessAuthor,
+  payload: z.strictObject({ agentId: AgentId, name: z.string() }),
+  createdAt: z.iso.datetime(),
+});
+
 const memberAccessChange = <T extends "member.suspended" | "member.reinstated">(type: T) =>
   z.strictObject({
     seq: z.number().int().positive(),
@@ -662,6 +701,8 @@ export const RoomEvent = z.discriminatedUnion("type", [
   collectionChange("collection.removed"),
   memberAccessChange("member.suspended"),
   memberAccessChange("member.reinstated"),
+  AgentSuspended,
+  AgentReinstated,
   RoomRenamed,
   RoomArchived,
   RoomRestored,

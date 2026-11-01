@@ -912,6 +912,24 @@ function toRoomEvent(row: EventRow): RoomEvent {
       },
     };
   }
+  // #757: an agent's suspension says who lacks what; its return, only the agent.
+  if (row.type === "agent.suspended" || row.type === "agent.reinstated") {
+    const agentId = field("agentId");
+    const name = field("name");
+    if (typeof agentId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no agent`);
+    if (row.type === "agent.reinstated") return { ...base, type: row.type, payload: { agentId, name } };
+    const collections = field("collections");
+    const userIds = field("userIds");
+    if (!Array.isArray(collections) || !Array.isArray(userIds)) {
+      throw new Error("An agent.suspended event has no Collections or no people");
+    }
+    const people = userIds.filter((userId): userId is string => typeof userId === "string");
+    return {
+      ...base,
+      type: row.type,
+      payload: { agentId, name, collections: collectionNamesOf(collections), userIds: people },
+    };
+  }
   if (isMemberAccessChange(row.type)) {
     const userId = field("userId");
     const name = field("name");
