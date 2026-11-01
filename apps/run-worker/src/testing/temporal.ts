@@ -1,6 +1,7 @@
 import { runWorkflowId } from "@agora/contracts";
 import type { AgentRuntime, OutputChecker } from "@agora/domain";
 import { makeTestDeps } from "@agora/domain/testing";
+import { defaultPayloadConverter, type Payload } from "@temporalio/common";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import type { Worker } from "@temporalio/worker";
 import { expect } from "vitest";
@@ -116,3 +117,17 @@ export const noApprovals = (
   interruptAction: unscripted("interruptAction"),
   endStoppedRun: unscripted("endStoppedRun"),
 });
+
+/** A payload of the history: its data is the encoded value, so a plain search of the history does not find the text. */
+const isPayload = (node: object): node is Payload => "data" in node && "metadata" in node;
+
+/**
+ * Every payload of a Temporal history, decoded: what it keeps of each input and result. A search of the history as it
+ * comes finds no text of them, since their data is encoded (#709 review).
+ */
+export function decodedPayloads(history: unknown): unknown[] {
+  if (Array.isArray(history)) return history.flatMap(decodedPayloads);
+  if (history === null || typeof history !== "object") return [];
+  if (isPayload(history)) return [defaultPayloadConverter.fromPayload(history)];
+  return Object.values(history).flatMap(decodedPayloads);
+}
