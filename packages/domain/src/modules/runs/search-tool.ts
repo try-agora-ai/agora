@@ -126,6 +126,8 @@ export function searchTool(
   deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock">,
   auth: AuthContext,
   input: RunToolsInput,
+  /** The Tools of the run's agent version, read with the scope as the operations read it. */
+  agentToolIds: string[],
 ): AgentTool[] {
   const refs = new Set(input.received.map((source) => source.ref));
   const uniqueRef = () => {
@@ -182,7 +184,7 @@ export function searchTool(
       };
       // #307: the version and the Collections it searches are read together, so the search sees exactly the version
       // compared here (G2).
-      const scope = await readRoomSearchScope(deps, auth, input.roomId);
+      const scope = await readRoomSearchScope(deps, auth, { ...input, agentToolIds });
       // The run points at its Room by a foreign key, and Rooms are never deleted (ADR-0024).
       if (scope === undefined) throw new Error("The Room of a run was not found");
       if (input.permissionsVersion !== null && scope.permissionsVersion !== input.permissionsVersion) {
@@ -214,7 +216,6 @@ export function searchTool(
       let searched: Awaited<ReturnType<typeof searchRoomLibrary>>;
       try {
         searched = await searchRoomLibrary(deps, auth, {
-          roomId: input.roomId,
           query: args.query ?? "",
           topK: input.topK,
           updatedAfter,

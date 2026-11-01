@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -11,6 +11,12 @@ import type { RoomSearchItem } from "./search-labels.ts";
 export type RoomCollectionRecord = { collectionId: string; name: string; linkedBy: string; linkedAt: Date };
 
 const isActive = eq(roomCollection.status, "active");
+
+/**
+ * #755 (ADR-0082): the rows of the Room an agent reaches: those it brought, and, until the Rooms stop choosing
+ * Collections (K6), an admin's links, which every agent of the Room searches as before.
+ */
+const reachedBy = (agentId: string) => or(eq(roomCollection.agentId, agentId), isNull(roomCollection.agentId));
 
 /**
  * The Collections linked to the Room, by name, each once: #754, an admin's link and each agent that brought it have a
@@ -41,9 +47,14 @@ export async function listRoomCollectionRecords(
 /**
  * #250: the active items of the active Collections linked to the Room now, what its search may see. Read at each
  * search, so a Collection unlinked during a run is gone from its next one. #307: each with its Collection, what G2
- * labels the chunks by.
+ * labels the chunks by. #755: of the Collections `agentId` reaches there, never another agent's.
  */
-export async function listRoomSearchItems(db: Db | Tx, auth: AuthContext, roomId: string): Promise<RoomSearchItem[]> {
+export async function listRoomSearchItems(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+): Promise<RoomSearchItem[]> {
   return db
     .selectDistinct({
       collectionId: collectionItem.collectionId,
@@ -67,6 +78,7 @@ export async function listRoomSearchItems(db: Db | Tx, auth: AuthContext, roomId
         inWorkspace(roomCollection.workspaceId, auth),
         isActive,
         eq(roomCollection.roomId, roomId),
+        reachedBy(agentId),
         eq(collection.status, "active"),
         eq(collectionItem.status, "active"),
       ),
@@ -74,12 +86,27 @@ export async function listRoomSearchItems(db: Db | Tx, auth: AuthContext, roomId
     .orderBy(asc(collectionItem.dataSourceId), asc(collectionItem.nodeId), asc(collectionItem.collectionId));
 }
 
-/** #250: whether any Collection is linked to the Room now: the run offers its search only then. */
-export async function hasRoomCollections(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+/**
+ * #250: whether any Collection is linked to the Room now: the run offers its search only then. #755: one `agentId`
+ * reaches there.
+ */
+export async function hasRoomCollections(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+): Promise<boolean> {
   const [row] = await db
     .select({ id: roomCollection.id })
     .from(roomCollection)
-    .where(and(inWorkspace(roomCollection.workspaceId, auth), isActive, eq(roomCollection.roomId, roomId)))
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        reachedBy(agentId),
+      ),
+    )
     .limit(1);
   return row !== undefined;
 }
@@ -286,4 +313,29 @@ export async function isCollectionBroughtByAgent(
     );
   // An aggregate answers one row.
   return rows.reduce((total, row) => total + row.agents, 0) > 0;
+}
+
+/** #755 (ADR-0082): the Collections `agentId` reaches in the Room now, by id, with their names now. */
+export async function listCollectionsReachedBy(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+): Promise<Array<{ collectionId: string; name: string }>> {
+  return db
+    .selectDistinct({ collectionId: roomCollection.collectionId, name: collection.name })
+    .from(roomCollection)
+    .innerJoin(
+      collection,
+      and(eq(collection.workspaceId, roomCollection.workspaceId), eq(collection.id, roomCollection.collectionId)),
+    )
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        reachedBy(agentId),
+      ),
+    )
+    .orderBy(asc(roomCollection.collectionId));
 }

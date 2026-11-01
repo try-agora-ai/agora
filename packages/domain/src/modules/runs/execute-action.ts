@@ -152,7 +152,9 @@ async function toolAllowed(
   if (!(await runMayAnswer({ db: tx, logger: deps.logger }, auth, run)).ok) return undefined;
   // #644: the Tools of the version and of its Skills, as the run was offered them (ADR-0080).
   const agentToolIds = await runToolIds(tx, auth, run.agentVersionId);
-  const tool = (await listRoomTools(tx, auth, run.roomId, agentToolIds)).find((each) => each.id === approval.toolId);
+  const tool = (await listRoomTools(tx, auth, run.roomId, run.agentId, agentToolIds)).find(
+    (each) => each.id === approval.toolId,
+  );
   // #626: the requester's account must be connected now; a read runs too when the run waited for it.
   if (tool === undefined || tool.accountMissing) return undefined;
   const operation = tool.operations.find((each) => each.name === approval.operation);

@@ -7,7 +7,7 @@ type Tool = RoomToolListResponse["tools"][number];
 const REASONS: Record<NonNullable<Tool["filtered"]>, (name: string) => string> = {
   needs_reconnecting: (name) => `${name} needs reconnecting.`,
   // The reader may lack access to that Collection, so its name stays out.
-  audience_not_in_room: (name) => `${name} serves a Collection this Room doesn't use.`,
+  audience_not_in_room: (name) => `${name} serves a Collection none of its agents here knows.`,
 };
 
 /**

@@ -99,8 +99,8 @@ export async function postRunReply(
       // The Room is locked, so it is there: the run points at it, and Rooms are never deleted (ADR-0024).
       if (current === undefined) throw new Error("The Room of a run was not found under its lock");
       facts.roomVersion = current;
-      // #308, G4: the cited documents against the Room's slices now, under the same lock.
-      facts.citedOutside = await countOutsideRoomSlices(tx, auth, run.roomId, marked);
+      // #308, G4: the cited documents against the Room's slices now, under the same lock; #755, those its agent reaches.
+      facts.citedOutside = await countOutsideRoomSlices(tx, auth, run.roomId, run.agentId, marked);
       const decided = checkBeforePost(run, reply, { permissionsVersion: current, citedOutside: facts.citedOutside });
       if (decided.decision === "hold") return err({ code: "held" });
       if (decided.decision === "redo") return err({ code: decided.reason });
