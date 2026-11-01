@@ -133,8 +133,6 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [] } },
       "/api/agents/skills": { status: 200, body: { skills: [] } },
-      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
-      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
       "POST /api/agents": { status: 201, body: created },
     },
     "/library/agents",
@@ -195,8 +193,6 @@ it("the agent's page leads back to Agents, to its editor, and to a Room it is in
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [] } },
       "/api/agents/skills": { status: 200, body: { skills: [] } },
-      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
-      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
       [`/api/agents/${ATLAS.id}`]: { status: 200, body: ATLAS },
       [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: used },
     },
@@ -368,8 +364,6 @@ const EDITOR_ROUTES = {
   "/api/agents/models": MODELS,
   "/api/agents/tools": { status: 200, body: { tools: [] } },
   "/api/agents/skills": { status: 200, body: { skills: [] } },
-  "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
-  "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
 };
 
 /** From the home of Work to Library → Agents, a move to another page, which takes the focus to its title (#475). */

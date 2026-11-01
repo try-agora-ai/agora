@@ -53,8 +53,6 @@ function renderEditor(path: string, routes: Parameters<typeof renderApp>[0]) {
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [] } },
       "/api/agents/skills": { status: 200, body: { skills: [] } },
-      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
-      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
       [`/api/rooms/${TEST_ROOM.id}`]: roomDetail(TEST_ROOM),
       [`/api/rooms/${TEST_ROOM.id}/events`]: NO_EVENTS,
       [`/api/rooms/${TEST_ROOM.id}/runs/attention`]: { status: 200, body: { runs: [] } },
