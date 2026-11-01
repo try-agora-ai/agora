@@ -253,6 +253,23 @@ const AttachmentListResponse = z.strictObject({ attachments: z.array(StoredAttac
 /** #709: who asks for an attachment's temporary address: its workspace and its Room, which must be the attachment's. */
 const AttachmentUrlQuery = z.object({ workspace_id: CoreContract.WorkspaceId, room_id: RoomId });
 
+/**
+ * #709 (c2b): response of `GET /v1/attachments/{file_id}/content`, what an agent's run reads of an attachment: its text,
+ * the image itself in base64, or why it cannot be read. Never logged.
+ */
+const AttachmentContentResponse = z.union([
+  z.strictObject({ kind: z.literal("text"), text: z.string(), cut: z.boolean() }),
+  z.strictObject({
+    kind: z.literal("image"),
+    media_type: z.enum(["image/png", "image/jpeg", "image/gif", "image/webp"]),
+    data: z.base64(),
+  }),
+  z.strictObject({
+    kind: z.literal("unreadable"),
+    reason: z.enum(["unsupported_type", "not_text", "no_extractable_text", "file_unreadable"]),
+  }),
+]);
+
 /** The requests and responses of the Connectors' internal HTTP API, by route. */
 export const ConnectorsContract = {
   FileKind,
@@ -283,4 +300,5 @@ export const ConnectorsContract = {
   AttachmentListQuery,
   AttachmentListResponse,
   AttachmentUrlQuery,
+  AttachmentContentResponse,
 } as const;

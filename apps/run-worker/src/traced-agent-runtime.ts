@@ -28,6 +28,7 @@ function tracedTool(tool: AgentTool): AgentTool {
  */
 export function tracedAgentRuntime(runtime: AgentRuntime): AgentRuntime {
   return {
+    readsImages: (model) => runtime.readsImages(model),
     reply: (input) =>
       traceModelCall(
         input.model,

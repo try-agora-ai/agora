@@ -1,6 +1,6 @@
 # ADR-0053: A versão das permissões da Room é uma coluna da Room, sem cache no Valkey, e o requisito de entrada é calculado na hora, sob a trava da Room
 
-Status: proposta
+Status: proposta; emendada (ADR-0082: a ampliação vem do agent que entra ou muda de conhecimento, e o P9 conta por agent)
 Data: 2026-10-23
 Origem: #301. Aplica o épico #3 ("Decisões já tomadas (2026-10-23)": P1, P9, P10, E1, E2 e E3), o ADR-0010, o ADR-0026 (ordem de travas), o ADR-0030, o ADR-0045 e o ADR-0047, que esta decisão emenda.
 

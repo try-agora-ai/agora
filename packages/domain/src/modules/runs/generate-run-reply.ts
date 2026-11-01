@@ -69,7 +69,7 @@ export type ResumedReply = {
  * `signal` aborted it.
  */
 export async function generateRunReply(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & {
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments"> & {
     agentRuntime: AgentRuntime;
   } & ToolGatewayDeps,
   auth: AuthContext,
@@ -122,7 +122,7 @@ type GenerateInput = {
 };
 
 async function generate(
-  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis"> & {
+  deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments"> & {
     agentRuntime: AgentRuntime;
   } & ToolGatewayDeps,
   auth: AuthContext,
@@ -137,7 +137,10 @@ async function generate(
   if (!allowed.ok) return allowed;
   const already = reachedLimit(input.spent, input.limits);
   if (already) return ok(stopped(deps, input.runId, already, input.spent));
-  const context = await buildRunContext(deps, auth, input);
+  const context = await buildRunContext(deps, auth, {
+    ...input,
+    readsImages: (model) => deps.agentRuntime.readsImages(model),
+  });
   if (!context.ok) return context;
 
   let spent = input.spent;

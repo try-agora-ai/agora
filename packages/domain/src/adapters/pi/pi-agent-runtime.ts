@@ -7,6 +7,7 @@ import {
   type AgentReply,
   type AgentRuntime,
   AgentRuntimeError,
+  type AgentRuntimeInput,
   type AgentTool,
   type AgentTranscript,
   type AgentUsage,
@@ -89,6 +90,49 @@ const userMessage = (text: string): UserMessage => ({
   timestamp: 0,
 });
 
+/** #709 (c2b): a file's text in the context, its tags made inert in it, so the first closing tag ends it. */
+const ATTACHMENT_TEXT = /<attachment name=("(?:[^"\\]|\\.)*")(?: cut="true")?>\n[\s\S]*?\n<\/attachment>/g;
+
+/**
+ * #709 (c2b), review B1: a paused reply's transcript goes back to the workflow, into Temporal's history and its limit
+ * of payload: each file's text becomes a tag with its name, and each image, which its tag in the text already names, a
+ * line saying it is not kept.
+ */
+function withoutFiles(messages: AgentMessage[]): AgentMessage[] {
+  return messages.map((message) => {
+    if (message.role !== "user" || typeof message.content === "string") return message;
+    return {
+      ...message,
+      content: message.content.map((part) =>
+        part.type === "text"
+          ? { ...part, text: part.text.replace(ATTACHMENT_TEXT, '<attachment name=$1 omitted="after a pause" />') }
+          : { type: "text" as const, text: "[An image sent with this message is not kept after a pause]" },
+      ),
+    };
+  });
+}
+
+/**
+ * #709 (c2b): the conversation as pi's messages, the request last with the images of its files when the model reads
+ * images; a model that does not is told each image's name, so it does not answer as if there were none.
+ */
+function promptOf(
+  messages: string[],
+  images: NonNullable<AgentRuntimeInput["images"]>,
+  modelInput: readonly string[],
+): UserMessage[] {
+  const parts = images.map((image) =>
+    modelInput.includes("image")
+      ? { type: "image" as const, data: image.data, mimeType: image.mediaType }
+      : { type: "text" as const, text: `[${image.name} is an image; this model cannot see images]` },
+  );
+  return messages.map((text, index) =>
+    index === messages.length - 1
+      ? { role: "user", content: [{ type: "text", text }, ...parts], timestamp: 0 }
+      : userMessage(text),
+  );
+}
+
 /**
  * #250: our tool as pi's, its arguments an object of strings, required unless optional (#319); #384, or the JSON Schema
  * of an operation of a Tool, which pi checks the model's arguments against before the call. A tool that throws gives
@@ -148,6 +192,9 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
   models.setProvider(anthropicProvider());
 
   return {
+    // #709 (c2b): pi lists a subscription's model under its provider too, with what it reads.
+    readsImages: (model) =>
+      models.getModel(subscriptionModel(model)?.provider ?? "openai", model)?.input.includes("image") === true,
     async reply(input): Promise<AgentReply> {
       const subscription = subscriptionModel(input.model);
       if (
@@ -279,7 +326,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         if (input.signal.aborted) return { kind: "aborted", text: "" };
         // prompt() does not reject on a model error nor on an abort: it resolves, and the outcome is in the last
         // message (spike #7).
-        if (input.resume === undefined) await agent.prompt(input.messages.map(userMessage));
+        if (input.resume === undefined) await agent.prompt(promptOf(input.messages, input.images ?? [], model.input));
         else await agent.continue();
       } finally {
         input.signal.removeEventListener("abort", abort);
@@ -302,7 +349,11 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       }));
       if (pausedCallId !== undefined) {
         const messages = agent.state.messages.filter((message) => message.role !== "system");
-        return { kind: "paused", usage, transcript: { messages: [...messages], pausedCallId } };
+        return {
+          kind: "paused",
+          usage,
+          transcript: { messages: withoutFiles(messages), pausedCallId },
+        };
       }
       return stopped ? { kind: "stopped", usage } : { kind: "finished", text: textOf(last), usage };
     },

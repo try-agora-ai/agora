@@ -489,4 +489,148 @@ describe("the pi agent runtime", () => {
     expect(second).toContain("ENG-2 was created.");
     expect(second).toContain("one action at a time");
   });
+
+  // #709 (c2b): the images of the request's files go to a model that reads images, and are named to one that does not.
+  // fails if: an image does not reach a model that reads images, or reaches one that does not, or goes unsaid there
+  it("the request's images go with it to a model that reads images, and are named to one that does not", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "A board.", usage: { input: 1, output: 1 } });
+    fake.willAnswer({ kind: "reply", text: "A board.", usage: { input: 1, output: 1 } });
+    const images = [{ name: "Board.png", mediaType: "image/png", data: "iVBORw==" }];
+
+    await runtime.reply({ ...input({ model: "gpt-4.1" }), images });
+    await runtime.reply({ ...input({ model: "o3-mini" }), images });
+
+    const [sees, blind] = fake.requests.map((request) => JSON.stringify(request.body));
+    const lastInput = (index: number) => JSON.stringify(Object(fake.requests[index]?.body).input?.at(-1));
+    const earlier = JSON.stringify(Object(fake.requests[0]?.body).input?.slice(0, -1));
+    expect(earlier).not.toContain("iVBORw==");
+    expect(lastInput(0)).toContain("data:image/png;base64,iVBORw==");
+    expect(lastInput(1)).toContain("[Board.png is an image; this model cannot see images]");
+    expect(sees).toContain("data:image/png;base64,iVBORw==");
+    expect(sees).not.toContain("cannot see images");
+    expect(blind).not.toContain("iVBORw==");
+    expect(blind).toContain("[Board.png is an image; this model cannot see images]");
+  });
+
+  // fails if: a request without images gains an image part or a note
+  it("a request without images sends only its text", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "Ok.", usage: { input: 1, output: 1 } });
+
+    await runtime.reply(input());
+
+    const body = JSON.stringify(fake.requests.at(-1)?.body);
+    expect(body).not.toContain("input_image");
+    expect(body).not.toContain("cannot see images");
+  });
+
+  // fails if: a model that sees images is told it cannot, or one that cannot, or one not offered, is told it can
+  it("tells which models see images, by the provider's catalog", async () => {
+    const runtime = await startRuntime();
+
+    const models = ["gpt-4.1", "gpt-5-mini", "o3-mini", "no-such-model", "gpt-6.1-sol", "claude-sonnet-4-6"];
+    expect(models.map((model) => runtime.readsImages(model))).toEqual([true, true, false, false, true, true]);
+  });
+
+  // fails if: a paused reply's transcript, which goes back to the workflow and into Temporal's history, keeps a file's
+  // image or text (#709 c2b review B1), or the reply cannot go on from it
+  it("a paused reply's transcript names the request's files instead of keeping their image or text", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "linear__create_issue", args: { title: "Safari" }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: "Filed ENG-2.", usage: { input: 200, output: 5 } },
+    );
+    const tools = [writeTool("linear__create_issue", [])];
+    const request = [
+      "[Maya]: file this",
+      '<attachment name="Plan.md" cut="true">',
+      "zqsecretplan with spaces",
+      "and a second line",
+      "</attachment>",
+      "between the files",
+      '<attachment name="Notes \\"v2\\".md">',
+      "zqsecretnotes",
+      "</attachment>",
+      '<attachment name="Board.png" image="sent with this message" />',
+    ].join("\n");
+    const images = [{ name: "Board.png", mediaType: "image/png", data: "zqsecretimageAAAA" }];
+
+    const paused = await runtime.reply({ ...input({ model: "gpt-4.1" }), messages: [request], images, tools });
+
+    expect(paused.kind).toBe("paused");
+    if (paused.kind !== "paused") return;
+    const transcript = JSON.stringify(paused.transcript);
+    expect(transcript).not.toContain("zqsecretplan");
+    expect(transcript).not.toContain("zqsecretnotes");
+    expect(transcript).toContain("between the files");
+    expect(transcript).toContain('<attachment name=\\"Notes \\\\\\"v2\\\\\\".md\\" omitted=\\"after a pause\\" />');
+    expect(transcript).toContain('"type":"toolCall"');
+    expect(transcript).not.toContain("zqsecretimage");
+    expect(transcript).toContain('<attachment name=\\"Plan.md\\" omitted=\\"after a pause\\" />');
+    expect(transcript).toContain('<attachment name=\\"Board.png\\" image=\\"sent with this message\\" />');
+    expect(transcript).toContain("[An image sent with this message is not kept after a pause]");
+    const resumed = await runtime.reply({
+      ...input({ model: "gpt-4.1" }),
+      tools,
+      resume: { transcript: JSON.parse(transcript), result: "ENG-2 was created." },
+    });
+    expect(resumed).toMatchObject({ kind: "finished", text: "Filed ENG-2." });
+  });
+
+  // fails if: a paused reply that pauses again breaks on a message of plain text, or loses it
+  it("a reply that goes on and pauses again keeps a message of plain text as it was", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({
+      kind: "tool_call",
+      name: "linear__create_issue",
+      args: { title: "Again" },
+      usage: { input: 100, output: 10 },
+    });
+    const tools = [writeTool("linear__create_issue", [])];
+    const transcript = {
+      messages: [
+        { role: "user", content: "[Maya]: plain text", timestamp: 0 },
+        {
+          role: "assistant",
+          content: [
+            { type: "toolCall", id: "call_0|fc_0", name: "linear__create_issue", arguments: { title: "First" } },
+          ],
+          api: "openai-responses",
+          provider: "openai",
+          model: "gpt-4.1",
+          usage: {
+            input: 1,
+            output: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            reasoning: 0,
+            totalTokens: 2,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+          stopReason: "toolUse",
+          timestamp: 0,
+        },
+        {
+          role: "toolResult",
+          toolCallId: "call_0|fc_0",
+          toolName: "linear__create_issue",
+          content: [{ type: "text", text: "This action waits for an approval." }],
+          isError: false,
+          timestamp: 0,
+        },
+      ],
+      pausedCallId: "call_0|fc_0",
+    };
+
+    const again = await runtime.reply({
+      ...input({ model: "gpt-4.1" }),
+      tools,
+      resume: { transcript, result: "Created." },
+    });
+
+    expect(again.kind).toBe("paused");
+    if (again.kind !== "paused") return;
+    expect(JSON.stringify(again.transcript)).toContain('"content":"[Maya]: plain text"');
+  });
 });
