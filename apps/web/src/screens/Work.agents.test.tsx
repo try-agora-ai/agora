@@ -1,5 +1,5 @@
 import type { AgentResponse } from "@agora/contracts";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   NO_EVENTS,
@@ -353,4 +353,59 @@ it("closing the archive confirmation cancels its Room-impact reading", async () 
   const signal = api.signals[api.requests.indexOf(`GET /api/agents/${ATLAS.id}/rooms`)];
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(signal?.aborted).toBe(true);
+});
+
+const EDITOR_ROUTES = {
+  "/api/me": SIGNED_IN,
+  "/api/rooms": NO_ROOMS,
+  "/api/agents": catalog([ATLAS]),
+  "/api/agents/models": MODELS,
+  "/api/agents/tools": { status: 200, body: { tools: [] } },
+  "/api/agents/skills": { status: 200, body: { skills: [] } },
+};
+
+// fails if: New agent opens anywhere but over the catalog at its own address, closing it leaves the focus off the
+// button that opened it, or reloading does not reopen it (#741)
+it("New agent opens over the catalog at its own address, gives the focus back, and reopens on reload", async () => {
+  window.history.replaceState(null, "", "/library/agents");
+  renderApp(EDITOR_ROUTES, "/library/agents");
+  const opener = await screen.findByRole("button", { name: "New agent" });
+  opener.focus();
+  fireEvent.click(opener);
+
+  const form = await screen.findByRole("form", { name: "Create new agent" });
+  expect(window.location.pathname).toBe("/library/agents/new");
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  // The catalog stays under it, out of reach.
+  expect(opener.closest('[aria-hidden="true"]')).not.toBeNull();
+  fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(opener).toHaveFocus());
+
+  cleanup();
+  renderApp(EDITOR_ROUTES, "/library/agents/new");
+  expect(await screen.findByRole("dialog", { name: "Create new agent" })).toBeVisible();
+  expect(await screen.findByRole("form", { name: "Create new agent" })).toBeVisible();
+});
+
+// fails if: Edit opens anywhere but over the catalog at the agent's address, or closing it leaves the focus off the
+// button of the row whose menu opened it (#741)
+it("Edit opens over the catalog at the agent's address, and closing gives the focus back to its row", async () => {
+  window.history.replaceState(null, "", "/library/agents");
+  renderApp(EDITOR_ROUTES, "/library/agents");
+  const actions = within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", {
+    name: "Actions for Atlas",
+  });
+  actions.focus();
+  fireEvent.pointerDown(actions, { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+
+  expect(await screen.findByRole("form", { name: "Edit Atlas" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/library/agents/${ATLAS.id}/edit`);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  await waitFor(() => expect(actions).toHaveFocus());
 });

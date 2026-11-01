@@ -1,5 +1,5 @@
 import type { MeResponse } from "@agora/contracts";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { ProviderReturn } from "@/lib/connections.ts";
 import {
@@ -66,17 +66,40 @@ export function LibraryArea({
   onCollectionsListed,
   ...common
 }: Props) {
+  // #741: how many times the agent's editor saved, which remounts the catalog under it so it reads the agents again.
+  const [saves, setSaves] = useState(0);
   // The `key`s remount the page and the editor when the address names another Collection, so nothing read for the one
   // before stays on screen.
   switch (route.kind) {
+    // #741: the agent's editor opens over the catalog, which stays as it was under it, so closing the editor gives the
+    // focus back to what opened it. A save reads the catalog again.
     case "agents":
+    case "new-agent":
+    case "edit-agent":
       return (
-        <AgentCatalog
-          {...common}
-          onNew={() => go(NEW_AGENT_PATH)}
-          onOpen={(agent) => go(agentPath(agent.id))}
-          onEdit={(agent) => go(editAgentPath(agent.id))}
-        />
+        <>
+          <AgentCatalog
+            key={saves}
+            {...common}
+            onNew={() => go(NEW_AGENT_PATH)}
+            onOpen={(agent) => go(agentPath(agent.id))}
+            onEdit={(agent) => go(editAgentPath(agent.id))}
+          />
+          {route.kind !== "agents" && (
+            <AgentBuilder
+              key={route.kind === "edit-agent" ? route.agentId : "new"}
+              {...common}
+              agentId={route.kind === "edit-agent" ? route.agentId : null}
+              workspaceName={workspace.name}
+              go={go}
+              guardLeave={guardLeave}
+              onTry={onTryAgent}
+              onSaved={() => setSaves((count) => count + 1)}
+              // Library → Tools is the Owners' (#390): anyone else would land on Page not found.
+              canOpenTools={workspace.role === "owner"}
+            />
+          )}
+        </>
       );
     case "agent":
       return (
@@ -87,21 +110,6 @@ export function LibraryArea({
           onBack={() => go(AGENTS_PATH)}
           onEdit={() => go(editAgentPath(route.agentId))}
           onOpenRoom={(roomId) => go(roomPath(roomId))}
-        />
-      );
-    case "new-agent":
-    case "edit-agent":
-      return (
-        <AgentBuilder
-          key={route.kind === "edit-agent" ? route.agentId : "new"}
-          {...common}
-          agentId={route.kind === "edit-agent" ? route.agentId : null}
-          workspaceName={workspace.name}
-          go={go}
-          guardLeave={guardLeave}
-          onTry={onTryAgent}
-          // Library → Tools is the Owners' (#390): anyone else would land on Page not found.
-          canOpenTools={workspace.role === "owner"}
         />
       );
     case "collections":
