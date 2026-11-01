@@ -85,8 +85,17 @@ export async function addRoomAgent(
         const lacking = new Set(
           entering.activeMembers.flatMap((member) => missingCollections(member, entering.newCollectionIds)),
         );
-        const collections = entering.collections.filter((collection) => lacking.has(collection.collectionId));
-        return err({ code: "members_without_access", userIds: decision.userIds, collections });
+        // ADR-0082: the person adding the agent learns the names of the Collections they read alone, as an admin of
+        // the Room they are an active member of it, with their own facts among the members'.
+        const unread = new Set(
+          entering.activeMembers
+            .filter((member) => member.userId === auth.userId)
+            .flatMap((member) => missingCollections(member, entering.newCollectionIds)),
+        );
+        const missing = entering.collections.filter((collection) => lacking.has(collection.collectionId));
+        const collections = missing.filter((collection) => !unread.has(collection.collectionId));
+        const hiddenCollectionCount = missing.length - collections.length;
+        return err({ code: "members_without_access", userIds: decision.userIds, collections, hiddenCollectionCount });
       },
       change: async (tx) => {
         const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);

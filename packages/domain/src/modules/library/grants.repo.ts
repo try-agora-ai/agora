@@ -105,6 +105,29 @@ export async function lockGrantsOfPerson(tx: Tx, auth: AuthContext, userId: stri
 }
 
 /**
+ * #754 (ADR-0054): who of `userIds` holds an active grant to each of `collectionIds`, those grants held `FOR SHARE`
+ * until the transaction ends, in one call, by grant id: a grant or a revoke of another grant of the same person waits
+ * in the same order, never in the opposite one.
+ */
+export async function holdGrantsTo(
+  tx: Tx,
+  auth: AuthContext,
+  collectionIds: readonly string[],
+  userIds: readonly string[],
+): Promise<Array<{ collectionId: string; userId: string }>> {
+  return lockGrants(
+    tx,
+    and(
+      inWorkspace(collectionGrant.workspaceId, auth),
+      isActive,
+      inArray(collectionGrant.collectionId, [...collectionIds]),
+      inArray(collectionGrant.userId, [...userIds]),
+    ),
+    "share",
+  );
+}
+
+/**
  * The one way to lock grants (ADR-0054): by id, whatever the filter and the mode. A reader holding them `FOR SHARE`
  * and a change taking them `FOR UPDATE` meet at the first grant both want. In the table's order, a read could hold
  * a grant of a larger id while a change held a smaller one, each waiting for the other's (40P01).

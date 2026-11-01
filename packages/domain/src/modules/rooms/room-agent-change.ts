@@ -16,8 +16,14 @@ export type RoomAgentRefusal =
   | { code: "agent_not_in_room" }
   // #439: an archived Room takes no agent.
   | { code: "room_archived" }
-  // #754 (ADR-0082): the agent brings Collections these active members do not read; `collections`, which of them.
-  | { code: "members_without_access"; userIds: string[]; collections: NamedCollection[] }
+  // #754 (ADR-0082): the agent brings Collections these active members do not read; `collections`, those of them the
+  // person adding the agent reads, by name; `hiddenCollectionCount`, how many others, never named to them.
+  | {
+      code: "members_without_access";
+      userIds: string[];
+      collections: NamedCollection[];
+      hiddenCollectionCount: number;
+    }
   | EventIdConflict;
 
 export type RoomAgentResult<E extends RoomAgentRefusal> = Result<{ event: RoomEvent; resent: boolean }, E>;
@@ -44,7 +50,10 @@ export function logRoomAgentChange(
     // #754: how many people lack access, and to how many Collections, never who nor which by name.
     const missing =
       outcome.error.code === "members_without_access"
-        ? { missingCount: outcome.error.userIds.length, collectionCount: outcome.error.collections.length }
+        ? {
+            missingCount: outcome.error.userIds.length,
+            collectionCount: outcome.error.collections.length + outcome.error.hiddenCollectionCount,
+          }
         : {};
     deps.logger.info("room agent change refused", { ...fields, reason: outcome.error.code, ...missing });
   }

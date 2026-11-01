@@ -132,6 +132,9 @@ export const Problem = z.strictObject({
   roomCount: z.number().int().positive().optional(),
   // An extension member of `collection_in_use` (#754, ADR-0082): how many agents know the Collection now.
   agentCount: z.number().int().positive().optional(),
+  // An extension member of `members_without_access` when an agent brings them (#754): how many of the Collections
+  // its members lack are not named, because the person adding the agent does not read them.
+  hiddenCollectionCount: z.number().int().positive().optional(),
   // An extension member of `source_in_use` (#316): how many of those Collections are linked to a Room.
   collectionCount: z.number().int().positive().optional(),
   // An extension member of `members_without_access` (#301): the active members of the Room who lack access.

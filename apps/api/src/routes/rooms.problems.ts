@@ -190,10 +190,14 @@ export function roomAgentProblem(error: RoomAgentError): ProblemInput<404 | 403 
         title: "Members without access",
         detail: "Members of the Room cannot read what this agent knows.",
         userIds: error.userIds.map((userId) => toPublicId("user", userId)),
-        collections: error.collections.map((collection) => ({
-          collectionId: toPublicId("collection", collection.collectionId),
-          name: collection.name,
-        })),
+        // ADR-0082: by name only those the person adding the agent reads; the others counted.
+        ...(error.collections.length > 0 && {
+          collections: error.collections.map((collection) => ({
+            collectionId: toPublicId("collection", collection.collectionId),
+            name: collection.name,
+          })),
+        }),
+        extensions: error.hiddenCollectionCount > 0 ? { hiddenCollectionCount: error.hiddenCollectionCount } : {},
       };
     default:
       return assertNever(error);
@@ -226,6 +230,14 @@ export function roomCollectionProblem(error: RoomCollectionError): ProblemInput<
         detail: "The Room already uses this Collection.",
       };
     // #301: the admin sees who needs access first; the web names them from `userIds`.
+    // #754: the Collection stays while an agent of the Room keeps it.
+    case "collection_kept_by_agent":
+      return {
+        status: 409,
+        code: "collection_in_use",
+        title: "An agent keeps this Collection",
+        detail: "An agent of the Room brought this Collection. Take the agent out of the Room first.",
+      };
     case "members_without_access":
       return {
         status: 409,

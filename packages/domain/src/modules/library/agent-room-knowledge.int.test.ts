@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { holdingWorkspace, lockWaiters, startAndWait } from "../../testing/locks.ts";
+import { holdingCollection, holdingWorkspace, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, memberOfRoom } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
@@ -25,8 +25,11 @@ import { createCollection } from "./create-collection.ts";
 import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { linkCollection } from "./link-collection.ts";
+import { listCollections } from "./list-collections.ts";
 import { removeCollection } from "./remove-collection.ts";
+import { revokeAccess } from "./revoke-access.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
+import { unlinkCollection } from "./unlink-collection.ts";
 
 // #754 (ADR-0082): an agent brings the Collections it knows into a Room as it enters, and takes them out as it leaves.
 
@@ -124,6 +127,7 @@ it("an agent whose Collection an active member does not read is refused, naming 
       code: "members_without_access",
       userIds: [member.userId],
       collections: [{ collectionId: pricing, name: "Pricing" }],
+      hiddenCollectionCount: 0,
     },
   });
   expect(await listRoomAgentIds(deps.db, owner, roomId)).toEqual([]);
@@ -392,4 +396,119 @@ it("an admin who leaves the Room while the entry waits for its lock gets the Roo
   }
 
   expect(await entering.pending).toEqual({ ok: false, error: { code: "room_not_found" } });
+});
+
+// fails if: the refusal names, to an admin who does not read it, a Collection the agent brings (ADR-0082, B1 of the
+// review of #754)
+it("the refusal names only the Collections the admin adding the agent reads, and counts the others", async () => {
+  const deps = newDeps();
+  const { owner, sales, pricing } = await acme(deps);
+  const admin = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
+  const member = (await personIn(deps, owner.workspaceId, cal, "member")).auth;
+  await grantAccess(deps, owner, { collectionId: sales, userId: admin.userId });
+  await grantAccess(deps, owner, { collectionId: pricing, userId: member.userId });
+  const room = await createRoom(deps, admin, { name: "Launch" });
+  if (!room.ok) throw new Error(room.error.code);
+  const joined = await addRoomMember(
+    deps,
+    admin,
+    { roomId: room.value.id, eventId: randomUUID(), userId: member.userId },
+    entryAccess,
+  );
+  expect(joined.ok).toBe(true);
+  const atlas = await agentOf(deps, owner, "Atlas", [sales, pricing]);
+
+  const refused = await add(deps, admin, room.value.id, atlas);
+
+  expect(refused).toEqual({
+    ok: false,
+    error: {
+      code: "members_without_access",
+      userIds: [admin.userId, member.userId],
+      collections: [{ collectionId: sales, name: "Sales playbook" }],
+      hiddenCollectionCount: 1,
+    },
+  });
+});
+
+/** Runs `race` while a test connection holds `FOR UPDATE` on the person's grant to the Collection. */
+async function holdingGrant<T>(collectionId: string, userId: string, race: () => Promise<T>): Promise<T> {
+  const holder = await testWorker().db.$client.connect();
+  try {
+    await holder.query("begin");
+    await holder.query(
+      "select id from collection_grant where collection_id = $1 and user_id = $2 and status = 'active' for update",
+      [collectionId, userId],
+    );
+    const raced = await race();
+    await holder.query("rollback");
+    return raced;
+  } finally {
+    holder.release();
+  }
+}
+
+// fails if: an entry holds a member's grants in the order of their Collections, not of the grants, and a revoke of
+// another grant of the same person, locking them by id, deadlocks with it (B2 of the review of #754, ADR-0054)
+it("an entry and a revoke of another grant of the same member take the grants in one order, and both go through", async () => {
+  const deps = newDeps();
+  const { owner, roomId, sales } = await acme(deps);
+  const docs = await collectionOf(deps, owner, "Docs");
+  const wiki = await collectionOf(deps, owner, "Wiki");
+  const member = await memberOfRoom(deps, owner, roomId, cal);
+  // Granted Docs before Sales: the grant to Docs has the smaller id, Sales the smaller Collection id.
+  for (const collectionId of [docs, sales, wiki]) {
+    expect((await grantAccess(deps, owner, { collectionId, userId: member.userId })).ok).toBe(true);
+  }
+  const atlas = await agentOf(deps, owner, "Atlas", [sales, docs]);
+
+  const { entering, revoking } = await holdingGrant(sales, member.userId, async () => {
+    const entering = await startAndWait(1, () => add(deps, owner, roomId, atlas));
+    const revoking = await startAndWait(2, () =>
+      revokeAccess(deps, owner, { collectionId: wiki, userId: member.userId }),
+    );
+    return { entering, revoking };
+  });
+
+  expect((await entering.pending).ok).toBe(true);
+  expect((await revoking.pending).ok).toBe(true);
+});
+
+// fails if: an entry decides on a grant in progress without waiting for it, refusing an agent the member is being
+// granted access to
+it("an entry waits for a grant in progress to the Collection the agent brings, and then lets the agent in", async () => {
+  const deps = newDeps();
+  const { owner, roomId, pricing } = await acme(deps);
+  const member = await memberOfRoom(deps, owner, roomId, cal);
+  const atlas = await agentOf(deps, owner, "Atlas", [pricing]);
+
+  const { granting, entering } = await holdingCollection(pricing, async () => {
+    const granting = await startAndWait(1, () =>
+      grantAccess(deps, owner, { collectionId: pricing, userId: member.userId }),
+    );
+    const entering = await startAndWait(2, () => add(deps, owner, roomId, atlas));
+    return { granting, entering };
+  });
+
+  expect((await granting.pending).ok).toBe(true);
+  expect((await entering.pending).ok).toBe(true);
+});
+
+// fails if: an admin's unlink says a Collection left the Room while an agent keeps it there, or Library counts one
+// Room twice for two agents that brought the same Collection to it
+it("an admin's unlink of a Collection an agent keeps is refused, and Library counts its Room once", async () => {
+  const deps = newDeps();
+  const { owner, roomId, sales } = await acme(deps);
+  for (const name of ["Atlas", "Scout"]) {
+    expect((await add(deps, owner, roomId, await agentOf(deps, owner, name, [sales]))).ok).toBe(true);
+  }
+  expect((await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales })).ok).toBe(true);
+  const seq = await lastSeq(deps, owner, roomId);
+
+  const unlinked = await unlinkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales });
+
+  expect(unlinked).toEqual({ ok: false, error: { code: "collection_kept_by_agent" } });
+  expect(await eventsAfter(deps, owner, roomId, seq)).toEqual([]);
+  const { collections } = await listCollections(deps, owner);
+  expect(collections.find((collection) => collection.id === sales)?.roomCount).toBe(1);
 });

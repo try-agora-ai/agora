@@ -211,7 +211,8 @@ export async function countCollectionReach(db: Db | Tx, auth: AuthContext): Prom
     .select({
       id: collection.id,
       peopleWithAccess: countDistinct(collectionGrant.id),
-      roomCount: countDistinct(roomCollection.id),
+      // #754: a Collection two agents brought to one Room is in one Room.
+      roomCount: countDistinct(roomCollection.roomId),
     })
     .from(collection)
     .leftJoin(

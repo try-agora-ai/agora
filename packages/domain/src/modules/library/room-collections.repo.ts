@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -263,4 +263,27 @@ export async function holdRoomCollections(tx: Tx, auth: AuthContext, roomId: str
     )
     .orderBy(asc(collection.id))
     .for("share", { of: collection });
+}
+
+/** #754: whether an agent of the Room brought the Collection into it, and keeps it there now. */
+export async function isCollectionBroughtByAgent(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  collectionId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: roomCollection.id })
+    .from(roomCollection)
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        eq(roomCollection.collectionId, collectionId),
+        isNotNull(roomCollection.agentId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
 }
