@@ -1,6 +1,6 @@
 import type { AgentAssistBody, AgentAssistResponse } from "@agora/contracts";
 import { Sparkles } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type ApiClient, type ApiFailure, assistAgent } from "@/lib/api.ts";
 import { Composer, type ComposerHandle } from "./composer.tsx";
@@ -13,7 +13,8 @@ export type AgentSuggestion = AgentAssistResponse["suggestions"][number];
 /** A suggestion as its card shows it: what it changes, and for the instructions the text before and after. */
 export type SuggestionView = { label: string; detail: string; before?: string; after?: string };
 
-type Card = { key: string; suggestion: AgentSuggestion; applied: boolean };
+/** A card; once applied, it keeps what it showed then, since the form now holds the suggestion. */
+type Card = { key: string; suggestion: AgentSuggestion; applied: SuggestionView | null };
 type Turn = { key: string; from: "person"; text: string } | { key: string; from: "metis"; text: string; cards: Card[] };
 
 /** Metis's first message, written here: it calls no model (ADR-0083), as Dust's Sidekick opens. */
@@ -56,7 +57,7 @@ export function useMetisConversation({
     });
     setPending(false);
     if (result.ok) {
-      const cards = result.value.suggestions.map((suggestion) => ({ key: nextKey(), suggestion, applied: false }));
+      const cards = result.value.suggestions.map((suggestion) => ({ key: nextKey(), suggestion, applied: null }));
       setTurns([...conversation, { key: nextKey(), from: "metis", text: result.value.text, cards }]);
     } else if (result.failure === "unauthenticated") onSignedOut();
     else setError(result.failure === "refused" ? result.message : failureText(result.failure));
@@ -76,8 +77,8 @@ export function useMetisConversation({
     retry() {
       void send(turns);
     },
-    /** A card applied stays, marked; a card dismissed leaves. */
-    settle(key: string, applied: boolean) {
+    /** A card applied (`applied`, what it showed) stays, marked; a card dismissed (`null`) leaves. */
+    settle(key: string, applied: SuggestionView | null) {
       setTurns((current) =>
         current.map((turn) =>
           turn.from === "person"
@@ -135,7 +136,7 @@ function SuggestionCard({
           <dd className={text}>{view.after}</dd>
         </dl>
       )}
-      {card.applied ? (
+      {card.applied !== null ? (
         <p role="status" className="text-xs leading-normal text-muted-foreground">
           Applied. Review changes to save it.
         </p>
@@ -170,9 +171,15 @@ export function MetisTab({
   onApply: (suggestion: AgentSuggestion) => void;
 }) {
   const composer = useRef<ComposerHandle>(null);
+  const section = useRef<HTMLElement>(null);
   const { turns, pending, error } = conversation;
+  // Opened, the tab is ready to write to Metis: after the editor gave its title the focus, as an effect runs after it.
+  // On a narrow screen the panel is not shown; focusing what is not shown does nothing, and the title keeps it.
+  useEffect(() => {
+    section.current?.querySelector("textarea")?.focus();
+  }, []);
   return (
-    <section aria-label="Metis" className="flex h-full flex-col gap-3 px-6 py-6">
+    <section ref={section} aria-label="Metis" className="flex h-full flex-col gap-3 px-6 py-6">
       <ol aria-label="Conversation with Metis" className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
         <li className="flex flex-col gap-2">
           <MetisName />
@@ -193,12 +200,14 @@ export function MetisTab({
                     <SuggestionCard
                       key={card.key}
                       card={card}
-                      view={viewOf(card.suggestion)}
+                      view={card.applied ?? viewOf(card.suggestion)}
                       onApply={() => {
+                        // What the card showed before the form takes the suggestion.
+                        const shown = viewOf(card.suggestion);
                         onApply(card.suggestion);
-                        conversation.settle(card.key, true);
+                        conversation.settle(card.key, shown);
                       }}
-                      onDismiss={() => conversation.settle(card.key, false)}
+                      onDismiss={() => conversation.settle(card.key, null)}
                     />
                   ))}
                 </ul>

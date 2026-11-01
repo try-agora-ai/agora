@@ -141,6 +141,7 @@ it("asking for a pricing agent brings suggestions, and Apply fills the form with
   for (const label of ["Instructions", "Name", "Description", "Model", "Tools", "Skills", "Knowledge"]) {
     fireEvent.click(within(card(label)).getByRole("button", { name: "Apply" }));
     expect(within(card(label)).getByRole("status")).toHaveTextContent("Applied. Review changes to save it.");
+    expect(within(card(label)).queryByText("Already as suggested")).toBeNull();
     expect(within(card(label)).queryByRole("button", { name: "Apply" })).toBeNull();
   }
 
@@ -187,6 +188,9 @@ it("on an agent that exists, the instructions card shows its text before, and Re
   const instructions = await within(metis()).findByRole("listitem", { name: "Suggestion: Instructions" });
   expect(within(instructions).getByText("Be brief.")).toBeVisible();
   fireEvent.click(within(instructions).getByRole("button", { name: "Apply" }));
+  // Applied, the card keeps what it replaced, though the form now holds the suggestion.
+  expect(within(instructions).getByText("Be brief.")).toBeVisible();
+  expect(within(instructions).getByText(INSTRUCTIONS)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
 
   const review = await screen.findByRole("dialog", { name: "Review changes" });
