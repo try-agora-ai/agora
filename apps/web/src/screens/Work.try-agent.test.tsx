@@ -75,7 +75,7 @@ it("creating an agent offers Try it in a Room, which opens Test <agent> with the
     "POST /api/rooms": { status: 201, body: TEST_ROOM },
     [`POST /api/rooms/${TEST_ROOM.id}/agents`]: ADDED,
   });
-  await screen.findByRole("heading", { level: 1, name: "New agent" });
+  await screen.findByRole("form", { name: "Create new agent" });
   expect(within(panel()).queryByRole("button", { name: "Try it in a Room" })).toBeNull();
 
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Scout" } });

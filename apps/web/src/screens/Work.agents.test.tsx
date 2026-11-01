@@ -140,7 +140,7 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   await screen.findByRole("listitem", { name: "Atlas" });
 
   fireEvent.click(screen.getByRole("button", { name: "New agent" }));
-  const form = await screen.findByRole("form", { name: "New agent" });
+  const form = await screen.findByRole("form", { name: "Create new agent" });
   fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Análise de Mercado" } });
   fireEvent.change(within(form).getByLabelText("Instructions"), { target: { value: "Be brief." } });
   await within(form).findByRole("option", { name: "GPT-5" });
@@ -148,7 +148,7 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   fireEvent.click(within(form).getByRole("button", { name: "Save" }));
   // #649: saving opens the editor of the agent created; back from it, the list has the agent.
   expect(await screen.findByRole("heading", { level: 1, name: "Edit Análise de Mercado" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
   expect(await screen.findByRole("listitem", { name: "Análise de Mercado" })).toBeVisible();
   expect(api.bodies).toEqual([

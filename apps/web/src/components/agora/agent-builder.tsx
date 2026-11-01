@@ -6,8 +6,8 @@ import {
   type AgentToolChoiceListResponse,
   type ModelListResponse,
 } from "@agora/contracts";
-import { Bot, ChevronDown, ChevronLeft, MessageSquare } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Bot, ChevronDown, MessageSquare } from "lucide-react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,7 @@ import {
   textChange,
 } from "./configuration-changes.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
@@ -83,9 +84,9 @@ const DESCRIPTION_MAX = AgentBody.shape.description.maxLength ?? 160;
 const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0 md:text-sm";
 
 /**
- * #431: New agent and Edit, a page of their own as the builder of the Dust draws it (ADR-0079, captures 06 and 07 of
- * the journeys, agent-builder.tsx of the prototype): the form on the left, the agent's summary on the right, Cancel and
- * Save at the foot. The agent is read from the catalog, which says who may create and manage it; anyone else reads
+ * #431: New agent and Edit, as the builder of the Dust draws it (ADR-0079, captures 06 and 07 of the journeys); #741, one
+ * surface over the whole screen, with its own address: the form on the left, the side panel with the agent's Summary on
+ * the right, Cancel and Review changes at the foot. The agent is read from the catalog, which says who may create and manage it; anyone else reads
  * Agent not found, as the API would answer them.
  */
 export function AgentBuilder({ agentId, ...common }: Props) {
@@ -107,31 +108,34 @@ export function AgentBuilder({ agentId, ...common }: Props) {
     },
   );
 
-  if (opened === null || opened === "not-found") {
-    return (
-      <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-        {common.banner}
-        {loadError !== null ? (
-          <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} className="m-7" />
-        ) : opened === null ? (
-          <Skeleton className="m-7 h-13" />
-        ) : (
-          <div className="flex flex-1 items-center justify-center">
-            <WorkEmptyState
-              icon={Bot}
-              title="Agent not found"
-              description="This agent doesn't exist, or you can't edit it."
-            >
-              <Button variant="outline" onClick={() => go(AGENTS_PATH)}>
-                Back to agents
-              </Button>
-            </WorkEmptyState>
-          </div>
-        )}
-      </div>
-    );
-  }
-  return <BuilderForm {...common} agent={opened.agent} />;
+  // The same surface while the agent is read and once it is: it keeps what opened it, to give it the focus back.
+  return (
+    <EditorSurface onClose={() => go(AGENTS_PATH)}>
+      {opened === null || opened === "not-found" ? (
+        <EditorLayout title={agentId === null ? "Create new agent" : "Edit agent"} banner={common.banner}>
+          {loadError !== null ? (
+            <LoadError message={loadError} pending={reading.pending} onRetry={reading.retry} className="m-7" />
+          ) : opened === null ? (
+            <Skeleton className="m-7 h-13" />
+          ) : (
+            <div className="flex flex-1 items-center justify-center">
+              <WorkEmptyState
+                icon={Bot}
+                title="Agent not found"
+                description="This agent doesn't exist, or you can't edit it."
+              >
+                <Button variant="outline" onClick={() => go(AGENTS_PATH)}>
+                  Back to agents
+                </Button>
+              </WorkEmptyState>
+            </div>
+          )}
+        </EditorLayout>
+      ) : (
+        <BuilderForm {...common} agent={opened.agent} />
+      )}
+    </EditorSurface>
+  );
 }
 
 function BuilderForm({
@@ -220,10 +224,6 @@ function BuilderForm({
     });
     return () => controller.abort();
   }, [client, agentId, reviewOpen, onSignedOut]);
-
-  // A page opened from a button: the focus goes to its title, so the keyboard and a screen reader start there.
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => titleRef.current?.focus(), []);
 
   // A move inside Work with unsaved changes waits for Discard changes?; closing the tab asks the browser's question.
   useEffect(() => {
@@ -366,34 +366,33 @@ function BuilderForm({
     "aria-invalid": errors[key] !== undefined,
     "aria-describedby": `agent-${key}-hint`,
   });
-  const title = agent === null ? "New agent" : `Edit ${agent.name}`;
+  const title = agent === null ? "Create new agent" : `Edit ${agent.name}`;
   const section = "flex flex-col gap-3";
   const heading = "text-sm leading-normal font-semibold";
 
   return (
-    <div className="flex h-svh flex-col">
-      <header className="flex items-center gap-2 border-b border-border px-5 py-3">
-        <Button variant="ghost" size="icon" aria-label="Back to agents" onClick={() => go(AGENTS_PATH)}>
-          <ChevronLeft aria-hidden />
-        </Button>
-        <h1
-          ref={titleRef}
-          id="agent-builder-title"
-          tabIndex={-1}
-          className="text-base leading-6 font-semibold outline-none"
-        >
-          {title}
-        </h1>
-        {dirty && <span className="text-xs leading-normal text-muted-foreground">Unsaved changes</span>}
-      </header>
-      {banner && <div className="px-7 pt-4">{banner}</div>}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_22rem]">
-        <form
-          aria-labelledby="agent-builder-title"
-          noValidate
-          onSubmit={submit}
-          className="flex min-h-0 flex-col border-r border-border"
-        >
+    <EditorLayout
+      title={title}
+      banner={banner}
+      tabs={[
+        {
+          label: "Summary",
+          content: (
+            <AgentSummary
+              name={draft.name}
+              description={draft.description}
+              model={draft.model === "" ? null : modelName(draft.model)}
+              tools={toolIds.length}
+              saved={agent && { id: agent.id, name: agent.name }}
+              onTry={onTry}
+            />
+          ),
+        },
+      ]}
+    >
+      {/* No box of its own: the form fills the editor's column. */}
+      <div className="contents">
+        <form aria-label={title} noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
             <div className="mx-auto flex max-w-170 flex-col gap-8">
               <section className={section}>
@@ -501,23 +500,16 @@ function BuilderForm({
               Cancel
             </Button>
             <div className="flex items-center gap-3">
+              {dirty && <span className="text-xs leading-normal text-muted-foreground">Unsaved changes</span>}
               {submitError !== null && reviewing === null && <Notice>{submitError}</Notice>}
-              {/* An agent that exists has nothing to review until something changed. */}
+              {/* An agent that exists has nothing to review until something changed; a new one is created at once. */}
               <Button type="submit" disabled={submitting || (agent !== null && !dirty)}>
                 {submitting && reviewing === null && <Spinner aria-hidden="true" />}
-                Save
+                {agent === null ? "Save" : "Review changes"}
               </Button>
             </div>
           </footer>
         </form>
-        <AgentSummary
-          name={draft.name}
-          description={draft.description}
-          model={draft.model === "" ? null : modelName(draft.model)}
-          tools={toolIds.length}
-          saved={agent && { id: agent.id, name: agent.name }}
-          onTry={onTry}
-        />
       </div>
       <FormDialog
         open={reviewing !== null}
@@ -550,7 +542,7 @@ function BuilderForm({
         submitting={false}
         submitError={null}
       />
-    </div>
+    </EditorLayout>
   );
 }
 
@@ -626,7 +618,7 @@ function AgentSummary({
     }
   }
   return (
-    <aside aria-label="Agent summary" className="flex flex-col gap-4 overflow-y-auto bg-muted/40 px-6 py-8">
+    <aside aria-label="Agent summary" className="flex min-h-full flex-col gap-4 bg-muted/40 px-6 py-8">
       <div className="flex flex-col items-center gap-2 text-center">
         {shown === "" ? (
           <span className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground">

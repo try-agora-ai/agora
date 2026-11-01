@@ -223,7 +223,7 @@ it("Agents loads models only in its form and retries them without losing the dra
   await screen.findByRole("button", { name: "New agent" });
   expect(api.api.requests).not.toContain("GET /api/agents/models");
   fireEvent.click(screen.getByRole("button", { name: "New agent" }));
-  const form = within(await screen.findByRole("form", { name: "New agent" }));
+  const form = within(await screen.findByRole("form", { name: "Create new agent" }));
   fireEvent.change(form.getByLabelText("Name"), { target: { value: "My draft" } });
   expect(await form.findByRole("alert")).toHaveTextContent(MESSAGE);
   const before = api.api.requests.length;

@@ -1,0 +1,120 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { expect, it } from "vitest";
+import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
+
+// #741: the editor of an agent (and later of a Skill) as Dust's builder (journeys/dust/06-builder-sidekick.jpg): one
+// surface over the whole screen, the form on the left, a side panel of tabs on the right that folds away.
+
+function Editor({
+  onClose = () => undefined,
+  panel = true,
+  banner,
+}: {
+  onClose?: () => void;
+  panel?: boolean;
+  banner?: string;
+}) {
+  return (
+    <EditorSurface onClose={onClose}>
+      <EditorLayout
+        title="Edit Atlas"
+        banner={banner && <p role="status">{banner}</p>}
+        tabs={panel ? [{ label: "Summary", content: <p>Atlas, as people see it</p> }] : undefined}
+      >
+        <form aria-label="Edit Atlas">
+          <input aria-label="Name" />
+        </form>
+      </EditorLayout>
+    </EditorSurface>
+  );
+}
+
+/** A page with the button that opens the editor, as Library → Agents has "New agent". */
+function Page() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        New agent
+      </button>
+      {open && <Editor onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+const panel = () => screen.queryByRole("tabpanel", { name: "Summary" });
+
+// fails if: the editor is not a dialog named by its title, or its title is not where the focus starts
+it("is a dialog named by its title, which takes the focus", () => {
+  render(<Editor />);
+
+  const dialog = screen.getByRole("dialog", { name: "Edit Atlas" });
+  const title = within(dialog).getByRole("heading", { level: 1, name: "Edit Atlas" });
+  expect(title).toHaveFocus();
+  // Focusable from a script only: Tab does not stop on it.
+  expect(title).toHaveAttribute("tabindex", "-1");
+  expect(within(dialog).getByRole("form", { name: "Edit Atlas" })).toBeVisible();
+});
+
+// fails if: the X or Esc does not ask the editor's owner to close it (who asks Discard changes? first)
+it("the X and Esc ask to close", () => {
+  let asked = 0;
+  render(<Editor onClose={() => asked++} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+  expect(asked).toBe(2);
+});
+
+// fails if: the panel does not start open with its tab, cannot be folded away and opened again, or says neither
+it("the side panel starts open on Summary, and folds away and back", () => {
+  render(<Editor />);
+
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  expect(panel()).toHaveTextContent("Atlas, as people see it");
+  const hide = screen.getByRole("button", { name: "Hide panel" });
+  expect(hide).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(hide);
+
+  expect(panel()).toBeNull();
+  expect(screen.queryByRole("tab")).toBeNull();
+  const show = screen.getByRole("button", { name: "Show panel" });
+  expect(show).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(show);
+
+  expect(panel()).toHaveTextContent("Atlas, as people see it");
+  expect(screen.queryByRole("button", { name: "Show panel" })).toBeNull();
+});
+
+// fails if: an editor without tabs shows an empty panel or a button for it
+it("without tabs, has no panel", () => {
+  render(<Editor panel={false} />);
+
+  expect(screen.queryByRole("tablist")).toBeNull();
+  expect(screen.queryByRole("button", { name: /panel/ })).toBeNull();
+});
+
+// fails if: the page behind stays reachable while the editor is open, or the focus does not go back to what opened it
+it("keeps the page behind out of reach, and gives the focus back to what opened it", async () => {
+  render(<Page />);
+  const opener = screen.getByRole("button", { name: "New agent" });
+  opener.focus();
+  fireEvent.click(opener);
+
+  expect(screen.getByRole("dialog", { name: "Edit Atlas" })).toBeVisible();
+  expect(opener.closest('[aria-hidden="true"]')).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // Radix gives the focus back once the dialog has gone, a task later.
+  await waitFor(() => expect(opener).toHaveFocus());
+});
+
+// fails if: the connection band does not show under the title (#121)
+it("shows the band it is given under the title", () => {
+  render(<Editor banner="Reconnecting…" />);
+
+  expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent("Reconnecting…");
+});
