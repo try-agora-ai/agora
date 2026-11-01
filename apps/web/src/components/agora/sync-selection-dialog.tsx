@@ -243,7 +243,7 @@ export function SyncSelectionDialog({
         open
         onClose={() => onSaved(saved)}
         title={`Syncing from ${provider}`}
-        description="Agora is syncing what you chose. Rooms and agents search it once it is in a Collection."
+        description="Agora is syncing what you chose. Agents search it once it is in a Collection."
         submitLabel="Create a Collection from it"
         cancelLabel="Not now"
         onSubmit={onCreateCollection}

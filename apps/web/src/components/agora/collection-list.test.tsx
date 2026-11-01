@@ -258,9 +258,7 @@ it("an Owner without Collections reads that they gather what Connections sync, a
 
   expect(await screen.findByRole("heading", { name: "No Collections yet" })).toBeInTheDocument();
   expect(
-    screen.getByText(
-      "A Collection gathers pages, folders and files that Connections sync, for Rooms and agents to search.",
-    ),
+    screen.getByText("A Collection gathers pages, folders and files that Connections sync, for agents to search."),
   ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Go to Connections" }));
   expect(opened).toEqual(["connections"]);

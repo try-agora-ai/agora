@@ -163,7 +163,7 @@ export function CollectionList({
               owner ? (
                 <LibraryEmpty
                   title="No Collections yet"
-                  description="A Collection gathers pages, folders and files that Connections sync, for Rooms and agents to search."
+                  description="A Collection gathers pages, folders and files that Connections sync, for agents to search."
                 >
                   <Button variant="outline" onClick={onOpenConnections}>
                     Go to Connections

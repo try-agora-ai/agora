@@ -317,9 +317,7 @@ it("after Start syncing, Create a Collection from it opens New collection with w
   fireEvent.click(within(dialog).getByRole("button", { name: "Start syncing" }));
 
   const end = await screen.findByRole("dialog", { name: "Syncing from Notion" });
-  expect(end).toHaveTextContent(
-    "Agora is syncing what you chose. Rooms and agents search it once it is in a Collection.",
-  );
+  expect(end).toHaveTextContent("Agora is syncing what you chose. Agents search it once it is in a Collection.");
   fireEvent.click(within(end).getByRole("button", { name: "Create a Collection from it" }));
 
   await waitFor(() => expect(window.location.pathname).toBe(`/library/collections/new/from/${NOTION.id}`));
