@@ -493,6 +493,8 @@ it("an Owner reads which Collections hold a Connection; a member and another wor
     const refused = await usedBy(session);
     expect([refused.status, (await Problem.parseAsync(await refused.json())).code]).toEqual([404, "not_found"]);
   }
+});
+
 // #739: New collection from a Connection sends the roots it syncs under the data source the web finds by the
 // Connection's name and kind, through the existing route.
 
