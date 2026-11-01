@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import {
   ConversationListQuery,
   ConversationListResponse,
+  ConversationParam,
+  ConversationResponse,
   CreateConversationBody,
   RenameConversationBody,
 } from "./conversations.ts";
@@ -41,4 +43,18 @@ it("a page brings 30 conversations by default, from 1 to 50, before a Room's id"
 it("the list takes untitled conversations and no next page", () => {
   const conversation = { id: room, title: null, createdAt: "2026-03-01T10:00:00.000Z" };
   expect(ConversationListResponse.parse({ conversations: [conversation] })).toEqual({ conversations: [conversation] });
+});
+
+// fails if: the route takes an id that is not a Room's, or the opened conversation answers without a whole `lastSeq`
+it("a conversation is addressed by a Room's id and opens with its last seq", () => {
+  expect(ConversationParam.parse({ conversationId: room })).toEqual({ conversationId: room });
+  expect(ConversationParam.safeParse({}).success).toBe(false);
+  expect(ConversationParam.safeParse({ conversationId: "agent_0199e5c2-7f3a-7b4c-8d5e-000000000001" }).success).toBe(
+    false,
+  );
+  const opened = { id: room, title: "Launch", createdAt: "2026-03-01T10:00:00.000Z" };
+  expect(ConversationResponse.parse({ ...opened, lastSeq: 0 })).toEqual({ ...opened, lastSeq: 0 });
+  expect(ConversationResponse.safeParse(opened).success).toBe(false);
+  expect(ConversationResponse.safeParse({ ...opened, lastSeq: -1 }).success).toBe(false);
+  expect(ConversationResponse.safeParse({ ...opened, lastSeq: 1.5 }).success).toBe(false);
 });
