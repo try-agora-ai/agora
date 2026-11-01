@@ -75,7 +75,11 @@ async function connect(page: Page, source: "Notion" | "Google Drive", root: stri
   await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   // #426: a provider not connected yet is added from Add Connection, not from a row of its own.
   await page.getByRole("button", { name: "Add Connection" }).click();
-  await page.getByRole("menuitem", { name: new RegExp(`^${source}`) }).click();
+  await page
+    .getByRole("dialog", { name: "Add connections" })
+    .getByRole("listitem", { name: source })
+    .getByRole("button")
+    .click();
   const provider = source === "Notion" ? "Notion" : "Google";
   const continueToProvider = () =>
     page
@@ -422,5 +426,21 @@ test("Add tool sits where the approved screens put it, at 1440 × 900, in each s
 
   await setUp.getByRole("button", { name: "Cancel" }).click();
   await expect(setUp).toBeHidden();
+  await helena.context.close();
+});
+
+// fails if: Add Connection's catalog does not sit and measure as Add tools does at 1440 × 900, the same catalog dialog
+// (#738). Its Connect over it, and Back, are the screen tests' (the demo before connected the providers here).
+test("Add connections sits and measures as Add tools", async ({ browser }, testInfo) => {
+  const helena = await signedIn(browser, "Helena Prado");
+  await helena.page.setViewportSize({ width: 1440, height: 900 });
+  await openSidebarPage(helena.page, "Library", "Connections");
+  await expect(helena.page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+  await helena.page.getByRole("button", { name: "Add Connection" }).click();
+
+  const add = helena.page.getByRole("dialog", { name: "Add connections" });
+  await expect(add.getByRole("listitem")).toHaveCount(3);
+  expect(await settledBox(add)).toEqual({ top: 40, width: 760, height: 760 });
+  await add.screenshot({ path: testInfo.outputPath("add-connections.png") });
   await helena.context.close();
 });
