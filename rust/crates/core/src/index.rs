@@ -492,12 +492,14 @@ impl ChunkIndex {
         Ok(())
     }
 
-    /// The nearest chunks inside the filter. There is no search without one.
+    /// The nearest chunks inside the filter, by score, `limit` of them after the first `offset`. There is no search
+    /// without a filter.
     pub async fn search(
         &self,
         filter: &SearchFilter,
         vector: Vec<f32>,
-        top_k: u64,
+        offset: u64,
+        limit: u64,
     ) -> Result<Vec<IndexHit>, IndexError> {
         let response = self
             .client
@@ -505,7 +507,8 @@ impl ChunkIndex {
                 QueryPointsBuilder::new(&self.collection)
                     .query(vector)
                     .filter(filter.to_qdrant())
-                    .limit(top_k)
+                    .offset(offset)
+                    .limit(limit)
                     .with_payload(true),
             )
             .await?;
