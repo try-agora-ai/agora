@@ -15,10 +15,10 @@ type ToolInRoomFacts = {
   /** Whether the run's agent version was given the Tool (P8): choosing it grants nothing by itself. */
   agentHasTool: boolean;
   /**
-   * #757 (ADR-0082): whether the agent is active in the Room; a suspended one uses no Tool there. Outside a run, where
-   * the Room's active agents are the ones asked about, always.
+   * #757 (ADR-0082): `false` for a run of an agent suspended in the Room, which uses no Tool there. Absent outside a
+   * run, where only the Room's active agents are asked about.
    */
-  agentActive: boolean;
+  agentActive?: boolean;
   /**
    * #755 (ADR-0082): the Collections the agent reaches in the Room now: in a run, those its agent brought (and an
    * admin's links, until K6); outside a run, where no agent is asked about, every Collection of the Room.
@@ -43,7 +43,7 @@ type ToolRefusalInRoom =
  */
 export function toolRefusalInRoom(facts: ToolInRoomFacts): ToolRefusalInRoom | null {
   const { tool } = facts;
-  if (!facts.agentActive) return "agent_not_active";
+  if (facts.agentActive === false) return "agent_not_active";
   if (!facts.agentHasTool) return "not_given";
   if (tool.status !== "active") return "retired";
   if (tool.needsReconnecting) return "needs_reconnecting";

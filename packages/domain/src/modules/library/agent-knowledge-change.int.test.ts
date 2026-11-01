@@ -20,6 +20,7 @@ import {
   listRoomAgentIds,
   listRoomEvents,
   postMessage,
+  removeRoomAgent,
 } from "../rooms/index.ts";
 import { beginGeneration, changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
@@ -328,4 +329,102 @@ it("a suspended agent's run uses no Tool in the Room, even one for the whole wor
   const after = await deps.db.transaction((tx) => listRoomTools(tx, owner, rooms.deals, agentId, toolIds));
 
   expect([before.map((tool) => tool.name), after]).toEqual([["Linear"], []]);
+});
+
+// fails if: an edit announces a Room it did not write in, announces one twice or not at all, or an identical save
+// announces or logs a change
+it("an edit announces each Room it wrote in once, with the Room's last seq; an identical save announces nothing", async () => {
+  const deps = newDeps();
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const roadmap = await collectionOf(deps, owner, "Roadmap");
+  const heard: unknown[] = [];
+  const probed = {
+    ...deps,
+    redis: {
+      ...deps.redis,
+      async publish(channel: string, message: string) {
+        heard.push(JSON.parse(message));
+        await deps.redis.publish(channel, message);
+      },
+    },
+  };
+  const edited = () => deps.logger.lines.filter((line) => line.msg === "agent edited").length;
+  expect((await knowing(probed, owner, agentId, [pricing])).ok).toBe(true);
+  const first = heard.splice(0);
+  const logged = edited();
+
+  // Cal reads Roadmap no more than Pricing: Deals keeps the agent suspended and writes nothing.
+  expect((await knowing(probed, owner, agentId, [roadmap])).ok).toBe(true);
+  const second = heard.splice(0);
+  expect((await knowing(probed, owner, agentId, [roadmap])).ok).toBe(true);
+
+  expect(first).toEqual(
+    [
+      { roomId: rooms.launch, seq: (await lastSeq(deps, owner, rooms.launch)) - 2 },
+      { roomId: rooms.deals, seq: await lastSeq(deps, owner, rooms.deals) },
+      { roomId: rooms.board, seq: (await lastSeq(deps, owner, rooms.board)) - 2 },
+    ].sort((a, b) => (a.roomId < b.roomId ? -1 : 1)),
+  );
+  expect(second).toEqual(
+    [
+      { roomId: rooms.launch, seq: await lastSeq(deps, owner, rooms.launch) },
+      { roomId: rooms.board, seq: await lastSeq(deps, owner, rooms.board) },
+    ].sort((a, b) => (a.roomId < b.roomId ? -1 : 1)),
+  );
+  expect(heard).toEqual([]);
+  expect([logged, edited()]).toEqual([1, 2]);
+});
+
+// fails if: a suspension blames a member for a Collection they read, or names a Collection the Room already has
+it("a suspension names only who lacks a new Collection, and only the Collections they lack", async () => {
+  const deps = newDeps();
+  const { owner, member, sales, pricing, agentId } = await acme(deps);
+  const dan = (
+    await personIn(deps, owner.workspaceId, { subject: "google-dan", email: "dan@acme.test", name: "Dan" }, "member")
+  ).auth;
+  for (const collectionId of [sales, pricing]) await grantAccess(deps, owner, { collectionId, userId: dan.userId });
+  const roomId = await roomOf(deps, owner, "Pipeline", [member, dan]);
+  expect((await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId })).ok).toBe(true);
+  const seq = await lastSeq(deps, owner, roomId);
+
+  expect((await knowing(deps, owner, agentId, [sales, pricing])).ok).toBe(true);
+
+  expect(await eventsAfter(deps, owner, roomId, seq)).toEqual([
+    ["agent.suspended", ["Pricing"], [member.userId]],
+    ["collection.removed", "Sales playbook"],
+  ]);
+});
+
+// fails if: a Collection another agent already brought to the Room raises its permissions' version again
+it("a Collection another agent already keeps in the Room comes with the agent's row, without a new version", async () => {
+  const deps = newDeps();
+  const { owner, sales, pricing, agentId, rooms } = await acme(deps);
+  const scout = await createAgent(deps, owner, { ...ATLAS, name: "Scout", collectionIds: [pricing] });
+  if (!scout.ok) throw new Error(scout.error.code);
+  expect(
+    (await addRoomAgent(deps, owner, { roomId: rooms.launch, eventId: randomUUID(), agentId: scout.value.id })).ok,
+  ).toBe(true);
+  const seq = await lastSeq(deps, owner, rooms.launch);
+
+  expect((await knowing(deps, owner, agentId, [sales, pricing])).ok).toBe(true);
+
+  const page = await listRoomEvents(deps, owner, { roomId: rooms.launch, after: seq, limit: 10 });
+  if (!page.ok) throw new Error(page.error.code);
+  expect(page.value.events.map((event) => [event.type, event.payload])).toEqual([
+    ["collection.added", { collectionId: pricing, name: "Pricing", agentId }],
+  ]);
+});
+
+// fails if: a suspended agent can be added to its Room again, or cannot be taken out of it
+it("a suspended agent is already in its Room, and can be taken out of it", async () => {
+  const deps = newDeps();
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+
+  const again = await addRoomAgent(deps, owner, { roomId: rooms.deals, eventId: randomUUID(), agentId });
+  const out = await removeRoomAgent(deps, owner, { roomId: rooms.deals, eventId: randomUUID(), agentId });
+
+  expect(again.ok || again.error.code).toBe("agent_already_in_room");
+  expect(out.ok).toBe(true);
+  expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("removed");
 });

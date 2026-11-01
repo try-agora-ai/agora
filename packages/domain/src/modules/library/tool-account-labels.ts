@@ -26,7 +26,6 @@ export async function toolAccountLabels(tx: Tx, auth: AuthContext, roomId: strin
                 needsReconnecting: tool.needsReconnectingGrant === tool.credentialGrant,
               },
               agentHasTool: true,
-              agentActive: true,
               collectionIds: roomCollectionIds,
             })),
       )

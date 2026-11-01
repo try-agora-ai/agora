@@ -31,16 +31,19 @@ export const agentRooms: AgentRooms = {
 
   async applyKnowledge(tx, deps, auth, input) {
     const { agentId } = input;
-    // Held in share mode by the edit already; read again here for their names now, by id (ADR-0026).
-    const known: Named[] = (await holdCollectionStates(tx, auth, input.collectionIds))
-      .filter((state) => state.status === "active")
-      .map((state) => ({ collectionId: state.id, name: state.name }));
+    // Active Collections of the workspace, as the edit checked them with their rows held in share mode; read again
+    // here for their names now, by id (ADR-0026).
+    const known: Named[] = (await holdCollectionStates(tx, auth, input.collectionIds)).map((state) => ({
+      collectionId: state.id,
+      name: state.name,
+    }));
     const knownIds = known.map((collection) => collection.collectionId);
     const notices: RoomNotice[] = [];
     for (const roomId of input.roomIds) {
       const status = await findRoomAgentStatus(tx, auth, roomId, agentId);
-      // A suspended agent keeps no Collection in the Room: what it knows comes in whole, or not at all.
-      const kept = status === "active" ? await listAgentRoomCollectionIds(tx, auth, roomId, agentId) : [];
+      // A suspended agent keeps no Collection in the Room (its suspension took them out): what it knows comes in whole,
+      // or not at all.
+      const kept = await listAgentRoomCollectionIds(tx, auth, roomId, agentId);
       const inRoom = new Set(await listRoomCollectionIds(tx, auth, roomId));
       const newToRoom = knownIds.filter((collectionId) => !inRoom.has(collectionId));
       const userIds = await listActiveMemberIds(tx, auth, roomId);

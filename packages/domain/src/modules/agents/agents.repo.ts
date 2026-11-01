@@ -128,11 +128,9 @@ export async function lockAgentRecord(tx: Tx, auth: AuthContext, agentId: string
  * Room waits for a change of its knowledge in progress, which holds the row for update, or that change waits for it.
  */
 export async function holdAgentRow(tx: Tx, auth: AuthContext, agentId: string): Promise<void> {
-  await tx
-    .select({ id: agent.id })
-    .from(agent)
-    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)))
-    .for("share");
+  await tx.execute(
+    sql`select ${agent.id} from ${agent} where ${and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId))} for share`,
+  );
 }
 
 /**

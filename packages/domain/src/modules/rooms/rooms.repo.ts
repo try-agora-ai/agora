@@ -601,7 +601,8 @@ export async function lockRoomsOfAgent(tx: Tx, auth: AuthContext, agentId: strin
       ),
     )
     .orderBy(asc(room.id))
-    .for("update", { of: room });
+    // The agent's rows in those Rooms too, which the change writes, in the same order as the Rooms'.
+    .for("update");
   return rows.map((row) => row.id);
 }
 
@@ -839,8 +840,15 @@ function collectionNamesOf(value: unknown[]): Array<{ collectionId: string; name
     return { collectionId, name };
   });
 }
-const AGENT_CHANGES: ReadonlySet<string> = new Set<AgentChangeType>(["agent.added", "agent.removed"]);
-const isAgentChange = (type: string): type is AgentChangeType => AGENT_CHANGES.has(type);
+// #757: and an agent suspended in the Room or back, which name the agent as these do.
+const AGENT_CHANGES: ReadonlySet<string> = new Set<AgentChangeType | "agent.suspended" | "agent.reinstated">([
+  "agent.added",
+  "agent.removed",
+  "agent.suspended",
+  "agent.reinstated",
+]);
+const isAgentChange = (type: string): type is AgentChangeType | "agent.suspended" | "agent.reinstated" =>
+  AGENT_CHANGES.has(type);
 const COLLECTION_CHANGES: ReadonlySet<string> = new Set<CollectionChangeType>([
   "collection.added",
   "collection.removed",
@@ -950,7 +958,11 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const agentId = field("agentId");
     const name = field("name");
     if (typeof agentId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no agent`);
-    return { ...base, type: row.type, payload: { agentId, name } };
+    if (row.type !== "agent.suspended") return { ...base, type: row.type, payload: { agentId, name } };
+    // #757: who lacks what, as the suspension recorded them; a payload off this shape is a broken log, and throws.
+    const collections = collectionNamesOf([field("collections")].flat());
+    const userIds = [field("userIds")].flat().map(String);
+    return { ...base, type: row.type, payload: { agentId, name, collections, userIds } };
   }
   if (isCollectionChange(row.type)) {
     const collectionId = field("collectionId");
@@ -970,24 +982,6 @@ function toRoomEvent(row: EventRow): RoomEvent {
         ...(typeof permissionsVersion === "number" && { permissionsVersion }),
         ...(typeof agentId === "string" && { agentId }),
       },
-    };
-  }
-  // #757: an agent's suspension says who lacks what; its return, only the agent.
-  if (row.type === "agent.suspended" || row.type === "agent.reinstated") {
-    const agentId = field("agentId");
-    const name = field("name");
-    if (typeof agentId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no agent`);
-    if (row.type === "agent.reinstated") return { ...base, type: row.type, payload: { agentId, name } };
-    const collections = field("collections");
-    const userIds = field("userIds");
-    if (!Array.isArray(collections) || !Array.isArray(userIds)) {
-      throw new Error("An agent.suspended event has no Collections or no people");
-    }
-    const people = userIds.filter((userId): userId is string => typeof userId === "string");
-    return {
-      ...base,
-      type: row.type,
-      payload: { agentId, name, collections: collectionNamesOf(collections), userIds: people },
     };
   }
   if (isMemberAccessChange(row.type)) {
