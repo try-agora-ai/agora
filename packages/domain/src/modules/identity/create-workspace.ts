@@ -35,7 +35,8 @@ function slugFor(name: string): string {
  */
 export async function createWorkspace<T>(
   deps: Pick<Deps, "db" | "clock" | "logger">,
-  viewer: Viewer,
+  // Only who creates it: the workspace is theirs.
+  viewer: { user: Pick<Viewer["user"], "id"> },
   input: { name: string },
   startRooms: (tx: Tx, auth: AuthContext) => Promise<T>,
 ): Promise<Result<{ workspace: WorkspaceView; started: T }, CreateWorkspaceError>> {

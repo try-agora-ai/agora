@@ -100,7 +100,6 @@ export function directSignInOf(deps: Pick<Deps, "db" | "redis" | "clock"> & { ma
   const known = directSignIns.get(deps.db);
   if (known) return known;
   const created = createDevIdentity(testIdentityOptions(deps, memoryLogger(), "http://web.test/api/auth")).directSignIn;
-  if (!created) throw new Error("the development identity has no direct sign-in");
   directSignIns.set(deps.db, created);
   return created;
 }

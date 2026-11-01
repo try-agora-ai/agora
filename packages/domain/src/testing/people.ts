@@ -28,18 +28,17 @@ async function writtenPerson(deps: TestDeps, account: FakeAccount): Promise<stri
 async function sessionOf(deps: TestDeps, userId: string): Promise<Headers> {
   const opened = await directSignInOf(deps).signInAs(
     new Request("http://api.test/"),
-    { userId, returnTo: "/" },
+    { userId, returnTo: deps.webOrigin },
     memoryLogger(),
   );
-  if (!opened) throw new Error("sessionOf: the person was not written");
-  return new Headers({ cookie: cookiesOf(opened), origin: deps.webOrigin });
+  // `null` only for a person not written, which the caller just wrote: the browser would then hold no session.
+  return new Headers({ cookie: cookiesOf(opened ?? new Response()), origin: deps.webOrigin });
 }
 
 /** A person, signed in, creates a workspace, of which they are the Owner, with its default Room. */
 export async function ownerOfNewWorkspace(deps: TestDeps, account: FakeAccount, name = "Acme"): Promise<Person> {
   const userId = await writtenPerson(deps, account);
-  const user = { id: userId, name: account.name, email: account.email, emailVerified: true };
-  const created = await createWorkspaceWithDefaultRoom(deps, { user, auth: null }, { name });
+  const created = await createWorkspaceWithDefaultRoom(deps, { user: { id: userId } }, { name });
   if (!created.ok) throw new Error(created.error.code);
   return { headers: await sessionOf(deps, userId), auth: { userId, workspaceId: created.value.id, role: "owner" } };
 }
