@@ -126,7 +126,6 @@ const isPayload = (node: object): node is Payload => "data" in node && "metadata
  * comes finds no text of them, since their data is encoded (#709 review).
  */
 export function decodedPayloads(history: unknown): unknown[] {
-  if (Array.isArray(history)) return history.flatMap(decodedPayloads);
   if (history === null || typeof history !== "object") return [];
   if (isPayload(history)) return [defaultPayloadConverter.fromPayload(history)];
   return Object.values(history).flatMap(decodedPayloads);

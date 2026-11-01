@@ -58,6 +58,8 @@ it("the check of the history finds a draft that went in a workflow's input", () 
   const history = {
     events: [
       {
+        eventId: "1",
+        taskQueue: null,
         workflowExecutionStartedEventAttributes: {
           input: { payloads: [defaultPayloadConverter.toPayload({ text: "zqdraft hi" })] },
         },
@@ -65,7 +67,7 @@ it("the check of the history finds a draft that went in a workflow's input", () 
     ],
   };
 
-  expect(JSON.stringify(decodedPayloads(history))).toContain("zqdraft");
+  expect(decodedPayloads(history)).toEqual([{ text: "zqdraft hi" }]);
   // What a plain search of the history would have read instead.
   expect(JSON.stringify(history)).not.toContain("zqdraft");
 });
