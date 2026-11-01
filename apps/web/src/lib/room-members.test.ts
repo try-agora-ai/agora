@@ -85,5 +85,18 @@ it("an add or a return of an agent already listed keeps the list as it was, and 
   const log = [agentEvent(8, "agent.added", ATLAS, "Atlas"), reinstated(9, ATLAS, "Atlas")];
 
   expect(agentsAfter(opened, log)).toEqual(opened);
-  expect(membersAfter(people, [...log, agentEvent(10, "agent.removed", NOVA, "Nova")])).toEqual(people);
+  const bea = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+  const joined: RoomEvent = {
+    seq: 11,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000011",
+    type: "member.added",
+    author: { type: "user", id: ADA },
+    payload: { userId: bea, name: "Bea" },
+    createdAt: "2026-11-01T00:00:00.000Z",
+  };
+  // Beside the agents' events, a person's still counts.
+  expect(membersAfter(people, [...log, agentEvent(10, "agent.removed", NOVA, "Nova"), joined])).toEqual([
+    ...people,
+    { userId: bea, name: "Bea", role: "member", status: "active" },
+  ]);
 });
