@@ -100,7 +100,8 @@ export function createRedis(options: CreateRedisOptions): Redis {
   const client = createRedisClient(options.url);
   // Without a listener, a connection error crashes the process.
   client.on("error", (error: Error) => options.onError?.(error));
-  // The first attempt ends in "ready" or in "error"; callers of `ping` wait for it.
+  // The first attempt ends in "ready" or in "error"; every command waits for it, so one sent as the process starts is
+  // not refused as offline. Down, the attempt ends in its first error and the commands still fail right away.
   const firstAttempt = new Promise<void>((resolve) => {
     client.once("ready", () => resolve());
     client.once("error", () => resolve());
@@ -167,6 +168,7 @@ export function createRedis(options: CreateRedisOptions): Redis {
       await client.ping();
     },
     async countInWindow(key, windowSeconds) {
+      await firstAttempt;
       const name = `${options.keyPrefix ?? ""}${key}`;
       // SET NX EX opens the window with its expiry in one command; INCR keeps that expiry. An INCR followed by
       // EXPIRE would leave a key without expiry if the process stopped between the two, blocking it forever.
@@ -179,15 +181,19 @@ export function createRedis(options: CreateRedisOptions): Redis {
       return { count: Number(count), secondsLeft: Math.max(Number(secondsLeft), 0) };
     },
     async putExpiring(key, value, seconds) {
+      await firstAttempt;
       await client.set(prefixed(key), value, { expiration: { type: "EX", value: seconds } });
     },
     async take(key) {
+      await firstAttempt;
       return client.getDel(prefixed(key));
     },
     async replaceExpiring(key, value, seconds) {
+      await firstAttempt;
       await client.set(prefixed(key), value, { condition: "XX", expiration: { type: "EX", value: seconds } });
     },
     async addToExpiringSet(key, member, expiresAtMs, keyTtlMs) {
+      await firstAttempt;
       const name = prefixed(key);
       // The key's expiry is set with the add, so a set never stays without expiry.
       const [added] = await client
@@ -198,6 +204,7 @@ export function createRedis(options: CreateRedisOptions): Redis {
       return Number(added) > 0;
     },
     async renewInExpiringSet(key, member, { nowMs, expiresAtMs, keyTtlMs }) {
+      await firstAttempt;
       const renewed = await client.eval(RENEW_IF_VALID, {
         keys: [prefixed(key)],
         arguments: [member, String(nowMs), String(expiresAtMs), String(keyTtlMs)],
@@ -205,13 +212,16 @@ export function createRedis(options: CreateRedisOptions): Redis {
       return Number(renewed) > 0;
     },
     async removeFromExpiringSet(key, member) {
+      await firstAttempt;
       await client.zRem(prefixed(key), member);
     },
     async readExpiringSets(keys, nowMs) {
+      await firstAttempt;
       const sets = await client.eval(READ_EXPIRING_SETS, { keys: keys.map(prefixed), arguments: [String(nowMs)] });
       return Array.isArray(sets) ? sets.map((members) => (Array.isArray(members) ? members.map(String) : [])) : [];
     },
     async publish(channel, message) {
+      await firstAttempt;
       await client.publish(prefixed(channel), message);
     },
     async subscribe(channel, listener) {
