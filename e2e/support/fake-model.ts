@@ -28,6 +28,8 @@ export type FakeModelAnswer =
       after?: Promise<void>;
       /** #393: stream the draft before holding completion, so Stop must discard actual generated text. */
       streamBeforeHold?: boolean;
+      /** #522: with `streamBeforeHold`, the first token waits for this, so the agent is seen thinking, then writing. */
+      tokenAfter?: Promise<void>;
     }
   /** Asks to call the tool `name` with `args`, as the model does to search the Library (#261). */
   | { kind: "tool_call"; name: string; args: Record<string, string> }
@@ -227,7 +229,11 @@ export class FakeModel {
       send({ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text });
       this.streamed++;
     };
-    if (answer.streamBeforeHold) delta();
+    if (answer.streamBeforeHold) {
+      await answer.tokenAfter;
+      if (closed) return;
+      delta();
+    }
     // A silent held reply has to settle within the worker's RUN_STREAM_IDLE_TIMEOUT_MS (#37).
     await answer.after;
     if (closed) return;
