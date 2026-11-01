@@ -1,6 +1,7 @@
 import { Connection, ServiceError, TimeoutFailure, WorkflowFailedError } from "@temporalio/client";
 import { expect, it } from "vitest";
-import { createTemporalDraftRewriter, temporalClient } from "./temporal-draft-rewriter.ts";
+import { temporalClient } from "./short-workflow.ts";
+import { createTemporalDraftRewriter } from "./temporal-draft-rewriter.ts";
 
 // #709 (d), ADR-0084: the API's ask for a draft's rewrite, with a client that answers as Temporal would and no server.
 // The way through a real workflow and activity is tested on the Run Worker (`draft-rewrite.wf.test.ts`).

@@ -3,6 +3,7 @@ import type { Clock } from "./platform/clock.ts";
 import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
+import type { AgentAssistant } from "./ports/agent-assistant.ts";
 import type { CatalogClient, ConnectionCredentials } from "./ports/connection-credentials.ts";
 import type { DraftRewriter } from "./ports/draft-rewriter.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
@@ -48,6 +49,8 @@ export type Deps = {
   toolOperations: ToolOperations;
   /** #709 (d), ADR-0084: a draft rewritten by the workspace's model, on the Run Worker. */
   draftRewriter: DraftRewriter;
+  /** #761, ADR-0083: Metis in the agent's editor, answered by the workspace's model on the Run Worker. */
+  agentAssistant: AgentAssistant;
   /**
    * #642: the OAuth clients the catalog of Tools registered ahead of time, by the MCP server's address; the client of a
    * server listed here goes with every authorization at it (#628), so the vault never registers a dynamic one instead.

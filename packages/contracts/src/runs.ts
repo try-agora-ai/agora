@@ -30,6 +30,12 @@ export const TOOL_OPERATIONS_WORKFLOW = "toolOperationsWorkflow";
  */
 export const DRAFT_REWRITE_WORKFLOW = "draftRewriteWorkflow";
 
+/**
+ * #761, ADR-0083: the short workflow the API runs on the Run Worker for Metis in the agent's editor, as the draft's
+ * rewrite runs (ADR-0084): ids only; the draft, the conversation and the answer pass by Valkey.
+ */
+export const AGENT_ASSIST_WORKFLOW = "agentAssistWorkflow";
+
 /** The signal that puts a run in its Room's schedule (and, before #383, in its agent's queue). */
 export const ENQUEUE_RUN_SIGNAL = "enqueueRun";
 
