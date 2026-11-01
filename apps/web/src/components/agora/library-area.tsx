@@ -67,7 +67,8 @@ export function LibraryArea({
   ...common
 }: Props) {
   // #741: flips at each save of the agent's editor, which remounts the catalog under it so it reads the agents again.
-  const [fresh, setFresh] = useState(false);
+  // Before any save it has no value: only that it changes matters.
+  const [fresh, setFresh] = useState<boolean>();
   // The `key`s remount the page and the editor when the address names another Collection, so nothing read for the one
   // before stays on screen.
   switch (route.kind) {
@@ -79,7 +80,7 @@ export function LibraryArea({
       return (
         <>
           <AgentCatalog
-            key={Number(fresh)}
+            key={String(fresh)}
             {...common}
             onNew={() => go(NEW_AGENT_PATH)}
             onOpen={(agent) => go(agentPath(agent.id))}
