@@ -1,0 +1,261 @@
+import { randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Clock } from "../../platform/clock.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { lockWaiters, startAndWait } from "../../testing/locks.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { ATLAS } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
+import { createAgent, editAgent } from "../agents/index.ts";
+import {
+  addRoomAgent,
+  addRoomMember,
+  createRoom,
+  findRoomAgentStatus,
+  listRoomAgentIds,
+  listRoomEvents,
+  postMessage,
+} from "../rooms/index.ts";
+import { beginGeneration, changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
+import { createCollection } from "./create-collection.ts";
+import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
+import { grantAccess } from "./grant-access.ts";
+import { listRoomCollectionRecords } from "./room-collections.repo.ts";
+
+// #757 (ADR-0082): a change of an agent's knowledge is never refused because of a Room: each of its Rooms follows it,
+// or suspends the agent where a member does not read what it would bring, until an edit brings it back.
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
+const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
+
+/** Deps whose clock moves a second at each reading, so what is made later has a later id. */
+function newDeps(): TestDeps {
+  let now = new Date("2026-11-01T10:00:00.000Z").getTime();
+  const clock: Clock = {
+    now: () => {
+      now += 1_000;
+      return new Date(now);
+    },
+  };
+  return makeTestDeps({ clock });
+}
+
+async function collectionOf(deps: TestDeps, owner: AuthContext, name: string) {
+  const created = await createCollection(deps, owner, { name, items: [] });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+async function roomOf(deps: TestDeps, owner: AuthContext, name: string, members: AuthContext[] = []) {
+  const room = await createRoom(deps, owner, { name });
+  if (!room.ok) throw new Error(room.error.code);
+  for (const member of members) {
+    const added = await addRoomMember(
+      deps,
+      owner,
+      { roomId: room.value.id, eventId: randomUUID(), userId: member.userId },
+      entryAccess,
+    );
+    if (!added.ok) throw new Error(added.error.code);
+  }
+  return room.value.id;
+}
+
+/**
+ * Ada's workspace with Sales playbook and Pricing; Cal, a member granted Sales playbook only; Atlas, knowing Sales
+ * playbook, in Launch (Ada alone), Deals (with Cal) and Board (Ada alone).
+ */
+async function acme(deps: TestDeps) {
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const member = (await personIn(deps, owner.workspaceId, cal, "member")).auth;
+  const sales = await collectionOf(deps, owner, "Sales playbook");
+  const pricing = await collectionOf(deps, owner, "Pricing");
+  await grantAccess(deps, owner, { collectionId: sales, userId: member.userId });
+  const atlas = await createAgent(deps, owner, { ...ATLAS, collectionIds: [sales] });
+  if (!atlas.ok) throw new Error(atlas.error.code);
+  const rooms = {
+    launch: await roomOf(deps, owner, "Launch"),
+    deals: await roomOf(deps, owner, "Deals", [member]),
+    board: await roomOf(deps, owner, "Board"),
+  };
+  for (const roomId of Object.values(rooms)) {
+    const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: atlas.value.id });
+    if (!added.ok) throw new Error(added.error.code);
+  }
+  return { owner, member, sales, pricing, agentId: atlas.value.id, rooms };
+}
+
+async function lastSeq(deps: TestDeps, viewer: AuthContext, roomId: string) {
+  const page = await listRoomEvents(deps, viewer, { roomId, limit: 1 });
+  if (!page.ok) throw new Error(page.error.code);
+  return page.value.events.at(-1)?.seq ?? 0;
+}
+
+/** The Room's events after `after`, by type and what they name. */
+async function eventsAfter(deps: TestDeps, viewer: AuthContext, roomId: string, after: number) {
+  const page = await listRoomEvents(deps, viewer, { roomId, after, limit: 50 });
+  if (!page.ok) throw new Error(page.error.code);
+  return page.value.events.map((event) => {
+    if (event.type === "collection.added" || event.type === "collection.removed") {
+      return [event.type, event.payload.name];
+    }
+    if (event.type === "agent.suspended") {
+      return [event.type, event.payload.collections.map((collection) => collection.name), event.payload.userIds];
+    }
+    return [event.type];
+  });
+}
+
+const knowing = (deps: TestDeps, owner: AuthContext, agentId: string, collectionIds: string[], instructions?: string) =>
+  editAgent(deps, owner, agentId, { ...ATLAS, ...(instructions && { instructions }), collectionIds });
+
+const collectionsIn = async (deps: TestDeps, owner: AuthContext, roomId: string) =>
+  (await listRoomCollectionRecords(deps.db, owner, roomId)).map((record) => record.collectionId);
+
+// fails if: an edit with a new Collection is refused because of a Room, is not applied where every member reads it, or
+// does not suspend the agent where a member does not, taking its Collections out there
+it("an edit with a new Collection follows in the Rooms where everyone reads it, and suspends the agent where one does not", async () => {
+  const deps = newDeps();
+  const { owner, member, sales, pricing, agentId, rooms } = await acme(deps);
+  const seqs = {
+    launch: await lastSeq(deps, owner, rooms.launch),
+    deals: await lastSeq(deps, owner, rooms.deals),
+  };
+
+  const edited = await knowing(deps, owner, agentId, [pricing]);
+
+  expect(edited.ok).toBe(true);
+  expect(await eventsAfter(deps, owner, rooms.launch, seqs.launch)).toEqual([
+    ["collection.removed", "Sales playbook"],
+    ["collection.added", "Pricing"],
+  ]);
+  expect(await eventsAfter(deps, owner, rooms.deals, seqs.deals)).toEqual([
+    ["agent.suspended", ["Pricing"], [member.userId]],
+    ["collection.removed", "Sales playbook"],
+  ]);
+  expect(await collectionsIn(deps, owner, rooms.launch)).toEqual([pricing]);
+  expect(await collectionsIn(deps, owner, rooms.board)).toEqual([pricing]);
+  expect(await collectionsIn(deps, owner, rooms.deals)).toEqual([]);
+  expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("suspended");
+  expect(await listRoomAgentIds(deps.db, owner, rooms.deals)).toEqual([]);
+  // Its Collections out of Deals, nothing of the agent's counts in its entry requirement.
+  expect(await findRequiredCollectionIds(deps.db, owner, rooms.deals)).toEqual([]);
+  expect(sales).not.toBe(pricing);
+  // ADR-0014: no name of a Collection in the logs.
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("Pricing");
+});
+
+// fails if: a suspended agent stays suspended after an edit every member reads, or comes back without its Collections
+it("the next edit every member reads brings the suspended agent back, with its Collections", async () => {
+  const deps = newDeps();
+  const { owner, sales, pricing, agentId, rooms } = await acme(deps);
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+  const seq = await lastSeq(deps, owner, rooms.deals);
+
+  const back = await knowing(deps, owner, agentId, [sales]);
+
+  expect(back.ok).toBe(true);
+  expect(await eventsAfter(deps, owner, rooms.deals, seq)).toEqual([
+    ["agent.reinstated"],
+    ["collection.added", "Sales playbook"],
+  ]);
+  expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("active");
+  expect(await collectionsIn(deps, owner, rooms.deals)).toEqual([sales]);
+});
+
+// fails if: an edit that changes nothing of what the Rooms see writes in them, or one that keeps a suspended agent
+// suspended writes again
+it("an edit that changes nothing of the knowledge writes nothing in the Rooms", async () => {
+  const deps = newDeps();
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+  const seqs = await Promise.all(Object.values(rooms).map((roomId) => lastSeq(deps, owner, roomId)));
+
+  const edited = await knowing(deps, owner, agentId, [pricing], "Answer in French.");
+
+  expect(edited.ok && edited.value.version).toBe(3);
+  expect(await Promise.all(Object.values(rooms).map((roomId) => lastSeq(deps, owner, roomId)))).toEqual(seqs);
+});
+
+// fails if: a suspended agent can be mentioned, or its run in progress posts its reply
+it("a suspended agent cannot be mentioned, and its run in progress does not post", async () => {
+  const deps = newDeps();
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const asked = await postMessage(deps, owner, { roomId: rooms.deals, eventId: randomUUID(), text: "Go." });
+  if (!asked.ok) throw new Error(asked.error.code);
+  const [run] = await queueRuns(deps, owner, {
+    roomId: rooms.deals,
+    triggerSeq: asked.value.event.seq,
+    agentIds: [agentId],
+  });
+  if (!run) throw new Error("no run was queued");
+  const working = await changeRunState(deps, owner, { runId: run.runId, status: "working" });
+  if (!working.ok) throw new Error(working.error.code);
+  const begun = await beginGeneration(deps, owner, { runId: run.runId });
+  if (!begun.ok) throw new Error(begun.error.code);
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+
+  const mention = { type: "agent" as const, id: agentId };
+  const mentioned = await postMessage(deps, owner, {
+    roomId: rooms.deals,
+    eventId: randomUUID(),
+    text: "@Atlas look",
+    mentions: [mention],
+    mentionSpans: [{ ...mention, start: 0, end: 6 }],
+  });
+  const posted = await postRunReply(deps, owner, {
+    runId: run.runId,
+    text: "Done.",
+    permissionsVersion: begun.value.permissionsVersion,
+  });
+
+  expect(mentioned).toEqual({ ok: false, error: { code: "mention_not_available", mention } });
+  // The agent is no longer active in the Room: its run ends there, and nothing enters.
+  expect(posted).toEqual({ ok: true, value: { outcome: "agent_not_in_room", resent: false } });
+  const page = await listRoomEvents(deps, owner, { roomId: rooms.deals, limit: 50 });
+  expect(page.ok && page.value.events.filter((event) => event.author.type === "agent")).toEqual([]);
+});
+
+// fails if: an agent's entry into a Room does not wait for an edit of its knowledge in progress, and brings into the
+// Room what the edit is taking away (N3 of the review of #754)
+it("an agent's entry into a Room waits for an edit of its knowledge in progress", async () => {
+  const deps = newDeps();
+  const { owner, agentId } = await acme(deps);
+  const fresh = await roomOf(deps, owner, "Fresh");
+  // An edit in progress: it holds the agent's row for update.
+  const editing = await testWorker().db.$client.connect();
+  let entering: { pending: ReturnType<typeof addRoomAgent> } | undefined;
+  let waiting = 0;
+  try {
+    await editing.query("begin");
+    await editing.query("select id from agent where id = $1 for update", [agentId]);
+    entering = await startAndWait(1, () =>
+      addRoomAgent(deps, owner, { roomId: fresh, eventId: randomUUID(), agentId }),
+    );
+    waiting = await lockWaiters();
+  } finally {
+    await editing.query("rollback");
+    editing.release();
+  }
+
+  expect(waiting).toBe(1);
+  expect((await entering?.pending)?.ok).toBe(true);
+});
+
+// fails if: an edit in one workspace writes in a Room of another
+it("an edit writes only in the Rooms of its own workspace", async () => {
+  const deps = newDeps();
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const { auth: other } = await ownerOfNewWorkspace(deps, bob, "Globex");
+  const theirs = await roomOf(deps, other, "Theirs");
+  const seq = await lastSeq(deps, other, theirs);
+
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+
+  expect(await lastSeq(deps, other, theirs)).toBe(seq);
+  expect(await collectionsIn(deps, owner, rooms.launch)).toEqual([pricing]);
+});
