@@ -68,6 +68,11 @@ const ConnectorsEnv = z
     CONNECTORS_GOOGLE_DRIVE_CYCLE_INTERVAL_MS: ms(300_000),
     /** How many syncs read their sources at a time, on one worker. */
     CONNECTORS_SYNC_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(2),
+    /**
+     * #571 (ADR-0085): how many reads of Notion's roots run at a time, on their own worker. A read is a few calls to
+     * Notion's search, and each waits for an Owner in "Choose what to sync".
+     */
+    CONNECTORS_ROOTS_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(2),
     // #317: how a batch of a sync (a read of the source, a look at its changes, a removal from the Core) is retried
     // before the sync shows as delayed and its workflow waits to take the step again: starting values to calibrate.
     CONNECTORS_SYNC_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(12),
@@ -169,6 +174,7 @@ export function loadConfig(env: Env = process.env) {
         sheets: parsed.CONNECTORS_GOOGLE_SHEETS_MIN_INTERVAL_MS,
       },
     },
+    roots: { concurrency: parsed.CONNECTORS_ROOTS_CONCURRENCY },
     sync: {
       concurrency: parsed.CONNECTORS_SYNC_CONCURRENCY,
       retry: {
