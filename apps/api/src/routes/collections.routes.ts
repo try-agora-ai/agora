@@ -58,18 +58,15 @@ type CollectionError =
   | { code: "node_not_found" }
   | { code: "collection_in_use"; roomCount: number; agentCount: number };
 
-const counted = (count: number, one: string, many: string) => (count === 1 ? one : `${count} ${many}`);
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-/** "It is linked to 2 Rooms and known by an agent. Unlink it and change the agent first." */
+/** #754: "It is linked to 2 Rooms and known by 1 agent. Take it out of them first." */
 function inUseDetail(use: { roomCount: number; agentCount: number }): string {
-  const linked = use.roomCount > 0 ? `linked to ${counted(use.roomCount, "a Room", "Rooms")}` : null;
-  const known = use.agentCount > 0 ? `known by ${counted(use.agentCount, "an agent", "agents")}` : null;
-  const steps = [
-    ...(linked ? ["unlink it"] : []),
-    ...(known ? [`change ${use.agentCount === 1 ? "the agent" : "the agents"}`] : []),
+  const uses = [
+    ...(use.roomCount > 0 ? [`linked to ${counted(use.roomCount, "Room")}`] : []),
+    ...(use.agentCount > 0 ? [`known by ${counted(use.agentCount, "agent")}`] : []),
   ];
-  const first = steps.join(" and ");
-  return `It is ${[linked, known].filter((part) => part !== null).join(" and ")}. ${first.charAt(0).toUpperCase()}${first.slice(1)} first.`;
+  return `It is ${uses.join(" and ")}. Take it out of them first.`;
 }
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.

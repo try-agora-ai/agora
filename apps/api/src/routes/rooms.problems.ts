@@ -188,7 +188,7 @@ export function roomAgentProblem(error: RoomAgentError): ProblemInput<404 | 403 
         status: 409,
         code: "members_without_access",
         title: "Members without access",
-        detail: `${error.userIds.length === 1 ? "A member" : `${error.userIds.length} members`} of the Room cannot read what this agent knows.`,
+        detail: "Members of the Room cannot read what this agent knows.",
         userIds: error.userIds.map((userId) => toPublicId("user", userId)),
         collections: error.collections.map((collection) => ({
           collectionId: toPublicId("collection", collection.collectionId),
