@@ -44,6 +44,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
+import { type AgentSuggestion, MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
 import { Notice } from "./notice.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
@@ -274,9 +275,28 @@ function BuilderForm({
     return () => controller.abort();
   }, [client, agentId, reviewOpen, onSignedOut]);
 
-  // A move inside Work with unsaved changes waits for Discard changes?; closing the tab asks the browser's question.
+  // #762 (ADR-0083): Metis reads the agent as the form holds it, cut to what an agent may hold.
+  const metis = useMetisConversation({
+    client,
+    failureText,
+    onSignedOut,
+    draft: () => ({
+      name: draft.name.slice(0, 30),
+      description: draft.description.slice(0, DESCRIPTION_MAX),
+      instructions: draft.instructions.slice(0, 20_000),
+      model: draft.model,
+      toolIds,
+      skillIds,
+      collectionIds,
+    }),
+  });
+  const talked = metis.turns.length > 0;
+
+  // A move inside Work with unsaved changes, or a conversation with Metis (#762), waits for Discard changes?; closing the
+  // tab asks the browser's question.
+  const losing = dirty || talked;
   useEffect(() => {
-    if (!dirty) return;
+    if (!losing) return;
     guardLeave((next) => {
       setLeavingTo(next);
       return false;
@@ -287,7 +307,7 @@ function BuilderForm({
       guardLeave(null);
       window.removeEventListener("beforeunload", unload);
     };
-  }, [dirty, guardLeave]);
+  }, [losing, guardLeave]);
 
   function leave(next: string) {
     guardLeave(null);
@@ -312,6 +332,62 @@ function BuilderForm({
     id;
 
   const collectionName = (id: string) => collectionNames.get(id) ?? id;
+
+  /** What a suggestion of Metis changes in the form as it is now. */
+  function viewOf(suggestion: AgentSuggestion): SuggestionView {
+    const nothing = "Already as suggested";
+    switch (suggestion.field) {
+      case "instructions":
+        return { label: "Instructions", detail: "", before: draft.instructions.trim(), after: suggestion.value };
+      case "name":
+        return { label: "Name", detail: textChange("Name", draft.name, suggestion.value)[0]?.detail ?? nothing };
+      case "description":
+        return {
+          label: "Description",
+          detail: textChange("Description", draft.description, suggestion.value)[0]?.detail ?? nothing,
+        };
+      case "model":
+        return {
+          label: "Model",
+          detail:
+            draft.model === suggestion.value
+              ? nothing
+              : `${draft.model === "" ? "Not chosen" : modelName(draft.model)} → ${modelName(suggestion.value)}`,
+        };
+      case "toolIds":
+        return {
+          label: "Tools",
+          detail: selectionChange("Tools", toolIds, suggestion.value, toolName)[0]?.detail ?? nothing,
+        };
+      case "skillIds":
+        return {
+          label: "Skills",
+          detail: selectionChange("Skills", skillIds, suggestion.value, skillName)[0]?.detail ?? nothing,
+        };
+      case "collectionIds":
+        return {
+          label: "Knowledge",
+          detail: selectionChange("Knowledge", collectionIds, suggestion.value, collectionName)[0]?.detail ?? nothing,
+        };
+    }
+  }
+
+  /** Puts Metis's suggestion in the form, as if the person typed or picked it; nothing is saved. */
+  function apply(suggestion: AgentSuggestion) {
+    switch (suggestion.field) {
+      case "toolIds":
+        changeCapabilities({ toolIds: suggestion.value, skillIds, collectionIds });
+        return;
+      case "skillIds":
+        changeCapabilities({ toolIds, skillIds: suggestion.value, collectionIds });
+        return;
+      case "collectionIds":
+        changeCapabilities({ toolIds, skillIds, collectionIds: suggestion.value });
+        return;
+      default:
+        change(suggestion.field, suggestion.value);
+    }
+  }
 
   function change(key: AgentField, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -436,7 +512,10 @@ function BuilderForm({
     <EditorLayout
       title={title}
       banner={banner}
+      // #762: Metis first; a new agent opens on it, ready to write to it.
+      openTab={agent === null ? "Metis" : "Summary"}
       tabs={[
+        { label: "Metis", content: <MetisTab conversation={metis} viewOf={viewOf} onApply={apply} /> },
         {
           label: "Summary",
           content: (
@@ -596,8 +675,14 @@ function BuilderForm({
       <ConfirmDialog
         open={leavingTo !== null}
         onClose={() => setLeavingTo(null)}
-        title="Discard changes?"
-        description="What you changed in this agent will be lost."
+        title={dirty ? "Discard changes?" : "Close the editor?"}
+        description={
+          dirty && talked
+            ? "What you changed in this agent and your conversation with Metis will be lost."
+            : dirty
+              ? "What you changed in this agent will be lost."
+              : "Your conversation with Metis will be lost."
+        }
         confirmLabel="Discard"
         // Discarding is immediate: it never shows as on its way.
         submittingLabel="Discarding…"

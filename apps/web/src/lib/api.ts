@@ -2,6 +2,8 @@ import type { AppType } from "@agora/api/client";
 import {
   AccessLogResponse,
   AccessRequestResponse,
+  type AgentAssistBody,
+  AgentAssistResponse,
   type AgentBody,
   AgentListResponse,
   AgentResponse,
@@ -409,6 +411,24 @@ export async function rewriteDraft(
     return refusal(res);
   }
   return read(async () => res, 200, RewriteDraftResponse);
+}
+
+/**
+ * #762 (ADR-0083): asks Metis about the agent in the editor, with the conversation of its tab. A refusal (asked too
+ * often, Metis unavailable, a conversation too long) comes with the sentence to show.
+ */
+export async function assistAgent(
+  client: ApiClient,
+  body: AgentAssistBody,
+): Promise<ApiResult<AgentAssistResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.agents.assist.$post({ json: body });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 429, 503].includes(res.status)) return refusal(res);
+  return read(async () => res, 200, AgentAssistResponse);
 }
 
 /**
