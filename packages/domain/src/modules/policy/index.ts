@@ -3,6 +3,7 @@ export { canArchiveRoom, canRestoreRoom } from "./can-archive-room.ts";
 export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
+export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
 export { canJoin } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canLinkCollection } from "./can-link-collection.ts";
@@ -19,6 +20,7 @@ export { canReadRoom, type RoomAccessFacts, type RoomReadFacts } from "./can-rea
 export { canRenameRoom } from "./can-rename-room.ts";
 export { canRequestAccess } from "./can-request-access.ts";
 export { canRetryRun } from "./can-retry-run.ts";
+export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canRunAnswerFor } from "./can-run-answer-for.ts";
 export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";

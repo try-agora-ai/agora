@@ -1,8 +1,8 @@
 import { createBetterAuthIdentity } from "../adapters/better-auth/better-auth-identity.ts";
 import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
-import type { AgentSkills, AgentTools } from "../modules/agents/index.ts";
-import { agentSkills, agentTools, listCredentialOperations } from "../modules/library/index.ts";
+import type { AgentCollections, AgentSkills, AgentTools } from "../modules/agents/index.ts";
+import { listCredentialOperations, withAgentLibrary } from "../modules/library/index.ts";
 import { createRoomReaders } from "../modules/rooms/index.ts";
 import type { Clock } from "../platform/clock.ts";
 import { closeDb, createDb } from "../platform/db/create-db.ts";
@@ -10,7 +10,9 @@ import type { Logger } from "../platform/logger.ts";
 import { createRedis } from "../platform/redis.ts";
 import type { IdentityProvider } from "../ports/identity-provider.ts";
 import type { Mailer } from "../ports/mailer.ts";
+import type { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
 import { FakeConnectionCredentials } from "./fakes/connection-credentials.ts";
+import { FakeDraftRewriter } from "./fakes/draft-rewriter.ts";
 import { FakeLibraryIndex } from "./fakes/library-index.ts";
 import { FakeLibrarySources } from "./fakes/library-sources.ts";
 import { FakeMailer } from "./fakes/mailer.ts";
@@ -30,11 +32,15 @@ type TestDeps = Deps & {
   libraryIndex: FakeLibraryIndex;
   librarySources: FakeLibrarySources;
   messageAttachments: FakeMessageAttachments;
+  /** #709 (d): the Run Worker's half of a draft's rewrite, in this process; `draftModel` is its model. */
+  draftRewriter: FakeDraftRewriter;
+  draftModel: FakeAgentRuntime;
   connectionCredentials: FakeConnectionCredentials;
   /** #384: the Tools of the agent versions, as the API hands them to the agents' use cases. */
   agentTools: AgentTools;
   /** #644: the Skills of the agent versions, handed in the same way. */
   agentSkills: AgentSkills;
+  agentCollections: AgentCollections;
   /** #384: the vault as the Run Worker reads a Tool's token from it: the same fake as `connectionCredentials`. */
   toolTokens: FakeConnectionCredentials;
 };
@@ -103,6 +109,7 @@ export function makeTestDeps(
       | "libraryIndex"
       | "librarySources"
       | "messageAttachments"
+      | "draftRewriter"
       | "connectionCredentials"
       | "toolOperations"
     >
@@ -124,7 +131,7 @@ export function makeTestDeps(
   const mailer = new FakeMailer();
   const libraryIndex = new FakeLibraryIndex();
   const connectionCredentials = new FakeConnectionCredentials();
-  const base = {
+  const base = withAgentLibrary({
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
     ownerOpeningWindowMs: 30 * 60_000,
@@ -156,11 +163,10 @@ export function makeTestDeps(
     messageAttachments: new FakeMessageAttachments(),
     connectionCredentials,
     toolTokens: connectionCredentials,
-    agentTools,
-    agentSkills,
-  };
+  });
   // #642: the Run Worker's listing, called in this process with the same vault and servers the test uses.
   const toolDeps = { toolServer: base.toolServer, toolTokens: connectionCredentials };
+  const draftRewriter = new FakeDraftRewriter(base.redis);
   const toolOperations: Deps["toolOperations"] = {
     listWithCredential: (input) => listCredentialOperations(toolDeps, input),
     // Nothing to end: no connection of its own.
@@ -169,7 +175,7 @@ export function makeTestDeps(
   const identity = directSignIn
     ? createDevIdentity(testIdentityOptions(base, logger, "http://web.test/api/auth"))
     : testIdentity(base, logger);
-  return { identity, ...base, toolOperations, logger, oauth };
+  return { identity, ...base, toolOperations, draftRewriter, draftModel: draftRewriter.model, logger, oauth };
 }
 
 // Port 1 on localhost: nobody listens, the connection is refused right away.

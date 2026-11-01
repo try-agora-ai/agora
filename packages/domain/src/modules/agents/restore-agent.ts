@@ -4,6 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
+import { collectionsOfVersion, type WithAgentCollections } from "./agent-collections.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import { skillsOfVersion, type WithAgentSkills } from "./agent-skills.ts";
 import { toolsOfVersion, type WithAgentTools } from "./agent-tools.ts";
@@ -35,7 +36,10 @@ type Outcome =
  * taken by another agent in the meantime: then `name` is the new one, saved as a new version in the same transaction.
  */
 export async function restoreAgent(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> & WithAgentTools & WithAgentSkills,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> &
+    WithAgentTools &
+    WithAgentSkills &
+    WithAgentCollections,
   auth: AuthContext,
   agentId: string,
   input: { name?: string },
@@ -65,6 +69,9 @@ export async function restoreAgent(
         // #644: and the same Skills.
         const skillIds = await skillsOfVersion(tx, deps.agentSkills, auth, agent.current.id);
         await deps.agentSkills.giveVersionSkills(tx, auth, { agentId, versionId, skillIds, now });
+        // #753 (ADR-0082): and the same Collections.
+        const collectionIds = await collectionsOfVersion(tx, deps.agentCollections, auth, agent.current.id);
+        await deps.agentCollections.giveVersionCollections(tx, auth, { agentId, versionId, collectionIds, now });
         await setCurrentVersion(tx, auth, agentId, { versionId, name });
       }
       await setArchived(tx, auth, agentId, null);

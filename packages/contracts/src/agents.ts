@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, RoomId, SkillId, ToolId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, RoomId, SkillId, ToolId, UserId } from "./ids.ts";
 
 // The catalog of agents of the workspace (#16): Library → Agents.
 
@@ -45,6 +45,16 @@ export const AgentBody = z.strictObject({
     .max(20, { error: "Choose at most 20 Skills." })
     .refine((ids) => new Set(ids).size === ids.length, { error: "Choose each Skill once." })
     .optional(),
+  /**
+   * #753 (ADR-0082): the Collections the agent knows, each once; the API refuses the whole save when one is not an active
+   * Collection of the workspace, and whoever does not read every Collection of the agent, before and after, cannot save.
+   * Left out, kept as the Tools are; an empty list takes them away.
+   */
+  collectionIds: z
+    .array(CollectionId)
+    .max(20, { error: "Choose at most 20 Collections." })
+    .refine((ids) => new Set(ids).size === ids.length, { error: "Choose each Collection once." })
+    .optional(),
 });
 export type AgentBody = z.infer<typeof AgentBody>;
 
@@ -82,6 +92,12 @@ export const AgentResponse = z.strictObject({
   tools: z.array(z.strictObject({ id: ToolId, name: z.string() })),
   /** #644: the Skills of the current version, by name; an archived one still works for the agent (ADR-0080). */
   skills: z.array(z.strictObject({ id: SkillId, name: z.string(), archived: z.boolean() })),
+  /**
+   * #753 (ADR-0082): the active Collections of the current version the person asking reads, by name; the others only
+   * counted, so their names never reach someone who cannot see them.
+   */
+  collections: z.array(z.strictObject({ id: CollectionId, name: z.string() })),
+  hiddenCollectionCount: z.number().int().min(0),
 });
 export type AgentResponse = z.infer<typeof AgentResponse>;
 

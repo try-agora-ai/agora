@@ -1,5 +1,5 @@
 import type { AgentResponse } from "@agora/contracts";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   NO_EVENTS,
@@ -32,6 +32,8 @@ const ATLAS: AgentResponse = {
   canManage: true,
   tools: [],
   skills: [],
+  collections: [],
+  hiddenCollectionCount: 0,
 };
 const SCOUT: AgentResponse = {
   ...ATLAS,
@@ -138,7 +140,7 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   await screen.findByRole("listitem", { name: "Atlas" });
 
   fireEvent.click(screen.getByRole("button", { name: "New agent" }));
-  const form = await screen.findByRole("form", { name: "New agent" });
+  const form = await screen.findByRole("form", { name: "Create new agent" });
   fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Análise de Mercado" } });
   fireEvent.change(within(form).getByLabelText("Instructions"), { target: { value: "Be brief." } });
   await within(form).findByRole("option", { name: "GPT-5" });
@@ -146,7 +148,7 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   fireEvent.click(within(form).getByRole("button", { name: "Save" }));
   // #649: saving opens the editor of the agent created; back from it, the list has the agent.
   expect(await screen.findByRole("heading", { level: 1, name: "Edit Análise de Mercado" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
   expect(await screen.findByRole("listitem", { name: "Análise de Mercado" })).toBeVisible();
   expect(api.bodies).toEqual([
@@ -353,4 +355,134 @@ it("closing the archive confirmation cancels its Room-impact reading", async () 
   const signal = api.signals[api.requests.indexOf(`GET /api/agents/${ATLAS.id}/rooms`)];
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(signal?.aborted).toBe(true);
+});
+
+const EDITOR_ROUTES = {
+  "/api/me": SIGNED_IN,
+  "/api/rooms": NO_ROOMS,
+  "/api/agents": catalog([ATLAS]),
+  "/api/agents/models": MODELS,
+  "/api/agents/tools": { status: 200, body: { tools: [] } },
+  "/api/agents/skills": { status: 200, body: { skills: [] } },
+};
+
+/** From the home of Work to Library → Agents, a move to another page, which takes the focus to its title (#475). */
+async function openAgents() {
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Agents" })).toHaveFocus());
+}
+
+// fails if: New agent opens anywhere but over the catalog at its own address, closing it leaves the focus off the
+// button that opened it, or reloading does not reopen it (#741)
+it("New agent opens over the catalog at its own address, gives the focus back, and reopens on reload", async () => {
+  window.history.replaceState(null, "", "/");
+  renderApp(EDITOR_ROUTES);
+  await openAgents();
+  const opener = await screen.findByRole("button", { name: "New agent" });
+  opener.focus();
+  fireEvent.click(opener);
+
+  const form = await screen.findByRole("form", { name: "Create new agent" });
+  expect(window.location.pathname).toBe("/library/agents/new");
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  // The catalog stays under it, out of reach.
+  expect(opener.closest('[aria-hidden="true"]')).not.toBeNull();
+  fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(opener).toHaveFocus());
+
+  cleanup();
+  renderApp(EDITOR_ROUTES, "/library/agents/new");
+  expect(await screen.findByRole("dialog", { name: "Create new agent" })).toBeVisible();
+  expect(await screen.findByRole("form", { name: "Create new agent" })).toBeVisible();
+});
+
+// fails if: Edit opens anywhere but over the catalog at the agent's address, or closing it leaves the focus off the
+// button of the row whose menu opened it (#741)
+it("Edit opens over the catalog at the agent's address, and closing gives the focus back to its row", async () => {
+  window.history.replaceState(null, "", "/");
+  renderApp(EDITOR_ROUTES);
+  await openAgents();
+  const actions = within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", {
+    name: "Actions for Atlas",
+  });
+  actions.focus();
+  fireEvent.pointerDown(actions, { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+
+  expect(await screen.findByRole("form", { name: "Edit Atlas" })).toBeVisible();
+  expect(window.location.pathname).toBe(`/library/agents/${ATLAS.id}/edit`);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  await waitFor(() => expect(actions).toHaveFocus());
+});
+
+/** Opens the editor of an agent of the catalog from its row's menu. */
+async function editFromRow(name: string) {
+  fireEvent.pointerDown(
+    within(await screen.findByRole("listitem", { name })).getByRole("button", { name: `Actions for ${name}` }),
+    { button: 0, ctrlKey: false },
+  );
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  return screen.findByRole("form", { name: `Edit ${name}` });
+}
+
+// fails if: the catalog under the editor keeps showing what it read before a save, the first time or the next (#741)
+it("each save reads the catalog under the editor again", async () => {
+  const prime: AgentResponse = { ...ATLAS, name: "Atlas Prime", version: 4 };
+  const max: AgentResponse = { ...ATLAS, name: "Atlas Max", version: 5 };
+  window.history.replaceState(null, "", "/library/agents");
+  renderApp(
+    {
+      ...EDITOR_ROUTES,
+      // The catalog, then for each save: the editor, the catalog read again.
+      "/api/agents": [catalog([ATLAS]), catalog([ATLAS]), catalog([prime]), catalog([prime]), catalog([max])],
+      [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+      [`PUT /api/agents/${ATLAS.id}`]: [
+        { status: 200, body: prime },
+        { status: 200, body: max },
+      ],
+    },
+    "/library/agents",
+  );
+
+  for (const [from, to] of [
+    ["Atlas", "Atlas Prime"],
+    ["Atlas Prime", "Atlas Max"],
+  ] as const) {
+    const form = await editFromRow(from);
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: to } });
+    fireEvent.click(within(form).getByRole("button", { name: "Review changes" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Review changes" })).getByRole("button", { name: "Save" }),
+    );
+
+    expect(await screen.findByRole("listitem", { name: to })).toBeVisible();
+    expect(screen.queryByRole("listitem", { name: from })).toBeNull();
+  }
+});
+
+// fails if: New agent's empty Add capabilities links someone who is not an Owner to Library pages they get Page not
+// found on, or leaves an Owner without the links (#647)
+it.each([
+  ["owner", ["Library → Skills", "Library → Tools"]],
+  ["member", []],
+] as const)("as %s, New agent's empty Add capabilities links to the Library only for an Owner", async (role, links) => {
+  renderApp(
+    { ...EDITOR_ROUTES, "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role } } } },
+    "/library/agents/new",
+  );
+
+  const form = await screen.findByRole("form", { name: "Create new agent" });
+  fireEvent.click(await within(form).findByRole("button", { name: "Add capabilities" }));
+  const catalogDialog = await screen.findByRole("dialog", { name: "Add capabilities" });
+  expect(
+    within(catalogDialog)
+      .queryAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(links);
 });

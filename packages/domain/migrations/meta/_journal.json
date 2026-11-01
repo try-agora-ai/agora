@@ -323,6 +323,13 @@
       "when": 1793435685729,
       "tag": "0045_account_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1793497555716,
+      "tag": "0046_agent_version_collection",
+      "breakpoints": true
     }
   ]
 }

@@ -38,6 +38,8 @@ const catalogAgent = (id: string, name: string) => ({
   canManage: true,
   tools: [],
   skills: [],
+  collections: [],
+  hiddenCollectionCount: 0,
 });
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], room = roomOf()) {

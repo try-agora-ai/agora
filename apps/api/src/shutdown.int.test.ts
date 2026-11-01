@@ -82,6 +82,20 @@ it("logs a failure to close Postgres, still closes Redis and returns exit code 1
   ]);
 });
 
+// fails if: the rewrites' connection to Temporal (#709, ADR-0084) failing to close goes unnoticed or unnamed
+it("logs a failure to close the rewrites' connection to Temporal and returns exit code 1", async () => {
+  const server = await listeningServer();
+  const deps = await connectedDeps();
+  deps.draftRewriter.close = () => Promise.reject(new Error("connection already closed"));
+
+  const code = await createShutdown(server, deps)();
+
+  expect(code).toBe(1);
+  expect(deps.logger.lines).toEqual([
+    expect.objectContaining({ level: "error", msg: "shutdown failed", dependency: "temporal" }),
+  ]);
+});
+
 // fails if: an HTTP server that cannot be closed goes unnoticed
 it("logs a failure to close the HTTP server, still closes the connections and returns exit code 1", async () => {
   const server = createServer(); // never listening: close() reports ERR_SERVER_NOT_RUNNING
