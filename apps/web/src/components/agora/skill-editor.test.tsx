@@ -292,7 +292,8 @@ it("a new Skill opens on the surface, with a Summary that follows the form", asy
   fireEvent.click(await within(tools()).findByRole("checkbox", { name: /Linear/ }));
 
   expect(within(summary()).getByRole("heading", { level: 2 })).toHaveTextContent(/^Customer research$/);
-  expect(within(summary()).getByText("Finds patterns")).toHaveTextContent(/^Finds patterns$/);
+  // textContent as it is: the matchers would trim it.
+  expect(within(summary()).getByText(/Finds patterns/).textContent).toBe("Finds patterns");
   expect(facts()).toEqual(["Use when asked.", "1", "No agents"]);
 });
 
