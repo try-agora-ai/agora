@@ -113,6 +113,8 @@ it("asking for a pricing agent brings suggestions, and Apply fills the form with
   askMetis(ASK);
 
   expect(await within(metis()).findByText("Here is a start for a pricing agent.")).toBeVisible();
+  // Metis signs its first message and its answer.
+  expect(within(metis()).getAllByText("Metis", { selector: "p" })).toHaveLength(2);
   expect(within(metis()).getByText(ASK)).toBeVisible();
   expect(api.bodies).toEqual([
     {
@@ -206,6 +208,8 @@ it("closing the editor after talking to Metis asks first, and Cancel keeps the c
   askMetis(ASK);
   await within(metis()).findByText("Tell me more.");
 
+  // An answer without suggestions has no list of them.
+  expect(within(metis()).queryByRole("list", { name: "Suggestions" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
   const asked = await screen.findByRole("alertdialog", { name: "Close the editor?" });

@@ -336,16 +336,18 @@ function BuilderForm({
   /** What a suggestion of Metis changes in the form as it is now. */
   function viewOf(suggestion: AgentSuggestion): SuggestionView {
     const nothing = "Already as suggested";
+    // The card's label is the change's: one name for both.
+    const said = (label: string, changesOf: (label: string) => ConfigurationChange[]) => ({
+      label,
+      detail: changesOf(label)[0]?.detail ?? nothing,
+    });
     switch (suggestion.field) {
       case "instructions":
-        return { label: "Instructions", before: draft.instructions.trim(), after: suggestion.value };
+        return { label: "Instructions", before: draft.instructions, after: suggestion.value };
       case "name":
-        return { label: "Name", detail: textChange("Name", draft.name, suggestion.value)[0]?.detail ?? nothing };
+        return said("Name", (label) => textChange(label, draft.name, suggestion.value));
       case "description":
-        return {
-          label: "Description",
-          detail: textChange("Description", draft.description, suggestion.value)[0]?.detail ?? nothing,
-        };
+        return said("Description", (label) => textChange(label, draft.description, suggestion.value));
       case "model":
         return {
           label: "Model",
@@ -355,20 +357,11 @@ function BuilderForm({
               : `${draft.model === "" ? "Not chosen" : modelName(draft.model)} → ${modelName(suggestion.value)}`,
         };
       case "toolIds":
-        return {
-          label: "Tools",
-          detail: selectionChange("Tools", toolIds, suggestion.value, toolName)[0]?.detail ?? nothing,
-        };
+        return said("Tools", (label) => selectionChange(label, toolIds, suggestion.value, toolName));
       case "skillIds":
-        return {
-          label: "Skills",
-          detail: selectionChange("Skills", skillIds, suggestion.value, skillName)[0]?.detail ?? nothing,
-        };
+        return said("Skills", (label) => selectionChange(label, skillIds, suggestion.value, skillName));
       case "collectionIds":
-        return {
-          label: "Knowledge",
-          detail: selectionChange("Knowledge", collectionIds, suggestion.value, collectionName)[0]?.detail ?? nothing,
-        };
+        return said("Knowledge", (label) => selectionChange(label, collectionIds, suggestion.value, collectionName));
     }
   }
 
