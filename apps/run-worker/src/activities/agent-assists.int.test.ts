@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { FakeAgentRuntime, makeTestDeps } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { readAgoraHelp } from "../agora-help.ts";
@@ -41,10 +45,32 @@ it("asked how to give an agent knowledge, Metis answers with the guide's page on
   expect(model.toolsOffered).toEqual([["read_agora_help"]]);
 });
 
-// fails if: the guide read from disk leaves out a page of `help/`, or takes a file that is not one
+// fails if: the guide read from disk leaves out a page of `help/`
 it("the guide is every page of help/, by name", () => {
   const guide = readAgoraHelp();
 
-  expect([...guide.keys()]).toEqual(["README", "access", "agents", "knowledge", "manage", "rooms", "skills", "tools"]);
+  expect([...guide.keys()].sort()).toEqual([
+    "README",
+    "access",
+    "agents",
+    "knowledge",
+    "manage",
+    "rooms",
+    "skills",
+    "tools",
+  ]);
   expect(guide.get("README")).toMatch(/^# Agora help\n/);
+});
+
+// fails if: a file of the folder that is not a page of Markdown is read as one
+it("a file that is not a page of Markdown is not read", () => {
+  const folder = mkdtempSync(join(tmpdir(), "agora-help-"));
+  writeFileSync(join(folder, "rooms.md"), "# Rooms");
+  writeFileSync(join(folder, "notes.txt"), "not a page");
+  writeFileSync(join(folder, "draft.md.bak"), "not a page either");
+
+  const guide = readAgoraHelp(pathToFileURL(`${folder}/`));
+
+  expect([...guide.entries()]).toEqual([["rooms", "# Rooms"]]);
+  rmSync(folder, { recursive: true });
 });
