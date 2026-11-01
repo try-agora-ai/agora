@@ -4,6 +4,7 @@ import type { Db } from "./platform/db/create-db.ts";
 import type { Logger } from "./platform/logger.ts";
 import type { Redis } from "./platform/redis.ts";
 import type { CatalogClient, ConnectionCredentials } from "./ports/connection-credentials.ts";
+import type { DraftRewriter } from "./ports/draft-rewriter.ts";
 import type { IdentityProvider } from "./ports/identity-provider.ts";
 import type { LibraryIndex } from "./ports/library-index.ts";
 import type { LibraryFileKind, LibrarySources } from "./ports/library-sources.ts";
@@ -45,6 +46,8 @@ export type Deps = {
   toolServer: ToolServer;
   /** #642 (ADR-0077): the Run Worker lists the operations of a Tool connected by OAuth, whose token the API never reads. */
   toolOperations: ToolOperations;
+  /** #709 (d), ADR-0084: a draft rewritten by the workspace's model, on the Run Worker. */
+  draftRewriter: DraftRewriter;
   /**
    * #642: the OAuth clients the catalog of Tools registered ahead of time, by the MCP server's address; the client of a
    * server listed here goes with every authorization at it (#628), so the vault never registers a dynamic one instead.

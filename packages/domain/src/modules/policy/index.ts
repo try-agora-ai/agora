@@ -19,6 +19,7 @@ export { canReadRoom, type RoomAccessFacts, type RoomReadFacts } from "./can-rea
 export { canRenameRoom } from "./can-rename-room.ts";
 export { canRequestAccess } from "./can-request-access.ts";
 export { canRetryRun } from "./can-retry-run.ts";
+export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canRunAnswerFor } from "./can-run-answer-for.ts";
 export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canSeeCollection } from "./can-see-collection.ts";

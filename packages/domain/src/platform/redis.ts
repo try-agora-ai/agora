@@ -10,6 +10,12 @@ export type Redis = {
    * Returns the hits so far in the window and the seconds until it closes.
    */
   countInWindow(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }>;
+  /** #709 (d): puts `value` at `key`, replacing any, for `seconds`. */
+  putExpiring(key: string, value: string, seconds: number): Promise<void>;
+  /** #709 (d): reads the value at `key` and deletes it in one command: a second take finds nothing. */
+  take(key: string): Promise<string | null>;
+  /** #709 (d): puts `value` at `key` for `seconds`, only while `key` is there; nothing when it is gone. */
+  replaceExpiring(key: string, value: string, seconds: number): Promise<void>;
   /**
    * Puts `member` in the set at `key`, valid until `expiresAtMs`, and keeps the key `keyTtlMs` more. Returns whether
    * the member was not there yet. The expiry of each member is a time of `deps.clock`, read by `readExpiringSets`; the
@@ -171,6 +177,15 @@ export function createRedis(options: CreateRedisOptions): Redis {
         .ttl(name)
         .exec();
       return { count: Number(count), secondsLeft: Math.max(Number(secondsLeft), 0) };
+    },
+    async putExpiring(key, value, seconds) {
+      await client.set(prefixed(key), value, { expiration: { type: "EX", value: seconds } });
+    },
+    async take(key) {
+      return client.getDel(prefixed(key));
+    },
+    async replaceExpiring(key, value, seconds) {
+      await client.set(prefixed(key), value, { condition: "XX", expiration: { type: "EX", value: seconds } });
     },
     async addToExpiringSet(key, member, expiresAtMs, keyTtlMs) {
       const name = prefixed(key);

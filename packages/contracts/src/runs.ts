@@ -24,6 +24,12 @@ export const ROOM_SCHEDULE_WORKFLOW = "roomScheduleWorkflow";
  */
 export const TOOL_OPERATIONS_WORKFLOW = "toolOperationsWorkflow";
 
+/**
+ * #709 (d), ADR-0084: the short workflow the API runs on the Run Worker to rewrite a draft with the workspace's model,
+ * which only the Run Worker may call. It carries ids only: the draft and its rewrite pass by Valkey.
+ */
+export const DRAFT_REWRITE_WORKFLOW = "draftRewriteWorkflow";
+
 /** The signal that puts a run in its Room's schedule (and, before #383, in its agent's queue). */
 export const ENQUEUE_RUN_SIGNAL = "enqueueRun";
 

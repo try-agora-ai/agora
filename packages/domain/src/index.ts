@@ -12,6 +12,7 @@ export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-check
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { createSubscriptionModels, subscriptionModel } from "./adapters/pi/subscription-models.ts";
 export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
+export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
 export { createTemporalRunLauncher } from "./adapters/temporal/temporal-run-launcher.ts";
 export { createTemporalToolOperations } from "./adapters/temporal/temporal-tool-operations.ts";
 export type { Deps } from "./deps.ts";
@@ -160,10 +161,12 @@ export {
   renewAgentWriting,
   renewPresence,
   restoreRoom,
+  rewriteDraft,
   searchWork,
   signalTyping,
   startAgentStep,
   uploadAttachment,
+  writeDraftRewrite,
 } from "./modules/rooms/index.ts";
 export {
   type ActionResult,
