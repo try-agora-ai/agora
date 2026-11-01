@@ -119,7 +119,7 @@ export {
   uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";
-export { assistAgent, writeAgentAssist } from "./modules/metis/index.ts";
+export { assistAgent, assistSkill, writeAgentAssist } from "./modules/metis/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,

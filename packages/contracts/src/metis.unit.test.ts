@@ -4,7 +4,10 @@ import {
   AgentAssistResponse,
   MetisAnswer,
   MetisIdsSuggestion,
+  MetisSkillTextSuggestion,
   MetisTextSuggestion,
+  SkillAssistBody,
+  SkillAssistResponse,
   StoredAgentAssist,
 } from "./metis.ts";
 import { ProblemCode } from "./problem.ts";
@@ -141,4 +144,55 @@ it("the model's suggestions are read as text for a field of text and as a list f
 it("Metis's workflow and its refusal have one name each", () => {
   expect(AGENT_ASSIST_WORKFLOW).toBe("agentAssistWorkflow");
   expect(ProblemCode.parse("agent_assist_unavailable")).toBe("agent_assist_unavailable");
+});
+
+// #764: the Skill's editor
+const skillDraft = { name: "", description: "", whenToUse: "", instructions: "", toolIds: [] };
+
+// fails if: a Skill's draft passes the Skill's limits, carries a field a Skill does not have (ADR-0082: no
+// Collections), or its conversation follows rules other than the agent's editor
+it("an ask in the Skill's editor is the Skill within its limits, and a conversation as in the agent's editor", () => {
+  const asking = { from: "person", text: "hi" };
+  const valid = (draft: object, messages: object[] = [asking]) =>
+    SkillAssistBody.safeParse({ draft, messages }).success;
+
+  expect(valid({ ...skillDraft, toolIds: [TOOL] })).toBe(true);
+  expect(
+    valid({
+      name: "n".repeat(60),
+      description: "d".repeat(180),
+      whenToUse: "w".repeat(2_000),
+      instructions: "i".repeat(20_000),
+      toolIds: [],
+    }),
+  ).toBe(true);
+  for (const [field, length] of [
+    ["name", 61],
+    ["description", 181],
+    ["whenToUse", 2_001],
+    ["instructions", 20_001],
+  ] as const) {
+    expect(valid({ ...skillDraft, [field]: "x".repeat(length) })).toBe(false);
+  }
+  expect(valid({ ...skillDraft, toolIds: Array.from({ length: 21 }, () => TOOL) })).toBe(false);
+  expect(valid({ ...skillDraft, toolIds: ["skill_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4"] })).toBe(false);
+  expect(valid({ ...skillDraft, collectionIds: [] })).toBe(false);
+  expect(valid(skillDraft, [{ from: "metis", text: "Hello" }])).toBe(false);
+  expect(valid(skillDraft, [])).toBe(false);
+});
+
+// fails if: a suggestion for the Skill has a field a Skill does not have, or its Tools are not public ids
+it("a Skill's suggestions are its five fields, its Tools by public id", () => {
+  const parsed = (suggestion: object) => SkillAssistResponse.safeParse({ text: "", suggestions: [suggestion] }).success;
+
+  for (const field of ["name", "description", "whenToUse", "instructions"]) {
+    expect(parsed({ field, value: "x" })).toBe(true);
+    expect(MetisSkillTextSuggestion.safeParse({ field, value: "x" }).success).toBe(true);
+  }
+  expect(parsed({ field: "toolIds", value: [TOOL] })).toBe(true);
+  expect(parsed({ field: "toolIds", value: ["bare-id"] })).toBe(false);
+  for (const field of ["model", "skillIds", "collectionIds"]) {
+    expect(parsed({ field, value: field === "model" ? "x" : [] })).toBe(false);
+    expect(MetisSkillTextSuggestion.safeParse({ field, value: "x" }).success).toBe(false);
+  }
 });
