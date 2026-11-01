@@ -1,7 +1,8 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { findAgentManager, findPeopleNames } from "../identity/index.ts";
-import { canManageAgents } from "../policy/index.ts";
+import { canManageAgents, canSeeCollection } from "../policy/index.ts";
+import type { WithAgentCollections } from "./agent-collections.ts";
 import type { WithAgentSkills } from "./agent-skills.ts";
 import type { WithAgentTools } from "./agent-tools.ts";
 import type { AgentRecord } from "./agents.repo.ts";
@@ -25,11 +26,17 @@ export type AgentView = {
   tools: Array<{ id: string; name: string }>;
   /** #644: the Skills of its current version, by name; an archived one still works for it (ADR-0080). */
   skills: Array<{ id: string; name: string; archived: boolean }>;
+  /**
+   * #753 (ADR-0082): the active Collections of its current version the caller reads, by name; the others only counted,
+   * so a name never reaches someone who cannot see the Collection. One removed since is neither.
+   */
+  collections: Array<{ id: string; name: string }>;
+  hiddenCollectionCount: number;
 };
 
 /** Turns agents of the caller's workspace into what the caller sees, with who may change each. */
 export async function toAgentViews(
-  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills,
+  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills & WithAgentCollections,
   auth: AuthContext,
   records: AgentRecord[],
 ): Promise<{ agents: AgentView[]; canCreate: boolean }> {
@@ -68,6 +75,29 @@ export async function toAgentViews(
         return found === undefined ? [] : [{ id, ...found }];
       })
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const versionCollections = await deps.agentCollections.versionCollectionIds(
+    deps.db,
+    auth,
+    records.map((record) => record.current.id),
+  );
+  const collectionFacts = await deps.agentCollections.collectionFacts(deps.db, auth, [
+    ...new Set([...versionCollections.values()].flat()),
+  ]);
+  const collectionsOf = (record: AgentRecord) => {
+    // A Collection removed since is no longer the agent's to show, nor to count.
+    const active = [...collectionFacts].filter(
+      ([id, facts]) => facts.active && (versionCollections.get(record.current.id)?.includes(id) ?? false),
+    );
+    // The session's role: the view only shows the agent, and saving reads the role again under a lock.
+    const readable = active.filter(([, facts]) => canSeeCollection(auth, facts));
+    return {
+      // Active Collections have names unique in the workspace: the name alone orders them.
+      collections: readable
+        .map(([id, facts]) => ({ id, name: facts.name }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      hiddenCollectionCount: active.length - readable.length,
+    };
+  };
   // A person who left the workspace keeps their id on the agents they created; the name is no longer shown.
   const author = (id: string): Author => ({ id, name: names.get(id) ?? null });
   return {
@@ -84,6 +114,7 @@ export async function toAgentViews(
       canManage: viewer !== undefined && canManageAgents(viewer, record),
       tools: toolsOf(record),
       skills: skillsOf(record),
+      ...collectionsOf(record),
     })),
     canCreate: viewer !== undefined && canManageAgents(viewer),
   };
@@ -91,7 +122,7 @@ export async function toAgentViews(
 
 /** One agent as the caller sees it. */
 export async function toAgentView(
-  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills,
+  deps: Pick<Deps, "db" | "modelProviders"> & WithAgentTools & WithAgentSkills & WithAgentCollections,
   auth: AuthContext,
   record: AgentRecord,
 ): Promise<AgentView> {

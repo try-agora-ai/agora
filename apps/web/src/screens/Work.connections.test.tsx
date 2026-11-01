@@ -1525,7 +1525,7 @@ it("Remove on the page of a Connection asks first, a Connection Rooms use stays,
   expect(asked).toHaveTextContent(
     "Its sync stops, agents stop finding what it synced, and their citations of it show it as deleted. This can't be undone.",
   );
-  fireEvent.click(within(asked).getByRole("button", { name: "Remove connection" }));
+  fireEvent.click(within(asked).getByRole("button", { name: "Remove" }));
   expect(await within(asked).findByRole("alert")).toHaveTextContent(
     "Notion feeds 1 Collection used in 1 Room, so it wasn't removed. Take that Collection out of the Room first, then try again.",
   );
@@ -1535,7 +1535,7 @@ it("Remove on the page of a Connection asks first, a Connection Rooms use stays,
 
   fireEvent.click(screen.getByRole("button", { name: "Remove" }));
   const confirm = await screen.findByRole("alertdialog", { name: "Remove Notion?" });
-  fireEvent.click(within(confirm).getByRole("button", { name: "Remove connection" }));
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
   expect(api.requests.filter((request) => request.startsWith("DELETE"))).toEqual([

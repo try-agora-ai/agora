@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { completeConnection } from "../modules/library/complete-connection.ts";
 import { listConnectionRoots } from "../modules/library/connection-sync.ts";
 import { createCollection } from "../modules/library/create-collection.ts";
@@ -82,4 +83,22 @@ export async function connectedCollectionInRoom(
   const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: created.value.id });
   if (!linked.ok) throw new Error(linked.error.code);
   return { collectionId: created.value.id, ...sources };
+}
+
+/**
+ * ADR-0082: the Skill's current version as one saved before a Skill lost its Collections, with rows of
+ * `skill_version_collection` for `collectionIds`, which nothing writes anymore.
+ */
+export async function giveSkillOldCollections(
+  deps: TestDeps,
+  auth: AuthContext,
+  skillId: string,
+  collectionIds: string[],
+): Promise<void> {
+  for (const collectionId of collectionIds) {
+    await deps.db.execute(sql`
+      insert into skill_version_collection (id, workspace_id, skill_id, skill_version_id, collection_id, created_at)
+      select gen_random_uuid(), workspace_id, id, current_version_id, ${collectionId}, now()
+      from skill where workspace_id = ${auth.workspaceId} and id = ${skillId}`);
+  }
 }

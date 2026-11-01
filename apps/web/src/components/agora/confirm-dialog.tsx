@@ -23,12 +23,18 @@ type Props = {
   submitting: boolean;
   /** Why the last attempt failed, next to the actions; the action stays available to try again. */
   submitError: string | null;
+  /**
+   * #483: why the action was refused because the object is in use ("… is in 2 Rooms, so it wasn't removed."): said in
+   * place of an error, the action leaves and Cancel turns into Close, as pen.dev's Remove refused draws it.
+   */
+  refusal?: string | null;
 };
 
 /**
  * Figma: Overlay / Dialog (Kind=Alert, Size=Small), with State=Submitting and Submit error as pen.dev draws them for
  * the Members panel (#138). Focus starts on Cancel; a click outside never closes it; Cancel, the X and Esc close it,
- * except while the action is on its way (docs/DESIGN.md, "Ação destrutiva", #109).
+ * except while the action is on its way (docs/DESIGN.md, "Ação destrutiva", #109). A refusal because the object is in
+ * use takes the action away (#483).
  */
 export function ConfirmDialog({
   open,
@@ -42,6 +48,7 @@ export function ConfirmDialog({
   onConfirm,
   submitting,
   submitError,
+  refusal = null,
 }: Props) {
   const cancel = useRef<HTMLButtonElement>(null);
   return (
@@ -67,26 +74,29 @@ export function ConfirmDialog({
               {submittingText}
             </p>
           ) : (
-            submitError !== null && (
+            (refusal ?? submitError) !== null && (
               <p role="alert" className="text-13 leading-5 text-destructive">
-                {submitError}
+                {refusal ?? submitError}
               </p>
             )
           )}
           <DialogFooter className="m-0 flex-row items-center rounded-none border-0 bg-transparent p-0 sm:justify-end">
             <Button ref={cancel} type="button" variant="outline" onClick={onClose} disabled={submitting}>
-              Cancel
+              {refusal === null ? "Cancel" : "Close"}
             </Button>
-            <Button
-              type="button"
-              onClick={onConfirm}
-              disabled={submitting}
-              // Figma: Controls / Action button, Kind=Destructive is solid, unlike shadcn's tinted variant.
-              className="bg-destructive text-primary-foreground hover:bg-destructive/90"
-            >
-              {submitting && <Spinner aria-hidden="true" />}
-              {submitting ? submittingLabel : confirmLabel}
-            </Button>
+            {refusal === null && (
+              <Button
+                type="button"
+                onClick={onConfirm}
+                disabled={submitting}
+                // Figma: Controls / Action button, Kind=Destructive is solid, unlike shadcn's tinted variant. The only
+                // destructive action of the app's Alerts (#483).
+                className="bg-destructive text-primary-foreground hover:bg-destructive/90"
+              >
+                {submitting && <Spinner aria-hidden="true" />}
+                {submitting ? submittingLabel : confirmLabel}
+              </Button>
+            )}
           </DialogFooter>
         </div>
         <DialogCloseButton disabled={submitting} />

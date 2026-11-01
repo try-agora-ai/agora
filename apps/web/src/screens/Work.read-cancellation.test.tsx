@@ -89,7 +89,7 @@ it("leaving the agent editor cancels its model and Tool-choice readings", async 
   const signals = ["GET /api/agents/models", "GET /api/agents/tools"].map(
     (url) => api.signals[api.requests.indexOf(url)],
   );
-  fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
 });
 

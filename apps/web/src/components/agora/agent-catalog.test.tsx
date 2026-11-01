@@ -20,6 +20,8 @@ const agent = (id: string, name: string, overrides: Partial<AgentResponse> = {})
   canManage: true,
   tools: [],
   skills: [],
+  collections: [],
+  hiddenCollectionCount: 0,
   ...overrides,
 });
 

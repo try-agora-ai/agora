@@ -403,7 +403,7 @@ it("Remove asks first; a file Rooms use is not removed and the dialog says how m
     "Agents stop finding it, and their citations of it show it as deleted. This can't be undone.",
   );
   expect(writes(api.requests)).toEqual([]);
-  fireEvent.click(within(asked).getByRole("button", { name: "Remove file" }));
+  fireEvent.click(within(asked).getByRole("button", { name: "Remove" }));
   expect(await within(asked).findByRole("alert")).toHaveTextContent(
     "plan-2026.md feeds 2 Collections used in 3 Rooms, so it wasn't removed. Take those Collections out of the Rooms first, then try again.",
   );
@@ -416,7 +416,7 @@ it("Remove asks first; a file Rooms use is not removed and the dialog says how m
     within(screen.getByRole("listitem", { name: "notes.md" })).getByRole("button", { name: "Remove notes.md" }),
   );
   const confirm = await screen.findByRole("alertdialog", { name: "Remove notes.md?" });
-  fireEvent.click(within(confirm).getByRole("button", { name: "Remove file" }));
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove" }));
 
   await waitFor(() => expect(screen.queryByRole("listitem", { name: "notes.md" })).toBeNull());
   expect(screen.queryByRole("alertdialog")).toBeNull();
