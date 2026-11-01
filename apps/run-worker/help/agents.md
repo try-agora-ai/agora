@@ -21,10 +21,13 @@ Choose **New agent**. The editor has:
 - **Details**: the name (people mention it with `@name`; renaming also updates past messages) and what it is for.
 - **Behavior**: the instructions, how the agent should work and answer. It follows them in every Room it is in.
 - **Model**: the model that writes the agent's answers.
-- **Capabilities and knowledge**: **Add capabilities** adds Skills and Tools of the workspace. **Add knowledge** is
-  coming soon: today, an agent searches the Collections of the Room it answers in (see [Knowledge](knowledge.md)).
+- **Capabilities and knowledge**: **Add capabilities** adds Skills and Tools of the workspace. **Add knowledge** adds
+  Collections you can read as the agent's own knowledge (see [Knowledge](knowledge.md)). Each choice shows as a card,
+  with an X to take it away. If the agent has a Collection you can't read, the editor says **Needs access you don't
+  have** and you can't save it.
 
-Before saving an edit, **Review changes** shows what changed and **Who is affected**: the Rooms with this agent. Each
+Before saving an edit, **Review changes** shows what changed (the Tools, Skills and Knowledge added and removed among
+them) and **Who is affected**: the Rooms with this agent. Each
 save creates a new version. New requests use the new version; answers already started keep the version they began
 with.
 
