@@ -17,6 +17,7 @@ const RESEARCH: SkillResponse = {
   editedAt: "2026-10-31T09:00:00.000Z",
   tools: [],
   usedBy: [],
+  origin: "workspace",
 };
 const SKILL_PATH = `/library/skills/${RESEARCH.id}`;
 

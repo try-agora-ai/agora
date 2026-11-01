@@ -1,10 +1,11 @@
 import { expect, it } from "vitest";
 import type { AgentReply, AgentRuntime, AgentRuntimeInput, AgentUsage } from "../../ports/agent-runtime.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { ASK_TTL_SECONDS, writeAgentAssist } from "./agent-assists.ts";
 
-// #761, ADR-0083: the Run Worker's half of Metis in the agent's editor: one call to the model, within its ceiling of
-// tokens, and the answer left next to the ask only while the API waits for it.
+// #761, ADR-0083: the Run Worker's half of Metis in the agent's editor: the model, within its ceiling of tokens and, #766,
+// of calls, with the tool of its "Agora help" Skill, and the answer left next to the ask only while the API waits for it.
 
 const usage = (outputTokens: number): AgentUsage => ({
   inputTokens: 10,
@@ -31,6 +32,7 @@ function modelAnswering(reply: AgentReply) {
 }
 
 const ask = { workspaceId: "w1", userId: "u1", requestId: "q1" };
+const NO_GUIDE = new Map<string, string>();
 // ADR-0084: the keys are bound to the workspace and the person who asked, besides the ask's own id.
 const ASK_KEY = "agent-assist:w1:u1:q1";
 const ANSWER_KEY = "agent-assist:w1:u1:q1:result";
@@ -49,16 +51,16 @@ async function asked(deps: ReturnType<typeof makeTestDeps>) {
   await deps.redis.putExpiring(ANSWER_KEY, "", ASK_TTL_SECONDS);
 }
 
-// fails if: the model may be called again, a call past the ceiling of tokens does not end the reply, the answer is not
-// left trimmed next to the ask, or the ask stays in Valkey
-it("the model is called once, a call past 8,000 tokens ends the reply, and the trimmed answer is left", async () => {
+// fails if: a call past the ceiling of tokens does not end the reply, the answer is not left trimmed next to the ask, or
+// the ask stays in Valkey
+it("a call past 8,000 tokens ends the reply, and the trimmed answer is left", async () => {
   const deps = await connectedDeps();
   await asked(deps);
   const model = modelAnswering({ kind: "finished", text: "  Here is a start.\n", usage: usage(5) });
 
-  await writeAgentAssist({ redis: deps.redis, agentRuntime: model.runtime }, ask);
+  await writeAgentAssist({ redis: deps.redis, agentRuntime: model.runtime, agoraHelp: NO_GUIDE }, ask);
 
-  expect(model.heard).toEqual({ afterSmallCall: true, afterLargeCall: false, mayCallAgain: false });
+  expect(model.heard).toEqual({ afterSmallCall: true, afterLargeCall: false, mayCallAgain: true });
   expect(await deps.redis.take(ANSWER_KEY)).toBe("Here is a start.");
   expect(await deps.redis.take(ASK_KEY)).toBeNull();
 });
@@ -71,7 +73,7 @@ it.each<AgentReply>([
   const deps = await connectedDeps();
   await asked(deps);
 
-  await writeAgentAssist({ redis: deps.redis, agentRuntime: modelAnswering(reply).runtime }, ask);
+  await writeAgentAssist({ redis: deps.redis, agentRuntime: modelAnswering(reply).runtime, agoraHelp: NO_GUIDE }, ask);
 
   expect(await deps.redis.take(ANSWER_KEY)).toBe("");
 });
@@ -88,8 +90,50 @@ it("an ask that is gone does not call the model", async () => {
     },
   };
 
-  await writeAgentAssist({ redis: deps.redis, agentRuntime: runtime }, ask);
+  await writeAgentAssist({ redis: deps.redis, agentRuntime: runtime, agoraHelp: NO_GUIDE }, ask);
 
   expect(called).toBe(false);
   expect(await deps.redis.take(ANSWER_KEY)).toBeNull();
+});
+
+// #766: Metis reads the usage guide with the tool of its "Agora help" Skill.
+
+const GUIDE = new Map([
+  ["README", "# Agora help\n\nHow to use Agora."],
+  ["knowledge", "## Knowledge of an agent\n\nAdd knowledge in the agent editor lists the Collections you can read."],
+]);
+
+// fails if: Metis is not given the guide's tool, or an answer that read a page does not carry what the page says
+it("Metis reads a page of the guide with its tool, and the answer carries what it says", async () => {
+  const deps = await connectedDeps();
+  await asked(deps);
+  const model = new FakeAgentRuntime().willCallTool("read_agora_help", { page: "knowledge" }, (page) =>
+    JSON.stringify({ text: `From the guide: ${page.split("\n").at(-1)}`, suggestions: [] }),
+  );
+
+  await writeAgentAssist({ redis: deps.redis, agentRuntime: model, agoraHelp: GUIDE }, ask);
+
+  expect(model.toolsOffered).toEqual([["read_agora_help"]]);
+  expect(JSON.parse((await deps.redis.take(ANSWER_KEY)) ?? "{}")).toEqual({
+    text: "From the guide: Add knowledge in the agent editor lists the Collections you can read.",
+    suggestions: [],
+  });
+});
+
+// fails if: Metis may call the model without end, or not at all again after reading the guide
+it("Metis calls the model four times at most", async () => {
+  const deps = await connectedDeps();
+  await asked(deps);
+  const answers: boolean[] = [];
+  const runtime: AgentRuntime = {
+    readsImages: () => false,
+    async reply(input: AgentRuntimeInput) {
+      for (let i = 0; i < 5; i++) answers.push(input.mayCallModelAgain());
+      return { kind: "finished", text: "done", usage: usage(1) };
+    },
+  };
+
+  await writeAgentAssist({ redis: deps.redis, agentRuntime: runtime, agoraHelp: GUIDE }, ask);
+
+  expect(answers).toEqual([true, true, true, false, false]);
 });
