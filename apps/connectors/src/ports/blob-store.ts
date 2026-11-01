@@ -7,6 +7,8 @@ export interface BlobStore {
   put(key: string, body: string | Uint8Array, contentType?: string): Promise<void>;
   /** The object, or undefined when there is none under the key. */
   get(key: string): Promise<string | undefined>;
+  /** #709: the object's bytes, as they were written, or undefined when there is none under the key. */
+  bytes(key: string): Promise<Uint8Array | undefined>;
   /**
    * #250: an address anyone holding it downloads the object from, signed now for `expiresInSeconds`; the storage
    * refuses it after that, or once anything in it changes. #709: `response`, the Content-Disposition and the

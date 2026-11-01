@@ -56,6 +56,7 @@ const scripted = (beats: Beat[], text = "The plan."): AgentRuntime => ({
     input.afterModelCall(NO_USAGE);
     return { kind: "finished", text, usage: NO_USAGE };
   },
+  readsImages: () => false,
 });
 
 function movableClock(iso: string) {

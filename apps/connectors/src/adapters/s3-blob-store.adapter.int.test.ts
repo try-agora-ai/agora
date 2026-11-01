@@ -38,3 +38,18 @@ it("a wrong secret is refused by the server", async () => {
   await expect(blobs.put("upserts/w1/refused.json", "{}")).rejects.toThrow();
   expect(await createS3BlobStore(bucket).get("upserts/w1/refused.json")).toBeUndefined();
 });
+
+// #709 (c2b): an attachment read for a run, byte for byte.
+// fails if: the bytes read back are not those written, a missing object reads as some, or a refusal passes for bytes
+it("an object's bytes are read back as written; a missing one is none, and a refusal fails", async () => {
+  const blobs = createS3BlobStore(bucket);
+  const written = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe]);
+
+  await blobs.put("attachments/w1/image", written, "image/png");
+
+  expect(await blobs.bytes("attachments/w1/image")).toEqual(written);
+  expect(await blobs.bytes("attachments/w1/missing")).toBeUndefined();
+  await expect(
+    createS3BlobStore({ ...bucket, secretAccessKey: "not-the-secret" }).bytes("attachments/w1/image"),
+  ).rejects.toThrow("The storage answered 403");
+});

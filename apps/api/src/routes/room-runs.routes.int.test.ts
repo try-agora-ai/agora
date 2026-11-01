@@ -432,6 +432,7 @@ it("nothing the stream sends before the agent's reply carries any of it", async 
       input.onModelTiming?.("end");
       return { kind: "finished" as const, text: reply, usage };
     },
+    readsImages: () => false,
   };
 
   const generating = generateRunReply({ ...deps, agentRuntime }, auth, {
