@@ -2,7 +2,7 @@ import type { WorkflowHandle } from "@temporalio/client";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import type { Worker } from "@temporalio/worker";
 import type { Deps } from "../deps.ts";
-import { createRootsWorker, createSyncWorker, createUpsertWorker, workflowsPath } from "../worker.ts";
+import { createSyncWorker, createUpsertWorker, type SyncWorkers, workflowsPath } from "../worker.ts";
 
 /**
  * Temporal's development server for a test file: the SDK's local environment, the same server binary as
@@ -23,24 +23,14 @@ export function upsertWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promi
   });
 }
 
-/** The worker of the Connectors' own queue on the test server (#251): the syncs. */
-export function syncWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promise<Worker> {
+/** The workers of the Connectors' own queues on the test server (#251): the syncs, and the reads of the roots (#571). */
+export function syncWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promise<SyncWorkers> {
   return createSyncWorker({
     connection: env.nativeConnection,
     namespace: env.namespace ?? "default",
     deps,
     concurrency: 2,
-    workflows: { workflowsPath },
-  });
-}
-
-/** The worker of the reads of Notion's roots on the test server (#571, ADR-0085), apart from the syncs'. */
-export function rootsWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promise<Worker> {
-  return createRootsWorker({
-    connection: env.nativeConnection,
-    namespace: env.namespace ?? "default",
-    deps,
-    concurrency: 2,
+    rootsConcurrency: 2,
     workflows: { workflowsPath },
   });
 }

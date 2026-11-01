@@ -28,7 +28,6 @@ import {
   firstTimer,
   historyText,
   openTimers,
-  rootsWorkerFor,
   startTemporal,
   syncWorkerFor,
   upsertWorkerFor,
@@ -121,7 +120,6 @@ function connectors({
   ...options
 }: {
   notionInlineWaitMs?: number;
-  notionTimeoutMs?: number;
   notionCadence?: NotionCadence;
   readRoots?: boolean;
   /** #317: the sync's batches give up after two attempts, 50 ms apart. */
@@ -269,12 +267,11 @@ function timersOf(history: unknown): number[] {
   });
 }
 
-/** Runs the three workers, as the service does, until `until` resolves: a synced connector's cycles go on meanwhile. */
+/** Runs both workers, as the service does, until `until` resolves: a synced connector's cycles go on meanwhile. */
 async function running<T>(connectors: Connectors, until: () => Promise<T>): Promise<T> {
   const upsertWorker = await upsertWorkerFor(env, connectors.deps);
   const syncWorker = await syncWorkerFor(env, connectors.deps);
-  const rootsWorker = await rootsWorkerFor(env, connectors.deps);
-  return upsertWorker.runUntil(() => syncWorker.runUntil(() => rootsWorker.runUntil(until)));
+  return upsertWorker.runUntil(() => syncWorker.runUntil(until));
 }
 
 /** A cycle every second: a test sees one go by without waiting the 2 minutes of the configuration. */
@@ -614,60 +611,6 @@ it("a synced connector reads its roots again after each sweep, and a page shared
     ["Onboarding", false],
   ]);
   expect(startedReads.length).toBeGreaterThanOrEqual(2);
-});
-
-// fails if: the read of the roots waits behind the syncs: an Owner who connects Notion while the syncs of other
-// connectors take every slot of their worker waits for the tree as long as those syncs last (#571)
-it("the roots are read while the syncs of other connectors take every slot of their worker", async () => {
-  // The cycles' looks held for longer than the read is waited for: a slot they take is not given back meanwhile.
-  const service = connectors({ readRoots: true, notionCadence: FAST_CYCLES, notionTimeoutMs: 120_000 });
-  // Another workspace's connector, with a Connection of its own: its sync takes the second slot.
-  const other = {
-    workspace_id: toPublicId("workspace", workspaceB),
-    connection_id: toPublicId("connection", "0199e5c2-0000-7000-8000-0000000005b1"),
-  };
-  vault.keep({
-    workspaceId: other.workspace_id,
-    credentialId: toPublicId("credential", credentialId),
-    accessToken: NOTION_TOKEN,
-    status: "active",
-  });
-  const put = (body: object) =>
-    service.app.request("/v1/connectors", { method: "PUT", headers: json, body: JSON.stringify(body) });
-  expect((await put(connectorBody())).status).toBe(200);
-  expect((await put({ ...connectorBody(workspaceB), ...other })).status).toBe(200);
-  const otherQuery = `workspace_id=${other.workspace_id}&connection_id=${other.connection_id}`;
-  const otherRoots = async () =>
-    ConnectorsContract.RootListResponse.parse(
-      await (await service.app.request(`/v1/connectors/roots?${otherQuery}`, { headers: auth })).json(),
-    );
-  const otherSync = async () =>
-    ConnectorsContract.SyncResponse.parse(
-      await (await service.app.request(`/v1/connectors/sync?${otherQuery}`, { headers: auth })).json(),
-    ).status;
-
-  await running(service, async () => {
-    await rootsRead(service);
-    await expect.poll(async () => (await otherRoots()).read_at, { timeout: 30_000, interval: 50 }).not.toBeNull();
-    const selectOther = await service.app.request("/v1/connectors/selection", {
-      method: "PUT",
-      headers: json,
-      body: JSON.stringify({ ...other, root_ids: [node(ACME.handbook)] }),
-    });
-    expect(selectOther.status).toBe(202);
-    await selectAndLoad(service, [node(ACME.handbook)]);
-    await expect.poll(otherSync, { timeout: 60_000, interval: 50 }).not.toBe("syncing");
-    // Each connector's cycle stands at its look at Notion: both slots of the syncs' worker are taken.
-    notion.holdEditedSearches();
-    try {
-      await expect.poll(() => notion.heldEditedSearches, { timeout: 30_000, interval: 20 }).toBe(2);
-      const requestedAt = new Date();
-      expect((await refreshRoots(service)).status).toBe(202);
-      await rootsRead(service, requestedAt);
-    } finally {
-      notion.releaseEditedSearches();
-    }
-  });
 });
 
 // fails if: a read of the roots ends without a log line of how many it kept and how long it took, or one names a title

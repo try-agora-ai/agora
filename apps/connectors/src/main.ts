@@ -29,7 +29,7 @@ import { closeDb, createDb } from "./db/db.ts";
 import { type Deps, systemClock } from "./deps.ts";
 import { createApp } from "./http/app.ts";
 import { startLaunchRecovery } from "./upserts/launch-recovery.ts";
-import { createRootsWorker, createSyncWorker, createUpsertWorker, workflowsPath } from "./worker.ts";
+import { createSyncWorker, createUpsertWorker, workflowsPath } from "./worker.ts";
 
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
 const TELEMETRY_SHUTDOWN_MS = 3_000;
@@ -147,14 +147,7 @@ const syncWorker = await createSyncWorker({
   namespace: config.temporal.namespace,
   deps,
   concurrency: config.sync.concurrency,
-  workflows,
-});
-// #571 (ADR-0085): the reads of Notion's roots, on a worker of their own, so an Owner never waits behind the syncs.
-const rootsWorker = await createRootsWorker({
-  connection,
-  namespace: config.temporal.namespace,
-  deps,
-  concurrency: config.roots.concurrency,
+  rootsConcurrency: config.roots.concurrency,
   workflows,
 });
 const server = serve({ fetch: createApp(deps, { apiToken: config.apiToken }).fetch, port: config.port });
@@ -163,7 +156,7 @@ const launchRecovery = startLaunchRecovery(deps, LAUNCH_RECOVERY_EVERY_MS);
 logger.info("connectors started", { port: config.port, namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
-  await Promise.all([worker.run(), syncWorker.run(), rootsWorker.run()]);
+  await Promise.all([worker.run(), syncWorker.run()]);
   logger.info("connectors stopped");
 } finally {
   server.close();

@@ -49,14 +49,18 @@ export function createUpsertWorker(options: WorkerOptions): Promise<Worker> {
   });
 }
 
+/** #571 (ADR-0085): the workers of the Connectors' own queues, run and stopped together. */
+export type SyncWorkers = Pick<Worker, "run" | "runUntil" | "shutdown">;
+
 /**
- * The worker of the Connectors' own queue (#251): the syncs of the connectors, of Notion and of Google Drive (#253),
- * and the reads of Notion's roots (#318).
- * One sync's batches run one after the other, within the source's limit of requests; `concurrency` is how many syncs
- * read their sources at a time.
+ * The workers of the Connectors' own queues (#251): the syncs of the connectors, of Notion and of Google Drive (#253),
+ * and, on a queue of their own (#571, ADR-0085), the reads of Notion's roots (#318), so an Owner waiting for the tree in
+ * "Choose what to sync" never waits for a slot a sync holds. One sync's batches run one after the other, within the
+ * source's limit of requests; `concurrency` is how many syncs read their sources at a time, and `rootsConcurrency`
+ * how many reads of the roots run at a time.
  */
-export function createSyncWorker(options: WorkerOptions): Promise<Worker> {
-  return Worker.create({
+export async function createSyncWorker(options: WorkerOptions & { rootsConcurrency: number }): Promise<SyncWorkers> {
+  const syncs = await Worker.create({
     connection: options.connection,
     namespace: options.namespace,
     taskQueue: CONNECTORS_TASK_QUEUE,
@@ -77,20 +81,12 @@ export function createSyncWorker(options: WorkerOptions): Promise<Worker> {
     sinks: { exporter: makeWorkflowExporter(workflowSpans().processor, workflowSpans().resource) },
     ...options.workflows,
   });
-}
-
-/**
- * #571 (ADR-0085): the worker of the reads of Notion's roots (#318), apart from the syncs': an Owner waits for a read
- * in "Choose what to sync", and it never waits for a slot that a sync of another connector holds. `concurrency` is how
- * many reads run at a time.
- */
-export function createRootsWorker(options: WorkerOptions): Promise<Worker> {
-  return Worker.create({
+  const roots = await Worker.create({
     connection: options.connection,
     namespace: options.namespace,
     taskQueue: ROOTS_TASK_QUEUE,
     activities: createNotionRootsActivities(options.deps),
-    maxConcurrentActivityTaskExecutions: options.concurrency,
+    maxConcurrentActivityTaskExecutions: options.rootsConcurrency,
     // A read's workflow lives seconds: a small cache keeps the worker's memory small beside the syncs' (ADR-0085).
     maxCachedWorkflows: 20,
     interceptors: {
@@ -100,4 +96,16 @@ export function createRootsWorker(options: WorkerOptions): Promise<Worker> {
     sinks: { exporter: makeWorkflowExporter(workflowSpans().processor, workflowSpans().resource) },
     ...options.workflows,
   });
+  return {
+    async run() {
+      await Promise.all([syncs.run(), roots.run()]);
+    },
+    runUntil<R>(until: Promise<R> | (() => Promise<R>)): Promise<R> {
+      return syncs.runUntil(() => roots.runUntil(until));
+    },
+    shutdown() {
+      syncs.shutdown();
+      roots.shutdown();
+    },
+  };
 }
