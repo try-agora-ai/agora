@@ -371,5 +371,7 @@ it("the composer has the corner of its token, and its height comes from the spac
     borderRadius: "var(--composer-radius)",
     height: "calc(var(--spacing) * 28)",
   });
-  expect(getComputedStyle(screen.getByRole("button", { name: "Send message" })).borderRadius).toBe("var(--radius-md)");
+  expect(getComputedStyle(screen.getByRole("button", { name: "Send message" })).borderRadius).toBe(
+    "calc(var(--radius) * 0.8)",
+  );
 });
