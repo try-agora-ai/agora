@@ -7,7 +7,6 @@ import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
-import { testWorker } from "../../testing/worker.ts";
 import { createAgent, editAgent } from "../agents/index.ts";
 import { findActiveRoles } from "../identity/index.ts";
 import { missingCollections } from "../policy/index.ts";
@@ -230,28 +229,44 @@ it("a suspended agent cannot be mentioned, and its run in progress does not post
 
 // fails if: an agent's entry into a Room does not wait for an edit of its knowledge in progress, and brings into the
 // Room what the edit is taking away (N3 of the review of #754)
-it("an agent's entry into a Room waits for an edit of its knowledge in progress", async () => {
+it("an agent's entry into a Room waits for an edit of its knowledge in progress, and brings what the edit left", async () => {
   const deps = newDeps();
-  const { owner, agentId } = await acme(deps);
+  const { owner, pricing, agentId } = await acme(deps);
   const fresh = await roomOf(deps, owner, "Fresh");
-  // An edit in progress: it holds the agent's row for update.
-  const editing = await testWorker().db.$client.connect();
-  let entering: { pending: ReturnType<typeof addRoomAgent> } | undefined;
-  let waiting = 0;
-  try {
-    await editing.query("begin");
-    await editing.query("select id from agent where id = $1 for update", [agentId]);
-    entering = await startAndWait(1, () =>
-      addRoomAgent(deps, owner, { roomId: fresh, eventId: randomUUID(), agentId }),
-    );
-    waiting = await lockWaiters();
-  } finally {
-    await editing.query("rollback");
-    editing.release();
-  }
+  // The edit pauses inside its transaction, holding the agent's row, when it reaches the agent's Rooms.
+  let reached: () => void = () => undefined;
+  let resume: () => void = () => undefined;
+  const atRooms = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const resumed = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const paused = {
+    ...deps,
+    agentRooms: {
+      ...deps.agentRooms,
+      async holdRooms(...args: Parameters<typeof deps.agentRooms.holdRooms>) {
+        reached();
+        await resumed;
+        return deps.agentRooms.holdRooms(...args);
+      },
+    },
+  };
+  const editing = knowing(paused, owner, agentId, [pricing]);
+  await atRooms;
+
+  const entering = await startAndWait(1, () =>
+    addRoomAgent(deps, owner, { roomId: fresh, eventId: randomUUID(), agentId }),
+  );
+  const waiting = await lockWaiters();
+  resume();
 
   expect(waiting).toBe(1);
-  expect((await entering?.pending)?.ok).toBe(true);
+  expect((await editing).ok).toBe(true);
+  expect((await entering.pending).ok).toBe(true);
+  // The entry read the agent once the edit committed: it brings Pricing, not the Sales playbook the edit took away.
+  expect(await collectionsIn(deps, owner, fresh)).toEqual([pricing]);
 });
 
 // fails if: an edit in one workspace writes in a Room of another
@@ -373,6 +388,13 @@ it("an edit announces each Room it wrote in once, with the Room's last seq; an i
   );
   expect(heard).toEqual([]);
   expect([logged, edited()]).toEqual([1, 2]);
+  // Each logged with its version, by public id; the identical save logs nothing.
+  expect(
+    deps.logger.lines.filter((line) => line.msg === "agent edited").map((line) => [line.agentId, line.version]),
+  ).toEqual([
+    [`agent_${agentId}`, 2],
+    [`agent_${agentId}`, 3],
+  ]);
 });
 
 // fails if: a suspension blames a member for a Collection they read, or names a Collection the Room already has

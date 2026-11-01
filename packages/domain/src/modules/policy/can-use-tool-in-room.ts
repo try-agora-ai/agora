@@ -41,6 +41,11 @@ type ToolRefusalInRoom =
  * personal Tool, in a run, also needs the account of who asked for it, connected and not refused; never the workspace's
  * nor another person's. #422: the reason when it may not, the one rule the run and Room settings both read.
  */
+// Outside a run, with no agent asked about, the agent's state is no reason.
+export function toolRefusalInRoom(
+  facts: Omit<ToolInRoomFacts, "agentActive">,
+): Exclude<ToolRefusalInRoom, "agent_not_active"> | null;
+export function toolRefusalInRoom(facts: ToolInRoomFacts): ToolRefusalInRoom | null;
 export function toolRefusalInRoom(facts: ToolInRoomFacts): ToolRefusalInRoom | null {
   const { tool } = facts;
   if (facts.agentActive === false) return "agent_not_active";

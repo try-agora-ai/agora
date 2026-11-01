@@ -73,9 +73,7 @@ export async function listRoomSettingsTools(
     // as only the audience differs among them.
     const refusal = refusals.includes(null) ? null : (refusals[0] ?? null);
     // Given and active by the reading above, and no person's account read (#625): only two reasons are left.
-    // What Room settings shows: a usable Tool, or one the Room filters for its account or its audience. Given and active
-    // by the reading above, of active agents, and with no person's account read (#625), no other reason is left.
-    if (refusal !== null && refusal !== "needs_reconnecting" && refusal !== "audience_not_in_room") return [];
+    if (refusal === "not_given" || refusal === "retired" || refusal === "no_own_account") return [];
     return [{ record, holders, refusal }];
   });
   const operations = await listToolOperationRecords(
