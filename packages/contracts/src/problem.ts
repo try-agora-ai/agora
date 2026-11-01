@@ -41,6 +41,10 @@ export const ProblemCode = z.enum([
   "mention_not_available",
   // #383: a message that mentions more agents than one message may call (3 by default) is refused whole.
   "too_many_agents",
+  // #709 (d): the draft could not be rewritten now: no model of the workspace, or it did not answer in time.
+  "draft_rewrite_unavailable",
+  // #709 (d): too many rewrites asked by the person in a minute; `retryAfterSeconds` says when to ask again.
+  "rate_limited",
   // #383: an agent the message mentions already has the most requests waiting in the Room (5 by default); `mention`
   // says which agent, and the message is refused whole.
   "agent_queue_full",
