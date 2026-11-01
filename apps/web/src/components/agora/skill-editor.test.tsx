@@ -63,7 +63,7 @@ function fillNew() {
 }
 
 // fails if: the editor offers anything but the Tools, a Tool does not turn on and off with its count, the review does
-// not name the Tools chosen, or the save does not send them
+// not name the Tools chosen, in the order chosen, or the save does not send them
 it("a new Skill picks Tools from the workspace's, reviews them by name and sends them", async () => {
   const held = Promise.withResolvers<{ status: number; body: unknown }>();
   const { api, saved } = renderEditor({
@@ -78,6 +78,7 @@ it("a new Skill picks Tools from the workspace's, reviews them by name and sends
     screen.getByText("Picking a Tool doesn't grant access: a Room uses it only when it already allows it."),
   ).toBeVisible();
   expect(screen.queryByText(/Collection/)).toBeNull();
+  expect(within(tools()).queryByText("No Tools in the workspace yet.")).toBeNull();
   expect(tools().querySelector('[data-slot="skeleton"]')).toBeNull();
   fireEvent.click(within(list).getByRole("checkbox", { name: /Tracker/ }));
   fireEvent.click(within(list).getByRole("checkbox", { name: /Linear/ }));
@@ -85,10 +86,12 @@ it("a new Skill picks Tools from the workspace's, reviews them by name and sends
   fireEvent.click(within(list).getByRole("checkbox", { name: /Tracker/ }));
   expect(within(tools()).getByText("1 selected")).toBeVisible();
   expect(within(list).getByRole("checkbox", { name: /Linear/ })).toBeChecked();
+  expect(within(list).getByRole("checkbox", { name: /Tracker/ })).not.toBeChecked();
+  fireEvent.click(within(list).getByRole("checkbox", { name: /Tracker/ }));
   fillNew();
   fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
 
-  expect((await screen.findByText("Tools")).nextElementSibling).toHaveTextContent(/^Linear$/);
+  expect((await screen.findByText("Tools")).nextElementSibling).toHaveTextContent(/^Linear, Tracker$/);
   fireEvent.click(screen.getByRole("button", { name: "Create skill" }));
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(api.bodies).toEqual([
@@ -97,9 +100,48 @@ it("a new Skill picks Tools from the workspace's, reviews them by name and sends
       description: "",
       whenToUse: "Use when asked.",
       instructions: "Be brief.",
-      toolIds: [LINEAR.id],
+      toolIds: [LINEAR.id, TRACKER.id],
     },
   ]);
+});
+
+// fails if: more Tools than a Skill takes leave the editor, or the error is not shown at the Tools
+it("more than 20 Tools are refused at the Tools before any review", async () => {
+  const many = Array.from({ length: 21 }, (_, i) =>
+    toolOf(`tool_0199e5c2-7f3a-7b4c-8d5e-${String(i).padStart(12, "0")}`, `Tool ${i}`),
+  );
+  const { api } = renderEditor({ "/api/library/tools": { status: 200, body: { tools: many } } });
+
+  const list = await screen.findByRole("list", { name: "Tools of the workspace" });
+  for (const box of within(list).getAllByRole("checkbox")) fireEvent.click(box);
+  fillNew();
+  fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
+
+  expect(within(tools()).getByRole("alert")).toHaveTextContent("Choose at most 20 Tools.");
+  expect(screen.queryByRole("heading", { name: "Review skill" })).toBeNull();
+  expect(api.bodies).toEqual([]);
+});
+
+// fails if: choosing a Tool clears the error of another field
+it("choosing a Tool keeps the error of a text field", async () => {
+  renderEditor({ "/api/library/tools": { status: 200, body: { tools: [LINEAR] } } });
+
+  const list = await screen.findByRole("list", { name: "Tools of the workspace" });
+  fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
+  expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+  fireEvent.click(within(list).getByRole("checkbox", { name: /Linear/ }));
+
+  expect(screen.getByLabelText("Name")).toHaveAttribute("aria-invalid", "true");
+});
+
+// fails if: a space typed at the end of a field counts as a change of the Skill (#431)
+it("a space at the end of a field is not a change", async () => {
+  renderEditor({ "/api/library/tools": { status: 200, body: { tools: [] } } }, RESEARCH);
+
+  await within(tools()).findByText("No Tools in the workspace yet.");
+  fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Be brief. " } });
+
+  expect(screen.getByRole("button", { name: "Review changes" })).toBeDisabled();
 });
 
 // fails if: a Skill without Tools reviews them as anything but "None"

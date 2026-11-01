@@ -56,9 +56,9 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
   const [submitting, setSubmitting] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [tools, setTools] = useState<Choice[] | "failed" | undefined>();
-  // Trimmed, as the API keeps them and as What changed compares them: a space at the end is not a new version (#431).
+  // Trimmed, as What changed compares them: a space at the end is not a new version (#431). The API keeps them trimmed.
   const dirty =
-    TEXT_FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) || !sameSet(draft.toolIds, initial.toolIds);
+    TEXT_FIELDS.some((key) => draft[key].trim() !== initial[key]) || !sameSet(draft.toolIds, initial.toolIds);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -158,7 +158,8 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     className: FIELD_CLASS,
   });
   // A Tool is added or taken away only from the list, so the list names every Tool of a change.
-  const nameOf = (id: string) => (Array.isArray(tools) ? tools.find((each) => each.id === id)?.name : undefined) ?? id;
+  const toolNames = new Map(Array.isArray(tools) ? tools.map((tool) => [tool.id, tool.name]) : []);
+  const nameOf = (id: string) => toolNames.get(id) ?? id;
   const changes = [
     ...textChange("Name", initial.name, draft.name),
     ...textChange("Description", initial.description, draft.description),
