@@ -15,6 +15,11 @@ type ToolInRoomFacts = {
   /** Whether the run's agent version was given the Tool (P8): choosing it grants nothing by itself. */
   agentHasTool: boolean;
   /**
+   * #757 (ADR-0082): whether the agent is active in the Room; a suspended one uses no Tool there. Outside a run, where
+   * the Room's active agents are the ones asked about, always.
+   */
+  agentActive: boolean;
+  /**
    * #755 (ADR-0082): the Collections the agent reaches in the Room now: in a run, those its agent brought (and an
    * admin's links, until K6); outside a run, where no agent is asked about, every Collection of the Room.
    */
@@ -22,7 +27,13 @@ type ToolInRoomFacts = {
 };
 
 /** #422: why a Tool does not apply in a Room, in the order Room settings explains it; `null` when it does. */
-type ToolRefusalInRoom = "not_given" | "retired" | "needs_reconnecting" | "audience_not_in_room" | "no_own_account";
+type ToolRefusalInRoom =
+  | "agent_not_active"
+  | "not_given"
+  | "retired"
+  | "needs_reconnecting"
+  | "audience_not_in_room"
+  | "no_own_account";
 
 /**
  * #384 (P6, ADR-0064): a run may use a Tool in a Room when its agent version has it, it is active, its account does not
@@ -32,6 +43,7 @@ type ToolRefusalInRoom = "not_given" | "retired" | "needs_reconnecting" | "audie
  */
 export function toolRefusalInRoom(facts: ToolInRoomFacts): ToolRefusalInRoom | null {
   const { tool } = facts;
+  if (!facts.agentActive) return "agent_not_active";
   if (!facts.agentHasTool) return "not_given";
   if (tool.status !== "active") return "retired";
   if (tool.needsReconnecting) return "needs_reconnecting";

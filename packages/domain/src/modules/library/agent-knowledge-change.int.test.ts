@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
@@ -22,10 +23,12 @@ import {
 } from "../rooms/index.ts";
 import { beginGeneration, changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
+import { createTool } from "./create-tool.ts";
 import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { findGrantedCollectionIds } from "./grants.repo.ts";
 import { listAgentRoomCollectionIds, listRoomCollectionRecords } from "./room-collections.repo.ts";
+import { listRoomTools } from "./room-tools.ts";
 
 // #757 (ADR-0082): a change of an agent's knowledge is never refused because of a Room: each of its Rooms follows it,
 // or suspends the agent where a member does not read what it would bring, until an edit brings it back.
@@ -291,4 +294,38 @@ it("after each edit of a sequence, every active member reads what every active a
   }
 
   expect(held).toEqual(Array.from({ length: sequence.length * 3 }, () => true));
+});
+
+// fails if: a suspended agent's run is offered a Tool in the Room (N2 of the review of #755)
+it("a suspended agent's run uses no Tool in the Room, even one for the whole workspace", async () => {
+  const toolServer = new FakeToolServer();
+  toolServer.serve("https://mcp.linear.test/mcp", "token", [
+    { name: "list_issues", description: null, inputSchema: { type: "object" }, readOnlyHint: true },
+  ]);
+  let now = new Date("2026-11-01T10:00:00.000Z").getTime();
+  const deps = makeTestDeps({
+    toolServer,
+    clock: {
+      now: () => {
+        now += 1_000;
+        return new Date(now);
+      },
+    },
+  });
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const created = await createTool(deps, owner, {
+    name: "Linear",
+    serverUrl: "https://mcp.linear.test/mcp",
+    token: "token",
+    accountName: "agora-bot@acme.test",
+    audienceCollectionId: null,
+  });
+  if (!created.ok) throw new Error(created.error.code);
+  const toolIds = [created.value.id];
+  const before = await deps.db.transaction((tx) => listRoomTools(tx, owner, rooms.deals, agentId, toolIds));
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+
+  const after = await deps.db.transaction((tx) => listRoomTools(tx, owner, rooms.deals, agentId, toolIds));
+
+  expect([before.map((tool) => tool.name), after]).toEqual([["Linear"], []]);
 });

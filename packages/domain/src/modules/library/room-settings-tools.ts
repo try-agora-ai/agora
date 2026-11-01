@@ -66,6 +66,7 @@ export async function listRoomSettingsTools(
           needsReconnecting: record.needsReconnectingGrant === record.credentialGrant,
         },
         agentHasTool: true,
+        agentActive: true,
         collectionIds,
       }),
     );
@@ -73,7 +74,13 @@ export async function listRoomSettingsTools(
     // as only the audience differs among them.
     const refusal = refusals.includes(null) ? null : (refusals[0] ?? null);
     // Given and active by the reading above, and no person's account read (#625): only two reasons are left.
-    if (refusal === "not_given" || refusal === "retired" || refusal === "no_own_account") return [];
+    if (
+      refusal === "agent_not_active" ||
+      refusal === "not_given" ||
+      refusal === "retired" ||
+      refusal === "no_own_account"
+    )
+      return [];
     return [{ record, holders, refusal }];
   });
   const operations = await listToolOperationRecords(

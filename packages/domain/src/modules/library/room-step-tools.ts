@@ -25,6 +25,7 @@ export async function namesOfToolsInRoom(
       toolRefusalInRoom({
         tool: { status: "active", audienceCollectionId: record.audienceCollectionId, needsReconnecting: false },
         agentHasTool: true,
+        agentActive: true,
         collectionIds: roomCollectionIds,
       }) === null,
   );
