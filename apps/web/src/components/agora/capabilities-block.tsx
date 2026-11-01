@@ -46,10 +46,13 @@ type Props = {
   go: (path: string) => void;
 };
 
-type Kind = "skill" | "tool" | "collection";
-/** A Skill, a Tool or a Collection as a card. Ids carry their kind's prefix (ADR-0013), so an id alone tells them apart. */
-type Capability = { kind: Kind; id: string; name: string; meta: string; mark: ReactNode };
-type Filter = "all" | "skill" | "tool";
+type Kind = "skill" | "tool";
+/**
+ * A Skill, a Tool or a Collection as a card. Ids carry their kind's prefix (ADR-0013), so an id alone tells them apart;
+ * `kind` is what the filters of Add capabilities read, and a Collection, which they never list, has none.
+ */
+type Capability = { kind: Kind | null; id: string; name: string; meta: string; mark: ReactNode };
+type Filter = "all" | Kind;
 
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: "all", label: "All" },
@@ -133,7 +136,7 @@ export function CapabilitiesBlock({
   const had = new Map<string, { name: string; archived?: boolean }>();
   if (agent !== null) for (const one of [...agent.tools, ...agent.skills, ...agent.collections]) had.set(one.id, one);
   const collectionOf = (collection: Collection): Capability => ({
-    kind: "collection",
+    kind: null,
     id: collection.id,
     name: collection.name,
     meta: originOf(collection.items, dataSources),
@@ -164,7 +167,7 @@ export function CapabilitiesBlock({
     ...selected.collectionIds.map((id) => {
       const listed = collectionList.find((collection) => collection.id === id);
       if (listed !== undefined) return collectionOf(listed);
-      return { kind: "collection" as const, id, name: had.get(id)?.name ?? id, meta: "", mark: FOLDER_MARK };
+      return { kind: null, id, name: had.get(id)?.name ?? id, meta: "", mark: FOLDER_MARK };
     }),
   ];
   const reading = tools === undefined || skills === undefined || collections === undefined;

@@ -85,6 +85,10 @@ it("New agent: the summary follows the form, and Save creates the agent without 
   });
   expect(within(summary).getByText("Your agent")).toBeVisible();
   expect(within(summary).getByText("Not chosen")).toBeVisible();
+  // #756: a new agent knows nothing yet: once read, the block is the empty one.
+  const block = screen.getByRole("region", { name: "Capabilities and knowledge" });
+  expect(await within(block).findByTestId("capabilities-logos")).toBeVisible();
+  expect(within(block).queryByRole("list")).toBeNull();
   // ADR-0082: the knowledge is the agent's; the summary no longer says it uses the Room's Collections.
   expect(within(summary).getByText(/^In a Room, the agent answers when someone mentions it/)).toHaveTextContent(
     "In a Room, the agent answers when someone mentions it, with its own knowledge.",
@@ -446,6 +450,11 @@ const collectionOf = (id: string, name: string) => ({
   roomCount: null,
 });
 const PLAYBOOK = collectionOf("a1", "Sales playbook");
+const NOTION = { id: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a1" };
+const SOURCED = {
+  ...PLAYBOOK,
+  items: [{ dataSourceId: NOTION.id, nodeId: "node_1", title: "Pricing", nodeKind: "page" }],
+};
 const DOCS = collectionOf("a2", "Product docs");
 const READS = { status: 200, body: { collections: [PLAYBOOK, DOCS], canCreate: true } };
 const KNOWS: AgentResponse = { ...ATLAS, collections: [{ id: PLAYBOOK.id, name: "Sales playbook" }] };
@@ -504,6 +513,9 @@ it("the review names a Collection the list could not give by the agent's name fo
   });
   const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
   fireEvent.click(await within(block).findByRole("button", { name: "Remove Sales playbook" }));
+  expect(within(block).getByRole("alert")).toHaveTextContent(
+    "Couldn't read the Collections you can see. Open the editor again; the agent keeps the ones it has.",
+  );
   fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
 
   const review = await screen.findByRole("dialog", { name: "Review changes" });
@@ -588,3 +600,48 @@ it.each([
 
   expect(api.requests.includes("GET /api/library/data-sources")).toBe(reads);
 });
+
+// fails if: a session that ended while the Collections are read leaves the person in the editor
+it("a 401 to the Collections signs the person out", async () => {
+  renderEditor(EDIT_PATH, {
+    // Work reads them for the Library's tree first; the editor's own reading is the one that finds the session ended.
+    "/api/collections": [
+      { status: 200, body: { collections: [], canCreate: true } },
+      { status: 401, body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" } },
+    ],
+  });
+
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
+// fails if: an Owner is not shown where a Collection's content comes from, or a failed reading of it breaks the editor
+it.each([
+  [
+    "read",
+    { status: 200, body: { dataSources: [{ id: NOTION.id, name: "Notion", kind: "notion" }] } },
+    /From Notion · 1 page$/,
+    "notion",
+  ],
+  [
+    "not read",
+    { status: 503, body: { type: "about:blank", title: "Unavailable", status: 503, code: "unavailable" } },
+    /^Sales playbook1 page$/,
+    "collection",
+  ],
+] as const)(
+  "with the data sources %s, an Owner's Add knowledge shows each Collection's origin",
+  async (_, sources, text, mark) => {
+    renderEditor(EDIT_PATH, {
+      "/api/collections": { status: 200, body: { collections: [SOURCED], canCreate: true } },
+      "/api/library/data-sources": sources,
+    });
+    const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+    fireEvent.click(await within(block).findByRole("button", { name: "Add knowledge" }));
+    const playbook = within(await screen.findByRole("dialog", { name: "Add knowledge" })).getByRole("button", {
+      name: "Sales playbook",
+    });
+
+    await waitFor(() => expect(playbook).toHaveTextContent(text));
+    expect(playbook.querySelector("[data-provider]")?.getAttribute("data-provider")).toBe(mark);
+  },
+);

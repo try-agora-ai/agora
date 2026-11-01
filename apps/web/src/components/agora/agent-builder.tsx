@@ -9,7 +9,7 @@ import {
   type ModelListResponse,
 } from "@agora/contracts";
 import { Bot, ChevronDown, MessageSquare } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -170,6 +170,17 @@ function BuilderForm({
   const [collectionsError, setCollectionsError] = useState<string | null>(null);
   /** The Collections the person reads, to pick; `undefined` while being read. */
   const [collections, setCollections] = useState<CollectionListResponse["collections"] | "failed" | undefined>();
+  /** The name of each Collection a change may name: the agent's, then the ones the person reads once read. */
+  const [collectionNames, setCollectionNames] = useState(
+    () => new Map(agent?.collections.map((collection) => [collection.id, collection.name])),
+  );
+  // Of setters alone, so the reading of the Collections, in the effect below, can use it.
+  const listCollections = useRef((listed: CollectionListResponse["collections"]) => {
+    setCollections(listed);
+    setCollectionNames((now) => new Map([...now, ...listed.map((one) => [one.id, one.name] as const)]));
+  }).current;
+  /** Whether the person reads the data sources (an Owner), as when the editor opened. */
+  const readsDataSources = useRef(canOpenTools);
   /** Where their content comes from, which only an Owner reads; `null` for anyone else, or until read. */
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
   /** #645: the workspace's active Skills to pick; `undefined` while being read. */
@@ -197,11 +208,9 @@ function BuilderForm({
   const collectionsChanged =
     collectionIds.length !== initialCollections.length ||
     collectionIds.some((collectionId) => !initialCollections.includes(collectionId));
+  // The API keeps the fields trimmed, so the saved ones need no trimming.
   const dirty =
-    FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) ||
-    toolsChanged ||
-    skillsChanged ||
-    collectionsChanged;
+    FIELDS.some((key) => draft[key].trim() !== initial[key]) || toolsChanged || skillsChanged || collectionsChanged;
   // ADR-0082: who does not read every Collection the agent knows cannot save it.
   const locked = agent !== null && agent.hiddenCollectionCount > 0;
 
@@ -230,20 +239,24 @@ function BuilderForm({
       else if (result.failure === "unauthenticated") onSignedOut();
       else setSkills("failed");
     });
-    void fetchCollections(client, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.ok) setCollections(result.value.collections);
-      else if (result.failure === "unauthenticated") onSignedOut();
-      else setCollections("failed");
-    });
+    // #756: the Collections the person reads, whose names also name the review's changes.
+    void fetchCollections(client, controller.signal).then(
+      (result) =>
+        controller.signal.aborted ||
+        (result.ok
+          ? listCollections(result.value.collections)
+          : result.failure === "unauthenticated"
+            ? onSignedOut()
+            : setCollections("failed")),
+    );
     // The Connection of each Collection, for its mark and its origin: the data sources are an Owner's to read.
-    if (canOpenTools) {
-      void fetchDataSources(client, controller.signal).then((result) => {
-        if (!controller.signal.aborted && result.ok) setDataSources(result.value.dataSources);
-      });
+    if (readsDataSources.current) {
+      void fetchDataSources(client, controller.signal).then(
+        (result) => controller.signal.aborted || (result.ok && setDataSources(result.value.dataSources)),
+      );
     }
     return () => controller.abort();
-  }, [client, onSignedOut, canOpenTools]);
+  }, [client, onSignedOut]);
 
   // Who is affected: read when the review opens, so it names the Rooms as they are when the person saves.
   const agentId = agent?.id;
@@ -298,10 +311,7 @@ function BuilderForm({
     agent?.skills.find((skill) => skill.id === id)?.name ??
     id;
 
-  const collectionName = (id: string) =>
-    (Array.isArray(collections) ? collections.find((collection) => collection.id === id)?.name : undefined) ??
-    agent?.collections.find((collection) => collection.id === id)?.name ??
-    id;
+  const collectionName = (id: string) => collectionNames.get(id) ?? id;
 
   function change(key: AgentField, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -343,7 +353,8 @@ function BuilderForm({
         if (key !== undefined) found[key] ??= issue.message;
         else if (issue.path[0] === "toolIds") toolsIssue ??= issue.message;
         else if (issue.path[0] === "skillIds") skillsIssue ??= issue.message;
-        else if (issue.path[0] === "collectionIds") collectionsIssue ??= issue.message;
+        // The only field of the body left.
+        else collectionsIssue ??= issue.message;
       }
       setErrors(found);
       setToolsError(toolsIssue);

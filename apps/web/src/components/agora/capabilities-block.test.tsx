@@ -363,11 +363,11 @@ it("with nothing in the workspace, the catalog tells a member who adds them, wit
 // #756 (ADR-0082): the agent's knowledge, the Collections the person reads.
 
 const NOTION_SOURCE = {
-  id: "data_source_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a1",
+  id: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a1",
   name: "Notion",
   kind: "notion" as const,
 };
-const FILES_SOURCE = { id: "data_source_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a2", name: "Files", kind: "upload" as const };
+const FILES_SOURCE = { id: "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a2", name: "Files", kind: "upload" as const };
 const collectionOf = (id: string, name: string, dataSourceId: string, items = 1) => ({
   id: `collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a6${id}`,
   name,
@@ -575,4 +575,22 @@ it("Add knowledge searches by name, and says when the agent knows them all", () 
     />,
   );
   expect(within(openKnowledge()).getByRole("status")).toHaveTextContent(/^This agent already knows them all\.$/);
+});
+
+// fails if: a Collection with content from two Connections shows no mark, or the mark of the wrong one
+it("a Collection from two Connections shows the mark of the first data source it uses", () => {
+  const mixed = {
+    ...PLAYBOOK,
+    items: [...HANDBOOK.items, ...PLAYBOOK.items],
+  };
+  render(<Block collections={[mixed]} dataSources={SOURCES} />);
+
+  expect(markOf(within(openKnowledge()).getByRole("button", { name: "Sales playbook" }))).toBe("notion");
+});
+
+// fails if: a failed reading of the Collections offers anything to add
+it("when the Collections are not read, Add knowledge offers none", () => {
+  render(<Block collections="failed" />);
+
+  expect(within(openKnowledge()).queryByRole("list", { name: "Collections" })).toBeNull();
 });
