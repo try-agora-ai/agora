@@ -133,9 +133,9 @@ const MAX_ASSIST_BYTES = 6 * 1024 * 1024;
 /** #761: the draft as the domain takes it, its ids bare (ADR-0013), checked by the schema already. */
 const assistDraftOf = (draft: AgentAssistBody["draft"]) => ({
   ...draft,
-  toolIds: draft.toolIds.map((id) => fromPublicId("tool", id) ?? ""),
-  skillIds: draft.skillIds.map((id) => fromPublicId("skill", id) ?? ""),
-  collectionIds: draft.collectionIds.map((id) => fromPublicId("collection", id) ?? ""),
+  toolIds: draft.toolIds.map((id) => id.slice("tool_".length)),
+  skillIds: draft.skillIds.map((id) => id.slice("skill_".length)),
+  collectionIds: draft.collectionIds.map((id) => id.slice("collection_".length)),
 });
 
 /** #761: a suggestion as the API answers it, its ids public. */

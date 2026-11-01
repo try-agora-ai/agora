@@ -1,5 +1,14 @@
-import { AgentAssistResponse, CollectionResponse, fromPublicId, Problem, WorkspaceResponse } from "@agora/contracts";
-import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import {
+  AgentAssistResponse,
+  CollectionResponse,
+  fromPublicId,
+  Problem,
+  SkillResponse,
+  ToolResponse,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { createMcpToolServer } from "@agora/domain";
+import { joinWorkspace, makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -11,6 +20,7 @@ type App = ReturnType<typeof createApp>;
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const max = { subject: "google-max", email: "max@acme.test", name: "Max" };
+const LINEAR_TOKEN = "lin_api_dedicated-account";
 
 const postJson = (app: App, session: Headers, path: string, body: unknown) =>
   app.request(path, {
@@ -40,35 +50,92 @@ async function ownerOf(app: App, deps: ReturnType<typeof makeTestDeps>) {
   return { session, workspaceId: workspace.id };
 }
 
-// fails if: the answer does not come back in the contract's shape, or a suggested Collection is not by its public id
-it("an Owner gets Metis's text and suggestions, the ids public", async () => {
-  const deps = makeTestDeps();
-  const app = createApp(deps);
-  const { session } = await ownerOf(app, deps);
-  const product = await expectJson(
-    await postJson(app, session, "/collections", { name: "Product docs", items: [] }),
-    201,
-    CollectionResponse,
-  );
-  deps.metisModel.willReply(
-    JSON.stringify({
+// fails if: the draft's Tools, Skills and Collections do not reach Metis by their ids, or a suggestion does not come back
+// in the contract's shape, its ids public
+it("an Owner gets Metis's text and suggestions, the ids of the draft and of the suggestions public", async () => {
+  const linear = await startFakeLinearMcpServer(LINEAR_TOKEN);
+  try {
+    const deps = makeTestDeps({ toolServer: createMcpToolServer({ allowedHosts: [linear.host] }) });
+    const app = createApp(deps);
+    const { session } = await ownerOf(app, deps);
+    const product = await expectJson(
+      await postJson(app, session, "/collections", { name: "Product docs", items: [] }),
+      201,
+      CollectionResponse,
+    );
+    const tool = await expectJson(
+      await postJson(app, session, "/library/tools", {
+        name: "Linear",
+        serverUrl: linear.url,
+        token: LINEAR_TOKEN,
+        accountName: "bot",
+        audience: null,
+      }),
+      201,
+      ToolResponse,
+    );
+    const skill = await expectJson(
+      await postJson(app, session, "/library/skills", {
+        name: "Pricing playbook",
+        description: "",
+        whenToUse: "Use when asked about prices.",
+        instructions: "Quote the price list.",
+        collectionIds: [],
+        toolIds: [],
+      }),
+      201,
+      SkillResponse,
+    );
+    deps.metisModel.willReply(
+      JSON.stringify({
+        text: "Here is a start.",
+        suggestions: [
+          { field: "name", value: "Pricing" },
+          { field: "toolIds", value: [tool.id] },
+          { field: "skillIds", value: [skill.id] },
+          { field: "collectionIds", value: [product.id] },
+        ],
+      }),
+    );
+    const chosen = { ...draft, toolIds: [tool.id], skillIds: [skill.id], collectionIds: [product.id] };
+
+    const answer = await expectJson(
+      await postJson(app, session, "/agents/assist", { ...asking, draft: chosen }),
+      200,
+      AgentAssistResponse,
+    );
+
+    expect(answer).toEqual({
       text: "Here is a start.",
       suggestions: [
         { field: "name", value: "Pricing" },
+        { field: "toolIds", value: [tool.id] },
+        { field: "skillIds", value: [skill.id] },
         { field: "collectionIds", value: [product.id] },
       ],
-    }),
+    });
+    const prompt = deps.metisModel.calls[0]?.systemPrompt ?? "";
+    expect(prompt).toContain(`"toolIds":["${tool.id}"],"skillIds":["${skill.id}"],"collectionIds":["${product.id}"]`);
+  } finally {
+    await linear.close();
+  }
+});
+
+// fails if: a body past the limit is read whole instead of refused
+it("a conversation past the size limit is refused as too large", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session } = await ownerOf(app, deps);
+  const long = { from: "person", text: "a".repeat(20_000) };
+
+  const refused = await expectJson(
+    await postJson(app, session, "/agents/assist", { draft, messages: Array.from({ length: 400 }, () => long) }),
+    413,
+    Problem,
   );
 
-  const answer = await expectJson(await postJson(app, session, "/agents/assist", asking), 200, AgentAssistResponse);
-
-  expect(answer).toEqual({
-    text: "Here is a start.",
-    suggestions: [
-      { field: "name", value: "Pricing" },
-      { field: "collectionIds", value: [product.id] },
-    ],
-  });
+  expect(refused).toMatchObject({ code: "payload_too_large", detail: "messages: Close the editor to start again." });
+  expect(deps.metisModel.calls).toEqual([]);
 });
 
 // fails if: a member who may not create agents learns Metis is there, or reaches the model
