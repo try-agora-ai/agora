@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CreateCollectionBody } from "./index.ts";
+import { CollectionRoomsResponse, CreateCollectionBody } from "./index.ts";
 
 const drive = "datasource_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4";
 
@@ -22,4 +22,17 @@ it("an item is a data source with or without a node, and a Collection takes at m
   expect(ok([{ dataSourceId: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b4" }])).toBe(false);
   expect(ok([{ dataSourceId: drive, nodeId: "" }])).toBe(false);
   expect(ok(Array.from({ length: 101 }, () => ({ dataSourceId: drive })))).toBe(false);
+});
+
+// fails if: a Collection's Used by takes a Room without its public id or name, a negative count, or more than both
+it("Used by of a Collection takes the Rooms by public id and name and a count of the others, and nothing else", () => {
+  const launch = { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c1", name: "Launch" };
+  const ok = (body: unknown) => CollectionRoomsResponse.safeParse(body).success;
+  expect(ok({ rooms: [launch], otherRooms: 2 })).toBe(true);
+  expect(ok({ rooms: [], otherRooms: 0 })).toBe(true);
+  expect(ok({ rooms: [{ id: launch.id }], otherRooms: 0 })).toBe(false);
+  expect(ok({ rooms: [{ ...launch, id: "0199e5c2-7f3a-7b4c-8d5e-6f708192a7c1" }], otherRooms: 0 })).toBe(false);
+  expect(ok({ rooms: [], otherRooms: -1 })).toBe(false);
+  expect(ok({ rooms: [] })).toBe(false);
+  expect(ok({ rooms: [], otherRooms: 0, agents: [] })).toBe(false);
 });
