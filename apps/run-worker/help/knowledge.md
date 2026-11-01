@@ -48,7 +48,9 @@ access to.
 
 An agent brings the Collections it knows into a Room when an admin adds it (see [Agents](agents.md)), and takes them out
 when it leaves. It enters only if every active member of the Room has access to each of them; otherwise Agora says who
-lacks access, naming only the Collections you can read yourself. A Collection two agents brought stays while one of
+lacks access, naming only the Collections you can read yourself. Whoever lacks access asks the Owners on the agent's
+page (**Request access**). The conversation shows each Collection an agent brought or took out ("Atlas brought Sales
+playbook"). A Collection two agents brought stays while one of
 them is in the Room.
 
 Each agent searches, cites and uses Tools only through the Collections it knows: an agent never answers with what
