@@ -457,10 +457,12 @@ it("an agent's Collections are named only to who reads them; saving one unread a
   expect(await expectJson(unread, 403, Problem)).toMatchObject({
     code: "forbidden",
     title: "You don't have access to all of this agent's Collections",
+    detail: "Ask an Owner for access to the Collections this agent knows.",
   });
   expect((await expectJson(read, 201, AgentResponse)).collections).toEqual([{ id: docs.id, name: "Product docs" }]);
   expect(await expectJson(foreign, 422, Problem)).toMatchObject({
     code: "validation_failed",
+    title: "A Collection is not available",
     detail: "collectionIds: Choose Collections of this workspace that were not removed.",
   });
   const after = await expectJson(

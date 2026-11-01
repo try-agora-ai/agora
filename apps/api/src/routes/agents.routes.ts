@@ -13,9 +13,6 @@ import {
 } from "@agora/contracts";
 import {
   type AgentView,
-  agentCollections,
-  agentSkills,
-  agentTools,
   archiveAgent,
   createAgent,
   type Deps,
@@ -27,6 +24,7 @@ import {
   listAgentToolChoices,
   listSupportedModels,
   restoreAgent,
+  withAgentLibrary,
 } from "@agora/domain";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
@@ -152,13 +150,13 @@ const fieldsOf = (body: AgentBody) => ({
   ...body,
   toolIds: body.toolIds?.map((toolId) => fromPublicId("tool", toolId) ?? ""),
   skillIds: body.skillIds?.map((skillId) => fromPublicId("skill", skillId) ?? ""),
-  collectionIds: body.collectionIds?.map((collectionId) => fromPublicId("collection", collectionId) ?? ""),
+  collectionIds: body.collectionIds?.map((collectionId) => fromPublicId("collection", collectionId) ?? collectionId),
 });
 
 // #384: the agents' use cases take the Tools of their versions from the Library, which sits above them; #644: and the
-// Skills.
+// Skills; #753: and the Collections.
 export const agentRoutes = (base: Deps) => {
-  const deps = { ...base, agentTools, agentSkills, agentCollections };
+  const deps = withAgentLibrary(base);
   return (
     factory
       .createApp()

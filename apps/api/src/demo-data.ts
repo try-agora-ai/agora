@@ -2,9 +2,6 @@ import {
   type AuthContext,
   addRoomAgent,
   addRoomMember,
-  agentCollections,
-  agentSkills,
-  agentTools,
   createAgent,
   createRoom,
   createWorkspaceWithDefaultRoom,
@@ -14,6 +11,7 @@ import {
   listRooms,
   postMessage,
   resolveViewer,
+  withAgentLibrary,
 } from "@agora/domain";
 import { cookieOf, messageEventId } from "./sample-data.ts";
 
@@ -108,7 +106,7 @@ export async function seedDemoData(deps: Deps): Promise<DemoData> {
   const members = new Map<string, AuthContext>();
   for (const sample of MEMBERS) members.set(sample.email, await join(sample));
 
-  const withTools = { ...deps, agentTools, agentSkills, agentCollections };
+  const withTools = withAgentLibrary(deps);
   let atlas = (await listAgents(withTools, ownerAuth)).agents.find((agent) => agent.name === ATLAS.name);
   if (!atlas) {
     const created = await createAgent(withTools, ownerAuth, ATLAS);

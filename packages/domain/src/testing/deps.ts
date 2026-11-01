@@ -2,7 +2,7 @@ import { createBetterAuthIdentity } from "../adapters/better-auth/better-auth-id
 import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
 import type { AgentCollections, AgentSkills, AgentTools } from "../modules/agents/index.ts";
-import { agentCollections, agentSkills, agentTools, listCredentialOperations } from "../modules/library/index.ts";
+import { listCredentialOperations, withAgentLibrary } from "../modules/library/index.ts";
 import { createRoomReaders } from "../modules/rooms/index.ts";
 import type { Clock } from "../platform/clock.ts";
 import { closeDb, createDb } from "../platform/db/create-db.ts";
@@ -125,7 +125,7 @@ export function makeTestDeps(
   const mailer = new FakeMailer();
   const libraryIndex = new FakeLibraryIndex();
   const connectionCredentials = new FakeConnectionCredentials();
-  const base = {
+  const base = withAgentLibrary({
     clock: fixedClock("2026-01-01T00:00:00.000Z"),
     webOrigin: "http://web.test",
     ownerOpeningWindowMs: 30 * 60_000,
@@ -157,10 +157,7 @@ export function makeTestDeps(
     messageAttachments: new FakeMessageAttachments(),
     connectionCredentials,
     toolTokens: connectionCredentials,
-    agentTools,
-    agentSkills,
-    agentCollections,
-  };
+  });
   // #642: the Run Worker's listing, called in this process with the same vault and servers the test uses.
   const toolDeps = { toolServer: base.toolServer, toolTokens: connectionCredentials };
   const toolOperations: Deps["toolOperations"] = {

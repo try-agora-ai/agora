@@ -5,7 +5,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { type AgentManagerFacts, canEditAgentKnowledge } from "../policy/index.ts";
 
 /** What an agent needs to know of one of its Collections, as the person asking stands towards it. */
-export type CollectionFacts = {
+type CollectionFacts = {
   name: string;
   /** A removed Collection keeps its row and its place in the versions that had it (ADR-0024). */
   active: boolean;

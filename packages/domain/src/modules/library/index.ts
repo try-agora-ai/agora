@@ -1,8 +1,6 @@
-export { agentCollections } from "./agent-collections.ts";
+export { withAgentLibrary } from "./agent-library.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
-export { agentSkills } from "./agent-skills.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
-export { agentTools } from "./agent-tools.ts";
 export { archiveSkill } from "./archive-skill.ts";
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 export { changeToolAudience } from "./change-tool-audience.ts";
