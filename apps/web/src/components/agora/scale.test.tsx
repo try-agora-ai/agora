@@ -30,7 +30,14 @@ it("the own message has the color of its token, and the bubble's width comes fro
     </>,
   );
 
-  const bubbleOf = (text: string) => screen.getByText(text).closest(".rounded-lg");
+  // The bubble is the first box around the text with a background of its own.
+  const bubbleOf = (text: string) => {
+    let element: HTMLElement | null = screen.getByText(text);
+    while (element && ["", "rgba(0, 0, 0, 0)"].includes(style(element).backgroundColor)) {
+      element = element.parentElement;
+    }
+    return element;
+  };
   const own = bubbleOf("Reading it now.");
   const other = bubbleOf("The brief is ready.");
   if (!own || !other) throw new Error("A message has no bubble");
@@ -86,11 +93,19 @@ it("the placeholder of the first messages measures steps of the spacing scale", 
   applyAppStyles();
   render(<HistoryLoader kind="opening" since={Date.now() - 60_000} />);
 
-  const shapes = [...screen.getByRole("status", { name: "Loading messages" }).querySelectorAll(".rounded-lg")];
+  // Each row is an avatar and a message, both skeletons.
+  const shapes = [
+    ...screen.getByRole("status", { name: "Loading messages" }).querySelectorAll('[data-slot="skeleton"]'),
+  ];
+  const avatar = ["calc(var(--spacing) * 8)", "calc(var(--spacing) * 8)"];
   expect(shapes.map((shape) => [style(shape).width, style(shape).height])).toEqual([
+    avatar,
     ["calc(var(--spacing) * 105)", "calc(var(--spacing) * 18)"],
+    avatar,
     ["calc(var(--spacing) * 75)", "calc(var(--spacing) * 11)"],
+    avatar,
     ["calc(var(--spacing) * 120)", "calc(var(--spacing) * 24)"],
+    avatar,
     ["calc(var(--spacing) * 90)", "calc(var(--spacing) * 11)"],
   ]);
 });
