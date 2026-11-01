@@ -322,7 +322,7 @@ it.each([
   ).toEqual([
     ["Linear", "LinearAtlas2 Read1 Needs approval"],
     ["Drive", "DriveAtlas2 Read1 Needs approvalDrive needs reconnecting."],
-    ["Notion", "NotionAtlas2 Read1 Needs approvalNotion serves a Collection this Room doesn't use."],
+    ["Notion", "NotionAtlas2 Read1 Needs approvalNotion serves a Collection none of its agents here knows."],
   ]);
   expect(
     within(tools).getByText(

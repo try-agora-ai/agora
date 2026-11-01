@@ -424,7 +424,7 @@ function AddCapabilitiesDialog({
         <>
           {/* P8: picking a Tool gives the agent nothing by itself where the Room does not allow it. */}
           <p className="text-xs leading-normal text-muted-foreground">
-            A tool works in a Room only when its audience is the workspace or one of the Room's Collections.
+            A tool works in a Room only when its audience is the workspace or a Collection this agent knows.
           </p>
           <ul aria-label="Catalog" className="grid grid-cols-1 gap-3 empty:hidden sm:grid-cols-3">
             {visible.map((capability) => (

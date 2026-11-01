@@ -19,6 +19,7 @@ const skill = (id: string, name: string, overrides: Partial<SkillResponse> = {})
   editedAt: "2026-10-31T09:00:00.000Z",
   tools: [],
   usedBy: [],
+  origin: "workspace",
   ...overrides,
 });
 
@@ -172,3 +173,15 @@ it.each(["/library/tools", "/library/agents/new", "/library/skills/skill_1/histo
     expect(page).toBeNull();
   },
 );
+
+// fails if: "Agora help" is not told apart as Agora's in the list, or a Skill of the workspace loses its count (#766)
+it("lists Agora help as by Agora, and the workspace's Skills with their count of agents", async () => {
+  const help = skill("f1", "Agora help", { origin: "agora", description: "How to use Agora." });
+  renderList({ "/api/library/skills": { status: 200, body: { skills: [help, RESEARCH] } } });
+
+  await waitFor(() => expect(rows("Workspace skills")).toEqual(["Agora help", "Customer research"]));
+  expect(screen.getByRole("button", { name: "Agora help" })).toHaveAccessibleDescription("How to use Agora. By Agora");
+  expect(screen.getByRole("button", { name: "Customer research" })).toHaveAccessibleDescription(
+    "Customer research for agents 1 agent",
+  );
+});

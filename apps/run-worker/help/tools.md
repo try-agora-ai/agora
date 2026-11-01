@@ -13,8 +13,8 @@ up, choose:
     agora-bot@acme.com. You sign in, or paste a token of that account.
   - **Personal accounts**: each person connects their own account in **My accounts**, and agents act as whoever asked
     them.
-- **Audience**: **Workspace**, or a Collection. A Tool works in a Room only when its audience is the workspace or one of
-  the Room's Collections.
+- **Audience**: **Workspace**, or a Collection. A Tool works for an agent only when its audience is the workspace or a
+  Collection the agent knows.
 
 Agora keeps the token in its vault and never shows it again.
 

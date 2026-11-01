@@ -2,6 +2,7 @@ import { StoredAgentAssist } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AgentAssistAsk } from "../../ports/agent-assistant.ts";
 import type { AgentRuntime } from "../../ports/agent-runtime.ts";
+import { type AgoraHelpPages, agoraHelpTool } from "./agora-help.ts";
 
 // #761, ADR-0083: the Run Worker's half of Metis in the agent's editor, as the draft's rewrite (ADR-0084): the ask and
 // the answer pass by Valkey under ids, for a short time; neither goes to Temporal's history nor to a log.
@@ -15,22 +16,29 @@ const MODEL_DEADLINE_MS = 45_000;
 /** The ceiling of tokens the model writes in an answer: whole instructions of 20,000 characters fit in it. */
 const MAX_OUTPUT_TOKENS = 8_000;
 
+/**
+ * #766: how many calls to the model an answer may take: the "Agora help" Skill reads the guide's start and a page or
+ * two before Metis answers.
+ */
+const MAX_MODEL_CALLS = 4;
+
 /** Bound to the workspace and the person who asked, besides the ask's own id. */
 export const askKey = (ask: AgentAssistAsk) => `agent-assist:${ask.workspaceId}:${ask.userId}:${ask.requestId}`;
 export const answerKey = (ask: AgentAssistAsk) => `${askKey(ask)}:result`;
 
 /**
- * Takes the ask left for `ask`, has the model answer it once, with the ceiling of tokens, and leaves the answer next to
- * it. An ask gone, a model that fails, or one that answers nothing, leaves no answer.
+ * Takes the ask left for `ask`, has the model answer it, reading the guide of its "Agora help" Skill when it needs to,
+ * with the ceiling of tokens and of calls, and leaves the answer next to it. An ask gone, a model that fails, or one that answers nothing, leaves no answer.
  */
 export async function writeAgentAssist(
-  deps: Pick<Deps, "redis"> & { agentRuntime: AgentRuntime },
+  deps: Pick<Deps, "redis"> & { agentRuntime: AgentRuntime; agoraHelp: AgoraHelpPages },
   ask: AgentAssistAsk,
 ): Promise<void> {
   const stored = await deps.redis.take(askKey(ask));
   if (stored === null) return;
   const asked = StoredAgentAssist.parse(JSON.parse(stored));
   let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
+  let calls = 1;
   try {
     reply = await deps.agentRuntime.reply({
       workspaceId: ask.workspaceId,
@@ -41,8 +49,9 @@ export async function writeAgentAssist(
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       // The ceiling holds for the reply too: a call that wrote past it ends the reply there, with no answer.
       afterModelCall: (usage) => usage.outputTokens <= MAX_OUTPUT_TOKENS,
-      // Metis has no tools: one call to the model.
-      mayCallModelAgain: () => false,
+      // #766: Metis has the tool of its "Agora help" Skill, and reads the guide in a few calls at most.
+      tools: [agoraHelpTool(deps.agoraHelp)],
+      mayCallModelAgain: () => ++calls <= MAX_MODEL_CALLS,
       onProgress: () => undefined,
     });
   } catch {

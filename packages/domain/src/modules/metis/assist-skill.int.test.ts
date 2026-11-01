@@ -5,7 +5,7 @@ import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { setAgentPermission } from "../identity/index.ts";
-import { createTool } from "../library/index.ts";
+import { AGORA_HELP, createTool } from "../library/index.ts";
 import { answerKey, askKey } from "./agent-assists.ts";
 import { assistSkill } from "./assist-skill.ts";
 
@@ -84,6 +84,8 @@ it("the suggestions keep only the workspace's Tools and a Skill's fields, and th
   const [call] = deps.metisModel.calls;
   expect(call?.model).toBe("test-small");
   expect(call?.systemPrompt).toContain("helping an Owner write a Skill");
+  // #766: the "Agora help" Skill is equipped on Metis in the Skill's editor too.
+  expect(call?.systemPrompt).toContain(`Your Skill "${AGORA_HELP.name}".`);
   expect(call?.systemPrompt).toContain(`The person's Tools: [{"id":"${toPublicId("tool", linear)}","name":"Linear"}]`);
   expect(call?.systemPrompt).not.toContain(toPublicId("tool", elsewhere));
   expect(call?.systemPrompt).not.toContain("zqdraft");

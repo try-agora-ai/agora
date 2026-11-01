@@ -25,7 +25,7 @@ export async function namesOfToolsInRoom(
       toolRefusalInRoom({
         tool: { status: "active", audienceCollectionId: record.audienceCollectionId, needsReconnecting: false },
         agentHasTool: true,
-        roomCollectionIds,
+        collectionIds: roomCollectionIds,
       }) === null,
   );
   return new Map(seen.map((record) => [record.id, record.name]));

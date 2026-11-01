@@ -485,9 +485,9 @@ it.each(["the Tool's credential is refused", "the account is disconnected"])(
 
 // fails if: the Tool offered without the requester's account carries a credential, the workspace's or any other
 it("the Tool offered without the requester's account carries no credential", async () => {
-  const { deps, member, roomId, toolId } = await setUp();
+  const { deps, member, roomId, agentId, toolId } = await setUp();
 
-  const tools = await deps.db.transaction((tx) => listRoomTools(tx, member, roomId, [toolId]));
+  const tools = await deps.db.transaction((tx) => listRoomTools(tx, member, roomId, agentId, [toolId]));
 
   expect(tools.map((tool) => [tool.credentialId, tool.accountOwner, tool.accountMissing])).toEqual([
     ["", member.userId, true],

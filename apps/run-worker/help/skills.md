@@ -30,3 +30,9 @@ A Skill's page shows **Info** and **Used by** (the agents that use it).
 
 **Archive** takes the Skill out of the Skills agents can pick. The agents that already have it keep using it as it is.
 **Restore skill** brings it back.
+
+## Skills by Agora
+
+Library → Skills also lists **Agora help**, marked **By Agora**. Agora writes and keeps it, the same in every
+workspace: an Owner can read it, but not edit or archive it, and it can't be given to an agent. Metis uses it to
+answer questions about how to use Agora, from this guide.

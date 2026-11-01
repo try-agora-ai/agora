@@ -14,8 +14,11 @@ type ToolInRoomFacts = {
   requesterAccount?: "connected" | "needs_reconnecting" | "missing";
   /** Whether the run's agent version was given the Tool (P8): choosing it grants nothing by itself. */
   agentHasTool: boolean;
-  /** The Collections linked to the Room now. */
-  roomCollectionIds: string[];
+  /**
+   * #755 (ADR-0082): the Collections the agent reaches in the Room now: in a run, those its agent brought (and an
+   * admin's links, until K6); outside a run, where no agent is asked about, every Collection of the Room.
+   */
+  collectionIds: string[];
 };
 
 /** #422: why a Tool does not apply in a Room, in the order Room settings explains it; `null` when it does. */
@@ -23,7 +26,7 @@ type ToolRefusalInRoom = "not_given" | "retired" | "needs_reconnecting" | "audie
 
 /**
  * #384 (P6, ADR-0064): a run may use a Tool in a Room when its agent version has it, it is active, its account does not
- * need reconnecting, and its audience is the workspace (`null`) or one of the Room's Collections. #625 (ADR-0078): a
+ * need reconnecting, and its audience is the workspace (`null`) or one of the Collections the agent reaches there. #625 (ADR-0078): a
  * personal Tool, in a run, also needs the account of who asked for it, connected and not refused; never the workspace's
  * nor another person's. #422: the reason when it may not, the one rule the run and Room settings both read.
  */
@@ -32,7 +35,7 @@ export function toolRefusalInRoom(facts: ToolInRoomFacts): ToolRefusalInRoom | n
   if (!facts.agentHasTool) return "not_given";
   if (tool.status !== "active") return "retired";
   if (tool.needsReconnecting) return "needs_reconnecting";
-  if (tool.audienceCollectionId !== null && !facts.roomCollectionIds.includes(tool.audienceCollectionId))
+  if (tool.audienceCollectionId !== null && !facts.collectionIds.includes(tool.audienceCollectionId))
     return "audience_not_in_room";
   if (tool.accountMode === "personal" && facts.requesterAccount !== undefined && facts.requesterAccount !== "connected")
     return "no_own_account";

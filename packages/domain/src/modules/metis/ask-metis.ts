@@ -3,11 +3,19 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { AGORA_HELP } from "../library/index.ts";
 import { ASK_TTL_SECONDS, answerKey, askKey } from "./agent-assists.ts";
 
 // #761, #764, ADR-0083: what Metis does the same in the agent's and the Skill's editor. The ask goes to Valkey for two
 // minutes under a new id, the Run Worker has the workspace's model answer it there (`writeAgentAssist`, one workflow
 // for both editors), and the answer comes back. Neither the draft, the conversation nor the answer is logged (ADR-0014).
+
+/**
+ * #766, ADR-0083: the Skill of origin Agora equipped on Metis, in both editors, as a run gives an agent its Skills; the
+ * Run Worker gives Metis its tool (`writeAgentAssist`).
+ */
+export const METIS_SKILLS = `Your Skill "${AGORA_HELP.name}". When to use: ${AGORA_HELP.whenToUse}
+${AGORA_HELP.instructions}`;
 
 export type AssistError =
   | { code: "not_found" }

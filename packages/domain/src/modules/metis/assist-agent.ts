@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { listSupportedModels } from "../agents/index.ts";
 import { listCollections, listMetisChoices } from "../library/index.ts";
-import { type AssistError, askLogOf, askModel, conversation, countAsk } from "./ask-metis.ts";
+import { type AssistError, askLogOf, askModel, conversation, countAsk, METIS_SKILLS } from "./ask-metis.ts";
 
 // #761, ADR-0083: the API's half of Metis in the agent's editor. Metis sees what the person may choose, suggests and
 // never saves; the server drops every id of a suggestion outside the person's lists before the person sees it.
@@ -164,7 +164,7 @@ export async function assistAgent(
   const answer = await askModel(deps, auth, log, {
     model,
     // ADR-0083 review N3: the instructions hold only what is fixed and the person's lists; the draft is the person's.
-    systemPrompt: `${INSTRUCTIONS}\n\nThe person's lists: ${choices.prompt}`,
+    systemPrompt: `${INSTRUCTIONS}\n\n${METIS_SKILLS}\n\nThe person's lists: ${choices.prompt}`,
     messages: [draftMessage(input.draft), ...conversation(input.messages)],
   });
   if (!answer.ok) return answer;

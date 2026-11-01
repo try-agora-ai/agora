@@ -20,6 +20,8 @@ export type SkillView = {
   tools: Named[];
   /** The agents whose current version uses it. */
   usedBy: Array<Named & { archived: boolean }>;
+  /** #766, ADR-0083: written by the workspace's Owners, or by Agora in its code (read only). */
+  origin: "workspace" | "agora";
 };
 
 export async function skillViews(db: Db | Tx, auth: AuthContext, records: SkillRecord[]): Promise<SkillView[]> {
@@ -47,6 +49,7 @@ export async function skillViews(db: Db | Tx, auth: AuthContext, records: SkillR
     editedAt: record.current.createdAt,
     tools: named(record.current.toolIds, toolNames),
     usedBy: users.get(record.id) ?? [],
+    origin: "workspace" as const,
   }));
 }
 

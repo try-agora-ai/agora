@@ -48,6 +48,7 @@ const toSkillDto = (skill: SkillView): SkillResponse => ({
   editedAt: skill.editedAt.toISOString(),
   tools: skill.tools.map((each) => ({ id: toPublicId("tool", each.id), name: each.name })),
   usedBy: skill.usedBy.map((each) => ({ id: toPublicId("agent", each.id), name: each.name, archived: each.archived })),
+  origin: skill.origin,
 });
 
 /** The bare id of the Skill of the route; the schema already checked its prefix. */
