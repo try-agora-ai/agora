@@ -977,7 +977,8 @@ async function collectionChange<T>(
     const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
     const field = prefix === "name" || prefix === "items" ? prefix : null;
     const code = problem.data.code;
-    if (field !== null && message !== undefined) return { ok: false, failure: "refused", field, message, code };
+    // A field is read only from a prefix that matched, which always comes with its message.
+    if (field !== null) return { ok: false, failure: "refused", field, message: String(message), code };
     return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title, code };
   }
   return then(res);
