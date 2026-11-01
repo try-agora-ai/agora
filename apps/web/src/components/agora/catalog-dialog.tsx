@@ -70,10 +70,21 @@ export function CatalogDialog({
             </div>
             {action}
           </div>
-          {filters && <div className="flex flex-wrap items-center gap-2">{filters}</div>}
+          {filters && (
+            <fieldset aria-label="Filters" className="flex flex-wrap items-center gap-2">
+              {filters}
+            </fieldset>
+          )}
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-3 border-t border-border px-6 py-4">{footer}</div>}
+        {footer && (
+          <div
+            data-slot="catalog-footer"
+            className="flex items-center justify-end gap-3 border-t border-border px-6 py-4"
+          >
+            {footer}
+          </div>
+        )}
         <DialogCloseButton />
       </DialogSurface>
     </Dialog>

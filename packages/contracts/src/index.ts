@@ -41,6 +41,7 @@ export {
   ConnectionParam,
   ConnectionRootListResponse,
   ConnectionSyncResponse,
+  ConnectionUsersResponse,
   ReconnectRefusedQuery,
   SelectConnectionRootsBody,
   StartConnectionBody,

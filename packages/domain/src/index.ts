@@ -77,6 +77,7 @@ export {
   listConnectionDocuments,
   listConnectionRoots,
   listConnections,
+  listConnectionUsers,
   listCredentialOperations,
   listGrants,
   listLibraryDataSources,
