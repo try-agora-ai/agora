@@ -28,8 +28,9 @@ model {
 
   adminRoom = pessoa 'Admin da Room' {
     description '''
-      Quem administra a Room (DEC-050): declara o conjunto de Collections que a
-      Room usa (permissões com versão própria). Só ele adiciona e remove pessoas
+      Quem administra a Room (DEC-050). Não escolhe Collections: as permissões
+      da Room (com versão própria) são a união das Collections dos agents ativos
+      dela, e ele as muda ao pôr ou tirar agents (ADR-0082). Só ele adiciona e remove pessoas
       e agents; os demais membros não adicionam nem sugerem (DEC-054, DEC-060).
       Quem cria a Room vira admin e pode promover outros membros; todo admin é
       membro, e a Room nunca fica sem admin (DEC-062).
@@ -234,10 +235,14 @@ model {
           Agents entram na Room por room_agent (agent.added, agent.removed); as menções
           vêm por id, nunca lidas do texto, e são conferidas dentro do escritor único
           (agent na Room e não arquivado, pessoa ativa), recusando a mensagem inteira (#17).
-          As Collections vinculadas entram pelo mesmo escritor (collection.added,
+          As Collections da Room entram pelo mesmo escritor (collection.added,
           collection.removed), chamado pela Library (#248); cada um incrementa a
           versão das permissões (room.permissions_version) na mesma transação e a
-          leva no payload (#301, ADR-0053).
+          leva no payload (#301, ADR-0053). Desde o ADR-0082, são só as dos agents
+          ativos (com agentId): entram com o agent.added, saem com o agent.removed,
+          mudam com a edição do agent e saem com o agent.suspended, que vale para o
+          agent que ganhou uma Collection que algum membro ativo não lê; o
+          agent.reinstated as devolve. Agent suspenso não é mencionado nem roda.
           member.suspended e member.reinstated são escritos na transação do grant,
           que já trava a Room, pelo mesmo escritor (#304, ADR-0054); a linha do
           membro fica suspended, com o papel, e as políticas de membro exigem active.
@@ -298,8 +303,8 @@ model {
           ficam no módulo library do domínio, com a Collection (ADR-0045); conceder e
           retirar gravam access.granted e access.revoked no log de auditoria.
           Responde ao admin da Room, e a quem a lê sobre si, o requisito de entrada: as
-          Collections vinculadas e as desvinculadas que tiveram resposta de agent
-          postada enquanto vinculadas, calculado na hora sob a trava da Room, sem
+          Collections da Room (as dos agents ativos, ADR-0082) e as que saíram depois
+          de o agent que as trouxe ter postado resposta enquanto estavam lá, calculado na hora sob a trava da Room, sem
           tabela nem cache; e quais delas faltam à pessoa (#301, ADR-0053). A lista de
           candidatos da Room traz o que falta a cada pessoa, e o admin da Room pede
           acesso aos Owners: um email a cada um pela porta Mailer, sem conteúdo da
@@ -310,7 +315,9 @@ model {
           ou a devolve nas Rooms cujo requisito de entrada inclui a Collection,
           travando workspace, Rooms (por id) e Collection, nessa ordem; se outra Room
           passou a pedir a Collection no meio, recomeça (#304, ADR-0054). Um comando
-          de reconciliação suspende os dados antigos (D14).
+          de reconciliação suspende os dados antigos (D14). A concessão também
+          devolve o agent suspenso cujas Collections todos os membros ativos passam
+          a ler, e o pedido de acesso cobre o que falta a um agent suspenso (ADR-0082).
         '''
         metadata {
           origem 'Porte da lógica de permissões do front da Dust (~2 mil linhas), MIT'
@@ -321,8 +328,9 @@ model {
       policy = modulo 'Policy Kernel' {
         #typescript #v1 #proprio #gate #e3 #construindo
         description '''
-          Permissões declaradas de cada Room (conjunto de Collections com versão
-          própria, alterado só pelo admin da Room), elegibilidade e suspensão de cada
+          Permissões de cada Room (conjunto de Collections com versão própria: a
+          união das Collections dos agents ativos, ADR-0082; canAddAgentToRoom e
+          canEditAgentKnowledge), elegibilidade e suspensão de cada
           membro, capability de cada run (sujeito = Room, ator = agent@versão),
           checagens canJoin, canChangeRoomPermissions, canPost, canInvokeAgent,
           canDecideApproval (#386) e canStopRun (qualquer membro ativo da Room; um agent nunca aprova) e canCreateAgent, e eventos de auditoria.
@@ -356,7 +364,9 @@ model {
         #typescript #v1 #proprio #e1 #e5 #construindo
         description '''
           Agents com versões imutáveis, Skills, as Tools escolhidas para cada agent
-          e conhecimento configurado. As Tools e as conexões aos servidores MCP
+          e o conhecimento dele: as Collections da agent version, único lugar onde
+          se escolhe conhecimento; a Skill não tem Collections (ADR-0082). Os editores
+          de agent e de Skill têm a aba Metis, que só sugere (ADR-0083). As Tools e as conexões aos servidores MCP
           ficam em Library & Connections (#382, ADR-0063). Só agents adicionados à Room
           podem ser chamados nela. O catálogo de agents nasce no épico 1; as Skills
           entram no épico 5 (DEC-063). Agent arquivado continua nas Rooms em que
@@ -374,10 +384,12 @@ model {
           Navega pela árvore de cada data source e confere os nós escolhidos no
           Library Index, pela porta LibraryIndex (ADR-0045). Guarda as Connections; a
           de arquivos (`files`) nasce com o primeiro envio, e os arquivos vão aos
-          Connectors pela porta LibrarySources (ADR-0046). Vincula Collections às
-          Rooms e as desvincula (room_collection), com collection.added e
-          collection.removed gravados pelo escritor único da Room na mesma transação,
-          e recusa remover uma Collection vinculada (#248, ADR-0047). O Owner conecta
+          Connectors pela porta LibrarySources (ADR-0046). Guarda as Collections de
+          cada agent version (agent_version_collection) e as leva às Rooms do agent
+          (room_collection, com agent_id), com collection.added e collection.removed
+          gravados pelo escritor único da Room na mesma transação; a Room não as
+          escolhe, e remover uma Collection usada por um agent é recusado
+          (#248, ADR-0047, ADR-0082). O Owner conecta
           o Notion e o Drive por OAuth com um state de uso único, guardado só pelo hash;
           o cofre monta o endereço e troca o código, e a Connection guarda quem
           conectou, quando e a conta (ADR-0044, #247). Lista as raízes de uma
@@ -518,12 +530,16 @@ model {
       metis = modulo 'Metis' {
         #typescript #v1 #proprio #e6
         description '''
-          Agent pessoal. Lê tudo a que a pessoa tem acesso, responde em privado e
+          Agent pessoal e único assistente da plataforma (ADR-0083). Lê tudo a que a
+          pessoa tem acesso, responde em privado e
           nunca publica numa Room por conta própria: prepara rascunhos que a pessoa
           revisa e publica. Rascunho com fonte de fora da Room pode ser publicado
           com aprovação explícita e registrada da pessoa (DEC-054). Ignora Rooms em
           que a pessoa está suspensa. Triggers, email e calendário no Metis ficam
-          para a v1.5 (DEC-054).
+          para a v1.5 (DEC-054). Também roda na aba Metis dos editores de agent e de
+          Skill, num workflow curto que recebe o rascunho e as listas do que a pessoa
+          pode escolher e devolve só sugestões; nunca grava, nunca entra numa Room. A
+          ajuda do produto é a Skill de origem Ágora "Agora help".
         '''
       }
 
@@ -848,7 +864,7 @@ model {
   agora.classifier -> observability 'OTLP/HTTP'
 
   membro -> agora.web 'conversa em Rooms, chats e com o Metis'
-  adminRoom -> agora.web 'adiciona e remove pessoas e agents; declara as permissões da Room'
+  adminRoom -> agora.web 'adiciona e remove pessoas e agents; os agents trazem as Collections da Room'
 
   agora.web -> agora.api.gateway 'HTTP para enviar, SSE para receber'
   agora.web -> google 'a pessoa escolhe a conta (redirecionada pelo login)'
@@ -903,7 +919,7 @@ model {
   agora.api.library -> agora.core.index 'cria o data source de uma Connection (idempotente; ADR-0046)'
   agora.api.library -[dados]-> agora.postgres 'conexões (quem conectou, quando, a conta), state OAuth só pelo hash, Collections e Views (versão e auditoria); o estado do sync fica nos Connectors (ADR-0049)'
   agora.api.library -> agora.api.attention 'avisa o Owner'
-  agora.api.library -> agora.api.roomEngine 'vincula e desvincula Collections da Room pelo appendEvent, na mesma transação (collection.added, collection.removed)'
+  agora.api.library -> agora.api.roomEngine 'leva as Collections do agent à Room e as tira pelo appendEvent, na mesma transação (collection.added, collection.removed, agent.suspended, agent.reinstated)'
   agora.api.library -> agora.oauth 'guarda, troca e retira o token de uma Tool, provedor mcp; nunca o lê (#382, ADR-0063)'
   agora.api.library -> mcpExterno 'lista as operações de uma Tool com o token recebido, só https em endereço público (#382, ADR-0063)'
   agora.api.library -> agora.oauth 'inicia e completa o OAuth de uma Tool (provedor mcp), com o client do catálogo quando há; troca a credencial ao reconectar (#642, ADR-0077)'

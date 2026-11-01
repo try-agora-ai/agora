@@ -1,6 +1,6 @@
 # ADR-0060: O post confere cada citação contra os recortes vigentes da Room (G4), refaz a resposta que cita fora deles, e cada decisão do gate vai ao `audit_entry`
 
-Status: proposta
+Status: proposta; emendada (ADR-0082: as citações são conferidas contra as Collections do agent na Room)
 Data: 2026-10-24
 Origem: #308. Aplica o épico #3 ("Decisões já tomadas (2026-10-23)": P2, E9 e E10). Emenda o ADR-0031, o ADR-0048 e o ADR-0056.
 
