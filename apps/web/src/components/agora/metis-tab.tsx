@@ -3,6 +3,7 @@ import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type ApiClient, type ApiFailure, assistAgent } from "@/lib/api.ts";
+import type { MentionTarget } from "@/lib/mentions.ts";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 
 // #762, ADR-0083: Metis's tab of the agent's editor, as Dust's Sidekick (journeys/dust/06-builder-sidekick.jpg). Metis
@@ -10,8 +11,8 @@ import { Composer, type ComposerHandle } from "./composer.tsx";
 
 export type AgentSuggestion = AgentAssistResponse["suggestions"][number];
 
-/** A suggestion as its card shows it: what it changes, and for the instructions the text before and after. */
-export type SuggestionView = { label: string; detail: string; before?: string; after?: string };
+/** A suggestion as its card shows it: what it changes, or for the instructions the text before and after. */
+export type SuggestionView = { label: string; detail: string } | { label: string; before: string; after: string };
 
 /** A card; once applied, it keeps what it showed then, since the form now holds the suggestion. */
 type Card = { key: string; suggestion: AgentSuggestion; applied: SuggestionView | null };
@@ -42,11 +43,6 @@ export function useMetisConversation({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const keys = useRef(0);
-  const nextKey = () => {
-    keys.current += 1;
-    return String(keys.current);
-  };
 
   async function send(conversation: Turn[]) {
     setPending(true);
@@ -57,8 +53,12 @@ export function useMetisConversation({
     });
     setPending(false);
     if (result.ok) {
-      const cards = result.value.suggestions.map((suggestion) => ({ key: nextKey(), suggestion, applied: null }));
-      setTurns([...conversation, { key: nextKey(), from: "metis", text: result.value.text, cards }]);
+      const cards = result.value.suggestions.map((suggestion) => ({
+        key: crypto.randomUUID(),
+        suggestion,
+        applied: null,
+      }));
+      setTurns([...conversation, { key: crypto.randomUUID(), from: "metis", text: result.value.text, cards }]);
     } else if (result.failure === "unauthenticated") onSignedOut();
     else setError(result.failure === "refused" ? result.message : failureText(result.failure));
   }
@@ -69,7 +69,7 @@ export function useMetisConversation({
     error,
     /** The person's question; Metis answers it once the API does. */
     ask(text: string) {
-      const conversation: Turn[] = [...turns, { key: nextKey(), from: "person", text }];
+      const conversation: Turn[] = [...turns, { key: crypto.randomUUID(), from: "person", text }];
       setTurns(conversation);
       void send(conversation);
     },
@@ -120,20 +120,22 @@ function SuggestionCard({
   onApply: () => void;
   onDismiss: () => void;
 }) {
-  const text =
-    "max-h-40 overflow-y-auto rounded-md bg-muted/60 px-3 py-2 text-13 leading-5 whitespace-pre-wrap break-words";
   return (
     <li aria-label={`Suggestion: ${view.label}`} className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <p className="text-13 leading-5 font-medium">{view.label}</p>
-      {view.after === undefined ? (
+      {"detail" in view ? (
         <p className="text-13 leading-5 break-words text-muted-foreground">{view.detail}</p>
       ) : (
         // Apply on the instructions shows what it replaces: the text before and after.
         <dl className="flex flex-col gap-2">
           <dt className="text-xs leading-normal text-muted-foreground">Before</dt>
-          <dd className={text}>{view.before === "" ? "Not set" : view.before}</dd>
+          <dd className="max-h-40 overflow-y-auto rounded-md bg-muted/60 px-3 py-2 text-13 leading-5 break-words whitespace-pre-wrap">
+            {view.before === "" ? "Not set" : view.before}
+          </dd>
           <dt className="text-xs leading-normal text-muted-foreground">After</dt>
-          <dd className={text}>{view.after}</dd>
+          <dd className="max-h-40 overflow-y-auto rounded-md bg-muted/60 px-3 py-2 text-13 leading-5 break-words whitespace-pre-wrap">
+            {view.after}
+          </dd>
         </dl>
       )}
       {card.applied !== null ? (
@@ -244,9 +246,10 @@ export function MetisTab({
           if (pending) composer.current?.giveBack(text, WAIT_TEXT);
           else conversation.ask(text);
         }}
+        // No one else writes here, and no one is mentioned.
         onDraftChange={() => undefined}
-        typingNames={[]}
-        candidates={[]}
+        typingNames={Array.of<string>()}
+        candidates={Array.of<MentionTarget>()}
         onViewMembers={() => undefined}
       />
     </section>

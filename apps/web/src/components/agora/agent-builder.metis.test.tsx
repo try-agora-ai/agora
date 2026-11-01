@@ -287,3 +287,113 @@ it("Metis's composer has no mention and no attachment", async () => {
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(within(metis()).getByText(/Closing the editor discards this conversation\.$/)).toBeVisible();
 });
+
+// fails if: a suggestion the form already holds reads as a change, or a model changed on an agent that exists is not
+// named from and to
+it("a suggestion the form already holds says so, and a new model names the one it replaces", async () => {
+  renderEditor(EDIT_PATH, {
+    "POST /api/agents/assist": answer([
+      { field: "name", value: "Atlas" },
+      { field: "description", value: "Summarizes the Room" },
+      { field: "model", value: "gpt-5" },
+      { field: "toolIds", value: [] },
+      { field: "skillIds", value: [] },
+      { field: "collectionIds", value: [] },
+      { field: "model", value: "gpt-5-mini" },
+    ]),
+  });
+  await screen.findByRole("form", { name: "Edit Atlas" });
+  await within(field("Model")).findByRole("option", { name: "GPT-5 mini" });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Metis" }));
+
+  askMetis(ASK);
+
+  const cards = await within(metis()).findAllByRole("listitem", { name: /^Suggestion: / });
+  expect(cards.map((each) => each.querySelector("p:nth-of-type(2)")?.textContent)).toEqual([
+    "Already as suggested",
+    "Already as suggested",
+    "Already as suggested",
+    "Already as suggested",
+    "Already as suggested",
+    "Already as suggested",
+    "GPT-5 → GPT-5 mini",
+  ]);
+});
+
+// fails if: a form past an agent's limits is sent as it is, and refused, instead of cut to them
+it("the agent is sent to Metis cut to an agent's limits", async () => {
+  const { api } = renderEditor(NEW_PATH, { "POST /api/agents/assist": answer([], "Ok.") });
+  await screen.findByRole("form", { name: "Create new agent" });
+  fireEvent.change(field("Name"), { target: { value: "N".repeat(35) } });
+  fireEvent.change(field("Description"), { target: { value: "d".repeat(170) } });
+  fireEvent.change(field("Instructions"), { target: { value: "i".repeat(20_005) } });
+
+  askMetis(ASK);
+  await within(metis()).findByText("Ok.");
+
+  expect(api.bodies[0]).toMatchObject({
+    draft: { name: "N".repeat(30), description: "d".repeat(160), instructions: "i".repeat(20_000) },
+  });
+});
+
+// fails if: the next question does not carry the conversation so far, Metis's turns included
+it("the next question carries the conversation so far", async () => {
+  const { api } = renderEditor(NEW_PATH, {
+    "POST /api/agents/assist": [answer([], "Who is it for?"), answer([], "Got it.")],
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+
+  askMetis(ASK);
+  await within(metis()).findByText("Who is it for?");
+  askMetis("The sales team");
+  await within(metis()).findByText("Got it.");
+
+  expect(api.bodies[1]).toMatchObject({
+    messages: [
+      { from: "person", text: ASK },
+      { from: "metis", text: "Who is it for?" },
+      { from: "person", text: "The sales team" },
+    ],
+  });
+});
+
+// fails if: a session that ended while asking Metis leaves the person in the editor
+it("a 401 while asking Metis signs the person out", async () => {
+  renderEditor(NEW_PATH, {
+    "POST /api/agents/assist": {
+      status: 401,
+      body: { type: "about:blank", title: "Unauthorized", status: 401, code: "unauthorized" },
+    },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+
+  askMetis(ASK);
+
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
+// fails if: Metis out of reach says nothing, or not the same sentence as the rest of the app
+it("Metis out of reach says so, as the rest of the app does, with Try again", async () => {
+  renderEditor(NEW_PATH, { "POST /api/agents/assist": new Error("offline") });
+  await screen.findByRole("form", { name: "Create new agent" });
+
+  askMetis(ASK);
+
+  expect(await within(metis()).findByRole("alert")).toHaveTextContent(
+    "Agora couldn't connect. Check your connection and try again.",
+  );
+  expect(within(metis()).getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+// fails if: unsaved changes alone are not named as what closing loses
+it("with unsaved changes and no conversation, closing names only the changes", async () => {
+  renderEditor(EDIT_PATH);
+  await screen.findByRole("form", { name: "Edit Atlas" });
+  fireEvent.change(field("Name"), { target: { value: "Atlas Prime" } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  expect(await screen.findByRole("alertdialog", { name: "Discard changes?" })).toHaveTextContent(
+    "What you changed in this agent will be lost.",
+  );
+});

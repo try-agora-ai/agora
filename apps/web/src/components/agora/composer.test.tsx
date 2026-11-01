@@ -375,3 +375,47 @@ it("the composer has the corner of its token, and its height comes from the spac
     "calc(var(--radius) * 0.8)",
   );
 });
+
+// fails if: the Room's composer loses its mentions, or one where no one can be mentioned (Metis's tab, #762) still
+// offers the mention button, the list on "@", or announces suggestions
+it("a composer offers mentions, and one where no one can be mentioned offers none", () => {
+  const ada = { type: "user" as const, id: "user_1", name: "Ada" };
+  const { unmount } = render(
+    <Composer
+      roomName="launch-plan"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[ada]}
+      onViewMembers={noop}
+    />,
+  );
+  const box = () => screen.getByRole("textbox", { name: "Message" });
+  expect(box()).toHaveAttribute("aria-autocomplete", "list");
+  expect(box()).toHaveAttribute("aria-haspopup", "listbox");
+  expect(screen.getByRole("button", { name: "Mention someone" })).toBeVisible();
+  write("@");
+  expect(screen.getByRole("status", { name: "Mention suggestions" })).toHaveTextContent("Mention suggestions open.");
+  expect(screen.getByRole("listbox")).toBeVisible();
+  unmount();
+
+  render(
+    <Composer
+      roomName="Metis"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[ada]}
+      onViewMembers={noop}
+      mentionable={false}
+    />,
+  );
+  write("@Ada");
+
+  expect(box()).not.toHaveAttribute("aria-autocomplete");
+  expect(box()).not.toHaveAttribute("aria-haspopup");
+  expect(box()).not.toHaveAttribute("aria-controls");
+  expect(screen.queryByRole("button", { name: "Mention someone" })).toBeNull();
+  expect(screen.queryByRole("status", { name: "Mention suggestions" })).toBeNull();
+  expect(screen.queryByRole("listbox")).toBeNull();
+});

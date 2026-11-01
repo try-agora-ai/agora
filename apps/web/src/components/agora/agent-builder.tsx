@@ -338,7 +338,7 @@ function BuilderForm({
     const nothing = "Already as suggested";
     switch (suggestion.field) {
       case "instructions":
-        return { label: "Instructions", detail: "", before: draft.instructions.trim(), after: suggestion.value };
+        return { label: "Instructions", before: draft.instructions.trim(), after: suggestion.value };
       case "name":
         return { label: "Name", detail: textChange("Name", draft.name, suggestion.value)[0]?.detail ?? nothing };
       case "description":
