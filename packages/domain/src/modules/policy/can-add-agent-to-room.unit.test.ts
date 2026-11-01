@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
-import { canAddAgentToRoom } from "./can-add-agent-to-room.ts";
+import { type AddAgentDecision, canAddAgentToRoom } from "./can-add-agent-to-room.ts";
 import type { RoomAccessFacts } from "./can-read-room.ts";
 import { missingCollections } from "./missing-collections.ts";
 
@@ -18,7 +18,13 @@ const member = (userId: string, role: WorkspaceRole | null, granted: string[] = 
 
 // fails if: someone other than an active admin adds the agent, or one whose new Collections a member does not read is
 // let in, or the refusal does not say who lacks them
-it.each([
+it.each<{
+  name: string;
+  facts: RoomAccessFacts;
+  added: string[];
+  members: Array<ReturnType<typeof member>>;
+  expected: AddAgentDecision;
+}>([
   {
     name: "an admin, new Collections everyone reads",
     facts: asAdmin,
@@ -68,10 +74,8 @@ it.each([
     members: [],
     expected: { allowed: false, reason: "not_room_admin" },
   },
-] as const)("$name", ({ facts, added, members, expected }) => {
-  expect(
-    canAddAgentToRoom(admin, facts as RoomAccessFacts, { newCollectionIds: added }, { activeMembers: members }),
-  ).toEqual(expected);
+])("$name", ({ facts, added, members, expected }) => {
+  expect(canAddAgentToRoom(admin, facts, { newCollectionIds: added }, { activeMembers: members })).toEqual(expected);
 });
 
 // fails if: an entry is accepted that leaves an active member unable to read a Collection the agent brings, for any

@@ -33,7 +33,12 @@ type TestDeps = ReturnType<typeof makeTestDeps>;
  */
 function newDeps(): TestDeps {
   let now = new Date("2026-11-01T10:00:00.000Z").getTime();
-  const clock: Clock = { now: () => new Date((now += 1_000)) };
+  const clock: Clock = {
+    now: () => {
+      now += 1_000;
+      return new Date(now);
+    },
+  };
   return makeTestDeps({ clock });
 }
 
