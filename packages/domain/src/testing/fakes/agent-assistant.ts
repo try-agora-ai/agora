@@ -16,10 +16,17 @@ export class FakeAgentAssistant implements AgentAssistant {
     this.redis = redis;
   }
 
+  private answers = true;
+
+  /** The Run Worker does not answer from now on, as when it is down: nothing is answered. */
+  willNotAnswer(): void {
+    this.answers = false;
+  }
+
   async assist(input: AgentAssistAsk): Promise<boolean> {
     this.requests.push(input);
-    await writeAgentAssist({ redis: this.redis, agentRuntime: this.model }, input);
-    return true;
+    if (this.answers) await writeAgentAssist({ redis: this.redis, agentRuntime: this.model }, input);
+    return this.answers;
   }
 
   // Nothing to end: no connection of its own.

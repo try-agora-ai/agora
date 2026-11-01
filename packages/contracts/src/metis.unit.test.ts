@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { AgentAssistBody, AgentAssistResponse, MetisIdsSuggestion, MetisTextSuggestion } from "./metis.ts";
+import {
+  AgentAssistBody,
+  AgentAssistResponse,
+  MetisAnswer,
+  MetisIdsSuggestion,
+  MetisTextSuggestion,
+  StoredAgentAssist,
+} from "./metis.ts";
 import { ProblemCode } from "./problem.ts";
 import { AGENT_ASSIST_WORKFLOW } from "./runs.ts";
 
@@ -58,6 +65,57 @@ it("an answer's suggestions are typed by field, with their ids public", () => {
   ).toBe(true);
   expect(answer([{ field: "toolIds", value: ["0199e5c2-7f3a-7b4c-8d5e-6f708192a4a1"] }])).toBe(false);
   expect(answer([{ field: "color", value: "blue" }])).toBe(false);
+});
+
+const TOOL = "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a1";
+const SKILL = "skill_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a2";
+const COLLECTION = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a4a3";
+
+// fails if: a field the editor applies is refused in an answer, or a value of the wrong kind or id is let through
+it.each([
+  [{ field: "instructions", value: "Answer briefly." }, true],
+  [{ field: "name", value: "Pricing" }, true],
+  [{ field: "description", value: "Answers pricing questions" }, true],
+  [{ field: "model", value: "test-small" }, true],
+  [{ field: "toolIds", value: [TOOL] }, true],
+  [{ field: "skillIds", value: [SKILL] }, true],
+  [{ field: "collectionIds", value: [COLLECTION] }, true],
+  [{ field: "name", value: ["Pricing"] }, false],
+  [{ field: "toolIds", value: [SKILL] }, false],
+  [{ field: "skillIds", value: [COLLECTION] }, false],
+  [{ field: "collectionIds", value: [TOOL] }, false],
+  [{ field: "instructions", value: "x", extra: 1 }, false],
+])("the suggestion %j is valid in an answer: %s", (suggestion, valid) => {
+  expect(AgentAssistResponse.safeParse({ text: "Hi", suggestions: [suggestion] }).success).toBe(valid);
+});
+
+// fails if: a field of text or of a list is not read from the model, or one is read as the other
+it.each([
+  ["instructions", true, false],
+  ["name", true, false],
+  ["description", true, false],
+  ["model", true, false],
+  ["toolIds", false, true],
+  ["skillIds", false, true],
+  ["collectionIds", false, true],
+])("the model's suggestion of %s is read as text: %s, as a list: %s", (field, text, list) => {
+  expect(MetisTextSuggestion.safeParse({ field, value: "anything" }).success).toBe(text);
+  expect(MetisIdsSuggestion.safeParse({ field, value: ["anything"] }).success).toBe(list);
+});
+
+// fails if: an answer of the model without suggestions is refused instead of read as text alone
+it("the model's answer without suggestions has none", () => {
+  expect(MetisAnswer.parse({ text: "Hello" })).toEqual({ text: "Hello", suggestions: [] });
+  expect(MetisAnswer.safeParse({ suggestions: [] }).success).toBe(false);
+});
+
+// fails if: the ask kept in Valkey loses a part, or takes one more
+it("the ask kept in Valkey is the model, the instructions and the conversation", () => {
+  const ask = { model: "test-small", systemPrompt: "You are Metis.", messages: ["[Person]: hi"] };
+
+  expect(StoredAgentAssist.parse(ask)).toEqual(ask);
+  expect(StoredAgentAssist.safeParse({ ...ask, model: undefined }).success).toBe(false);
+  expect(StoredAgentAssist.safeParse({ ...ask, extra: 1 }).success).toBe(false);
 });
 
 // fails if: the model's suggestions are read with the wrong kind of value for their field

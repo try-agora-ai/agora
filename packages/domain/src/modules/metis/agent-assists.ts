@@ -39,7 +39,8 @@ export async function writeAgentAssist(
       model: asked.model,
       signal: AbortSignal.timeout(MODEL_DEADLINE_MS),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
-      afterModelCall: () => true,
+      // The ceiling holds for the reply too: a call that wrote past it ends the reply there, with no answer.
+      afterModelCall: (usage) => usage.outputTokens <= MAX_OUTPUT_TOKENS,
       // Metis has no tools: one call to the model.
       mayCallModelAgain: () => false,
       onProgress: () => undefined,

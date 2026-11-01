@@ -228,3 +228,61 @@ it.each([
   expect(answer.ok && answer.value.text).toBe(text);
   expect(answer.ok && answer.value.suggestions.length).toBe(count);
 });
+
+// fails if: a Run Worker that does not answer is told as anything but unavailable, or logged as the model's failure
+it("a Run Worker that does not answer makes Metis unavailable, logged as such", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  deps.agentAssistant.willNotAnswer();
+
+  const answer = await assistAgent(deps, owner.auth, asking);
+
+  expect(answer).toEqual({ ok: false, error: { code: "agent_assist_unavailable" } });
+  expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
+    expect.objectContaining({ outcome: "worker_unavailable" }),
+  ]);
+});
+
+// fails if: the model is not given Metis's instructions first, a turn of Metis is labelled as the person's, an empty
+// list suggested is lost, or an id repeated is kept twice or counted as dropped
+it("the model reads Metis's instructions and whose turn each is; an empty list stays, a repeated id is one", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const linear = await toolIn(deps, owner.auth, "Linear");
+  const tool = toPublicId("tool", linear);
+  deps.metisModel.willReply(
+    JSON.stringify({
+      text: "Done.",
+      suggestions: [
+        { field: "skillIds", value: [] },
+        { field: "toolIds", value: [tool, tool] },
+      ],
+    }),
+  );
+
+  const answer = await assistAgent(deps, owner.auth, {
+    draft: emptyDraft,
+    messages: [
+      { from: "person", text: "Hi" },
+      { from: "metis", text: "Hello, what should it do?" },
+      { from: "person", text: "Pricing" },
+    ],
+  });
+
+  expect(answer).toEqual({
+    ok: true,
+    value: {
+      text: "Done.",
+      suggestions: [
+        { field: "skillIds", value: [] },
+        { field: "toolIds", value: [linear] },
+      ],
+    },
+  });
+  const [call] = deps.metisModel.calls;
+  expect(call?.systemPrompt.startsWith("You are Metis, the assistant of the Agora workspace")).toBe(true);
+  expect(call?.messages).toEqual(["[Person]: Hi", "[Metis]: Hello, what should it do?", "[Person]: Pricing"]);
+  expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
+    expect.objectContaining({ suggestions: 2, dropped: 0 }),
+  ]);
+});

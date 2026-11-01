@@ -40,7 +40,7 @@ export const AgentAssistBody = z.strictObject({
 export type AgentAssistBody = z.infer<typeof AgentAssistBody>;
 
 /** A change Metis suggests to one field of the agent: the field's new value, whole. */
-const AgentSuggestion = z.discriminatedUnion("field", [
+const AgentSuggestion = z.union([
   z.strictObject({ field: z.literal("instructions"), value: z.string() }),
   z.strictObject({ field: z.literal("name"), value: z.string() }),
   z.strictObject({ field: z.literal("description"), value: z.string() }),
