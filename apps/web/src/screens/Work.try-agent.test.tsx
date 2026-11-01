@@ -69,8 +69,9 @@ const panel = () => screen.getByRole("complementary", { name: "Agent summary" })
 // and the composer starting with its mention
 it("creating an agent offers Try it in a Room, which opens Test <agent> with the composer mentioning it", async () => {
   const { api } = renderEditor("/library/agents/new", {
-    // The editor of the new agent, then the one of the agent once created.
-    "/api/agents": [catalog([]), catalog([SCOUT])],
+    // #741: the catalog under the editor and the editor of the new agent; once created, the catalog read again and the
+    // editor of the agent.
+    "/api/agents": [catalog([]), catalog([]), catalog([SCOUT]), catalog([SCOUT])],
     "POST /api/agents": { status: 201, body: SCOUT },
     "POST /api/rooms": { status: 201, body: TEST_ROOM },
     [`POST /api/rooms/${TEST_ROOM.id}/agents`]: ADDED,

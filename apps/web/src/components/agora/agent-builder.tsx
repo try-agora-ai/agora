@@ -55,6 +55,8 @@ type Common = {
   guardLeave: (guard: ((next: string) => boolean) | null) => void;
   /** #649: opens a Room to try the saved agent in; resolves with what to show when it could not. */
   onTry: (agent: { id: string; name: string }) => Promise<string | null>;
+  /** #741: the agent was saved, so what lists the agents under the editor reads them again. */
+  onSaved: () => void;
   /** #647: Add capabilities, empty, links to Library → Tools and → Skills only for who may open them (an Owner). */
   canOpenTools: boolean;
   /** The connection band, under the header (#121). */
@@ -149,6 +151,7 @@ function BuilderForm({
   canOpenTools,
   banner,
   onTry,
+  onSaved,
 }: Common & { agent: AgentResponse | null }) {
   const initial = draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
@@ -314,6 +317,7 @@ function BuilderForm({
     const result = agent === null ? await createAgent(client, body) : await editAgent(client, agent.id, body);
     setSubmitting(false);
     if (result.ok) {
+      onSaved();
       // #649: a new agent stays in its editor, now saved, where Try it in a Room is offered; an edit goes back to the list.
       leave(agent === null ? editAgentPath(result.value.id) : AGENTS_PATH);
       return;

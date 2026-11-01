@@ -357,7 +357,9 @@ it.each([
 // fails if: a failed reading of the agent leaves the editor blank, or Try again does not open the agent (#741)
 it("a failed reading of the agent says so in the editor, and Try again opens it", async () => {
   renderEditor(EDIT_PATH, {
+    // The catalog under the editor, then the editor's reading, which fails, and its retry.
     "/api/agents": [
+      catalog([ATLAS]),
       { status: 503, body: { type: "about:blank", title: "Unavailable", status: 503, code: "unavailable" } },
       catalog([ATLAS]),
     ],
