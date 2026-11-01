@@ -533,8 +533,9 @@ export function Composer({
             aria-describedby={note !== null ? noteId : undefined}
             aria-controls={listOpen ? listId : undefined}
             aria-activedescendant={listOpen && shown.length > 0 ? `${listId}-${activeIndex}` : undefined}
-            // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write.
-            autoFocus
+            // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write. #762: Metis's tab
+            // gives its composer the focus itself, once the editor gave its title the focus as it opened.
+            autoFocus={mentionable}
             className="relative h-full min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
           />
         </div>
