@@ -5,7 +5,7 @@ import { COLLECTIONS_PATH } from "@/lib/route.ts";
 import { CatalogDialog } from "./catalog-dialog.tsx";
 
 /** A Collection the person reads, as the catalog shows it: its name, where its content comes from and its mark. */
-export type KnowledgeChoice = { id: string; name: string; meta: string; mark: ReactNode };
+type KnowledgeChoice = { id: string; name: string; meta: string; mark: ReactNode };
 
 type Props = {
   /** The Collections the person reads that the agent does not know yet. */
