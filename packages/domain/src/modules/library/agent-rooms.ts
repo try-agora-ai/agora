@@ -27,9 +27,8 @@ import {
 
 type Named = { collectionId: string; name: string };
 
-/** The same ids, in any order. */
-const sameIds = (one: readonly string[], other: readonly string[]) =>
-  JSON.stringify([...one].sort()) === JSON.stringify([...other].sort());
+/** The same ids, both in id order: the Collections as `holdCollectionStates` reads them, the people as the policy. */
+const sameIds = (one: readonly string[], other: readonly string[]) => JSON.stringify(one) === JSON.stringify(other);
 
 /** #757 (ADR-0082): what a change of an agent's knowledge writes in its Rooms, as the agents' use cases take it. */
 export const agentRooms: AgentRooms = {
@@ -88,7 +87,8 @@ export const agentRooms: AgentRooms = {
         const changed =
           last === undefined || !sameIds(last.collectionIds, [...lacking]) || !sameIds(last.userIds, decision.userIds);
         if (changed) {
-          if (status === "active") await setRoomAgentSuspended(tx, auth, { roomId, agentId, suspendedAt: now });
+          // Since its latest suspension.
+          await setRoomAgentSuspended(tx, auth, { roomId, agentId, suspendedAt: now });
           await append({
             roomId,
             eventId: uuidv7(now),

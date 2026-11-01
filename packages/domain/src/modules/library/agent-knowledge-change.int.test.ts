@@ -16,6 +16,7 @@ import {
   addRoomMember,
   createRoom,
   findRoomAgentStatus,
+  followRoom,
   listActiveMemberIds,
   listAgentRooms,
   listRoomAgentIds,
@@ -542,15 +543,21 @@ it("an agent still suspended for something else is suspended again, saying what 
 // fails if: the Rooms of an agent leave out those where it is suspended, or do not mark them (N4)
 it("the Rooms of an agent include those where it is suspended, marked", async () => {
   const deps = newDeps();
-  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const { owner, member, pricing, agentId, rooms } = await acme(deps);
   expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
 
   const listed = await listAgentRooms(deps, owner, agentId);
+  const byCal = await listAgentRooms(deps, member, agentId);
 
   expect(listed.ok && listed.value.rooms.map((room) => [room.id, room.suspended])).toEqual([
     [rooms.board, false],
     [rooms.deals, true],
     [rooms.launch, false],
+  ]);
+  // Cal, in Deals alone, is told the other two by count.
+  expect(byCal.ok && [byCal.value.rooms.map((room) => [room.id, room.suspended]), byCal.value.otherRooms]).toEqual([
+    [[rooms.deals, true]],
+    2,
   ]);
 });
 
@@ -609,4 +616,83 @@ it("an edit holding a member's grants waits for a change of another of their gra
   expect((await editing?.pending)?.ok).toBe(true);
   expect((smaller ?? "") < (larger ?? "")).toBe(true);
   expect(await collectionsIn(deps, owner, second)).toEqual([early, late].sort());
+});
+
+// fails if: an agent suspended, back and then lacking the same again is not suspended again, because its last
+// suspension said the same (N3)
+it("an agent back in its Room is suspended again for the same lack as before", async () => {
+  const deps = newDeps();
+  const { owner, member, sales, pricing, agentId, rooms } = await acme(deps);
+  const seq = await lastSeq(deps, owner, rooms.deals);
+
+  for (const collectionIds of [[pricing], [sales], [pricing]]) {
+    expect((await knowing(deps, owner, agentId, collectionIds)).ok).toBe(true);
+  }
+
+  expect(
+    (await eventsAfter(deps, owner, rooms.deals, seq)).filter(
+      ([type]) => type !== "collection.removed" && type !== "collection.added",
+    ),
+  ).toEqual([
+    ["agent.suspended", ["Pricing"], [member.userId]],
+    ["agent.reinstated", "Atlas", agentId],
+    ["agent.suspended", ["Pricing"], [member.userId]],
+  ]);
+  expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("suspended");
+});
+
+// fails if: a page without an agent's suspension asks the Library what the person reads, or one with it asks about
+// anything but its Collections
+it("the log asks what the person reads only about the Collections of the suspensions on the page", async () => {
+  const deps = newDeps();
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const asked: string[][] = [];
+  const reader: typeof readableCollections = async (tx, auth, collectionIds) => {
+    asked.push(collectionIds);
+    return readableCollections(tx, auth, collectionIds);
+  };
+  const before = await lastSeq(deps, owner, rooms.deals);
+  const quiet = await listRoomEvents({ ...deps, readableCollections: reader }, owner, {
+    roomId: rooms.deals,
+    limit: 50,
+  });
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+
+  const page = await listRoomEvents({ ...deps, readableCollections: reader }, owner, {
+    roomId: rooms.deals,
+    after: before,
+    limit: 50,
+  });
+
+  expect(quiet.ok && page.ok).toBe(true);
+  expect(asked).toEqual([[pricing]]);
+});
+
+// fails if: a person following the Room live is told the name of a Collection they do not read (N1, by the stream)
+it("a member following the Room live reads an agent's suspension counting what they do not read", async () => {
+  const deps = newDeps();
+  const { owner, member, pricing, agentId, rooms } = await acme(deps);
+  const seq = await lastSeq(deps, owner, rooms.deals);
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+  const follow = await followRoom({ ...deps, readableCollections }, member, { roomId: rooms.deals, lastSeenSeq: seq });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const seen = Promise.withResolvers<unknown>();
+  try {
+    follow.value.start({
+      deliver: async (_roomId, events) => {
+        const suspension = events.find((event) => event.type === "agent.suspended");
+        if (suspension?.type === "agent.suspended") {
+          seen.resolve([suspension.payload.collections, suspension.payload.hiddenCollectionCount]);
+        }
+      },
+      end: async () => seen.reject(new Error("ended")),
+      fail: (_roomId, error) => seen.reject(error),
+      presence: async () => undefined,
+      typing: async () => undefined,
+    });
+
+    expect(await seen.promise).toEqual([[], 1]);
+  } finally {
+    await follow.value.stop();
+  }
 });
