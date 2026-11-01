@@ -81,6 +81,10 @@ it("Edit opens over the Skill's page at its own address, gives the focus back, a
   expect(screen.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(edit).toHaveFocus());
 
+  // The page under the editor still leads back to the list.
+  fireEvent.click(screen.getByRole("button", { name: "All skills" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/library/skills"));
+
   cleanup();
   renderApp(ROUTES, `${SKILL_PATH}/edit`);
   expect(await screen.findByRole("dialog", { name: "Edit Customer research" })).toBeVisible();

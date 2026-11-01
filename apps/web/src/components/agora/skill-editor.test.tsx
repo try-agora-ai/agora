@@ -283,12 +283,16 @@ it("a new Skill opens on the surface, with a Summary that follows the form", asy
   expect(within(summary()).getByText("Your description will appear here.")).toBeVisible();
   expect(facts()).toEqual(["Not set", "None", "No agents"]);
 
-  fillNew();
+  // Only spaces are no name yet; around a value, they are not shown.
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "   " } });
+  expect(within(summary()).getByRole("heading", { level: 2 })).toHaveTextContent(/^Your skill$/);
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: " Customer research " } });
+  fireEvent.change(screen.getByLabelText("When to use"), { target: { value: " Use when asked. " } });
   fireEvent.change(screen.getByLabelText("Description"), { target: { value: " Finds patterns " } });
   fireEvent.click(await within(tools()).findByRole("checkbox", { name: /Linear/ }));
 
-  expect(within(summary()).getByRole("heading", { name: "Customer research" })).toBeVisible();
-  expect(within(summary()).getByText("Finds patterns")).toBeVisible();
+  expect(within(summary()).getByRole("heading", { level: 2 })).toHaveTextContent(/^Customer research$/);
+  expect(within(summary()).getByText("Finds patterns")).toHaveTextContent(/^Finds patterns$/);
   expect(facts()).toEqual(["Use when asked.", "1", "No agents"]);
 });
 
@@ -371,4 +375,36 @@ it("closing the tab asks first only with changes", () => {
   expect(leave()).toBe(true);
   fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: RESEARCH.instructions } });
   expect(leave()).toBe(false);
+});
+
+// fails if: a field loses what it says it is for, or pressing Enter in the form reloads the page
+it("each field says what it is for, and the form does not leave the page when sent", () => {
+  renderEditor(NO_TOOLS);
+
+  expect(screen.getByLabelText("Name")).toHaveAccessibleDescription("Agents and people see this name.");
+  expect(screen.getByLabelText("Description")).toHaveAccessibleDescription("Up to 180 characters.");
+  expect(screen.getByLabelText("When to use")).toHaveAccessibleDescription(
+    "The agent follows the skill when this applies.",
+  );
+  expect(screen.getByLabelText("Instructions")).toHaveAccessibleDescription(
+    "Added after the agent's own instructions.",
+  );
+  // fireEvent answers false when the default, the browser's submission, was prevented.
+  expect(fireEvent.submit(screen.getByRole("form", { name: "Create new skill" }))).toBe(false);
+});
+
+// fails if: a save on its way does not say what it is doing, creating or updating
+it.each([
+  ["creating", null, "POST /api/library/skills", "Review configuration", "Create skill", "Creating…"],
+  ["updating", USED, `PUT /api/library/skills/${RESEARCH.id}`, "Review changes", "Update skill", "Updating…"],
+] as const)("while %s, the review says so", async (_, skill, route, reviewLabel, saveLabel, text) => {
+  renderEditor({ ...NO_TOOLS, [route]: new Promise(() => undefined) }, skill);
+  if (skill === null) fillNew();
+  else fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Answer with a table." } });
+  fireEvent.click(screen.getByRole("button", { name: reviewLabel }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: /^Review skill/ })).getByRole("button", { name: saveLabel }),
+  );
+
+  expect(await screen.findByText(text)).toBeVisible();
 });

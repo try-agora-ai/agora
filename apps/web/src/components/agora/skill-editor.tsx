@@ -54,7 +54,8 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
 export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, onSaved }: Props) {
   const initial = draftOf(skill);
   const [draft, setDraft] = useState<Draft>(initial);
-  const [step, setStep] = useState<"edit" | "review">("edit");
+  // ADR-0080: what the save will do is reviewed before anything is saved.
+  const [reviewing, setReviewing] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -125,7 +126,7 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
       return;
     }
     setSubmitError(null);
-    setStep("review");
+    setReviewing(true);
   }
 
   async function save() {
@@ -143,7 +144,7 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     const refusal: SkillRefusal = result;
     if (refusal.field === null) return setSubmitError(refusal.message);
     setErrors({ [refusal.field]: refusal.message });
-    setStep("edit");
+    setReviewing(false);
   }
 
   const hint = (key: keyof Draft, text: string) => (
@@ -257,7 +258,7 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
                   {...common("instructions")}
                   placeholder="Describe the steps, output and limits."
                   rows={7}
-                  className={cn(FIELD_CLASS, "min-h-36")}
+                  className="h-auto min-h-36 px-3 py-2 text-sm leading-normal aria-invalid:ring-0 md:text-sm"
                 />
                 {hint("instructions", "Added after the agent's own instructions.")}
               </Field>
@@ -282,8 +283,8 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
         </form>
         {/* ADR-0080: what an edit reaches is confirmed before anything is saved. */}
         <FormDialog
-          open={step === "review"}
-          onClose={() => setStep("edit")}
+          open={reviewing}
+          onClose={() => setReviewing(false)}
           title={editing ? "Review skill changes" : "Review skill"}
           description={
             editing
@@ -294,7 +295,6 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
           submittingText={editing ? "Updating…" : "Creating…"}
           onSubmit={() => void save()}
           submitting={submitting}
-          dirty={false}
           submitError={submitError}
           size="medium"
         >

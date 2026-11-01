@@ -156,3 +156,19 @@ it("a member gets Page not found at Library → Skills, without asking the API",
   expect(opened).toEqual([AGENTS_PATH]);
   expect(api.requests).toEqual([]);
 });
+
+// fails if: an address outside Library → Skills, even beside its editor's, gets a page of Skills (#777)
+it.each(["/library/tools", "/library/agents/new", "/library/skills/skill_1/history"])(
+  "%s is no page of Skills",
+  (path) => {
+    const page = skillsPageOf({
+      route: routeOf(path),
+      role: "owner",
+      client: createApiClient({ fetch: fakeApiFetch({}).fetch }),
+      failureText: () => "",
+      onSignedOut: () => undefined,
+      go: () => undefined,
+    });
+    expect(page).toBeNull();
+  },
+);
