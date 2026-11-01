@@ -4,7 +4,8 @@ Agents answer from the documents of your workspace. Three things work together:
 
 1. A **Connection** brings content into Agora: Notion, Google Drive or Files you upload.
 2. A **Collection** picks part of that content: whole Connections, or pages, folders and files in them.
-3. A **Room** uses Collections: its agents search only the Collections linked to that Room.
+3. An **agent** knows Collections, and brings them into each Room it is added to. In a Room, each agent searches only
+   the Collections it knows, never those another agent of the Room brought.
 
 Only Owners manage Connections and Collections.
 
@@ -39,17 +40,27 @@ access to.
 - **Give access** lets people of the workspace use the Collection and link it to the Rooms they admin. Owners always
   have access. Removing someone's access can suspend them in Rooms that use the Collection (see
   [Access and suspension](access.md)).
-- **Remove** deletes the Collection: nobody can use it anymore and its access list is cleared. A Collection linked to a
-  Room cannot be removed until it leaves the Room.
+- **Remove** deletes the Collection: nobody can use it anymore and its access list is cleared. A Collection in a Room, or
+  known by an agent, cannot be removed until it leaves the Room and the agents' knowledge ("It is linked to 1 Room and
+  known by 2 agents. Take it out of them first.").
 
 ## Collections in a Room
 
-An admin of the Room adds Collections in Room settings → Collections (**Add Collection**). A Collection can be added
-only if every active member of the Room has access to it; otherwise Agora says who lacks access, and an Owner can give
-it in Library → Collections. Removing a Collection from a Room makes the Room's agents stop searching it; answers
-already in the conversation keep their citations.
+An agent brings the Collections it knows into a Room when an admin adds it (see [Agents](agents.md)), and takes them out
+when it leaves. It enters only if every active member of the Room has access to each of them; otherwise Agora says who
+lacks access, naming only the Collections you can read yourself. A Collection two agents brought stays while one of
+them is in the Room.
 
-Because of this rule, an agent never shows anyone in the Room something they cannot read.
+Each agent searches, cites and uses Tools only through the Collections it knows: an agent never answers with what
+another agent of the Room brought. It still reads the other agents' replies in the conversation.
+
+An admin can also add Collections in Room settings → Collections (**Add Collection**), which every agent of the Room
+searches, until the knowledge belongs to the agents alone. A Collection can be added only if every active member of the
+Room has access to it. An admin cannot remove a Collection an agent keeps in the Room: take the agent out first.
+Removing a Collection from a Room makes its agents stop searching it; answers already in the conversation keep their
+citations.
+
+Because of these rules, an agent never shows anyone in the Room something they cannot read.
 
 ## Knowledge of an agent
 
@@ -62,5 +73,5 @@ To change an agent you must be able to read every Collection it has. If it has o
 **Needs access you don't have** and does not save; ask an Owner for access to it. You never see the name of a Collection
 you can't read.
 
-The knowledge of the agents is replacing the Collections of the Room. Until that change reaches the Rooms, an agent in a
-Room still searches the Collections linked to that Room, not its own.
+The knowledge of the agents is replacing the Collections an admin adds to a Room. Until it does, an agent searches the
+Collections it knows and those an admin added to the Room.
