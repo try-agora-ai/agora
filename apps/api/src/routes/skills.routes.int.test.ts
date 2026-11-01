@@ -31,6 +31,9 @@ const research = {
   toolIds: [],
 };
 
+// #766, ADR-0083: the public id of "Agora help", the same in every workspace.
+const AGORA_HELP_ID = "skill_00000000-0000-4000-8000-00000000a901";
+
 const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
   app.request(path, {
     method,
@@ -85,7 +88,11 @@ it("an Owner creates, edits, archives and restores a Skill", async () => {
 
   expect([created.version, edited.version, edited.instructions]).toEqual([1, 2, "Use a table."]);
   expect([archived.archived, blocked.code, restored.archived]).toEqual([true, "skill_archived", false]);
-  expect(listed.skills.map((skill) => skill.id)).toEqual([created.id]);
+  // #766: "Agora help", of origin Agora, comes first in every workspace.
+  expect(listed.skills.map((skill) => [skill.id, skill.origin])).toEqual([
+    [AGORA_HELP_ID, "agora"],
+    [created.id, "workspace"],
+  ]);
 });
 
 // fails if: a Skill still takes Collections, or its answer still carries them (ADR-0082)
@@ -129,7 +136,8 @@ it("a member and another workspace's Owner get 404 for the Skill", async () => {
   expect((await send(app, member, "POST", "/library/skills", { ...research, name: "Other" })).status).toBe(404);
   expect((await app.request("/library/skills", { headers: member })).status).toBe(404);
   const theirs = await expectJson(await app.request("/library/skills", { headers: outsider }), 200, SkillListResponse);
-  expect(theirs.skills).toEqual([]);
+  // #766: only the Skills of origin Agora, which every workspace has.
+  expect(theirs.skills.map((skill) => skill.id)).toEqual([AGORA_HELP_ID]);
 });
 
 // fails if: the editor of an agent cannot list the Skills to pick, turn one on and off, or is given another
@@ -167,5 +175,42 @@ it("the editor of an agent lists the Skills, turns one on and off, and cannot pi
   expect(choices.skills).toEqual([{ id: skill.id, name: "Customer research", description: research.description }]);
   expect(agent.skills).toEqual([{ id: skill.id, name: "Customer research", archived: false }]);
   expect(off.skills).toEqual([]);
+  expect(refused.detail).toBe("skillIds: Choose Skills of this workspace that are not archived.");
+});
+
+// fails if: "Agora help" may be edited, archived or restored, is not read with its origin, is offered to an agent, or
+// an agent may be given it (#766, ADR-0083)
+it("Agora help is read with its origin, never written, and no agent may have it", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner, grace);
+  const atlas = { name: "Atlas", description: "", instructions: "Answer in one sentence.", model: "test-small" };
+
+  const read = await expectJson(
+    await app.request(`/library/skills/${AGORA_HELP_ID}`, { headers: owner }),
+    200,
+    SkillResponse,
+  );
+  const writes = await Promise.all([
+    send(app, owner, "PUT", `/library/skills/${AGORA_HELP_ID}`, research),
+    send(app, owner, "POST", `/library/skills/${AGORA_HELP_ID}/archive`),
+    send(app, owner, "POST", `/library/skills/${AGORA_HELP_ID}/restore`),
+    app.request(`/library/skills/${AGORA_HELP_ID}`, { headers: member }),
+  ]);
+  const choices = await expectJson(
+    await app.request("/agents/skills", { headers: owner }),
+    200,
+    AgentSkillChoiceListResponse,
+  );
+  const refused = await expectJson(
+    await send(app, owner, "POST", "/agents", { ...atlas, skillIds: [AGORA_HELP_ID] }),
+    422,
+    Problem,
+  );
+
+  expect(read).toMatchObject({ id: AGORA_HELP_ID, name: "Agora help", origin: "agora", archived: false, usedBy: [] });
+  for (const answer of writes) await expectJson(answer, 404, Problem);
+  expect(choices.skills).toEqual([]);
   expect(refused.detail).toBe("skillIds: Choose Skills of this workspace that are not archived.");
 });

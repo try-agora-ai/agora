@@ -13,6 +13,7 @@ import { createAgentAssistActivities } from "./activities/agent-assists.ts";
 import { createDraftActivities } from "./activities/draft-rewrites.ts";
 import { type ActivityDeps, createActivities, createApprovalActivities } from "./activities/index.ts";
 import { createToolActivities } from "./activities/tool-operations.ts";
+import { readAgoraHelp } from "./agora-help.ts";
 import type { RunSettings } from "./config.ts";
 import { tracedAgentRuntime } from "./traced-agent-runtime.ts";
 
@@ -85,10 +86,11 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
       ...createToolActivities(options.deps),
       // #709 (d): a draft rewritten by the workspace's model.
       ...createDraftActivities({ ...options.deps, agentRuntime: tracedAgentRuntime(options.deps.agentRuntime) }),
-      // #761: Metis in the agent's editor.
+      // #761: Metis in the agent's editor; #766, with the usage guide its "Agora help" Skill reads.
       ...createAgentAssistActivities({
         ...options.deps,
         agentRuntime: tracedAgentRuntime(options.deps.agentRuntime),
+        agoraHelp: readAgoraHelp(),
       }),
     },
     // ADR-0033: each activity runs in a span of the trace its workflow passed on, and the workflows' spans leave their

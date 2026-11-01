@@ -115,7 +115,12 @@ export function SkillsLibrary({
                         <Blocks aria-hidden className="size-4" />
                       </span>
                     }
-                    columns={<span className="shrink-0 text-13 text-muted-foreground">{usedByText(skill)}</span>}
+                    // #766: a Skill of origin Agora says so, and no agent of the workspace may have it.
+                    columns={
+                      <span className="shrink-0 text-13 text-muted-foreground">
+                        {skill.origin === "agora" ? "By Agora" : usedByText(skill)}
+                      </span>
+                    }
                     onOpen={() => onOpen(skill.id)}
                   />
                 ))}

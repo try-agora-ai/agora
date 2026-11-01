@@ -1,4 +1,5 @@
 import { writeAgentAssist } from "../../modules/metis/agent-assists.ts";
+import type { AgoraHelpPages } from "../../modules/metis/agora-help.ts";
 import type { Redis } from "../../platform/redis.ts";
 import type { AgentAssistAsk, AgentAssistant } from "../../ports/agent-assistant.ts";
 import { FakeAgentRuntime } from "./agent-runtime.ts";
@@ -10,6 +11,8 @@ import { FakeAgentRuntime } from "./agent-runtime.ts";
 export class FakeAgentAssistant implements AgentAssistant {
   readonly requests: AgentAssistAsk[] = [];
   readonly model = new FakeAgentRuntime();
+  /** #766: the usage guide the "Agora help" Skill reads; a test sets the pages it needs. */
+  agoraHelp: AgoraHelpPages = new Map();
   private readonly redis: Redis;
 
   constructor(redis: Redis) {
@@ -25,7 +28,8 @@ export class FakeAgentAssistant implements AgentAssistant {
 
   async assist(input: AgentAssistAsk): Promise<boolean> {
     this.requests.push(input);
-    if (this.answers) await writeAgentAssist({ redis: this.redis, agentRuntime: this.model }, input);
+    if (this.answers)
+      await writeAgentAssist({ redis: this.redis, agentRuntime: this.model, agoraHelp: this.agoraHelp }, input);
     return this.answers;
   }
 
