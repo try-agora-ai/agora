@@ -1,0 +1,32 @@
+# Skills
+
+A Skill is a reusable set of instructions an Owner writes once and agents use. Only Owners manage Skills.
+
+## Creating a Skill
+
+Library → Skills → **Create skill**. A Skill has:
+
+- **Name** and **Description**.
+- **When to use**: the agent follows the Skill when this applies.
+- **Instructions**: added after the agent's own instructions.
+- **Tools** (optional): Tools of the workspace the Skill brings to the agents that use it. Picking a Tool doesn't
+  grant access: a Room uses it only when it already allows it.
+
+**Review configuration** shows the Skill before it is created.
+
+## Giving a Skill to an agent
+
+In the agent editor, **Add capabilities** lists the Skills and Tools of the workspace. An agent with a Skill reads its
+"When to use" and instructions in every run.
+
+## Editing a Skill
+
+**Edit**, then **Review changes**, shows what changed and the agents that use the Skill. Their next requests follow the
+new version; messages already in the conversation stay unchanged.
+
+A Skill's page shows **Info** and **Used by** (the agents that use it).
+
+## Archiving
+
+**Archive** takes the Skill out of the Skills agents can pick. The agents that already have it keep using it as it is.
+**Restore skill** brings it back.
