@@ -461,7 +461,7 @@ export function RoomConversation({
             </WorkEmptyState>
           </div>
         )}
-        {!atStart && <div aria-hidden="true" className="min-h-0 flex-1" />}
+        {!atStart && <div aria-hidden="true" data-not-a-line="" className="min-h-0 flex-1" />}
         {log.olderFailed && !log.loadingOlder && (
           <HistoryLoader kind="earlier-failed" onRetry={() => void log.loadOlder()} />
         )}
