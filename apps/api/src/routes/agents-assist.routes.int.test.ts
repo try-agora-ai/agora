@@ -80,7 +80,6 @@ it("an Owner gets Metis's text and suggestions, the ids of the draft and of the 
         description: "",
         whenToUse: "Use when asked about prices.",
         instructions: "Quote the price list.",
-        collectionIds: [],
         toolIds: [],
       }),
       201,

@@ -24,7 +24,6 @@ const skill = (name: string) => ({
   description: `${name} skill`,
   whenToUse: "Use when asked.",
   instructions: "Do it well.",
-  collectionIds: [],
   toolIds: [],
 });
 
