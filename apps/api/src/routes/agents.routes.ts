@@ -15,8 +15,6 @@ import {
 } from "@agora/contracts";
 import {
   type AgentView,
-  agentSkills,
-  agentTools,
   archiveAgent,
   assistAgent,
   createAgent,
@@ -29,6 +27,7 @@ import {
   listAgentToolChoices,
   listSupportedModels,
   restoreAgent,
+  withAgentLibrary,
 } from "@agora/domain";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -54,6 +53,11 @@ const toAgentDto = (agent: AgentView): AgentResponse => ({
     name: skill.name,
     archived: skill.archived,
   })),
+  collections: agent.collections.map((collection) => ({
+    id: toPublicId("collection", collection.id),
+    name: collection.name,
+  })),
+  hiddenCollectionCount: agent.hiddenCollectionCount,
 });
 
 const assertNever = (value: never): never => {
@@ -67,7 +71,9 @@ type AgentError =
   | { code: "model_not_supported" }
   | { code: "agent_name_taken" }
   | { code: "tool_not_found" }
-  | { code: "skill_not_found" };
+  | { code: "skill_not_found" }
+  | { code: "collection_not_found" }
+  | { code: "knowledge_forbidden" };
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
 function agentProblem(c: Context, error: AgentError) {
@@ -119,6 +125,22 @@ function agentProblem(c: Context, error: AgentError) {
         title: "A Skill is not available",
         detail: "skillIds: Choose Skills of this workspace that are not archived.",
       });
+    // #753 (ADR-0082): a Collection of another workspace is answered as one removed, without telling which.
+    case "collection_not_found":
+      return problem(c, {
+        status: 422,
+        code: "validation_failed",
+        title: "A Collection is not available",
+        detail: "collectionIds: Choose Collections of this workspace that were not removed.",
+      });
+    // ADR-0082: without telling which Collection, whose name the person may not see.
+    case "knowledge_forbidden":
+      return problem(c, {
+        status: 403,
+        code: "forbidden",
+        title: "You don't have access to all of this agent's Collections",
+        detail: "Ask an Owner for access to the Collections this agent knows.",
+      });
     default:
       return assertNever(error);
   }
@@ -160,12 +182,13 @@ const fieldsOf = (body: AgentBody) => ({
   ...body,
   toolIds: body.toolIds?.map((toolId) => fromPublicId("tool", toolId) ?? ""),
   skillIds: body.skillIds?.map((skillId) => fromPublicId("skill", skillId) ?? ""),
+  collectionIds: body.collectionIds?.map((collectionId) => fromPublicId("collection", collectionId) ?? collectionId),
 });
 
 // #384: the agents' use cases take the Tools of their versions from the Library, which sits above them; #644: and the
-// Skills.
+// Skills; #753: and the Collections.
 export const agentRoutes = (base: Deps) => {
-  const deps = { ...base, agentTools, agentSkills };
+  const deps = withAgentLibrary(base);
   return (
     factory
       .createApp()

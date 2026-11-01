@@ -1,7 +1,7 @@
 import type { AgentResponse } from "@agora/contracts";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { NO_ROOMS, ROOM_A, renderApp, SIGNED_IN, sidebar, USER } from "@/testing/render-app.tsx";
+import { NO_ROOMS, ROOM_A, renderApp, SIGNED_IN, USER } from "@/testing/render-app.tsx";
 
 // #431: the editor of an agent is a page, as the builder of the Dust (ADR-0079): the form on the left, the agent's
 // summary on the right, and "Review changes" before saving an agent that exists.
@@ -29,6 +29,8 @@ const ATLAS: AgentResponse = {
   canManage: true,
   tools: [],
   skills: [],
+  collections: [],
+  hiddenCollectionCount: 0,
 };
 const LINEAR = {
   id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c1",
@@ -58,7 +60,7 @@ function renderEditor(path: string, routes: Parameters<typeof renderApp>[0] = {}
 
 const field = (name: string) => screen.getByLabelText(name);
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
-const editor = () => screen.getByRole("form", { name: /^(New agent|Edit Atlas)$/ });
+const editor = () => screen.getByRole("form", { name: /^(Create new agent|Edit Atlas)$/ });
 
 /** #740: adds capabilities through Add capabilities, marking each by name and adding them at once. */
 async function addCapabilities(...names: string[]) {
@@ -68,15 +70,24 @@ async function addCapabilities(...names: string[]) {
   fireEvent.click(within(catalog).getByRole("button", { name: `Add capabilities (${names.length})` }));
 }
 
-// fails if: New agent is not a page with the summary beside the form, or does not send the four fields
-it("New agent is a page: the summary follows the form, and Save creates the agent without a review and opens its editor", async () => {
+// fails if: New agent does not show the summary beside the form, or does not send the four fields
+it("New agent: the summary follows the form, and Save creates the agent without a review and opens its editor", async () => {
   const created: AgentResponse = { ...ATLAS, name: "Análise de Mercado", description: "Reads the market" };
   const { api } = renderEditor("/library/agents/new", { "POST /api/agents": { status: 201, body: created } });
 
-  expect(await screen.findByRole("heading", { level: 1, name: "New agent" })).toBeVisible();
-  expect(screen.queryByRole("dialog")).toBeNull();
-  const summary = screen.getByRole("complementary", { name: "Agent summary" });
+  expect(await screen.findByRole("form", { name: "Create new agent" })).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  const summary = within(screen.getByRole("tabpanel", { name: "Summary" })).getByRole("complementary", {
+    name: "Agent summary",
+  });
   expect(within(summary).getByText("Your agent")).toBeVisible();
+  expect(within(summary).getByText("Not chosen")).toBeVisible();
+  // ADR-0082: the knowledge is the agent's; the summary no longer says it uses the Room's Collections.
+  expect(within(summary).getByText(/^In a Room, the agent answers when someone mentions it/)).toHaveTextContent(
+    "In a Room, the agent answers when someone mentions it, with its own knowledge.",
+  );
+  expect(within(summary).queryByText(/Collections/)).toBeNull();
   expect(screen.getByText("People will mention this agent with @name.")).toBeVisible();
 
   type("Name", "  Análise de Mercado ");
@@ -86,11 +97,13 @@ it("New agent is a page: the summary follows the form, and Save creates the agen
   fireEvent.change(field("Model"), { target: { value: "gpt-5-mini" } });
   expect(within(summary).getByText("Análise de Mercado")).toBeVisible();
   expect(within(summary).getByText("Reads the market")).toBeVisible();
+  expect(within(summary).getByText("GPT-5 mini")).toBeVisible();
+  expect(within(summary).queryByText("Not chosen")).toBeNull();
   fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
 
   // #649: the new agent stays in its editor, now saved, where Try it in a Room is offered.
   await waitFor(() => expect(window.location.pathname).toBe(EDIT_PATH));
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
   expect(api.bodies).toEqual([
     {
       name: "Análise de Mercado",
@@ -108,7 +121,7 @@ it.each([
   { name: "a".repeat(31), messages: ["Use at most 30 characters."] },
 ])("New agent refuses the name '$name' on its field without calling the API", async ({ name, messages }) => {
   const { api } = renderEditor("/library/agents/new");
-  await screen.findByRole("heading", { level: 1, name: "New agent" });
+  await screen.findByRole("form", { name: "Create new agent" });
 
   type("Name", name);
   fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
@@ -132,7 +145,7 @@ it("a name the API says is taken shows on the name field, and the page keeps the
       },
     },
   });
-  await screen.findByRole("heading", { level: 1, name: "New agent" });
+  await screen.findByRole("form", { name: "Create new agent" });
   type("Name", "Atlas");
   type("Instructions", "Be brief.");
   await waitFor(() => expect(within(field("Model")).getByRole("option", { name: "GPT-5" })).toBeInTheDocument());
@@ -167,11 +180,11 @@ it("Save of an agent that exists goes through Review changes, which lists only w
   expect(field("Name")).toHaveValue("Atlas");
   expect(field("Instructions")).toHaveValue("Be brief.");
   expect(screen.getByText("Renaming updates how this agent appears in past messages.")).toBeVisible();
-  expect(within(editor()).getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(within(editor()).getByRole("button", { name: "Review changes" })).toBeDisabled();
 
   type("Name", "Atlas Prime");
   await addCapabilities("Linear");
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
 
   const review = await screen.findByRole("dialog", { name: "Review changes" });
   expect(within(review).getByText("Saving creates version 4 of Atlas Prime.")).toBeVisible();
@@ -209,36 +222,54 @@ it("cancelling Review changes goes back to the editor with everything kept", asy
   await screen.findByRole("heading", { level: 1, name: "Edit Atlas" });
 
   type("Instructions", "Answer in one sentence.");
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
   const review = await screen.findByRole("dialog", { name: "Review changes" });
   expect(await within(review).findByText("No Room includes this agent yet.")).toBeVisible();
   fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
 
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull());
   expect(field("Instructions")).toHaveValue("Answer in one sentence.");
   expect(window.location.pathname).toBe(EDIT_PATH);
   expect(api.bodies).toEqual([]);
 });
 
-// fails if: leaving the editor with changes, by its own buttons or by the sidebar, throws them away without asking
+// fails if: leaving the editor with changes, by its X or by Esc, throws them away without asking (#741)
 it("leaving with changes asks first: Cancel stays, Discard leaves", async () => {
   const { api } = renderEditor(EDIT_PATH);
   await screen.findByRole("heading", { level: 1, name: "Edit Atlas" });
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
   type("Instructions", "Answer in one sentence.");
+  expect(within(editor()).getByText("Unsaved changes")).toBeVisible();
 
-  fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   let confirm = await screen.findByRole("alertdialog", { name: "Discard changes?" });
   fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(field("Instructions")).toHaveValue("Answer in one sentence.");
 
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Edit Atlas" }), { key: "Escape" });
   confirm = await screen.findByRole("alertdialog", { name: "Discard changes?" });
   expect(window.location.pathname).toBe(EDIT_PATH);
   fireEvent.click(within(confirm).getByRole("button", { name: "Discard" }));
 
-  await waitFor(() => expect(window.location.pathname).toBe("/"));
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  expect(screen.queryByRole("dialog", { name: "Edit Atlas" })).toBeNull();
   expect(api.bodies).toEqual([]);
+});
+
+// fails if: the X or Esc of an editor without changes asks anything, or does not go back to Library → Agents (#741)
+it.each([
+  ["the X", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+  ["Esc", () => fireEvent.keyDown(screen.getByRole("dialog", { name: "Edit Atlas" }), { key: "Escape" })],
+])("without changes, %s closes the editor at once", async (_, close) => {
+  renderEditor(EDIT_PATH);
+  await screen.findByRole("heading", { level: 1, name: "Edit Atlas" });
+
+  close();
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 // fails if: an agent on a model the environment no longer offers is saved with it, or the page does not say why (#646)
@@ -253,27 +284,27 @@ it("an agent on a model no longer offered says so and reaches the review only on
   expect(screen.getByRole("option", { name: "gpt-4.1 (unavailable)" })).toBeDisabled();
 
   type("Description", "Summarizes the Room daily");
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(warning);
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
 
   fireEvent.change(field("Model"), { target: { value: "gpt-5-mini" } });
   expect(screen.queryByText(warning)).toBeNull();
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
   const review = await screen.findByRole("dialog", { name: "Review changes" });
   expect(within(review).getByText("gpt-4.1 → GPT-5 mini")).toBeVisible();
   expect(api.bodies).toEqual([]);
 });
 
-// fails if: opening the page leaves the focus where the click was, so a keyboard or screen reader does not land on it
+// fails if: opening the editor leaves the focus where the click was, so a keyboard or screen reader does not land on it
 it.each([
-  ["/library/agents/new", "New agent"],
+  ["/library/agents/new", "Create new agent"],
   [EDIT_PATH, "Edit Atlas"],
 ])("opening %s puts the focus on its title", async (path, title) => {
   renderEditor(path);
 
-  const heading = await screen.findByRole("heading", { level: 1, name: title });
-  await waitFor(() => expect(heading).toHaveFocus());
+  await screen.findByRole("form", { name: title });
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: title })).toHaveFocus());
 });
 
 // fails if: a space typed at the end of a field counts as a change, enabling Save for a version that changes nothing
@@ -284,7 +315,7 @@ it("spaces around a field are not a change: Save stays disabled and nothing is u
   type("Name", "Atlas ");
   type("Instructions", " Be brief.\n");
 
-  expect(within(editor()).getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(within(editor()).getByRole("button", { name: "Review changes" })).toBeDisabled();
   expect(screen.queryByText("Unsaved changes")).toBeNull();
 });
 
@@ -299,7 +330,7 @@ it("a 401 to the agent's Rooms in Review changes signs the person out", async ()
   await screen.findByRole("heading", { level: 1, name: "Edit Atlas" });
 
   type("Description", "Summarizes the Room daily");
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
 
   expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
 });
@@ -315,7 +346,38 @@ it("leaving without changes does not ask", async () => {
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
-// fails if: the editor of an agent the person may not manage, or that does not exist, shows its fields
+// fails if: the editor says nothing while the agent is read, or names itself other than what it opens for (#741)
+it.each([
+  ["/library/agents/new", "Create new agent"],
+  [EDIT_PATH, "Edit agent"],
+])("while %s is read, the editor is %s with a placeholder", async (path, title) => {
+  renderEditor(path, { "/api/agents": new Promise(() => undefined) });
+
+  const dialog = await screen.findByRole("dialog", { name: title });
+  expect(dialog.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+  expect(within(dialog).queryByRole("form")).toBeNull();
+  expect(within(dialog).queryByRole("heading", { name: "Agent not found" })).toBeNull();
+});
+
+// fails if: a failed reading of the agent leaves the editor blank, or Try again does not open the agent (#741)
+it("a failed reading of the agent says so in the editor, and Try again opens it", async () => {
+  renderEditor(EDIT_PATH, {
+    // The catalog under the editor, then the editor's reading, which fails, and its retry.
+    "/api/agents": [
+      catalog([ATLAS]),
+      { status: 503, body: { type: "about:blank", title: "Unavailable", status: 503, code: "unavailable" } },
+      catalog([ATLAS]),
+    ],
+  });
+
+  const dialog = await screen.findByRole("dialog", { name: "Edit agent" });
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByRole("form", { name: "Edit Atlas" })).toBeVisible();
+});
+
+// fails if: the editor of an agent the person may not manage, or that does not exist, shows its fields or leaves no way
+// back to the catalog
 it.each([
   ["may not manage", catalog([{ ...ATLAS, canManage: false }])],
   ["does not exist", catalog([])],
@@ -323,7 +385,10 @@ it.each([
   renderEditor(EDIT_PATH, { "/api/agents": agents });
 
   expect(await screen.findByRole("heading", { name: "Agent not found" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Edit agent" })).toBeVisible();
   expect(screen.queryByLabelText("Instructions")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
 });
 
 const RESEARCH = {
@@ -351,7 +416,7 @@ it("the editor adds a skill and removes an archived one, and the review lists th
   expect(await within(block).findByRole("listitem", { name: "Old notes" })).toBeVisible();
   await addCapabilities("Customer research");
   fireEvent.click(within(block).getByRole("button", { name: "Remove Old notes" }));
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
 
   const review = await screen.findByRole("dialog", { name: "Review changes" });
   expect(

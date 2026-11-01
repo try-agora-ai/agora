@@ -1,17 +1,10 @@
 import type { SkillResponse } from "@agora/contracts";
-import { Bot, ChevronLeft, Layers, Wrench } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { Bot, ChevronLeft, Wrench } from "lucide-react";
+import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
-import {
-  type ApiClient,
-  type ApiFailure,
-  archiveSkill,
-  fetchCollections,
-  fetchSkill,
-  restoreSkill,
-} from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, archiveSkill, fetchSkill, restoreSkill } from "@/lib/api.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
@@ -25,6 +18,12 @@ type Props = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onBack: () => void;
+  /** #777: the Skill's editor is open over its page, at its own address. */
+  editing: boolean;
+  /** Opens it: Edit. */
+  onEdit: () => void;
+  /** Closes it, back to the page. */
+  onCloseEditor: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -32,27 +31,24 @@ type Props = {
 /**
  * Prototype: the detail of `skills-library.tsx` (#645): "All skills", the Skill's name and description, its state,
  * Edit and Archive (or Restore), and the tabs Info and Used by. Archiving keeps the Skill working for the agents that
- * have it and takes it out of new choices (#644, ADR-0080).
+ * have it and takes it out of new choices (#644, ADR-0080). A Skill has no Collections (ADR-0082).
  */
-export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, banner }: Props) {
+export function SkillPage({
+  client,
+  skillId,
+  failureText,
+  onSignedOut,
+  onBack,
+  editing,
+  onEdit,
+  onCloseEditor,
+  banner,
+}: Props) {
   const [skill, setSkill] = useState<SkillResponse | null>(null);
   const [state, setState] = useState<"reading" | "missing" | string>("reading");
-  const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  /** The active Collections of the Library, to mark one the Skill has that was removed since; `null` until read. */
-  const [activeCollections, setActiveCollections] = useState<Set<string> | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchCollections(client, controller.signal).then((result) => {
-      if (!controller.signal.aborted && result.ok) {
-        setActiveCollections(new Set(result.value.collections.map((each) => each.id)));
-      }
-    });
-    return () => controller.abort();
-  }, [client]);
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchSkill(client, skillId, signal), [client, skillId]),
@@ -109,13 +105,12 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
       {children}
     </section>
   );
-  const named = (icon: ReactNode, items: Array<{ id: string; name: string; unavailable?: boolean }>) => (
+  const named = (icon: ReactNode, items: Array<{ id: string; name: string }>) => (
     <ul className="flex flex-col gap-1.5">
       {items.map((item) => (
         <li key={item.id} className="flex items-center gap-2 text-sm">
           {icon}
           {item.name}
-          {item.unavailable && <span className="text-xs text-destructive">Unavailable · removed from the Library</span>}
         </li>
       ))}
     </ul>
@@ -137,7 +132,7 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
                 </Button>
               ) : (
                 <>
-                  <Button variant="outline" onClick={() => setEditing(true)}>
+                  <Button variant="outline" onClick={onEdit}>
                     Edit
                   </Button>
                   <Button
@@ -175,17 +170,6 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
           <TabsContent value="info" className="flex flex-col gap-6 pt-4">
             {section("When to use", <p className="text-sm whitespace-pre-line">{skill.whenToUse}</p>)}
             {section("Instructions", <p className="text-sm whitespace-pre-line">{skill.instructions}</p>)}
-            {skill.collections.length > 0 &&
-              section(
-                "Collections",
-                named(
-                  <Layers aria-hidden className={iconClass} />,
-                  skill.collections.map((each) => ({
-                    ...each,
-                    unavailable: activeCollections !== null && !activeCollections.has(each.id),
-                  })),
-                ),
-              )}
             {skill.tools.length > 0 &&
               section("Tools", named(<Wrench aria-hidden className={iconClass} />, skill.tools))}
           </TabsContent>
@@ -212,10 +196,10 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
           skill={skill}
           failureText={failureText}
           onSignedOut={onSignedOut}
-          onClose={() => setEditing(false)}
+          onClose={onCloseEditor}
           onSaved={(saved) => {
-            setEditing(false);
             setSkill(saved);
+            onCloseEditor();
           }}
         />
       )}

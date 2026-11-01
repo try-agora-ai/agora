@@ -56,6 +56,7 @@ import {
   managePageOf,
   NEW_AGENT_PATH,
   PEOPLE_PATH,
+  pagePathOf,
   RUNS_PATH,
   roomPath,
   routeOf,
@@ -163,7 +164,8 @@ export function Work({
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
-  usePageFocus(main, path);
+  // #741, #777: an editor opens over its page, which stays the page for the focus (`pagePathOf`).
+  usePageFocus(main, pagePathOf(path));
   useEffect(() => {
     if (initialOpening && initialOpening.roomId !== roomId) initialOpening.controller.abort();
   }, [initialOpening, roomId]);

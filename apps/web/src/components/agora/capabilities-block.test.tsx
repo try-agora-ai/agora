@@ -41,6 +41,8 @@ const ATLAS: AgentResponse = {
   canManage: true,
   tools: [],
   skills: [],
+  collections: [],
+  hiddenCollectionCount: 0,
 };
 
 type Props = ComponentProps<typeof CapabilitiesBlock>;

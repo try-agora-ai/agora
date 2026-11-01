@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
+import type { WithAgentCollections } from "./agent-collections.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
 import type { WithAgentSkills } from "./agent-skills.ts";
 import type { WithAgentTools } from "./agent-tools.ts";
@@ -27,7 +28,10 @@ type Outcome =
  * It stops answering new mentions because #17 and #18 read the status. Archiving an archived agent changes nothing.
  */
 export async function archiveAgent(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> & WithAgentTools & WithAgentSkills,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> &
+    WithAgentTools &
+    WithAgentSkills &
+    WithAgentCollections,
   auth: AuthContext,
   agentId: string,
 ): Promise<Result<AgentView, ArchiveError>> {

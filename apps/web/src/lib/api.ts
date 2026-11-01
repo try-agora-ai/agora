@@ -22,6 +22,7 @@ import {
   ConnectionSyncResponse,
   ConnectionUsersResponse,
   DataSourceListResponse,
+  type DraftRewriteStyle,
   InvitePreviewResponse,
   InviteSentResponse,
   LibraryFileListResponse,
@@ -36,6 +37,7 @@ import {
   Problem,
   type ProblemCode,
   ReplyRunsResponse,
+  RewriteDraftResponse,
   RoomCandidatesResponse,
   RoomCollectionListResponse,
   RoomCreatedResponse,
@@ -385,6 +387,28 @@ export async function uploadAttachment(
     return { ok: false, failure: "refused", message: detail.replace(/^file: /, "") };
   }
   return read(async () => res, 201, AttachmentResponse);
+}
+
+/**
+ * #709 (d), ADR-0084: the draft rewritten by the workspace's model, in `style`, for the person to take or leave. A limit
+ * reached, a model that cannot answer now, or a Room the person cannot write in is a refusal with what the API said.
+ */
+export async function rewriteDraft(
+  client: ApiClient,
+  roomId: string,
+  text: string,
+  style: DraftRewriteStyle,
+): Promise<ApiResult<RewriteDraftResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.rooms[":roomId"]["draft-rewrites"].$post({ param: { roomId }, json: { text, style } });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 403, 409, 429, 503].includes(res.status)) {
+    return refusal(res);
+  }
+  return read(async () => res, 200, RewriteDraftResponse);
 }
 
 /**
@@ -1383,14 +1407,7 @@ type SkillField = keyof SkillBody;
 /** A change of a Skill the API refused, with the field it is about (`null` for none) and the message to show. */
 export type SkillRefusal = { ok: false; failure: "refused"; field: SkillField | null; message: string };
 
-const SKILL_FIELDS: readonly SkillField[] = [
-  "name",
-  "description",
-  "whenToUse",
-  "instructions",
-  "collectionIds",
-  "toolIds",
-];
+const SKILL_FIELDS: readonly SkillField[] = ["name", "description", "whenToUse", "instructions", "toolIds"];
 
 async function skillChange(
   request: () => Promise<Response>,

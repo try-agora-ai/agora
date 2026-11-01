@@ -2,6 +2,7 @@ import {
   AgentListResponse,
   AgentResponse,
   AgentToolChoiceListResponse,
+  CollectionResponse,
   InviteSentResponse,
   MemberResponse,
   MeResponse,
@@ -115,6 +116,8 @@ it("an Owner creates an agent and it is listed in the catalog", async () => {
     canManage: true,
     tools: [],
     skills: [],
+    collections: [],
+    hiddenCollectionCount: 0,
   });
   const list = await expectJson(await app.request("/agents", { headers: owner.session }), 200, AgentListResponse);
   expect(list).toEqual({ agents: [agent], canCreate: true });
@@ -399,4 +402,73 @@ it("the Tools to pick for an agent: listed for who creates agents, 404 for a mem
   } finally {
     await linear.close();
   }
+});
+
+// #753 (ADR-0082): the Collections an agent knows, named only to who reads them.
+
+// fails if: an agent shows a member the name of a Collection they do not read, a member saves an agent with one, or a
+// Collection of another workspace is saved
+it("an agent's Collections are named only to who reads them; saving one unread answers 403, another workspace's 422", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const other = await ownerOf(app, deps, linus, "Globex");
+  const member = await memberOf(app, deps, owner.session, grace);
+  await expectJson(
+    await send(app, owner.session, "PUT", `/members/${member.userId}/agent-permission`, { allowed: true }),
+    200,
+    MemberResponse,
+  );
+  const collectionOf = async (session: Headers, name: string) =>
+    expectJson(await send(app, session, "POST", "/collections", { name, items: [] }), 201, CollectionResponse);
+  const sales = await collectionOf(owner.session, "Sales playbook");
+  const docs = await collectionOf(owner.session, "Product docs");
+  const theirs = await collectionOf(other.session, "Globex wiki");
+  expect((await send(app, owner.session, "PUT", `/collections/${docs.id}/grants/${member.userId}`)).status).toBe(204);
+
+  const agent = await created(app, owner.session, { ...atlas, collectionIds: [sales.id, docs.id] });
+  const seen = await app.request(`/agents/${agent.id}`, { headers: member.session });
+  const unread = await send(app, member.session, "POST", "/agents", {
+    ...atlas,
+    name: "Scout",
+    collectionIds: [sales.id],
+  });
+  const read = await send(app, member.session, "POST", "/agents", {
+    ...atlas,
+    name: "Scout",
+    collectionIds: [docs.id],
+  });
+  const foreign = await send(app, owner.session, "PUT", `/agents/${agent.id}`, {
+    ...atlas,
+    collectionIds: [theirs.id],
+  });
+
+  expect([agent.collections, agent.hiddenCollectionCount]).toEqual([
+    [
+      { id: docs.id, name: "Product docs" },
+      { id: sales.id, name: "Sales playbook" },
+    ],
+    0,
+  ]);
+  const text = await seen.clone().text();
+  expect(text).not.toContain("Sales playbook");
+  const shown = await expectJson(seen, 200, AgentResponse);
+  expect([shown.collections, shown.hiddenCollectionCount]).toEqual([[{ id: docs.id, name: "Product docs" }], 1]);
+  expect(await expectJson(unread, 403, Problem)).toMatchObject({
+    code: "forbidden",
+    title: "You don't have access to all of this agent's Collections",
+    detail: "Ask an Owner for access to the Collections this agent knows.",
+  });
+  expect((await expectJson(read, 201, AgentResponse)).collections).toEqual([{ id: docs.id, name: "Product docs" }]);
+  expect(await expectJson(foreign, 422, Problem)).toMatchObject({
+    code: "validation_failed",
+    title: "A Collection is not available",
+    detail: "collectionIds: Choose Collections of this workspace that were not removed.",
+  });
+  const after = await expectJson(
+    await app.request(`/agents/${agent.id}`, { headers: owner.session }),
+    200,
+    AgentResponse,
+  );
+  expect(after.version).toBe(1);
 });

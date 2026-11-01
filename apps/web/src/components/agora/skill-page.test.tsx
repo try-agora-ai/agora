@@ -1,5 +1,6 @@
 import type { SkillResponse } from "@agora/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -15,36 +16,34 @@ const RESEARCH: SkillResponse = {
   version: 2,
   archived: false,
   editedAt: "2026-10-31T09:00:00.000Z",
-  collections: [{ id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1", name: "Interviews" }],
   tools: [],
   usedBy: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1", name: "Atlas", archived: false }],
-};
-
-const INTERVIEWS = {
-  id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
-  name: "Interviews",
-  items: [],
-  createdAt: "2026-10-30T09:00:00.000Z",
-  canManage: true,
 };
 
 function renderPage(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch({
     [`/api/library/skills/${ID}`]: { status: 200, body: RESEARCH },
-    // The Library still has the Skill's Collection, unless a test says otherwise.
-    "/api/collections": { status: 200, body: { collections: [INTERVIEWS], canCreate: true } },
     ...routes,
   });
-  render(
+  render(<Page client={createApiClient({ fetch: api.fetch })} />);
+  return api;
+}
+
+/** The page, with its editor open as its address would open it (#777). */
+function Page({ client }: { client: ReturnType<typeof createApiClient> }) {
+  const [editing, setEditing] = useState(false);
+  return (
     <SkillPage
-      client={createApiClient({ fetch: api.fetch })}
+      client={client}
       skillId={ID}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onBack={() => undefined}
-    />,
+      editing={editing}
+      onEdit={() => setEditing(true)}
+      onCloseEditor={() => setEditing(false)}
+    />
   );
-  return api;
 }
 
 const openTab = (name: RegExp) => {
@@ -52,13 +51,12 @@ const openTab = (name: RegExp) => {
   fireEvent.click(screen.getByRole("tab", { name }));
 };
 
-// fails if: the page leaves out when to use, the instructions or the Collections, or Used by does not name the agents
+// fails if: the page leaves out when to use or the instructions, or Used by does not name the agents
 it("shows the skill's info and the agents that use it", async () => {
   renderPage({});
 
   expect(await screen.findByRole("heading", { name: "Customer research" })).toBeInTheDocument();
   expect(screen.getByText("Quote the customer, then name the pattern.")).toBeInTheDocument();
-  expect(screen.getByText("Interviews")).toBeInTheDocument();
   openTab(/Used by · 1/);
   await waitFor(() =>
     expect(
@@ -92,7 +90,9 @@ it("an edit is reviewed, naming the agents it reaches, before it is saved", asyn
   ).toEqual(["InstructionsUpdated"]);
   fireEvent.click(screen.getByRole("button", { name: "Update skill" }));
 
-  expect(await screen.findByText("Answer with a table.")).toBeInTheDocument();
+  // #777: saved, the editor closes back to the page, which shows the new version.
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("Answer with a table.")).toBeInTheDocument();
   expect(screen.getByText("Workspace skill · v3")).toBeInTheDocument();
   expect(api.bodies).toEqual([{ ...pick(RESEARCH), instructions: "Answer with a table." }]);
 });
@@ -125,32 +125,26 @@ it("a skill the API does not find reads Page not found", async () => {
   expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
 });
 
-// fails if: a Skill whose Collection was removed from the Library cannot drop it, the page does not say it is
-// unavailable, or the save still sends it (review of #645, finding 1)
-it("a skill with a removed Collection shows it as unavailable, and the editor takes it away", async () => {
+// fails if: the page or the editor shows Collections for a Skill, reads the Library's, or the save sends any
+// (ADR-0082: a Skill has no Collections; the knowledge is the agent's)
+it("the page and the editor show no Collections, and the save sends none", async () => {
   const api = renderPage({
-    "/api/collections": [
-      { status: 200, body: { collections: [], canCreate: true } },
-      { status: 200, body: { collections: [], canCreate: true } },
-    ],
     "/api/library/tools": { status: 200, body: { tools: [] } },
-    [`PUT /api/library/skills/${ID}`]: { status: 200, body: { ...RESEARCH, collections: [] } },
+    [`PUT /api/library/skills/${ID}`]: { status: 200, body: { ...RESEARCH, version: 3, instructions: "Use a table." } },
   });
 
-  expect(await screen.findByText("Unavailable · removed from the Library")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "When to use" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Collections" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-  const removed = await screen.findByRole("checkbox", { name: /Interviews/ });
-  expect(removed).toBeChecked();
-  fireEvent.click(removed);
+  expect(await screen.findByRole("group", { name: /^Tools/ })).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: /^Collections/ })).toBeNull();
+  expect(screen.queryByText(/Collection/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Use a table." } });
   fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
-  expect(
-    within(await screen.findByRole("list", { name: "What changed" }))
-      .getAllByRole("listitem")
-      .map((item) => item.textContent),
-  ).toEqual(["CollectionsRemoved: Interviews"]);
-  fireEvent.click(screen.getByRole("button", { name: "Update skill" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Update skill" }));
 
-  await waitFor(() => expect(api.bodies).toEqual([{ ...pick(RESEARCH), collectionIds: [] }]));
+  await waitFor(() => expect(api.bodies).toEqual([{ ...pick(RESEARCH), instructions: "Use a table." }]));
+  expect(api.requests.some((request) => request.includes("/api/collections"))).toBe(false);
 });
 
 function pick(skill: SkillResponse) {
@@ -159,7 +153,6 @@ function pick(skill: SkillResponse) {
     description: skill.description,
     whenToUse: skill.whenToUse,
     instructions: skill.instructions,
-    collectionIds: skill.collections.map((each) => each.id),
     toolIds: skill.tools.map((each) => each.id),
   };
 }

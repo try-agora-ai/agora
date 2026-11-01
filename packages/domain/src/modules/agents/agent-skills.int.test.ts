@@ -19,7 +19,6 @@ async function skillOf(deps: TestDeps, auth: Parameters<typeof createSkill>[1], 
     description: "",
     whenToUse: "Use when asked.",
     instructions: "Be brief.",
-    collectionIds: [],
     toolIds: [],
   });
   if (!created.ok) throw new Error(created.error.code);
