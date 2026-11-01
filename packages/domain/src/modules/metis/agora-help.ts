@@ -7,7 +7,7 @@ import type { AgentTool } from "../../ports/agent-runtime.ts";
 /** The guide's pages by name ("knowledge" for `knowledge.md`); "README" is its start. */
 export type AgoraHelpPages = ReadonlyMap<string, string>;
 
-export const AGORA_HELP_TOOL = "read_agora_help";
+const AGORA_HELP_TOOL = "read_agora_help";
 
 /** The page the guide starts with: what Agora is and the list of the other pages. */
 const START = "README";
