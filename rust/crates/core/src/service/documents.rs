@@ -370,7 +370,7 @@ impl Core {
     /// #324: deletes from Qdrant the chunks of the document's removed rows whose cleanup is pending, this removal's
     /// and any an earlier one left when it failed after marking its row, under the document's lock. Each cleanup is
     /// finished only once Qdrant confirmed it, so a failure here leaves it pending for the next write.
-    async fn finish_index_cleanups(
+    pub(super) async fn finish_index_cleanups(
         &self,
         conn: &mut sqlx::PgConnection,
         workspace: WorkspaceId,

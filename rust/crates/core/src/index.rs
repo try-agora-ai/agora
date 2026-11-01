@@ -402,11 +402,24 @@ impl ChunkIndex {
         revision: &str,
         generation: i64,
     ) -> Result<(), IndexError> {
+        self.delete_other_revisions_in(&self.collection, workspace, document_key, revision, generation)
+            .await
+    }
+
+    /// #507: as `delete_other_revisions`, in `collection`, the one a recorded write put its chunks in.
+    pub async fn delete_other_revisions_in(
+        &self,
+        collection: &str,
+        workspace: WorkspaceId,
+        document_key: Uuid,
+        revision: &str,
+        generation: i64,
+    ) -> Result<(), IndexError> {
         let mut stale = Filter::must(Self::document(workspace, document_key));
         stale.must_not = vec![Condition::matches(REVISION_KEY, revision.to_string())];
         stale.should = older_generations(generation);
         self.client
-            .delete_points(DeletePointsBuilder::new(&self.collection).points(stale).wait(true))
+            .delete_points(DeletePointsBuilder::new(collection).points(stale).wait(true))
             .await?;
         Ok(())
     }
