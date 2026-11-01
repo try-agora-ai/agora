@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { giveSkillOldCollections } from "../../testing/library.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
@@ -8,6 +9,7 @@ import { createAgent } from "../agents/index.ts";
 import { archiveSkill } from "./archive-skill.ts";
 import { createCollection } from "./create-collection.ts";
 import { createSkill } from "./create-skill.ts";
+import { createTool } from "./create-tool.ts";
 import { editSkill } from "./edit-skill.ts";
 import { getSkill } from "./get-skill.ts";
 import { skillVersion, skillVersionCollection } from "./library.schema.ts";
@@ -68,6 +70,33 @@ it("saving a Skill that had Collections writes the new version without them, and
     .from(skillVersionCollection)
     .innerJoin(skillVersion, eq(skillVersion.id, skillVersionCollection.skillVersionId));
   expect(rows).toEqual([{ number: 1 }]);
+});
+
+// fails if: the list gives a Skill the Tools of another
+it("the list gives each Skill its own Tools", async () => {
+  const toolServer = new FakeToolServer();
+  toolServer.serve("https://mcp.linear.test/mcp", "lin_api_token", [
+    { name: "list_issues", description: "List issues", inputSchema: { type: "object" }, readOnlyHint: true },
+  ]);
+  const deps = makeTestDeps({ toolServer });
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const tool = await createTool(deps, owner.auth, {
+    name: "Linear",
+    serverUrl: "https://mcp.linear.test/mcp",
+    token: "lin_api_token",
+    accountName: "agora-bot@acme.test",
+    audienceCollectionId: null,
+  });
+  if (!tool.ok) throw new Error(tool.error.code);
+  await createSkill(deps, owner.auth, { ...research, name: "With Linear", toolIds: [tool.value.id] });
+  await createSkill(deps, owner.auth, { ...research, name: "Without tools" });
+
+  const listed = await listSkills(deps, owner.auth);
+
+  expect(listed.ok && listed.value.map((each) => [each.name, each.tools.map((t) => t.name)])).toEqual([
+    ["With Linear", ["Linear"]],
+    ["Without tools", []],
+  ]);
 });
 
 // fails if: an edit overwrites the version, saving without a change writes one, or the name stays the old one
