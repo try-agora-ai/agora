@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
-import { findAgentSummaries } from "../agents/index.ts";
+import { findAgentSummaries, holdAgentRow } from "../agents/index.ts";
 import { holdActiveRole } from "../identity/index.ts";
 import { canAddAgentToRoom, missingCollections } from "../policy/index.ts";
 import { appendCollectionEvents } from "./agent-collection-events.ts";
@@ -11,7 +11,7 @@ import { appendEvent } from "./append-event.ts";
 import type { NamedCollection } from "./entry-access.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
-import { incrementPermissionsVersion, insertRoomAgent, listRoomAgentIds } from "./rooms.repo.ts";
+import { findRoomAgentStatus, incrementPermissionsVersion, insertRoomAgent } from "./rooms.repo.ts";
 
 type Entering = Awaited<ReturnType<AgentKnowledge["holdEntering"]>>;
 
@@ -66,9 +66,11 @@ export async function addRoomAgent(
       payload: { agentId: input.agentId, name },
     },
     {
-      // ADR-0026: the workspace's row before the Room's, so the roles read below stay as read.
+      // ADR-0026: the workspace's row before the Room's, so the roles read below stay as read; #757, then the agent's,
+      // so a change of its knowledge in progress finishes first or waits for this entry.
       before: async (tx) => {
         await holdActiveRole(tx, auth, auth.userId);
+        await holdAgentRow(tx, auth, input.agentId);
       },
       // ADR-0030: the permission comes first under the lock, so a resend reaches only who may still add the agent.
       // A resend finds its Collections in the Room already: they ask nothing more of its members.
@@ -101,7 +103,8 @@ export async function addRoomAgent(
         const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);
         if (!agent) return err({ code: "agent_not_found" });
         if (agent.archived) return err({ code: "agent_archived" });
-        if ((await listRoomAgentIds(tx, auth, input.roomId)).includes(input.agentId)) {
+        // #757: a suspended agent is in the Room too.
+        if ((await findRoomAgentStatus(tx, auth, input.roomId, input.agentId)) !== undefined) {
           return err({ code: "agent_already_in_room" });
         }
         const now = deps.clock.now();

@@ -1,6 +1,7 @@
 export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
+export { appendCollectionEvents } from "./agent-collection-events.ts";
 export type { AgentKnowledge, WithAgentKnowledge } from "./agent-knowledge.ts";
 export { appendEvent, appendEventIn } from "./append-event.ts";
 export { archiveRoom, restoreRoom } from "./archive-room.ts";
@@ -95,8 +96,10 @@ export {
   findEventBySeq,
   findEventSeqs,
   findEventsBySeqs,
+  findLastSeq,
   findMembership,
   findPermissionsVersion,
+  findRoomAgentStatus,
   incrementPermissionsVersion,
   isRoomArchived,
   listActiveMemberIds,
@@ -106,8 +109,10 @@ export {
   listRoomIdsOfWorkspace,
   listRoomsSeenByCaller,
   lockRoom,
+  lockRoomsOfAgent,
   type RoomMessage,
   type RoomView,
+  setRoomAgentSuspended,
 } from "./rooms.repo.ts";
 export { auditEntry, room } from "./rooms.schema.ts";
 export { searchWork } from "./search-work.ts";

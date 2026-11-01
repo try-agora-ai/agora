@@ -124,6 +124,18 @@ export async function lockAgentRecord(tx: Tx, auth: AuthContext, agentId: string
 }
 
 /**
+ * #757 (ADR-0026): the agent's row held in share mode until the transaction ends, before a Room's: its entry into a
+ * Room waits for a change of its knowledge in progress, which holds the row for update, or that change waits for it.
+ */
+export async function holdAgentRow(tx: Tx, auth: AuthContext, agentId: string): Promise<void> {
+  await tx
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)))
+    .for("share");
+}
+
+/**
  * The current name and whether each agent of the caller's workspace among `agentIds` is archived, and who created it;
  * an id of another workspace is left out. What a Room shows of its agents and checks before they are added or mentioned
  * (#17), and who may edit them (#648).

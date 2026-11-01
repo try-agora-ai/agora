@@ -529,7 +529,19 @@ export async function insertRoomAgent(
     .values({ ...values, workspaceId: auth.workspaceId, addedBy: auth.userId, status: "active" });
 }
 
-/** Takes the agent out of the Room by marking the row (ADR-0024); `false` when it was not in it. */
+/** #757: the agent's row in the Room while it is there, active or suspended (ADR-0082). */
+const liveRoomAgent = (auth: AuthContext, roomId: string, agentId: string) =>
+  and(
+    inWorkspace(roomAgent.workspaceId, auth),
+    eq(roomAgent.roomId, roomId),
+    eq(roomAgent.agentId, agentId),
+    inArray(roomAgent.status, ["active", "suspended"]),
+  );
+
+/**
+ * Takes the agent out of the Room by marking the row (ADR-0024); `false` when it was not in it. #757: a suspended agent
+ * is taken out too.
+ */
 export async function markRoomAgentRemoved(
   tx: Tx,
   auth: AuthContext,
@@ -539,10 +551,58 @@ export async function markRoomAgentRemoved(
 ): Promise<boolean> {
   const rows = await tx
     .update(roomAgent)
-    .set({ status: "removed", removedAt })
-    .where(and(activeRoomAgent(auth, roomId), eq(roomAgent.agentId, agentId)))
+    .set({ status: "removed", removedAt, suspendedAt: null })
+    .where(liveRoomAgent(auth, roomId, agentId))
     .returning({ id: roomAgent.id });
   return rows.length > 0;
+}
+
+/** #757: whether the agent is in the Room, and how: `active`, `suspended`, or `undefined` when it is not. */
+export async function findRoomAgentStatus(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+): Promise<"active" | "suspended" | undefined> {
+  const [row] = await db
+    .select({ status: roomAgent.status })
+    .from(roomAgent)
+    .where(liveRoomAgent(auth, roomId, agentId));
+  return row?.status === "suspended" ? "suspended" : row?.status === "active" ? "active" : undefined;
+}
+
+/** #757 (ADR-0082): the agent's place in the Room changes, suspended or back; the caller holds the Room's row. */
+export async function setRoomAgentSuspended(
+  tx: Tx,
+  auth: AuthContext,
+  input: { roomId: string; agentId: string; suspendedAt: Date | null },
+): Promise<void> {
+  await tx
+    .update(roomAgent)
+    .set({ status: input.suspendedAt === null ? "active" : "suspended", suspendedAt: input.suspendedAt })
+    .where(liveRoomAgent(auth, input.roomId, input.agentId));
+}
+
+/**
+ * #757 (ADR-0082): the Rooms the agent is in, active or suspended, their rows held `FOR UPDATE` in the order of their
+ * ids (ADR-0026): what a change of its knowledge writes in each. The caller holds the agent's row, so no Room takes the
+ * agent in meanwhile.
+ */
+export async function lockRoomsOfAgent(tx: Tx, auth: AuthContext, agentId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: room.id })
+    .from(room)
+    .innerJoin(roomAgent, and(eq(roomAgent.workspaceId, room.workspaceId), eq(roomAgent.roomId, room.id)))
+    .where(
+      and(
+        inWorkspace(room.workspaceId, auth),
+        eq(roomAgent.agentId, agentId),
+        inArray(roomAgent.status, ["active", "suspended"]),
+      ),
+    )
+    .orderBy(asc(room.id))
+    .for("update", { of: room });
+  return rows.map((row) => row.id);
 }
 
 /**
