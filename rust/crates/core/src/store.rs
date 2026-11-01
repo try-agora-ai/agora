@@ -363,6 +363,14 @@ pub async fn drop_index_write(
     Ok(())
 }
 
+/// #507: how many writes are recorded and not published, across every workspace on purpose: it feeds a gauge without
+/// ids, and reads no document.
+pub async fn dangerously_recorded_index_writes(pool: &PgPool) -> Result<i64, StoreError> {
+    sqlx::query_scalar("SELECT count(*) FROM index_write")
+        .fetch_one(pool)
+        .await
+}
+
 #[derive(sqlx::FromRow)]
 pub struct CleanupOwner {
     pub workspace_id: Uuid,
