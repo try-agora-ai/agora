@@ -147,6 +147,7 @@ const syncWorker = await createSyncWorker({
   namespace: config.temporal.namespace,
   deps,
   concurrency: config.sync.concurrency,
+  rootsConcurrency: config.roots.concurrency,
   workflows,
 });
 const server = serve({ fetch: createApp(deps, { apiToken: config.apiToken }).fetch, port: config.port });
