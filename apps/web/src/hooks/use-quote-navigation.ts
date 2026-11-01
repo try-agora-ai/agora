@@ -1,5 +1,5 @@
 import type { RoomEvent } from "@agora/contracts";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 type Options = {
   /** The Room's log as this tab knows it, the requests fetched alone for their quote, and how to reach older ones. */
@@ -16,6 +16,8 @@ type Options = {
 
 // How long a request reached from a reply's quote stays marked (#19).
 const HIGHLIGHT_MS = 1_500;
+// No way to a request under way: a scroll that ends is the person's.
+const ARRIVED: () => void = () => undefined;
 
 /**
  * #19: what each reply quotes, and the way from a quote to its request. A request older than the loaded history is
@@ -37,6 +39,9 @@ export function useQuoteNavigation({ log, conversation, stickToBottom }: Options
 
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const [goingTo, setGoingTo] = useState<number | null>(null);
+  // #468: the lines between are only guessed until they show (index.css), so the smooth scroll can end beside the
+  // request; once it ends, the request is put in the middle again at once, now that the lines around it are laid out.
+  const settling = useRef(ARRIVED);
   async function goToRequest(seq: number) {
     if (await loadThrough(seq)) setGoingTo(seq);
   }
@@ -50,14 +55,23 @@ export function useQuoteNavigation({ log, conversation, stickToBottom }: Options
       block: "center",
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
+    settling.current = () => target.scrollIntoView({ block: "center", behavior: "instant" });
     setHighlighted(goingTo);
     setGoingTo(null);
   }, [goingTo, conversation, stickToBottom]);
   useEffect(() => {
     if (highlighted === null) return;
-    const timer = setTimeout(() => setHighlighted(null), HIGHLIGHT_MS);
+    const timer = setTimeout(() => {
+      // A scroll that ends after the mark goes is the person's, not the way to the request.
+      settling.current = ARRIVED;
+      setHighlighted(null);
+    }, HIGHLIGHT_MS);
     return () => clearTimeout(timer);
   }, [highlighted]);
+  function arrived() {
+    settling.current();
+    settling.current = ARRIVED;
+  }
 
-  return { requestAt, goToRequest, highlighted };
+  return { requestAt, goToRequest, highlighted, arrived, travelling: () => settling.current !== ARRIVED };
 }

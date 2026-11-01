@@ -18,6 +18,7 @@ export {
   CollectionListResponse,
   CollectionParam,
   CollectionResponse,
+  CollectionRoomsResponse,
   CreateCollectionBody,
   DataSourceListResponse,
   DataSourceParam,

@@ -281,3 +281,169 @@ it("creating while the Library is down says so with Try again, which sends the C
     { name: "Product docs", items: [{ dataSourceId: FILES }] },
   ]);
 });
+
+// #739: New collection opened from a Connection, after choosing what it syncs.
+
+const CONNECTION = {
+  id: "connection_0199e5c2-7f3a-7b4c-8d5e-6f708192a5c1",
+  kind: "notion",
+  name: "Notion",
+  state: "authorized",
+  connectedBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a5d1", name: "Ana Lima" },
+  connectedAt: "2026-10-03T12:00:00.000Z",
+  account: { id: "notion-workspace-1", name: "Acme HQ", email: "agora-admin@acme.com" },
+};
+const WIKI = "notion-0199e5c2-7f3a-7b4c-8d5e-6f708192a6c1";
+const MEETINGS = "notion-database-0199e5c2-7f3a-7b4c-8d5e-6f708192a6c2";
+const CONNECTION_ROOTS = {
+  status: 200,
+  body: {
+    roots: [
+      { id: WIKI, kind: "page", title: "Product wiki", selected: true },
+      { id: "notion-0199e5c2-7f3a-7b4c-8d5e-6f708192a6c3", kind: "page", title: "Drafts", selected: false },
+      { id: MEETINGS, kind: "database", title: "Meeting notes", selected: true },
+    ],
+    readAt: "2026-10-23T09:00:00.000Z",
+    reading: false,
+  },
+};
+
+function renderFromConnection(routes: Parameters<typeof fakeApiFetch>[0], signedOut: string[] = []) {
+  const api = fakeApiFetch({
+    "/api/library/data-sources": DATA_SOURCES,
+    "/api/library/connections": { status: 200, body: { connections: [CONNECTION] } },
+    [`/api/library/connections/${CONNECTION.id}/roots`]: CONNECTION_ROOTS,
+    ...routes,
+  });
+  const saved: string[] = [];
+  render(
+    <CollectionEditor
+      client={createApiClient({ fetch: api.fetch })}
+      collectionId={null}
+      fromConnectionId={CONNECTION.id}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => signedOut.push("signed out")}
+      onCancel={() => saved.push("cancel")}
+      onSaved={(id) => saved.push(id)}
+    />,
+  );
+  return { api, saved };
+}
+
+// fails if: New collection from a Connection opens empty, picks a root the Connection does not sync, or sends other
+// items than the roots it syncs, under its data source
+it("from a Connection, New collection opens with the roots it syncs picked and a name from them, and creates with them", async () => {
+  const { api, saved } = renderFromConnection({ "POST /api/collections": { status: 201, body: DOCS } });
+
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Notion · Product wiki and Meeting notes");
+  expect(selected()).toEqual(["Product wikiNotion · Page", "Meeting notesNotion · Database"]);
+  expect(screen.getByText("Selected · 2")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+
+  await waitFor(() => expect(saved).toEqual([DOCS.id]));
+  expect(api.bodies).toEqual([
+    {
+      name: "Notion · Product wiki and Meeting notes",
+      items: [
+        { dataSourceId: NOTION, nodeId: WIKI },
+        { dataSourceId: NOTION, nodeId: MEETINGS },
+      ],
+    },
+  ]);
+});
+
+// fails if: a root not yet in the Library, while the first sync runs, is said to be gone instead of on its way
+it("from a Connection whose first sync has not reached a root yet, creating says to wait for the sync and try again", async () => {
+  renderFromConnection({
+    "POST /api/collections": {
+      status: 400,
+      body: {
+        type: "about:blank",
+        title: "An item is not available",
+        status: 400,
+        code: "node_not_found",
+        detail: "items: One of the pages or folders chosen is no longer in its data source.",
+      },
+    },
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+
+  expect(
+    await screen.findByText(
+      "Notion is still syncing what you chose. Try again once its first documents show on the Connection.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+});
+
+const refused = (status: number, code: string, detail: string) => ({
+  status,
+  body: { type: "about:blank", title: "Refused", status, code, detail },
+});
+const NODE_GONE = refused(
+  400,
+  "node_not_found",
+  "items: One of the pages or folders chosen is no longer in its data source.",
+);
+
+// fails if: Create Collection reads a Connection it does not start from, or says a Connection's sync is on its way
+it("New collection from Create Collection reads no Connection, and a node gone is said as the API says it", async () => {
+  const { api } = renderEditor({ [NODES]: NOTION_ROOTS, "POST /api/collections": NODE_GONE });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Expand Notion" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Product wiki" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Docs" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+
+  expect(await screen.findByText("One of the pages or folders chosen is no longer in its data source.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(wasRead(api.requests, "/api/library/connections")).toBe(false);
+});
+
+// fails if: a refusal without a field loses its message, or is taken for the Connection's sync on its way
+it("a refusal that names no field shows its message, without Try again", async () => {
+  renderFromConnection({ "POST /api/collections": refused(403, "forbidden", "Only Owners manage Collections.") });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+
+  expect(await screen.findByText("Only Owners manage Collections.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+// fails if: the session ending while the Connection is read is not followed by going to sign in
+it("from a Connection, a session that ended while reading it signs out", async () => {
+  const signedOut: string[] = [];
+  renderFromConnection(
+    { [`/api/library/connections/${CONNECTION.id}/roots`]: refused(401, "unauthorized", "Sign in again.") },
+    signedOut,
+  );
+
+  await waitFor(() => expect(signedOut).toEqual(["signed out"]));
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+});
+
+// fails if: with the Library down, New collection from a Connection breaks instead of offering to try again
+it("from a Connection with the Library down, New collection says so with Try again", async () => {
+  renderFromConnection({
+    "/api/library/data-sources": refused(503, "library_unavailable", "The Library did not answer."),
+  });
+
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+});
+
+// fails if: the form shows before what the Connection syncs is picked, so what is typed meanwhile is replaced
+it("from a Connection, the form waits for what the Connection syncs", async () => {
+  let answer: (reply: { status: number; body: unknown }) => void = () => undefined;
+  renderFromConnection({
+    [`/api/library/connections/${CONNECTION.id}/roots`]: new Promise((resolve) => {
+      answer = resolve;
+    }),
+  });
+
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull());
+  answer(CONNECTION_ROOTS);
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Notion · Product wiki and Meeting notes");
+});

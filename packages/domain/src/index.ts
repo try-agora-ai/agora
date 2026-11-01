@@ -73,6 +73,7 @@ export {
   listAgentSkillChoices,
   listAgentToolChoices,
   listCitationStates,
+  listCollectionRooms,
   listCollections,
   listConnectionChildren,
   listConnectionDocuments,
