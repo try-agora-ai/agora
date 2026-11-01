@@ -15,6 +15,7 @@ O worker de execução durável dos agents, sobre o Temporal (#18). É uma casca
 | `src/activities/` | Mudam o estado do run e chamam o modelo pela porta `AgentRuntime`, com heartbeat por relógio. |
 | `bundle-workflows.ts` | Pré-empacota os workflows no build, para a imagem. |
 | `prune-dependencies.ts` | Na imagem, deixa no `node_modules` só o que o bundle não leva: `@temporalio/*`. |
+| `help/` | A documentação de uso do Ágora, em inglês, para quem usa o produto: a única fonte da Skill "Agora help" (ADR-0083). Vai na imagem e é lida do disco, sem rede. Muda no pull request que muda a tela que ela descreve. |
 
 ## Rodar
 
