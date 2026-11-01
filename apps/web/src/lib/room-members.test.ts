@@ -1,6 +1,6 @@
 import type { RoomEvent } from "@agora/contracts";
 import { expect, it } from "vitest";
-import { agentsAfter } from "./room-members.ts";
+import { agentsAfter, membersAfter } from "./room-members.ts";
 
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const NOVA = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
@@ -34,4 +34,42 @@ it("an agent added or removed after the opening joins or leaves the list", () =>
   const log = [agentEvent(4, "agent.removed", ATLAS, "Atlas"), agentEvent(5, "agent.added", NOVA, "Nova")];
 
   expect(agentsAfter(opened, log)).toEqual([{ agentId: NOVA, name: "Nova", archived: false }]);
+});
+
+// #757 (ADR-0082): an agent suspended in the Room, because a member does not read what it knows, and back.
+
+const suspended = (seq: number, agentId: string, name: string): RoomEvent => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
+  type: "agent.suspended",
+  author: { type: "user", id: ADA },
+  payload: { agentId, name, collections: [], userIds: [ADA] },
+  createdAt: "2026-11-01T00:00:00.000Z",
+});
+const reinstated = (seq: number, agentId: string, name: string): RoomEvent => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
+  type: "agent.reinstated",
+  author: { type: "user", id: ADA },
+  payload: { agentId, name },
+  createdAt: "2026-11-01T00:00:00.000Z",
+});
+
+// fails if: a suspended agent can still be mentioned from the list, or does not come back to it, or a suspension
+// changes the people of the Room
+it("a suspended agent leaves the list of agents and comes back with its return; the people stay as they were", () => {
+  const opened = [
+    { agentId: ATLAS, name: "Atlas", archived: false },
+    { agentId: NOVA, name: "Nova", archived: false },
+  ];
+  const people = [{ userId: ADA, name: "Ada", role: "admin" as const, status: "active" as const }];
+
+  expect(agentsAfter(opened, [suspended(6, ATLAS, "Atlas")])).toEqual([
+    { agentId: NOVA, name: "Nova", archived: false },
+  ]);
+  expect(agentsAfter(opened, [suspended(6, ATLAS, "Atlas"), reinstated(7, ATLAS, "Atlas")])).toEqual([
+    { agentId: NOVA, name: "Nova", archived: false },
+    { agentId: ATLAS, name: "Atlas", archived: false },
+  ]);
+  expect(membersAfter(people, [suspended(6, ATLAS, "Atlas"), reinstated(7, ATLAS, "Atlas")])).toEqual(people);
 });

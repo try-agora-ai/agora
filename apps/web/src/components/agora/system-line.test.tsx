@@ -44,3 +44,46 @@ it("a restore reads as a restore", () => {
 
   expect(screen.getByRole("note").textContent).toBe("Ada Lovelace restored the Room");
 });
+
+// fails if: an agent's suspension does not say what is lacking and by how many people, or its return reads otherwise
+// (#757, ADR-0082)
+it.each([
+  [["Pricing"], 1, "Atlas is suspended: a member can't read Pricing"],
+  [["Pricing", "Sales playbook"], 2, "Atlas is suspended: 2 members can't read Pricing, Sales playbook"],
+])("a suspension of an agent lacking %o for %d people reads %s", (names, people, line) => {
+  const event: Extract<RoomEvent, { type: "agent.suspended" }> = {
+    seq: 9,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2",
+    type: "agent.suspended",
+    author: { type: "user", id: ADA },
+    payload: {
+      agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3",
+      name: "Atlas",
+      collections: names.map((name, index) => ({
+        collectionId: `collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e${index}`,
+        name,
+      })),
+      userIds: Array.from({ length: people }, (_, index) => `user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f${index}`),
+    },
+    createdAt: "2026-11-01T10:00:00.000Z",
+  };
+
+  render(<SystemLine event={event} authorName="Ada Lovelace" />);
+
+  expect(screen.getByRole("note").textContent).toBe(line);
+});
+
+it("an agent's return reads as its return", () => {
+  const event: Extract<RoomEvent, { type: "agent.reinstated" }> = {
+    seq: 10,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a3d4",
+    type: "agent.reinstated",
+    author: { type: "user", id: ADA },
+    payload: { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d3", name: "Atlas" },
+    createdAt: "2026-11-01T10:00:00.000Z",
+  };
+
+  render(<SystemLine event={event} authorName="Ada Lovelace" />);
+
+  expect(screen.getByRole("note").textContent).toBe("Atlas is back");
+});
