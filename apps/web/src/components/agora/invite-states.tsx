@@ -205,7 +205,7 @@ export function InviteDetails({ invite, email, joining, failed, message, onJoin,
       <div className="flex flex-col gap-3">
         <span
           aria-hidden
-          className="flex size-14 items-center justify-center rounded-xl bg-secondary text-xl font-semibold"
+          className="flex size-14 items-center justify-center rounded-xl bg-secondary text-lg font-semibold"
         >
           {initialsOf(invite.workspaceName)}
         </span>

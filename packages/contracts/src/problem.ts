@@ -43,6 +43,8 @@ export const ProblemCode = z.enum([
   "too_many_agents",
   // #709 (d): the draft could not be rewritten now: no model of the workspace, or it did not answer in time.
   "draft_rewrite_unavailable",
+  // #761: Metis could not answer now: no model of the workspace, or it failed or did not answer in time.
+  "agent_assist_unavailable",
   // #709 (d): too many rewrites asked by the person in a minute; `retryAfterSeconds` says when to ask again.
   "rate_limited",
   // #383: an agent the message mentions already has the most requests waiting in the Room (5 by default); `mention`

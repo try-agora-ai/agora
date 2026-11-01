@@ -115,6 +115,8 @@ export function testDeps(options: {
   notionCalls?: string[];
   /** The longest 429 wait the Notion client sleeps itself; a longer one goes to the sync's workflow. */
   notionInlineWaitMs?: number;
+  /** How long a call to Notion waits for its answer; 10 s by default. */
+  notionTimeoutMs?: number;
   /** #252: how far behind Notion each cycle started, instead of the metric. */
   cycleLags?: number[];
   /** #252: the cycle and the sweep of a synced connector; by default the configuration's (2 and 10 minutes). */
@@ -148,7 +150,7 @@ export function testDeps(options: {
         minIntervalMs: 0,
         maxRateLimitWaits: 5,
         maxInlineWaitMs: options.notionInlineWaitMs ?? 10_000,
-        timeoutMs: 10_000,
+        timeoutMs: options.notionTimeoutMs ?? 10_000,
         now: () => 0,
         sleep: (ms) => {
           options.notionWaits?.push(ms);

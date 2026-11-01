@@ -1,4 +1,6 @@
 import {
+  AgentAssistBody,
+  type AgentAssistResponse,
   AgentBody,
   type AgentListResponse,
   AgentParam,
@@ -14,6 +16,7 @@ import {
 import {
   type AgentView,
   archiveAgent,
+  assistAgent,
   createAgent,
   type Deps,
   editAgent,
@@ -27,9 +30,11 @@ import {
   withAgentLibrary,
 } from "@agora/domain";
 import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
-import { problem } from "../http/problem.ts";
+import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 
 const toAgentDto = (agent: AgentView): AgentResponse => ({
@@ -142,6 +147,54 @@ function agentProblem(c: Context, error: AgentError) {
   }
 }
 
+/**
+ * #761: the largest body a draft and a conversation at their limits make, escaped in JSON; a body past it is refused
+ * before it is read whole.
+ */
+const MAX_ASSIST_BYTES = 6 * 1024 * 1024;
+
+/** #761: what each refusal of Metis answers; the type keeps it whole. */
+const ASSIST_PROBLEMS: Record<
+  Extract<Awaited<ReturnType<typeof assistAgent>>, { ok: false }>["error"]["code"],
+  ProblemInput<ContentfulStatusCode>
+> = {
+  not_found: { status: 404, code: "not_found", title: "Not found" },
+  rate_limited: {
+    status: 429,
+    code: "rate_limited",
+    title: "Too many questions to Metis",
+    detail: "Wait a minute before asking Metis again.",
+  },
+  agent_assist_unavailable: {
+    status: 503,
+    code: "agent_assist_unavailable",
+    title: "Metis is unavailable",
+    detail: "Metis could not answer now. Try again in a moment.",
+  },
+};
+
+/** #761: the draft as the domain takes it, its ids bare (ADR-0013), checked by the schema already. */
+const assistDraftOf = (draft: AgentAssistBody["draft"]) => ({
+  ...draft,
+  toolIds: draft.toolIds.map((id) => id.slice("tool_".length)),
+  skillIds: draft.skillIds.map((id) => id.slice("skill_".length)),
+  collectionIds: draft.collectionIds.map((id) => id.slice("collection_".length)),
+});
+
+/** #761: a suggestion as the API answers it, its ids public. */
+function toSuggestionDto(suggestion: AgentAssistResponse["suggestions"][number]) {
+  switch (suggestion.field) {
+    case "toolIds":
+      return { field: suggestion.field, value: suggestion.value.map((id) => toPublicId("tool", id)) };
+    case "skillIds":
+      return { field: suggestion.field, value: suggestion.value.map((id) => toPublicId("skill", id)) };
+    case "collectionIds":
+      return { field: suggestion.field, value: suggestion.value.map((id) => toPublicId("collection", id)) };
+    default:
+      return suggestion;
+  }
+}
+
 // The schema already checked the prefix; the conversion cannot fail here.
 const agentIdOf = (param: { agentId: string }) => fromPublicId("agent", param.agentId) ?? "";
 
@@ -207,6 +260,40 @@ export const agentRoutes = (base: Deps) => {
         if (!result.ok) return agentProblem(c, result.error);
         return c.json(toAgentDto(result.value), 201);
       })
+      // #761, ADR-0083: Metis in the agent's editor; who may not create agents is answered as for nothing there.
+      .post(
+        "/assist",
+        bodyLimit({
+          maxSize: MAX_ASSIST_BYTES,
+          onError: (c) =>
+            problem(c, {
+              status: 413,
+              code: "payload_too_large",
+              title: "The conversation is too large",
+              detail: "messages: Close the editor to start again.",
+            }),
+        }),
+        validate("json", AgentAssistBody),
+        async (c) => {
+          const body = c.req.valid("json");
+          const result = await assistAgent({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+            draft: assistDraftOf(body.draft),
+            messages: body.messages,
+          });
+          if (!result.ok) {
+            // Review N1: as the draft's rewrite, 10 asks a minute a person.
+            if (result.error.code === "rate_limited") {
+              c.header("retry-after", String(result.error.retryAfterSeconds));
+            }
+            return problem(c, ASSIST_PROBLEMS[result.error.code]);
+          }
+          const answer: AgentAssistResponse = {
+            text: result.value.text,
+            suggestions: result.value.suggestions.map(toSuggestionDto),
+          };
+          return c.json(answer, 200);
+        },
+      )
       .get("/:agentId", validate("param", AgentParam), async (c) => {
         const result = await getAgent(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
         if (!result.ok) return agentProblem(c, result.error);

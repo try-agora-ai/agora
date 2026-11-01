@@ -41,7 +41,7 @@ export function LibraryFilters<Value extends string>({
       {values !== undefined && (
         <fieldset
           aria-label={tabLabel}
-          className="m-0 inline-flex h-10 w-fit min-w-0 items-center rounded-lg border-0 bg-muted p-[3px]"
+          className="m-0 inline-flex h-10 w-fit min-w-0 items-center rounded-lg border-0 bg-muted p-0.75"
         >
           {values.map((item) => (
             <button

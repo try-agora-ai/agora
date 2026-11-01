@@ -302,7 +302,7 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
             {editing ? (
               <ConfigurationChanges changes={changes} />
             ) : (
-              <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-13 leading-5">
+              <dl className="grid grid-cols-[--spacing(32)_minmax(0,1fr)] gap-x-3 gap-y-2 text-13 leading-5">
                 <dt className="text-muted-foreground">Name</dt>
                 <dd className="break-words">{draft.name.trim()}</dd>
                 <dt className="text-muted-foreground">When to use</dt>

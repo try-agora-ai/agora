@@ -21,9 +21,9 @@ export function DialogSurface({
       <DialogOverlay className="bg-foreground/50 supports-backdrop-filter:backdrop-blur-none" />
       <ReturningContent
         data-slot="dialog-content"
-        // Figma: Agora / Feedback / Notice is the dialog's shadow; it has no CSS token yet.
+        // Figma: Agora / Feedback / Notice is the dialog's shadow, the --shadow-dialog token (#481).
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-xl border border-border bg-popover p-6 text-sm text-popover-foreground shadow-[0_6px_24px_rgb(0_0_0/0.08)] duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-(--spacing(8)))] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-xl border border-border bg-popover p-6 text-sm text-popover-foreground shadow-dialog duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           size === "small" ? "sm:max-w-110" : "sm:max-w-140",
           className,
         )}

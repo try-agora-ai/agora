@@ -120,7 +120,8 @@ variables["font/serif"] = { type: "string", value: "Instrument Serif" };
 // #225: the type scale the web uses (docs/DESIGN.md, "Escala tipográfica"). A size Tailwind has keeps its name
 // (`text/xs`); the others are named by their px. Line heights are ratios, as `lineHeight`: Tailwind's `normal` and
 // the brand's own; the 20 px line of 13 px text is `leading-5`, from the spacing scale.
-const sizes = { 11: 11, xs: 12, 13: 13, sm: 14, base: 16, 26: 26, 38: 38, 40: 40, 44: 44, "5xl": 48, 56: 56 };
+// #481: `lg`, 18 px, the heading of a Room and of a page of the Library, as the prototype's Room header.
+const sizes = { 11: 11, xs: 12, 13: 13, sm: 14, base: 16, lg: 18, 26: 26, 38: 38, 40: 40, 44: 44, "5xl": 48, 56: 56 };
 for (const [step, px] of Object.entries(sizes)) variables[`text/${step}`] = { type: "number", value: px };
 const lineHeights = { normal: 1.5, display: 1.1, wordmark: 1.02, tagline: 1.45 };
 for (const [step, ratio] of Object.entries(lineHeights))

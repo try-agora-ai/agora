@@ -3,23 +3,32 @@
 `bun run measure:web` é a régua da web do épico #449, originada na #456. Roda o build de produção da branch atual, numa porta livre de `127.0.0.1`, em Chromium do Playwright, sem API real, banco ou Valkey. Só o transporte HTTP e o EventSource são simulados: a aplicação e seu cliente realtime são reais. As identidades e Rooms são as fixtures dos testes de tela, extraídas para `apps/web/src/testing/web-fixtures.ts` para não carregar Testing Library no roteiro.
 
 ```bash
-bun run measure:web                          # cinco amostras por perfil, gzip
+bun run measure:web                          # cinco amostras por perfil, HTTP/2 com TLS local e gzip
 bun run measure:web --profile mobile          # só mobile
 bun run measure:web --profile desktop --plain # sem compressão, como a auditoria de 25/10
+bun run measure:web --http1                   # HTTP/1.1 sem TLS, o método de antes da #686
 ```
 
-Precisa de Linux com `/proc`, `taskset` e `nproc`, Node 24, `bun install` e `bunx playwright install chromium`. Não instala dependências nem sobe infraestrutura. O processo usa até metade dos CPUs disponíveis, como `experiments/latency-lab`, com passadas sequenciais e prazo de cinco minutos por perfil. O build, os perfis e os artifacts do Chromium ficam sob a mesma raiz criada por `mktemp`, e as abas são descartáveis; `SIGINT`, `SIGTERM`, erro e fim normal passam pela mesma limpeza. `SIGKILL`, que não permite executar handlers, não oferece essa garantia.
+Precisa de Linux com `/proc`, `taskset`, `nproc` e `openssl`, Node 24, `bun install` e `bunx playwright install chromium`. Não instala dependências nem sobe infraestrutura. O processo usa até metade dos CPUs disponíveis, como `experiments/latency-lab`, com passadas sequenciais e prazo de cinco minutos por perfil. O build, os perfis e os artifacts do Chromium ficam sob a mesma raiz criada por `mktemp`, e as abas são descartáveis; `SIGINT`, `SIGTERM`, erro e fim normal passam pela mesma limpeza. `SIGKILL`, que não permite executar handlers, não oferece essa garantia.
 
 ## Método
 
-A saída registra o commit, Node, Chromium, afinidade de CPU e compressão, imprime a mediana de cinco execuções e as observações individuais. Não repete uma amostra que falhou e não imprime uma mediana parcial. Cada abertura usa contexto novo, cache desabilitado e Service Workers bloqueados. Rode sem outra carga pesada; compare duas rodadas do mesmo commit e método antes de atribuir diferenças ao código. Tamanhos de JS são bytes decimais.
+A saída registra o commit, Node, Chromium, afinidade de CPU, compressão e protocolo (`h2` ou `http/1.1`), imprime a mediana de cinco execuções e as observações individuais. Não repete uma amostra que falhou e não imprime uma mediana parcial. Cada abertura usa contexto novo, cache desabilitado e Service Workers bloqueados. Rode sem outra carga pesada; compare duas rodadas do mesmo commit e método antes de atribuir diferenças ao código. Tamanhos de JS são bytes decimais.
 
 | Perfil | Viewport | RTT | Banda de download e upload | CPU |
 | --- | --- | --- | --- | --- |
 | Mobile | 390 × 844 | 150 ms | 1,6 Mbps | 4× mais lenta |
 | Desktop | 1440 × 900 | 40 ms | 10 Mbps | sem limite |
 
-O CDP controla a rede das assets e a CPU. Como `page.route` contorna a simulação de rede do CDP, cada resposta da API falsa espera o RTT explicitamente, uma única vez. Não há custo de banco nem de servidor real. A compressão gzip de nível 6 reproduz a comparação da auditoria; o servidor é estático em Node, não o nginx da imagem. `--plain` muda só a compressão. TLS, jitter, perda de pacotes e cache de uma segunda visita ficam fora.
+O CDP controla a rede das assets e a CPU. Como `page.route` contorna a simulação de rede do CDP, cada resposta da API falsa espera o RTT explicitamente, uma única vez. Não há custo de banco nem de servidor real. A compressão gzip de nível 6 reproduz a comparação da auditoria; o servidor é estático em Node, não o nginx da imagem. `--plain` muda só a compressão. Jitter, perda de pacotes e cache de uma segunda visita ficam fora.
+
+### Protocolo: HTTP/2 com TLS local (#686)
+
+O staging fica atrás da Cloudflare, que fala HTTP/2 (e HTTP/3) com o navegador: todos os pedidos de uma página vão numa conexão só, sem fila. Até a #686, o roteiro servia HTTP/1.1 sem TLS, e o Chromium abre no máximo 6 conexões por origem nesse protocolo: os chunks de Work esperavam vaga, ~60 a 90 ms a mais segundo o diagnóstico da #684, e o laboratório exagerava o custo de ter muitos chunks pequenos.
+
+Agora o servidor de medição fala HTTP/2 sobre TLS em `https://127.0.0.1:<porta>`. O certificado é gerado pelo `openssl` em memória a cada execução, só para `127.0.0.1`, e a chave nunca vai para o disco nem para o build servido. O navegador aceita esse certificado (`ignoreHTTPSErrors`) só nos contextos da medição. A amostra confere que os scripts da Room chegaram pelo protocolo da execução (`nextHopProtocol`) e falha se não chegaram. O TLS acrescenta o handshake à primeira conexão, como no staging; a Cloudflare termina o TLS perto da pessoa, e o RTT simulado continua o mesmo nos dois métodos.
+
+`--http1` volta ao método anterior, no mesmo commit, para comparar. Uma tabela de antes da #686 só se compara com uma rodada `--http1`.
 
 A Room tem 500 mensagens determinísticas, uma em cada três de agent, com título, lista, link, ênfase e bloco de código em Markdown. Abre com as 50 últimas; nove rolagens até o topo carregam o restante, 50 por página. Antes das medidas de interação, o roteiro confere os 500 artigos no DOM e falha se a carga estiver incompleta. A janela de horário é fixa. Chamada sem roteiro aborta e faz a execução falhar; o servidor estático também recusa `/api/`, sem proxy de fallback.
 
@@ -50,6 +59,21 @@ As metas são as do épico #449. As linhas adicionais desktop ou sem CPU limitad
 
 ## Comparar antes e depois
 
-Execute o mesmo comando, perfil e compressão nos commits antes e depois. Cole as tabelas, os commits e as condições de CPU na descrição do pull request. A auditoria de 25/10 usou `2bab3fd7`, um bundle monolítico e servidor sem gzip. A `development` posterior já recebeu compressão (#454), build de produção (#455) e code splitting (#457), entre outras correções: a tabela histórica não é uma asserção válida de ±30% para essa base. Não altere as fixtures ou a definição do relógio para aproximar o número antigo. Conteúdo, CPU, carga e evolução do Chromium também limitam a comparação absoluta; repita duas vezes para conferir a estabilidade de ±15% pedida na #456.
+Execute o mesmo comando, perfil, compressão e protocolo nos commits antes e depois. Cole as tabelas, os commits e as condições de CPU na descrição do pull request. A auditoria de 25/10 usou `2bab3fd7`, um bundle monolítico e servidor sem gzip. A `development` posterior já recebeu compressão (#454), build de produção (#455) e code splitting (#457), entre outras correções: a tabela histórica não é uma asserção válida de ±30% para essa base. Não altere as fixtures ou a definição do relógio para aproximar o número antigo. Conteúdo, CPU, carga e evolução do Chromium também limitam a comparação absoluta; repita duas vezes para conferir a estabilidade de ±15% pedida na #456.
 
 A revisão independente da rodada 1 do PR #568 encontrou 31 de 46 medianas dentro de ±15% entre duas execuções completas na máquina compartilhada. A repetibilidade continua parcial: a confirmação exige uma rodada com a máquina calma, cujo momento será decidido pelo orquestrador. As três fases de CLS da Room substituem a antiga linha única, por isso a comparação deve usar o mesmo roteiro atualizado nas duas rodadas.
+
+## Registro da troca de método (#686, 2026-11-01)
+
+Quatro rodadas completas no commit `0d27c08e`, alternando os métodos para a carga da máquina compartilhada pesar igual (load average entre 11 e 21), Chromium 156, CPU 0 a 7, gzip. Mediana de cinco amostras por rodada:
+
+| Linha | Perfil | HTTP/1.1 (rodadas 1 e 3) | HTTP/2 com TLS (rodadas 2 e 4) |
+| --- | --- | --- | --- |
+| Abrir pelo link (150 ms, CPU 1×) | mobile | 2419,6 ms; 2651,0 ms | 2435,7 ms; 2462,4 ms |
+| Abrir pelo link (150 ms, CPU 1×) | desktop | 1395,4 ms; 1416,4 ms | 1429,1 ms; 1428,1 ms |
+| Abrir pela barra (150 ms, CPU 1×) | mobile | 640,4 ms; 728,1 ms | 656,7 ms; 674,0 ms |
+| Abrir pela barra (150 ms, CPU 1×) | desktop | 319,6 ms; 368,5 ms | 330,3 ms; 298,8 ms |
+| LCP da Room | mobile | 3008 ms; 3448 ms | 3252 ms; 3480 ms |
+| LCP da Room | desktop | 712 ms; 832 ms | 772 ms; 744 ms |
+
+Nesta máquina e nesta carga, abrir a Room pelo link custou o mesmo nos dois métodos, dentro da variação entre rodadas do mesmo método. Não apareceu a fila de ~60 a 90 ms que a #684 estimou. O handshake TLS, que o HTTP/1.1 sem TLS não pagava, entra agora no método, como no staging. Tabelas de antes da #686 só se comparam com rodadas `--http1`.

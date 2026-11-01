@@ -17,10 +17,10 @@ export function ProviderMark({ provider, size = "default" }: { provider: Provide
       className={cn(
         "flex shrink-0 items-center justify-center rounded-md",
         size === "default" ? "size-10" : "size-8",
-        provider === "notion" && "bg-foreground text-xl leading-none font-bold text-background",
+        provider === "notion" && "bg-foreground text-lg leading-none font-bold text-background",
         provider === "google_drive" && "bg-accent text-accent-foreground",
         (provider === "files" || provider === "mcp_server") && "border border-border bg-muted text-muted-foreground",
-        provider === "linear" && "bg-primary text-xl leading-none font-bold text-primary-foreground",
+        provider === "linear" && "bg-primary text-lg leading-none font-bold text-primary-foreground",
       )}
     >
       {provider === "notion" && "N"}

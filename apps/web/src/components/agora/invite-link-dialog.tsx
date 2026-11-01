@@ -22,7 +22,7 @@ export function InviteLinkDialog({ open, onClose, links }: Props) {
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogSurface size="medium">
         <DialogHeader className="pr-8">
-          <DialogTitle className="text-lg leading-6 font-semibold">Share the invite link</DialogTitle>
+          <DialogTitle className="text-base leading-6 font-semibold">Share the invite link</DialogTitle>
           <DialogDescription className="leading-normal">
             Each link works once, for 7 days, and only for the email it was made for.
           </DialogDescription>

@@ -14,7 +14,12 @@ const conversation = (page) => page.getByRole("log", { name: "Conversation" });
 
 async function openPage(browser, url, profile, signedIn, rtt, signal, visit) {
   signal.throwIfAborted();
-  const context = await browser.newContext({ viewport: profile.viewport, serviceWorkers: "block" });
+  // #686: the measurement server's certificate is its own, for 127.0.0.1, made for the run.
+  const context = await browser.newContext({
+    viewport: profile.viewport,
+    serviceWorkers: "block",
+    ignoreHTTPSErrors: true,
+  });
   const abort = () => {
     void context.close();
   };
@@ -50,7 +55,8 @@ async function openPage(browser, url, profile, signedIn, rtt, signal, visit) {
   }
 }
 
-export async function measureSample(browser, url, profileName, signal) {
+/** One sample of every line; with `protocol` ("h2" or "http/1.1"), the Room's scripts must have come over it (#686). */
+export async function measureSample(browser, url, profileName, signal, protocol) {
   const profile = PROFILES[profileName];
   const values = {};
   const save = (label, value, goal, unit = "ms") => {
@@ -221,6 +227,17 @@ export async function measureSample(browser, url, profileName, signal) {
     await lastMessage(page).waitFor();
     await frame(page);
     save("Open Room via link (150 ms, CPU 1x)", await clock(page), "<= 1100");
+    const protocols = await page.evaluate(() => [
+      ...new Set(
+        performance
+          .getEntriesByType("resource")
+          .filter((resource) => new URL(resource.name).pathname.endsWith(".js"))
+          .map((resource) => resource.nextHopProtocol),
+      ),
+    ]);
+    if (protocol !== undefined && protocols.join() !== protocol) {
+      throw new Error(`Expected the Room's scripts over ${protocol}; they came over ${protocols.join(", ")}`);
+    }
     // #679: the entry's landscape is the sign-in page's alone; a Room's link that downloads it shares the bandwidth
     // with the entry's JS.
     const image = await page.evaluate(() =>
