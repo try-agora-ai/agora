@@ -110,3 +110,33 @@ it("confirming a removal from the row menu leaves the focus on the list's title"
   expect(screen.queryByRole("listitem", { name: "Atlas" })).toBeNull();
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Agents" })).toHaveFocus());
 });
+
+// fails if: a removal refused because the object is in use still offers the action, keeps Cancel, or does not say why
+it("refused because the object is in use, the Alert says why, takes the action away and offers Close", () => {
+  const closed: string[] = [];
+  render(
+    <ConfirmDialog
+      open
+      onClose={() => closed.push("closed")}
+      title="Remove Product docs?"
+      description="Nobody can use it anymore."
+      confirmLabel="Remove"
+      submittingLabel="Removing…"
+      submittingText="Removing Product docs…"
+      onConfirm={() => closed.push("confirmed")}
+      submitting={false}
+      submitError={null}
+      refusal="Product docs is in 2 Rooms, so it wasn't removed."
+    />,
+  );
+  const dialog = screen.getByRole("alertdialog", { name: "Remove Product docs?" });
+
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("Product docs is in 2 Rooms, so it wasn't removed.");
+  expect(within(dialog).queryByRole("button", { name: "Remove" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
+  // Cancel turned into Close, beside the X, and it has the focus.
+  const [close] = within(dialog).getAllByRole("button", { name: "Close" });
+  expect(close).toHaveFocus();
+  if (close) fireEvent.click(close);
+  expect(closed).toEqual(["closed"]);
+});
