@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ConnectionId, UserId } from "./ids.ts";
+import { CollectionId, ConnectionId, UserId } from "./ids.ts";
 
 // The sources an Owner connects by OAuth (#247): Library → Connections. One credential for the whole workspace, kept by
 // the vault; the API and the web never see a token.
@@ -70,6 +70,15 @@ const ConnectionResponse = z.strictObject({
 /** Response of `GET /library/connections`: the oldest first. */
 export const ConnectionListResponse = z.strictObject({ connections: z.array(ConnectionResponse) });
 export type ConnectionListResponse = z.infer<typeof ConnectionListResponse>;
+
+/**
+ * #429: response of `GET /library/connections/:connectionId/collections`, the Connection's "Used by": the Collections
+ * that hold any of its content, by name.
+ */
+export const ConnectionUsersResponse = z.strictObject({
+  collections: z.array(z.strictObject({ id: CollectionId, name: z.string() })),
+});
+export type ConnectionUsersResponse = z.infer<typeof ConnectionUsersResponse>;
 
 /** The Connection of the routes under `/library/connections/:connectionId`. */
 export const ConnectionParam = z.strictObject({ connectionId: ConnectionId });

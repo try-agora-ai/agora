@@ -1,10 +1,10 @@
-import { and, asc, countDistinct, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, exists, inArray, ne, notExists, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { workspaceMember } from "../identity/index.ts";
-import { collection, collectionGrant, collectionItem, roomCollection } from "./library.schema.ts";
+import { collection, collectionGrant, collectionItem, connection, roomCollection } from "./library.schema.ts";
 
 /** An active Collection of the workspace, without its items. */
 export type CollectionRecord = { id: string; name: string; createdAt: Date };
@@ -344,4 +344,38 @@ const NAME_CONSTRAINT = "collection_workspace_id_name_active_key";
 export function isCollectionNameConflict(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : undefined;
   return typeof cause === "object" && cause !== null && "constraint" in cause && cause.constraint === NAME_CONSTRAINT;
+}
+
+/**
+ * #429: the active Collections that hold an active item of the data source of `connectionId`, the whole data source or
+ * a node of it, once each and by name: a Connection's "Used by". A Connection without a data source yet holds nothing.
+ */
+export async function listCollectionsOfConnection(
+  db: Db | Tx,
+  auth: AuthContext,
+  connectionId: string,
+): Promise<Array<{ id: string; name: string }>> {
+  const holds = db
+    .select()
+    .from(collectionItem)
+    .innerJoin(
+      connection,
+      and(
+        eq(connection.workspaceId, collectionItem.workspaceId),
+        eq(connection.dataSourceId, collectionItem.dataSourceId),
+      ),
+    )
+    .where(
+      and(
+        eq(collectionItem.workspaceId, collection.workspaceId),
+        eq(collectionItem.collectionId, collection.id),
+        eq(collectionItem.status, "active"),
+        eq(connection.id, connectionId),
+      ),
+    );
+  return db
+    .select({ id: collection.id, name: collection.name })
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), eq(collection.status, "active"), exists(holds)))
+    .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id));
 }

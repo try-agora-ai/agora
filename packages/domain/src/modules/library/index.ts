@@ -18,6 +18,7 @@ export {
   refreshConnectionRoots,
   selectConnectionRoots,
 } from "./connection-sync.ts";
+export { listConnectionUsers } from "./connection-users.ts";
 export { createCollection } from "./create-collection.ts";
 export { createSkill } from "./create-skill.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";

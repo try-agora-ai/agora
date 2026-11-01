@@ -1,8 +1,10 @@
 import {
+  CollectionResponse,
   ConnectionChildListResponse,
   ConnectionDocumentListResponse,
   ConnectionRootListResponse,
   ConnectionSyncResponse,
+  ConnectionUsersResponse,
   fromPublicId,
   InviteSentResponse,
   MeResponse,
@@ -457,4 +459,37 @@ it("a Connection that needs reconnecting says since when", async () => {
     reconnectReason: "provider_unauthorized",
     needsReconnectingSince: "2026-10-16T11:02:00.000Z",
   });
+});
+
+// fails if: a Connection's Used by does not name the Collections that hold its content, or reaches a member or another
+// workspace, which get 404 as for a Connection that does not exist (#429)
+it("an Owner reads which Collections hold a Connection; a member and another workspace get 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const outsider = await ownerOf(app, deps, linus, "Globex");
+  const connection = await connectNotion(app, deps, owner.session);
+  // Listing the roots the first time gives the Connection its data source in the Core.
+  await expectJson(await roots(app, owner.session, connection), 200, ConnectionRootListResponse);
+  const me = await expectJson(await app.request("/me", { headers: owner.session }), 200, MeResponse);
+  const [source] = await deps.libraryIndex.listDataSources(fromPublicId("workspace", me.workspace?.id ?? "") ?? "");
+  const made = await expectJson(
+    await sendJson(app, owner.session, "POST", "/collections", {
+      name: "Handbook",
+      items: [{ dataSourceId: `datasource_${source?.id}` }],
+    }),
+    201,
+    CollectionResponse,
+  );
+  const usedBy = (session: Headers) =>
+    app.request(`/library/connections/${connection}/collections`, { headers: session });
+
+  expect(await expectJson(await usedBy(owner.session), 200, ConnectionUsersResponse)).toEqual({
+    collections: [{ id: made.id, name: "Handbook" }],
+  });
+  for (const session of [member.session, outsider.session]) {
+    const refused = await usedBy(session);
+    expect([refused.status, (await Problem.parseAsync(await refused.json())).code]).toEqual([404, "not_found"]);
+  }
 });

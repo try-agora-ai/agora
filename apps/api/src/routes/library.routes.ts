@@ -9,6 +9,7 @@ import {
   ConnectionParam,
   type ConnectionRootListResponse,
   type ConnectionSyncResponse,
+  type ConnectionUsersResponse,
   type DataSourceListResponse,
   DataSourceParam,
   fromPublicId,
@@ -34,6 +35,7 @@ import {
   listConnectionDocuments,
   listConnectionRoots,
   listConnections,
+  listConnectionUsers,
   listLibraryDataSources,
   listLibraryFiles,
   listLibraryNodes,
@@ -391,6 +393,15 @@ export const libraryRoutes = (deps: Deps) =>
       });
       if (!result.ok) return libraryProblem(c, deps, result.error);
       return c.json(toSyncDto(result.value), 200);
+    })
+    // #429: the Connection's "Used by".
+    .get("/connections/:connectionId/collections", validate("param", ConnectionParam), async (c) => {
+      const result = await listConnectionUsers(deps, c.get("auth"), connectionIdOf(c.req.valid("param")));
+      if (!result.ok) return libraryProblem(c, deps, result.error);
+      const body: ConnectionUsersResponse = {
+        collections: result.value.map((each) => ({ id: toPublicId("collection", each.id), name: each.name })),
+      };
+      return c.json(body, 200);
     })
     // #316: an Owner removes a Connection; its sync stops, its content leaves the search and its credential the vault.
     .delete("/connections/:connectionId", validate("param", ConnectionParam), async (c) => {
