@@ -314,3 +314,21 @@ it("a connection that does not reconnect fails with the connection error when Re
   expect(connected).toEqual({ status: "rejected", message: expect.stringContaining("ECONNREFUSED") });
   expect(client.isOpen).toBe(false);
 });
+
+// #709 (d): a draft and its rewrite pass between the API and the Run Worker by Valkey, never by Temporal's history.
+// fails if: a value put misses the prefix or its expiry, is read twice, or survives its time to live
+it("a value put with an expiry is taken once, under the prefix, and is gone once its time passes", async () => {
+  const { redis } = makeTestDeps();
+  const observer = await connect();
+
+  await redis.putExpiring("draft:once", "the draft", 30);
+  await redis.putExpiring("draft:brief", "brief", 1);
+
+  const ttl = await observer.ttl(name("draft:once"));
+  expect(ttl > 0 && ttl <= 30).toBe(true);
+  expect(await redis.take("draft:once")).toBe("the draft");
+  expect(await redis.take("draft:once")).toBeNull();
+  expect(await observer.exists(name("draft:once"))).toBe(0);
+  await expect.poll(() => observer.exists(name("draft:brief")), { timeout: 3_000 }).toBe(0);
+  expect(await redis.take("draft:brief")).toBeNull();
+});
