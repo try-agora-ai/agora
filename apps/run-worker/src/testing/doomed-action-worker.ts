@@ -3,6 +3,7 @@
 // on until the process dies. The test passes everything as one JSON argument; it reads no environment.
 import {
   closeDb,
+  createConnectorsLibrarySources,
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
@@ -56,6 +57,7 @@ const worker = await createRunWorker({
     // It only goes on with a decided approval and its action; a generation here is a call nobody scripted.
     agentRuntime: new FakeAgentRuntime(),
     libraryIndex: createCoreLibraryIndex(undefined),
+    messageAttachments: createConnectorsLibrarySources(undefined),
     toolServer,
     toolTokens,
   },

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   closeDb,
+  createConnectorsLibrarySources,
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
@@ -55,6 +56,8 @@ const deps = {
   agentRuntime: createAgentRuntime(config),
   // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.
   libraryIndex: createCoreLibraryIndex(config.core && { ...config.core, traceHeaders }),
+  // #709 (c2b): the files of the message that called the agent, read from the Connectors at the time of the run.
+  messageAttachments: createConnectorsLibrarySources(config.connectors),
   // #384: the Tools' MCP servers, and the vault where their tokens are read (ADR-0063, ADR-0064).
   toolServer: createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts }),
   toolTokens: createVaultToolTokens(config.credentials),
