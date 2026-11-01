@@ -77,7 +77,7 @@ export function AddKnowledgeDialog({ offered, empty, workspaceName, canOpenLibra
         </p>
       ) : (
         <>
-          {/* ADR-0082: the Rooms take an agent's knowledge in the next slices (K2, K3); until then, say what holds now. */}
+          {/* ADR-0082: the Rooms take an agent's knowledge with #754 and #755; until then, say what holds now. */}
           <p className="text-xs leading-normal text-muted-foreground">
             Only Collections you can read are listed. Rooms start searching an agent's own knowledge soon; until then,
             they search their own Collections.
