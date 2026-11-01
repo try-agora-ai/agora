@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { AgentBody, AgentResponse } from "./agents.ts";
+import { AgentAccessRequestBody, AgentAccessRequestResponse, AgentBody, AgentResponse } from "./agents.ts";
 
 const valid = { name: "Atlas", description: "Summarizes the Room", instructions: "Be brief.", model: "gpt-5" };
 
@@ -113,4 +113,18 @@ it.each([
   { name: "a fractional count", input: { ...ATLAS, hiddenCollectionCount: 0.5 }, valid: false },
 ])("the agent answered, $name: $valid", ({ input, valid }) => {
   expect(AgentResponse.safeParse(input).success).toBe(valid);
+});
+
+// fails if: the answer to a person's request for an agent's Collections can name one, or count none (#756, ADR-0082)
+it("the answer to a request for an agent's Collections only counts them", () => {
+  expect(AgentAccessRequestResponse.safeParse({ hiddenCollectionCount: 2 }).success).toBe(true);
+  expect(AgentAccessRequestResponse.safeParse({ hiddenCollectionCount: 0 }).success).toBe(false);
+  expect(
+    AgentAccessRequestResponse.safeParse({
+      hiddenCollectionCount: 1,
+      collections: [{ id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c1", name: "Pricing" }],
+    }).success,
+  ).toBe(false);
+  expect(AgentAccessRequestBody.safeParse({ eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a756" }).success).toBe(true);
+  expect(AgentAccessRequestBody.safeParse({ eventId: "not-a-uuid" }).success).toBe(false);
 });

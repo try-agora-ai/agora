@@ -1,4 +1,6 @@
 import {
+  AgentAccessRequestBody,
+  type AgentAccessRequestResponse,
   AgentAssistBody,
   type AgentAssistResponse,
   AgentBody,
@@ -26,13 +28,14 @@ import {
   listAgents,
   listAgentToolChoices,
   listSupportedModels,
+  requestAgentAccess,
   restoreAgent,
   withAgentLibrary,
 } from "@agora/domain";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
-import { problem } from "../http/problem.ts";
+import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { metisBodyLimit, metisProblem } from "./metis.problems.ts";
 
@@ -76,6 +79,23 @@ type AgentError =
   | { code: "knowledge_forbidden" };
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
+/** #756: the answers to a person's request for an agent's Collections that are refused, by the domain's code. */
+const AGENT_ACCESS_PROBLEMS = {
+  agent_not_found: { status: 404, code: "not_found", title: "Not found" },
+  nothing_to_request: {
+    status: 409,
+    code: "nothing_to_request",
+    title: "Nothing to request",
+    detail: "You can already read everything this agent knows.",
+  },
+  event_id_conflict: {
+    status: 409,
+    code: "event_id_conflict",
+    title: "Event id already used",
+    detail: "This eventId was already used for another request. Send it with a new eventId.",
+  },
+} as const satisfies Record<string, ProblemInput<404 | 409>>;
+
 function agentProblem(c: Context, error: AgentError) {
   switch (error.code) {
     case "agent_not_found":
@@ -252,6 +272,21 @@ export const agentRoutes = (base: Deps) => {
         if (!result.ok) return agentProblem(c, result.error);
         return c.json(toAgentDto(result.value), 200);
       })
+      // #756 (ADR-0082): a person asks the Owners, for themself, for the access to the agent's Collections they lack.
+      .post(
+        "/:agentId/access-requests",
+        validate("param", AgentParam),
+        validate("json", AgentAccessRequestBody),
+        async (c) => {
+          const result = await requestAgentAccess({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+            agentId: agentIdOf(c.req.valid("param")),
+            eventId: c.req.valid("json").eventId,
+          });
+          if (!result.ok) return problem(c, AGENT_ACCESS_PROBLEMS[result.error.code]);
+          const body: AgentAccessRequestResponse = { hiddenCollectionCount: result.value.requested };
+          return c.json(body, result.value.resent ? 200 : 201);
+        },
+      )
       // #17: the Rooms the agent is in, for the confirmation of archiving it.
       .get("/:agentId/rooms", validate("param", AgentParam), async (c) => {
         const result = await listAgentRooms(deps, c.get("auth"), agentIdOf(c.req.valid("param")));

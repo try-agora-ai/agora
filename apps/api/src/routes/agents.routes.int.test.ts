@@ -1,4 +1,5 @@
 import {
+  AgentAccessRequestResponse,
   AgentListResponse,
   AgentResponse,
   AgentToolChoiceListResponse,
@@ -471,4 +472,47 @@ it("an agent's Collections are named only to who reads them; saving one unread a
     AgentResponse,
   );
   expect(after.version).toBe(1);
+});
+
+// fails if: a person's request for the agent's Collections names one to them, asks for one they read, emails the Owners
+// twice for a resend, or answers anything but 404 to another workspace, or 409 to someone with nothing to ask (#756)
+it("a member asks the Owners for the Collections of an agent they cannot read, and only learns how many", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner.session, grace);
+  const collection = async (name: string) =>
+    expectJson(await send(app, owner.session, "POST", "/collections", { name, items: [] }), 201, CollectionResponse);
+  const [docs, pricing] = [await collection("Product docs"), await collection("Pricing")];
+  expect((await send(app, owner.session, "PUT", `/collections/${docs.id}/grants/${member.userId}`)).status).toBe(204);
+  const agent = await created(app, owner.session, { ...atlas, collectionIds: [docs.id, pricing.id] });
+  const path = `/agents/${agent.id}/access-requests`;
+  const eventId = "0199e5c2-7f3a-7b4c-8d5e-6f708192a756";
+  const sentBefore = deps.mailer.sent.length;
+
+  const asked = await send(app, member.session, "POST", path, { eventId });
+  const again = await send(app, member.session, "POST", path, { eventId });
+
+  expect(await expectJson(asked, 201, AgentAccessRequestResponse)).toEqual({ hiddenCollectionCount: 1 });
+  expect(await expectJson(again, 200, AgentAccessRequestResponse)).toEqual({ hiddenCollectionCount: 1 });
+  const emails = deps.mailer.sent.slice(sentBefore);
+  expect(emails.map((email) => email.to)).toEqual(["ada@acme.test"]);
+  expect(emails[0]?.text).toContain("Pricing");
+  expect(emails[0]?.text).not.toContain("Product docs");
+  const ownersOwn = await send(app, owner.session, "POST", path, { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a757" });
+  expect(await expectJson(ownersOwn, 409, Problem)).toMatchObject({
+    code: "nothing_to_request",
+    title: "Nothing to request",
+    detail: "You can already read everything this agent knows.",
+  });
+  const reused = await send(app, owner.session, "POST", path, { eventId });
+  expect(await expectJson(reused, 409, Problem)).toMatchObject({
+    code: "event_id_conflict",
+    title: "Event id already used",
+    detail: "This eventId was already used for another request. Send it with a new eventId.",
+  });
+  const outsider = await ownerOf(app, deps, linus, "Globex");
+  const foreign = await send(app, outsider.session, "POST", path, { eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a758" });
+  expect(await expectJson(foreign, 404, Problem)).toMatchObject({ code: "not_found", title: "Not found" });
+  expect((await send(app, member.session, "POST", path, { eventId: "not-a-uuid" })).status).toBe(400);
 });

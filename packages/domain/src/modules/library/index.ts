@@ -57,6 +57,7 @@ export { removeLibraryFile } from "./remove-library-file.ts";
 export { renameCollection } from "./rename-collection.ts";
 export { replaceToolToken } from "./replace-tool-token.ts";
 export { requestAccess } from "./request-access.ts";
+export { requestAgentAccess } from "./request-agent-access.ts";
 export { restoreSkill } from "./restore-skill.ts";
 export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";
