@@ -176,5 +176,8 @@ it("a person removed from the workspace while creating a conversation gets 401",
     );
     return creating;
   });
-  expect((await expectJson(await pending, 401, Problem)).code).toBe("unauthorized");
+  expect(await expectJson(await pending, 401, Problem)).toMatchObject({
+    code: "unauthorized",
+    title: "Sign in to continue",
+  });
 });

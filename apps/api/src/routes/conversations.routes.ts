@@ -5,7 +5,6 @@ import {
   type ConversationResponse,
   type ConversationSummary,
   CreateConversationBody,
-  fromPublicId,
   RenameConversationBody,
   toPublicId,
 } from "@agora/contracts";
@@ -23,6 +22,9 @@ import { requireSession, requireWorkspace } from "../http/middlewares/session.ts
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { NOT_FOUND } from "./rooms.problems.ts";
+
+/** The schema checked the `room_` prefix of the id: what follows it is the bare id (ADR-0013). */
+const bareId = (conversationId: string) => conversationId.slice("room_".length);
 
 const toSummaryDto = (conversation: ConversationView): ConversationSummary => ({
   id: toPublicId("room", conversation.id),
@@ -48,7 +50,7 @@ export const conversationRoutes = (deps: Deps) =>
     .get("", validate("query", ConversationListQuery), async (c) => {
       const { before, limit } = c.req.valid("query");
       const page = await listConversations(deps, c.get("auth"), {
-        before: before === undefined ? undefined : fromPublicId("room", before),
+        before: before?.slice("room_".length),
         limit,
       });
       const body: ConversationListResponse = {
@@ -58,8 +60,7 @@ export const conversationRoutes = (deps: Deps) =>
       return c.json(body, 200);
     })
     .get("/:conversationId", validate("param", ConversationParam), async (c) => {
-      // The schema already checked the prefix; the conversion cannot fail here.
-      const conversationId = fromPublicId("room", c.req.valid("param").conversationId) ?? "";
+      const conversationId = bareId(c.req.valid("param").conversationId);
       const result = await getConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), conversationId);
       if (!result.ok) return problem(c, NOT_FOUND);
       const body: ConversationResponse = { ...toSummaryDto(result.value), lastSeq: result.value.lastSeq };
@@ -71,7 +72,7 @@ export const conversationRoutes = (deps: Deps) =>
       validate("json", RenameConversationBody),
       async (c) => {
         const result = await renameConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-          conversationId: fromPublicId("room", c.req.valid("param").conversationId) ?? "",
+          conversationId: bareId(c.req.valid("param").conversationId),
           title: c.req.valid("json").title,
         });
         if (!result.ok) return problem(c, NOT_FOUND);
@@ -81,7 +82,7 @@ export const conversationRoutes = (deps: Deps) =>
     // ADR-0086 (D3): the conversation leaves every read at once; a separate purge removes its events later.
     .delete("/:conversationId", validate("param", ConversationParam), async (c) => {
       const result = await deleteConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        conversationId: fromPublicId("room", c.req.valid("param").conversationId) ?? "",
+        conversationId: bareId(c.req.valid("param").conversationId),
       });
       if (!result.ok) return problem(c, NOT_FOUND);
       return c.body(null, 204);
