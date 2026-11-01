@@ -7,7 +7,7 @@ import type {
   SyncResumer,
   SyncWorkflowStart,
 } from "../ports/sync-launcher.ts";
-import { CONNECTORS_TASK_QUEUE, rootsReadWorkflowId, syncWorkflowId } from "../queues.ts";
+import { CONNECTORS_TASK_QUEUE, ROOTS_TASK_QUEUE, rootsReadWorkflowId, syncWorkflowId } from "../queues.ts";
 import { reconnectedSignal } from "../workflows/signals.ts";
 
 export type TemporalSyncLauncherOptions = {
@@ -62,7 +62,8 @@ export function createTemporalSyncLauncher(
       const { client: temporal } = await connect();
       try {
         await temporal.workflow.start("notionRootsWorkflow", {
-          taskQueue: CONNECTORS_TASK_QUEUE,
+          // #571 (ADR-0085): on the reads' own queue, never behind the syncs.
+          taskQueue: ROOTS_TASK_QUEUE,
           workflowId: rootsReadWorkflowId(input.readId),
           // A read that runs is joined; one that failed or was terminated, which left its id on the connector, runs again.
           workflowIdReusePolicy: "ALLOW_DUPLICATE_FAILED_ONLY",
