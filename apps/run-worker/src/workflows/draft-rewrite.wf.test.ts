@@ -1,14 +1,25 @@
 import { createTemporalDraftRewriter, rewriteDraft } from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
-import { defaultPayloadConverter } from "@temporalio/common";
+import { defaultPayloadConverter, type Payload } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { decodedPayloads, runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
 
 // #709 (d), ADR-0084: the API's ask for a draft's rewrite on the real workflow and activity: the model, called on the
 // Run Worker, rewrites the draft, and Temporal's history carries ids only.
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+
+/** A payload of the history: its data is the encoded value, so a plain search of the history does not find the text. */
+const isPayload = (node: object): node is Payload => "data" in node && "metadata" in node;
+
+/** Every payload of a Temporal history, decoded: what it keeps of each input and result. */
+function decodedPayloads(history: unknown): unknown[] {
+  if (Array.isArray(history)) return history.flatMap(decodedPayloads);
+  if (history === null || typeof history !== "object") return [];
+  if (isPayload(history)) return [defaultPayloadConverter.fromPayload(history)];
+  return Object.values(history).flatMap(decodedPayloads);
+}
 
 let env: TestWorkflowEnvironment;
 let rewriter: ReturnType<typeof createTemporalDraftRewriter>;

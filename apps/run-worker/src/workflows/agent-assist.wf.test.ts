@@ -1,13 +1,25 @@
 import { assistAgent, createTemporalAgentAssistant } from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
+import { defaultPayloadConverter, type Payload } from "@temporalio/common";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { decodedPayloads, runWorkerFor, startTemporal } from "../testing/temporal.ts";
+import { runWorkerFor, startTemporal } from "../testing/temporal.ts";
 
 // #761, ADR-0083: Metis in the agent's editor on the real workflow and activity: the model, called on the Run Worker,
 // answers once, within its ceiling of tokens, and Temporal's history carries ids only.
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+
+/** A payload of the history: its data is the encoded value, so a plain search of the history does not find the text. */
+const isPayload = (node: object): node is Payload => "data" in node && "metadata" in node;
+
+/** Every payload of a Temporal history, decoded, as `draft-rewrite.wf.test.ts` reads it (ADR-0084). */
+function decodedPayloads(history: unknown): unknown[] {
+  if (Array.isArray(history)) return history.flatMap(decodedPayloads);
+  if (history === null || typeof history !== "object") return [];
+  if (isPayload(history)) return [defaultPayloadConverter.fromPayload(history)];
+  return Object.values(history).flatMap(decodedPayloads);
+}
 
 const asking = {
   draft: {
