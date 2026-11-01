@@ -125,32 +125,30 @@ export function SkillPage({
         <LibraryHeading
           title={skill.name}
           description={skill.description}
-          // #766, ADR-0083: a Skill of origin Agora is read here, never edited nor archived.
           action={
-            byAgora ? undefined : (
-              <div className="flex gap-2">
-                {skill.archived ? (
-                  <Button variant="outline" disabled={busy} onClick={() => void change(restoreSkill)}>
-                    Restore skill
+            <div className="flex gap-2">
+              {/* #766, ADR-0083: a Skill of origin Agora is read here, never edited nor archived. */}
+              {byAgora ? null : skill.archived ? (
+                <Button variant="outline" disabled={busy} onClick={() => void change(restoreSkill)}>
+                  Restore skill
+                </Button>
+              ) : (
+                <>
+                  <Button variant="outline" onClick={onEdit}>
+                    Edit
                   </Button>
-                ) : (
-                  <>
-                    <Button variant="outline" onClick={onEdit}>
-                      Edit
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setActionError(null);
-                        setArchiving(true);
-                      }}
-                    >
-                      Archive
-                    </Button>
-                  </>
-                )}
-              </div>
-            )
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setActionError(null);
+                      setArchiving(true);
+                    }}
+                  >
+                    Archive
+                  </Button>
+                </>
+              )}
+            </div>
           }
         />
         {banner}

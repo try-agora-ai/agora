@@ -109,7 +109,9 @@ it("archives after a confirmation that says the agents keep using it, then resto
   const dialog = await screen.findByRole("alertdialog");
   expect(dialog).toHaveTextContent("Atlas keep using it as it is now.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Restore skill" }));
+  const restore = await screen.findByRole("button", { name: "Restore skill" });
+  expect(screen.getByText("Archived", { selector: "span" })).toBeVisible();
+  fireEvent.click(restore);
 
   expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
 });
