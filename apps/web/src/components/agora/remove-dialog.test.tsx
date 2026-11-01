@@ -116,10 +116,11 @@ it("a failed removal says why and keeps Remove to try again", async () => {
 // fails if: an answer of the API is shown as another one, or a session that ended is not left to the page
 it("each answer to removing a Collection becomes what the dialog shows", () => {
   expect(collectionOutcomeOf({ ok: true, value: null }, failureText)).toEqual({ kind: "removed" });
-  expect(collectionOutcomeOf({ ok: false, failure: "in_use", roomCount: 2 }, failureText)).toEqual({
+  expect(collectionOutcomeOf({ ok: false, failure: "in_use", roomCount: 2, agentCount: null }, failureText)).toEqual({
     kind: "in-use",
     roomCount: 2,
     collectionCount: null,
+    agentCount: null,
   });
   expect(
     collectionOutcomeOf(

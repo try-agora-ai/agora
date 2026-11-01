@@ -105,6 +105,37 @@ it("removing a Collection in use shows the number of Rooms and does not remove i
   expect(api.requests).toContain(`DELETE /api/collections/${PRODUCT_DOCS.id}`);
 });
 
+// fails if: a Collection agents know is said to be in Rooms, or the refusal does not count the agents (#754)
+it.each([
+  {
+    counts: { agentCount: 2 },
+    text: "Product docs is known by 2 agents, so it wasn't removed. Take it out of what they know first, then try again.",
+  },
+  {
+    counts: { roomCount: 1, agentCount: 1 },
+    text: "Product docs is in 1 Room and known by 1 agent, so it wasn't removed. Take it out of the Room and of what the agent knows first, then try again.",
+  },
+])("removing a Collection agents know says so: $counts", async ({ counts, text }) => {
+  renderList({
+    "/api/collections": { status: 200, body: { collections: [PRODUCT_DOCS, BOARD], canCreate: true } },
+    [`DELETE /api/collections/${PRODUCT_DOCS.id}`]: {
+      status: 409,
+      body: {
+        type: "about:blank",
+        title: "The Collection is in use",
+        status: 409,
+        code: "collection_in_use",
+        ...counts,
+      },
+    },
+  });
+
+  const dialog = await chooseRemove("Product docs");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(text);
+});
+
 // fails if: a refusal without `roomCount` (optional in the contract's `Problem`) is not read as the Collection in use
 it("removing a Collection in use without the number of Rooms says it is in Rooms", async () => {
   renderList({
