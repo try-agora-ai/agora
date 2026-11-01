@@ -18,3 +18,20 @@ it("the schema described in Drizzle is the one the migrations build", async () =
 
   expect(await generateMigration(built, described)).toEqual([]);
 });
+
+// fails if: a migration is added without the snapshot `db:generate` writes beside it, so the test above compares the
+// schema with the migrations before it
+it("the last snapshot is the one of the last migration", () => {
+  const folder = new URL("../migrations/", import.meta.url);
+  const numberOf = (file: string) => file.slice(0, 4);
+  const lastMigration = readdirSync(folder)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .at(-1);
+  const lastSnapshot = readdirSync(new URL("meta/", folder))
+    .filter((file) => file.endsWith("_snapshot.json"))
+    .sort()
+    .at(-1);
+
+  expect(lastSnapshot && numberOf(lastSnapshot)).toBe(lastMigration && numberOf(lastMigration));
+});

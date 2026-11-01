@@ -36,7 +36,7 @@ export type WithAgentCollections = { agentCollections: AgentCollections };
 type KnowledgeRefusal = { code: "collection_not_found" } | { code: "knowledge_forbidden" };
 
 /**
- * The Collections a new version of an agent is written with, sorted, as its Tools are: `requested` left out keeps the
+ * The Collections a new version of an agent is written with, as its Tools are: `requested` left out keeps the
  * active ones of the version it follows (`current`); given, each one must be an active Collection of the caller's
  * workspace, or the save is refused whole (`collection_not_found`). Then the person must read every Collection of
  * `current` and of the new version (`canEditAgentKnowledge`). `kept` is what an edit without Collections would write:
@@ -54,16 +54,15 @@ export async function versionCollections(
   },
 ): Promise<Result<{ collectionIds: string[]; kept: string[] }, KnowledgeRefusal>> {
   const { actor, agent, requested, current } = change;
-  const wanted = [...new Set(requested ?? current)].sort();
+  const wanted = [...new Set(requested ?? current)];
+  // Every Collection of `current` and of the new version: they are the ones asked for here, since `wanted` is `current`
+  // when nothing is requested and the new version when something is.
   const facts = await agentCollections.collectionFacts(tx, auth, [...new Set([...wanted, ...current])]);
   const active = (collectionId: string) => facts.get(collectionId)?.active === true;
-  const kept = [...current].sort().filter(active);
+  const kept = current.filter(active);
   const collectionIds = requested === undefined ? kept : wanted;
   if (!collectionIds.every(active)) return err({ code: "collection_not_found" });
-  const known = [...new Set([...current, ...collectionIds])].map(
-    (collectionId) => facts.get(collectionId) ?? { hasActiveGrant: false },
-  );
-  if (!canEditAgentKnowledge(actor, agent, known)) return err({ code: "knowledge_forbidden" });
+  if (!canEditAgentKnowledge(actor, agent, [...facts.values()])) return err({ code: "knowledge_forbidden" });
   return ok({ collectionIds, kept });
 }
 

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
@@ -20,6 +21,12 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
 const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
 
+/** A clock the test moves by hand, so a Collection made later has a later id. */
+function movableClock(iso: string): Clock & { advance(ms: number): void } {
+  let now = new Date(iso).getTime();
+  return { now: () => new Date(now), advance: (ms) => (now += ms) };
+}
+
 async function collectionOf(deps: TestDeps, auth: Auth, name: string) {
   const created = await createCollection(deps, auth, { name, items: [] });
   if (!created.ok) throw new Error(created.error.code);
@@ -38,9 +45,12 @@ const knowledge = (result: Awaited<ReturnType<typeof editAgent>>) =>
 // fails if: a Collection is not saved in a new version, an edit without Collections drops them, an empty list keeps
 // them, or saving the same Collections writes a version
 it("an agent is given Collections, keeps them on an edit without them, saves nothing for the same, and loses them with an empty list", async () => {
-  const deps = makeTestDeps();
+  const clock = movableClock("2026-10-31T10:00:00.000Z");
+  const deps = makeTestDeps({ clock });
   const owner = await ownerOfNewWorkspace(deps, ada);
+  // Made first, so its id comes first: the answer orders by name, where it comes last.
   const sales = await collectionOf(deps, owner.auth, "Sales playbook");
+  clock.advance(1_000);
   const docs = await collectionOf(deps, owner.auth, "Product docs");
   const agent = await createAgent(deps, owner.auth, ATLAS);
   if (!agent.ok) throw new Error(agent.error.code);
@@ -142,6 +152,8 @@ it("the agent names only the Collections the person reads, and counts the others
   const given = await editAgent(deps, owner.auth, agentId, { ...ATLAS, collectionIds: [sales, docs] });
   if (!given.ok) throw new Error(given.error.code);
   await grantAccess(deps, owner.auth, { collectionId: docs, userId: member.auth.userId });
+  const scout = await createAgent(deps, owner.auth, { ...ATLAS, name: "Scout" });
+  if (!scout.ok) throw new Error(scout.error.code);
 
   const seen = await getAgent(deps, member.auth, agentId);
   const { agents } = await listAgents(deps, member.auth);
@@ -150,8 +162,9 @@ it("the agent names only the Collections the person reads, and counts the others
     [{ id: docs, name: "Product docs" }],
     1,
   ]);
-  expect(agents.map((agent) => [agent.collections, agent.hiddenCollectionCount])).toEqual([
-    [[{ id: docs, name: "Product docs" }], 1],
+  expect(agents.map((agent) => [agent.name, agent.collections, agent.hiddenCollectionCount])).toEqual([
+    ["Atlas", [{ id: docs, name: "Product docs" }], 1],
+    ["Scout", [], 0],
   ]);
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Sales playbook");
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Product docs");

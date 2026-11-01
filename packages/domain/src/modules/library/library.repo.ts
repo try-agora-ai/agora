@@ -388,43 +388,16 @@ export async function listCollectionsOfConnection(
     .orderBy(asc(sql`lower(${collection.name})`), asc(collection.id));
 }
 
-/**
- * #753 (ADR-0082): the Collections of the caller's workspace among `collectionIds`, removed ones included, with whether
- * each is active and whether the caller holds an active grant to it.
- */
-export async function findCollectionFacts(
+/** #753 (ADR-0082): the Collections of the caller's workspace among `collectionIds`, removed ones included. */
+export async function findCollectionStates(
   db: Db | Tx,
   auth: AuthContext,
   collectionIds: string[],
-): Promise<Map<string, { name: string; active: boolean; hasActiveGrant: boolean }>> {
-  if (collectionIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      id: collection.id,
-      name: collection.name,
-      status: collection.status,
-      hasActiveGrant: exists(
-        db
-          .select({ id: collectionGrant.id })
-          .from(collectionGrant)
-          .where(
-            and(
-              eq(collectionGrant.workspaceId, collection.workspaceId),
-              eq(collectionGrant.collectionId, collection.id),
-              eq(collectionGrant.userId, auth.userId),
-              eq(collectionGrant.status, "active"),
-            ),
-          ),
-      ).mapWith(Boolean),
-    })
+): Promise<Array<{ id: string; name: string; status: string }>> {
+  return db
+    .select({ id: collection.id, name: collection.name, status: collection.status })
     .from(collection)
     .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, collectionIds)));
-  return new Map(
-    rows.map((row) => [
-      row.id,
-      { name: row.name, active: row.status === "active", hasActiveGrant: row.hasActiveGrant },
-    ]),
-  );
 }
 
 /** #753: the Collections each agent version was given, removed ones included, by version. */
@@ -433,7 +406,6 @@ export async function listVersionCollectionIds(
   auth: AuthContext,
   versionIds: string[],
 ): Promise<Map<string, string[]>> {
-  if (versionIds.length === 0) return new Map();
   const rows = await db
     .select({ versionId: agentVersionCollection.agentVersionId, collectionId: agentVersionCollection.collectionId })
     .from(agentVersionCollection)

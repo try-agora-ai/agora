@@ -84,15 +84,16 @@ export async function toAgentViews(
     ...new Set([...versionCollections.values()].flat()),
   ]);
   const collectionsOf = (record: AgentRecord) => {
-    const active = (versionCollections.get(record.current.id) ?? []).flatMap((id) => {
-      const found = collectionFacts.get(id);
-      return found?.active ? [{ id, ...found }] : [];
-    });
-    const readable = active.filter((collection) => viewer !== undefined && canSeeCollection(viewer, collection));
+    const ids = versionCollections.get(record.current.id) ?? [];
+    // A Collection removed since is no longer the agent's to show, nor to count.
+    const active = [...collectionFacts].filter(([id, facts]) => facts.active && ids.includes(id));
+    // The session's role: the view only shows the agent, and saving reads the role again under a lock.
+    const readable = active.filter(([, facts]) => canSeeCollection(auth, facts));
     return {
+      // Active Collections have names unique in the workspace: the name alone orders them.
       collections: readable
-        .map(({ id, name }) => ({ id, name }))
-        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+        .map(([id, facts]) => ({ id, name: facts.name }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
       hiddenCollectionCount: active.length - readable.length,
     };
   };
