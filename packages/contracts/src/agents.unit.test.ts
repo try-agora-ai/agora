@@ -125,5 +125,6 @@ it("the answer to a request for an agent's Collections only counts them", () => 
       collections: [{ id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c1", name: "Pricing" }],
     }).success,
   ).toBe(false);
+  expect(AgentAccessRequestBody.safeParse({ eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a756" }).success).toBe(true);
   expect(AgentAccessRequestBody.safeParse({ eventId: "not-a-uuid" }).success).toBe(false);
 });
