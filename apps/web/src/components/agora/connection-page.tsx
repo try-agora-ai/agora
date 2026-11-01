@@ -33,7 +33,7 @@ import { ConnectionUsedBy, useConnectionUsers } from "./connection-used-by.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
-import { RemoveSourceDialog, removalOutcomeOf } from "./remove-source-dialog.tsx";
+import { RemoveDialog, sourceOutcomeOf } from "./remove-dialog.tsx";
 import { SyncSelectionDialog } from "./sync-selection-dialog.tsx";
 import { SyncSummary } from "./sync-summary.tsx";
 
@@ -98,7 +98,7 @@ export function ConnectionPage({
 
   // #316: removed, the Connection is gone, and the page goes back to the list.
   async function remove() {
-    const outcome = removalOutcomeOf(await removeConnection(client, connectionId), failureText);
+    const outcome = sourceOutcomeOf(await removeConnection(client, connectionId), provider ?? "", failureText);
     if (outcome === null) onSignedOut();
     else if (outcome.kind === "removed") onBack();
     return outcome ?? { kind: "removed" as const };
@@ -256,7 +256,7 @@ export function ConnectionPage({
           onCreateCollection={onCreateCollection}
         />
       )}
-      <RemoveSourceDialog
+      <RemoveDialog
         target="connection"
         name={removing && provider !== null ? provider : null}
         onClose={() => setRemoving(false)}

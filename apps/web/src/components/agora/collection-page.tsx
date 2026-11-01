@@ -31,7 +31,7 @@ import { GiveAccessDialog } from "./give-access-dialog.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
-import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
+import { collectionOutcomeOf, RemoveDialog } from "./remove-dialog.tsx";
 import { RoomsUsedBy, roomCount } from "./rooms-used-by.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
 
@@ -177,7 +177,11 @@ export function CollectionPage({
   }
 
   async function remove() {
-    const outcome = outcomeOf(await removeCollection(client, collectionId), failureText);
+    const outcome = collectionOutcomeOf(
+      await removeCollection(client, collectionId),
+      collection?.name ?? "",
+      failureText,
+    );
     if (outcome === null) onSignedOut();
     else if (outcome.kind === "removed") onRemoved();
     return outcome ?? { kind: "removed" as const };
@@ -352,7 +356,8 @@ export function CollectionPage({
             submitting={revokeBusy}
             submitError={revokeError}
           />
-          <RemoveCollectionDialog
+          <RemoveDialog
+            target="collection"
             name={removing ? collection.name : null}
             onClose={() => setRemoving(false)}
             onRemove={remove}

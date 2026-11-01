@@ -89,8 +89,8 @@ A `implemented/library-collections-owner-view.png` foi refeita na #285, quando a
 | `implemented/library-collections-no-collections.png` | `png/library-collections-no-collections-…` | `collection-list.tsx` |
 | `implemented/library-collections-member-view.png` | `png/library-collections-member-view-…` | `Collections / Collection row` (View=Member) → `collection-row.tsx` |
 | `implemented/library-collections-member-view-none-shared.png` | `png/library-collections-member-view-none-shared-…` | `collection-list.tsx` |
-| `implemented/library-collections-remove.png` | `png/library-collections-remove-…` | `remove-collection-dialog.tsx` |
-| `implemented/library-collections-remove-refused.png` | `png/library-collections-remove-refused-…` (sem a lista das Rooms) | `remove-collection-dialog.tsx` |
+| `implemented/library-collections-remove.png` | `png/library-collections-remove-…` | `remove-dialog.tsx`, sobre o `confirm-dialog.tsx` (#483) |
+| `implemented/library-collections-remove-refused.png` | `png/library-collections-remove-refused-…` (sem a lista das Rooms) | `remove-dialog.tsx`, sobre o `confirm-dialog.tsx` (#483) |
 | `implemented/library-collections-new-collection.png` | `png/library-collections-new-collection-…` | `Library / Sync option` → `sync-option.tsx`; `collection-editor.tsx` |
 | `implemented/library-collections-new-collection-picking.png` | `png/library-collections-new-collection-picking-…` | `Collections / Selected item` → `selected-item.tsx` |
 | `implemented/library-collections-new-collection-name-missing.png` | `png/library-collections-new-collection-name-missing-…` | `collection-editor.tsx` |

@@ -11,7 +11,7 @@ import { DropZone } from "./drop-zone.tsx";
 import { LibraryLoading } from "./library-list-content.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
-import { RemoveSourceDialog, removalOutcomeOf } from "./remove-source-dialog.tsx";
+import { RemoveDialog, sourceOutcomeOf } from "./remove-dialog.tsx";
 
 type Props = {
   client: ApiClient;
@@ -138,7 +138,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
   }
 
   async function remove(file: LibraryFileResponse) {
-    const outcome = removalOutcomeOf(await removeLibraryFile(client, file.id), failureText);
+    const outcome = sourceOutcomeOf(await removeLibraryFile(client, file.id), file.name, failureText);
     if (outcome === null) onSignedOut();
     else if (outcome.kind === "removed") {
       change((shown) => ({
@@ -238,7 +238,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
           {files?.map((file) => rowOf(file, now, () => setRemoving(file)))}
         </ul>
       )}
-      <RemoveSourceDialog
+      <RemoveDialog
         target="file"
         name={removing?.name ?? null}
         onClose={() => setRemoving(null)}

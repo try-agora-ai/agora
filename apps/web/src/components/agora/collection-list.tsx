@@ -10,7 +10,7 @@ import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
-import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
+import { collectionOutcomeOf, RemoveDialog } from "./remove-dialog.tsx";
 
 type Listed = CollectionListResponse["collections"][number];
 
@@ -87,7 +87,7 @@ export function CollectionList({
   }, [client, owner]);
 
   async function remove(collection: Listed) {
-    const outcome = outcomeOf(await removeCollection(client, collection.id), failureText);
+    const outcome = collectionOutcomeOf(await removeCollection(client, collection.id), collection.name, failureText);
     if (outcome === null) {
       onSignedOut();
       return { kind: "removed" } as const;
@@ -189,7 +189,8 @@ export function CollectionList({
           </div>
         )}
       </div>
-      <RemoveCollectionDialog
+      <RemoveDialog
+        target="collection"
         name={removing?.name ?? null}
         onClose={() => setRemoving(null)}
         onRemove={() => (removing === null ? Promise.resolve({ kind: "removed" as const }) : remove(removing))}
