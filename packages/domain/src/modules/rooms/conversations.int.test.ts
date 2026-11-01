@@ -1,0 +1,302 @@
+import { randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { makeTestDeps } from "../../testing/deps.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { ATLAS } from "../../testing/runs.ts";
+import { createAgent } from "../agents/index.ts";
+import { entryAccess } from "../library/index.ts";
+import { addRoomAgent } from "./add-room-agent.ts";
+import { addRoomMember } from "./add-room-member.ts";
+import { archiveRoom } from "./archive-room.ts";
+import { changeMemberRole } from "./change-member-role.ts";
+import {
+  createConversation,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  renameConversation,
+} from "./conversations.ts";
+import { createRoom } from "./create-room.ts";
+import { getRoom } from "./get-room.ts";
+import { joinRoom } from "./join-room.ts";
+import { listAccessLog } from "./list-access-log.ts";
+import { listAllRooms } from "./list-all-rooms.ts";
+import { listRoomEvents } from "./list-room-events.ts";
+import { listRooms } from "./list-rooms.ts";
+import { postMessage } from "./post-message.ts";
+import { removeRoomMember } from "./remove-room-member.ts";
+import { searchWork } from "./search-work.ts";
+
+// ADR-0086: a conversation of the personal chat is a Room of kind `personal`, with its owner as its one member. Only
+// they read it, not an Owner of the workspace; no list, search or reading of Rooms shows it to anyone.
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+/** Test deps whose clock moves a second at each reading: ids made one after the other sort in that order. */
+function tickingDeps() {
+  let now = Date.parse("2026-03-01T10:00:00.000Z");
+  return makeTestDeps({
+    clock: {
+      now: () => {
+        now += 1000;
+        return new Date(now);
+      },
+    },
+  });
+}
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+
+/** Ada, Owner of Acme; Bea, a member of it; Linus, Owner of Globex. */
+async function people(deps: TestDeps) {
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const { auth: member } = await personIn(deps, owner.workspaceId, bea, "member");
+  const { auth: outsider } = await ownerOfNewWorkspace(deps, linus, "Globex");
+  return { owner, member, outsider };
+}
+
+async function conversationOf(deps: TestDeps, auth: AuthContext, title?: string) {
+  const created = await createConversation(deps, auth, { title });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+async function post(deps: TestDeps, auth: AuthContext, roomId: string, text: string, eventId = randomUUID()) {
+  const posted = await postMessage(deps, auth, { roomId, eventId, text });
+  if (!posted.ok) throw new Error(posted.error.code);
+  return posted.value;
+}
+
+// fails if: the owner cannot create, list, open, rename or delete their conversation; its messages lose their seq or
+// their idempotence; or a deleted conversation is still read, by its owner too
+it("the owner creates, lists, opens, writes in, renames and deletes their conversation", async () => {
+  const deps = tickingDeps();
+  const { member: bea } = await people(deps);
+
+  const untitled = await createConversation(deps, bea, {});
+  expect(untitled.ok && untitled.value.title).toBe(null);
+  const id = await conversationOf(deps, bea, "  Launch notes  ");
+  expect(await getConversation(deps, bea, id)).toMatchObject({
+    ok: true,
+    value: { title: "Launch notes", lastSeq: 0 },
+  });
+
+  const eventId = randomUUID();
+  const first = await post(deps, bea, id, "What did we decide?", eventId);
+  const again = await post(deps, bea, id, "What did we decide?", eventId);
+  const second = await post(deps, bea, id, "And the date?");
+  expect([first.event.seq, again.resent, again.event.seq, second.event.seq]).toEqual([1, true, 1, 2]);
+  const events = await listRoomEvents(deps, bea, { roomId: id, limit: 50 });
+  expect(events.ok && events.value.events.map((event) => event.seq)).toEqual([1, 2]);
+  expect(await getConversation(deps, bea, id)).toMatchObject({ ok: true, value: { lastSeq: 2 } });
+
+  expect(await renameConversation(deps, bea, { conversationId: id, title: "Launch" })).toMatchObject({
+    ok: true,
+    value: { id, title: "Launch" },
+  });
+  expect(await renameConversation(deps, bea, { conversationId: id, title: "   " })).toEqual({
+    ok: false,
+    error: { code: "conversation_title_required" },
+  });
+  expect(await renameConversation(deps, bea, { conversationId: id, title: "x".repeat(81) })).toEqual({
+    ok: false,
+    error: { code: "conversation_title_too_long" },
+  });
+  const listed = await listConversations(deps, bea, { limit: 10 });
+  expect(listed.conversations.map((conversation) => [conversation.id, conversation.title])).toEqual([
+    [id, "Launch"],
+    [untitled.ok ? untitled.value.id : "", null],
+  ]);
+
+  expect(await deleteConversation(deps, bea, { conversationId: id })).toEqual({ ok: true, value: undefined });
+  const notFound = { ok: false, error: { code: "conversation_not_found" } };
+  expect(await getConversation(deps, bea, id)).toEqual(notFound);
+  expect(await renameConversation(deps, bea, { conversationId: id, title: "Back" })).toEqual(notFound);
+  expect(await deleteConversation(deps, bea, { conversationId: id })).toEqual(notFound);
+  expect(await listRoomEvents(deps, bea, { roomId: id, limit: 50 })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+  const postedAfter = await postMessage(deps, bea, { roomId: id, eventId: randomUUID(), text: "Still here?" });
+  expect(postedAfter).toEqual({ ok: false, error: { code: "room_not_found" } });
+  expect((await listConversations(deps, bea, { limit: 10 })).conversations.map((c) => c.id)).not.toContain(id);
+});
+
+// fails if: a page repeats or skips a conversation, the order is not the most recent first, or the last page says
+// another follows
+it("the list comes the most recent first, a page at a time", async () => {
+  const deps = tickingDeps();
+  const { member: bea } = await people(deps);
+  const ids: string[] = [];
+  for (const title of ["One", "Two", "Three"]) ids.push(await conversationOf(deps, bea, title));
+
+  const first = await listConversations(deps, bea, { limit: 2 });
+  expect(first.conversations.map((conversation) => conversation.title)).toEqual(["Three", "Two"]);
+  expect(first.next).toBe(ids[1]);
+  const second = await listConversations(deps, bea, { before: first.next, limit: 2 });
+  expect(second.conversations.map((conversation) => conversation.title)).toEqual(["One"]);
+  expect(second).not.toHaveProperty("next");
+  const exact = await listConversations(deps, bea, { limit: 3 });
+  expect(exact.conversations).toHaveLength(3);
+  expect(exact).not.toHaveProperty("next");
+  const capped = await listConversations(deps, bea, { limit: 500 });
+  expect(capped.conversations).toHaveLength(3);
+});
+
+// fails if: another person of the workspace, an Owner of it or a person of another workspace reads, writes in,
+// renames, deletes, opens as a Room or joins someone's conversation, or an Owner's attempt is recorded as an opening
+it("nobody but the owner reaches the conversation, an Owner of the workspace included", async () => {
+  const deps = makeTestDeps();
+  const { owner, member: bea, outsider } = await people(deps);
+  const id = await conversationOf(deps, bea, "Private");
+  await post(deps, bea, id, "only mine");
+
+  for (const other of [owner, outsider]) {
+    expect(await getConversation(deps, other, id)).toEqual({ ok: false, error: { code: "conversation_not_found" } });
+    expect(await renameConversation(deps, other, { conversationId: id, title: "Mine now" })).toEqual({
+      ok: false,
+      error: { code: "conversation_not_found" },
+    });
+    expect(await deleteConversation(deps, other, { conversationId: id })).toEqual({
+      ok: false,
+      error: { code: "conversation_not_found" },
+    });
+    expect(await getRoom(deps, other, id)).toEqual({ ok: false, error: { code: "room_not_found" } });
+    expect(await listRoomEvents(deps, other, { roomId: id, limit: 50 })).toEqual({
+      ok: false,
+      error: { code: "room_not_found" },
+    });
+    expect(await postMessage(deps, other, { roomId: id, eventId: randomUUID(), text: "hi" })).toEqual({
+      ok: false,
+      error: { code: "room_not_found" },
+    });
+    expect(await joinRoom(deps, other, { roomId: id, eventId: randomUUID() }, entryAccess)).toEqual({
+      ok: false,
+      error: { code: "room_not_found" },
+    });
+    expect((await listConversations(deps, other, { limit: 10 })).conversations).toEqual([]);
+  }
+  const log = await listAccessLog(deps, owner, {});
+  expect(log.ok && log.value.entries).toEqual([]);
+  expect(await getConversation(deps, bea, id)).toMatchObject({ ok: true, value: { title: "Private" } });
+  // A Room's id is not a conversation's: the conversation routes do not open a Room.
+  const [general] = await listRooms(deps, owner);
+  expect(await getConversation(deps, owner, general?.id ?? "")).toEqual({
+    ok: false,
+    error: { code: "conversation_not_found" },
+  });
+});
+
+// fails if: a list or a search of Rooms shows a personal conversation, to its owner or to an Owner of the workspace
+it("no list or search of Rooms shows a conversation, to its owner or to an Owner", async () => {
+  const deps = makeTestDeps();
+  const { owner, member: bea } = await people(deps);
+  const id = await conversationOf(deps, bea, "Quarterly plan");
+  await post(deps, bea, id, "quarterly numbers");
+  const own = await conversationOf(deps, owner, "Quarterly mine");
+  await post(deps, owner, own, "quarterly owner numbers");
+
+  // A Room of Bea's, which the same lists and search do show.
+  const team = await createRoom(deps, bea, { name: "Quarterly room" });
+  if (!team.ok) throw new Error(team.error.code);
+
+  expect((await listRooms(deps, owner)).map((room) => room.name)).toEqual(["General"]);
+  expect((await listRooms(deps, bea)).map((room) => room.name)).toEqual(["Quarterly room"]);
+  for (const person of [owner, bea]) {
+    expect(await listRooms(deps, person, { archived: true })).toEqual([]);
+    const found = await searchWork(deps, person, { query: "quarterly" });
+    expect(found.messages).toEqual([]);
+    expect(found.rooms.map((room) => room.name)).toEqual(person === bea ? ["Quarterly room"] : []);
+  }
+  const all = await listAllRooms(deps, owner);
+  expect(all.ok && all.value.map((room) => room.name).sort()).toEqual(["General", "Quarterly room"]);
+});
+
+// fails if: a person or an agent enters a personal conversation, its owner leaves it or becomes its admin, or it is
+// archived, even by its owner who is an Owner of the workspace
+it("nobody enters or leaves a conversation, and it is never archived", async () => {
+  const deps = makeTestDeps();
+  const { owner, member: bea } = await people(deps);
+  const id = await conversationOf(deps, owner, "Mine");
+  const agent = await createAgent(deps, owner, ATLAS);
+  if (!agent.ok) throw new Error(agent.error.code);
+  const notFound = { ok: false, error: { code: "room_not_found" } };
+
+  expect(
+    await addRoomMember(deps, owner, { roomId: id, eventId: randomUUID(), userId: bea.userId }, entryAccess),
+  ).toEqual(notFound);
+  expect(
+    await changeMemberRole(deps, owner, { roomId: id, eventId: randomUUID(), userId: owner.userId, role: "admin" }),
+  ).toEqual(notFound);
+  expect(await removeRoomMember(deps, owner, { roomId: id, eventId: randomUUID(), userId: owner.userId })).toEqual(
+    notFound,
+  );
+  const added = await addRoomAgent(deps, owner, { roomId: id, eventId: randomUUID(), agentId: agent.value.id });
+  expect(added.ok).toBe(false);
+  const archived = await archiveRoom(deps, owner, { roomId: id, eventId: randomUUID() });
+  expect(archived.ok).toBe(false);
+
+  const events = await listRoomEvents(deps, owner, { roomId: id, limit: 50 });
+  expect(events.ok && events.value.events).toEqual([]);
+  expect(await getConversation(deps, owner, id)).toMatchObject({ ok: true, value: { title: "Mine" } });
+});
+
+// fails if: the database lets a second person or an admin into a personal conversation, an agent of a Room into it,
+// a conversation become a Room, or a Room's event be deleted
+it("the database keeps a conversation to its owner, as a member, with no agents, and the log of a Room whole", async () => {
+  const deps = makeTestDeps();
+  const { owner, member: bea } = await people(deps);
+  const id = await conversationOf(deps, bea, "Kept");
+  const agent = await createAgent(deps, owner, ATLAS);
+  if (!agent.ok) throw new Error(agent.error.code);
+  const sql = deps.db.$client;
+
+  await expect(
+    sql.query(
+      `insert into room_member (id, workspace_id, room_id, user_id, role, status, created_at)
+       values (gen_random_uuid(), $1, $2, $3, 'member', 'active', now())`,
+      [owner.workspaceId, id, owner.userId],
+    ),
+  ).rejects.toThrow(/only its owner/);
+  await expect(sql.query("update room_member set role = 'admin' where room_id = $1", [id])).rejects.toThrow(
+    /stays a member/,
+  );
+  await expect(
+    sql.query(
+      `insert into room_agent (id, workspace_id, room_id, agent_id, status, created_at)
+       values (gen_random_uuid(), $1, $2, $3, 'active', now())`,
+      [owner.workspaceId, id, agent.value.id],
+    ),
+  ).rejects.toThrow(/no agents/);
+  await expect(sql.query("update room set kind = 'room' where id = $1", [id])).rejects.toThrow(/kind of a Room/);
+  await expect(sql.query("update room set archived_at = now() where id = $1", [id])).rejects.toThrow(
+    /room_personal_not_archived_check/,
+  );
+  const [general] = await listRooms(deps, owner);
+  await post(deps, owner, general?.id ?? "", "kept");
+  await expect(sql.query("delete from room_event where room_id = $1", [general?.id])).rejects.toThrow(
+    /only receives inserts/,
+  );
+  await expect(sql.query("update room set deleted_at = now() where id = $1", [general?.id])).rejects.toThrow(
+    /room_deleted_personal_check/,
+  );
+});
+
+// fails if: the title or a message of the conversation reaches the log (ADR-0014)
+it("the log of a conversation carries ids, never its title", async () => {
+  const deps = makeTestDeps();
+  const { member: bea } = await people(deps);
+  const id = await conversationOf(deps, bea, "Secret title");
+  await renameConversation(deps, bea, { conversationId: id, title: "Another secret" });
+  await post(deps, bea, id, "a secret message");
+  await deleteConversation(deps, bea, { conversationId: id });
+
+  const lines = JSON.stringify(deps.logger.lines);
+  expect(lines).not.toMatch(/secret/i);
+  expect(deps.logger.lines.map((line) => line.msg ?? line.message)).toEqual(
+    expect.arrayContaining(["conversation created", "conversation renamed", "conversation deleted"]),
+  );
+});

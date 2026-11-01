@@ -1,0 +1,157 @@
+import {
+  ConversationListResponse,
+  ConversationResponse,
+  ConversationSummary,
+  fromPublicId,
+  MeResponse,
+  Problem,
+  RoomEvent,
+  RoomEventsResponse,
+  RoomListResponse,
+  WorkspaceResponse,
+} from "@agora/contracts";
+import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
+import { expect, it } from "vitest";
+import { createApp } from "../app.ts";
+import { expectJson } from "../testing/expect-json.ts";
+
+// ADR-0086: the conversations of the personal chat through the routes the web calls. Only the owner reaches one; an
+// Owner of the workspace and a person of another workspace get 404, as for one that does not exist.
+
+type App = ReturnType<typeof createApp>;
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+/** Test deps whose clock moves a second at each reading: conversations made one after the other sort in that order. */
+function tickingDeps() {
+  let now = Date.parse("2026-01-01T00:00:00.000Z");
+  return makeTestDeps({
+    clock: {
+      now: () => {
+        now += 1000;
+        return new Date(now);
+      },
+    },
+  });
+}
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+
+let counter = 0;
+const nextEventId = () => {
+  counter += 1;
+  return `0199e5c2-7f3a-7b4c-8d61-${counter.toString().padStart(12, "0")}`;
+};
+
+const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { ...Object.fromEntries(session), "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+async function ownerOf(app: App, deps: TestDeps, account: typeof ada, name: string) {
+  const session = await signIn(deps, "google", account);
+  const workspace = await expectJson(await send(app, session, "POST", "/workspaces", { name }), 201, WorkspaceResponse);
+  return { session, workspaceId: workspace.id };
+}
+
+/** Ada, Owner of Acme; Bea, a member of it; Linus, Owner of Globex. */
+async function scenario(app: App, deps: TestDeps) {
+  const acme = await ownerOf(app, deps, ada, "Acme");
+  const globex = await ownerOf(app, deps, linus, "Globex");
+  const beaSession = await signIn(deps, "google", bea);
+  await joinWorkspace(deps, beaSession, fromPublicId("workspace", acme.workspaceId) ?? "", "member");
+  await expectJson(await app.request("/me", { headers: beaSession }), 200, MeResponse);
+  return { owner: acme.session, bea: beaSession, outsider: globex.session };
+}
+
+// fails if: the owner cannot create, list, open, write in, rename or delete their conversation through the routes,
+// or a deleted conversation still answers
+it("the owner creates, lists, opens, writes in, renames and deletes a conversation", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { bea } = await scenario(app, deps);
+
+  const created = await expectJson(await send(app, bea, "POST", "/conversations", {}), 201, ConversationSummary);
+  expect(created.title).toBe(null);
+  const id = created.id;
+  const message = await send(app, bea, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "Hi" });
+  expect((await expectJson(message, 201, RoomEvent)).seq).toBe(1);
+  const events = await expectJson(await app.request(`/rooms/${id}/events`, { headers: bea }), 200, RoomEventsResponse);
+  expect(events.events.map((event) => event.seq)).toEqual([1]);
+
+  const opened = await expectJson(
+    await app.request(`/conversations/${id}`, { headers: bea }),
+    200,
+    ConversationResponse,
+  );
+  expect(opened).toMatchObject({ id, title: null, lastSeq: 1 });
+  const renamed = await send(app, bea, "PATCH", `/conversations/${id}`, { title: "  Launch  " });
+  expect(await expectJson(renamed, 200, ConversationSummary)).toMatchObject({ id, title: "Launch" });
+  const invalid = await send(app, bea, "PATCH", `/conversations/${id}`, { title: "" });
+  expect((await expectJson(invalid, 400, Problem)).code).toBe("validation_failed");
+  const listed = await expectJson(await app.request("/conversations", { headers: bea }), 200, ConversationListResponse);
+  expect(listed).toEqual({ conversations: [{ id, title: "Launch", createdAt: created.createdAt }] });
+
+  expect((await send(app, bea, "DELETE", `/conversations/${id}`)).status).toBe(204);
+  expect((await app.request(`/conversations/${id}`, { headers: bea })).status).toBe(404);
+  expect((await send(app, bea, "DELETE", `/conversations/${id}`)).status).toBe(404);
+  expect((await app.request(`/rooms/${id}/events`, { headers: bea })).status).toBe(404);
+  const listedAfter = await app.request("/conversations", { headers: bea });
+  expect(await expectJson(listedAfter, 200, ConversationListResponse)).toEqual({ conversations: [] });
+});
+
+// fails if: an Owner of the workspace or a person of another workspace reaches a conversation by any route, sees it
+// among the Rooms, or the web cannot page the list
+it("an Owner and another workspace get 404 on every route of someone's conversation", async () => {
+  const deps = tickingDeps();
+  const app = createApp(deps);
+  const { owner, bea, outsider } = await scenario(app, deps);
+  const created = await send(app, bea, "POST", "/conversations", { title: "Private" });
+  const { id } = await expectJson(created, 201, ConversationSummary);
+  await send(app, bea, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "only mine" });
+
+  for (const other of [owner, outsider]) {
+    const answers = [
+      await app.request(`/conversations/${id}`, { headers: other }),
+      await send(app, other, "PATCH", `/conversations/${id}`, { title: "Mine" }),
+      await send(app, other, "DELETE", `/conversations/${id}`),
+      await app.request(`/rooms/${id}`, { headers: other }),
+      await app.request(`/rooms/${id}/events`, { headers: other }),
+      await send(app, other, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "hi" }),
+      await send(app, other, "POST", `/rooms/${id}/join`, { eventId: nextEventId() }),
+      await app.request(`/realtime?room=${id}`, { headers: other }),
+    ];
+    for (const answer of answers) expect((await expectJson(answer, 404, Problem)).code).toBe("not_found");
+    const theirs = await expectJson(
+      await app.request("/conversations", { headers: other }),
+      200,
+      ConversationListResponse,
+    );
+    expect(theirs.conversations).toEqual([]);
+    const rooms = await expectJson(await app.request("/rooms", { headers: other }), 200, RoomListResponse);
+    expect(rooms.rooms.map((room) => room.id)).not.toContain(id);
+  }
+  const all = await app.request("/rooms/all", { headers: owner });
+  expect(all.status).toBe(200);
+  expect(await all.text()).not.toContain(id);
+  const stillThere = await app.request(`/conversations/${id}`, { headers: bea });
+  expect(await expectJson(stillThere, 200, ConversationResponse)).toMatchObject({ title: "Private", lastSeq: 1 });
+
+  // Pages: the cursor the list gives brings the next one.
+  await send(app, bea, "POST", "/conversations", { title: "Second" });
+  const first = await expectJson(
+    await app.request("/conversations?limit=1", { headers: bea }),
+    200,
+    ConversationListResponse,
+  );
+  expect(first.conversations.map((conversation) => conversation.title)).toEqual(["Second"]);
+  const second = await expectJson(
+    await app.request(`/conversations?limit=1&before=${first.next}`, { headers: bea }),
+    200,
+    ConversationListResponse,
+  );
+  expect(second).toEqual({ conversations: [expect.objectContaining({ id, title: "Private" })] });
+});

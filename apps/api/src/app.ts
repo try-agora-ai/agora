@@ -10,6 +10,7 @@ import { clientErrorProblem, problem } from "./http/problem.ts";
 import { agentRoutes } from "./routes/agents.routes.ts";
 import { authRoutes } from "./routes/auth.routes.ts";
 import { collectionRoutes } from "./routes/collections.routes.ts";
+import { conversationRoutes } from "./routes/conversations.routes.ts";
 import { exampleRoutes } from "./routes/example.routes.ts";
 import { healthRoutes } from "./routes/health.routes.ts";
 import { inviteRoutes } from "./routes/invites.routes.ts";
@@ -74,6 +75,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/me", meRoutes(deps))
       .route("/workspaces", workspaceRoutes(deps))
       .route("/rooms", roomRoutes(deps))
+      .route("/conversations", conversationRoutes(deps))
       .route("/realtime", realtimeRoutes(deps, { ...defaultRealtimeOptions, ...options.realtime }))
       .route("/members", memberRoutes(deps))
       .route("/invites", inviteRoutes(deps))

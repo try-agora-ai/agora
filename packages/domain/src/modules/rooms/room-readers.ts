@@ -59,7 +59,14 @@ type LiveAsking = {
 };
 
 type RoomFacts =
-  | { room: RoomView; memberships: Map<string, Membership>; lastSeq: number; archived: boolean; isDefault: boolean }
+  | {
+      room: RoomView;
+      memberships: Map<string, Membership>;
+      lastSeq: number;
+      archived: boolean;
+      isDefault: boolean;
+      personal: boolean;
+    }
   | undefined;
 
 export function createRoomReaders(): RoomReaders {
