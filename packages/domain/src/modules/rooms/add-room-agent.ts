@@ -81,10 +81,9 @@ export async function addRoomAgent(
         // #439: the archived Room before what its members lack, which is the Room's state and not the person's.
         if (access.value.archived) return err({ code: "room_archived" });
         if (decision.allowed) return ok(undefined);
+        // Only those who lack one have any missing: the others read every new Collection.
         const lacking = new Set(
-          entering.activeMembers
-            .filter((member) => decision.userIds.includes(member.userId))
-            .flatMap((member) => missingCollections(member, entering.newCollectionIds)),
+          entering.activeMembers.flatMap((member) => missingCollections(member, entering.newCollectionIds)),
         );
         const collections = entering.collections.filter((collection) => lacking.has(collection.collectionId));
         return err({ code: "members_without_access", userIds: decision.userIds, collections });

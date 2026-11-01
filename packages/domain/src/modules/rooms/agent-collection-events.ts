@@ -32,12 +32,8 @@ export async function appendCollectionEvents(
         eventId: uuidv7(deps.clock.now()),
         type,
         author: { type: "user", id: auth.userId },
-        payload: {
-          collectionId: collection.collectionId,
-          name: collection.name,
-          agentId: input.agentId,
-          ...(collection.permissionsVersion === undefined ? {} : { permissionsVersion: collection.permissionsVersion }),
-        },
+        // The version only on the Collections that changed the permissions, which carry it.
+        payload: { ...collection, agentId: input.agentId },
       },
       { authorize: async () => ok(undefined) },
     );

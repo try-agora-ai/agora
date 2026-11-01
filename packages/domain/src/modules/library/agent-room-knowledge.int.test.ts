@@ -6,6 +6,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingWorkspace, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, memberOfRoom } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { archiveAgent, createAgent, restoreAgent } from "../agents/index.ts";
 import {
   addRoomAgent,
@@ -362,4 +363,33 @@ it("an agent's entry waits for a change in progress on the workspace's row", asy
   });
 
   expect((await entering.pending).ok).toBe(true);
+});
+
+// fails if: an entry whose admin lost the Room between the first check and the Room's lock goes on as if they had it
+it("an admin who leaves the Room while the entry waits for its lock gets the Room as not found", async () => {
+  const deps = newDeps();
+  const { owner, sales } = await acme(deps);
+  const atlas = await agentOf(deps, owner, "Atlas", [sales]);
+  // A member, not an Owner, who sees the Room only through being in it.
+  const admin = (await personIn(deps, owner.workspaceId, dan, "member")).auth;
+  const room = await createRoom(deps, admin, { name: "Launch" });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+  // A change of the Room's members in progress: it holds the Room's row and takes the admin out.
+  const changing = await testWorker().db.$client.connect();
+  let entering: { pending: ReturnType<typeof add> };
+  try {
+    await changing.query("begin");
+    await changing.query("select id from room where id = $1 for update", [roomId]);
+    await changing.query(
+      "update room_member set status = 'removed', removed_at = now() where room_id = $1 and user_id = $2",
+      [roomId, admin.userId],
+    );
+    entering = await startAndWait(1, () => add(deps, admin, roomId, atlas));
+    await changing.query("commit");
+  } finally {
+    changing.release();
+  }
+
+  expect(await entering.pending).toEqual({ ok: false, error: { code: "room_not_found" } });
 });
