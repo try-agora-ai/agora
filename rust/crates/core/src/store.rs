@@ -207,6 +207,74 @@ pub async fn write_document(conn: &mut PgConnection, doc: &DocumentWrite<'_>) ->
     Ok(())
 }
 
+/// #507: the key a write of a new document left recorded when it failed after Qdrant, the most recent, if no row of
+/// `document` has it: the retry writes under it again, and overwrites the same points. A key some row has, even a
+/// removed one, is never taken again (ADR-0024: a document written after its removal gets a new row).
+pub async fn abandoned_document_key(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+) -> Result<Option<Uuid>, StoreError> {
+    sqlx::query_scalar(
+        "SELECT w.document_key FROM index_write w
+         WHERE w.workspace_id = $1 AND w.data_source_id = $2 AND w.external_id = $3
+           AND NOT EXISTS (SELECT 1 FROM document d WHERE d.id = w.document_key)
+         ORDER BY w.id DESC
+         LIMIT 1",
+    )
+    .bind(workspace.uuid())
+    .bind(data_source.uuid())
+    .bind(external_id)
+    .fetch_optional(conn)
+    .await
+}
+
+/// #507: before the write puts chunks in Qdrant, outside any transaction, so it stays when the write fails after.
+pub async fn record_index_write(
+    conn: &mut PgConnection,
+    doc: &DocumentWrite<'_>,
+    generation: i64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO index_write (id, workspace_id, data_source_id, external_id, document_key, collection, generation)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (document_key, collection) DO UPDATE SET
+           generation = greatest(index_write.generation, excluded.generation)
+         WHERE index_write.workspace_id = excluded.workspace_id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(doc.workspace.uuid())
+    .bind(doc.data_source.uuid())
+    .bind(doc.external_id)
+    .bind(doc.id)
+    .bind(doc.collection)
+    .bind(generation)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// #507: the write published, or took its chunks out itself. Only a record no newer write took over goes: a write
+/// that lost its lock (#323) may get here after a newer one recorded the same key.
+pub async fn finish_index_write(
+    conn: &mut PgConnection,
+    doc: &DocumentWrite<'_>,
+    generation: i64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "DELETE FROM index_write
+         WHERE workspace_id = $1 AND document_key = $2 AND collection = $3 AND generation <= $4",
+    )
+    .bind(doc.workspace.uuid())
+    .bind(doc.id)
+    .bind(doc.collection)
+    .bind(generation)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// #288: the last version applied to the document, by its source id; `None` before any versioned write of it.
 pub async fn document_version(
     conn: &mut PgConnection,
