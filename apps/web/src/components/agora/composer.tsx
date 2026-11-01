@@ -80,6 +80,10 @@ type Props = {
   filesBack?: AttachmentResponse[];
   /** #709: without it, the composer offers no "Write with AI". */
   onRewrite?: ComposerRewrite;
+  /** #762: false where no one can be mentioned (the Metis tab): no list, no mention button. */
+  mentionable?: boolean;
+  /** #762: while set, sending keeps the message in the composer and says this (what was sent is still answered). */
+  busy?: string | undefined;
   ref?: Ref<ComposerHandle>;
 };
 
@@ -177,6 +181,8 @@ export function Composer({
   onAttach,
   filesBack,
   onRewrite,
+  mentionable = true,
+  busy,
   ref,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
@@ -199,7 +205,7 @@ export function Composer({
   const filesNow = useRef<DraftFile[]>([]);
   const rewrite = useDraftRewrite();
 
-  const query = mentionQuery(draft, caret);
+  const query = mentionable ? mentionQuery(draft, caret) : null;
   const listOpen = query !== null && query.at !== dismissedAt;
   const shown = listOpen ? filterCandidates(candidates, query.query) : [];
   const hasAgents = candidates.some((candidate) => candidate.type === "agent");
@@ -364,6 +370,10 @@ export function Composer({
     const refused = refusalOf(draft.text, attachments.length > 0);
     setRefusal(refused);
     if (refused !== null) return;
+    if (busy !== undefined) {
+      setRefusal(busy);
+      return;
+    }
     // On sending, a name written whole at the very end counts too.
     const { text, mentions, mentionSpans } = serializeDraft(resolveTyped(draft, candidates, { final: true }));
     dictation.stop();
@@ -414,9 +424,11 @@ export function Composer({
         />
       )}
       {/* ARIA 1.2 textbox does not support aria-expanded; status announces the popup without changing textarea semantics. */}
-      <p role="status" aria-label="Mention suggestions" className="sr-only">
-        {listOpen ? "Mention suggestions open." : "Mention suggestions closed."}
-      </p>
+      {mentionable && (
+        <p role="status" aria-label="Mention suggestions" className="sr-only">
+          {listOpen ? "Mention suggestions open." : "Mention suggestions closed."}
+        </p>
+      )}
       <TypingLine names={typingNames} />
       {dictation.start !== null && (
         <p role="status" aria-label="Dictation" className="text-xs leading-normal text-muted-foreground empty:hidden">
@@ -500,8 +512,8 @@ export function Composer({
           <Textarea
             ref={textarea}
             aria-label="Message"
-            aria-autocomplete="list"
-            aria-haspopup="listbox"
+            aria-autocomplete={mentionable ? "list" : undefined}
+            aria-haspopup={mentionable ? "listbox" : undefined}
             placeholder={`Message ${roomName}…`}
             value={draft.text}
             onChange={(event) => {
@@ -521,8 +533,9 @@ export function Composer({
             aria-describedby={note !== null ? noteId : undefined}
             aria-controls={listOpen ? listId : undefined}
             aria-activedescendant={listOpen && shown.length > 0 ? `${listId}-${activeIndex}` : undefined}
-            // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write.
-            autoFocus
+            // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write. #762: Metis's tab
+            // gives its composer the focus itself, once the editor gave its title the focus as it opened.
+            autoFocus={mentionable}
             className="relative h-full min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
           />
         </div>
@@ -555,9 +568,11 @@ export function Composer({
                   <TooltipContent side="top">Attach files</TooltipContent>
                 </Tooltip>
               )}
-              <ComposerAction label="Mention someone" onClick={openMention}>
-                <AtSign className="size-5" />
-              </ComposerAction>
+              {mentionable && (
+                <ComposerAction label="Mention someone" onClick={openMention}>
+                  <AtSign className="size-5" />
+                </ComposerAction>
+              )}
               {/* Only where the browser recognizes speech (#709); elsewhere the button is not there. */}
               {dictation.start !== null && (
                 <ComposerAction

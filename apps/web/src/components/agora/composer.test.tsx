@@ -375,3 +375,74 @@ it("the composer has the corner of its token, and its height comes from the spac
     "calc(var(--radius) * 0.8)",
   );
 });
+
+// fails if: the Room's composer loses its mentions, or one where no one can be mentioned (Metis's tab, #762) still
+// offers the mention button, the list on "@", or announces suggestions
+it("a composer offers mentions, and one where no one can be mentioned offers none", () => {
+  const ada = { type: "user" as const, id: "user_1", name: "Ada" };
+  const { unmount } = render(
+    <Composer
+      roomName="launch-plan"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[ada]}
+      onViewMembers={noop}
+    />,
+  );
+  const box = () => screen.getByRole("textbox", { name: "Message" });
+  expect(box()).toHaveAttribute("aria-autocomplete", "list");
+  expect(box()).toHaveAttribute("aria-haspopup", "listbox");
+  expect(screen.getByRole("button", { name: "Mention someone" })).toBeVisible();
+  write("@");
+  expect(screen.getByRole("status", { name: "Mention suggestions" })).toHaveTextContent("Mention suggestions open.");
+  expect(screen.getByRole("listbox")).toBeVisible();
+  unmount();
+
+  render(
+    <Composer
+      roomName="Metis"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[ada]}
+      onViewMembers={noop}
+      mentionable={false}
+    />,
+  );
+  write("@Ada");
+
+  expect(box()).not.toHaveAttribute("aria-autocomplete");
+  expect(box()).not.toHaveAttribute("aria-haspopup");
+  expect(box()).not.toHaveAttribute("aria-controls");
+  expect(screen.queryByRole("button", { name: "Mention someone" })).toBeNull();
+  expect(screen.queryByRole("status", { name: "Mention suggestions" })).toBeNull();
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
+// fails if: a composer told to wait sends anyway, or loses the message instead of keeping it with why (#762)
+it("a busy composer keeps the message and says why, and sends it once no longer busy", () => {
+  const sent: string[] = [];
+  const view = (busy?: string) => (
+    <Composer
+      roomName="Metis"
+      onSend={(text) => sent.push(text)}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[]}
+      onViewMembers={noop}
+      busy={busy}
+    />
+  );
+  const { rerender } = render(view("Wait for Metis to answer."));
+  write("And make it formal");
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+
+  expect(sent).toEqual([]);
+  expect(screen.getByRole("alert")).toHaveTextContent("Wait for Metis to answer.");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("And make it formal");
+
+  rerender(view());
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+  expect(sent).toEqual(["And make it formal"]);
+});
