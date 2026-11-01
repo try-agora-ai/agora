@@ -33,18 +33,21 @@ const OLD_ATLAS = agent("d3", "Atlas", { archived: true, description: "The first
 let edited: string[] = [];
 /** The agents whose page the catalog opened (#429). */
 let opened: string[] = [];
+/** How each New agent started: With Metis or not (#763). */
+let started: boolean[] = [];
 
 function renderCatalog(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch(routes);
   edited = [];
   opened = [];
+  started = [];
   render(
     <AgentCatalog
       client={createApiClient({ fetch: api.fetch })}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onOpen={(agent) => opened.push(agent.name)}
-      onNew={() => undefined}
+      onNew={(withMetis) => started.push(withMetis)}
       onEdit={(agent) => edited.push(agent.name)}
     />,
   );
@@ -289,6 +292,27 @@ it.each([
   expect(screen.queryAllByRole("button", { name: "New agent" })).toHaveLength(newAgent);
 });
 
+// fails if: New agent is not a menu of From scratch and With Metis, or an item starts the agent the other way (#763)
+it("New agent opens a menu: From scratch starts on the form, With Metis on Metis", async () => {
+  renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS], canCreate: true } } });
+  const button = await screen.findByRole("button", { name: "New agent" });
+  expect(button).toHaveAttribute("aria-haspopup", "menu");
+
+  fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+  const menu = await screen.findByRole("menu", { name: "New agent" });
+  expect(
+    within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["From scratch", "With Metis"]);
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "From scratch" }));
+  expect(started).toEqual([false]);
+
+  fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "With Metis" }));
+  expect(started).toEqual([false, true]);
+});
+
 // fails if: the count does not follow the filter and the search
 it("the filters and the search change the list and the count", async () => {
   renderCatalog({ "/api/agents": { status: 200, body: { agents: [ATLAS, SCOUT, OLD_ATLAS], canCreate: true } } });
@@ -363,7 +387,7 @@ it("a slow reading is busy at once and draws three skeleton rows only after a se
         failureText={() => "Could not reach Agora."}
         onSignedOut={() => undefined}
         onOpen={() => undefined}
-        onNew={() => undefined}
+        onNew={(withMetis) => started.push(withMetis)}
         onEdit={() => undefined}
       />,
     );

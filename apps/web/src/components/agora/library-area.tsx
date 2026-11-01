@@ -9,6 +9,7 @@ import {
   CONNECTIONS_PATH,
   collectionPath,
   editAgentPath,
+  NEW_AGENT_FROM_SCRATCH_PATH,
   NEW_AGENT_PATH,
   type Route,
   roomPath,
@@ -76,13 +77,14 @@ export function LibraryArea({
     // focus back to what opened it. A save reads the catalog again.
     case "agents":
     case "new-agent":
+    case "new-agent-from-scratch":
     case "edit-agent":
       return (
         <>
           <AgentCatalog
             key={String(fresh)}
             {...common}
-            onNew={() => go(NEW_AGENT_PATH)}
+            onNew={(withMetis) => go(withMetis ? NEW_AGENT_PATH : NEW_AGENT_FROM_SCRATCH_PATH)}
             onOpen={(agent) => go(agentPath(agent.id))}
             onEdit={(agent) => go(editAgentPath(agent.id))}
           />
@@ -92,6 +94,7 @@ export function LibraryArea({
               key={JSON.stringify(route)}
               {...common}
               agentId={route.kind === "edit-agent" ? route.agentId : null}
+              withMetis={route.kind === "new-agent"}
               workspaceName={workspace.name}
               go={go}
               guardLeave={guardLeave}

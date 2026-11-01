@@ -10,7 +10,9 @@ export type Route =
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
   | { kind: "agents" }
+  /** #763: New agent ▾ With Metis opens the editor on Metis; From scratch, on the form. */
   | { kind: "new-agent" }
+  | { kind: "new-agent-from-scratch" }
   | { kind: "edit-agent"; agentId: string }
   | { kind: "agent"; agentId: string }
   | { kind: "collections" }
@@ -33,8 +35,13 @@ export type Route =
   | { kind: "manage" };
 
 export const AGENTS_PATH = "/library/agents";
-/** #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads. */
+/**
+ * #647: Library → Agents with the editor of a new agent open, where "Create your first agent" leads; #763, New agent ▾
+ * With Metis, which opens it on Metis.
+ */
 export const NEW_AGENT_PATH = `${AGENTS_PATH}/new`;
+/** #763: New agent ▾ From scratch, the editor of a new agent open on its form. */
+export const NEW_AGENT_FROM_SCRATCH_PATH = `${NEW_AGENT_PATH}/scratch`;
 export const COLLECTIONS_PATH = "/library/collections";
 export const CONNECTIONS_PATH = "/library/connections";
 export const TOOLS_PATH = "/library/tools";
@@ -61,6 +68,7 @@ export function routeOf(pathname: string): Route {
   const path = pathname.replace(/\/$/, "");
   if (path === AGENTS_PATH) return { kind: "agents" };
   if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
+  if (path === NEW_AGENT_FROM_SCRATCH_PATH) return { kind: "new-agent-from-scratch" };
   const editAgent = EDIT_AGENT_PATH.exec(pathname);
   // An id that is not one reads as an agent that does not exist, as the API answers it.
   if (editAgent?.[1]) return { kind: "edit-agent", agentId: safeDecode(editAgent[1]) ?? editAgent[1] };
@@ -115,6 +123,7 @@ export function libraryPageOf(
   switch (route.kind) {
     case "agents":
     case "new-agent":
+    case "new-agent-from-scratch":
     case "edit-agent":
     case "agent":
       return "agents";
@@ -166,6 +175,7 @@ export function pagePathOf(path: string): string {
   const route = routeOf(path);
   switch (route.kind) {
     case "new-agent":
+    case "new-agent-from-scratch":
     case "edit-agent":
       return AGENTS_PATH;
     case "new-skill":
