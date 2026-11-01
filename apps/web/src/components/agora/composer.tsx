@@ -34,6 +34,7 @@ import {
 } from "@/lib/mentions.ts";
 import { cn } from "@/lib/utils.ts";
 import { ComposerAction } from "./composer-action.tsx";
+import { type ComposerRewrite, RewriteAction, RewriteNote, useDraftRewrite } from "./composer-rewrite.tsx";
 import { Mention } from "./mention.tsx";
 import { MentionList } from "./mention-list.tsx";
 import { TypingLine } from "./typing-line.tsx";
@@ -77,6 +78,8 @@ type Props = {
   onAttach?: ComposerAttach;
   /** #709: the files of a message the API gave back; each new list goes on the composer, unless it has files already. */
   filesBack?: AttachmentResponse[];
+  /** #709: without it, the composer offers no "Write with AI". */
+  onRewrite?: ComposerRewrite;
   ref?: Ref<ComposerHandle>;
 };
 
@@ -173,6 +176,7 @@ export function Composer({
   initialMention,
   onAttach,
   filesBack,
+  onRewrite,
   ref,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
@@ -193,6 +197,7 @@ export function Composer({
   const [files, setFiles] = useState<DraftFile[]>([]);
   // The files as of the last change, for several files chosen, dropped or pasted before the next render.
   const filesNow = useRef<DraftFile[]>([]);
+  const rewrite = useDraftRewrite(onRewrite);
 
   const query = mentionQuery(draft, caret);
   const listOpen = query !== null && query.at !== dismissedAt;
@@ -235,6 +240,16 @@ export function Composer({
     onDraftChange(next.text);
     // Founder's decision (#111): the warning goes away as soon as the person types.
     setRefusal(null);
+    if (rewrite.current?.state === "failed") rewrite.clear();
+  }
+
+  /** #709: the suggestion takes the draft's place, its mentions written whole made mentions again; nothing is sent. */
+  function replaceWith(text: string) {
+    const resolved = resolveTyped(editDraft(draft, text).draft, candidates, { final: false });
+    moveCaret.current = text.length;
+    change(resolved, text.length);
+    rewrite.clear();
+    textarea.current?.focus();
   }
 
   function choose(target: MentionTarget) {
@@ -344,6 +359,7 @@ export function Composer({
     // On sending, a name written whole at the very end counts too.
     const { text, mentions, mentionSpans } = serializeDraft(resolveTyped(draft, candidates, { final: true }));
     dictation.stop();
+    rewrite.clear();
     change(emptyDraft, 0);
     setRefusal(null);
     updateFiles([]);
@@ -456,6 +472,7 @@ export function Composer({
           ))}
         </ul>
       )}
+      <RewriteNote rewrite={rewrite.current} onReplace={replaceWith} onDiscard={rewrite.clear} />
       <form
         // #471: the box the Room's shell holds in place while the Room is read.
         data-slot="composer"
@@ -542,6 +559,12 @@ export function Composer({
                 >
                   <Mic className="size-5 in-aria-pressed:animate-pulse" />
                 </ComposerAction>
+              )}
+              {onRewrite && (
+                <RewriteAction
+                  disabled={draft.text.trim() === "" || rewrite.current?.state === "asking"}
+                  onChoose={(style) => void rewrite.ask(draft.text, style)}
+                />
               )}
             </fieldset>
           </TooltipProvider>
