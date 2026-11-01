@@ -82,6 +82,8 @@ type Props = {
   onRewrite?: ComposerRewrite;
   /** #762: false where no one can be mentioned (the Metis tab): no list, no mention button. */
   mentionable?: boolean;
+  /** #762: while set, sending keeps the message in the composer and says this (what was sent is still answered). */
+  busy?: string | undefined;
   ref?: Ref<ComposerHandle>;
 };
 
@@ -180,6 +182,7 @@ export function Composer({
   filesBack,
   onRewrite,
   mentionable = true,
+  busy,
   ref,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
@@ -367,6 +370,10 @@ export function Composer({
     const refused = refusalOf(draft.text, attachments.length > 0);
     setRefusal(refused);
     if (refused !== null) return;
+    if (busy !== undefined) {
+      setRefusal(busy);
+      return;
+    }
     // On sending, a name written whole at the very end counts too.
     const { text, mentions, mentionSpans } = serializeDraft(resolveTyped(draft, candidates, { final: true }));
     dictation.stop();

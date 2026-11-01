@@ -273,6 +273,8 @@ it("while Metis answers, the tab says it is thinking and the next question waits
   askMetis("And make it formal");
 
   expect(within(metis()).getByText("Wait for Metis to answer.")).toBeVisible();
+  // The next question stays in the composer, to send once Metis answered.
+  expect(within(metis()).getByRole("textbox", { name: "Message" })).toHaveValue("And make it formal");
   reply(answer([], "Done."));
   expect(await within(metis()).findByText("Done.")).toBeVisible();
   expect(within(metis()).queryByText("Metis is thinking…")).toBeNull();

@@ -419,3 +419,30 @@ it("a composer offers mentions, and one where no one can be mentioned offers non
   expect(screen.queryByRole("status", { name: "Mention suggestions" })).toBeNull();
   expect(screen.queryByRole("listbox")).toBeNull();
 });
+
+// fails if: a composer told to wait sends anyway, or loses the message instead of keeping it with why (#762)
+it("a busy composer keeps the message and says why, and sends it once no longer busy", () => {
+  const sent: string[] = [];
+  const view = (busy?: string) => (
+    <Composer
+      roomName="Metis"
+      onSend={(text) => sent.push(text)}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[]}
+      onViewMembers={noop}
+      busy={busy}
+    />
+  );
+  const { rerender } = render(view("Wait for Metis to answer."));
+  write("And make it formal");
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+
+  expect(sent).toEqual([]);
+  expect(screen.getByRole("alert")).toHaveTextContent("Wait for Metis to answer.");
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("And make it formal");
+
+  rerender(view());
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+  expect(sent).toEqual(["And make it formal"]);
+});

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type ApiClient, type ApiFailure, assistAgent } from "@/lib/api.ts";
 import type { MentionTarget } from "@/lib/mentions.ts";
-import { Composer, type ComposerHandle } from "./composer.tsx";
+import { Composer } from "./composer.tsx";
 
 // #762, ADR-0083: Metis's tab of the agent's editor, as Dust's Sidekick (journeys/dust/06-builder-sidekick.jpg). Metis
 // suggests; the person applies a suggestion to the form, or dismisses it, and only Review changes saves.
@@ -172,7 +172,6 @@ export function MetisTab({
   /** Puts the suggestion in the form; nothing is saved. */
   onApply: (suggestion: AgentSuggestion) => void;
 }) {
-  const composer = useRef<ComposerHandle>(null);
   const section = useRef<HTMLElement>(null);
   const { turns, pending, error } = conversation;
   // Opened, the tab is ready to write to Metis: after the editor gave its title the focus, as an effect runs after it.
@@ -238,14 +237,11 @@ export function MetisTab({
         conversation.
       </p>
       <Composer
-        ref={composer}
         roomName="Metis"
         mentionable={false}
-        onSend={(text) => {
-          // One question at a time: the next waits for Metis's answer.
-          if (pending) composer.current?.giveBack(text, WAIT_TEXT);
-          else conversation.ask(text);
-        }}
+        // One question at a time: the next waits in the composer for Metis's answer.
+        busy={pending ? WAIT_TEXT : undefined}
+        onSend={conversation.ask}
         // No one else writes here, and no one is mentioned.
         onDraftChange={() => undefined}
         typingNames={Array.of<string>()}
