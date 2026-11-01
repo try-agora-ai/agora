@@ -41,6 +41,8 @@ type Props = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onBack: () => void;
+  /** #739: New collection with what the Connection syncs picked. */
+  onCreateCollection: () => void;
   /** Leaves the web for the provider's authorization, to reconnect (#255). */
   navigate: (url: string) => void;
   /** What the provider's return said, when a reconnection of this Connection landed here (#255). */
@@ -60,6 +62,7 @@ export function ConnectionPage({
   failureText,
   onSignedOut,
   onBack,
+  onCreateCollection,
   navigate,
   providerReturn,
   banner,
@@ -229,6 +232,7 @@ export function ConnectionPage({
             setEditing(false);
             rootsReading.reread();
           }}
+          onCreateCollection={onCreateCollection}
         />
       )}
       <RemoveSourceDialog

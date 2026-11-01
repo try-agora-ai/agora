@@ -55,6 +55,7 @@ function renderList(routes: Parameters<typeof fakeApiFetch>[0]) {
       onOpen={(id) => opened.push(`open ${id}`)}
       onNew={() => opened.push("new")}
       onEdit={(id) => opened.push(`edit ${id}`)}
+      onOpenConnections={() => opened.push("connections")}
     />,
   );
   return { api, opened };
@@ -246,4 +247,32 @@ it("the list says it is loading Collections until the API answers", async () => 
   expect(await screen.findByRole("status", { name: "Loading Collections" })).toBeInTheDocument();
   held.resolve({ status: 200, body: { collections: [BOARD], canCreate: true } });
   await waitFor(() => expect(names()).toEqual(["Board materials"]));
+});
+
+// #739: the empty list says where a Collection's content comes from; only an Owner, who manages Connections, is led
+// there.
+
+// fails if: an Owner with no Collection is not told the content comes from Connections, or is not led to them
+it("an Owner without Collections reads that they gather what Connections sync, and Go to Connections leads there", async () => {
+  const { opened } = renderList({ "/api/collections": { status: 200, body: { collections: [], canCreate: true } } });
+
+  expect(await screen.findByRole("heading", { name: "No Collections yet" })).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "A Collection gathers pages, folders and files that Connections sync, for Rooms and agents to search.",
+    ),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Go to Connections" }));
+  expect(opened).toEqual(["connections"]);
+});
+
+// fails if: a member, to whom Connections read "Page not found", is led to them from the empty list
+it("a member without Collections reads where they come from, without Go to Connections", async () => {
+  renderList({ "/api/collections": { status: 200, body: { collections: [], canCreate: false } } });
+
+  expect(await screen.findByRole("heading", { name: "No Collections yet" })).toBeInTheDocument();
+  expect(
+    screen.getByText("Collections gather what the workspace's Connections sync. An Owner gives you access to them."),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Go to Connections" })).toBeNull();
 });

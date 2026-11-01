@@ -951,7 +951,14 @@ export const fetchNodes = (
 type CollectionField = "name" | "items";
 
 /** A change of a Collection the API refused, with the field it is about (`null` for none) and the message to show. */
-export type CollectionRefusal = { ok: false; failure: "refused"; field: CollectionField | null; message: string };
+export type CollectionRefusal = {
+  ok: false;
+  failure: "refused";
+  field: CollectionField | null;
+  message: string;
+  /** #739: `node_not_found` from a Connection still on its first sync is not the item gone. */
+  code: ProblemCode;
+};
 
 async function collectionChange<T>(
   request: () => Promise<Response>,
@@ -969,8 +976,9 @@ async function collectionChange<T>(
     // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
     const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
     const field = prefix === "name" || prefix === "items" ? prefix : null;
-    if (field !== null && message !== undefined) return { ok: false, failure: "refused", field, message };
-    return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
+    const code = problem.data.code;
+    if (field !== null && message !== undefined) return { ok: false, failure: "refused", field, message, code };
+    return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title, code };
   }
   return then(res);
 }

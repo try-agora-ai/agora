@@ -1,8 +1,10 @@
 import {
+  CollectionResponse,
   ConnectionChildListResponse,
   ConnectionDocumentListResponse,
   ConnectionRootListResponse,
   ConnectionSyncResponse,
+  DataSourceListResponse,
   fromPublicId,
   InviteSentResponse,
   MeResponse,
@@ -457,4 +459,53 @@ it("a Connection that needs reconnecting says since when", async () => {
     reconnectReason: "provider_unauthorized",
     needsReconnectingSince: "2026-10-16T11:02:00.000Z",
   });
+});
+
+// #739: New collection from a Connection sends the roots it syncs under the data source the web finds by the
+// Connection's name and kind, through the existing route.
+
+// fails if: the data source of a Connection is not named and kinded as the Connection, so the web cannot find it, or
+// a Collection of the roots it syncs is not created with them, or is created before the sync brings them
+it("a Collection of the roots a Notion Connection syncs is created under its data source once the sync brings them", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const other = await ownerOf(app, deps, linus, "Globex");
+  const connection = await connectNotion(app, deps, owner.session);
+  await expectJson(await select(app, owner.session, connection, [handbook.id, tasks.id]), 202, ConnectionSyncResponse);
+
+  const { dataSources } = await expectJson(
+    await app.request("/library/data-sources", { headers: owner.session }),
+    200,
+    DataSourceListResponse,
+  );
+  expect(dataSources.map(({ name, kind }) => ({ name, kind }))).toEqual([{ name: "Notion", kind: "notion" }]);
+  const dataSourceId = dataSources[0]?.id ?? "";
+  const body = {
+    name: "Notion · Handbook and Tasks",
+    items: [
+      { dataSourceId, nodeId: handbook.id },
+      { dataSourceId, nodeId: tasks.id },
+    ],
+  };
+
+  const early = await expectJson(await sendJson(app, owner.session, "POST", "/collections", body), 400, Problem);
+  expect(early.code).toBe("node_not_found");
+
+  const bare = fromPublicId("dataSource", dataSourceId) ?? "";
+  deps.libraryIndex.addNode(bare, { id: handbook.id, title: "Handbook", kind: "notion_page" });
+  deps.libraryIndex.addNode(bare, { id: tasks.id, title: "Tasks", kind: "notion_database" });
+  const created = await expectJson(
+    await sendJson(app, owner.session, "POST", "/collections", body),
+    201,
+    CollectionResponse,
+  );
+  expect(created.name).toBe("Notion · Handbook and Tasks");
+  expect(created.items).toEqual([
+    { dataSourceId, nodeId: handbook.id, title: "Handbook", nodeKind: "notion_page" },
+    { dataSourceId, nodeId: tasks.id, title: "Tasks", nodeKind: "notion_database" },
+  ]);
+
+  const elsewhere = await expectJson(await sendJson(app, other.session, "POST", "/collections", body), 400, Problem);
+  expect(elsewhere.code).toBe("data_source_not_found");
 });

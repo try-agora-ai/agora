@@ -21,6 +21,8 @@ type Props = {
   onOpen: (collectionId: string) => void;
   onNew: () => void;
   onEdit: (collectionId: string) => void;
+  /** #739: Library → Connections, where what a Collection gathers comes from; only an Owner is led there. */
+  onOpenConnections: () => void;
   /** What the list holds each time it changes, for the tree of Library (#425). */
   onListed?: (collections: Listed[]) => void;
   /** The connection band, under the header (#121). */
@@ -40,7 +42,17 @@ const remembered = listMemory<List>();
  * Collection of the workspace, who has access, the Rooms that use it and the row menu; a member sees only the ones
  * given to them, without actions. What shows is what the API answers for the person; it decides again on every change.
  */
-export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew, onEdit, onListed, banner }: Props) {
+export function CollectionList({
+  client,
+  failureText,
+  onSignedOut,
+  onOpen,
+  onNew,
+  onEdit,
+  onOpenConnections,
+  onListed,
+  banner,
+}: Props) {
   const [list, setList] = useRemembered(remembered);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dataSources, setDataSources] = useState<DataSourceListResponse["dataSources"] | null>(null);
@@ -148,7 +160,22 @@ export function CollectionList({ client, failureText, onSignedOut, onOpen, onNew
                 </ul>
               </>
             ) : list.collections.length === 0 ? (
-              <LibraryEmpty title="No Collections yet" description="Nothing to show here yet." />
+              owner ? (
+                <LibraryEmpty
+                  title="No Collections yet"
+                  description="A Collection gathers pages, folders and files that Connections sync, for Rooms and agents to search."
+                >
+                  <Button variant="outline" onClick={onOpenConnections}>
+                    Go to Connections
+                  </Button>
+                </LibraryEmpty>
+              ) : (
+                // Connections are the Owners' (#390): anyone else would land on Page not found.
+                <LibraryEmpty
+                  title="No Collections yet"
+                  description="Collections gather what the workspace's Connections sync. An Owner gives you access to them."
+                />
+              )
             ) : (
               <LibraryEmpty title="No Collections found" description="Try a different name or area of work.">
                 <Button variant="outline" onClick={() => setQuery("")}>

@@ -2,7 +2,14 @@ import type { MeResponse } from "@agora/contracts";
 import type { ReactNode } from "react";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import type { ProviderReturn } from "@/lib/connections.ts";
-import { AGENTS_PATH, CONNECTIONS_PATH, connectionPath, FILES_PATH, type Route } from "@/lib/route.ts";
+import {
+  AGENTS_PATH,
+  CONNECTIONS_PATH,
+  connectionPath,
+  FILES_PATH,
+  newCollectionFromPath,
+  type Route,
+} from "@/lib/route.ts";
 import { ConnectionList } from "./connection-list.tsx";
 import { ConnectionPage } from "./connection-page.tsx";
 import { FilesPage } from "./files-page.tsx";
@@ -43,6 +50,7 @@ export function connectionsPageOf({ route, role, user, navigate, providerReturn,
           navigate={navigate}
           providerReturn={providerReturn}
           onOpenConnection={(id) => go(connectionPath(id))}
+          onCreateCollection={(id) => go(newCollectionFromPath(id))}
           onOpenFiles={() => go(FILES_PATH)}
         />
       );
@@ -58,6 +66,7 @@ export function connectionsPageOf({ route, role, user, navigate, providerReturn,
           navigate={navigate}
           providerReturn={providerReturn}
           onBack={() => go(CONNECTIONS_PATH)}
+          onCreateCollection={() => go(newCollectionFromPath(route.connectionId))}
         />
       );
     default:

@@ -42,6 +42,8 @@ type Props = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onOpenConnection: (connectionId: string) => void;
+  /** #739: New collection with what the Connection syncs picked. */
+  onCreateCollection: (connectionId: string) => void;
   onOpenFiles: () => void;
   /** Leaves the web for the provider's authorization. */
   navigate: (url: string) => void;
@@ -198,6 +200,7 @@ export function ConnectionList({
   failureText,
   onSignedOut,
   onOpenConnection,
+  onCreateCollection,
   onOpenFiles,
   navigate,
   providerReturn,
@@ -348,6 +351,7 @@ export function ConnectionList({
           onSignedOut={onSignedOut}
           onClose={() => setChoosing(null)}
           onSaved={() => onOpenConnection(chosenConnection.id)}
+          onCreateCollection={() => onCreateCollection(chosenConnection.id)}
         />
       )}
       <ConnectDialog

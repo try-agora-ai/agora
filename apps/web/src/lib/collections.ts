@@ -1,4 +1,5 @@
-import type { CollectionResponse, DataSourceListResponse } from "@agora/contracts";
+import type { CollectionResponse, ConnectionRootListResponse, DataSourceListResponse } from "@agora/contracts";
+import { type Connection, PROVIDER_NAMES } from "./connections.ts";
 
 import { formatDate } from "./date-format.ts";
 
@@ -76,3 +77,33 @@ export const connectionKindsText = (kinds: ConnectionKind[]) => listOf(kinds.map
 export const itemCountText = (count: number) => (count === 1 ? "1 item" : `${count} items`);
 
 export const dayOf = (iso: string) => formatDate(new Date(iso));
+
+type Root = ConnectionRootListResponse["roots"][number];
+
+/** The longest name a Collection takes (`CreateCollectionBody`). */
+const NAME_MAX = 80;
+
+/**
+ * #739: New collection from a Connection: the roots it syncs, picked under its data source, and a name from them
+ * ("Notion · Sales"). The API gives the Connection without its data source, which the Core names and kinds as the
+ * Connection (`ensureDataSource`): one that matches no data source, or more than one, picks nothing, rather than a
+ * guess.
+ */
+export function collectionFromConnection(
+  connection: Pick<Connection, "kind" | "name">,
+  roots: Root[],
+  dataSources: DataSource[],
+): { name: string; items: Item[] } {
+  const synced = roots.filter((root) => root.selected);
+  const titles = synced.map((root) => root.title);
+  const what = titles.length <= 2 ? listOf(titles) : `${titles[0]} and ${titles.length - 1} more`;
+  const provider = PROVIDER_NAMES[connection.kind];
+  const name = (what === "" ? provider : `${provider} · ${what}`).slice(0, NAME_MAX).trimEnd();
+  const sources = dataSources.filter((source) => source.kind === connection.kind && source.name === connection.name);
+  const [source] = sources;
+  if (sources.length !== 1 || source === undefined) return { name, items: [] };
+  return {
+    name,
+    items: synced.map((root) => ({ dataSourceId: source.id, nodeId: root.id, title: root.title, nodeKind: root.kind })),
+  };
+}

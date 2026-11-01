@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { agentPath, routeOf } from "./route.ts";
+import { agentPath, newCollectionFromPath, routeOf } from "./route.ts";
 
 // #429: an agent's page has an address of its own, beside its editor's.
 
@@ -19,4 +19,26 @@ it.each([
 it("the id in an agent's address is decoded, and kept as written when it cannot be", () => {
   expect(routeOf(agentPath("agent 1"))).toEqual({ kind: "agent", agentId: "agent 1" });
   expect(routeOf("/library/agents/agent%E0%A4%A")).toEqual({ kind: "agent", agentId: "agent%E0%A4%A" });
+});
+
+// #739: New collection opened from a Connection, with what it syncs already picked.
+
+// fails if: New collection from a Connection is read as a Collection named "new", or loses the Connection
+it.each([
+  ["/library/collections/new", { kind: "new-collection", fromConnectionId: null }],
+  ["/library/collections/new/from/connection_1", { kind: "new-collection", fromConnectionId: "connection_1" }],
+  ["/library/collections/new/from/connection_1/", { kind: "new-collection", fromConnectionId: "connection_1" }],
+  ["/library/collections/new/from/", { kind: "home" }],
+  ["/library/collections/new/from/connection_1/edit", { kind: "home" }],
+])("%s is %j", (path, route) => {
+  expect(routeOf(path)).toEqual(route);
+});
+
+// fails if: the address of New collection from a Connection does not lead back to that Connection
+it("the address of New collection from a Connection is read back with the Connection", () => {
+  expect(newCollectionFromPath("connection 1")).toBe("/library/collections/new/from/connection%201");
+  expect(routeOf(newCollectionFromPath("connection 1"))).toEqual({
+    kind: "new-collection",
+    fromConnectionId: "connection 1",
+  });
 });
