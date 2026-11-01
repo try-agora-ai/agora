@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AllRoomsResponse, PostMessageBody, RoomEvent, WorkSearchResponse } from "./rooms.ts";
+import { AllRoomsResponse, PostMessageBody, RoomEvent, RoomEventType, WorkSearchResponse } from "./rooms.ts";
 
 const eventId = "0199e5c2-7f3a-7b4c-8d5e-000000000001";
 const atlas = "agent_0199e5c2-7f3a-7b4c-8d5e-0000000000a1";
@@ -348,4 +348,55 @@ describe("the archive in All rooms and in the search of Work (#711)", () => {
     expect(search.messages.map((each) => each.roomArchived)).toEqual([true]);
     expect(all.rooms.map((room) => room.isDefault)).toEqual([true]);
   });
+});
+
+// #757 (ADR-0082): an agent suspended in the Room, and back.
+
+const AGENT = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
+const ADA = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
+const CAL = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+const PRICING = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1";
+const agentEvent = (type: string, payload: Record<string, unknown>) => ({
+  seq: 3,
+  eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a4a1",
+  type,
+  author: { type: "user", id: ADA },
+  payload,
+  createdAt: "2026-11-01T10:00:00.000Z",
+});
+const suspension = {
+  agentId: AGENT,
+  name: "Atlas",
+  collections: [{ collectionId: PRICING, name: "Pricing" }],
+  userIds: [CAL],
+};
+
+// fails if: the log refuses an agent's suspension or return, or takes one with a payload of another shape
+it.each([
+  { name: "a suspension", event: agentEvent("agent.suspended", suspension), valid: true },
+  { name: "a return", event: agentEvent("agent.reinstated", { agentId: AGENT, name: "Atlas" }), valid: true },
+  {
+    name: "a suspension without who lacks access",
+    event: agentEvent("agent.suspended", { ...suspension, userIds: undefined }),
+    valid: false,
+  },
+  {
+    name: "a suspension without what is lacking",
+    event: agentEvent("agent.suspended", { ...suspension, collections: undefined }),
+    valid: false,
+  },
+  {
+    name: "a suspension naming a Collection without its name",
+    event: agentEvent("agent.suspended", { ...suspension, collections: [{ collectionId: PRICING }] }),
+    valid: false,
+  },
+  {
+    name: "a suspension naming a person by a Collection's id",
+    event: agentEvent("agent.suspended", { ...suspension, userIds: [PRICING] }),
+    valid: false,
+  },
+  { name: "a return with what a suspension says", event: agentEvent("agent.reinstated", suspension), valid: false },
+])("$name is read by the log: $valid", ({ event, valid }) => {
+  expect(RoomEvent.safeParse(event).success).toBe(valid);
+  expect(RoomEventType.options).toContain(event.type);
 });
