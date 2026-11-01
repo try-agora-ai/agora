@@ -60,6 +60,14 @@ const field = (name: string) => screen.getByLabelText(name);
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 const editor = () => screen.getByRole("form", { name: /^(New agent|Edit Atlas)$/ });
 
+/** #740: adds capabilities through Add capabilities, marking each by name and adding them at once. */
+async function addCapabilities(...names: string[]) {
+  fireEvent.click(await within(editor()).findByRole("button", { name: "Add capabilities" }));
+  const catalog = await screen.findByRole("dialog", { name: "Add capabilities" });
+  for (const name of names) fireEvent.click(within(catalog).getByRole("button", { name }));
+  fireEvent.click(within(catalog).getByRole("button", { name: `Add capabilities (${names.length})` }));
+}
+
 // fails if: New agent is not a page with the summary beside the form, or does not send the four fields
 it("New agent is a page: the summary follows the form, and Save creates the agent without a review and opens its editor", async () => {
   const created: AgentResponse = { ...ATLAS, name: "Análise de Mercado", description: "Reads the market" };
@@ -162,7 +170,7 @@ it("Save of an agent that exists goes through Review changes, which lists only w
   expect(within(editor()).getByRole("button", { name: "Save" })).toBeDisabled();
 
   type("Name", "Atlas Prime");
-  fireEvent.click(await within(editor()).findByRole("checkbox", { name: /Linear/ }));
+  await addCapabilities("Linear");
   fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
 
   const review = await screen.findByRole("dialog", { name: "Review changes" });
@@ -325,9 +333,9 @@ const RESEARCH = {
 };
 const OLD_NOTES = { id: "skill_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f2", name: "Old notes", archived: true };
 
-// fails if: the editor cannot turn a Skill on and an archived one off, the review leaves out the Skills, or the body
+// fails if: the editor cannot add a Skill and remove an archived one, the review leaves out the Skills, or the body
 // does not carry them (#645)
-it("the editor turns a skill on and an archived one off, and the review lists the change", async () => {
+it("the editor adds a skill and removes an archived one, and the review lists the change", async () => {
   const withOld: AgentResponse = { ...ATLAS, skills: [OLD_NOTES] };
   const { api } = renderEditor(EDIT_PATH, {
     "/api/agents": catalog([withOld]),
@@ -339,10 +347,10 @@ it("the editor turns a skill on and an archived one off, and the review lists th
     },
   });
 
-  const skills = await screen.findByRole("group", { name: "Skills" });
-  expect(await within(skills).findByRole("checkbox", { name: /Old notes/ })).toBeChecked();
-  fireEvent.click(await within(skills).findByRole("checkbox", { name: /Customer research/ }));
-  fireEvent.click(within(skills).getByRole("checkbox", { name: /Old notes/ }));
+  const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+  expect(await within(block).findByRole("listitem", { name: "Old notes" })).toBeVisible();
+  await addCapabilities("Customer research");
+  fireEvent.click(within(block).getByRole("button", { name: "Remove Old notes" }));
   fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
 
   const review = await screen.findByRole("dialog", { name: "Review changes" });
