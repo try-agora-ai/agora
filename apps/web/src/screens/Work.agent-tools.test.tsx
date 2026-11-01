@@ -54,9 +54,9 @@ const block = (form: HTMLElement) => within(form).getByRole("region", { name: "C
 
 const NO_ROOMS_OF_AGENT = { status: 200, body: { rooms: [], otherRooms: 0 } };
 
-/** #431: Save of an agent that exists goes through Review changes. */
+/** #431: an agent that exists is saved from Review changes. */
 async function saveReviewed(form: HTMLElement) {
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Review changes" }));
   const review = await screen.findByRole("dialog", { name: "Review changes" });
   fireEvent.click(within(review).getByRole("button", { name: "Save" }));
 }
@@ -215,7 +215,7 @@ it("a Tool the API refuses shows its message in the block, and the editor keeps 
   await saveReviewed(form);
 
   // The refusal is about a field: the review closes and the editor shows it there.
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull());
   expect(await within(block(form)).findByText("Choose Tools of this workspace that are not retired.")).toBeVisible();
   expect(within(block(form)).getByRole("listitem", { name: "Linear" })).toBeVisible();
 });
@@ -244,10 +244,10 @@ it("adding more Tools than an agent may have says so in the block, without savin
   const dialog = await openCatalog(form);
   for (const tool of many) fireEvent.click(within(dialog).getByRole("button", { name: tool.name }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Add capabilities (21)" }));
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Review changes" }));
 
   expect(await within(block(form)).findByRole("alert")).toHaveTextContent("Choose at most 20 Tools.");
   expect(api.bodies).toEqual([]);
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
   expect(screen.getByRole("form", { name: "Edit Atlas" })).toBeVisible();
 });
