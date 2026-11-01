@@ -55,7 +55,11 @@ export async function fakeApi(page, rtt, signedIn = true) {
       status = 204;
       body = undefined;
     } else if (path === "/realtime/heartbeat") body = { status: "kept" };
-    else {
+    // #468: the keys typed in the composer tell the others the person is typing.
+    else if (path === "/realtime/typing" && request.method() === "POST") {
+      status = 204;
+      body = undefined;
+    } else {
       state.errors.push(`${request.method()} ${path}`);
       await route.abort();
       return;

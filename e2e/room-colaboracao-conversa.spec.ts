@@ -316,10 +316,17 @@ test("long history paginates to the start while live messages keep arriving in t
   await expect(messages(igor.page)).toHaveCount(125);
   await openSidebarPage(julia.page, "Work", { href: path });
   await expect(messages(julia.page)).toHaveCount(50);
-  await conversation(julia.page).evaluate((element) => {
+  const read = await conversation(julia.page).evaluate((element) => {
     element.scrollTop = 0;
+    const first = element.querySelector("article[data-seq]");
+    return { seq: first?.getAttribute("data-seq"), top: first?.getBoundingClientRect().top ?? Number.NaN };
   });
   await expect(messages(julia.page)).toHaveCount(100);
+  // #111, #468: the message read stays where it was, to the pixel, though the lines off screen were only guessed.
+  const after = await conversation(julia.page)
+    .locator(`article[data-seq="${read.seq}"]`)
+    .evaluate((article) => article.getBoundingClientRect().top);
+  expect(Math.abs(after - read.top)).toBeLessThanOrEqual(1);
   await send(helena.page, "Live during the paging");
   await expect(messages(julia.page)).toHaveCount(101);
   await conversation(julia.page).evaluate((element) => {

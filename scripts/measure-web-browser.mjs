@@ -143,6 +143,19 @@ export async function measureSample(browser, url, profileName, signal) {
       if (type === "typing")
         save("CLS Room typing", await page.evaluate(() => window.measure.resetCls()), "<= 0.05", "score");
     }
+    // #468: the layout of 26 keys in the composer, with 500 messages in the conversation.
+    const layout = async () =>
+      (await cdp.send("Performance.getMetrics")).metrics.find((metric) => metric.name === "LayoutDuration").value *
+      1000;
+    const composer = page.getByRole("textbox", { name: "Message" });
+    await composer.focus();
+    await frame(page);
+    const typed = await layout();
+    await page.keyboard.type("Shipping the launch notes!");
+    await frame(page);
+    save("Layout per 26 keys in the composer (500)", (await layout()) - typed, "<= 70");
+    await composer.fill("");
+    await frame(page);
     await page.evaluate(() => {
       window.measure.interactions = [];
     });
