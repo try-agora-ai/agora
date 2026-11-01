@@ -150,7 +150,8 @@ export async function deleteConversation(
       canChangeConversation,
     );
     if (!access.ok) return false;
-    return markConversationDeleted(tx, auth, input.conversationId, deps.clock.now());
+    await markConversationDeleted(tx, auth, input.conversationId, deps.clock.now());
+    return true;
   });
   if (!deleted) return err({ code: "conversation_not_found" });
   logConversation(deps, auth, "conversation deleted", input.conversationId);

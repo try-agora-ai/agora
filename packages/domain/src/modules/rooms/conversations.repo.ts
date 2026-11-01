@@ -61,18 +61,8 @@ export async function updateConversationTitle(
 
 /**
  * ADR-0086 (D3): marks the personal conversation deleted; from then on no read finds it. Its events stay until the
- * separate purge removes them.
+ * separate purge removes them. Already deleted by a request that raced this one, it stays as it was.
  */
-export async function markConversationDeleted(
-  tx: Tx,
-  auth: AuthContext,
-  conversationId: string,
-  at: Date,
-): Promise<boolean> {
-  const rows = await tx
-    .update(room)
-    .set({ deletedAt: at })
-    .where(keptConversation(auth, conversationId))
-    .returning({ id: room.id });
-  return rows.length > 0;
+export async function markConversationDeleted(tx: Tx, auth: AuthContext, conversationId: string, at: Date) {
+  await tx.update(room).set({ deletedAt: at }).where(keptConversation(auth, conversationId));
 }

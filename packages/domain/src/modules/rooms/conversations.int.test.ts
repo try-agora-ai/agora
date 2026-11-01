@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -152,6 +153,8 @@ it("the list comes the most recent first, a page at a time", async () => {
   const exact = await listConversations(deps, bea, { limit: 3 });
   expect(exact.conversations).toHaveLength(3);
   expect(exact).not.toHaveProperty("next");
+  const one = await listConversations(deps, bea, { limit: 1 });
+  expect([one.conversations.map((conversation) => conversation.title), one.next]).toEqual([["Three"], ids[2]]);
   const capped = await listConversations(deps, bea, { limit: 500 });
   expect(capped.conversations).toHaveLength(3);
 });
@@ -252,6 +255,36 @@ it("nobody enters or leaves a conversation, and it is never archived", async () 
   const events = await listRoomEvents(deps, owner, { roomId: id, limit: 50 });
   expect(events.ok && events.value.events).toEqual([]);
   expect(await getConversation(deps, owner, id)).toMatchObject({ ok: true, value: { title: "Mine" } });
+
+  // The same changes in a Room of the same person go through.
+  const room = await createRoom(deps, owner, { name: "Team" });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+  const changes = [
+    await addRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: bea.userId }, entryAccess),
+    await changeMemberRole(deps, owner, { roomId, eventId: randomUUID(), userId: bea.userId, role: "admin" }),
+    await removeRoomMember(deps, bea, { roomId, eventId: randomUUID(), userId: bea.userId }),
+    await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: agent.value.id }),
+    await archiveRoom(deps, owner, { roomId, eventId: randomUUID() }),
+  ];
+  expect(changes.map((change) => change.ok)).toEqual([true, true, true, true, true]);
+});
+
+// fails if: the shared reader of the live stream gives the events of a conversation to an Owner of the workspace, or
+// stops giving them to its owner
+it("the live stream reads a conversation's events to its owner only", async () => {
+  const deps = makeTestDeps();
+  const { owner, member: bea } = await people(deps);
+  const id = await conversationOf(deps, bea, "Live");
+  const { event } = await post(deps, bea, id, "live");
+
+  const [theirs, ownerOfWorkspace] = await Promise.all([
+    deps.roomReaders.read(deps, bea, { roomId: id, after: 0 }),
+    deps.roomReaders.read(deps, owner, { roomId: id, after: 0 }),
+  ]);
+
+  expect(theirs.events.map((read) => read.seq)).toEqual([event.seq]);
+  expect(ownerOfWorkspace).toEqual({ events: [], ended: "not_a_member", reading: false });
 });
 
 // fails if: the database lets a second person or an admin into a personal conversation, an agent of a Room into it,
@@ -306,7 +339,13 @@ it("the log of a conversation carries ids, never its title", async () => {
 
   const lines = JSON.stringify(deps.logger.lines);
   expect(lines).not.toMatch(/secret/i);
-  expect(deps.logger.lines.map((line) => line.msg ?? line.message)).toEqual(
-    expect.arrayContaining(["conversation created", "conversation renamed", "conversation deleted"]),
-  );
+  const ids = {
+    roomId: toPublicId("room", id),
+    workspaceId: toPublicId("workspace", bea.workspaceId),
+    userId: toPublicId("user", bea.userId),
+  };
+  for (const message of ["conversation created", "conversation renamed", "conversation deleted"]) {
+    const line = deps.logger.lines.find((logged) => (logged.msg ?? logged.message) === message);
+    expect(line).toMatchObject(ids);
+  }
 });

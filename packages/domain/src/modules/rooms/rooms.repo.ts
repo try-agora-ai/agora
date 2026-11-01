@@ -606,12 +606,7 @@ export async function listRoomsOfAgent(
       ),
     )
     .where(
-      and(
-        inWorkspace(roomAgent.workspaceId, auth),
-        eq(roomAgent.agentId, agentId),
-        eq(roomAgent.status, "active"),
-        isSharedRoom,
-      ),
+      and(inWorkspace(roomAgent.workspaceId, auth), eq(roomAgent.agentId, agentId), eq(roomAgent.status, "active")),
     )
     .orderBy(asc(sql`lower(${room.name})`), asc(room.id));
 }
