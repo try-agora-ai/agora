@@ -4,6 +4,7 @@
 // The test passes everything as one JSON argument; it reads no environment.
 import {
   closeDb,
+  createConnectorsLibrarySources,
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
@@ -44,6 +45,7 @@ const worker = await createRunWorker({
     agentRuntime: runtime,
     // Its Rooms have no Collection, so the run offers no search and the Core is never asked (#250).
     libraryIndex: createCoreLibraryIndex(undefined),
+    messageAttachments: createConnectorsLibrarySources(undefined),
     // Nor a Tool: no server nor the vault is ever asked (#384).
     toolServer: createMcpToolServer({ allowedHosts: [] }),
     toolTokens: createVaultToolTokens(undefined),

@@ -1,6 +1,6 @@
 # ADR-0054: A suspensão e o retorno de um membro acontecem na transação do grant, sem outbox nem job, o stream da pessoa termina pelo próprio evento, e o run do suspenso continua
 
-Status: proposta; emendada (ADR-0062)
+Status: proposta; emendada (ADR-0062; ADR-0082: a concessão também devolve o agent suspenso)
 Data: 2026-10-23
 Origem: #304. Aplica o épico #3 ("Decisões já tomadas (2026-10-23)": P1, P5, P7, P8, P10, E4, E5 e E6), o ADR-0005, o ADR-0010, o ADR-0024, o ADR-0026 (ordem de travas) e o ADR-0053. Emenda o ADR-0035 e o ADR-0045. Emendado pela #306 (2026-10-23, P13): a mudança de papel no workspace suspende e devolve pelo mesmo caminho.
 

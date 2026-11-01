@@ -75,6 +75,13 @@ const WorkerEnv = z.object({
    */
   CORE_URL: z.url({ protocol: /^https?$/ }).optional(),
   CORE_RUN_WORKER_TOKEN: z.string().min(32).optional(),
+  /**
+   * #709 (c2b): the Connectors' internal address and the API's token for them (ADR-0044, ADR-0081): a run reads the
+   * files of the message that called its agent there. Without them the worker starts, and a file reads as not
+   * available now.
+   */
+  CONNECTORS_URL: z.url({ protocol: /^https?$/ }).optional(),
+  CONNECTORS_API_TOKEN: z.string().min(32).optional(),
   /** #384: where the worker runs; a default of production, so an image that forgets it is held to its rules. */
   NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
   /**
@@ -194,6 +201,18 @@ export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
+/** #709 (c2b): the Connectors' address and token, both or neither. */
+function connectorsOf(url: string | undefined, token: string | undefined) {
+  if (url === undefined && token === undefined) return undefined;
+  if (url === undefined || token === undefined) {
+    const missing = url === undefined ? "CONNECTORS_URL" : "CONNECTORS_API_TOKEN";
+    throw new ConfigError(
+      `Invalid environment: ${missing} is required (the Connectors need their address and the token)`,
+    );
+  }
+  return { url, token };
+}
+
 export function loadConfig(env: Env = process.env) {
   // A variable set to an empty string counts as missing.
   const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ""));
@@ -256,6 +275,7 @@ export function loadConfig(env: Env = process.env) {
       parsed.CORE_URL && parsed.CORE_RUN_WORKER_TOKEN
         ? { url: parsed.CORE_URL, token: parsed.CORE_RUN_WORKER_TOKEN }
         : undefined,
+    connectors: connectorsOf(parsed.CONNECTORS_URL, parsed.CONNECTORS_API_TOKEN),
     credentials:
       parsed.CREDENTIALS_URL && parsed.CREDENTIALS_RUN_WORKER_TOKEN
         ? { url: parsed.CREDENTIALS_URL, token: parsed.CREDENTIALS_RUN_WORKER_TOKEN }

@@ -291,3 +291,39 @@ it("the Tools' servers allowed over plain HTTP are read, and refused in producti
     "TOOL_SERVER_ALLOWED_HOSTS is invalid",
   );
 });
+
+// fails if: the run cannot read a message's files where the Connectors are set, or starts with half of their setting
+// (#709 c2b)
+it("the Connectors are read with their address and the API's token, both or neither", () => {
+  const connectors = {
+    CONNECTORS_URL: "http://connectors.internal:3200",
+    CONNECTORS_API_TOKEN: "a-token-of-at-least-thirty-two-chars",
+  };
+
+  expect(loadConfig(required).connectors).toBeUndefined();
+  expect(loadConfig({ ...required, ...connectors }).connectors).toEqual({
+    url: "http://connectors.internal:3200",
+    token: "a-token-of-at-least-thirty-two-chars",
+  });
+  expect(() => loadConfig({ ...required, CONNECTORS_URL: connectors.CONNECTORS_URL })).toThrow(
+    "CONNECTORS_API_TOKEN is required",
+  );
+  expect(() => loadConfig({ ...required, CONNECTORS_API_TOKEN: connectors.CONNECTORS_API_TOKEN })).toThrow(
+    "CONNECTORS_URL is required",
+  );
+  expect(() => loadConfig({ ...required, ...connectors, CONNECTORS_API_TOKEN: "short" })).toThrow(
+    "CONNECTORS_API_TOKEN is invalid",
+  );
+  expect(() => loadConfig({ ...required, ...connectors, CONNECTORS_URL: "ftp://connectors.internal" })).toThrow(
+    "CONNECTORS_URL is invalid",
+  );
+  expect(() => loadConfig({ ...required, ...connectors, CONNECTORS_URL: "xhttps://connectors.internal" })).toThrow(
+    "CONNECTORS_URL is invalid",
+  );
+  expect(() => loadConfig({ ...required, ...connectors, CONNECTORS_URL: "httpsx://connectors.internal" })).toThrow(
+    "CONNECTORS_URL is invalid",
+  );
+  expect(
+    loadConfig({ ...required, ...connectors, CONNECTORS_URL: "https://connectors.internal" }).connectors?.url,
+  ).toBe("https://connectors.internal");
+});

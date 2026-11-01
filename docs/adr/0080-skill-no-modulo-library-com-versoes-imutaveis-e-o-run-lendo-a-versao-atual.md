@@ -1,6 +1,6 @@
 # ADR-0080: A Skill é entidade do módulo `library`, com versões imutáveis; a agent version liga a Skill, e o run lê a versão atual dela e soma os recursos dela aos do agent, filtrados pela Room
 
-Status: proposta
+Status: proposta; emendada (ADR-0082: a Skill deixa de ter Collections)
 Data: 2026-10-31
 Origem: #644. Aplica o épico #643 ("Decisões já tomadas (2026-10-31)": D1, com o ajuste do orquestrador na mesma data, D2 e D3). Emenda o ADR-0064.
 

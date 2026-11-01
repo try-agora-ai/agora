@@ -1,5 +1,5 @@
 import { uuidv7 } from "../../platform/ids.ts";
-import type { MessageAttachment, MessageAttachments } from "../../ports/message-attachments.ts";
+import type { AttachmentContent, MessageAttachment, MessageAttachments } from "../../ports/message-attachments.ts";
 
 type Kept = MessageAttachment & { roomId: string };
 
@@ -33,6 +33,20 @@ export class FakeMessageAttachments implements MessageAttachments {
 
   async attachmentUrl(_workspaceId: string, roomId: string, id: string): Promise<string | undefined> {
     return this.inRoom(roomId, id) ? `http://blobs.test/attachments/${id}` : undefined;
+  }
+
+  /** The ids whose content a run read, in order. */
+  readonly contentsRead: string[] = [];
+  private readonly contents = new Map<string, AttachmentContent | undefined>();
+
+  async attachmentContent(_workspaceId: string, _roomId: string, id: string): Promise<AttachmentContent | undefined> {
+    this.contentsRead.push(id);
+    return this.contents.get(id);
+  }
+
+  /** #709 (c2b): what the Connectors answer a run for `id`; none until a test says it (`attachmentContent`). */
+  willRead(id: string, content: AttachmentContent | undefined): void {
+    this.contents.set(id, content);
   }
 
   private inRoom(roomId: string, id: string): Kept | undefined {
