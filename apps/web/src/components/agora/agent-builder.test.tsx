@@ -83,6 +83,11 @@ it("New agent: the summary follows the form, and Save creates the agent without 
   });
   expect(within(summary).getByText("Your agent")).toBeVisible();
   expect(within(summary).getByText("Not chosen")).toBeVisible();
+  // ADR-0082: the knowledge is the agent's; the summary no longer says it uses the Room's Collections.
+  expect(within(summary).getByText(/^In a Room, the agent answers when someone mentions it/)).toHaveTextContent(
+    "In a Room, the agent answers when someone mentions it, with its own knowledge.",
+  );
+  expect(within(summary).queryByText(/Collections/)).toBeNull();
   expect(screen.getByText("People will mention this agent with @name.")).toBeVisible();
 
   type("Name", "  Análise de Mercado ");

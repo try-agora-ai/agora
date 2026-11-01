@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { agentPath, newCollectionFromPath, routeOf } from "./route.ts";
+import { agentPath, editSkillPath, NEW_SKILL_PATH, newCollectionFromPath, pagePathOf, routeOf } from "./route.ts";
 
 // #429: an agent's page has an address of its own, beside its editor's.
 
@@ -42,4 +42,41 @@ it("the address of New collection from a Connection is read back with the Connec
     kind: "new-collection",
     fromConnectionId: "connection 1",
   });
+});
+
+// #777: the editor of a Skill has addresses of its own, as the agent's (#741).
+
+// fails if: New skill is read as a Skill named "new", a Skill's editor as its page, or an address past it as either
+it.each([
+  ["/library/skills/new", { kind: "new-skill" }],
+  ["/library/skills/new/", { kind: "new-skill" }],
+  ["/library/skills/skill_1/edit", { kind: "edit-skill", skillId: "skill_1" }],
+  ["/library/skills/skill_1/edit/", { kind: "edit-skill", skillId: "skill_1" }],
+  ["/library/skills/skill_1", { kind: "skill", skillId: "skill_1" }],
+  ["/library/skills/skill_1/edit/more", { kind: "home" }],
+  ["/shared/library/skills/skill_1/edit", { kind: "home" }],
+])("%s is %j", (path, route) => {
+  expect(routeOf(path)).toEqual(route);
+});
+
+// fails if: the address of a Skill's editor does not lead back to that Skill, escaped as written
+it("the addresses of the Skill's editor are read back", () => {
+  expect(NEW_SKILL_PATH).toBe("/library/skills/new");
+  expect(editSkillPath("skill 1")).toBe("/library/skills/skill%201/edit");
+  expect(routeOf(editSkillPath("skill 1"))).toEqual({ kind: "edit-skill", skillId: "skill 1" });
+  expect(routeOf("/library/skills/skill%E0%A4%A/edit")).toEqual({ kind: "edit-skill", skillId: "skill%E0%A4%A" });
+});
+
+// fails if: opening an editor over a page counts as a move to another page, which takes the focus to that page's
+// title instead of the editor's, or a move between pages does not count (#475)
+it.each([
+  ["/library/agents/new", "/library/agents"],
+  ["/library/agents/agent_1/edit", "/library/agents"],
+  ["/library/skills/new", "/library/skills"],
+  ["/library/skills/skill%201/edit", "/library/skills/skill%201"],
+  ["/library/skills/skill_1", "/library/skills/skill_1"],
+  ["/library/agents/agent_1", "/library/agents/agent_1"],
+  ["/rooms/room_1", "/rooms/room_1"],
+])("the page under %s is %s", (path, page) => {
+  expect(pagePathOf(path)).toBe(page);
 });

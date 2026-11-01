@@ -1,5 +1,6 @@
 import type { SkillResponse } from "@agora/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -24,16 +25,25 @@ function renderPage(routes: Parameters<typeof fakeApiFetch>[0]) {
     [`/api/library/skills/${ID}`]: { status: 200, body: RESEARCH },
     ...routes,
   });
-  render(
+  render(<Page client={createApiClient({ fetch: api.fetch })} />);
+  return api;
+}
+
+/** The page, with its editor open as its address would open it (#777). */
+function Page({ client }: { client: ReturnType<typeof createApiClient> }) {
+  const [editing, setEditing] = useState(false);
+  return (
     <SkillPage
-      client={createApiClient({ fetch: api.fetch })}
+      client={client}
       skillId={ID}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onBack={() => undefined}
-    />,
+      editing={editing}
+      onEdit={() => setEditing(true)}
+      onCloseEditor={() => setEditing(false)}
+    />
   );
-  return api;
 }
 
 const openTab = (name: RegExp) => {
@@ -80,7 +90,9 @@ it("an edit is reviewed, naming the agents it reaches, before it is saved", asyn
   ).toEqual(["InstructionsUpdated"]);
   fireEvent.click(screen.getByRole("button", { name: "Update skill" }));
 
-  expect(await screen.findByText("Answer with a table.")).toBeInTheDocument();
+  // #777: saved, the editor closes back to the page, which shows the new version.
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("Answer with a table.")).toBeInTheDocument();
   expect(screen.getByText("Workspace skill · v3")).toBeInTheDocument();
   expect(api.bodies).toEqual([{ ...pick(RESEARCH), instructions: "Answer with a table." }]);
 });
