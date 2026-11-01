@@ -4,7 +4,7 @@ import { createTemporalRunLauncher, postMessage, queueRuns, uploadAttachment } f
 import { FakeAgentRuntime, makeTestDeps, mentionOf, roomWithAgent } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
+import { decodedPayloads, runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
 
 // #709 (c2b): a run whose request went with an image, on the real workflow and activities: the image reaches a model
 // that sees images, and neither it nor the request's files are kept in Temporal's history.
@@ -59,7 +59,8 @@ it("a request's image reaches a model that sees images, and nothing of the files
     await untilStarted(env, request.runId);
     const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
     await handle.result();
-    return JSON.stringify(await handle.fetchHistory());
+    // Decoded: the payloads of the history are encoded, and a search of it as it comes finds no text of them.
+    return JSON.stringify(decodedPayloads(await handle.fetchHistory()));
   });
 
   expect(runtime.calls.map((call) => call.images?.map((image) => image.name))).toEqual([["Board.png"]]);

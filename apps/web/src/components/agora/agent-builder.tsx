@@ -644,7 +644,8 @@ function AgentSummary({
         <dd>{tools === 0 ? "None" : tools}</dd>
       </dl>
       <p className="text-xs leading-normal text-muted-foreground">
-        In a Room, the agent answers when someone mentions it, and uses that Room's Collections.
+        {/* ADR-0082: the knowledge is the agent's, not the Room's. */}
+        In a Room, the agent answers when someone mentions it, with its own knowledge.
       </p>
       {saved && (
         <div className="flex flex-col gap-3 border-t border-border pt-4">

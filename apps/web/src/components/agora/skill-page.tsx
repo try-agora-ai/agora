@@ -18,6 +18,12 @@ type Props = {
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   onBack: () => void;
+  /** #777: the Skill's editor is open over its page, at its own address. */
+  editing: boolean;
+  /** Opens it: Edit. */
+  onEdit: () => void;
+  /** Closes it, back to the page. */
+  onCloseEditor: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -27,10 +33,19 @@ type Props = {
  * Edit and Archive (or Restore), and the tabs Info and Used by. Archiving keeps the Skill working for the agents that
  * have it and takes it out of new choices (#644, ADR-0080). A Skill has no Collections (ADR-0082).
  */
-export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, banner }: Props) {
+export function SkillPage({
+  client,
+  skillId,
+  failureText,
+  onSignedOut,
+  onBack,
+  editing,
+  onEdit,
+  onCloseEditor,
+  banner,
+}: Props) {
   const [skill, setSkill] = useState<SkillResponse | null>(null);
   const [state, setState] = useState<"reading" | "missing" | string>("reading");
-  const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -117,7 +132,7 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
                 </Button>
               ) : (
                 <>
-                  <Button variant="outline" onClick={() => setEditing(true)}>
+                  <Button variant="outline" onClick={onEdit}>
                     Edit
                   </Button>
                   <Button
@@ -181,10 +196,10 @@ export function SkillPage({ client, skillId, failureText, onSignedOut, onBack, b
           skill={skill}
           failureText={failureText}
           onSignedOut={onSignedOut}
-          onClose={() => setEditing(false)}
+          onClose={onCloseEditor}
           onSaved={(saved) => {
-            setEditing(false);
             setSkill(saved);
+            onCloseEditor();
           }}
         />
       )}
