@@ -1,4 +1,5 @@
 import type { CollectionResponse, ConnectionRootListResponse, DataSourceListResponse } from "@agora/contracts";
+import { type ApiClient, fetchConnectionRoots, fetchConnections } from "./api.ts";
 import { type Connection, PROVIDER_NAMES } from "./connections.ts";
 
 import { formatDate } from "./date-format.ts";
@@ -99,11 +100,32 @@ export function collectionFromConnection(
   const what = titles.length <= 2 ? listOf(titles) : `${titles[0]} and ${titles.length - 1} more`;
   const provider = PROVIDER_NAMES[connection.kind];
   const name = (what === "" ? provider : `${provider} · ${what}`).slice(0, NAME_MAX).trimEnd();
-  const sources = dataSources.filter((source) => source.kind === connection.kind && source.name === connection.name);
-  const [source] = sources;
-  if (sources.length !== 1 || source === undefined) return { name, items: [] };
+  const [source, another] = dataSources.filter(
+    (source) => source.kind === connection.kind && source.name === connection.name,
+  );
+  if (source === undefined || another !== undefined) return { name, items: [] };
   return {
     name,
     items: synced.map((root) => ({ dataSourceId: source.id, nodeId: root.id, title: root.title, nodeKind: root.kind })),
   };
+}
+
+/**
+ * #739: the Connection a new Collection starts from and the roots its account sees, or `null` when either cannot be
+ * read and New collection opens empty; `"signed-out"` when the session ended.
+ */
+export async function readConnectionChoice(
+  client: ApiClient,
+  connectionId: string,
+  signal: AbortSignal,
+): Promise<{ connection: Connection; roots: Root[] } | null | "signed-out"> {
+  const [listed, rooted] = await Promise.all([
+    fetchConnections(client, signal),
+    fetchConnectionRoots(client, connectionId, signal),
+  ]);
+  if (!listed.ok && listed.failure === "unauthenticated") return "signed-out";
+  if (!rooted.ok && rooted.failure === "unauthenticated") return "signed-out";
+  const connection = listed.ok ? listed.value.connections.find((one) => one.id === connectionId) : undefined;
+  if (connection === undefined || !rooted.ok) return null;
+  return { connection, roots: rooted.value.roots };
 }

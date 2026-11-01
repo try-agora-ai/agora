@@ -308,7 +308,7 @@ const CONNECTION_ROOTS = {
   },
 };
 
-function renderFromConnection(routes: Parameters<typeof fakeApiFetch>[0]) {
+function renderFromConnection(routes: Parameters<typeof fakeApiFetch>[0], signedOut: string[] = []) {
   const api = fakeApiFetch({
     "/api/library/data-sources": DATA_SOURCES,
     "/api/library/connections": { status: 200, body: { connections: [CONNECTION] } },
@@ -322,7 +322,7 @@ function renderFromConnection(routes: Parameters<typeof fakeApiFetch>[0]) {
       collectionId={null}
       fromConnectionId={CONNECTION.id}
       failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
+      onSignedOut={() => signedOut.push("signed out")}
       onCancel={() => saved.push("cancel")}
       onSaved={(id) => saved.push(id)}
     />,
@@ -376,4 +376,74 @@ it("from a Connection whose first sync has not reached a root yet, creating says
     ),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+});
+
+const refused = (status: number, code: string, detail: string) => ({
+  status,
+  body: { type: "about:blank", title: "Refused", status, code, detail },
+});
+const NODE_GONE = refused(
+  400,
+  "node_not_found",
+  "items: One of the pages or folders chosen is no longer in its data source.",
+);
+
+// fails if: Create Collection reads a Connection it does not start from, or says a Connection's sync is on its way
+it("New collection from Create Collection reads no Connection, and a node gone is said as the API says it", async () => {
+  const { api } = renderEditor({ [NODES]: NOTION_ROOTS, "POST /api/collections": NODE_GONE });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Expand Notion" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Product wiki" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Docs" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
+
+  expect(await screen.findByText("One of the pages or folders chosen is no longer in its data source.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(wasRead(api.requests, "/api/library/connections")).toBe(false);
+});
+
+// fails if: a refusal without a field loses its message, or is taken for the Connection's sync on its way
+it("a refusal that names no field shows its message, without Try again", async () => {
+  renderFromConnection({ "POST /api/collections": refused(403, "forbidden", "Only Owners manage Collections.") });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Create collection" }));
+
+  expect(await screen.findByText("Only Owners manage Collections.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
+// fails if: the session ending while the Connection is read is not followed by going to sign in
+it("from a Connection, a session that ended while reading it signs out", async () => {
+  const signedOut: string[] = [];
+  renderFromConnection(
+    { [`/api/library/connections/${CONNECTION.id}/roots`]: refused(401, "unauthorized", "Sign in again.") },
+    signedOut,
+  );
+
+  await waitFor(() => expect(signedOut).toEqual(["signed out"]));
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+});
+
+// fails if: with the Library down, New collection from a Connection breaks instead of offering to try again
+it("from a Connection with the Library down, New collection says so with Try again", async () => {
+  renderFromConnection({
+    "/api/library/data-sources": refused(503, "library_unavailable", "The Library did not answer."),
+  });
+
+  expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+});
+
+// fails if: the form shows before what the Connection syncs is picked, so what is typed meanwhile is replaced
+it("from a Connection, the form waits for what the Connection syncs", async () => {
+  let answer: (reply: { status: number; body: unknown }) => void = () => undefined;
+  renderFromConnection({
+    [`/api/library/connections/${CONNECTION.id}/roots`]: new Promise((resolve) => {
+      answer = resolve;
+    }),
+  });
+
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull());
+  answer(CONNECTION_ROOTS);
+  expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Notion · Product wiki and Meeting notes");
 });

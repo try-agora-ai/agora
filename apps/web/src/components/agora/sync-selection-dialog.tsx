@@ -11,7 +11,7 @@ import {
   fetchConnectionRoots,
   selectConnectionRoots,
 } from "@/lib/api.ts";
-import { andList, type Connection, countText, PROVIDER_NAMES, rootsText } from "@/lib/connections.ts";
+import { type Connection, countText, PROVIDER_NAMES, rootsText } from "@/lib/connections.ts";
 import { FormDialog } from "./form-dialog.tsx";
 import { SyncOption } from "./sync-option.tsx";
 
@@ -249,13 +249,10 @@ export function SyncSelectionDialog({
         onSubmit={onCreateCollection}
         submittingText=""
         submitting={false}
-        dirty={false}
         submitError={null}
       >
         <p className="text-13 leading-normal text-muted-foreground">
-          {`A Collection of it starts with ${andList(
-            (roots ?? []).filter((root) => chosen.includes(root.id)).map((root) => root.title),
-          )} picked. You can add from other Connections there.`}
+          New collection opens with what you chose picked. You can add from other Connections there.
         </p>
       </FormDialog>
     );

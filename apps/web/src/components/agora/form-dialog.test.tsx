@@ -48,3 +48,35 @@ it.each([
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(opener).toHaveFocus());
 });
+
+// fails if: the button that closes without submitting does not take the name it is given, or a dialog with nothing to
+// submit does not say Close
+it.each([
+  [{ cancelLabel: "Not now" }, ["Not now", "Create"]],
+  [{}, ["Cancel", "Create"]],
+  [{ closeOnly: true }, ["Close"]],
+])("with %j the footer reads %j", (props, labels) => {
+  render(
+    <FormDialog
+      open
+      onClose={() => undefined}
+      title="Done"
+      description="It is done."
+      submitLabel="Create"
+      onSubmit={() => undefined}
+      submittingText=""
+      submitting={false}
+      dirty={false}
+      submitError={null}
+      {...props}
+    >
+      <p>Body</p>
+    </FormDialog>,
+  );
+  const footer = within(screen.getByRole("dialog")).getByText("Body").parentElement?.lastElementChild;
+  expect(
+    within(footer as HTMLElement)
+      .getAllByRole("button")
+      .map((button) => button.textContent),
+  ).toEqual(labels);
+});

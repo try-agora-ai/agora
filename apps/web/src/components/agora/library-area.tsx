@@ -118,7 +118,6 @@ export function LibraryArea({
     case "new-collection":
       return (
         <CollectionEditor
-          key={route.fromConnectionId ?? "new"}
           {...common}
           collectionId={null}
           fromConnectionId={route.fromConnectionId}

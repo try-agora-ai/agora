@@ -29,6 +29,7 @@ it.each([
   ["/library/collections/new/from/connection_1", { kind: "new-collection", fromConnectionId: "connection_1" }],
   ["/library/collections/new/from/connection_1/", { kind: "new-collection", fromConnectionId: "connection_1" }],
   ["/library/collections/new/from/", { kind: "home" }],
+  ["/shared/library/collections/new/from/connection_1", { kind: "home" }],
   ["/library/collections/new/from/connection_1/edit", { kind: "home" }],
 ])("%s is %j", (path, route) => {
   expect(routeOf(path)).toEqual(route);

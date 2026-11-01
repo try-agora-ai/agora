@@ -12,13 +12,11 @@ import {
   type CollectionRefusal,
   createCollection,
   fetchCollection,
-  fetchConnectionRoots,
-  fetchConnections,
   fetchDataSources,
   renameCollection,
   setCollectionItems,
 } from "@/lib/api.ts";
-import { collectionFromConnection, itemPath } from "@/lib/collections.ts";
+import { collectionFromConnection, itemPath, readConnectionChoice } from "@/lib/collections.ts";
 import { PROVIDER_NAMES } from "@/lib/connections.ts";
 import { cn } from "@/lib/utils.ts";
 import { CollectionTree, type Picked, togglePicked } from "./collection-tree.tsx";
@@ -31,7 +29,7 @@ type Props = {
   client: ApiClient;
   /** `null` creates a Collection; an id edits it. */
   collectionId: string | null;
-  /** #739: a new Collection starts from what this Connection syncs, after choosing it. */
+  /** #739: a new Collection starts from what this Connection syncs, after choosing it; only with `collectionId` null. */
   fromConnectionId?: string | null;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
@@ -68,13 +66,9 @@ export function CollectionEditor({
   onSaved,
   banner,
 }: Props) {
-  const startsFrom = collectionId === null ? fromConnectionId : null;
   const [dataSources, setDataSources] = useState<DataSource[] | null>(null);
-  // #739: the provider of the Connection the Collection starts from, once what it syncs is picked; until then the
-  // form waits, so nothing typed is replaced.
-  const [startedFrom, setStartedFrom] = useState<{ provider: string } | null | "starting">(
-    startsFrom === null ? null : "starting",
-  );
+  // #739: the provider of the Connection the Collection started from, whose first sync may not have reached the Library.
+  const [startedFrom, setStartedFrom] = useState<string | null>(null);
   const [original, setOriginal] = useState<CollectionResponse | null>(null);
   const [loadError, setLoadError] = useState<Failure | null>(null);
   // #652: Try again reads the page again.
@@ -103,35 +97,24 @@ export function CollectionEditor({
   useEffect(() => {
     const controller = new AbortController();
     let current = true;
-    const sources = fetchDataSources(client, controller.signal);
-    void sources.then((result) => {
+    // #739: the form shows once what the Connection syncs is picked too, so nothing typed is replaced. Without the
+    // Connection or its roots, New collection opens empty, as from Create Collection.
+    const choice = fromConnectionId === null ? null : readConnectionChoice(client, fromConnectionId, controller.signal);
+    void Promise.all([fetchDataSources(client, controller.signal), choice]).then(([result, chosen]) => {
       if (!current) return;
+      if (chosen === "signed-out") {
+        onSignedOut();
+        return;
+      }
+      if (result.ok && chosen !== null) {
+        const start = collectionFromConnection(chosen.connection, chosen.roots, result.value.dataSources);
+        setName(start.name);
+        setPicked(start.items.map((item) => ({ ...item, ancestors: null })));
+        setStartedFrom(PROVIDER_NAMES[chosen.connection.kind]);
+      }
       if (result.ok) setDataSources(result.value.dataSources);
       else setLoadError(failureOf(result.failure));
     });
-    if (startsFrom !== null) {
-      void Promise.all([
-        sources,
-        fetchConnections(client, controller.signal),
-        fetchConnectionRoots(client, startsFrom, controller.signal),
-      ]).then(([sourced, listed, rooted]) => {
-        if (!current) return;
-        if ([sourced, listed, rooted].some((result) => !result.ok && result.failure === "unauthenticated")) {
-          onSignedOut();
-          return;
-        }
-        const connection = listed.ok ? listed.value.connections.find((one) => one.id === startsFrom) : undefined;
-        // Without the Connection or what it syncs, New collection opens empty, as from Create Collection.
-        if (!sourced.ok || !rooted.ok || connection === undefined) {
-          setStartedFrom(null);
-          return;
-        }
-        const start = collectionFromConnection(connection, rooted.value.roots, sourced.value.dataSources);
-        setName(start.name);
-        setPicked(start.items.map((item) => ({ ...item, ancestors: null })));
-        setStartedFrom({ provider: PROVIDER_NAMES[connection.kind] });
-      });
-    }
     if (collectionId !== null) {
       void fetchCollection(client, collectionId, controller.signal).then((result) => {
         if (!current) return;
@@ -152,7 +135,7 @@ export function CollectionEditor({
       controller.abort();
       current = false;
     };
-  }, [client, collectionId, startsFrom, failureOf, onSignedOut, attempt]);
+  }, [client, collectionId, fromConnectionId, failureOf, onSignedOut, attempt]);
 
   function readAgain() {
     setLoadError(null);
@@ -210,8 +193,8 @@ export function CollectionEditor({
   function refusalOf(result: CollectionRefusal | { ok: false; failure: ApiFailure }) {
     if (result.failure === "refused") {
       // #739: right after the sync starts, what it syncs reaches the Library with its first documents.
-      if (result.code === "node_not_found" && typeof startedFrom === "object" && startedFrom !== null) {
-        const message = `${startedFrom.provider} is still syncing what you chose. Try again once its first documents show on the Connection.`;
+      if (result.code === "node_not_found" && startedFrom !== null) {
+        const message = `${startedFrom} is still syncing what you chose. Try again once its first documents show on the Connection.`;
         return { field: null, message, retry: true };
       }
       return { field: result.field, message: result.message, retry: false };
@@ -221,7 +204,7 @@ export function CollectionEditor({
   }
 
   const editing = collectionId !== null;
-  const ready = dataSources !== null && (!editing || original !== null) && startedFrom !== "starting";
+  const ready = dataSources !== null && (!editing || original !== null);
   return (
     // #475: an editor, whose first field takes the focus when a move opens it.
     <form data-editor onSubmit={save} noValidate className="flex h-svh flex-col gap-5 overflow-y-auto px-7 pt-4 pb-5">

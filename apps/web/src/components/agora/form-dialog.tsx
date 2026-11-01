@@ -21,8 +21,8 @@ type Props = {
   /** Shown above the actions while the submission is on its way, e.g. "Creating…". */
   submittingText: string;
   submitting: boolean;
-  /** Something was typed: a click outside would lose it, so only Esc and Cancel close. */
-  dirty: boolean;
+  /** Something was typed: a click outside would lose it, so only Esc and Cancel close. Absent, nothing can be typed. */
+  dirty?: boolean;
   /** Why the last submission failed, shown above the actions; the form keeps what was typed. */
   submitError: string | null;
   /** Small (440) for one or two fields, Medium (560) for a list with search (docs/DESIGN.md, "Tamanhos"). */

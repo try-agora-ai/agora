@@ -1431,3 +1431,52 @@ it("Add Connection offers Reconnect for a Connection that needs it, and keeps a 
   expect(api.requests).toContain(`POST /api/library/connections/${NOTION.id}/reconnect`);
   expect(visited).toEqual([authorizationUrl]);
 });
+
+// fails if: the end of Edit selection on a Connection's page does not lead to a Collection of that Connection
+it("on a Connection's page, the end of Edit selection leads to New collection from that Connection", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+      [`/api/library/connections/${NOTION.id}/roots`]: [ROOTS, ROOTS, CHOSEN],
+      [`PUT /api/library/connections/${NOTION.id}/selection`]: { status: 202, body: SYNCING },
+      "/api/library/data-sources": {
+        status: 200,
+        body: { dataSources: [{ id: NOTION_SOURCE, name: "Notion", kind: "notion" }] },
+      },
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit selection" }));
+  const dialog = await screen.findByRole("dialog", { name: "Choose what to sync from Notion" });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Product wiki" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Start syncing" }));
+  const end = await screen.findByRole("dialog", { name: "Syncing from Notion" });
+  fireEvent.click(within(end).getByRole("button", { name: "Create a Collection from it" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/collections/new/from/${NOTION.id}`));
+  expect(await screen.findByRole("heading", { level: 1, name: "New collection" })).toBeVisible();
+});
+
+// fails if: an Owner's empty Collections does not lead to Connections
+it("an Owner's empty Collections leads to Connections", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+    },
+    "/library/collections",
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Go to Connections" }));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/connections"));
+  expect(await screen.findByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
+});
