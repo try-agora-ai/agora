@@ -35,7 +35,7 @@ import {
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
-import { problem } from "../http/problem.ts";
+import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { metisBodyLimit, metisProblem } from "./metis.problems.ts";
 
