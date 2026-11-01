@@ -101,6 +101,7 @@ export {
   renameCollection,
   replaceToolToken,
   requestAccess,
+  requestAgentAccess,
   restoreSkill,
   retireTool,
   revokeAccess,
@@ -119,7 +120,7 @@ export {
   uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";
-export { type AgoraHelpPages, assistAgent, writeAgentAssist } from "./modules/metis/index.ts";
+export { type AgoraHelpPages, assistAgent, assistSkill, writeAgentAssist } from "./modules/metis/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,

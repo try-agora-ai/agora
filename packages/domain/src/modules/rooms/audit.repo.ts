@@ -119,7 +119,8 @@ export async function listAccessEntries(db: Db, auth: AuthContext, collectionId:
 }
 
 /**
- * #303: appends one `access.requested` entry per Collection of an admin's request for a person's access, keyed by the
+ * #303: appends one `access.requested` entry per Collection of an admin's request for a person's access to a Room's
+ * entry (`roomId`), or (#756) of a person's request for themself to an agent's Collections (`agentId`), keyed by the
  * request's `eventId`. The unique key on the workspace, the `eventId` and the Collection refuses a second write of
  * the same request; the caller looks for it first, by `holdAccessRequest`, to answer a resend or refuse a conflict.
  */
@@ -128,12 +129,11 @@ export async function insertAccessRequest(
   auth: AuthContext,
   values: {
     eventId: string;
-    roomId: string;
     subjectId: string;
     collectionIds: string[];
     ids: string[];
     createdAt: Date;
-  },
+  } & ({ roomId: string } | { agentId: string }),
 ): Promise<void> {
   await tx.insert(auditEntry).values(
     values.collectionIds.map((collectionId, index) => {
@@ -144,7 +144,7 @@ export async function insertAccessRequest(
         workspaceId: auth.workspaceId,
         type: "access.requested",
         actorId: auth.userId,
-        roomId: values.roomId,
+        ...("roomId" in values ? { roomId: values.roomId } : { agentId: values.agentId }),
         collectionId,
         subjectId: values.subjectId,
         eventId: values.eventId,
@@ -154,14 +154,23 @@ export async function insertAccessRequest(
   );
 }
 
-/** #303: the entries of the access request sent with `eventId`, if any: the Room, the person and each Collection. */
+/**
+ * #303: the entries of the access request sent with `eventId`, if any: the Room or (#756) the agent, the person and
+ * each Collection.
+ */
 export async function findAccessRequest(
   db: Db | Tx,
   auth: AuthContext,
   eventId: string,
-): Promise<Array<{ roomId: string; subjectId: string; collectionId: string }>> {
+): Promise<Array<{ roomId: string | null; agentId: string | null; subjectId: string; collectionId: string }>> {
   const rows = await db
-    .select({ roomId: auditEntry.roomId, subjectId: auditEntry.subjectId, collectionId: auditEntry.collectionId })
+    .select({
+      roomId: auditEntry.roomId,
+      agentId: auditEntry.agentId,
+      // audit_entry_subject_check: an access request always has its Collection and subject, and its Room or its agent.
+      subjectId: sql<string>`${auditEntry.subjectId}`,
+      collectionId: sql<string>`${auditEntry.collectionId}`,
+    })
     .from(auditEntry)
     .where(
       and(
@@ -171,13 +180,7 @@ export async function findAccessRequest(
       ),
     )
     .orderBy(asc(auditEntry.collectionId));
-  return rows.map((row) => {
-    // audit_entry_subject_check: an access request always has its Room, Collection and subject.
-    if (row.roomId === null || row.subjectId === null || row.collectionId === null) {
-      throw new Error("audit_entry has an access request without its Room, Collection or subject");
-    }
-    return { roomId: row.roomId, subjectId: row.subjectId, collectionId: row.collectionId };
-  });
+  return rows;
 }
 
 /**
