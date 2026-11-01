@@ -168,7 +168,7 @@ export function createRedis(options: CreateRedisOptions): Redis {
       await client.ping();
     },
     async countInWindow(key, windowSeconds) {
-      await firstAttempt;
+      // A MULTI waits for the connection by itself: it is not refused as offline.
       const name = `${options.keyPrefix ?? ""}${key}`;
       // SET NX EX opens the window with its expiry in one command; INCR keeps that expiry. An INCR followed by
       // EXPIRE would leave a key without expiry if the process stopped between the two, blocking it forever.
@@ -193,7 +193,7 @@ export function createRedis(options: CreateRedisOptions): Redis {
       await client.set(prefixed(key), value, { condition: "XX", expiration: { type: "EX", value: seconds } });
     },
     async addToExpiringSet(key, member, expiresAtMs, keyTtlMs) {
-      await firstAttempt;
+      // A MULTI waits for the connection by itself: it is not refused as offline.
       const name = prefixed(key);
       // The key's expiry is set with the add, so a set never stays without expiry.
       const [added] = await client
