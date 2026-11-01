@@ -8,11 +8,14 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
 import { createAgent, editAgent } from "../agents/index.ts";
+import { findActiveRoles } from "../identity/index.ts";
+import { missingCollections } from "../policy/index.ts";
 import {
   addRoomAgent,
   addRoomMember,
   createRoom,
   findRoomAgentStatus,
+  listActiveMemberIds,
   listRoomAgentIds,
   listRoomEvents,
   postMessage,
@@ -21,7 +24,8 @@ import { beginGeneration, changeRunState, postRunReply, queueRuns } from "../run
 import { createCollection } from "./create-collection.ts";
 import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
-import { listRoomCollectionRecords } from "./room-collections.repo.ts";
+import { findGrantedCollectionIds } from "./grants.repo.ts";
+import { listAgentRoomCollectionIds, listRoomCollectionRecords } from "./room-collections.repo.ts";
 
 // #757 (ADR-0082): a change of an agent's knowledge is never refused because of a Room: each of its Rooms follows it,
 // or suspends the agent where a member does not read what it would bring, until an edit brings it back.
@@ -258,4 +262,33 @@ it("an edit writes only in the Rooms of its own workspace", async () => {
 
   expect(await lastSeq(deps, other, theirs)).toBe(seq);
   expect(await collectionsIn(deps, owner, rooms.launch)).toEqual([pricing]);
+});
+
+/** Every active member of the Room reads every Collection an active agent of it keeps there (ADR-0082). */
+async function everyoneReadsTheAgents(deps: TestDeps, owner: AuthContext, roomId: string) {
+  const members = await deps.db.transaction((tx) => listActiveMemberIds(tx, owner, roomId));
+  const roles = await findActiveRoles(deps.db, owner, members);
+  for (const agentId of await listRoomAgentIds(deps.db, owner, roomId)) {
+    const kept = await listAgentRoomCollectionIds(deps.db, owner, roomId, agentId);
+    for (const userId of members) {
+      const granted = await findGrantedCollectionIds(deps.db, owner, userId);
+      const person = { role: roles.get(userId) ?? null, grantedCollectionIds: granted };
+      if (missingCollections(person, kept).length > 0) return false;
+    }
+  }
+  return true;
+}
+
+// fails if: after some edit, an active agent keeps in a Room a Collection an active member there does not read
+it("after each edit of a sequence, every active member reads what every active agent keeps in every Room", async () => {
+  const deps = newDeps();
+  const { owner, sales, pricing, agentId, rooms } = await acme(deps);
+  const sequence = [[pricing], [sales, pricing], [sales], [], [pricing, sales], [sales]];
+  const held: boolean[] = [];
+  for (const collectionIds of sequence) {
+    expect((await knowing(deps, owner, agentId, collectionIds)).ok).toBe(true);
+    for (const roomId of Object.values(rooms)) held.push(await everyoneReadsTheAgents(deps, owner, roomId));
+  }
+
+  expect(held).toEqual(Array.from({ length: sequence.length * 3 }, () => true));
 });
