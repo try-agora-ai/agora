@@ -1,7 +1,7 @@
 import type { AgentResponse } from "@agora/contracts";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { NO_ROOMS, ROOM_A, renderApp, SIGNED_IN, USER } from "@/testing/render-app.tsx";
+import { NO_ROOMS, ROOM_A, renderApp, SIGNED_IN, USER, WORKSPACE } from "@/testing/render-app.tsx";
 
 // #431: the editor of an agent is a page, as the builder of the Dust (ADR-0079): the form on the left, the agent's
 // summary on the right, and "Review changes" before saving an agent that exists.
@@ -52,6 +52,8 @@ function renderEditor(path: string, routes: Parameters<typeof renderApp>[0] = {}
       "/api/agents/models": MODELS,
       "/api/agents/tools": { status: 200, body: { tools: [LINEAR] } },
       "/api/agents/skills": { status: 200, body: { skills: [] } },
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
       ...routes,
     },
     path,
@@ -405,6 +407,8 @@ it("the editor adds a skill and removes an archived one, and the review lists th
   const { api } = renderEditor(EDIT_PATH, {
     "/api/agents": catalog([withOld]),
     "/api/agents/skills": { status: 200, body: { skills: [RESEARCH] } },
+    "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+    "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
     [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
     [`PUT /api/agents/${ATLAS.id}`]: {
       status: 200,
@@ -428,4 +432,159 @@ it("the editor adds a skill and removes an archived one, and the review lists th
 
   await waitFor(() => expect(api.bodies).toHaveLength(1));
   expect(api.bodies[0]).toMatchObject({ skillIds: [RESEARCH.id] });
+});
+
+// #756 (ADR-0082): the agent's knowledge, picked in Add knowledge.
+
+const collectionOf = (id: string, name: string) => ({
+  id: `collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a6${id}`,
+  name,
+  items: [],
+  createdAt: "2026-10-31T09:00:00.000Z",
+  canManage: true,
+  peopleWithAccess: null,
+  roomCount: null,
+});
+const PLAYBOOK = collectionOf("a1", "Sales playbook");
+const DOCS = collectionOf("a2", "Product docs");
+const READS = { status: 200, body: { collections: [PLAYBOOK, DOCS], canCreate: true } };
+const KNOWS: AgentResponse = { ...ATLAS, collections: [{ id: PLAYBOOK.id, name: "Sales playbook" }] };
+
+// fails if: adding and removing Collections does not mark Unsaved changes, the review leaves them out, or the save does
+// not send them
+it("adding and removing Collections marks unsaved changes, and Review changes saves them", async () => {
+  const { api } = renderEditor(EDIT_PATH, {
+    "/api/agents": catalog([KNOWS]),
+    "/api/collections": READS,
+    [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`PUT /api/agents/${ATLAS.id}`]: {
+      status: 200,
+      body: { ...KNOWS, version: 4, collections: [{ id: DOCS.id, name: "Product docs" }] },
+    },
+  });
+  const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+  expect(await within(block).findByRole("listitem", { name: "Sales playbook" })).toBeVisible();
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+
+  fireEvent.click(within(block).getByRole("button", { name: "Add knowledge" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add knowledge" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Product docs" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add knowledge" }));
+  fireEvent.click(within(block).getByRole("button", { name: "Remove Sales playbook" }));
+  expect(within(editor()).getByText("Unsaved changes")).toBeVisible();
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
+
+  const review = await screen.findByRole("dialog", { name: "Review changes" });
+  expect(
+    within(within(review).getByRole("list", { name: "What changed" }))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual(["KnowledgeAdded: Product docs · Removed: Sales playbook"]);
+  fireEvent.click(within(review).getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(api.bodies).toHaveLength(1));
+  expect(api.bodies[0]).toEqual({
+    name: "Atlas",
+    description: "Summarizes the Room",
+    instructions: "Be brief.",
+    model: "gpt-5",
+    collectionIds: [DOCS.id],
+  });
+});
+
+// fails if: a Collection the agent knows and the list no longer has is named by its id in the review
+it("the review names a Collection the list could not give by the agent's name for it", async () => {
+  renderEditor(EDIT_PATH, {
+    "/api/agents": catalog([KNOWS]),
+    "/api/collections": {
+      status: 503,
+      body: { type: "about:blank", title: "Unavailable", status: 503, code: "unavailable" },
+    },
+    [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+  });
+  const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+  fireEvent.click(await within(block).findByRole("button", { name: "Remove Sales playbook" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
+
+  const review = await screen.findByRole("dialog", { name: "Review changes" });
+  expect(within(review).getByText("Removed: Sales playbook")).toBeVisible();
+});
+
+// fails if: someone who does not read every Collection of the agent can save it (ADR-0082)
+it("an agent with knowledge the person cannot read cannot be saved", async () => {
+  renderEditor(EDIT_PATH, { "/api/agents": catalog([{ ...ATLAS, hiddenCollectionCount: 1 }]) });
+  await screen.findByRole("form", { name: "Edit Atlas" });
+
+  type("Instructions", "Answer in one sentence.");
+
+  expect(within(editor()).getByText("Unsaved changes")).toBeVisible();
+  expect(within(editor()).getByRole("button", { name: "Review changes" })).toBeDisabled();
+  expect(await within(editor()).findByText(/^Needs access you don't have/)).toBeVisible();
+});
+
+// fails if: the API's refusal of the Collections does not show in the block, or the contract's limit is not checked
+// before saving
+it("a refusal of the Collections shows in the block, and more than 20 are refused before saving", async () => {
+  const many = Array.from({ length: 21 }, (_, i) =>
+    collectionOf(`${String(i).padStart(2, "0")}`, `Collection ${i + 1}`),
+  );
+  const { api } = renderEditor(EDIT_PATH, {
+    "/api/collections": { status: 200, body: { collections: many, canCreate: true } },
+  });
+  const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+  fireEvent.click(await within(block).findByRole("button", { name: "Add knowledge" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add knowledge" });
+  for (const collection of many) fireEvent.click(within(dialog).getByRole("button", { name: collection.name }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add knowledge" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
+
+  expect(await within(block).findByRole("alert")).toHaveTextContent("Choose at most 20 Collections.");
+  expect(api.bodies).toEqual([]);
+  // Taking one away clears what was said.
+  fireEvent.click(within(block).getByRole("button", { name: "Remove Collection 1" }));
+  expect(within(block).queryByRole("alert")).toBeNull();
+});
+
+// fails if: the API's refusal of a Collection does not go back to the block
+it("the API's refusal of a Collection shows in the block", async () => {
+  renderEditor(EDIT_PATH, {
+    "/api/collections": READS,
+    [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    [`PUT /api/agents/${ATLAS.id}`]: {
+      status: 422,
+      body: {
+        type: "about:blank",
+        title: "A Collection is not available",
+        status: 422,
+        code: "validation_failed",
+        detail: "collectionIds: Choose Collections of this workspace that were not removed.",
+      },
+    },
+  });
+  const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+  fireEvent.click(await within(block).findByRole("button", { name: "Add knowledge" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add knowledge" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Product docs" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add knowledge" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review changes" })).getByRole("button", { name: "Save" }),
+  );
+
+  expect(await within(block).findByText("Choose Collections of this workspace that were not removed.")).toBeVisible();
+  expect(within(block).getByRole("listitem", { name: "Product docs" })).toBeVisible();
+});
+
+// fails if: the data sources, an Owner's to read, are asked for someone else, or not for an Owner
+it.each([
+  ["owner", true],
+  ["member", false],
+] as const)("as %s, the editor reads the data sources: %s", async (role, reads) => {
+  const { api } = renderEditor("/library/agents/new", {
+    "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role } } },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  await waitFor(() => expect(api.requests).toContain("GET /api/collections"));
+
+  expect(api.requests.includes("GET /api/library/data-sources")).toBe(reads);
 });

@@ -36,6 +36,8 @@ it("with no agents, the home of Work offers Create your first agent, which opens
     "/api/agents/models": MODELS,
     "/api/agents/tools": NO_TOOLS,
     "/api/agents/skills": { status: 200, body: { skills: [] } },
+    "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+    "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
   });
 
   await screen.findByRole("heading", { level: 2, name: "No Rooms yet" });
@@ -81,6 +83,8 @@ it("an empty Room of a workspace without agents offers Create your first agent, 
       "/api/agents/models": MODELS,
       "/api/agents/tools": NO_TOOLS,
       "/api/agents/skills": { status: 200, body: { skills: [] } },
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
     },
     `/rooms/${ROOM_A.id}`,
   );
@@ -120,6 +124,8 @@ it("closing New agent opened by the offer goes back to Library → Agents", asyn
       "/api/agents/models": MODELS,
       "/api/agents/tools": NO_TOOLS,
       "/api/agents/skills": { status: 200, body: { skills: [] } },
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
     },
     "/library/agents/new",
   );

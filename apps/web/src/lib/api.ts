@@ -867,7 +867,15 @@ type AgentField = keyof AgentBody;
 /** A change the API refused, with the field it is about (`null` when it is about no field) and the message to show. */
 export type AgentRefusal = { ok: false; failure: "refused"; field: AgentField | null; message: string };
 
-const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model", "toolIds", "skillIds"];
+const AGENT_FIELDS: readonly AgentField[] = [
+  "name",
+  "description",
+  "instructions",
+  "model",
+  "toolIds",
+  "skillIds",
+  "collectionIds",
+];
 
 async function agentChange(
   request: () => Promise<Response>,

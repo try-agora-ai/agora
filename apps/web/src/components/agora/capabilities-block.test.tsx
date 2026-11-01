@@ -2,7 +2,7 @@ import type { AgentResponse } from "@agora/contracts";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { expect, it } from "vitest";
-import { SKILLS_PATH, TOOLS_PATH } from "@/lib/route.ts";
+import { COLLECTIONS_PATH, SKILLS_PATH, TOOLS_PATH } from "@/lib/route.ts";
 import { type Capabilities, CapabilitiesBlock } from "./capabilities-block.tsx";
 
 // #740: the agent's Skills and Tools in one block, "Capabilities and knowledge", as Dust's
@@ -47,13 +47,18 @@ const ATLAS: AgentResponse = {
 
 type Props = ComponentProps<typeof CapabilitiesBlock>;
 
-function Block({ initial = { toolIds: [], skillIds: [] }, ...props }: Partial<Props> & { initial?: Capabilities }) {
+function Block({
+  initial = { toolIds: [], skillIds: [], collectionIds: [] },
+  ...props
+}: Partial<Props> & { initial?: Capabilities }) {
   const [selected, setSelected] = useState(initial);
   return (
     <>
       <CapabilitiesBlock
         tools={[LINEAR, SUPPORT]}
         skills={[RESEARCH, NOTES]}
+        collections={[]}
+        dataSources={null}
         agent={null}
         selected={selected}
         onChange={setSelected}
@@ -117,22 +122,9 @@ it("keeps the logos out of the focus order and of what a screen reader names", (
   expect(strip.querySelectorAll("a, button, input, [tabindex]")).toHaveLength(0);
 });
 
-// fails if: Add knowledge saves something, or says nothing when pressed
-it("Add knowledge says it is coming soon and changes nothing", () => {
-  render(<Block />);
-
-  fireEvent.click(within(block()).getByRole("button", { name: "Add knowledge" }));
-
-  expect(within(block()).getByRole("status")).toHaveTextContent("Knowledge for agents is coming soon.");
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByLabelText("Tools picked")).toHaveTextContent("");
-  expect(screen.getByLabelText("Skills picked")).toHaveTextContent("");
-  expect(within(block()).queryByText(/Room/)).toBeNull();
-});
-
 // fails if: the chosen Skills and Tools do not show as cards, with what each says, or the buttons stay in the body
 it("with capabilities chosen, shows a card for each and the buttons in the header", () => {
-  render(<Block initial={{ toolIds: [LINEAR.id, SUPPORT.id], skillIds: [RESEARCH.id] }} />);
+  render(<Block initial={{ toolIds: [LINEAR.id, SUPPORT.id], skillIds: [RESEARCH.id], collectionIds: [] }} />);
 
   expect(cards()).toEqual(["Customer research", "Linear", "Support desk"]);
   expect(block().querySelector('[data-slot="skeleton"]')).toBeNull();
@@ -153,7 +145,9 @@ it("with capabilities chosen, shows a card for each and the buttons in the heade
 
 // fails if: removing a card leaves the capability on the agent's draft, or takes another with it
 it("removing a card takes the capability off the draft", () => {
-  render(<Block initial={{ toolIds: [LINEAR.id, SUPPORT.id], skillIds: [RESEARCH.id, NOTES.id] }} />);
+  render(
+    <Block initial={{ toolIds: [LINEAR.id, SUPPORT.id], skillIds: [RESEARCH.id, NOTES.id], collectionIds: [] }} />,
+  );
 
   fireEvent.click(within(block()).getByRole("button", { name: "Remove Linear" }));
   fireEvent.click(within(block()).getByRole("button", { name: "Remove Customer research" }));
@@ -165,7 +159,9 @@ it("removing a card takes the capability off the draft", () => {
 
 // fails if: an archived Skill the agent has is hidden, unnamed or not removable
 it("an archived Skill the agent has shows as a card, to be removed", () => {
-  render(<Block agent={{ ...ATLAS, skills: [OLD] }} initial={{ toolIds: [], skillIds: [OLD.id] }} />);
+  render(
+    <Block agent={{ ...ATLAS, skills: [OLD] }} initial={{ toolIds: [], skillIds: [OLD.id], collectionIds: [] }} />,
+  );
 
   expect(card("Old notes")).toHaveTextContent(/^Old notesArchived · keeps working for this agent$/);
   fireEvent.click(within(block()).getByRole("button", { name: "Remove Old notes" }));
@@ -180,7 +176,7 @@ it("when the lists are not read, the agent's capabilities keep their names and t
       tools="failed"
       skills="failed"
       agent={{ ...ATLAS, tools: [{ id: LINEAR.id, name: "Linear" }], skills: [{ ...RESEARCH, archived: false }] }}
-      initial={{ toolIds: [LINEAR.id, unknown], skillIds: [RESEARCH.id] }}
+      initial={{ toolIds: [LINEAR.id, unknown], skillIds: [RESEARCH.id], collectionIds: [] }}
     />,
   );
 
@@ -200,7 +196,7 @@ it("when the lists are not read, the agent's capabilities keep their names and t
 
 // fails if: a Skill the agent no longer has a name for shows a blank card
 it("a Skill named nowhere shows by its id", () => {
-  render(<Block skills="failed" agent={ATLAS} initial={{ toolIds: [], skillIds: [NOTES.id] }} />);
+  render(<Block skills="failed" agent={ATLAS} initial={{ toolIds: [], skillIds: [NOTES.id], collectionIds: [] }} />);
 
   expect(cards()).toEqual([NOTES.id]);
   expect(within(block()).getAllByRole("alert")).toHaveLength(1);
@@ -211,7 +207,7 @@ it.each([
   ["Tools", { tools: undefined }],
   ["Skills", { skills: undefined }],
 ])("while the %s are read, shows only a placeholder", (_, lists) => {
-  render(<Block {...lists} initial={{ toolIds: [LINEAR.id], skillIds: [] }} />);
+  render(<Block {...lists} initial={{ toolIds: [LINEAR.id], skillIds: [], collectionIds: [] }} />);
 
   expect(block().querySelector('[data-slot="skeleton"]')).not.toBeNull();
   expect(within(block()).queryByRole("button")).toBeNull();
@@ -225,7 +221,7 @@ it("while saving, its buttons are disabled", () => {
   for (const button of within(block()).getAllByRole("button")) expect(button).toBeDisabled();
   unmount();
 
-  render(<Block disabled initial={{ toolIds: [LINEAR.id], skillIds: [] }} />);
+  render(<Block disabled initial={{ toolIds: [LINEAR.id], skillIds: [], collectionIds: [] }} />);
   for (const button of within(block()).getAllByRole("button")) expect(button).toBeDisabled();
 });
 
@@ -255,7 +251,7 @@ const pressed = (dialog: HTMLElement) =>
 
 // fails if: the catalog does not filter by All, Skills and Tools, or offers what the agent already has
 it("Add capabilities filters by All, Skills and Tools, leaving out what the agent has", () => {
-  render(<Block initial={{ toolIds: [SUPPORT.id], skillIds: [NOTES.id] }} />);
+  render(<Block initial={{ toolIds: [SUPPORT.id], skillIds: [NOTES.id], collectionIds: [] }} />);
   const dialog = openCatalog();
 
   expect(pressed(dialog)).toEqual(["All"]);
@@ -290,7 +286,9 @@ it("Add capabilities searches by name", () => {
 
 // fails if: a catalog left with nothing to add says nothing, or speaks of a search nobody typed
 it("Add capabilities says when the agent already has everything", () => {
-  render(<Block initial={{ toolIds: [LINEAR.id, SUPPORT.id], skillIds: [RESEARCH.id, NOTES.id] }} />);
+  render(
+    <Block initial={{ toolIds: [LINEAR.id, SUPPORT.id], skillIds: [RESEARCH.id, NOTES.id], collectionIds: [] }} />,
+  );
   const dialog = openCatalog();
 
   expect(offered(dialog)).toEqual([]);
@@ -360,4 +358,221 @@ it("with nothing in the workspace, the catalog tells a member who adds them, wit
 
   expect(within(dialog).queryAllByRole("link")).toEqual([]);
   expect(within(dialog).getByText("No skills or tools in Acme yet. An Owner adds them in the Library.")).toBeVisible();
+});
+
+// #756 (ADR-0082): the agent's knowledge, the Collections the person reads.
+
+const NOTION_SOURCE = {
+  id: "data_source_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a1",
+  name: "Notion",
+  kind: "notion" as const,
+};
+const FILES_SOURCE = { id: "data_source_0199e5c2-7f3a-7b4c-8d5e-6f708192a5a2", name: "Files", kind: "upload" as const };
+const collectionOf = (id: string, name: string, dataSourceId: string, items = 1) => ({
+  id: `collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a6${id}`,
+  name,
+  items: Array.from({ length: items }, (_, i) => ({
+    dataSourceId,
+    nodeId: `node_${i}`,
+    title: `Page ${i}`,
+    nodeKind: "page",
+  })),
+  createdAt: "2026-10-31T09:00:00.000Z",
+  canManage: true,
+  peopleWithAccess: null,
+  roomCount: null,
+});
+const PLAYBOOK = collectionOf("a1", "Sales playbook", NOTION_SOURCE.id, 2);
+const HANDBOOK = collectionOf("a2", "Handbook", FILES_SOURCE.id);
+const DOCS = collectionOf("a3", "Product docs", NOTION_SOURCE.id);
+const READ = [PLAYBOOK, HANDBOOK, DOCS];
+const SOURCES = [NOTION_SOURCE, FILES_SOURCE];
+
+const openKnowledge = () => {
+  fireEvent.click(within(block()).getByRole("button", { name: "Add knowledge" }));
+  return screen.getByRole("dialog", { name: "Add knowledge" });
+};
+const knowledgeOffered = (dialog: HTMLElement) =>
+  within(within(dialog).getByRole("list", { name: "Collections" }))
+    .queryAllByRole("button")
+    .map((button) => button.getAttribute("aria-label"));
+
+// fails if: Add knowledge offers a Collection the person does not read, or one the agent knows, or hides where its
+// content comes from from an Owner
+it("Add knowledge offers only the Collections the person reads that the agent does not know, with their origin", () => {
+  render(
+    <Block
+      collections={READ}
+      dataSources={SOURCES}
+      initial={{ toolIds: [], skillIds: [], collectionIds: [DOCS.id] }}
+    />,
+  );
+  const dialog = openKnowledge();
+
+  expect(knowledgeOffered(dialog)).toEqual(["Sales playbook", "Handbook"]);
+  const playbook = within(dialog).getByRole("button", { name: "Sales playbook" });
+  expect(playbook).toHaveTextContent(/Sales playbookFrom Notion · 2 pages$/);
+  expect(markOf(playbook)).toBe("notion");
+  expect(markOf(within(dialog).getByRole("button", { name: "Handbook" }))).toBe("files");
+});
+
+// fails if: someone who does not read the data sources sees an origin they cannot know, or no mark at all
+it("for someone who does not read the data sources, a Collection shows its size and a folder", () => {
+  render(<Block collections={READ} canOpenLibrary={false} />);
+  const playbook = within(openKnowledge()).getByRole("button", { name: "Sales playbook" });
+
+  expect(playbook).toHaveTextContent(/^Sales playbook2 pages$/);
+  expect(markOf(playbook)).toBe("collection");
+});
+
+// fails if: several Collections cannot be added at once, the Selection does not count them, closing adds anything, or
+// an added Collection does not show as a card with its origin
+it("Add knowledge adds several Collections at once, which show as cards", () => {
+  render(<Block collections={READ} dataSources={SOURCES} />);
+  let dialog = openKnowledge();
+
+  expect(within(dialog).getByText("Selection (0)")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Add knowledge" })).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Sales playbook" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Handbook" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Product docs" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Product docs" }));
+  expect(within(dialog).getByText("Selection (2)")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Handbook" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(dialog).getByRole("button", { name: "Product docs" })).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(within(block()).queryByRole("list")).toBeNull();
+
+  dialog = openKnowledge();
+  expect(within(dialog).getByText("Selection (0)")).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Sales playbook" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Handbook" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add knowledge" }));
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(cards()).toEqual(["Sales playbook", "Handbook"]);
+  expect(card("Sales playbook")).toHaveTextContent(/^NSales playbookFrom Notion · 2 pages$/);
+  expect(screen.getByLabelText("Tools picked")).toHaveTextContent("");
+});
+
+// fails if: a Collection card cannot be removed, or adding knowledge drops the Tools and Skills chosen
+it("a Collection is removed from its card, and adding knowledge keeps the capabilities", () => {
+  render(
+    <Block
+      collections={READ}
+      initial={{ toolIds: [LINEAR.id], skillIds: [RESEARCH.id], collectionIds: [PLAYBOOK.id] }}
+    />,
+  );
+  const dialog = openKnowledge();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Handbook" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add knowledge" }));
+  expect(cards()).toEqual(["Customer research", "Linear", "Sales playbook", "Handbook"]);
+
+  fireEvent.click(within(block()).getByRole("button", { name: "Remove Sales playbook" }));
+
+  expect(cards()).toEqual(["Customer research", "Linear", "Handbook"]);
+  expect(screen.getByLabelText("Tools picked")).toHaveTextContent(new RegExp(`^${LINEAR.id}$`));
+  expect(screen.getByLabelText("Skills picked")).toHaveTextContent(new RegExp(`^${RESEARCH.id}$`));
+});
+
+// fails if: a Collection the agent knows loses its name when the list of Collections could not be read, or a mark
+it("when the Collections are not read, the agent's keep their names and the block says why", () => {
+  const unknown = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a6f9";
+  render(
+    <Block
+      collections="failed"
+      agent={{ ...ATLAS, collections: [{ id: PLAYBOOK.id, name: "Sales playbook" }] }}
+      initial={{ toolIds: [], skillIds: [], collectionIds: [PLAYBOOK.id, unknown] }}
+    />,
+  );
+
+  expect(cards()).toEqual(["Sales playbook", unknown]);
+  expect(card("Sales playbook")).toHaveTextContent(/^Sales playbook$/);
+  expect(markOf(card("Sales playbook"))).toBe("collection");
+  expect(within(block()).getByRole("alert")).toHaveTextContent(
+    /^Couldn't read the Collections you can see\. Open the editor again; the agent keeps the ones it has\.$/,
+  );
+});
+
+// fails if: the block offers its buttons before the Collections are read
+it("while the Collections are read, shows only a placeholder", () => {
+  render(<Block collections={undefined} />);
+
+  expect(block().querySelector('[data-slot="skeleton"]')).not.toBeNull();
+  expect(within(block()).queryByRole("button")).toBeNull();
+});
+
+// fails if: knowledge the person cannot read is not said, or its names reach them (ADR-0082)
+it.each([
+  [1, "a Collection"],
+  [2, "2 Collections"],
+])("an agent with %i Collection(s) the person cannot read says so", (count, words) => {
+  render(<Block agent={{ ...ATLAS, hiddenCollectionCount: count }} />);
+
+  expect(within(block()).getByRole("alert")).toHaveTextContent(
+    `Needs access you don't have: this agent knows ${words} you can't read, so you can't save it. Ask an Owner for access.`,
+  );
+});
+
+// fails if: an agent whose knowledge the person reads in full says it needs access
+it("an agent whose Collections the person reads says nothing about access", () => {
+  render(<Block agent={ATLAS} />);
+
+  expect(within(block()).queryByRole("alert")).toBeNull();
+});
+
+// fails if: someone who reads no Collection gets an empty catalog, an Owner gets no way to create one, or a member a
+// link to a page they get Page not found on (#647)
+it.each([
+  [true, ["Library → Collections"]],
+  [false, []],
+])("reading no Collection, Add knowledge says where they come from (Owner: %s)", (canOpenLibrary, links) => {
+  const opened: string[] = [];
+  render(<Block canOpenLibrary={canOpenLibrary} go={(path) => opened.push(path)} />);
+  const dialog = openKnowledge();
+
+  expect(within(dialog).queryByRole("list", { name: "Collections" })).toBeNull();
+  expect(
+    within(dialog)
+      .queryAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(links);
+  if (canOpenLibrary) {
+    expect(within(dialog).getByText(/^No Collections you can read in Acme yet\./)).toHaveTextContent(
+      "No Collections you can read in Acme yet. Create one in Library → Collections, then add it here.",
+    );
+    expect(fireEvent.click(within(dialog).getByRole("link", { name: "Library → Collections" }))).toBe(false);
+    expect(opened).toEqual([COLLECTIONS_PATH]);
+  } else {
+    expect(
+      within(dialog).getByText(
+        "No Collections you can read in Acme yet. An Owner gives you access to them in the Library.",
+      ),
+    ).toBeVisible();
+  }
+});
+
+// fails if: the search of Add knowledge does not narrow by name, whatever its case and spaces, or is silent on no match,
+// or a catalog with nothing left to add says nothing
+it("Add knowledge searches by name, and says when the agent knows them all", () => {
+  const { unmount } = render(<Block collections={READ} />);
+  const dialog = openKnowledge();
+  const search = within(dialog).getByRole("searchbox", { name: "Search Collections" });
+
+  fireEvent.change(search, { target: { value: " HAND " } });
+  expect(knowledgeOffered(dialog)).toEqual(["Handbook"]);
+  expect(within(dialog).queryByRole("status")).toBeNull();
+  fireEvent.change(search, { target: { value: " zebra " } });
+  expect(knowledgeOffered(dialog)).toEqual([]);
+  expect(within(dialog).getByRole("status")).toHaveTextContent(/^No Collection matches "zebra"\.$/);
+  unmount();
+
+  render(
+    <Block
+      collections={READ}
+      initial={{ toolIds: [], skillIds: [], collectionIds: READ.map((collection) => collection.id) }}
+    />,
+  );
+  expect(within(openKnowledge()).getByRole("status")).toHaveTextContent(/^This agent already knows them all\.$/);
 });
