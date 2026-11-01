@@ -4,26 +4,17 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  type ApiClient,
-  type ApiFailure,
-  createSkill,
-  editSkill,
-  fetchCollections,
-  fetchTools,
-  type SkillRefusal,
-} from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, createSkill, editSkill, fetchTools, type SkillRefusal } from "@/lib/api.ts";
 import { markOf } from "@/lib/tools.ts";
 import { cn } from "@/lib/utils.ts";
-import { CollectionOption } from "./collection-option.tsx";
 import { ConfigurationChanges, selectionChange, textChange } from "./configuration-changes.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { ToolOption } from "./tool-option.tsx";
 
 type TextField = "name" | "description" | "whenToUse" | "instructions";
-type Draft = Record<TextField, string> & { collectionIds: string[]; toolIds: string[] };
-type Choice = { id: string; name: string; meta: string; serverUrl?: string };
+type Draft = Record<TextField, string> & { toolIds: string[] };
+type Choice = { id: string; name: string; meta: string; serverUrl: string };
 
 type Props = {
   client: ApiClient;
@@ -36,14 +27,13 @@ type Props = {
 };
 
 const TEXT_FIELDS: readonly TextField[] = ["name", "description", "whenToUse", "instructions"];
-const FIELDS: readonly (keyof Draft)[] = [...TEXT_FIELDS, "collectionIds", "toolIds"];
+const FIELDS: readonly (keyof Draft)[] = [...TEXT_FIELDS, "toolIds"];
 
 const draftOf = (skill: SkillResponse | null): Draft => ({
   name: skill?.name ?? "",
   description: skill?.description ?? "",
   whenToUse: skill?.whenToUse ?? "",
   instructions: skill?.instructions ?? "",
-  collectionIds: skill?.collections.map((each) => each.id) ?? [],
   toolIds: skill?.tools.map((each) => each.id) ?? [],
 });
 
@@ -53,8 +43,9 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
 
 /**
  * Prototype: the editor of `skills-library.tsx` (#645): name, description, when to use, instructions and, optionally,
- * Collections and Tools, then a review before anything is saved ("Review configuration" or "Review changes"), which
- * names the agents an edit reaches: their next requests use it (ADR-0080). Picking a resource grants nothing.
+ * Tools, then a review before anything is saved ("Review configuration" or "Review changes"), which
+ * names the agents an edit reaches: their next requests use it (ADR-0080). Picking a Tool grants nothing. A Skill has
+ * no Collections: the knowledge is the agent's (ADR-0082).
  */
 export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, onSaved }: Props) {
   const initial = draftOf(skill);
@@ -64,22 +55,13 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [discarding, setDiscarding] = useState(false);
-  const [collections, setCollections] = useState<Choice[] | "failed" | undefined>();
   const [tools, setTools] = useState<Choice[] | "failed" | undefined>();
-  // Trimmed, as the API keeps them and as What changed compares them: a space at the end is not a new version (#431).
+  // Trimmed, as What changed compares them: a space at the end is not a new version (#431). The API keeps them trimmed.
   const dirty =
-    TEXT_FIELDS.some((key) => draft[key].trim() !== initial[key].trim()) ||
-    !sameSet(draft.collectionIds, initial.collectionIds) ||
-    !sameSet(draft.toolIds, initial.toolIds);
+    TEXT_FIELDS.some((key) => draft[key].trim() !== initial[key]) || !sameSet(draft.toolIds, initial.toolIds);
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchCollections(client, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.ok) setCollections(result.value.collections.map(({ id, name }) => ({ id, name, meta: "" })));
-      else if (result.failure === "unauthenticated") onSignedOut();
-      else setCollections("failed");
-    });
     void fetchTools(client, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       if (result.ok) {
@@ -102,12 +84,14 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     setErrors((current) => ({ ...current, [key]: undefined }));
   }
 
-  function toggle(key: "collectionIds" | "toolIds", id: string) {
+  function toggle(id: string) {
     setDraft((current) => ({
       ...current,
-      [key]: current[key].includes(id) ? current[key].filter((other) => other !== id) : [...current[key], id],
+      toolIds: current.toolIds.includes(id)
+        ? current.toolIds.filter((other) => other !== id)
+        : [...current.toolIds, id],
     }));
-    setErrors((current) => ({ ...current, [key]: undefined }));
+    setErrors((current) => ({ ...current, toolIds: undefined }));
   }
 
   function close() {
@@ -173,77 +157,52 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
     onChange: (event: { target: { value: string } }) => change(key, event.target.value),
     className: FIELD_CLASS,
   });
-  const nameOf = (choices: Choice[] | "failed" | undefined, id: string) =>
-    (Array.isArray(choices) ? choices.find((each) => each.id === id)?.name : undefined) ??
-    [...(skill?.collections ?? []), ...(skill?.tools ?? [])].find((each) => each.id === id)?.name ??
-    "Unavailable";
-  // A Collection the Skill has that the Library no longer offers (removed since): listed, checked, so it can be taken
-  // away; the API refuses to save it again (`collection_not_found`).
-  const withUnavailable = (choices: Choice[] | "failed" | undefined): Choice[] | "failed" | undefined =>
-    Array.isArray(choices)
-      ? [
-          ...choices,
-          ...(skill?.collections ?? [])
-            .filter((each) => !choices.some((choice) => choice.id === each.id))
-            .map((each) => ({ id: each.id, name: each.name, meta: "Unavailable · removed from the Library" })),
-        ]
-      : choices;
+  // A Tool is added or taken away only from the list, so the list names every Tool of a change.
+  const toolNames = new Map(Array.isArray(tools) ? tools.map((tool) => [tool.id, tool.name]) : []);
+  const nameOf = (id: string) => toolNames.get(id) ?? id;
   const changes = [
     ...textChange("Name", initial.name, draft.name),
     ...textChange("Description", initial.description, draft.description),
     ...textChange("When to use", initial.whenToUse, draft.whenToUse, true),
     ...textChange("Instructions", initial.instructions, draft.instructions, true),
-    ...selectionChange("Collections", initial.collectionIds, draft.collectionIds, (id) => nameOf(collections, id)),
-    ...selectionChange("Tools", initial.toolIds, draft.toolIds, (id) => nameOf(tools, id)),
+    ...selectionChange("Tools", initial.toolIds, draft.toolIds, nameOf),
   ];
 
-  const resources = (key: "collectionIds" | "toolIds", title: string, choices: Choice[] | "failed" | undefined) => (
-    <fieldset aria-labelledby={`skill-${key}-label`} className="flex flex-col gap-2">
+  const toolChoices = (
+    <fieldset aria-labelledby="skill-toolIds-label" className="flex flex-col gap-2">
       <legend className="flex w-full items-baseline justify-between gap-2">
-        <span id={`skill-${key}-label`} className="text-13 leading-5 font-medium">
-          {title} <span className="font-normal text-muted-foreground">Optional</span>
+        <span id="skill-toolIds-label" className="text-13 leading-5 font-medium">
+          Tools <span className="font-normal text-muted-foreground">Optional</span>
         </span>
-        <span className="text-xs leading-normal text-muted-foreground">{`${draft[key].length} selected`}</span>
+        <span className="text-xs leading-normal text-muted-foreground">{`${draft.toolIds.length} selected`}</span>
       </legend>
-      {choices === undefined && <Skeleton className="h-14" />}
-      {choices === "failed" && (
+      {tools === undefined && <Skeleton className="h-14" />}
+      {tools === "failed" && (
         <p role="alert" className="text-xs leading-normal text-destructive">
-          {`Couldn't read the ${title} of the workspace. Close and try again; the skill keeps the ones it has.`}
+          Couldn't read the Tools of the workspace. Close and try again; the skill keeps the ones it has.
         </p>
       )}
-      {Array.isArray(choices) && choices.length === 0 && (
-        <p className="text-xs leading-normal text-muted-foreground">{`No ${title} in the workspace yet.`}</p>
+      {Array.isArray(tools) && tools.length === 0 && (
+        <p className="text-xs leading-normal text-muted-foreground">No Tools in the workspace yet.</p>
       )}
-      {Array.isArray(choices) && choices.length > 0 && (
-        <ul aria-label={`${title} of the workspace`} className="flex flex-col rounded-lg border border-border p-1">
-          {choices.map((choice) =>
-            choice.serverUrl === undefined ? (
-              <li key={choice.id}>
-                <CollectionOption
-                  name={choice.name}
-                  meta={choice.meta}
-                  state={draft[key].includes(choice.id) ? "checked" : "unchecked"}
-                  onToggle={() => toggle(key, choice.id)}
-                  disabled={submitting}
-                />
-              </li>
-            ) : (
-              <ToolOption
-                key={choice.id}
-                provider={markOf(choice.serverUrl)}
-                name={choice.name}
-                meta={choice.meta}
-                checked={draft[key].includes(choice.id)}
-                onToggle={() => toggle(key, choice.id)}
-                disabled={submitting}
-              />
-            ),
-          )}
+      {Array.isArray(tools) && tools.length > 0 && (
+        <ul aria-label="Tools of the workspace" className="flex flex-col rounded-lg border border-border p-1">
+          {tools.map((choice) => (
+            <ToolOption
+              key={choice.id}
+              provider={markOf(choice.serverUrl)}
+              name={choice.name}
+              meta={choice.meta}
+              checked={draft.toolIds.includes(choice.id)}
+              onToggle={() => toggle(choice.id)}
+              disabled={submitting}
+            />
+          ))}
         </ul>
       )}
-      {errors[key] !== undefined && (
+      {errors.toolIds !== undefined && (
         <p role="alert" className="text-xs leading-normal text-destructive">
-          {errors[key]}
+          {errors.toolIds}
         </p>
       )}
     </fieldset>
@@ -316,10 +275,9 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
               {hint("instructions", "Added after the agent's own instructions.")}
             </Field>
             <p className="text-xs leading-normal text-muted-foreground">
-              Picking a Collection or a Tool doesn't grant access: a Room uses them only when it already allows them.
+              Picking a Tool doesn't grant access: a Room uses it only when it already allows it.
             </p>
-            {resources("collectionIds", "Collections", withUnavailable(collections))}
-            {resources("toolIds", "Tools", tools)}
+            {toolChoices}
           </div>
         ) : (
           <div className="flex flex-col gap-4">
@@ -331,14 +289,8 @@ export function SkillEditor({ client, skill, failureText, onSignedOut, onClose, 
                 <dd className="break-words">{draft.name.trim()}</dd>
                 <dt className="text-muted-foreground">When to use</dt>
                 <dd className="break-words">{draft.whenToUse.trim()}</dd>
-                <dt className="text-muted-foreground">Collections</dt>
-                <dd>
-                  {draft.collectionIds.length === 0
-                    ? "None"
-                    : draft.collectionIds.map((id) => nameOf(collections, id)).join(", ")}
-                </dd>
                 <dt className="text-muted-foreground">Tools</dt>
-                <dd>{draft.toolIds.length === 0 ? "None" : draft.toolIds.map((id) => nameOf(tools, id)).join(", ")}</dd>
+                <dd>{draft.toolIds.length === 0 ? "None" : draft.toolIds.map(nameOf).join(", ")}</dd>
               </dl>
             )}
             {editing && (

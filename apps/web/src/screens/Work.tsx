@@ -163,7 +163,9 @@ export function Work({
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
-  usePageFocus(main, path);
+  // #741: the agent's editor opens over the catalog, which stays the page: opening and closing it moves the focus to
+  // and from the editor (it gives it back to what opened it), not to the catalog's title.
+  usePageFocus(main, route.kind === "new-agent" || route.kind === "edit-agent" ? AGENTS_PATH : path);
   useEffect(() => {
     if (initialOpening && initialOpening.roomId !== roomId) initialOpening.controller.abort();
   }, [initialOpening, roomId]);

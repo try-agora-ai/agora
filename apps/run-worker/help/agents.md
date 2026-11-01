@@ -1,0 +1,44 @@
+# Agents
+
+An agent is an AI participant of the workspace. People mention it in a Room with `@name`, and it answers in the
+conversation.
+
+## The agent catalog
+
+Library → Agents lists the agents of the workspace, in the tabs **Workspace** and **Archived**, with search. Open an
+agent to see its page: **Info** (model, version, who created and last edited it, instructions, Tools and Skills) and
+**Used by** (the Rooms it is in; you see by name only the Rooms you are a member of, and the others as a count).
+
+## Who manages agents
+
+An Owner creates and edits any agent. A member creates agents only if an Owner allowed it (Manage → People,
+**Allow creating agents**), and then edits only the agents they created.
+
+## Creating and editing an agent
+
+Choose **New agent**. The editor has:
+
+- **Details**: the name (people mention it with `@name`; renaming also updates past messages) and what it is for.
+- **Behavior**: the instructions, how the agent should work and answer. It follows them in every Room it is in.
+- **Model**: the model that writes the agent's answers.
+- **Capabilities and knowledge**: **Add capabilities** adds Skills and Tools of the workspace. **Add knowledge** is
+  coming soon: today, an agent searches the Collections of the Room it answers in (see [Knowledge](knowledge.md)).
+
+Before saving an edit, **Review changes** shows what changed and **Who is affected**: the Rooms with this agent. Each
+save creates a new version. New requests use the new version; answers already started keep the version they began
+with.
+
+## Trying an agent
+
+After creating an agent, **Try it in a Room** opens a Room named "Test <agent>" with the agent in it and the composer
+mentioning it.
+
+## Adding an agent to a Room
+
+An admin of the Room adds it in Room settings → Agents (**Add agent**). The agent then uses that Room's Collections and
+the Tools the Room allows.
+
+## Archiving and restoring
+
+**Archive** stops the agent from answering mentions. It stays in its Rooms marked **Archived**, and **Restore** brings it
+back in the same Rooms. If another agent took its name meanwhile, you choose a new name when restoring.

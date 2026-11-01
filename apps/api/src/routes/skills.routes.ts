@@ -31,7 +31,6 @@ type SkillError =
   | { code: "skill_not_found" }
   | { code: "skill_archived" }
   | { code: "skill_name_taken" }
-  | { code: "collection_not_found" }
   | { code: "tool_not_found" };
 
 const toSkillDto = (skill: SkillView): SkillResponse => ({
@@ -43,7 +42,6 @@ const toSkillDto = (skill: SkillView): SkillResponse => ({
   version: skill.version,
   archived: skill.archived,
   editedAt: skill.editedAt.toISOString(),
-  collections: skill.collections.map((each) => ({ id: toPublicId("collection", each.id), name: each.name })),
   tools: skill.tools.map((each) => ({ id: toPublicId("tool", each.id), name: each.name })),
   usedBy: skill.usedBy.map((each) => ({ id: toPublicId("agent", each.id), name: each.name, archived: each.archived })),
 });
@@ -51,10 +49,9 @@ const toSkillDto = (skill: SkillView): SkillResponse => ({
 /** The bare id of the Skill of the route; the schema already checked its prefix. */
 const skillIdOf = (param: { skillId: string }) => fromPublicId("skill", param.skillId) ?? "";
 
-/** The body as the domain takes it: the resources by their bare ids (ADR-0013), checked by the schema already. */
+/** The body as the domain takes it: the Tools by their bare ids (ADR-0013), checked by the schema already. */
 const fieldsOf = (body: SkillBody) => ({
   ...body,
-  collectionIds: body.collectionIds.map((id) => fromPublicId("collection", id) ?? ""),
   toolIds: body.toolIds.map((id) => fromPublicId("tool", id) ?? ""),
 });
 
@@ -79,14 +76,7 @@ function skillProblem(c: Context, error: SkillError) {
         title: "The name is taken",
         detail: "name: Another skill in this workspace has this name.",
       });
-    // A Collection or a Tool of another workspace is answered as one removed, without telling which.
-    case "collection_not_found":
-      return problem(c, {
-        status: 422,
-        code: "validation_failed",
-        title: "A Collection is not available",
-        detail: "collectionIds: Choose Collections of this workspace that are not removed.",
-      });
+    // A Tool of another workspace is answered as one removed, without telling which.
     case "tool_not_found":
       return problem(c, {
         status: 422,

@@ -39,6 +39,8 @@ export type AgentFields = {
   toolIds?: string[] | undefined;
   /** #644: the Skills the agent uses, kept the same way as its Tools; written by `AgentSkills`. */
   skillIds?: string[] | undefined;
+  /** #753 (ADR-0082): the Collections the agent knows, kept the same way as its Tools; written by `AgentCollections`. */
+  collectionIds?: string[] | undefined;
 };
 
 const asStatus = (status: string): AgentStatus => {

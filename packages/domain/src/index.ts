@@ -46,8 +46,6 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
-  agentSkills,
-  agentTools,
   archiveSkill,
   type CollectionView,
   type CompleteConnectionError,
@@ -118,6 +116,7 @@ export {
   toolAccountLabels,
   unlinkCollection,
   uploadLibraryFile,
+  withAgentLibrary,
 } from "./modules/library/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
