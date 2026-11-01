@@ -77,7 +77,7 @@ const cards = () =>
 const card = (name: string) => within(block()).getByRole("listitem", { name });
 const markOf = (item: HTMLElement) => item.querySelector("[data-provider]")?.getAttribute("data-provider");
 
-// fails if: the empty block lacks the strip or either button, or shows cards with nothing chosen
+// fails if: the empty block lacks the strip or either button, shows cards with nothing chosen, or still a placeholder
 it("empty, shows the strip of logos with Add capabilities and Add knowledge", () => {
   render(<Block />);
 
@@ -89,6 +89,7 @@ it("empty, shows the strip of logos with Add capabilities and Add knowledge", ()
   ).toEqual(["Add capabilities", "Add knowledge"]);
   expect(within(block()).queryByRole("list")).toBeNull();
   expect(within(block()).queryByRole("status")).toBeNull();
+  expect(block().querySelector('[data-slot="skeleton"]')).toBeNull();
 });
 
 // fails if: a logo of the strip is missing or read aloud, or the strip takes the focus (it is decoration)
@@ -132,6 +133,7 @@ it("with capabilities chosen, shows a card for each and the buttons in the heade
   render(<Block initial={{ toolIds: [LINEAR.id, SUPPORT.id], skillIds: [RESEARCH.id] }} />);
 
   expect(cards()).toEqual(["Customer research", "Linear", "Support desk"]);
+  expect(block().querySelector('[data-slot="skeleton"]')).toBeNull();
   expect(card("Customer research")).toHaveTextContent(/^Customer researchWhen a customer is named$/);
   expect(card("Linear")).toHaveTextContent(/LinearAudience: Product docs$/);
   expect(markOf(card("Linear"))).toBe("linear");
