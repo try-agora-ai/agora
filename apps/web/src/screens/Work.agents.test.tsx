@@ -139,7 +139,8 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   );
   await screen.findByRole("listitem", { name: "Atlas" });
 
-  fireEvent.click(screen.getByRole("button", { name: "New agent" }));
+  fireEvent.pointerDown(screen.getByRole("button", { name: "New agent" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "From scratch" }));
   const form = await screen.findByRole("form", { name: "Create new agent" });
   fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Análise de Mercado" } });
   fireEvent.change(within(form).getByLabelText("Instructions"), { target: { value: "Be brief." } });
@@ -381,11 +382,12 @@ it("New agent opens over the catalog at its own address, gives the focus back, a
   await openAgents();
   const opener = await screen.findByRole("button", { name: "New agent" });
   opener.focus();
-  fireEvent.click(opener);
+  fireEvent.pointerDown(opener, { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "With Metis" }));
 
   const form = await screen.findByRole("form", { name: "Create new agent" });
   expect(window.location.pathname).toBe("/library/agents/new");
-  // #762: a new agent opens on Metis.
+  // #762, #763: With Metis opens on Metis.
   expect(screen.getByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
   // The catalog stays under it, out of reach.
   expect(opener.closest('[aria-hidden="true"]')).not.toBeNull();
@@ -399,6 +401,20 @@ it("New agent opens over the catalog at its own address, gives the focus back, a
   renderApp(EDITOR_ROUTES, "/library/agents/new");
   expect(await screen.findByRole("dialog", { name: "Create new agent" })).toBeVisible();
   expect(await screen.findByRole("form", { name: "Create new agent" })).toBeVisible();
+});
+
+// fails if: From scratch opens anywhere but at its own address, on Metis, or off the form (#763)
+it("New agent ▾ From scratch opens the form at its own address, with the focus on the name", async () => {
+  window.history.replaceState(null, "", "/");
+  renderApp(EDITOR_ROUTES);
+  await openAgents();
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "New agent" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "From scratch" }));
+
+  const form = await screen.findByRole("form", { name: "Create new agent" });
+  expect(window.location.pathname).toBe("/library/agents/new/scratch");
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(within(form).getByLabelText("Name")).toHaveFocus());
 });
 
 // fails if: Edit opens anywhere but over the catalog at the agent's address, or closing it leaves the focus off the
