@@ -66,12 +66,34 @@ it("a member who reads none of the agent's Collections asks for both; the Owners
   ]);
   const [email] = deps.mailer.sent;
   expect(email?.subject).toBe(`Cal asks you for access to what ${ATLAS.name} knows`);
-  for (const [name, id] of [
+  const link = (id: string) => `http://web.test/library/collections/${toPublicId("collection", id)}`;
+  const listed = [
     ["Sales playbook", sales],
     ["Pricing", pricing],
-  ] as const) {
-    expect(email?.text).toContain(`${name}: http://web.test/library/collections/${toPublicId("collection", id)}`);
-  }
+  ].toSorted(([, a], [, b]) => (a ?? "").localeCompare(b ?? ""));
+  expect(email?.text).toBe(
+    [
+      `Cal wants to use the agent ${ATLAS.name} on Ágora, and can't read all it knows.`,
+      "Cal needs access to:",
+      "",
+      ...listed.map(([name, id]) => `- ${name}: ${link(id ?? "")}`),
+      "",
+      "Open each Collection and give access in Access.",
+    ].join("\n"),
+  );
+  // ADR-0014: ids and counts only, never a Collection's name.
+  expect(deps.logger.lines.filter((line) => line.msg === "agent access requested")).toEqual([
+    expect.objectContaining({
+      agentId: toPublicId("agent", agentId),
+      actorId: toPublicId("user", stranger.userId),
+      workspaceId: toPublicId("workspace", stranger.workspaceId),
+      collectionCount: 2,
+      ownerCount: 2,
+      emailsSent: 2,
+    }),
+  ]);
+  const logged = JSON.stringify(deps.logger.lines);
+  for (const name of ["Sales playbook", "Pricing"]) expect(logged).not.toContain(name);
   expect(
     (await findAccessRequest(deps.db, stranger, eventId)).toSorted((a, b) =>
       a.collectionId.localeCompare(b.collectionId),
@@ -174,6 +196,14 @@ it("a person of another workspace gets the agent as not found, and nothing is wr
   const eventId = randomUUID();
 
   expect(await ask(deps, outsider, agentId, eventId)).toEqual({ ok: false, error: { code: "agent_not_found" } });
+  expect(deps.logger.lines.filter((line) => line.msg === "agent access request refused")).toEqual([
+    expect.objectContaining({
+      agentId: toPublicId("agent", agentId),
+      actorId: toPublicId("user", outsider.userId),
+      workspaceId: toPublicId("workspace", outsider.workspaceId),
+      reason: "agent_not_found",
+    }),
+  ]);
   expect(await ask(deps, outsider, randomUUID())).toEqual({ ok: false, error: { code: "agent_not_found" } });
   expect(deps.mailer.sent).toEqual([]);
   expect(await findAccessRequest(deps.db, outsider, eventId)).toEqual([]);

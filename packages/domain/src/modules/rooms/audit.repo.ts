@@ -167,8 +167,9 @@ export async function findAccessRequest(
     .select({
       roomId: auditEntry.roomId,
       agentId: auditEntry.agentId,
-      subjectId: auditEntry.subjectId,
-      collectionId: auditEntry.collectionId,
+      // audit_entry_subject_check: an access request always has its Collection and subject, and its Room or its agent.
+      subjectId: sql<string>`${auditEntry.subjectId}`,
+      collectionId: sql<string>`${auditEntry.collectionId}`,
     })
     .from(auditEntry)
     .where(
@@ -179,13 +180,7 @@ export async function findAccessRequest(
       ),
     )
     .orderBy(asc(auditEntry.collectionId));
-  return rows.map((row) => {
-    // audit_entry_subject_check: an access request always has its Collection and subject, and its Room or its agent.
-    if (row.subjectId === null || row.collectionId === null) {
-      throw new Error("audit_entry has an access request without its Collection or subject");
-    }
-    return { roomId: row.roomId, agentId: row.agentId, subjectId: row.subjectId, collectionId: row.collectionId };
-  });
+  return rows;
 }
 
 /**

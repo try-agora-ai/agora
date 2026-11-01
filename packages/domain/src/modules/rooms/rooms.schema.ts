@@ -240,7 +240,8 @@ export const auditEntry = pgTable(
     // collection_id: the entry is written in the transaction that locked the Tool.
     toolId: uuid("tool_id"),
     // #756 (ADR-0082): the agent whose Collections a person asked access to, for themself, outside any Room. No
-    // foreign key to agent, for the reason of collection_id: the agents module is not this one's to import.
+    // foreign key to agent, for the reason of collection_id: the agents module is not this one's to import. Only an
+    // access request names an agent: `audit_entry_agent_id_check`, in the reviewed SQL of migration 0048 only.
     agentId: uuid("agent_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
@@ -294,8 +295,6 @@ export const auditEntry = pgTable(
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is null
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
-    // #756: an access request is of a Room's entry (#303) or of an agent's knowledge, and only a request names an agent.
-    check("audit_entry_agent_id_check", sql`${table.agentId} is null or ${table.type} = 'access.requested'`),
     // #387: a stop keeps the `eventId` of its request too, so its resend answers as the request did.
     check(
       "audit_entry_event_id_check",

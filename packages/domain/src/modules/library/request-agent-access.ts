@@ -16,9 +16,14 @@ type RequestAgentAccessError =
   | { code: "event_id_conflict" };
 
 /** What the email to the Owners says: names of the person, the agent and the Collections, which every Owner reads. */
-type Request = { personName: string; agentName: string; collections: Array<{ collectionId: string; name: string }> };
+type Request = {
+  personName: string | undefined;
+  agentName: string;
+  collections: Array<{ collectionId: string; name: string }>;
+};
 
-type Decided = { requested: number; resent: boolean; request?: Request };
+/** A resend answers as the request did; a new request goes on to the Owners' email. */
+type Decided = { requested: number; resent: true } | { requested: number; request: Request };
 
 /**
  * #756 (ADR-0082): a person asks the Owners, for themself, for the access to the Collections of an agent's current
@@ -42,8 +47,10 @@ export async function requestAgentAccess(
     if (!role || !agent) return err({ code: "agent_not_found" });
     // ADR-0053: an `eventId` is unique in the workspace; two sends of it take turns, and the second finds the first.
     const stored = await holdAccessRequest(tx, auth, input.eventId);
-    if (stored.length > 0) {
-      if (stored.some((entry) => entry.agentId !== input.agentId || entry.subjectId !== auth.userId)) {
+    // The entries of one eventId are one request's: the first says whose and of what.
+    const [previous] = stored;
+    if (previous) {
+      if (previous.agentId !== input.agentId || previous.subjectId !== auth.userId) {
         return err({ code: "event_id_conflict" });
       }
       return ok({ requested: stored.length, resent: true });
@@ -51,10 +58,8 @@ export async function requestAgentAccess(
     // ADR-0026: the Collections' rows, by id, before the grants to them.
     const states = await holdCollectionStates(tx, auth, await listAgentCurrentCollectionIds(tx, auth, input.agentId));
     const granted = new Set(await holdGrantedCollectionIds(tx, auth, auth.userId));
-    // A Collection removed since the agent was saved is no longer anyone's to give.
-    const missing = states.filter(
-      (state) => state.status === "active" && !canSeeCollection({ role }, { hasActiveGrant: granted.has(state.id) }),
-    );
+    // A Collection an agent knows is never removed (#754): every one of them is active.
+    const missing = states.filter((state) => !canSeeCollection({ role }, { hasActiveGrant: granted.has(state.id) }));
     if (missing.length === 0) return err({ code: "nothing_to_request" });
     await insertAccessRequest(tx, auth, {
       eventId: input.eventId,
@@ -67,9 +72,8 @@ export async function requestAgentAccess(
     const names = await findPeopleNames(tx, auth, [auth.userId]);
     return ok({
       requested: missing.length,
-      resent: false,
       request: {
-        personName: names.get(auth.userId) ?? "",
+        personName: names.get(auth.userId),
         agentName: agent.name,
         collections: missing.map((state) => ({ collectionId: state.id, name: state.name })),
       },
@@ -79,8 +83,8 @@ export async function requestAgentAccess(
     deps.logger.info("agent access request refused", { ...logFields(auth, input), reason: decided.error.code });
     return decided;
   }
-  const { requested, resent, request } = decided.value;
-  if (!request) return ok({ requested, resent });
+  if ("resent" in decided.value) return ok(decided.value);
+  const { requested, request } = decided.value;
 
   // After the commit (no I/O in the transaction): the request stays written when an email fails.
   const owners = await listOwners(deps.db, auth);
