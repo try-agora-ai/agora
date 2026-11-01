@@ -240,7 +240,7 @@ pub async fn record_index_write(
         "INSERT INTO index_write (id, workspace_id, data_source_id, external_id, document_key, collection, generation)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (document_key, collection) DO UPDATE SET
-           generation = greatest(index_write.generation, excluded.generation)
+           generation = greatest(index_write.generation, excluded.generation), updated_at = now()
          WHERE index_write.workspace_id = excluded.workspace_id",
     )
     .bind(Uuid::now_v7())

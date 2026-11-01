@@ -16,6 +16,8 @@ CREATE TABLE index_write (
   -- The generation of the last write that recorded it (#323): what the chunks it wrote carry.
   generation bigint NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
+  -- When a write last recorded it: the sweep's grace counts from here, not from the first write.
+  updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (document_key, collection),
   -- A write never points at another workspace's data source.
   FOREIGN KEY (workspace_id, data_source_id) REFERENCES data_source (workspace_id, id)
