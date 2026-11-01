@@ -241,14 +241,21 @@ it.each(["", "   "])("with %j written, the styles cannot be chosen", async (writ
   expect(api.requests).not.toContain(REWRITES);
 });
 
-// fails if: a mention the rewrite kept is no longer a mention once the suggestion is taken
+// fails if: a mention the rewrite kept is no longer a mention once the suggestion is taken, or choosing it from the
+// list leaves the message without the focus
 it("a mention the rewrite keeps is still a mention when the message is sent", async () => {
   const api = renderRoom({
     [REWRITES]: { status: 200, body: { text: "@Maya Reis, could you check the plan?" } },
     [MESSAGES]: { status: 503, body: {} },
   });
   await screen.findByRole("textbox", { name: "Message" });
-  write("@Maya Reis check plan");
+  // Maya chosen from the list, by keyboard from the list itself: the focus comes back to the message to write on.
+  write("@Ma");
+  const list = screen.getByRole("listbox", { name: "Mention" });
+  list.focus();
+  fireEvent.keyDown(list, { key: "Enter" });
+  expect(message()).toHaveFocus();
+  write(`${message().value}check plan`);
 
   await ask("More formal");
   fireEvent.click(

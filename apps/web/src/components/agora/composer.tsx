@@ -252,7 +252,7 @@ export function Composer({
     moveCaret.current = text.length;
     change(resolved, text.length);
     rewrite.clear();
-    textarea.current?.focus();
+    focusComposer();
   }
 
   function choose(target: MentionTarget) {
@@ -261,6 +261,11 @@ export function Composer({
     moveCaret.current = inserted.caret;
     change(inserted.draft, inserted.caret);
     setActive(0);
+    focusComposer();
+  }
+
+  /** Back to the message, where the person writes on. */
+  function focusComposer() {
     textarea.current?.focus();
   }
 
