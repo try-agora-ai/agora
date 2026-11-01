@@ -112,7 +112,7 @@ export function AccountRequestCard({
     <article
       aria-label={`${agentName} account request`}
       data-state={state}
-      className="ml-10 flex w-135 max-w-[calc(100%-2.5rem)] shrink-0 flex-col gap-3 rounded-lg border border-border bg-background p-4 data-[state=pending]:border-primary"
+      className="ml-10 flex w-135 max-w-[calc(100%-(--spacing(10)))] shrink-0 flex-col gap-3 rounded-lg border border-border bg-background p-4 data-[state=pending]:border-primary"
     >
       <header className="flex flex-wrap items-center gap-2">
         <Avatar kind="agent" name={agentName} />

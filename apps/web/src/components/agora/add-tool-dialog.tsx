@@ -65,7 +65,7 @@ const FIELD_CLASS = "h-10 px-3 text-sm leading-normal aria-invalid:ring-0 md:tex
 
 // Each step sits from the top, not centered, so the catalog's search does not move as the list filters; below 900 high
 // the dialog keeps its top and scrolls instead of leaving the screen.
-const AT_40 = "top-10 max-h-[calc(100dvh-5rem)] translate-y-0 overflow-y-auto";
+const AT_40 = "top-10 max-h-[calc(100dvh-(--spacing(20)))] translate-y-0 overflow-y-auto";
 
 /** #623: the logo of a server of the catalog, copied from Dust (public/assets/providers/README.md); decorative. */
 function CatalogMark({ id }: { id: string | null }) {
@@ -430,7 +430,7 @@ function ConnectStep({
     >
       <div className="flex flex-col gap-4">
         {item === null && (
-          <div className="grid grid-cols-[11rem_1fr] gap-3">
+          <div className="grid grid-cols-[--spacing(44)_1fr] gap-3">
             {field("name", "Name", {}, "What people see.")}
             {field("serverUrl", "Address", { type: "url" }, "The address of its remote MCP server.")}
           </div>

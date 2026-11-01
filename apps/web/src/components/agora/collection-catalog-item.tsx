@@ -16,7 +16,7 @@ type Props = {
 };
 
 /** The widths of Sources, Access and Used by, shared by the row and the heading of the list. */
-export const COLLECTION_COLUMNS = "hidden shrink-0 grid-cols-[76px_140px_124px] gap-4 sm:grid";
+export const COLLECTION_COLUMNS = "hidden shrink-0 grid-cols-[--spacing(19)_--spacing(35)_--spacing(31)] gap-4 sm:grid";
 
 /** "4 people", or that only Owners have access, who always have it (#241); `null` when the API did not say. */
 function accessText(people: number | null): string | null {

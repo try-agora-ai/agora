@@ -89,14 +89,14 @@ export function SidePanelHeader({
               each === view ? "bg-background" : "text-muted-foreground hover:bg-background hover:text-foreground",
             )}
           >
-            <Icon aria-hidden className="size-[18px]" />
+            <Icon aria-hidden className="size-4.5" />
             {each === view && label}
           </button>
         ))}
       </div>
       <span className="flex-1" />
       <Button variant="ghost" size="icon-sm" aria-label={`Close ${current}`} onClick={onClose}>
-        <XIcon className="size-[18px]" />
+        <XIcon className="size-4.5" />
       </Button>
     </header>
   );

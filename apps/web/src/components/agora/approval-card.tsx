@@ -179,7 +179,7 @@ function WriteApprovalCard({
       aria-label={`${agentName} approval request`}
       data-state={state}
       className={cn(
-        "ml-10 flex w-135 max-w-[calc(100%-2.5rem)] shrink-0 flex-col gap-3 rounded-lg border bg-background p-4",
+        "ml-10 flex w-135 max-w-[calc(100%-(--spacing(10)))] shrink-0 flex-col gap-3 rounded-lg border bg-background p-4",
         pending ? "border-primary" : "border-border",
       )}
     >

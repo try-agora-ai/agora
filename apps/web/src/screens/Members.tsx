@@ -41,7 +41,7 @@ export function Members({ client, user, workspace, failureText, onSignedOut, ban
   return (
     <>
       {/* #433: the top, the side and the width of Library's pages: 920 px in the middle, 28 px apart. */}
-      <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(1.75rem,calc((100%-57.5rem)/2))] pt-12 pb-8">
+      <div className="flex h-svh flex-col gap-6 overflow-y-auto px-[max(--spacing(7),calc((100%-(--spacing(230)))/2))] pt-12 pb-8">
         <LibraryHeading
           title="People"
           description={`People in ${workspace.name} and the invites waiting for an answer.`}

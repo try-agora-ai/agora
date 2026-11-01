@@ -26,7 +26,7 @@ export function ArchivedBar({ canRestore, restoring, error, onRestore, kept }: P
   return (
     <section
       aria-label="Archived"
-      className="flex flex-col gap-2 rounded-[var(--composer-radius)] border border-border bg-card py-2 pr-2 pl-4"
+      className="flex flex-col gap-2 rounded-composer border border-border bg-card py-2 pr-2 pl-4"
     >
       <div className="flex items-center gap-2">
         <Archive aria-hidden className="size-4 shrink-0 text-muted-foreground" />

@@ -49,10 +49,10 @@ export function CatalogDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogSurface
         size="medium"
-        className="top-10 flex h-[min(85vh,760px)] translate-y-0 flex-col gap-0 p-0 sm:max-w-190"
+        className="top-10 flex h-[min(85vh,--spacing(190))] translate-y-0 flex-col gap-0 p-0 sm:max-w-190"
       >
         <DialogHeader className="px-6 pt-6 pr-14">
-          <DialogTitle className="text-lg leading-5.5 font-semibold">{title}</DialogTitle>
+          <DialogTitle className="text-base leading-6 font-semibold">{title}</DialogTitle>
           <DialogDescription className="sr-only">{description}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 border-b border-border px-6 pt-4 pb-5">
