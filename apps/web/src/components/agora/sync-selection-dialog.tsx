@@ -39,6 +39,8 @@ type Props = {
   onClose: () => void;
   /** The selection was taken: the sync starts with this state. */
   onSaved: (sync: ConnectionSyncResponse) => void;
+  /** #739: the end of a choice that syncs something leads to a Collection of it. */
+  onCreateCollection: () => void;
 };
 
 /** "2 selected: 1 page and 1 database." */
@@ -55,7 +57,15 @@ const selectedText = (roots: Root[]) =>
 /** How long the dialog waits before it asks again for roots whose first read is under way (#318). */
 const FIRST_READ_WAIT_MS = 1_000;
 
-export function SyncSelectionDialog({ client, connection, failureText, onSignedOut, onClose, onSaved }: Props) {
+export function SyncSelectionDialog({
+  client,
+  connection,
+  failureText,
+  onSignedOut,
+  onClose,
+  onSaved,
+  onCreateCollection,
+}: Props) {
   const readSignal = useReadSignal(client, connection.id);
   const provider = PROVIDER_NAMES[connection.kind];
   const [roots, setRoots] = useState<Root[] | null>(null);
@@ -67,6 +77,7 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [opened, setOpened] = useState<ReadonlyMap<string, Opened>>(new Map());
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [saved, setSaved] = useState<ConnectionSyncResponse | null>(null);
 
   const unavailable = `${provider} didn't answer. Try again in a few minutes.`;
 
@@ -207,7 +218,9 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
     setSubmitError(null);
     const result = await selectConnectionRoots(client, connection.id, chosen);
     if (result.ok) {
-      onSaved(result.value);
+      // Stopping the sync leaves nothing to gather in a Collection.
+      if (stopping) onSaved(result.value);
+      else setSaved(result.value);
       return;
     }
     setSubmitting(false);
@@ -221,6 +234,28 @@ export function SyncSelectionDialog({ client, connection, failureText, onSignedO
             : "This Connection is no longer there.",
       );
     } else setSubmitError(failureText(result.failure));
+  }
+
+  if (saved !== null) {
+    // #739 (journeys J2, C4): the end of the choice, which a Collection needs before Rooms and agents search it.
+    return (
+      <FormDialog
+        open
+        onClose={() => onSaved(saved)}
+        title={`Syncing from ${provider}`}
+        description="Agora is syncing what you chose. Agents search it once it is in a Collection."
+        submitLabel="Create a Collection from it"
+        cancelLabel="Not now"
+        onSubmit={onCreateCollection}
+        submittingText=""
+        submitting={false}
+        submitError={null}
+      >
+        <p className="text-13 leading-normal text-muted-foreground">
+          New collection opens with what you chose picked. You can add from other Connections there.
+        </p>
+      </FormDialog>
+    );
   }
 
   return (

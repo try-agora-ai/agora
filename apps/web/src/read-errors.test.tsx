@@ -300,7 +300,15 @@ it.each([
     if (area === "Agents")
       return <AgentCatalog {...props} onOpen={() => undefined} onNew={() => undefined} onEdit={() => undefined} />;
     if (area === "Collections")
-      return <CollectionList {...props} onOpen={() => undefined} onNew={() => undefined} onEdit={() => undefined} />;
+      return (
+        <CollectionList
+          {...props}
+          onOpen={() => undefined}
+          onNew={() => undefined}
+          onEdit={() => undefined}
+          onOpenConnections={() => undefined}
+        />
+      );
     return <AllRooms {...props} workspaceName="Acme" onOpenRoom={() => undefined} onArchived={() => undefined} />;
   };
   const page = render(view(createApiClient({ fetch: first.fetch })));

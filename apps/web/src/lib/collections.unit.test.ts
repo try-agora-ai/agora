@@ -1,0 +1,58 @@
+import { expect, it } from "vitest";
+import { collectionFromConnection } from "./collections.ts";
+
+// #739: New collection from a Connection, after choosing what it syncs.
+
+const NOTION = { kind: "notion", name: "Notion" } as const;
+const SOURCE = { id: "datasource_1", name: "Notion", kind: "notion" } as const;
+const root = (id: string, title: string, selected = true) => ({
+  id: `notion-0199e5c2-7f3a-7b4c-8d5e-6f708192a6${id}`,
+  kind: "page" as const,
+  title,
+  selected,
+});
+
+// fails if: a root the Connection does not sync is picked, or the items leave its data source
+it("picks the roots the Connection syncs under its data source, named after them", () => {
+  expect(collectionFromConnection(NOTION, [root("c1", "Sales"), root("c2", "Drafts", false)], [SOURCE])).toEqual({
+    name: "Notion · Sales",
+    items: [
+      {
+        dataSourceId: "datasource_1",
+        nodeId: "notion-0199e5c2-7f3a-7b4c-8d5e-6f708192a6c1",
+        title: "Sales",
+        nodeKind: "page",
+      },
+    ],
+  });
+});
+
+// fails if: the name lists every root however many, or passes the 80 characters a Collection's name takes
+it.each([
+  [["Sales", "Support"], "Notion · Sales and Support"],
+  [["Sales", "Support", "Legal"], "Notion · Sales and 2 more"],
+  [[], "Notion"],
+  [["x".repeat(90)], `Notion · ${"x".repeat(71)}`],
+])("roots %j are named %s", (titles, name) => {
+  const roots = titles.map((title, index) => root(`c${index}`, title));
+  expect(collectionFromConnection(NOTION, roots, [SOURCE]).name).toBe(name);
+});
+
+// fails if: a data source of another kind or name, or one of two that match, is taken for the Connection's
+it.each([
+  ["of another kind", [{ ...SOURCE, kind: "google_drive" as const }]],
+  ["of another name", [{ ...SOURCE, name: "Files" }]],
+  ["two that match", [SOURCE, { ...SOURCE, id: "datasource_2" }]],
+  ["none", []],
+])("with data sources %s, nothing is picked and the name stays", (_, sources) => {
+  expect(collectionFromConnection(NOTION, [root("c1", "Sales")], sources)).toEqual({
+    name: "Notion · Sales",
+    items: [],
+  });
+});
+
+// fails if: a name cut at 80 characters ends in a space, which the API trims and then counts differently
+it("a name cut at 80 characters does not end in a space", () => {
+  const title = `${"x".repeat(70)} ${"y".repeat(20)}`;
+  expect(collectionFromConnection(NOTION, [root("c1", title)], [SOURCE]).name).toBe(`Notion · ${"x".repeat(70)}`);
+});
