@@ -273,7 +273,7 @@ export async function isCollectionBroughtByAgent(
   collectionId: string,
 ): Promise<boolean> {
   const rows = await db
-    .select({ id: roomCollection.id })
+    .select({ agents: countDistinct(roomCollection.agentId) })
     .from(roomCollection)
     .where(
       and(
@@ -283,7 +283,7 @@ export async function isCollectionBroughtByAgent(
         eq(roomCollection.collectionId, collectionId),
         isNotNull(roomCollection.agentId),
       ),
-    )
-    .limit(1);
-  return rows.length > 0;
+    );
+  // An aggregate answers one row.
+  return rows.reduce((total, row) => total + row.agents, 0) > 0;
 }

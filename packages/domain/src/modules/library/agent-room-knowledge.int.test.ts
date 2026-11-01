@@ -429,6 +429,9 @@ it("the refusal names only the Collections the admin adding the agent reads, and
       hiddenCollectionCount: 1,
     },
   });
+  // The log counts both, named and not.
+  const refusal = deps.logger.lines.find((line) => line.msg === "room agent change refused");
+  expect(refusal).toMatchObject({ missingCount: 2, collectionCount: 2 });
 });
 
 /** Runs `race` while a test connection holds `FOR UPDATE` on the person's grant to the Collection. */
