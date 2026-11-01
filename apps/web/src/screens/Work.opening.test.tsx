@@ -191,7 +191,9 @@ it("never requests a Room remembered in another workspace", async () => {
     "/api/rooms": NO_ROOMS,
   });
   await screen.findByRole("heading", { name: "No Rooms yet" });
-  // #647: "No Rooms yet" reads the agents, for Create your first agent.
+  // #647: "No Rooms yet" reads the agents, for Create your first agent, from an effect that runs after the heading
+  // shows: on a loaded machine the list was compared before that reading, and the test failed without a cause.
+  await waitFor(() => expect(api.requests).toContain("GET /api/agents"));
   expect(api.requests).toEqual(["GET /api/me", "GET /api/rooms", "GET /api/agents"]);
 });
 
