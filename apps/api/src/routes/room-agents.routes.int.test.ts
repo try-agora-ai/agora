@@ -1,6 +1,7 @@
 import {
   AgentResponse,
   AgentRoomsResponse,
+  CollectionResponse,
   fromPublicId,
   MeResponse,
   Problem,
@@ -373,4 +374,69 @@ it("with five requests waiting for an agent, a sixth answers 409 agent_queue_ful
     mention: { type: "agent", id: agents[0] },
   });
   expect(await eventsOf(app, session, roomId)).toEqual(before);
+});
+
+// #754 (ADR-0082): an agent brings the Collections it knows into the Room.
+
+// fails if: an agent enters a Room whose member does not read what it brings, the refusal does not say who and what,
+// the event does not say which agent brought a Collection, or a Collection an agent knows is removed from the Library
+it("an agent whose Collection a member does not read answers 409 naming who and what; one that enters brings its Collections", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId } = await scenario(app, deps);
+  const collectionOf = async (name: string) =>
+    (
+      await expectJson(
+        await app.request("/collections", {
+          method: "POST",
+          headers: json(ada.session),
+          body: JSON.stringify({ name, items: [] }),
+        }),
+        201,
+        CollectionResponse,
+      )
+    ).id;
+  const sales = await collectionOf("Sales playbook");
+  const pricing = await collectionOf("Pricing");
+  const granted = await app.request(`/collections/${sales}/grants/${bea.userId}`, {
+    method: "PUT",
+    headers: json(ada.session),
+  });
+  expect(granted.status).toBe(204);
+  const agentKnowing = async (name: string, collectionIds: string[]) => {
+    const res = await app.request("/agents", {
+      method: "POST",
+      headers: json(ada.session),
+      body: JSON.stringify({ name, description: "", instructions: "Be brief.", model: "test-small", collectionIds }),
+    });
+    return (await expectJson(res, 201, AgentResponse)).id;
+  };
+  const atlas = await agentKnowing("Navigator", [sales, pricing]);
+  const scout = await agentKnowing("Scout", [sales]);
+
+  const refused = await expectJson(await addAgent(app, ada.session, roomId, atlas), 409, Problem);
+  const entered = await expectJson(await addAgent(app, ada.session, roomId, scout), 201, RoomEvent);
+  const removal = await expectJson(
+    await app.request(`/collections/${sales}`, { method: "DELETE", headers: json(ada.session) }),
+    409,
+    Problem,
+  );
+
+  expect(refused).toMatchObject({
+    code: "members_without_access",
+    detail: "A member of the Room cannot read what this agent knows.",
+    userIds: [bea.userId],
+    collections: [{ collectionId: pricing, name: "Pricing" }],
+  });
+  expect(entered.type).toBe("agent.added");
+  const brought = (await eventsOf(app, ada.session, roomId)).filter((event) => event.seq > entered.seq);
+  expect(brought.map((event) => [event.type, "payload" in event ? event.payload : null])).toEqual([
+    ["collection.added", { collectionId: sales, name: "Sales playbook", agentId: scout, permissionsVersion: 1 }],
+  ]);
+  expect(removal).toMatchObject({
+    code: "collection_in_use",
+    detail: "It is linked to a Room and known by 2 agents. Unlink it and change the agents first.",
+    roomCount: 1,
+    agentCount: 2,
+  });
 });
