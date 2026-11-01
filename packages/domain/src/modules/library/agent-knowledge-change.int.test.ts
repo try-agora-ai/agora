@@ -415,16 +415,20 @@ it("a Collection another agent already keeps in the Room comes with the agent's 
   ]);
 });
 
-// fails if: a suspended agent can be added to its Room again, or cannot be taken out of it
+// fails if: a suspended agent can be added to its Room again once everyone reads what it knows, or cannot be taken
+// out of it
 it("a suspended agent is already in its Room, and can be taken out of it", async () => {
   const deps = newDeps();
-  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const { owner, member, pricing, agentId, rooms } = await acme(deps);
   expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+  // Cal reads Pricing now; the return by a grant is #757's next slice, so the agent stays suspended until then.
+  await grantAccess(deps, owner, { collectionId: pricing, userId: member.userId });
 
   const again = await addRoomAgent(deps, owner, { roomId: rooms.deals, eventId: randomUUID(), agentId });
   const out = await removeRoomAgent(deps, owner, { roomId: rooms.deals, eventId: randomUUID(), agentId });
 
   expect(again.ok || again.error.code).toBe("agent_already_in_room");
   expect(out.ok).toBe(true);
-  expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("removed");
+  // Out of the Room: neither active nor suspended there.
+  expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBeUndefined();
 });
