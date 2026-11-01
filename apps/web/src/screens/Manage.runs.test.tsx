@@ -91,6 +91,8 @@ const FILTERS = {
           canManage: true,
           tools: [],
           skills: [],
+          collections: [],
+          hiddenCollectionCount: 0,
         },
       ],
       canCreate: true,
