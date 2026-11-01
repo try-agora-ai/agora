@@ -86,6 +86,25 @@ const testIdentityOptions = (
   microsoft: { clientId: "test-client-id", clientSecret: "test-client-secret" },
 });
 
+type DirectSignIn = NonNullable<IdentityProvider["directSignIn"]>;
+
+/** One per test database pool, so a test's people share the library's instance, as a copy of `deps` does. */
+const directSignIns = new WeakMap<Deps["db"], DirectSignIn>();
+
+/**
+ * #549: the library's own way to write a person and open their session, as the development sign-in does, for the
+ * people a test needs: no OAuth round trip, which cost most of a test's CPU. Its warning goes to a logger of its own,
+ * so the test's logger holds only what the test did.
+ */
+export function directSignInOf(deps: Pick<Deps, "db" | "redis" | "clock"> & { mailer: Mailer }): DirectSignIn {
+  const known = directSignIns.get(deps.db);
+  if (known) return known;
+  const created = createDevIdentity(testIdentityOptions(deps, memoryLogger(), "http://web.test/api/auth")).directSignIn;
+  if (!created) throw new Error("the development identity has no direct sign-in");
+  directSignIns.set(deps.db, created);
+  return created;
+}
+
 /** The login routes as the test web sees them; `baseUrl` with https gives the cookies of production. */
 export function testIdentity(
   deps: Pick<Deps, "db" | "redis" | "clock"> & { mailer: Mailer },
