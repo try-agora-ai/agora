@@ -21,22 +21,22 @@ const ROOM = {
   ],
 };
 
-const change = (seq: number, type: "collection.added" | "collection.removed") => ({
+const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1";
+
+const event = (seq: number, type: string, payload: Record<string, unknown>) => ({
   seq,
   eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
   type,
   author: { type: "user", id: ADA.id },
-  payload: { collectionId: COLLECTION_ID, name: "Sales playbook" },
+  payload,
   createdAt: "2026-10-02T10:00:00.000Z",
 });
+const change = (seq: number, type: "collection.added" | "collection.removed", agentId?: string) =>
+  event(seq, type, { collectionId: COLLECTION_ID, name: "Sales playbook", ...(agentId && { agentId }) });
 
-// fails if: a Collection linked to the Room or unlinked from it breaks the conversation or shows no line of it
-it("a member sees a line for each Collection an admin linked to the Room or unlinked from it", async () => {
+function renderRoom(events: unknown[]) {
   const api = fakeApiFetch({
-    [`/api/rooms/${ROOM_ID}/events`]: {
-      status: 200,
-      body: { events: [change(1, "collection.added"), change(2, "collection.removed")], lastSeq: 2 },
-    },
+    [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events, lastSeq: events.length } },
   });
   render(
     <RoomView
@@ -52,9 +52,34 @@ it("a member sees a line for each Collection an admin linked to the Room or unli
       onRenamed={() => undefined}
     />,
   );
+}
+
+// fails if: a Collection linked to the Room or unlinked from it breaks the conversation or shows no line of it
+it("a member sees a line for each Collection an admin linked to the Room or unlinked from it", async () => {
+  renderRoom([change(1, "collection.added"), change(2, "collection.removed")]);
 
   expect((await screen.findAllByRole("note")).map((note) => note.textContent)).toEqual([
     "Ada Lovelace added the Collection Sales playbook",
     "Ada Lovelace removed the Collection Sales playbook",
+  ]);
+});
+
+// fails if: a Collection an agent brought in, or took out with it, reads as the admin's own link, or names no agent
+// (#756, ADR-0082)
+it("an agent added to the Room reads as bringing its Collections, and taken out as taking them out", async () => {
+  const agentChange = (seq: number, type: "agent.added" | "agent.removed") =>
+    event(seq, type, { agentId: ATLAS, name: "Atlas" });
+  renderRoom([
+    agentChange(1, "agent.added"),
+    change(2, "collection.added", ATLAS),
+    agentChange(3, "agent.removed"),
+    change(4, "collection.removed", ATLAS),
+  ]);
+
+  expect((await screen.findAllByRole("note")).map((note) => note.textContent)).toEqual([
+    "Ada Lovelace added Atlas",
+    "Atlas brought Sales playbook",
+    "Ada Lovelace removed Atlas",
+    "Atlas took Sales playbook out",
   ]);
 });
