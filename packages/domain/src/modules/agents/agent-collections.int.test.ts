@@ -170,16 +170,21 @@ it("the agent names only the Collections the person reads, and counts the others
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Product docs");
 });
 
-// fails if: a Collection removed after it was chosen still shows, or keeps the agent from being saved
-it("a Collection removed after it was chosen no longer shows, and an edit without Collections drops it", async () => {
+// fails if: a Collection removed after it was chosen still shows, or keeps the agent from being saved. #754: an
+// active agent's Collection is not removed, so the agent was archived while it was.
+it("a Collection removed while the agent was archived no longer shows, and an edit without Collections drops it", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const sales = await collectionOf(deps, owner.auth, "Sales playbook");
   const docs = await collectionOf(deps, owner.auth, "Product docs");
   const agent = await createAgent(deps, owner.auth, { ...ATLAS, collectionIds: [sales, docs] });
   if (!agent.ok) throw new Error(agent.error.code);
+  const archived = await archiveAgent(deps, owner.auth, agent.value.id);
+  if (!archived.ok) throw new Error(archived.error.code);
   const removed = await removeCollection(deps, owner.auth, sales);
   if (!removed.ok) throw new Error(removed.error.code);
+  const restored = await restoreAgent(deps, owner.auth, agent.value.id, {});
+  if (!restored.ok) throw new Error(restored.error.code);
 
   const shown = await getAgent(deps, owner.auth, agent.value.id);
   const edited = await editAgent(deps, owner.auth, agent.value.id, { ...ATLAS, instructions: "Answer in French." });
