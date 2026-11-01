@@ -7,6 +7,7 @@ import { bodyLimit } from "hono/body-limit";
 import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { z } from "zod";
+import { readAttachmentContent } from "../attachments/attachment-content.ts";
 import { type AttachmentRow, findAttachments } from "../attachments/attachments.repo.ts";
 import { attachmentUrl, storeAttachment } from "../attachments/store-attachment.ts";
 import type { Deps } from "../deps.ts";
@@ -269,6 +270,26 @@ export function createApp(deps: Deps, options: { apiToken: string }) {
         url: url.url,
         expires_at: url.expiresAt.toISOString(),
       } satisfies z.infer<typeof ConnectorsContract.FileUrlResponse>);
+    })
+    // #709 (c2b): what an agent's run reads of an attachment, asked by the Run Worker at the time of the run.
+    .get("/attachments/:fileId/content", async (c) => {
+      const query = ConnectorsContract.AttachmentUrlQuery.safeParse(c.req.query());
+      if (!query.success) return problem(c, 400, "invalid_request", "Invalid query");
+      const id = fromPublicId("file", c.req.param("fileId"));
+      const content =
+        id &&
+        (await readAttachmentContent(deps, {
+          workspaceId: query.data.workspace_id.slice("workspace_".length),
+          roomId: query.data.room_id.slice("room_".length),
+          id,
+        }));
+      if (!content) return problem(c, 404, "not_found", "Not found");
+      if (content.kind === "unavailable") return problem(c, 503, "unavailable", "The Core is unavailable");
+      const body: z.infer<typeof ConnectorsContract.AttachmentContentResponse> =
+        content.kind === "image"
+          ? { kind: "image", media_type: content.mediaType, data: Buffer.from(content.data).toString("base64") }
+          : content;
+      return c.json(body);
     })
     // #251, #253: the connector of a Connection an Owner authorized by OAuth, Notion or Google Drive; its id is the
     // Connection's.

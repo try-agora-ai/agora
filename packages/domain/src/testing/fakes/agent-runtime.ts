@@ -100,6 +100,18 @@ export class FakeAgentRuntime implements AgentRuntime {
   private readonly modelCalled: Array<() => void> = [];
   private readonly written = Promise.withResolvers<void>();
 
+  private seesImages = false;
+
+  /** #709 (c2b): the model sees images from now on; it does not until then. */
+  willSeeImages(): this {
+    this.seesImages = true;
+    return this;
+  }
+
+  readsImages(): boolean {
+    return this.seesImages;
+  }
+
   /** A reply of one call to the model, with its usage. */
   willReply(text: string, usage: Partial<AgentUsage> = {}): this {
     this.steps.push({ kind: "reply", calls: 1, usage: usageOf(usage), text });

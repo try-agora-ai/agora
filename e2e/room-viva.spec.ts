@@ -136,16 +136,32 @@ test("the seven steps of the demo", async ({ browser }) => {
     await expect.poll(() => messagesOf(julia.page)).toEqual(expected);
   });
 
-  // fails if: the agent's reply shows up in pieces, before "is writing", or not at all
-  await test.step("4. a mention of @Atlas shows it writing, then its whole reply at once", async () => {
+  // fails if: the agent's reply shows up in pieces, while it is still being written, or not at all
+  // fails if: the line does not say the agent is thinking before the model's first token, then writing (#522)
+  await test.step("4. a mention of @Atlas shows it thinking, then writing, then its whole reply at once", async () => {
+    const token = gate();
     const reply = gate();
-    model.willAnswer({ kind: "reply", text: SUMMARY, after: reply.opened });
+    const streamed = model.streamed;
+    model.willAnswer({
+      kind: "reply",
+      text: SUMMARY,
+      tokenAfter: token.opened,
+      streamBeforeHold: true,
+      after: reply.opened,
+    });
 
     await mentionAtlas(igor.page, "resuma o que combinamos");
 
     for (const { page } of [igor, julia]) {
+      await expect(page.getByRole("status", { name: "Agents working" })).toContainText("Atlas is thinking");
+    }
+    token.open();
+    for (const { page } of [igor, julia]) {
       await expect(page.getByRole("status", { name: "Agents working" })).toContainText("Atlas is writing");
     }
+    // The text is already in the stream, and still not in the Room.
+    expect(model.streamed).toBe(streamed + 1);
+    expect(await agentMessagesOf(igor.page)).toEqual([]);
     expect(await agentMessagesOf(julia.page)).toEqual([]);
     reply.open();
     for (const { page } of [igor, julia]) {
@@ -164,7 +180,8 @@ test("the seven steps of the demo", async ({ browser }) => {
 
     await mentionAtlas(igor.page, "liste os próximos passos");
     await model.requestArrived(before + 1);
-    await expect(julia.page.getByRole("status", { name: "Agents working" })).toContainText("Atlas is writing");
+    // #522: the first attempt is held before its first token.
+    await expect(julia.page.getByRole("status", { name: "Agents working" })).toContainText("Atlas is thinking");
 
     await stopRunWorker(worker);
     expect(model.abandoned).toBe(1);
@@ -265,7 +282,7 @@ async function demoRoomPath(page: Page) {
 
 const RETRIED = "Summary again: notes on Thursday, launch on Friday at 10am.";
 
-// fails if: with the model provider down the Room hangs on "is writing", shows the technical reason, or posts nothing
+// fails if: with the model provider down the Room hangs on "is thinking", shows the technical reason, or posts nothing
 // fails if: Try again with the provider back does not bring the reply, or brings it twice
 test("with the model provider down, the Room says the agent couldn't respond, and Try again brings the reply once", async ({
   browser,
@@ -291,7 +308,8 @@ test("with the model provider down, the Room says the agent couldn't respond, an
   model.willAnswer({ kind: "reply", text: RETRIED, after: reply.opened });
   await notice.getByRole("button", { name: "Try again" }).click();
   await expect(notice).toHaveCount(0);
-  await expect(page.getByRole("status", { name: "Agents working" })).toContainText("Atlas is writing");
+  // #522: the retried reply is held before its first token.
+  await expect(page.getByRole("status", { name: "Agents working" })).toContainText("Atlas is thinking");
   reply.open();
 
   await expect.poll(() => agentMessagesOf(page)).toEqual([...agentReplies, RETRIED]);

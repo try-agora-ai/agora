@@ -2,6 +2,7 @@
 import { RUN_TASK_QUEUE } from "@agora/contracts";
 import {
   closeDb,
+  createConnectorsLibrarySources,
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
@@ -36,6 +37,7 @@ const activities = createActivities(
     logger: createJsonLogger({ level: "warn" }),
     agentRuntime: new FakeAgentRuntime(),
     libraryIndex: createCoreLibraryIndex(undefined),
+    messageAttachments: createConnectorsLibrarySources(undefined),
     toolServer: createMcpToolServer({ allowedHosts: [] }),
     toolTokens: createVaultToolTokens(undefined),
   },
