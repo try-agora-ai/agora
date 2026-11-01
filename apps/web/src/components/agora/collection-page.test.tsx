@@ -307,33 +307,37 @@ const LAUNCH = { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a4d1", name: "Launch"
 const PRICING = { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a4d2", name: "Pricing" };
 const ROOMS_URL = `/api/collections/${DOCS.id}/rooms`;
 
-// fails if: Used by leaves out a Room the person is in, names one they are not in instead of counting it, or a Room's
-// name does not open that Room (#429)
+// fails if: Used by leaves out a Room the person is in, names one they are not in instead of counting it, counts
+// them in the singular, shows an error or the empty state beside them, or a Room's name does not open that Room (#429)
 it("Used by names the Rooms the person is in, counts the others, and opens a Room", async () => {
-  const { went } = renderPage({ [ROOMS_URL]: { status: 200, body: { rooms: [LAUNCH, PRICING], otherRooms: 1 } } });
+  const { went } = renderPage({ [ROOMS_URL]: { status: 200, body: { rooms: [LAUNCH, PRICING], otherRooms: 2 } } });
 
-  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 3" }), { button: 0 });
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 4" }), { button: 0 });
   const rooms = await screen.findByRole("list", { name: "Rooms with this Collection" });
   expect(
     within(rooms)
       .getAllByRole("link")
       .map((link) => link.textContent),
   ).toEqual(["Launch", "Pricing"]);
-  expect(screen.getByText("1 other Room you're not in")).toBeVisible();
-  fireEvent.click(within(rooms).getByRole("link", { name: "Pricing" }));
+  expect(screen.getByText("2 other Rooms you're not in")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Not in a Room yet" })).toBeNull();
+  expect(fireEvent.click(within(rooms).getByRole("link", { name: "Pricing" }))).toBe(false);
   expect(went).toEqual([`room ${PRICING.id}`]);
 });
 
-// fails if: a Collection in no Room shows an empty list instead of saying so
+// fails if: a Collection in no Room shows an empty list or a count instead of saying so
 it("Used by of a Collection in no Room says it is not in a Room yet", async () => {
   renderPage({});
 
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 0" }), { button: 0 });
   expect(await screen.findByRole("heading", { name: "Not in a Room yet" })).toBeVisible();
+  expect(screen.getByText("A Room uses it once it is linked there.")).toBeVisible();
   expect(screen.queryByRole("list", { name: "Rooms with this Collection" })).toBeNull();
+  expect(screen.queryByText(/other Room/)).toBeNull();
 });
 
-// fails if: a failed reading of Used by takes the page down, or Try again does not read it again
+// fails if: a failed reading of Used by takes the page down, or Try again does not read it again and clear the error
 it("a failure to read Used by stays in its tab, and Try again reads it again", async () => {
   const { api } = renderPage({
     [ROOMS_URL]: [
@@ -349,5 +353,36 @@ it("a failure to read Used by stays in its tab, and Try again reads it again", a
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
   const rooms = await screen.findByRole("list", { name: "Rooms with this Collection" });
   expect(within(rooms).getByRole("link", { name: "Launch" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
   expect(api.requests.filter((request) => request === `GET ${ROOMS_URL}`)).toHaveLength(2);
+});
+
+// fails if: Used by keeps the Rooms of the Collection opened before instead of reading the new one's
+it("another Collection reads its own Used by", async () => {
+  const next = { ...DOCS, id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c3", name: "Next collection" };
+  const api = fakeApiFetch({
+    [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+    [`/api/collections/${next.id}`]: { status: 200, body: next },
+    [GRANTS_URL]: { status: 200, body: { grants: [] } },
+    [`/api/collections/${next.id}/grants`]: { status: 200, body: { grants: [] } },
+    [ROOMS_URL]: { status: 200, body: { rooms: [LAUNCH], otherRooms: 0 } },
+    [`/api/collections/${next.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+    "/api/library/data-sources": DATA_SOURCES,
+    "/api/members": MEMBERS,
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Could not reach Agora.",
+    onSignedOut: () => undefined,
+    onBack: () => undefined,
+    onEdit: () => undefined,
+    onRemoved: () => undefined,
+    onOpenRoom: () => undefined,
+  };
+  const view = render(<CollectionPage {...props} collectionId={DOCS.id} />);
+  await screen.findByRole("tab", { name: "Used by · 1" });
+  view.rerender(<CollectionPage {...props} collectionId={next.id} />);
+
+  await screen.findByRole("tab", { name: "Used by · 0" });
+  expect(api.requests).toContain(`GET /api/collections/${next.id}/rooms`);
 });
