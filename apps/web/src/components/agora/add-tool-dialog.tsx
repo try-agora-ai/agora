@@ -63,10 +63,6 @@ const WORKSPACE = "workspace";
 
 const FIELD_CLASS = "h-10 px-3 text-sm leading-normal aria-invalid:ring-0 md:text-sm";
 
-// Each step sits from the top, not centered, so the catalog's search does not move as the list filters; below 900 high
-// the dialog keeps its top and scrolls instead of leaving the screen.
-const AT_40 = "top-10 max-h-[calc(100dvh-(--spacing(20)))] translate-y-0 overflow-y-auto";
-
 /** #623: the logo of a server of the catalog, copied from Dust (public/assets/providers/README.md); decorative. */
 function CatalogMark({ id }: { id: string | null }) {
   if (id === null) {
@@ -598,7 +594,9 @@ function SetUpStep({
       dirty
       submitError={submitError}
       size="medium"
-      className={AT_40}
+      // Each step sits from the top, not centered, so the catalog's search does not move as the list filters; below 900
+      // high the dialog keeps its top and scrolls instead of leaving the screen.
+      className="top-10 max-h-[calc(100dvh-(--spacing(20)))] translate-y-0 overflow-y-auto"
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">

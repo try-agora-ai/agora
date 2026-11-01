@@ -2,6 +2,7 @@ import { JoinRoomBody } from "@agora/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { NO_EVENTS, ROOM_A, ROOM_B, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
+import { applyAppStyles } from "../testing/styles.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -412,6 +413,13 @@ it("the Access log tab lists who opened which Room and when, filtered by Room an
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Access log" }));
   await waitFor(() =>
     expect(logRows()).toEqual(["ALAda LovelaceProduct launchOct 16 ", "OPOlga PradoDesign teamOct 15 "]),
+  );
+  // #481: the columns of the log are steps of the spacing scale.
+  applyAppStyles();
+  const row = within(screen.getByRole("list", { name: "Access log" })).getAllByRole("listitem")[0];
+  if (!row) throw new Error("The log has no row");
+  expect(getComputedStyle(row).gridTemplateColumns).toBe(
+    "minmax(0,1fr) calc(var(--spacing) * 60) calc(var(--spacing) * 50)",
   );
 
   fireEvent.keyDown(screen.getByRole("button", { name: "Room: All rooms" }), { key: "Enter" });

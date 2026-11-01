@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
 import type { MentionTarget } from "@/lib/mentions.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { Composer, type ComposerHandle } from "./composer.tsx";
 
 // pen.dev: Room / Composer in design/spike-pen/agora.lib.pen; each test is one of its states.
@@ -356,4 +357,19 @@ it("focusing an action shows its name beside it", async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+// fails if: the composer's corner stops being its token, or its height leaves the spacing scale (#481)
+it("the composer has the corner of its token, and its height comes from the spacing scale", () => {
+  applyAppStyles();
+  const { composer } = renderComposer();
+
+  const form = composer()?.querySelector("form");
+  if (!form) throw new Error("No composer");
+  const { borderRadius, height } = getComputedStyle(form);
+  expect({ borderRadius, height }).toEqual({
+    borderRadius: "var(--composer-radius)",
+    height: "calc(var(--spacing) * 28)",
+  });
+  expect(getComputedStyle(screen.getByRole("button", { name: "Send message" })).borderRadius).toBe("var(--radius-md)");
 });
