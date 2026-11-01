@@ -29,10 +29,10 @@ type Props = {
   size?: "small" | "medium";
   /** The main action waits for something to be chosen. */
   submitDisabled?: boolean;
-  /** The button that closes without submitting, "Cancel" by default: "Not now" when what was asked is already done. */
-  cancelLabel?: string;
   /** Nothing to submit (pen.dev: Add · No access, design/242-room-collections): only Close is left. */
   closeOnly?: boolean;
+  /** #738: what the button beside the main action says, "Back" for a dialog over a catalog it goes back to. */
+  cancelLabel?: string | undefined;
   /** Where the dialog sits, when its approved screens do not center it (design/379-tools). */
   className?: string;
   children: ReactNode;

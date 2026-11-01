@@ -2,6 +2,7 @@ import { ChevronLeft, ListChecks, RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useConnectionSync } from "@/hooks/use-connection-sync.ts";
 import { useReading } from "@/hooks/use-reading.ts";
 import {
@@ -28,6 +29,7 @@ import {
 } from "@/lib/connections.ts";
 import { ConnectDialog } from "./connect-dialog.tsx";
 import { ConnectionDocuments } from "./connection-documents.tsx";
+import { ConnectionUsedBy, useConnectionUsers } from "./connection-used-by.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
 import { Notice } from "./notice.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
@@ -47,6 +49,8 @@ type Props = {
   navigate: (url: string) => void;
   /** What the provider's return said, when a reconnection of this Connection landed here (#255). */
   providerReturn: ProviderReturn | null;
+  /** #429: opens a Collection of Used by. */
+  onOpenCollection: (collectionId: string) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -65,12 +69,14 @@ export function ConnectionPage({
   onCreateCollection,
   navigate,
   providerReturn,
+  onOpenCollection,
   banner,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const { sync, failure, replace } = useConnectionSync(client, connectionId, onSignedOut);
+  const users = useConnectionUsers(client, connectionId, failureText, onSignedOut);
   // Who connected it and its account: read again after a reading that failed, as the sync is.
   const readConnections = useCallback((signal: AbortSignal) => fetchConnections(client, signal), [client]);
   const listed = useReading(readConnections, (_, failed) => failed !== null, onSignedOut);
@@ -184,42 +190,57 @@ export function ConnectionPage({
       {connection !== null && !needsReconnecting && sync?.status === "error" && (
         <Notice>{syncErrorText(sync.errorCode, connection.kind)}</Notice>
       )}
-      {sync === null && failure === "failed" && (
-        <p role="alert" className="text-13 leading-5 text-destructive">
-          Couldn't read how the sync stands. Agora tries again in a few seconds.
-        </p>
-      )}
-      {sync === null && failure === null && <Skeleton className="h-32" />}
-      {sync !== null && (
-        <SyncSummary
-          state={state}
-          line={line}
-          documents={sync.documents}
-          truncated={sync.truncated}
-          skipped={sync.skipped.unsupportedType + sync.skipped.tooLarge}
-        />
-      )}
-      {synced !== null && <p className="text-sm leading-normal">{synced}</p>}
-      {sync !== null && (
-        <>
-          <ConnectionDocuments
-            client={client}
-            connectionId={connectionId}
-            list="cut"
-            total={sync.truncated}
-            failureText={failureText}
-            onSignedOut={onSignedOut}
-          />
-          <ConnectionDocuments
-            client={client}
-            connectionId={connectionId}
-            list="skipped"
-            total={sync.skipped.unsupportedType + sync.skipped.tooLarge}
-            failureText={failureText}
-            onSignedOut={onSignedOut}
-          />
-        </>
-      )}
+      <Tabs defaultValue="info" className="flex flex-col gap-5">
+        <TabsList aria-label="Connection details" className="h-10">
+          <TabsTrigger value="info" className="px-3 text-muted-foreground">
+            Info
+          </TabsTrigger>
+          <TabsTrigger value="used-by" className="px-3 text-muted-foreground">
+            {users.collections === null ? "Used by" : `Used by · ${users.collections.length}`}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="info" className="flex flex-col gap-5">
+          {sync === null && failure === "failed" && (
+            <p role="alert" className="text-13 leading-5 text-destructive">
+              Couldn't read how the sync stands. Agora tries again in a few seconds.
+            </p>
+          )}
+          {sync === null && failure === null && <Skeleton className="h-32" />}
+          {sync !== null && (
+            <SyncSummary
+              state={state}
+              line={line}
+              documents={sync.documents}
+              truncated={sync.truncated}
+              skipped={sync.skipped.unsupportedType + sync.skipped.tooLarge}
+            />
+          )}
+          {synced !== null && <p className="text-sm leading-normal">{synced}</p>}
+          {sync !== null && (
+            <>
+              <ConnectionDocuments
+                client={client}
+                connectionId={connectionId}
+                list="cut"
+                total={sync.truncated}
+                failureText={failureText}
+                onSignedOut={onSignedOut}
+              />
+              <ConnectionDocuments
+                client={client}
+                connectionId={connectionId}
+                list="skipped"
+                total={sync.skipped.unsupportedType + sync.skipped.tooLarge}
+                failureText={failureText}
+                onSignedOut={onSignedOut}
+              />
+            </>
+          )}
+        </TabsContent>
+        <TabsContent value="used-by">
+          <ConnectionUsedBy users={users} onOpenCollection={onOpenCollection} />
+        </TabsContent>
+      </Tabs>
       {editing && connection !== null && (
         <SyncSelectionDialog
           client={client}

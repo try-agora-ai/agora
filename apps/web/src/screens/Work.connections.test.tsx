@@ -1,5 +1,8 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { ConnectionPage } from "@/components/agora/connection-page.tsx";
+import { createApiClient } from "@/lib/api.ts";
+import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 const NOTION = {
@@ -147,10 +150,23 @@ it("a timed out file listing on the OAuth return can be retried before choosing 
 const NO_CONNECTIONS = { status: 200, body: { connections: [] } };
 const NOT_FOUND = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
 
-/** Opens the dialog to connect `provider` from Add Connection, as the Library list of #423 adds one (#426). */
+/** #738: the catalog Add Connection opens, once the Connections are read; the one open already, after Back. */
+async function openCatalog() {
+  const open = screen.queryByRole("dialog", { name: "Add connections" });
+  if (open) return open;
+  const add = await screen.findByRole("button", { name: "Add Connection" });
+  await waitFor(() => expect(add).toBeEnabled());
+  fireEvent.click(add);
+  return screen.getByRole("dialog", { name: "Add connections" });
+}
+
+/** The card of `name` in the catalog. */
+const card = (catalog: HTMLElement, name: string) =>
+  within(within(catalog).getByRole("listitem", { name })).getByRole("button");
+
+/** Opens the dialog to connect `provider` from Add Connection's catalog (#426, #738). */
 async function addConnection(provider: "Notion" | "Google Drive") {
-  fireEvent.pointerDown(await screen.findByRole("button", { name: "Add Connection" }), { button: 0, ctrlKey: false });
-  fireEvent.click(await screen.findByRole("menuitem", { name: provider }));
+  fireEvent.click(card(await openCatalog(), provider));
 }
 
 // fails if: Connect does not ask the API where to authorize, or the browser does not go there
@@ -170,7 +186,7 @@ it("Connect Notion warns to use a dedicated account and leads the browser to the
   await addConnection("Notion");
   const dialog = await screen.findByRole("dialog", { name: "Connect Notion" });
   expect(within(dialog).getByRole("note")).toHaveTextContent(
-    "Use a dedicated account, like agora-admin@acme.com, not your own.",
+    "Use a shared account, like an admin mailbox, not your own.",
   );
   fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Notion" }));
 
@@ -228,8 +244,7 @@ it.each([
   );
 
   expect(await screen.findByRole("alert")).toHaveTextContent(text);
-  fireEvent.pointerDown(screen.getByRole("button", { name: "Add Connection" }), { button: 0, ctrlKey: false });
-  expect(await screen.findByRole("menuitem", { name: "Notion" })).not.toHaveAttribute("aria-disabled");
+  expect(within(card(await openCatalog(), "Notion")).queryByText(/Connected|Reconnect/)).toBeNull();
   expect(`${window.location.pathname}${window.location.search}`).toBe("/library/connections");
 });
 
@@ -437,6 +452,179 @@ it.each([
   );
 
   expect(await screen.findByText(expected)).toBeVisible();
+});
+
+const HANDBOOK_ID = "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c1";
+const notionPage = (routes: Parameters<typeof renderApp>[0]) =>
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+      [`/api/library/connections/${NOTION.id}/sync`]: syncOf({}),
+      [`/api/library/connections/${NOTION.id}/roots`]: SELECTED_ROOTS,
+      "/api/library/files": NO_FILES,
+      ...routes,
+    },
+    `/library/connections/${NOTION.id}`,
+  );
+const openUsedBy = async (name: string) => {
+  fireEvent.mouseDown(await screen.findByRole("tab", { name }));
+  fireEvent.click(screen.getByRole("tab", { name }));
+};
+
+// fails if: a Connection's Used by does not name the Collections that hold it, counts wrong, or a Collection does not
+// open its page (#429)
+it("a Connection's Used by names the Collections that hold it, and opens a Collection's page", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/collections`]: {
+      status: 200,
+      body: {
+        collections: [
+          { id: HANDBOOK_ID, name: "Handbook" },
+          { id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a7c2", name: "Product docs" },
+        ],
+      },
+    },
+    [`/api/collections/${HANDBOOK_ID}`]: Promise.withResolvers<never>().promise,
+  });
+  expect(await screen.findByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
+
+  await openUsedBy("Used by · 2");
+  const list = screen.getByRole("list", { name: "Collections with this connection" });
+  expect(
+    within(list)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Handbook", "Product docs"]);
+  const handbook = within(list).getByRole("link", { name: "Handbook" });
+  expect(handbook).toHaveAttribute("href", `/library/collections/${HANDBOOK_ID}`);
+  expect(fireEvent.click(handbook)).toBe(false);
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/collections/${HANDBOOK_ID}`));
+});
+
+// fails if: a Connection no Collection holds shows an empty Used by, or a failed reading of it cannot be retried
+it("a Connection no Collection holds says so in Used by, and a failed reading of it can be tried again", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/collections`]: [
+      { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
+      { status: 200, body: { collections: [] } },
+    ],
+  });
+  await screen.findByRole("heading", { level: 1, name: "Notion" });
+
+  await openUsedBy("Used by");
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.queryByText("Not used yet")).toBeNull();
+  fireEvent.click(retry);
+  expect(await screen.findByRole("tab", { name: "Used by · 0" })).toBeVisible();
+  expect(screen.getByText("Not used yet")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Collections with this connection" })).toBeNull();
+});
+
+// fails if: a session that ended while Used by was read does not sign the person out
+it("a Connection's Used by read without a session signs the person out", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/collections`]: {
+      status: 401,
+      body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+    },
+  });
+  expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
+// fails if: the sync's place shows no skeleton while it is read, keeps it once read, or a reading that fails after one
+// was shown says the state could not be read instead of keeping the one shown (#429: these moved into Info)
+it("Info shows a skeleton until the sync is read, and keeps the state shown when a later reading fails", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(new Date("2026-10-22T12:45:00.000Z"));
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api } = notionPage({
+    [`/api/library/connections/${NOTION.id}/sync`]: [
+      held.promise,
+      { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
+    ],
+    [`/api/library/connections/${NOTION.id}/documents?list=cut&limit=3`]: NO_DOCUMENTS,
+    [`/api/library/connections/${NOTION.id}/documents?list=skipped&limit=3`]: NO_DOCUMENTS,
+    [`/api/library/connections/${NOTION.id}/collections`]: { status: 200, body: { collections: [] } },
+  });
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+  expect(info.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(1);
+
+  held.resolve(syncOf({ status: "syncing", documents: 812 }));
+  const summary = await screen.findByRole("region", { name: "Sync" });
+  expect(info.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await waitFor(() => expect(api.requests.filter((request) => request.endsWith(`${NOTION.id}/sync`))).toHaveLength(2));
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(within(summary).getByText("Syncing")).toBeVisible();
+  expect(screen.queryByText("Couldn't read how the sync stands. Agora tries again in a few seconds.")).toBeNull();
+});
+
+// fails if: a sync that could not be read keeps its skeleton beside the error, or a Connection with nothing chosen
+// leaves an empty line where what it syncs goes
+it("Info shows only the error when the sync cannot be read, and nothing for a Connection with nothing chosen", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/sync`]: [
+      { status: 503, body: { type: "about:blank", title: "No", status: 503, code: "service_unavailable" } },
+    ],
+    [`/api/library/connections/${NOTION.id}/collections`]: { status: 200, body: { collections: [] } },
+  });
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+  expect(await within(info).findByRole("alert")).toHaveTextContent(
+    "Couldn't read how the sync stands. Agora tries again in a few seconds.",
+  );
+  expect(info.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+});
+
+it("Info of a Connection with nothing chosen says nothing of what it syncs", async () => {
+  notionPage({
+    [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+    [`/api/library/connections/${NOTION.id}/documents?list=cut&limit=3`]: NO_DOCUMENTS,
+    [`/api/library/connections/${NOTION.id}/documents?list=skipped&limit=3`]: NO_DOCUMENTS,
+    [`/api/library/connections/${NOTION.id}/collections`]: { status: 200, body: { collections: [] } },
+  });
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+  await within(info).findByRole("region", { name: "Sync" });
+  expect(info.querySelector("p:empty")).toBeNull();
+});
+
+// fails if: the page, given another Connection without being remounted, keeps reading the Used by of the first
+it("given another Connection, the page reads its Used by", async () => {
+  const other = "connection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f9";
+  const api = fakeApiFetch({
+    "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+  });
+  const props = {
+    client: createApiClient({ fetch: api.fetch }),
+    failureText: () => "Couldn't load this.",
+    onSignedOut: () => undefined,
+    onBack: () => undefined,
+    navigate: () => undefined,
+    providerReturn: null,
+    onOpenCollection: () => undefined,
+    onCreateCollection: () => undefined,
+  };
+  const view = render(<ConnectionPage {...props} connectionId={NOTION.id} />);
+  await waitFor(() => expect(api.requests).toContain(`GET /api/library/connections/${NOTION.id}/collections`));
+
+  view.rerender(<ConnectionPage {...props} connectionId={other} />);
+  await waitFor(() => expect(api.requests).toContain(`GET /api/library/connections/${other}/collections`));
+});
+
+// fails if: leaving a Connection's page leaves the reading of its Used by alive
+it("leaving a Connection's page cancels the reading of its Used by", async () => {
+  const { api } = notionPage({
+    [`/api/library/connections/${NOTION.id}/collections`]: Promise.withResolvers<never>().promise,
+  });
+  await screen.findByRole("heading", { level: 1, name: "Notion" });
+  const index = api.requests.indexOf(`GET /api/library/connections/${NOTION.id}/collections`);
+  expect(index).toBeGreaterThan(-1);
+
+  cleanup();
+  expect(api.signals[index]?.aborted).toBe(true);
 });
 
 // fails if: the page of a Connection does not show its counts, or stops reading the state while it syncs
@@ -774,7 +962,7 @@ it("a Connect the API refused says why, and the dialog opens again without the o
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
     "Google Drive couldn't be reached. Try again in a few minutes.",
   );
-  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
 
   dialog = await connect();
   expect(within(dialog).queryByRole("alert")).toBeNull();
@@ -1398,9 +1586,138 @@ it("the filters show only the Connections in the chosen state, with Files among 
   expect(screen.getByText("0 Connections")).toBeVisible();
 });
 
+// fails if: a ready provider's card does not lead to its Connection's page, or Files to its own (#738)
+it("in the catalog, a connected provider and Files lead to their pages", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": { status: 200, body: { connections: [DRIVE] } },
+      [`/api/library/connections/${DRIVE.id}/sync`]: syncOf({ status: "synced", documents: 42 }),
+      "/api/library/files": NO_FILES,
+    },
+    "/library/connections",
+  );
+  await within(await screen.findByRole("listitem", { name: "Google Drive" })).findByText("Synced");
+
+  fireEvent.click(card(await openCatalog(), "Google Drive"));
+  await waitFor(() => expect(window.location.pathname).toBe(`/library/connections/${DRIVE.id}`));
+  expect(screen.queryByRole("dialog", { name: "Add connections" })).toBeNull();
+});
+
+// fails if: Add Connection opens before the Connections are read, or takes a Connection whose state is not read yet
+// for one to reconnect (#738)
+it("Add Connection waits for the Connections, and a Connection not read yet shows Connected", async () => {
+  const connections = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": connections.promise,
+      "/api/library/files": NO_FILES,
+      // Its sync never answers in this test.
+      [`/api/library/connections/${NOTION.id}/sync`]: Promise.withResolvers<{ status: number; body: unknown }>()
+        .promise,
+    },
+    "/library/connections",
+  );
+
+  expect(await screen.findByRole("button", { name: "Add Connection" })).toBeDisabled();
+  connections.resolve({ status: 200, body: { connections: [NOTION] } });
+
+  expect(card(await openCatalog(), "Notion")).toHaveTextContent("Connected");
+});
+
+// fails if: the search does not filter the catalog by name and description, or says nothing when nothing is left
+it("the catalog's search filters by name and description, and says when nothing matches", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+    },
+    "/library/connections",
+  );
+  const catalog = await openCatalog();
+  const names = () =>
+    within(catalog)
+      .queryAllByRole("listitem")
+      .map((item) => item.getAttribute("aria-label"));
+  const search = within(catalog).getByRole("searchbox", { name: "Search connections" });
+
+  expect(
+    within(catalog)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual([
+    // Notion's mark is its N.
+    "NNotionPages and databases your workspace keeps in Notion.",
+    "Google DriveDocs, Sheets, Slides and files in Drive and shared drives.",
+    "FilesConnectedFiles you upload to Agora, for every Collection to use.",
+  ]);
+  expect(within(card(catalog, "Files")).getByText("Connected").closest("[data-look]")).toHaveAttribute(
+    "data-look",
+    "secondary",
+  );
+  expect(within(catalog).getByRole("status")).toHaveTextContent(/^3 connections$/);
+  fireEvent.change(search, { target: { value: "shared drives" } });
+  expect(names()).toEqual(["Google Drive"]);
+  expect(within(catalog).getByRole("status")).toHaveTextContent(/^1 connection$/);
+  fireEvent.change(search, { target: { value: " NOTION " } });
+  expect(names()).toEqual(["Notion"]);
+  fireEvent.change(search, { target: { value: " zzz " } });
+  expect(names()).toEqual([]);
+  expect(within(catalog).getByRole("status")).toHaveTextContent(/^No connection matches "zzz"\.$/);
+  // Esc closes the catalog, and it opens again from the start.
+  fireEvent.keyDown(search, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add connections" })).toBeNull());
+});
+
+// fails if: choosing a provider does not open its Connect over the catalog, or Back does not go back to the catalog as
+// it was, with its search (#738)
+it("choosing a provider opens Connect over the catalog, and Back goes back to it as it was", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+    },
+    "/library/connections",
+  );
+  const catalog = await openCatalog();
+  fireEvent.change(within(catalog).getByRole("searchbox"), { target: { value: "drive" } });
+
+  fireEvent.click(card(catalog, "Google Drive"));
+  const connect = await screen.findByRole("dialog", { name: "Connect Google Drive" });
+  fireEvent.click(within(connect).getByRole("button", { name: "Back" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Connect Google Drive" })).toBeNull());
+  const back = screen.getByRole("dialog", { name: "Add connections" });
+  expect(within(back).getByRole("searchbox")).toHaveValue("drive");
+});
+
+// fails if: Files in the catalog does not lead to the page of Files (#738)
+it("Files in the catalog leads to the page of Files", async () => {
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/connections": NO_CONNECTIONS,
+      "/api/library/files": NO_FILES,
+    },
+    "/library/connections",
+  );
+
+  fireEvent.click(card(await openCatalog(), "Files"));
+
+  await waitFor(() => expect(window.location.pathname).toBe("/library/connections/files"));
+});
+
 // fails if: Add Connection takes a Connection that needs reconnecting for a ready one, so it cannot be reconnected from
-// there, or lets a ready provider be connected a second time (#426, the prototype's SetupCatalog)
-it("Add Connection offers Reconnect for a Connection that needs it, and keeps a ready provider disabled", async () => {
+// there, or lets a ready provider be connected a second time instead of opening its page (#426; #738, the catalog)
+it("Add Connection offers Reconnect for a Connection that needs it, and leads a ready one to its page", async () => {
   const authorizationUrl = "https://oauth.fake.test/notion/authorize?state=s3";
   const { api, visited } = renderApp(
     {
@@ -1416,14 +1733,13 @@ it("Add Connection offers Reconnect for a Connection that needs it, and keeps a 
   );
   await within(await screen.findByRole("listitem", { name: "Notion" })).findByText("Needs reconnecting");
 
-  fireEvent.pointerDown(screen.getByRole("button", { name: "Add Connection" }), { button: 0, ctrlKey: false });
-  const drive = await screen.findByRole("menuitem", { name: /^Google Drive/ });
-  expect(drive).toHaveTextContent("Connected");
-  expect(drive).toHaveAttribute("aria-disabled", "true");
-  const notion = screen.getByRole("menuitem", { name: /^Notion/ });
-  expect(notion).toHaveTextContent("Reconnect");
-  expect(notion).not.toHaveAttribute("aria-disabled");
-  fireEvent.click(notion);
+  const catalog = await openCatalog();
+  expect(card(catalog, "Google Drive")).toHaveTextContent("Connected");
+  expect(card(catalog, "Notion")).toHaveTextContent("Reconnect");
+  const lookOf = (name: string, state: string) =>
+    within(card(catalog, name)).getByText(state).closest("[data-look]")?.getAttribute("data-look");
+  expect([lookOf("Google Drive", "Connected"), lookOf("Notion", "Reconnect")]).toEqual(["secondary", "destructive"]);
+  fireEvent.click(card(catalog, "Notion"));
 
   const dialog = await screen.findByRole("dialog", { name: "Reconnect Notion" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Continue to Notion" }));

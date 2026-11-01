@@ -49,34 +49,34 @@ it.each([
   await waitFor(() => expect(opener).toHaveFocus());
 });
 
-// fails if: the button that closes without submitting does not take the name it is given, or a dialog with nothing to
-// submit does not say Close
+// fails if: the button beside the main action does not say what it was given, Cancel when nothing, or Close alone when
+// there is nothing to submit (#738: Back over a catalog)
 it.each([
-  [{ cancelLabel: "Not now" }, ["Not now", "Create"]],
-  [{}, ["Cancel", "Create"]],
-  [{ closeOnly: true }, ["Close"]],
-])("with %j the footer reads %j", (props, labels) => {
+  { props: {}, buttons: ["Cancel", "Create", "Close"] },
+  { props: { cancelLabel: "Back" }, buttons: ["Back", "Create", "Close"] },
+  { props: { closeOnly: true, cancelLabel: "Back" }, buttons: ["Close", "Close"] },
+])("its footer says $buttons", ({ props, buttons }) => {
   render(
     <FormDialog
       open
       onClose={() => undefined}
-      title="Done"
-      description="It is done."
+      title="New thing"
+      description="Name the thing."
       submitLabel="Create"
       onSubmit={() => undefined}
-      submittingText=""
+      submittingText="Creating…"
       submitting={false}
       dirty={false}
       submitError={null}
       {...props}
     >
-      <p>Body</p>
+      <input aria-label="Name" />
     </FormDialog>,
   );
-  const footer = within(screen.getByRole("dialog")).getByText("Body").parentElement?.lastElementChild;
-  expect(
-    within(footer as HTMLElement)
-      .getAllByRole("button")
-      .map((button) => button.textContent),
-  ).toEqual(labels);
+
+  // The X is a button too, named Close; the footer's are the others, in order.
+  const footer = within(dialog())
+    .getAllByRole("button")
+    .filter((button) => button.textContent !== "");
+  expect(footer.map((button) => button.textContent)).toEqual(buttons);
 });

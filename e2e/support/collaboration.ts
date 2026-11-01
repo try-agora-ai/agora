@@ -129,7 +129,11 @@ export async function syncedSource(page: Page, source: "Notion" | "Google Drive"
   await expect(page.getByRole("listitem", { name: "Files", exact: true })).toBeVisible();
   if ((await page.getByRole("listitem", { name: source, exact: true }).count()) === 0) {
     await page.getByRole("button", { name: "Add Connection" }).click();
-    await page.getByRole("menuitem", { name: new RegExp(`^${source}`) }).click();
+    await page
+      .getByRole("dialog", { name: "Add connections" })
+      .getByRole("listitem", { name: source })
+      .getByRole("button")
+      .click();
     await page
       .getByRole("dialog", { name: `Connect ${source}` })
       .getByRole("button", { name: `Continue to ${source === "Notion" ? "Notion" : "Google"}` })

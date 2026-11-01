@@ -5,6 +5,7 @@ import type { ProviderReturn } from "@/lib/connections.ts";
 import {
   AGENTS_PATH,
   CONNECTIONS_PATH,
+  collectionPath,
   connectionPath,
   FILES_PATH,
   newCollectionFromPath,
@@ -67,6 +68,7 @@ export function connectionsPageOf({ route, role, user, navigate, providerReturn,
           providerReturn={providerReturn}
           onBack={() => go(CONNECTIONS_PATH)}
           onCreateCollection={() => go(newCollectionFromPath(route.connectionId))}
+          onOpenCollection={(collectionId) => go(collectionPath(collectionId))}
         />
       );
     default:
