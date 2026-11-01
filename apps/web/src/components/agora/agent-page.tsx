@@ -131,7 +131,7 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
             </TabsTrigger>
           </TabsList>
           <TabsContent value="info" className="flex flex-col gap-6 pt-4">
-            <dl className="grid grid-cols-[140px_1fr] gap-x-6 gap-y-3 text-sm leading-normal">
+            <dl className="grid grid-cols-[--spacing(35)_1fr] gap-x-6 gap-y-3 text-sm leading-normal">
               <dt className="text-muted-foreground">Model</dt>
               <dd>{agent.model.name}</dd>
               {/* Finding 13 of the consistency audit: "v3", as Runs and the reply's tag say it. */}

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   declaredTokens,
   fontsourceFamilies,
+  scaleLiteralProblems,
   tailwindTheme,
   tokenProblems,
   typeLiteralProblems,
@@ -330,4 +331,103 @@ test("the web has no literal text size or line height outside components/ui", ()
     [],
   );
   assert.deepEqual(typeLiteralProblems(sources, declaredTokens(read("apps/web/src/index.css"))), []);
+});
+
+// #481: measures, radii, shadows and text sizes come from the scale or a token.
+
+const planted = (...lines) => [{ path: "apps/web/src/components/agora/planted.tsx", source: lines.join("\n") }];
+const LENGTH =
+  'use a step of the spacing scale, --spacing(n) or a var() of a token declared in apps/web/src/index.css (docs/DESIGN.md, "Medidas, raios e sombras").';
+const SHADOW = 'use a --shadow-* token of apps/web/src/index.css (docs/DESIGN.md, "Medidas, raios e sombras").';
+const STEP = 'use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").';
+const steps = new Set(["xs", "sm", "base", "lg", "5xl"]);
+
+// fails if: a length written in px, rem or em in an arbitrary value of a component of ours passes the check
+test("a length in an arbitrary value is reported where it is, whatever the utility", () => {
+  const found = scaleLiteralProblems(
+    planted(
+      'export const A = () => <p className="w-[420px] rounded-[10px] size-[18px]">a</p>;',
+      'export const B = () => <p className="max-h-[calc(100dvh-5rem)] hover:p-[3px] -mt-[0.5em] grid-cols-[140px_1fr]">b</p>;',
+    ),
+    steps,
+  );
+  assert.deepEqual(found, [
+    `apps/web/src/components/agora/planted.tsx:1: w-[420px] is a length outside the scale; ${LENGTH}`,
+    `apps/web/src/components/agora/planted.tsx:1: rounded-[10px] is a length outside the scale; ${LENGTH}`,
+    `apps/web/src/components/agora/planted.tsx:1: size-[18px] is a length outside the scale; ${LENGTH}`,
+    `apps/web/src/components/agora/planted.tsx:2: max-h-[calc(100dvh-5rem)] is a length outside the scale; ${LENGTH}`,
+    `apps/web/src/components/agora/planted.tsx:2: p-[3px] is a length outside the scale; ${LENGTH}`,
+    `apps/web/src/components/agora/planted.tsx:2: mt-[0.5em] is a length outside the scale; ${LENGTH}`,
+    `apps/web/src/components/agora/planted.tsx:2: grid-cols-[140px_1fr] is a length outside the scale; ${LENGTH}`,
+  ]);
+});
+
+// fails if: any arbitrary shadow, even one built of tokens, passes: a shadow is a token
+test("every arbitrary shadow is reported", () => {
+  assert.deepEqual(
+    scaleLiteralProblems(
+      planted(
+        'const a = "shadow-[0_6px_24px_rgb(0_0_0/0.08)] shadow-(--x) shadow-[var(--shadow-dialog)] shadow-dialog";',
+      ),
+      steps,
+    ),
+    [
+      `apps/web/src/components/agora/planted.tsx:1: shadow-[0_6px_24px_rgb(0_0_0/0.08)] is an arbitrary shadow; ${SHADOW}`,
+      `apps/web/src/components/agora/planted.tsx:1: shadow-(--x) is an arbitrary shadow; ${SHADOW}`,
+      `apps/web/src/components/agora/planted.tsx:1: shadow-[var(--shadow-dialog)] is an arbitrary shadow; ${SHADOW}`,
+    ],
+  );
+});
+
+// fails if: a size of Tailwind's that the type scale does not list passes, or one it lists is reported
+test("a text size of Tailwind's outside the type scale is reported", () => {
+  assert.deepEqual(
+    scaleLiteralProblems(
+      planted(
+        'const a = "text-2xl text-lg md:text-xl text-sm/6 text-base text-5xl text-3xl text-xs";',
+        'const b = "text-13 text-foreground text-muted-foreground text-left text-xl-ish";',
+      ),
+      steps,
+    ),
+    [
+      `apps/web/src/components/agora/planted.tsx:1: text-2xl is a text size outside the type scale; ${STEP}`,
+      `apps/web/src/components/agora/planted.tsx:1: text-xl is a text size outside the type scale; ${STEP}`,
+      `apps/web/src/components/agora/planted.tsx:1: text-3xl is a text size outside the type scale; ${STEP}`,
+    ],
+  );
+});
+
+// fails if: a composition of the scale and of tokens, a variant's own bracket, or a value without a length is reported
+test("compositions of the scale and tokens, variants and values without a length pass", () => {
+  assert.deepEqual(
+    scaleLiteralProblems(
+      planted(
+        'const a = "grid-cols-[minmax(0,1fr)_--spacing(60)] max-w-[min(--spacing(135),80%)] w-[30%] h-[min(85vh,--spacing(190))]";',
+        'const b = "rounded-[var(--composer-radius)] bg-[oklch(from_var(--sidebar)_calc(l+0.06)_c_h)] transition-[filter]";',
+        'const c = "@min-[720px]:grid-cols-[auto_minmax(0,1fr)_auto] data-[state=open]:bg-muted has-[>svg]:px-2 min-[480px]:w-full";',
+        'const d = "text-[13px] leading-[18px] w-px h-px";',
+      ),
+      steps,
+    ),
+    [],
+  );
+});
+
+// fails if: the one exception docs/DESIGN.md allows passes elsewhere, or is reported where it is allowed
+test("the corner of the Google sign-in button is allowed on the sign-in page only", () => {
+  const line = 'const corner = "rounded-[4px]";';
+  assert.deepEqual(scaleLiteralProblems([{ path: "apps/web/src/screens/SignIn.tsx", source: line }], steps), []);
+  assert.deepEqual(scaleLiteralProblems(planted(line), steps), [
+    `apps/web/src/components/agora/planted.tsx:1: rounded-[4px] is a length outside the scale; ${LENGTH}`,
+  ]);
+});
+
+// fails if: the web keeps a length, a shadow or a text size outside the scale in a component of ours
+test("the web has no length, shadow or text size outside the scale outside components/ui", () => {
+  const steps = new Set(
+    Object.keys(JSON.parse(read("design/spike-pen/agora.lib.pen")).variables)
+      .filter((key) => key.startsWith("text/"))
+      .map((key) => key.slice("text/".length)),
+  );
+  assert.deepEqual(scaleLiteralProblems(webSources(), steps), []);
 });

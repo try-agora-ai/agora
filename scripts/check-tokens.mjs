@@ -78,6 +78,59 @@ export function typeLiteralProblems(sources, declared) {
   );
 }
 
+// #481: an arbitrary value of a utility, `x-[…]` or `x-(…)`, not a variant's (`data-[state=open]:`, `@min-[720px]:`),
+// which is followed by a colon. Text and line heights are typeLiteralProblems'.
+const ARBITRARY_VALUE = /(?<![\w-])-?((?:[a-z][\w]*)(?:-[a-z][\w]*)*)-(\[[^\]\s]*\]|\([^)\s]*\))(?![\w:])/g;
+// A length written as a number: 420px, 2.5rem, .5em. A step of the scale is --spacing(n), a token is var(--x).
+// Underscores are spaces in Tailwind's arbitrary values (`140px_1fr`), and a minus is calc's (`100dvh-5rem`).
+const LENGTH = /(?<![a-zA-Z0-9.])\d*\.?\d+(?:px|rem|em)(?![a-zA-Z0-9-])/;
+// Tailwind's sizes of text; a step of the scale is one the library lists (text/<step>).
+const TEXT_SIZE = /(?<![\w-])text-(xs|sm|base|lg|xl|[2-9]xl)(?![\w-])/g;
+/**
+ * docs/DESIGN.md, "Medidas, raios e sombras": the lengths allowed with their reason. The Google button is the brand's
+ * own asset, with a 4 px corner its focus ring follows.
+ */
+const ALLOWED_LENGTHS = [{ path: "apps/web/src/screens/SignIn.tsx", literal: "rounded-[4px]" }];
+
+/**
+ * #481: one message per length, shadow or text size outside the scale in a component of ours. A length in px, rem or
+ * em inside an arbitrary value is refused, since the scale gives it (`w-105`, `--spacing(35)`) or a token does; every
+ * arbitrary shadow is refused, since a shadow is a token (`shadow-dialog`); a text size of Tailwind's passes only if the
+ * type scale lists it.
+ */
+export function scaleLiteralProblems(sources, textSteps) {
+  const where = (path, index) => `${path}:${index + 1}`;
+  return sources.flatMap(({ path, source }) =>
+    source.split("\n").flatMap((line, index) => {
+      const problems = [];
+      for (const [literal, utility, value] of line.matchAll(ARBITRARY_VALUE)) {
+        const plain = literal.replace(/^-/, "");
+        if (utility === "text" || utility === "leading") continue;
+        if (utility === "shadow") {
+          problems.push(
+            `${where(path, index)}: ${plain} is an arbitrary shadow; use a --shadow-* token of apps/web/src/index.css (docs/DESIGN.md, "Medidas, raios e sombras").`,
+          );
+        } else if (
+          LENGTH.test(value) &&
+          !ALLOWED_LENGTHS.some((allowed) => allowed.path === path && allowed.literal === plain)
+        ) {
+          problems.push(
+            `${where(path, index)}: ${plain} is a length outside the scale; use a step of the spacing scale, --spacing(n) or a var() of a token declared in apps/web/src/index.css (docs/DESIGN.md, "Medidas, raios e sombras").`,
+          );
+        }
+      }
+      for (const [literal, step] of line.matchAll(TEXT_SIZE)) {
+        if (!textSteps.has(step)) {
+          problems.push(
+            `${where(path, index)}: ${literal} is a text size outside the type scale; use a step of the type scale (docs/DESIGN.md, "Escala tipográfica").`,
+          );
+        }
+      }
+      return problems;
+    }),
+  );
+}
+
 /** Returns one message per difference between the library variables and index.css; empty when they agree. */
 export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
   const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -247,7 +300,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       "The library is the source of the tokens (ADR-0028): change the value in design/spike-pen/build-lib.mjs, run it, and copy it to apps/web/src/index.css.",
     );
   }
-  const literals = typeLiteralProblems(webSources(), declaredTokens(read("apps/web/src/index.css")));
+  const variables = JSON.parse(read("design/spike-pen/agora.lib.pen")).variables;
+  const steps = new Set(
+    Object.keys(variables)
+      .filter((key) => key.startsWith("text/"))
+      .map((key) => key.slice("text/".length)),
+  );
+  const literals = [
+    ...typeLiteralProblems(webSources(), declaredTokens(read("apps/web/src/index.css"))),
+    ...scaleLiteralProblems(webSources(), steps),
+  ];
   if (literals.length > 0) console.error(literals.join("\n"));
   if (problems.length > 0 || literals.length > 0) process.exit(1);
 }

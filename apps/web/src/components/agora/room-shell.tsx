@@ -40,14 +40,14 @@ export function RoomShell({ roomName, since, member, banner }: Props) {
           <div className="flex shrink-0 flex-col gap-2">
             <div
               data-slot="composer"
-              className="flex h-28 shrink-0 flex-col gap-4 rounded-[var(--composer-radius)] border border-border p-4"
+              className="flex h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4"
             >
               <p className="min-h-0 flex-1 text-sm leading-normal text-muted-foreground">{`Message ${roomName}…`}</p>
               <div className="flex h-9 items-center justify-between gap-3">
                 <span className="flex size-8 items-center justify-center text-muted-foreground">
                   <AtSign className="size-5" />
                 </span>
-                <span className="flex size-9 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
+                <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground">
                   <ArrowUp className="size-5" />
                 </span>
               </div>

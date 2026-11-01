@@ -292,7 +292,7 @@ export function WorkspaceRuns({
         {list.kind === "loaded" && (
           <section aria-label="Estimated cost" className="flex flex-col items-end gap-0.5">
             <span className="text-xs font-medium text-muted-foreground">Estimated cost</span>
-            <span className="text-2xl font-semibold">{formatTotal(list.total.costMicroUsd)}</span>
+            <span className="text-26 font-semibold">{formatTotal(list.total.costMicroUsd)}</span>
             <span className="text-xs text-muted-foreground">{`${list.total.count} ${list.total.count === 1 ? "run" : "runs"} · ${days}`}</span>
           </section>
         )}

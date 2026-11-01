@@ -46,6 +46,8 @@ O `check:tokens` também recusa um segundo bloco de valores no CSS (o padrão do
 
 A menção no texto de uma mensagem tem a cor de quem é mencionado (#728): `accent` com `accent-foreground` para uma pessoa, e `agent-mention` com `agent-mention-foreground` para um agent, um verde sálvia da paleta quente com o texto a 5,6:1.
 
+A mensagem da própria pessoa usa o token `message-own` (`bg-message-own`), como a bolha do protótipo (#481); a dos outros, `muted`.
+
 Os papéis das marcas da barra, aprovados no PR #3 do protótipo, são `sidebar-muted-foreground` (No access), `sidebar-approval` (Approval needed), `sidebar-mention` (Mentioned) e `sidebar-working` (Agent working). O componente `RoomMarkIcon` usa um único ícone de 16 px; o ponto interno mede 8 px.
 
 ### Escala tipográfica
@@ -58,8 +60,9 @@ Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): `--
 | `text/xs` | 12 px | `text-xs` (Tailwind) | Legendas, dicas, metadados |
 | `text/13` | 13 px | `text-13` | Rótulos, itens de menu, linhas secundárias |
 | `text/sm` | 14 px | `text-sm` (Tailwind) | Corpo, mensagens, campos |
-| `text/base` | 16 px | `text-base` (Tailwind) | Legenda da cena da marca |
-| `text/26` | 26 px | `text-26` | Título de página (All rooms) |
+| `text/base` | 16 px | `text-base` (Tailwind) | Títulos de diálogo e de Sheet; legenda da cena da marca |
+| `text/lg` | 18 px | `text-lg` (Tailwind) | Cabeçalho da Room e das páginas de detalhe da Library |
+| `text/26` | 26 px | `text-26` | Título de página (All rooms); nome da Room em serifa (Room settings, Context); total de custo |
 | `text/38` | 38 px | `text-38` | Wordmark |
 | `text/40` | 40 px | `text-40` | Títulos das páginas de entrada |
 | `text/44` | 44 px | `text-44` | Título da cena da marca |
@@ -75,6 +78,20 @@ Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): `--
 - O tamanho do CSS não tem par `--line-height`: `text-13` muda só o tamanho, como o literal que substituiu, e a altura de linha vem de um `leading-*` ou do pai.
 - Um passo novo entra no protótipo, no `@theme` (e, até a #414, em `build-lib.mjs`) e no `cn` de `apps/web/src/lib/utils.ts`, que precisa conhecê-lo para não tomar `text-13` por cor (o teste `utils.test.ts` lê o `@theme` e acusa o que falta).
 - Fora de `components/ui`, o `check:tokens` recusa, com o arquivo e a linha, todo valor arbitrário em `text-[…]`, `text-(…)`, `leading-[…]`, `leading-(…)` e na altura de linha depois da barra (`text-sm/[18px]`): `text-[13px]`, `text-[calc(13px)]`, `text-[clamp(13px,1vw,16px)]`, `text-[#fff]`. Passam só um `var()` de um token declarado no `index.css` (`text-[var(--text-13)]`, `text-(--text-13)`) e uma cor com a dica `color:` do Tailwind (`text-[color:var(--x)]`).
+
+- Os títulos de diálogo e de Sheet (`FormDialog`, `ConfirmDialog`, `CatalogDialog`, o Sheet de um run) usam `text-base leading-6 font-semibold`, o passo do `DialogTitle` do protótipo (#481).
+- Fora de `components/ui`, o `check:tokens` também recusa um tamanho de texto do Tailwind que esta tabela não lista (`text-xl`, `text-2xl`): a lista vem das variáveis `text/<passo>` da biblioteca.
+
+### Medidas, raios e sombras
+
+Toda medida, raio e sombra vem da escala ou de um token (#481). A escala de espaçamento do Tailwind (um passo, 4 px) dá as medidas: `w-105` (420 px), `size-4.5` (18 px), `p-0.75` (3 px). Raio é um passo (`rounded-md`) ou um token de raio do `@theme` (`rounded-composer`, o `--composer-radius`). Sombra é um token `--shadow-*` do `@theme`: `shadow-pinned` (a linha de trabalho fixada) e `shadow-dialog` (todo diálogo).
+
+Um valor arbitrário (`grid-cols-[…]`, `max-h-[…]`) só compõe a escala e os tokens: `--spacing(n)` para a medida (`grid-cols-[--spacing(35)_1fr]`, `max-h-[calc(100dvh-(--spacing(20)))]`), `var(--token)`, porcentagem, unidades da viewport, `fr`, `minmax` e `auto`. Fora de `components/ui`, o `check:tokens` recusa, com o arquivo e a linha:
+
+- todo comprimento escrito em `px`, `rem` ou `em` dentro de um valor arbitrário (`w-[420px]`, `rounded-[10px]`, `max-h-[calc(100dvh-5rem)]`);
+- toda sombra arbitrária (`shadow-[…]`, `shadow-(…)`), mesmo feita de tokens: a sombra nova vira token.
+
+Não entram na regra as variantes, que não são medidas da tela: o colchete seguido de dois-pontos (`data-[state=open]:`, `@min-[720px]:`, a largura em que o aviso de conexão muda de linha). A única exceção com motivo é o canto do botão "Sign in with Google" (`rounded-[4px]`, `screens/SignIn.tsx`): é o do asset da marca, e o anel de foco segue o contorno que o Google desenhou.
 
 ### Fontes
 
