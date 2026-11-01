@@ -143,10 +143,7 @@ async fn every_round_keeps_to_the_workspace_and_the_slices() {
     // The published revision of the draft ("The budget is approved.") comes last: it shares no word with the query.
     assert_eq!(
         found,
-        vec![
-            chunk("plan", FAR),
-            chunk("draft", "The budget is approved.")
-        ]
+        vec![chunk("plan", FAR), chunk("draft", "The budget is approved.")]
     );
 }
 

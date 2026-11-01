@@ -35,7 +35,8 @@ async fn the_span_of_a_search_counts_its_rounds_and_says_when_the_budget_ran_out
     let ws = workspace();
     let ds = core.data_source(&ws, "notion").await;
     for n in 0..17 {
-        core.post("/v1/documents", &doc(&ws, &ds, &format!("old{n}"), NEAR, 1)).await;
+        core.post("/v1/documents", &doc(&ws, &ds, &format!("old{n}"), NEAR, 1))
+            .await;
     }
     core.post("/v1/documents", &doc(&ws, &ds, "plan", FAR, 1)).await;
     // The removals mark the rows and fail before they delete the chunks: 17 candidates nearer than the valid one.
@@ -47,12 +48,17 @@ async fn the_span_of_a_search_counts_its_rounds_and_says_when_the_budget_ran_out
     )
     .await;
     for n in 0..17 {
-        let removal = json!({ "workspace_id": ws, "data_source_id": ds, "document_id": format!("old{n}"), "version": 2 });
+        let removal =
+            json!({ "workspace_id": ws, "data_source_id": ds, "document_id": format!("old{n}"), "version": 2 });
         core.post("/v1/documents/remove", &removal).await;
     }
 
-    let past = core.search_top("offsite moved Porto", 1, &ws, json!([{ "data_source_id": ds }])).await;
-    let within = core.search_top("offsite moved Porto", 2, &ws, json!([{ "data_source_id": ds }])).await;
+    let past = core
+        .search_top("offsite moved Porto", 1, &ws, json!([{ "data_source_id": ds }]))
+        .await;
+    let within = core
+        .search_top("offsite moved Porto", 2, &ws, json!([{ "data_source_id": ds }]))
+        .await;
 
     assert_eq!((past.len(), within.len()), (0, 1));
     let searches: Vec<Vec<(String, Attribute)>> = spans
@@ -78,5 +84,8 @@ async fn the_span_of_a_search_counts_its_rounds_and_says_when_the_budget_ran_out
         ]
     };
     // top_k 1: 1, 4 and 16 candidates, all 16 dropped, the budget gone. top_k 2: 2, 8 and 32; the index had only 18.
-    assert_eq!(searches, vec![attributes(16, 3, 16, true), attributes(32, 3, 17, false)]);
+    assert_eq!(
+        searches,
+        vec![attributes(16, 3, 16, true), attributes(32, 3, 17, false)]
+    );
 }
