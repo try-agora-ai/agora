@@ -6,12 +6,21 @@ import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 // #741: the editor of an agent (and later of a Skill) as Dust's builder (journeys/dust/06-builder-sidekick.jpg): one
 // surface over the whole screen, the form on the left, a side panel of tabs on the right that folds away.
 
-function Editor({ onClose = () => undefined, panel = true }: { onClose?: () => void; panel?: boolean }) {
+function Editor({
+  onClose = () => undefined,
+  panel = true,
+  banner,
+}: {
+  onClose?: () => void;
+  panel?: boolean;
+  banner?: string;
+}) {
   return (
     <EditorSurface onClose={onClose}>
       <EditorLayout
         title="Edit Atlas"
-        tabs={panel ? [{ value: "summary", label: "Summary", content: <p>Atlas, as people see it</p> }] : undefined}
+        banner={banner && <p role="status">{banner}</p>}
+        tabs={panel ? [{ label: "Summary", content: <p>Atlas, as people see it</p> }] : undefined}
       >
         <form aria-label="Edit Atlas">
           <input aria-label="Name" />
@@ -41,7 +50,10 @@ it("is a dialog named by its title, which takes the focus", () => {
   render(<Editor />);
 
   const dialog = screen.getByRole("dialog", { name: "Edit Atlas" });
-  expect(within(dialog).getByRole("heading", { level: 1, name: "Edit Atlas" })).toHaveFocus();
+  const title = within(dialog).getByRole("heading", { level: 1, name: "Edit Atlas" });
+  expect(title).toHaveFocus();
+  // Focusable from a script only: Tab does not stop on it.
+  expect(title).toHaveAttribute("tabindex", "-1");
   expect(within(dialog).getByRole("form", { name: "Edit Atlas" })).toBeVisible();
 });
 
@@ -98,4 +110,11 @@ it("keeps the page behind out of reach, and gives the focus back to what opened 
   expect(screen.queryByRole("dialog")).toBeNull();
   // Radix gives the focus back once the dialog has gone, a task later.
   await waitFor(() => expect(opener).toHaveFocus());
+});
+
+// fails if: the connection band does not show under the title (#121)
+it("shows the band it is given under the title", () => {
+  render(<Editor banner="Reconnecting…" />);
+
+  expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent("Reconnecting…");
 });

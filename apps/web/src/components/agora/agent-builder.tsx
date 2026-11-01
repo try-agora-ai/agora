@@ -375,7 +375,6 @@ function BuilderForm({
       banner={banner}
       tabs={[
         {
-          value: "summary",
           label: "Summary",
           content: (
             <AgentSummary

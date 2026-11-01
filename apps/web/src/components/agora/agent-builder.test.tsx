@@ -75,7 +75,10 @@ it("New agent: the summary follows the form, and Save creates the agent without 
 
   expect(await screen.findByRole("form", { name: "Create new agent" })).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
-  const summary = screen.getByRole("complementary", { name: "Agent summary" });
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  const summary = within(screen.getByRole("tabpanel", { name: "Summary" })).getByRole("complementary", {
+    name: "Agent summary",
+  });
   expect(within(summary).getByText("Your agent")).toBeVisible();
   expect(within(summary).getByText("Not chosen")).toBeVisible();
   expect(screen.getByText("People will mention this agent with @name.")).toBeVisible();
@@ -227,7 +230,9 @@ it("cancelling Review changes goes back to the editor with everything kept", asy
 it("leaving with changes asks first: Cancel stays, Discard leaves", async () => {
   const { api } = renderEditor(EDIT_PATH);
   await screen.findByRole("heading", { level: 1, name: "Edit Atlas" });
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
   type("Instructions", "Answer in one sentence.");
+  expect(within(editor()).getByText("Unsaved changes")).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   let confirm = await screen.findByRole("alertdialog", { name: "Discard changes?" });
@@ -334,6 +339,34 @@ it("leaving without changes does not ask", async () => {
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
+// fails if: the editor says nothing while the agent is read, or names itself other than what it opens for (#741)
+it.each([
+  ["/library/agents/new", "Create new agent"],
+  [EDIT_PATH, "Edit agent"],
+])("while %s is read, the editor is %s with a placeholder", async (path, title) => {
+  renderEditor(path, { "/api/agents": new Promise(() => undefined) });
+
+  const dialog = await screen.findByRole("dialog", { name: title });
+  expect(dialog.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+  expect(within(dialog).queryByRole("form")).toBeNull();
+  expect(within(dialog).queryByRole("heading", { name: "Agent not found" })).toBeNull();
+});
+
+// fails if: a failed reading of the agent leaves the editor blank, or Try again does not open the agent (#741)
+it("a failed reading of the agent says so in the editor, and Try again opens it", async () => {
+  renderEditor(EDIT_PATH, {
+    "/api/agents": [
+      { status: 503, body: { type: "about:blank", title: "Unavailable", status: 503, code: "unavailable" } },
+      catalog([ATLAS]),
+    ],
+  });
+
+  const dialog = await screen.findByRole("dialog", { name: "Edit agent" });
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Try again" }));
+
+  expect(await screen.findByRole("form", { name: "Edit Atlas" })).toBeVisible();
+});
+
 // fails if: the editor of an agent the person may not manage, or that does not exist, shows its fields or leaves no way
 // back to the catalog
 it.each([
@@ -343,6 +376,7 @@ it.each([
   renderEditor(EDIT_PATH, { "/api/agents": agents });
 
   expect(await screen.findByRole("heading", { name: "Agent not found" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Edit agent" })).toBeVisible();
   expect(screen.queryByLabelText("Instructions")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
   await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));

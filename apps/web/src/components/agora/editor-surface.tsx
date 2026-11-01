@@ -1,5 +1,5 @@
 import { PanelRightClose, PanelRightOpen, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,8 +17,6 @@ export function EditorSurface({ onClose, children }: { onClose: () => void; chil
       <DialogPortal>
         <ReturningContent
           aria-describedby={undefined}
-          // The layout's title takes the focus as it is drawn, not the first button.
-          onOpenAutoFocus={(event) => event.preventDefault()}
           className="fixed inset-0 z-50 grid auto-cols-[minmax(0,1fr)] grid-flow-col bg-background text-sm text-foreground outline-none"
         >
           {children}
@@ -28,7 +26,14 @@ export function EditorSurface({ onClose, children }: { onClose: () => void; chil
   );
 }
 
-type Tab = { value: string; label: string; content: ReactNode };
+/** A tab of the side panel, named and told apart by its label. */
+type Tab = { label: string; content: ReactNode };
+
+/**
+ * The title takes the focus as it is drawn, so the keyboard and a screen reader start there; Radix then leaves it, since
+ * the focus is already in the dialog. A function of the module, so React calls it once, when the title appears.
+ */
+const focusOnMount = (title: HTMLHeadingElement | null) => title?.focus();
 
 /**
  * What the editor shows: its title with the X, what is edited below them, and the side panel of tabs, which folds away
@@ -43,23 +48,20 @@ export function EditorLayout({
   /** "Create new agent", "Edit Atlas". */
   title: string;
   /** The side panel's tabs, the first one open; without them there is no panel. */
-  tabs?: Tab[] | undefined;
+  tabs?: [Tab, ...Tab[]] | undefined;
   /** The connection band, under the title (#121). */
   banner?: ReactNode;
   /** Under the title: the form, with its own scrolling body and fixed footer. */
   children: ReactNode;
 }) {
   const [panelOpen, setPanelOpen] = useState(true);
-  // The focus starts at the title, so the keyboard and a screen reader start there.
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => titleRef.current?.focus(), []);
   return (
     <>
       <div className="flex h-svh min-w-0 flex-col">
         <header className="flex items-center gap-2 border-b border-border px-5 py-3">
           <DialogTitle asChild>
             <h1
-              ref={titleRef}
+              ref={focusOnMount}
               tabIndex={-1}
               className="min-w-0 flex-1 truncate text-base leading-6 font-semibold outline-none"
             >
@@ -79,12 +81,12 @@ export function EditorLayout({
             </Button>
           </DialogClose>
         </header>
-        {banner && <div className="px-7 pt-4">{banner}</div>}
+        <div className="px-7 pt-4 empty:hidden">{banner}</div>
         {children}
       </div>
       {tabs && panelOpen && (
         // Below the width of two columns the form keeps the screen; the panel is for wide screens, as Dust's.
-        <Tabs defaultValue={tabs[0]?.value} className="hidden h-svh min-w-0 gap-0 border-l border-border lg:flex">
+        <Tabs defaultValue={tabs[0].label} className="hidden h-svh min-w-0 gap-0 border-l border-border lg:flex">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2">
             <Button variant="ghost" size="icon" aria-expanded onClick={() => setPanelOpen(false)}>
               <PanelRightClose aria-hidden />
@@ -92,14 +94,14 @@ export function EditorLayout({
             </Button>
             <TabsList variant="line">
               {tabs.map((tab) => (
-                <TabsTrigger key={tab.value} value={tab.value}>
+                <TabsTrigger key={tab.label} value={tab.label}>
                   {tab.label}
                 </TabsTrigger>
               ))}
             </TabsList>
           </div>
           {tabs.map((tab) => (
-            <TabsContent key={tab.value} value={tab.value} className="min-h-0 flex-1 overflow-y-auto">
+            <TabsContent key={tab.label} value={tab.label} className="min-h-0 flex-1 overflow-y-auto">
               {tab.content}
             </TabsContent>
           ))}
