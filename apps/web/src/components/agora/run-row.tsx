@@ -10,7 +10,7 @@ type Run = WorkspaceRunsResponse["runs"][number];
  * rest, and the gap went from 16 to 12, to fit 1440.
  */
 export const RUN_COLUMNS =
-  "grid grid-cols-[minmax(0,1fr)_120px_112px_64px_40px_88px_64px_128px_88px_88px] items-center gap-3 px-3";
+  "grid grid-cols-[minmax(0,1fr)_--spacing(30)_--spacing(28)_--spacing(16)_--spacing(10)_--spacing(22)_--spacing(16)_--spacing(32)_--spacing(22)_--spacing(22)] items-center gap-3 px-3";
 
 type Look = { label: string; variant: "secondary" | "outline" | "destructive" };
 

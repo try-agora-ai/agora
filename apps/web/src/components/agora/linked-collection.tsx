@@ -33,7 +33,7 @@ export function LinkedCollection({ name, origin, addedBy, view, onRemove }: Prop
           onClick={onRemove}
           className="text-muted-foreground"
         >
-          <XIcon className="size-[18px]" />
+          <XIcon className="size-4.5" />
         </Button>
       )}
     </li>

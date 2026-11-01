@@ -217,6 +217,8 @@ it("Agents loads models only in its form and retries them without losing the dra
       ],
       "/api/agents/tools": { status: 200, body: { tools: [] } },
       "/api/agents/skills": { status: 200, body: { skills: [] } },
+      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
+      "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
     },
     "/library/agents",
   );

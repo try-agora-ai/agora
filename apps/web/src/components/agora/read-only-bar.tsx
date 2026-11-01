@@ -17,7 +17,7 @@ export function ReadOnlyBar({ state, onJoin }: Props) {
   return (
     <section
       aria-label="Read-only"
-      className="flex items-center gap-2 rounded-[var(--composer-radius)] border border-border bg-card py-2 pr-2 pl-4"
+      className="flex items-center gap-2 rounded-composer border border-border bg-card py-2 pr-2 pl-4"
     >
       <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span className="text-13 font-medium text-foreground">Read-only</span>

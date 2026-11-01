@@ -13,12 +13,13 @@ const { values: options } = parseArgs({
   options: {
     profile: { type: "string", default: "both" },
     plain: { type: "boolean", default: false },
+    http1: { type: "boolean", default: false },
     help: { type: "boolean" },
   },
 });
 if (options.help) {
   console.log(
-    "Usage: bun run measure:web [--profile mobile|desktop|both] [--plain]\nFive production-build samples per profile. Gzip by default; --plain reproduces the uncompressed audit. No real API or infrastructure.",
+    "Usage: bun run measure:web [--profile mobile|desktop|both] [--plain] [--http1]\nFive production-build samples per profile. HTTP/2 over local TLS and gzip by default; --http1 serves HTTP/1.1 without TLS, the method before #686; --plain reproduces the uncompressed audit. No real API or infrastructure.",
   );
   process.exit(0);
 }
@@ -72,7 +73,8 @@ try {
   clearTimeout(deadline);
   if (exit !== 0) throw new Error(`Production build failed (${exit})`);
   controller.signal.throwIfAborted();
-  server = await serveBuild(directory, !options.plain);
+  const protocol = options.http1 ? "http/1.1" : "h2";
+  server = await serveBuild(directory, !options.plain, { protocol });
   controller.signal.throwIfAborted();
   // Keep Playwright's profiles and artifacts under the same owned mktemp root, including forced-stop mutation checks.
   process.env.TMPDIR = directory;
@@ -90,6 +92,7 @@ try {
     chromium: browser.version(),
     cpus,
     encoding: options.plain ? "identity" : "gzip",
+    protocol,
     samples: 5,
     buildDirectory: directory,
     pid: process.pid,
@@ -103,7 +106,7 @@ try {
     for (let sample = 0; sample < 5; sample++) {
       controller.signal.throwIfAborted();
       console.log(`${profile}: sample ${sample + 1}/5`);
-      observations.push(await measureSample(browser, server.url, profile, controller.signal));
+      observations.push(await measureSample(browser, server.url, profile, controller.signal, protocol));
     }
     clearTimeout(deadline);
     const rows = Object.entries(observations[0]).map(([label, metric]) => ({

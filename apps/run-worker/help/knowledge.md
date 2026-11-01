@@ -53,5 +53,14 @@ Because of this rule, an agent never shows anyone in the Room something they can
 
 ## Knowledge of an agent
 
-Giving an agent its own Collections (**Add knowledge** in the agent editor) is coming soon. Today, an agent searches the
-Collections of the Room it answers in.
+An agent can have Collections of its own: **Add knowledge** in the agent editor (see [Agents](agents.md)). It lists only
+the Collections you can read, each with the Connection its content comes from (an Owner sees the Connection; a member,
+how many items it has), and adds the ones you mark at once. Each Collection then shows as a card in **Capabilities and
+knowledge**, where its X takes it away. Saving creates a new version of the agent, as any other change.
+
+To change an agent you must be able to read every Collection it has. If it has one you can't read, the editor says
+**Needs access you don't have** and does not save; ask an Owner for access to it. You never see the name of a Collection
+you can't read.
+
+The knowledge of the agents is replacing the Collections of the Room. Until that change reaches the Rooms, an agent in a
+Room still searches the Collections linked to that Room, not its own.

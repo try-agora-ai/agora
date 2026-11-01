@@ -142,11 +142,11 @@ function MessageContent(props: Props) {
       <div className={cn("flex items-start gap-2", side === "end" && "justify-end")}>
         {side === "start" && avatar}
         {/* #111: the bubble hugs its text up to 540 px, or 80% of the conversation on narrow screens. */}
-        <div className={cn("flex max-w-[min(540px,80%)] flex-col gap-1", side === "end" && "items-end")}>
+        <div className={cn("flex max-w-[min(--spacing(135),80%)] flex-col gap-1", side === "end" && "items-end")}>
           <div
             className={cn(
               "flex max-w-full flex-col gap-2 rounded-lg px-5 py-3",
-              side === "end" ? "bg-secondary" : "bg-muted",
+              side === "end" ? "bg-message-own" : "bg-muted",
               state === "notSent" && "border border-destructive",
               // pen.dev: Conversation / Message bubble, State=Mentions you (#17): a ring of the primary color.
               state === "mentionsYou" && "ring-1 ring-primary",

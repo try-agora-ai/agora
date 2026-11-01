@@ -36,6 +36,8 @@ export type AgentRuntimeInput = {
   onProgress: () => void;
   /** ADR-0072: provider timing only; no token text or stream payload crosses this observer. */
   onModelTiming?: ((event: "request" | "token" | "end") => void) | undefined;
+  /** #761: the most tokens each call to the model may write; without it, the model's own limit. */
+  maxOutputTokens?: number | undefined;
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
   tools?: AgentTool[] | undefined;
   /**

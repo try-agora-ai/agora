@@ -258,6 +258,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           const [model, context, settings] = args;
           return models.streamSimple(model, context, {
             ...settings,
+            // #761: a ceiling, never above the model's own limit.
+            maxTokens: Math.min(input.maxOutputTokens ?? model.maxTokens, model.maxTokens),
             ...(subscription && {
               maxRetries: 0,
               transport: "sse",

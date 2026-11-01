@@ -90,7 +90,7 @@ export function RunDetail({ run: listed, decisions: given, onClose }: Props) {
             <div className="flex gap-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex items-center gap-2">
-                  <SheetTitle className="truncate text-lg leading-6 font-semibold">{run.agentName}</SheetTitle>
+                  <SheetTitle className="truncate text-base leading-6 font-semibold">{run.agentName}</SheetTitle>
                   <Badge variant={runState(run).variant}>{runState(run).label}</Badge>
                 </div>
                 <span className="flex items-center gap-1 text-sm leading-4 text-muted-foreground">
@@ -106,7 +106,7 @@ export function RunDetail({ run: listed, decisions: given, onClose }: Props) {
                 </Button>
               </SheetClose>
             </div>
-            <dl className="grid grid-cols-[120px_1fr] gap-x-6 gap-y-3 text-sm leading-4.5">
+            <dl className="grid grid-cols-[--spacing(30)_1fr] gap-x-6 gap-y-3 text-sm leading-4.5">
               <dt className="text-muted-foreground">Asked by</dt>
               <dd>{run.requesterName}</dd>
               <dt className="text-muted-foreground">Started</dt>
