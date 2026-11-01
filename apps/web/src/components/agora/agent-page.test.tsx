@@ -122,6 +122,7 @@ it("Used by of an agent in no Room says it is not in one", async () => {
   await screen.findByRole("tab", { name: "Used by · 0" });
   openTab(/^Used by/);
   expect(screen.getByText("Not in a Room yet")).toBeVisible();
+  expect(screen.getByText("Add it to a Room from the Room.")).toBeVisible();
   expect(screen.queryByText(/other Room/)).toBeNull();
 });
 
