@@ -20,6 +20,12 @@ type CollectionFacts = {
 export type AgentCollections = {
   /** The Collections of the caller's workspace among `collectionIds`, removed ones included, by id. */
   collectionFacts(db: Db | Tx, auth: AuthContext, collectionIds: string[]): Promise<Map<string, CollectionFacts>>;
+  /**
+   * The same in the transaction that saves the agent, the Collections' rows and the caller's grants held in share mode
+   * until it ends (#754, N1 of the review of #753): a removal of one of them, or a revoke of the grant, waits for the
+   * save or finished before it, so the save never decides on a state that changed under it.
+   */
+  holdCollectionFacts(tx: Tx, auth: AuthContext, collectionIds: string[]): Promise<Map<string, CollectionFacts>>;
   /** The Collections each version was given, removed ones included, by version. */
   versionCollectionIds(db: Db | Tx, auth: AuthContext, versionIds: string[]): Promise<Map<string, string[]>>;
   /** Gives the version written in `tx` its Collections; never changed afterwards. */
@@ -57,7 +63,7 @@ export async function versionCollections(
   const wanted = [...new Set(requested ?? current)];
   // Every Collection of `current` and of the new version: they are the ones asked for here, since `wanted` is `current`
   // when nothing is requested and the new version when something is.
-  const facts = await agentCollections.collectionFacts(tx, auth, [...new Set([...wanted, ...current])]);
+  const facts = await agentCollections.holdCollectionFacts(tx, auth, [...new Set([...wanted, ...current])]);
   const active = (collectionId: string) => facts.get(collectionId)?.active === true;
   const kept = current.filter(active);
   const collectionIds = requested === undefined ? kept : wanted;

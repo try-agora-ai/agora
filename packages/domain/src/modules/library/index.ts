@@ -1,6 +1,7 @@
 export { withAgentLibrary } from "./agent-library.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
+export { AGORA_HELP } from "./agora-skills.ts";
 export { archiveSkill } from "./archive-skill.ts";
 export { listLibraryDataSources, listLibraryNodes } from "./browse-library.ts";
 export { changeToolAudience } from "./change-tool-audience.ts";
@@ -42,7 +43,7 @@ export { listRoomCollections } from "./list-room-collections.ts";
 export { listSkills } from "./list-skills.ts";
 export { listToolCatalog } from "./list-tool-catalog.ts";
 export { listTools } from "./list-tools.ts";
-export { listMetisChoices } from "./metis-choices.ts";
+export { listMetisChoices, listSkillMetisTools } from "./metis-choices.ts";
 export { openCitedFile } from "./open-cited-file.ts";
 export {
   disconnectOwnToolAccount,
@@ -56,6 +57,7 @@ export { removeLibraryFile } from "./remove-library-file.ts";
 export { renameCollection } from "./rename-collection.ts";
 export { replaceToolToken } from "./replace-tool-token.ts";
 export { requestAccess } from "./request-access.ts";
+export { requestAgentAccess } from "./request-agent-access.ts";
 export { restoreSkill } from "./restore-skill.ts";
 export { retireTool } from "./retire-tool.ts";
 export { revokeAccess } from "./revoke-access.ts";

@@ -34,8 +34,22 @@ try {
   server = await serveBuild(directory, true);
   browser = await chromium.launch({ headless: true });
 
+  // fails if: an older page or the typing line moves what is being read again (#468, #469): the anchor of the
+  // pagination or the room the loading line takes regress
+  await test("pagination and typing do not shift the conversation", async () => {
+    const values = await measureSample(browser, server.url, "desktop", AbortSignal.timeout(300_000));
+    console.log(
+      "Report metrics without injection (one sample):",
+      JSON.stringify(Object.fromEntries(Object.entries(values).filter(([label]) => label.startsWith("CLS Room")))),
+    );
+    // #469: the older page is compensated and the loading line takes no room, so nothing on screen moves at all.
+    assert.equal(values["CLS Room pagination"]?.value, 0, "an older page does not move the conversation");
+    // The typing line takes its room at the end, under what is read: within the goal, as the measurement reports it.
+    assert.ok(values["CLS Room typing"]?.value <= 0.05, "the typing line stays within the CLS goal");
+  });
+
   // fails if: the report saves CLS before pagination/typing or carries the preceding phase's score forward
-  await test("the report attributes 250 px layout shifts to pagination and typing separately", async () => {
+  await test("the report attributes layout shifts of 250 px and 100 px to pagination and typing separately", async () => {
     const workloads = [];
     const readies = [];
     const instrumented = {
@@ -75,8 +89,9 @@ try {
               if ((!paginated && articles >= 100) || (!typed && typing)) {
                 if (typing) typed = true;
                 else paginated = true;
+                // #790: a size per phase, so a phase that carried the other's score forward would show it.
                 const banner = document.createElement("div");
-                banner.style.height = "250px";
+                banner.style.height = typing ? "100px" : "250px";
                 banner.textContent = "Injected layout shift";
                 document.body.prepend(banner);
               }
@@ -101,9 +116,9 @@ try {
     );
     assert.ok(values["CLS Room opening"]?.value < 0.05, "opening excludes the later injected shifts");
     assert.ok(values["CLS Room pagination"]?.value > 0.1, "pagination reports the injected 250 px shift");
-    assert.ok(values["CLS Room typing"]?.value > 0.1, "typing reports its own injected 250 px shift");
+    assert.ok(values["CLS Room typing"]?.value > 0.03, "typing reports its own injected 100 px shift");
     assert.ok(
-      values["CLS Room typing"].value < values["CLS Room pagination"].value,
+      values["CLS Room typing"].value < values["CLS Room pagination"].value * 0.75,
       "typing does not inherit pagination's larger score",
     );
   });

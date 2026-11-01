@@ -323,3 +323,64 @@ it("Used by of a Collection names the Rooms the person is in and counts the othe
     "not_found",
   );
 });
+
+// #754 (ADR-0082): a Collection agents know is not removed either.
+
+// fails if: the refusal to remove a Collection in use does not say how many Rooms and agents hold it, or counts one
+// that holds none
+it.each([
+  { rooms: 2, agents: 0, detail: "It is linked to 2 Rooms. Take it out of them first." },
+  { rooms: 0, agents: 1, detail: "It is known by 1 agent. Take it out of them first." },
+  { rooms: 1, agents: 2, detail: "It is linked to 1 Room and known by 2 agents. Take it out of them first." },
+])(
+  "removing a Collection in $rooms Rooms that $agents agents know answers 409 saying so",
+  async ({ rooms, agents, detail }) => {
+    const deps = makeTestDeps();
+    const app = createApp(deps);
+    const owner = await ownerOf(app, deps, ada, "Acme");
+    const drive = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Drive", kind: "google_drive" });
+    const collection = await expectJson(
+      await send(app, owner.session, "POST", "/collections", {
+        name: "Sales playbook",
+        items: [{ dataSourceId: `datasource_${drive}` }],
+      }),
+      201,
+      CollectionResponse,
+    );
+    for (let n = 0; n < rooms; n += 1) {
+      const room = await expectJson(
+        await send(app, owner.session, "POST", "/rooms", { name: `Room ${n}` }),
+        201,
+        RoomCreatedResponse,
+      );
+      const linked = await send(app, owner.session, "POST", `/rooms/${room.id}/collections`, {
+        eventId: randomUUID(),
+        collectionId: collection.id,
+      });
+      expect(linked.status).toBe(201);
+    }
+    for (let n = 0; n < agents; n += 1) {
+      const agent = await send(app, owner.session, "POST", "/agents", {
+        name: `Agent ${n}`,
+        description: "",
+        instructions: "Be brief.",
+        model: "test-small",
+        collectionIds: [collection.id],
+      });
+      expect(agent.status).toBe(201);
+    }
+
+    const refused = await expectJson(
+      await send(app, owner.session, "DELETE", `/collections/${collection.id}`),
+      409,
+      Problem,
+    );
+
+    expect([refused.code, refused.detail, refused.roomCount, refused.agentCount]).toEqual([
+      "collection_in_use",
+      detail,
+      rooms > 0 ? rooms : undefined,
+      agents > 0 ? agents : undefined,
+    ]);
+  },
+);

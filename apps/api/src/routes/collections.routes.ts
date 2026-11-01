@@ -56,7 +56,18 @@ type CollectionError =
   | { code: "collection_name_taken" }
   | { code: "data_source_not_found" }
   | { code: "node_not_found" }
-  | { code: "collection_in_use"; roomCount: number };
+  | { code: "collection_in_use"; roomCount: number; agentCount: number };
+
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** #754: "It is linked to 2 Rooms and known by 1 agent. Take it out of them first." */
+function inUseDetail(use: { roomCount: number; agentCount: number }): string {
+  const uses = [
+    ...(use.roomCount > 0 ? [`linked to ${counted(use.roomCount, "Room")}`] : []),
+    ...(use.agentCount > 0 ? [`known by ${counted(use.agentCount, "agent")}`] : []),
+  ];
+  return `It is ${uses.join(" and ")}. Take it out of them first.`;
+}
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
 function collectionProblem(c: Context, error: CollectionError) {
@@ -94,14 +105,15 @@ function collectionProblem(c: Context, error: CollectionError) {
         title: "An item is not available",
         detail: "items: One of the pages or folders chosen is no longer in its data source.",
       });
-    // #248: the web names how many Rooms to unlink it from first.
+    // #248: the web names how many Rooms to unlink it from first; #754: and how many agents know it.
     case "collection_in_use":
       return problem(c, {
         status: 409,
         code: "collection_in_use",
         title: "The Collection is in use",
-        detail: `It is linked to ${error.roomCount === 1 ? "a Room" : `${error.roomCount} Rooms`}. Unlink it first.`,
-        roomCount: error.roomCount,
+        detail: inUseDetail(error),
+        ...(error.roomCount > 0 ? { roomCount: error.roomCount } : {}),
+        extensions: error.agentCount > 0 ? { agentCount: error.agentCount } : {},
       });
     default:
       return assertNever(error);

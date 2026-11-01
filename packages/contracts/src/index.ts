@@ -1,4 +1,6 @@
 export {
+  AgentAccessRequestBody,
+  AgentAccessRequestResponse,
   AgentBody,
   AgentListResponse,
   AgentName,
@@ -89,7 +91,11 @@ export {
   type AgentSuggestion,
   MetisAnswer,
   MetisIdsSuggestion,
+  MetisSkillTextSuggestion,
   MetisTextSuggestion,
+  SkillAssistBody,
+  SkillAssistResponse,
+  type SkillSuggestion,
   StoredAgentAssist,
 } from "./metis.ts";
 export { Problem, ProblemCode } from "./problem.ts";

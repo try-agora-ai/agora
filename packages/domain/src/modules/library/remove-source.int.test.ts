@@ -18,7 +18,7 @@ import { listConnections } from "./list-connections.ts";
 import { listLibraryFiles } from "./list-library-files.ts";
 import { removeConnection } from "./remove-connection.ts";
 import { removeLibraryFile } from "./remove-library-file.ts";
-import { searchRoomLibrary } from "./search-room-library.ts";
+import { readRoomSearchScope, searchRoomLibrary } from "./search-room-library.ts";
 import { unlinkCollection } from "./unlink-collection.ts";
 import { uploadLibraryFile } from "./upload-library-file.ts";
 
@@ -356,7 +356,10 @@ async function citedThenUnlinked(deps: TestDeps) {
 }
 
 const foundIn = async (deps: TestDeps, owner: AuthContext, roomId: string) => {
-  const searched = await searchRoomLibrary(deps, owner, { roomId, query: "support plan", topK: 8 });
+  // An admin's link: any agent of the Room searches it, until the Rooms stop choosing Collections (K6).
+  const scope = await readRoomSearchScope(deps, owner, { roomId, agentId: randomUUID(), agentToolIds: [] });
+  if (scope === undefined) throw new Error("the Room has no scope");
+  const searched = await searchRoomLibrary(deps, owner, { query: "support plan", topK: 8, scope });
   return searched.kind === "found" ? searched.hits.map((hit) => hit.documentId).sort() : [];
 };
 

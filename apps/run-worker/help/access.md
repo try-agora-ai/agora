@@ -10,13 +10,16 @@
 
 ## Who can join a Room
 
-A Room's agents search its Collections, and every member must be able to read what the agents may show. So a Room
-requires access to every Collection it uses: "Only people with access to every Collection above can join."
+A Room's agents search the Collections they brought into it, and every member must be able to read what the agents may
+show. So a Room requires access to every Collection it uses: "Only people with access to every Collection above can
+join." A Collection an agent took out still counts if that agent answered while the Collection was there.
 
 - In **Add people**, someone without access shows **Missing access**.
 - An admin of the Room can **Request access** for them: Agora emails the Owners, and the person can join once an Owner
   gives them access to those Collections in Library → Collections.
 - Adding a Collection to a Room is refused if an active member has no access to it ("Can't add <Collection>").
+- Adding an agent to a Room is refused if an active member has no access to a Collection the agent knows. The refusal
+  names only the Collections the admin adding it can read, and counts the others.
 
 ## Suspension
 

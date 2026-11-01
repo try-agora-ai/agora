@@ -1058,11 +1058,16 @@ export const setCollectionItems = (client: ApiClient, collectionId: string, item
     noContent,
   );
 
-/** `in_use`: the Collection is linked to Rooms and was not removed; `roomCount` is `null` when the API did not say. */
+/**
+ * `in_use`: the Collection is linked to Rooms, or known by agents (#754), and was not removed; each count is `null`
+ * when the API did not say.
+ */
 export async function removeCollection(
   client: ApiClient,
   collectionId: string,
-): Promise<ApiResult<null> | Refused | { ok: false; failure: "in_use"; roomCount: number | null }> {
+): Promise<
+  ApiResult<null> | Refused | { ok: false; failure: "in_use"; roomCount: number | null; agentCount: number | null }
+> {
   let res: Response;
   try {
     res = await client.collections[":collectionId"].$delete({ param: { collectionId } });
@@ -1073,7 +1078,12 @@ export async function removeCollection(
     const body: unknown = await res.json().catch(() => undefined);
     const problem = Problem.safeParse(body);
     if (problem.success && problem.data.code === "collection_in_use") {
-      return { ok: false, failure: "in_use", roomCount: problem.data.roomCount ?? null };
+      return {
+        ok: false,
+        failure: "in_use",
+        roomCount: problem.data.roomCount ?? null,
+        agentCount: problem.data.agentCount ?? null,
+      };
     }
     return refusalOf(body);
   }

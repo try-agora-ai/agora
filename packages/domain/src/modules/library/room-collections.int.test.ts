@@ -115,7 +115,7 @@ it("removing a Collection linked to two Rooms is refused with the number of Room
 
   expect(await removeCollection(deps, ada, collectionId)).toEqual({
     ok: false,
-    error: { code: "collection_in_use", roomCount: 2 },
+    error: { code: "collection_in_use", roomCount: 2, agentCount: 0 },
   });
   expect((await listCollections(deps, ada)).collections.map((listed) => listed.name)).toEqual(["Sales playbook"]);
 

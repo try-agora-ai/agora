@@ -88,7 +88,7 @@ it("Edit agent saves the Tools added, and the new version shows them", async () 
   const dialog = await openCatalog(form);
   expect(
     within(dialog).getByText(
-      "A tool works in a Room only when its audience is the workspace or one of the Room's Collections.",
+      "A tool works in a Room only when its audience is the workspace or a Collection this agent knows.",
     ),
   ).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "Linear" })).toHaveTextContent("Audience: Product docs");

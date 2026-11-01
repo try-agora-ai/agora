@@ -1,4 +1,6 @@
 import {
+  AgentAccessRequestBody,
+  type AgentAccessRequestResponse,
   AgentAssistBody,
   type AgentAssistResponse,
   AgentBody,
@@ -26,16 +28,16 @@ import {
   listAgents,
   listAgentToolChoices,
   listSupportedModels,
+  requestAgentAccess,
   restoreAgent,
   withAgentLibrary,
 } from "@agora/domain";
 import type { Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
-import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { metisBodyLimit, metisProblem } from "./metis.problems.ts";
 
 const toAgentDto = (agent: AgentView): AgentResponse => ({
   id: toPublicId("agent", agent.id),
@@ -77,6 +79,23 @@ type AgentError =
   | { code: "knowledge_forbidden" };
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
+/** #756: the answers to a person's request for an agent's Collections that are refused, by the domain's code. */
+const AGENT_ACCESS_PROBLEMS = {
+  agent_not_found: { status: 404, code: "not_found", title: "Not found" },
+  nothing_to_request: {
+    status: 409,
+    code: "nothing_to_request",
+    title: "Nothing to request",
+    detail: "You can already read everything this agent knows.",
+  },
+  event_id_conflict: {
+    status: 409,
+    code: "event_id_conflict",
+    title: "Event id already used",
+    detail: "This eventId was already used for another request. Send it with a new eventId.",
+  },
+} as const satisfies Record<string, ProblemInput<404 | 409>>;
+
 function agentProblem(c: Context, error: AgentError) {
   switch (error.code) {
     case "agent_not_found":
@@ -146,32 +165,6 @@ function agentProblem(c: Context, error: AgentError) {
       return assertNever(error);
   }
 }
-
-/**
- * #761: the largest body a draft and a conversation at their limits make, escaped in JSON; a body past it is refused
- * before it is read whole.
- */
-const MAX_ASSIST_BYTES = 6 * 1024 * 1024;
-
-/** #761: what each refusal of Metis answers; the type keeps it whole. */
-const ASSIST_PROBLEMS: Record<
-  Extract<Awaited<ReturnType<typeof assistAgent>>, { ok: false }>["error"]["code"],
-  ProblemInput<ContentfulStatusCode>
-> = {
-  not_found: { status: 404, code: "not_found", title: "Not found" },
-  rate_limited: {
-    status: 429,
-    code: "rate_limited",
-    title: "Too many questions to Metis",
-    detail: "Wait a minute before asking Metis again.",
-  },
-  agent_assist_unavailable: {
-    status: 503,
-    code: "agent_assist_unavailable",
-    title: "Metis is unavailable",
-    detail: "Metis could not answer now. Try again in a moment.",
-  },
-};
 
 /** #761: the draft as the domain takes it, its ids bare (ADR-0013), checked by the schema already. */
 const assistDraftOf = (draft: AgentAssistBody["draft"]) => ({
@@ -261,44 +254,39 @@ export const agentRoutes = (base: Deps) => {
         return c.json(toAgentDto(result.value), 201);
       })
       // #761, ADR-0083: Metis in the agent's editor; who may not create agents is answered as for nothing there.
-      .post(
-        "/assist",
-        bodyLimit({
-          maxSize: MAX_ASSIST_BYTES,
-          onError: (c) =>
-            problem(c, {
-              status: 413,
-              code: "payload_too_large",
-              title: "The conversation is too large",
-              detail: "messages: Close the editor to start again.",
-            }),
-        }),
-        validate("json", AgentAssistBody),
-        async (c) => {
-          const body = c.req.valid("json");
-          const result = await assistAgent({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-            draft: assistDraftOf(body.draft),
-            messages: body.messages,
-          });
-          if (!result.ok) {
-            // Review N1: as the draft's rewrite, 10 asks a minute a person.
-            if (result.error.code === "rate_limited") {
-              c.header("retry-after", String(result.error.retryAfterSeconds));
-            }
-            return problem(c, ASSIST_PROBLEMS[result.error.code]);
-          }
-          const answer: AgentAssistResponse = {
-            text: result.value.text,
-            suggestions: result.value.suggestions.map(toSuggestionDto),
-          };
-          return c.json(answer, 200);
-        },
-      )
+      .post("/assist", metisBodyLimit, validate("json", AgentAssistBody), async (c) => {
+        const body = c.req.valid("json");
+        const result = await assistAgent({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          draft: assistDraftOf(body.draft),
+          messages: body.messages,
+        });
+        if (!result.ok) return metisProblem(c, result.error);
+        const answer: AgentAssistResponse = {
+          text: result.value.text,
+          suggestions: result.value.suggestions.map(toSuggestionDto),
+        };
+        return c.json(answer, 200);
+      })
       .get("/:agentId", validate("param", AgentParam), async (c) => {
         const result = await getAgent(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
         if (!result.ok) return agentProblem(c, result.error);
         return c.json(toAgentDto(result.value), 200);
       })
+      // #756 (ADR-0082): a person asks the Owners, for themself, for the access to the agent's Collections they lack.
+      .post(
+        "/:agentId/access-requests",
+        validate("param", AgentParam),
+        validate("json", AgentAccessRequestBody),
+        async (c) => {
+          const result = await requestAgentAccess({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+            agentId: agentIdOf(c.req.valid("param")),
+            eventId: c.req.valid("json").eventId,
+          });
+          if (!result.ok) return problem(c, AGENT_ACCESS_PROBLEMS[result.error.code]);
+          const body: AgentAccessRequestResponse = { hiddenCollectionCount: result.value.requested };
+          return c.json(body, result.value.resent ? 200 : 201);
+        },
+      )
       // #17: the Rooms the agent is in, for the confirmation of archiving it.
       .get("/:agentId/rooms", validate("param", AgentParam), async (c) => {
         const result = await listAgentRooms(deps, c.get("auth"), agentIdOf(c.req.valid("param")));

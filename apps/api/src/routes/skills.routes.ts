@@ -1,5 +1,7 @@
 import {
   fromPublicId,
+  SkillAssistBody,
+  type SkillAssistResponse,
   SkillBody,
   type SkillListResponse,
   SkillParam,
@@ -8,6 +10,7 @@ import {
 } from "@agora/contracts";
 import {
   archiveSkill,
+  assistSkill,
   createSkill,
   type Deps,
   editSkill,
@@ -21,6 +24,7 @@ import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { metisBodyLimit, metisProblem } from "./metis.problems.ts";
 
 const assertNever = (value: never): never => {
   throw new Error(`Unhandled error code: ${JSON.stringify(value)}`);
@@ -44,6 +48,7 @@ const toSkillDto = (skill: SkillView): SkillResponse => ({
   editedAt: skill.editedAt.toISOString(),
   tools: skill.tools.map((each) => ({ id: toPublicId("tool", each.id), name: each.name })),
   usedBy: skill.usedBy.map((each) => ({ id: toPublicId("agent", each.id), name: each.name, archived: each.archived })),
+  origin: skill.origin,
 });
 
 /** The bare id of the Skill of the route; the schema already checked its prefix. */
@@ -102,6 +107,25 @@ export const skillRoutes = (deps: Deps) =>
       );
       if (!result.ok) return skillProblem(c, result.error);
       return c.json(toSkillDto(result.value), 201);
+    })
+    // #764, ADR-0083: Metis in the Skill's editor; who may not manage Skills is answered as for nothing there.
+    .post("/assist", metisBodyLimit, validate("json", SkillAssistBody), async (c) => {
+      const { draft, messages } = c.req.valid("json");
+      const result = await assistSkill({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        // The schema checked each id's prefix: what follows it is the bare id (ADR-0013).
+        draft: { ...draft, toolIds: draft.toolIds.map((id) => id.slice("tool_".length)) },
+        messages,
+      });
+      if (!result.ok) return metisProblem(c, result.error);
+      const answer: SkillAssistResponse = {
+        text: result.value.text,
+        suggestions: result.value.suggestions.map((suggestion) =>
+          suggestion.field === "toolIds"
+            ? { field: suggestion.field, value: suggestion.value.map((id) => toPublicId("tool", id)) }
+            : suggestion,
+        ),
+      };
+      return c.json(answer, 200);
     })
     .get("/", async (c) => {
       const result = await listSkills(deps, c.get("auth"));

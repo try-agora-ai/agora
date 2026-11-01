@@ -4,8 +4,10 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { personIn } from "../../testing/people.ts";
-import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
+import { ATLAS, memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, refuseToolToken, toolServerFor } from "../../testing/tools.ts";
+import { createAgent } from "../agents/index.ts";
+import { addRoomAgent } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { linkCollection } from "./link-collection.ts";
 import { listRoomSettingsTools } from "./room-settings-tools.ts";
@@ -123,4 +125,28 @@ it("whoever does not read the Room, in the workspace or another one, gets room_n
   expect(summary(await listRoomSettingsTools(deps, outsider.auth, roomId))).toBe("room_not_found");
   expect(summary(await listRoomSettingsTools(deps, other.owner, roomId))).toBe("room_not_found");
   expect(summary(await listRoomSettingsTools(deps, other.owner, other.roomId))).toEqual([]);
+});
+
+// fails if: a Tool for a Collection shows as usable for an agent that does not know it because another agent of the
+// Room brought it, or as filtered when one of its agents knows it (#755, ADR-0082)
+it("a Tool for a Collection applies in the Room only for an agent of it that knows the Collection", async () => {
+  const { deps, linear } = await withLinear();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const sales = await collectionOf(deps, owner, "Sales playbook");
+  const scout = await createAgent(deps, owner, { ...ATLAS, name: "Scout", collectionIds: [sales] });
+  if (!scout.ok) throw new Error(scout.error.code);
+  const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: scout.value.id });
+  expect(added.ok).toBe(true);
+  const toolId = await linearTool(deps, owner, linear, { token: TOKEN, audienceCollectionId: sales });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+
+  expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
+    { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: "audience_not_in_room" },
+  ]);
+  await giveAtlasTools(deps, owner, scout.value.id, [toolId]);
+  // The agents in no particular order: by name here.
+  const both = summary(await listRoomSettingsTools(deps, owner, roomId));
+  expect(typeof both === "string" ? both : both.map((tool) => ({ ...tool, agents: tool.agents.sort() }))).toEqual([
+    { name: "Linear", agents: ["Atlas", "Scout"], read: 0, needsApproval: 3, refusal: null },
+  ]);
 });

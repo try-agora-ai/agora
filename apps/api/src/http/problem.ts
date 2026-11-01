@@ -19,6 +19,8 @@ export type ProblemInput<S extends ContentfulStatusCode> = {
   queueLimit?: number;
   /** Only with `source_in_use` (#316): how many of those Collections are linked to a Room. */
   collectionCount?: number;
+  /** #754: extension members the caller already shaped, as `agentCount` of `collection_in_use`. */
+  extensions?: Pick<Problem, "agentCount" | "hiddenCollectionCount">;
   /** Only with `members_without_access` (#301): who lacks access, with their public ids. */
   userIds?: string[];
   /** Only with `missing_access` (#303): the Collections the person lacks, with their public ids. */
@@ -37,6 +39,7 @@ export function problem<S extends ContentfulStatusCode, E extends AppEnv>(c: Con
     ...(input.queueLimit === undefined ? {} : { queueLimit: input.queueLimit }),
     ...(input.roomCount === undefined ? {} : { roomCount: input.roomCount }),
     ...(input.collectionCount === undefined ? {} : { collectionCount: input.collectionCount }),
+    ...input.extensions,
     ...(input.userIds === undefined ? {} : { userIds: input.userIds }),
     ...(input.collections === undefined ? {} : { collections: input.collections }),
     requestId: c.get("requestId"),

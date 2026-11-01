@@ -78,7 +78,7 @@ export async function seedActionsDemoData(deps: Deps): Promise<void> {
     agentIds.push(agent.id);
   }
   for (const agentId of agentIds) {
-    const present = await addRoomAgent(deps, ana, {
+    const present = await addRoomAgent(withAgentLibrary(deps), ana, {
       roomId,
       eventId: messageEventId(agentId, "actions-agent", 0),
       agentId,

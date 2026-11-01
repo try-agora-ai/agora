@@ -40,20 +40,21 @@ function connectionOf(account: ConnectionAccount | undefined): string | null {
 
 /**
  * #307: the Room's search scope now, its Collections' items and its permissions' version in one snapshot. #384: and the
- * Tools among `agentToolIds` that apply in it.
+ * Tools among `agentToolIds` that apply in it. #755 (ADR-0082): of the run's agent, `agentId`: the Collections it
+ * reaches in the Room, never another agent's.
  */
 export async function readRoomSearchScope(
   deps: Pick<Deps, "db">,
   auth: AuthContext,
-  roomId: string,
-  agentToolIds: string[] = [],
+  input: { roomId: string; agentId: string; agentToolIds: string[] },
 ): Promise<RoomSearchScope | undefined> {
+  const { roomId, agentId, agentToolIds } = input;
   return deps.db.transaction(
     async (tx) => {
       const permissionsVersion = await findPermissionsVersion(tx, auth, roomId);
       if (permissionsVersion === undefined) return undefined;
-      const items = await listRoomSearchItems(tx, auth, roomId);
-      return { permissionsVersion, items, tools: await listRoomTools(tx, auth, roomId, agentToolIds) };
+      const items = await listRoomSearchItems(tx, auth, roomId, agentId);
+      return { permissionsVersion, items, tools: await listRoomTools(tx, auth, roomId, agentId, agentToolIds) };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -61,7 +62,8 @@ export async function readRoomSearchScope(
 
 /**
  * #308, G4: how many of `documents` none of the Room's slices covers now, by the rule G2 labels a chunk with
- * (`collectionsCovering`): its data source chosen whole, or a node among its `parents`. Read inside the caller's
+ * (`collectionsCovering`): its data source chosen whole, or a node among its `parents`. #755: the slices of the
+ * Collections the run's agent, `agentId`, reaches there. Read inside the caller's
  * transaction, which holds the Room's row, with the Room's Collections held too, so no change of their items lands
  * between this count and the caller's commit. A document without its parents (a source from before #308) is covered
  * only by a data source chosen whole.
@@ -70,11 +72,12 @@ export async function countOutsideRoomSlices(
   tx: Tx,
   auth: AuthContext,
   roomId: string,
+  agentId: string,
   documents: Array<{ dataSourceId: string; parents?: string[] | undefined }>,
 ): Promise<number> {
   if (documents.length === 0) return 0;
   await holdRoomCollections(tx, auth, roomId);
-  const items = await listRoomSearchItems(tx, auth, roomId);
+  const items = await listRoomSearchItems(tx, auth, roomId, agentId);
   return documents.filter(
     (document) =>
       collectionsCovering({ dataSourceId: document.dataSourceId, parents: document.parents ?? [] }, items).length === 0,
@@ -88,22 +91,21 @@ export async function countOutsideRoomSlices(
  * Collection, it is not asked at all. #319: `updatedAfter` cuts the search to documents changed after it, inside the
  * Core's filter.
  *
- * #307, G2: `scope`, when given, is the one the caller read and compared with its permissions' version, so the search
- * sees exactly that; without it, the Room's now. Each chunk the Core gives back is labelled with the Collections that
+ * #307, G2: `scope` is the one the caller read and compared with its permissions' version, so the search sees exactly
+ * that; #755, as the run's agent reaches the Room. Each chunk the Core gives back is labelled with the Collections that
  * cover it, by the same slices; one none covers is not returned, whatever the index answered (defence in depth).
  */
 export async function searchRoomLibrary(
   deps: Pick<Deps, "db" | "libraryIndex">,
   auth: AuthContext,
   input: {
-    roomId: string;
     query: string;
     topK: number;
     updatedAfter?: Date | undefined;
-    scope?: RoomSearchScope | undefined;
+    scope: RoomSearchScope;
   },
 ): Promise<RoomLibrarySearch> {
-  const items = input.scope?.items ?? (await readRoomSearchScope(deps, auth, input.roomId))?.items ?? [];
+  const { items } = input.scope;
   const [first, ...rest] = slicesOf(items);
   if (!first) return { kind: "no_collection" };
   const found = await deps.libraryIndex.search(auth.workspaceId, {
