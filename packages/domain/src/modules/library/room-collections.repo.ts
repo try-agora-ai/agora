@@ -217,7 +217,7 @@ export async function insertAgentRoomCollections(
 
 /**
  * #754: the agent leaves the Room and takes its rows, marked removed by the caller and kept (ADR-0024); the Collections
- * they were, by id. Another agent's row, or an admin's link, of the same Collection stays.
+ * they were. Another agent's row, or an admin's link, of the same Collection stays.
  */
 export async function markAgentRoomCollectionsRemoved(
   tx: Tx,
@@ -236,7 +236,7 @@ export async function markAgentRoomCollectionsRemoved(
       ),
     )
     .returning({ collectionId: roomCollection.collectionId });
-  return rows.map((row) => row.collectionId).sort();
+  return rows.map((row) => row.collectionId);
 }
 
 /**

@@ -4,16 +4,16 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { holdActiveRole } from "../identity/index.ts";
-import { canAddAgentToRoom, canManageRoomAgents, missingCollections, type RoomAccessFacts } from "../policy/index.ts";
+import { canAddAgentToRoom, missingCollections } from "../policy/index.ts";
 import { appendCollectionEvents } from "./agent-collection-events.ts";
-import type { WithAgentKnowledge } from "./agent-knowledge.ts";
+import type { AgentKnowledge, WithAgentKnowledge } from "./agent-knowledge.ts";
 import { appendEvent } from "./append-event.ts";
 import type { NamedCollection } from "./entry-access.ts";
-import { authorizeInOpenRoom } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
-import { announceRoomEvent } from "./room-channel.ts";
 import { incrementPermissionsVersion, insertRoomAgent, listRoomAgentIds } from "./rooms.repo.ts";
+
+type Entering = Awaited<ReturnType<AgentKnowledge["holdEntering"]>>;
 
 type AddRoomAgentError = Extract<
   RoomAgentRefusal,
@@ -36,7 +36,8 @@ type AddRoomAgentError = Extract<
  * too: one of another workspace is not found, and one archived is refused. Nothing runs: adding is not mentioning.
  * #754 (ADR-0082): the agent brings the Collections it knows (`canAddAgentToRoom`): a `collection.added` with its id
  * for each, after `agent.added`, in the same transaction; each Collection the Room did not have adds one to the version
- * of its permissions. Locks in the order of ADR-0026: the workspace's row, the Room's, the Collections' by id.
+ * of its permissions. Locks in the order of ADR-0026: the workspace's row, the Room's, the Collections' by id. The
+ * announcement of `agent.added` covers the events after it: whoever follows the Room reads all it has not delivered.
  */
 export async function addRoomAgent(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger"> & WithAgentKnowledge,
@@ -49,10 +50,10 @@ export async function addRoomAgent(
   if (!access.ok) return access;
   // For the event's name; whether the agent can be added is read again below, under the Room's lock.
   const name = (await findAgentSummaries(deps.db, auth, [input.agentId])).get(input.agentId)?.name ?? "";
-  let room: RoomAccessFacts = { membership: null };
-  // What the agent brings, decided under the locks, written after `agent.added`.
+  // Held and decided under the Room's lock, in `authorize`; written in `change`, which runs only after it allowed.
+  let entering!: Entering;
+  // What the agent brings, written after `agent.added`.
   const brought: Array<NamedCollection & { permissionsVersion?: number }> = [];
-  const seqs: number[] = [];
 
   const outcome = await appendEvent<AddRoomAgentError>(
     deps,
@@ -69,28 +70,31 @@ export async function addRoomAgent(
       before: async (tx) => {
         await holdActiveRole(tx, auth, auth.userId);
       },
-      // ADR-0030: the permission comes first under the lock, so a resend reaches only an admin of the Room.
-      authorize: authorizeInOpenRoom(deps, auth, input.roomId, (facts) => {
-        room = facts;
-        return canManageRoomAgents(auth, facts);
-      }),
+      // ADR-0030: the permission comes first under the lock, so a resend reaches only who may still add the agent.
+      // A resend finds its Collections in the Room already: they ask nothing more of its members.
+      authorize: async (tx) => {
+        const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
+        if (!access.ok) return access;
+        entering = await deps.agentKnowledge.holdEntering(tx, auth, input);
+        const decision = canAddAgentToRoom(auth, access.value, entering, entering);
+        if (!decision.allowed && decision.reason === "not_room_admin") return err({ code: "not_room_admin" });
+        // #439: the archived Room before what its members lack, which is the Room's state and not the person's.
+        if (access.value.archived) return err({ code: "room_archived" });
+        if (decision.allowed) return ok(undefined);
+        const lacking = new Set(
+          entering.activeMembers
+            .filter((member) => decision.userIds.includes(member.userId))
+            .flatMap((member) => missingCollections(member, entering.newCollectionIds)),
+        );
+        const collections = entering.collections.filter((collection) => lacking.has(collection.collectionId));
+        return err({ code: "members_without_access", userIds: decision.userIds, collections });
+      },
       change: async (tx) => {
         const agent = (await findAgentSummaries(tx, auth, [input.agentId])).get(input.agentId);
         if (!agent) return err({ code: "agent_not_found" });
         if (agent.archived) return err({ code: "agent_archived" });
         if ((await listRoomAgentIds(tx, auth, input.roomId)).includes(input.agentId)) {
           return err({ code: "agent_already_in_room" });
-        }
-        const entering = await deps.agentKnowledge.holdEntering(tx, auth, input);
-        const decision = canAddAgentToRoom(auth, room, entering, entering);
-        if (!decision.allowed && decision.reason === "members_without_access") {
-          const lacking = new Set(
-            entering.activeMembers
-              .filter((member) => decision.userIds.includes(member.userId))
-              .flatMap((member) => missingCollections(member, entering.newCollectionIds)),
-          );
-          const collections = entering.collections.filter((collection) => lacking.has(collection.collectionId));
-          return err({ code: "members_without_access", userIds: decision.userIds, collections });
         }
         const now = deps.clock.now();
         await insertRoomAgent(tx, auth, {
@@ -112,12 +116,9 @@ export async function addRoomAgent(
         }
         return ok(undefined);
       },
-      after: async (tx) => {
-        seqs.push(...(await appendCollectionEvents(tx, deps, auth, "collection.added", input, brought)));
-      },
+      after: (tx) => appendCollectionEvents(tx, deps, auth, "collection.added", input, brought),
     },
   );
   logRoomAgentChange(deps, auth, change, outcome);
-  for (const seq of seqs) await announceRoomEvent(deps, { roomId: input.roomId, seq });
   return outcome;
 }

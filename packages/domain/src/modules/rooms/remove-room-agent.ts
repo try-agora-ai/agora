@@ -10,7 +10,6 @@ import type { NamedCollection } from "./entry-access.ts";
 import { authorizeInOpenRoom } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
-import { announceRoomEvent } from "./room-channel.ts";
 import { incrementPermissionsVersion, markRoomAgentRemoved } from "./rooms.repo.ts";
 
 type RemoveRoomAgentError = Extract<
@@ -35,7 +34,6 @@ export async function removeRoomAgent(
   if (!access.ok) return access;
   const name = (await findAgentSummaries(deps.db, auth, [input.agentId])).get(input.agentId)?.name ?? "";
   const taken: Array<NamedCollection & { permissionsVersion?: number }> = [];
-  const seqs: number[] = [];
 
   const outcome = await appendEvent<RemoveRoomAgentError>(
     deps,
@@ -67,12 +65,9 @@ export async function removeRoomAgent(
         }
         return ok(undefined);
       },
-      after: async (tx) => {
-        seqs.push(...(await appendCollectionEvents(tx, deps, auth, "collection.removed", input, taken)));
-      },
+      after: (tx) => appendCollectionEvents(tx, deps, auth, "collection.removed", input, taken),
     },
   );
   logRoomAgentChange(deps, auth, change, outcome);
-  for (const seq of seqs) await announceRoomEvent(deps, { roomId: input.roomId, seq });
   return outcome;
 }

@@ -1,7 +1,7 @@
 import { findActiveRoles } from "../identity/index.ts";
 import { type AgentKnowledge, listActiveMemberIds } from "../rooms/index.ts";
 import { holdGrantHolders } from "./grants.repo.ts";
-import { findCollectionNames, holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
+import { holdCollectionStates, listAgentCurrentCollectionIds } from "./library.repo.ts";
 import {
   insertAgentRoomCollections,
   listRoomCollectionIds,
@@ -22,17 +22,15 @@ export const agentKnowledge: AgentKnowledge = {
       .filter((collectionId) => !inRoom.has(collectionId));
     const userIds = await listActiveMemberIds(tx, auth, input.roomId);
     const roles = await findActiveRoles(tx, auth, userIds);
-    const granted = new Map<string, string[]>(userIds.map((userId) => [userId, []]));
     // In the order of the Collections' ids, as their rows were held.
+    const holders: Array<[string, Set<string>]> = [];
     for (const collectionId of newCollectionIds) {
-      for (const holder of await holdGrantHolders(tx, auth, collectionId, userIds)) {
-        granted.get(holder)?.push(collectionId);
-      }
+      holders.push([collectionId, await holdGrantHolders(tx, auth, collectionId, userIds)]);
     }
     const activeMembers = userIds.map((userId) => ({
       userId,
       role: roles.get(userId) ?? null,
-      grantedCollectionIds: granted.get(userId) ?? [],
+      grantedCollectionIds: holders.filter(([, held]) => held.has(userId)).map(([collectionId]) => collectionId),
     }));
     return { collections, newCollectionIds, activeMembers };
   },
@@ -40,9 +38,13 @@ export const agentKnowledge: AgentKnowledge = {
   async takeAway(tx, auth, input) {
     const taken = await markAgentRoomCollectionsRemoved(tx, auth, input);
     const kept = new Set(await listRoomCollectionIds(tx, auth, input.roomId));
-    const names = await findCollectionNames(tx, auth, taken);
+    // By id, as an entry holds them (ADR-0026), for their names now.
+    const collections = (await holdCollectionStates(tx, auth, taken)).map((state) => ({
+      collectionId: state.id,
+      name: state.name,
+    }));
     return {
-      collections: taken.map((collectionId) => ({ collectionId, name: names.get(collectionId) ?? "" })),
+      collections,
       leavingCollectionIds: taken.filter((collectionId) => !kept.has(collectionId)),
     };
   },

@@ -9,7 +9,8 @@ import type { NamedCollection } from "./entry-access.ts";
 /**
  * #754 (ADR-0082): after `agent.added` or `agent.removed`, under the same lock, one event for each Collection the agent
  * brought into the Room or took out, by the admin who added or removed it, with the agent's id; the version of the
- * permissions only on those that changed them. Their seqs, to announce once the transaction commits.
+ * permissions only on those that changed them. No announcement of their own: the agent's event announces the Room,
+ * and whoever follows it reads every event it has not delivered yet, these included.
  */
 export async function appendCollectionEvents(
   tx: Tx,
@@ -18,10 +19,10 @@ export async function appendCollectionEvents(
   type: "collection.added" | "collection.removed",
   input: { roomId: string; agentId: string },
   collections: ReadonlyArray<NamedCollection & { permissionsVersion?: number }>,
-): Promise<number[]> {
-  const seqs: number[] = [];
+): Promise<void> {
   for (const collection of collections) {
-    const written = await appendEventIn(
+    // Allowed with the agent's event, under this lock, and with an id no one has yet: nothing refuses it.
+    await appendEventIn(
       tx,
       deps,
       auth,
@@ -38,10 +39,7 @@ export async function appendCollectionEvents(
           ...(collection.permissionsVersion === undefined ? {} : { permissionsVersion: collection.permissionsVersion }),
         },
       },
-      // Decided with the agent's event, under this lock.
       { authorize: async () => ok(undefined) },
     );
-    if (written.ok) seqs.push(written.value.event.seq);
   }
-  return seqs;
 }

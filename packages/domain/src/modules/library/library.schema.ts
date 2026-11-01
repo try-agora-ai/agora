@@ -496,20 +496,8 @@ export const roomCollection = pgTable(
       columns: [table.workspaceId, table.removedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    foreignKey({
-      name: "room_collection_agent_fk",
-      columns: [table.workspaceId, table.agentId],
-      foreignColumns: [agent.workspaceId, agent.id],
-    }),
-    // #754: a Collection is in a Room once at a time for each agent that brought it, and once for an admin's link;
-    // adding twice at the same time leaves one.
-    uniqueIndex("room_collection_room_id_collection_id_agent_id_active_key")
-      .on(
-        table.roomId,
-        table.collectionId,
-        sql`coalesce(${table.agentId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
-      )
-      .where(sql`${table.status} = 'active'`),
+    // #754: the agent's foreign key and the unique index of a Collection once per agent in the Room are in migration
+    // 0047, in the reviewed SQL only, as the insert-only triggers are.
     // The Rooms that use a Collection, counted when it is removed.
     index("room_collection_workspace_id_collection_id_idx")
       .on(table.workspaceId, table.collectionId)

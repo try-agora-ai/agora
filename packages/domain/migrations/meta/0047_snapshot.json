@@ -1,5 +1,5 @@
 {
-  "id": "b6c20df6-e809-4653-8567-ad854c8d255d",
+  "id": "949d77c6-2fac-403f-9023-abf8776a9529",
   "prevId": "66de7fc4-5494-4864-83d9-e99b9a84139e",
   "version": "7",
   "dialect": "postgresql",
@@ -2265,34 +2265,6 @@
         }
       },
       "indexes": {
-        "room_collection_room_id_collection_id_agent_id_active_key": {
-          "name": "room_collection_room_id_collection_id_agent_id_active_key",
-          "columns": [
-            {
-              "expression": "room_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "collection_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "coalesce(\"agent_id\", '00000000-0000-0000-0000-000000000000'::uuid)",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"room_collection\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "room_collection_workspace_id_collection_id_idx": {
           "name": "room_collection_workspace_id_collection_id_idx",
           "columns": [
@@ -2373,21 +2345,6 @@
           "columnsTo": [
             "workspace_id",
             "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "room_collection_agent_fk": {
-          "name": "room_collection_agent_fk",
-          "tableFrom": "room_collection",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"

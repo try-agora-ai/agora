@@ -3,12 +3,15 @@ import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { holdingWorkspace, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, memberOfRoom } from "../../testing/runs.ts";
-import { createAgent } from "../agents/index.ts";
+import { archiveAgent, createAgent, restoreAgent } from "../agents/index.ts";
 import {
   addRoomAgent,
   addRoomMember,
+  archiveRoom,
+  createRoom,
   findPermissionsVersion,
   listRoomAgentIds,
   listRoomEvents,
@@ -20,6 +23,7 @@ import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { entryAccess, findRequiredCollectionIds } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
+import { linkCollection } from "./link-collection.ts";
 import { removeCollection } from "./remove-collection.ts";
 import { listRoomCollectionRecords } from "./room-collections.repo.ts";
 
@@ -124,7 +128,10 @@ it("an agent whose Collection an active member does not read is refused, naming 
   expect(await listRoomAgentIds(deps.db, owner, roomId)).toEqual([]);
   expect(await roomCollections(deps, owner, roomId)).toEqual([]);
   expect(await eventsAfter(deps, owner, roomId, seq)).toEqual([]);
-  expect(await versionOf(deps, owner, roomId)).toBe(version);
+  expect(await versionOf(deps, owner, roomId)).toBe(version); // ADR-0014: who and what by count only, never by name.
+  const refusal = deps.logger.lines.find((line) => line.msg === "room agent change refused");
+  expect(refusal).toMatchObject({ reason: "members_without_access", missingCount: 1, collectionCount: 1 });
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("Pricing");
 });
 
 // fails if: the version of the permissions does not rise once for each Collection new to the Room, an agent that
@@ -259,4 +266,100 @@ it("a Collection an active agent knows is not removed, and the refusal counts th
     ok: false,
     error: { code: "collection_in_use", roomCount: 0, agentCount: 2 },
   });
+});
+
+// fails if: someone other than an admin of the Room adds an agent, an archived Room takes one, or the archive is said
+// before the person's own permission
+it("only an admin adds the agent, and an archived Room takes none", async () => {
+  const deps = newDeps();
+  const { owner, sales } = await acme(deps);
+  const atlas = await agentOf(deps, owner, "Atlas", [sales]);
+  const room = await createRoom(deps, owner, { name: "Launch" });
+  if (!room.ok) throw new Error(room.error.code);
+  const member = await memberOfRoom(deps, owner, room.value.id, cal);
+
+  const byMember = await add(deps, member, room.value.id, atlas);
+  const archived = await archiveRoom(deps, owner, { roomId: room.value.id, eventId: randomUUID() });
+  const intoArchived = await add(deps, owner, room.value.id, atlas);
+  const memberIntoArchived = await add(deps, member, room.value.id, atlas);
+
+  expect(archived.ok).toBe(true);
+  expect([byMember, intoArchived, memberIntoArchived].map((result) => (result.ok ? "ok" : result.error.code))).toEqual([
+    "not_room_admin",
+    "room_archived",
+    "not_room_admin",
+  ]);
+});
+
+// fails if: an agent brings into the Room a Collection removed since it was saved, or taking out an agent that is not
+// in the Room is not refused
+it("a Collection removed while the agent was archived is not brought, and an agent not in the Room is not taken out", async () => {
+  const deps = newDeps();
+  const { owner, roomId, sales, pricing } = await acme(deps);
+  const atlas = await agentOf(deps, owner, "Atlas", [sales, pricing]);
+  expect((await archiveAgent(deps, owner, atlas)).ok).toBe(true);
+  expect((await removeCollection(deps, owner, pricing)).ok).toBe(true);
+  expect((await restoreAgent(deps, owner, atlas, {})).ok).toBe(true);
+
+  const outside = await remove(deps, owner, roomId, atlas);
+  const entered = await add(deps, owner, roomId, atlas);
+
+  expect(outside).toEqual({ ok: false, error: { code: "agent_not_in_room" } });
+  expect(entered.ok).toBe(true);
+  expect(await roomCollections(deps, owner, roomId)).toEqual([sales]);
+});
+
+// fails if: an event read back carries a version or an agent it did not record
+it("the Collection events read back carry only the version and the agent they recorded", async () => {
+  const deps = newDeps();
+  const { owner, roomId, sales, pricing } = await acme(deps);
+  const scout = await agentOf(deps, owner, "Scout", [sales]);
+  const linked = await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales });
+  expect(linked.ok).toBe(true);
+  const seq = await lastSeq(deps, owner, roomId);
+  const atlas = await agentOf(deps, owner, "Atlas", [pricing]);
+  expect((await add(deps, owner, roomId, scout)).ok).toBe(true);
+  expect((await add(deps, owner, roomId, atlas)).ok).toBe(true);
+  const version = await versionOf(deps, owner, roomId);
+
+  const page = await listRoomEvents(deps, owner, { roomId, after: seq - 1, limit: 50 });
+  if (!page.ok) throw new Error(page.error.code);
+  const payloads = page.value.events.filter((event) => event.type === "collection.added").map((event) => event.payload);
+
+  expect(payloads).toStrictEqual([
+    { collectionId: sales, name: "Sales playbook", permissionsVersion: version - 1 },
+    { collectionId: sales, name: "Sales playbook", agentId: scout },
+    { collectionId: pricing, name: "Pricing", agentId: atlas, permissionsVersion: version },
+  ]);
+});
+
+// fails if: the Room's Collections list names the last one who brought a Collection, instead of the first
+it("a Collection an agent and an admin both brought is listed once, as the first one brought it", async () => {
+  const deps = newDeps();
+  const { owner, roomId, sales } = await acme(deps);
+  const atlas = await agentOf(deps, owner, "Atlas", [sales]);
+  expect((await add(deps, owner, roomId, atlas)).ok).toBe(true);
+  const [first] = await listRoomCollectionRecords(deps.db, owner, roomId);
+  expect((await linkCollection(deps, owner, { roomId, eventId: randomUUID(), collectionId: sales })).ok).toBe(true);
+
+  const records = await listRoomCollectionRecords(deps.db, owner, roomId);
+
+  expect(records).toEqual([first]);
+});
+
+// fails if: an agent's entry reads the roles of the Room's members before it holds the workspace's row, so a change of
+// role in progress is not waited for (ADR-0026)
+it("an agent's entry waits for a change in progress on the workspace's row", async () => {
+  const deps = newDeps();
+  const { owner, roomId, sales } = await acme(deps);
+  const atlas = await agentOf(deps, owner, "Atlas", [sales]);
+
+  const entering = await holdingWorkspace(owner.workspaceId, async () => {
+    const started = await startAndWait(1, () => add(deps, owner, roomId, atlas));
+    expect(await lockWaiters()).toBe(1);
+    // Wrapped: the helper lets the row go once this returns, and the entry finishes after.
+    return started;
+  });
+
+  expect((await entering.pending).ok).toBe(true);
 });

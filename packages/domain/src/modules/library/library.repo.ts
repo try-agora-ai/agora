@@ -449,7 +449,7 @@ export async function insertVersionCollections(
  * gives it to an agent between this count and the removal.
  */
 export async function countAgentsKnowing(db: Db | Tx, auth: AuthContext, collectionId: string): Promise<number> {
-  const [row] = await db
+  const rows = await db
     .select({ n: countDistinct(agent.id) })
     .from(agentVersionCollection)
     .innerJoin(
@@ -466,7 +466,8 @@ export async function countAgentsKnowing(db: Db | Tx, auth: AuthContext, collect
         eq(agent.status, "active"),
       ),
     );
-  return row?.n ?? 0;
+  // An aggregate answers one row.
+  return rows.reduce((total, row) => total + row.n, 0);
 }
 
 /**
