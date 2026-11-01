@@ -112,6 +112,14 @@ it.each([
     text: "Product docs is known by 2 agents, so it wasn't removed. Take it out of what they know first, then try again.",
   },
   {
+    counts: { agentCount: 1 },
+    text: "Product docs is known by 1 agent, so it wasn't removed. Take it out of what it knows first, then try again.",
+  },
+  {
+    counts: { roomCount: 2, agentCount: 3 },
+    text: "Product docs is in 2 Rooms and known by 3 agents, so it wasn't removed. Take it out of the Rooms and of what the agents know first, then try again.",
+  },
+  {
     counts: { roomCount: 1, agentCount: 1 },
     text: "Product docs is in 1 Room and known by 1 agent, so it wasn't removed. Take it out of the Room and of what the agent knows first, then try again.",
   },
