@@ -6,7 +6,7 @@ import {
   type AgentToolChoiceListResponse,
   type ModelListResponse,
 } from "@agora/contracts";
-import { Bot, ChevronDown, ChevronLeft, MessageSquare, Wrench } from "lucide-react";
+import { Bot, ChevronDown, ChevronLeft, MessageSquare } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -26,10 +26,10 @@ import {
   fetchAgentToolChoices,
   fetchModels,
 } from "@/lib/api.ts";
-import { AGENTS_PATH, editAgentPath, TOOLS_PATH } from "@/lib/route.ts";
-import { markOf } from "@/lib/tools.ts";
+import { AGENTS_PATH, editAgentPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
+import { type Capabilities, CapabilitiesBlock } from "./capabilities-block.tsx";
 import {
   type ConfigurationChange,
   ConfigurationChanges,
@@ -40,15 +40,13 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
-import { SkillPicker } from "./skill-picker.tsx";
-import { ToolOption } from "./tool-option.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
 type Common = {
   client: ApiClient;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
-  /** The workspace's name, which the Tools section names when it has none. */
+  /** The workspace's name, which Add capabilities names when it has no Tools nor Skills. */
   workspaceName: string;
   /** Opens another address of Work. */
   go: (path: string) => void;
@@ -56,7 +54,7 @@ type Common = {
   guardLeave: (guard: ((next: string) => boolean) | null) => void;
   /** #649: opens a Room to try the saved agent in; resolves with what to show when it could not. */
   onTry: (agent: { id: string; name: string }) => Promise<string | null>;
-  /** #647: the empty Tools section links to Library → Tools only for who may open it (an Owner). */
+  /** #647: Add capabilities, empty, links to Library → Tools and → Skills only for who may open them (an Owner). */
   canOpenTools: boolean;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
@@ -67,7 +65,7 @@ type Props = Common & {
   agentId: string | null;
 };
 
-// The text fields; the Tools (#390) and the Skills (#645) are picked in their own sections.
+// The text fields; the Tools (#390) and the Skills (#645) are picked in Capabilities and knowledge (#740).
 type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds">;
 type Draft = Record<AgentField, string>;
 
@@ -268,17 +266,10 @@ function BuilderForm({
     setErrors((current) => ({ ...current, [key]: undefined }));
   }
 
-  function toggleTool(toolId: string) {
-    setToolIds((current) =>
-      current.includes(toolId) ? current.filter((other) => other !== toolId) : [...current, toolId],
-    );
+  function changeCapabilities(next: Capabilities) {
+    setToolIds(next.toolIds);
+    setSkillIds(next.skillIds);
     setToolsError(null);
-  }
-
-  function toggleSkill(skillId: string) {
-    setSkillIds((current) =>
-      current.includes(skillId) ? current.filter((other) => other !== skillId) : [...current, skillId],
-    );
     setSkillsError(null);
   }
 
@@ -458,81 +449,16 @@ function BuilderForm({
                   )}
                 </Field>
               </section>
-              <fieldset aria-labelledby="agent-tools-label" className={section}>
-                {/* The group is named by "Tools" alone; the count beside it is read as its own text. */}
-                <legend className="flex w-full items-baseline justify-between gap-2">
-                  <span id="agent-tools-label" className={heading}>
-                    Tools
-                  </span>
-                  {Array.isArray(tools) && tools.length > 0 && (
-                    <span className="text-xs leading-normal text-muted-foreground">{`${toolIds.length} selected`}</span>
-                  )}
-                </legend>
-                <p className="text-xs leading-normal text-muted-foreground">
-                  What this agent may use. Picking a tool doesn't put it in every Room: a Room allows it only when its
-                  audience is the workspace or one of the Room's Collections.
-                </p>
-                {tools === undefined && <Skeleton className="h-14" />}
-                {tools === "failed" && (
-                  <p role="alert" className="text-xs leading-normal text-destructive">
-                    Couldn't read the Tools of the workspace. Open the editor again; the agent keeps the ones it has.
-                  </p>
-                )}
-                {Array.isArray(tools) && tools.length === 0 && (
-                  <div className="flex flex-col items-center gap-3 rounded-lg border border-border px-4 py-5 text-center">
-                    <Wrench aria-hidden className="size-5 text-muted-foreground" />
-                    <p className="text-13 leading-5 text-muted-foreground">
-                      {`No tools in ${workspaceName} yet. `}
-                      {canOpenTools ? (
-                        <>
-                          Add one in{" "}
-                          <a
-                            href={TOOLS_PATH}
-                            className="font-medium text-foreground underline underline-offset-4"
-                            onClick={(event) => {
-                              event.preventDefault();
-                              go(TOOLS_PATH);
-                            }}
-                          >
-                            Library → Tools
-                          </a>
-                          , then pick it here.
-                        </>
-                      ) : (
-                        "An Owner adds them in Library → Tools, then you pick them here."
-                      )}
-                    </p>
-                  </div>
-                )}
-                {Array.isArray(tools) && tools.length > 0 && (
-                  <ul aria-label="Tools of the workspace" className="flex flex-col rounded-lg border border-border p-1">
-                    {tools.map((tool) => (
-                      <ToolOption
-                        key={tool.id}
-                        provider={markOf(tool.serverUrl)}
-                        name={tool.name}
-                        meta={`Audience: ${tool.audience?.name ?? "Workspace"}`}
-                        checked={toolIds.includes(tool.id)}
-                        onToggle={() => toggleTool(tool.id)}
-                        disabled={submitting}
-                      />
-                    ))}
-                  </ul>
-                )}
-                {toolsError !== null && (
-                  <p role="alert" className="text-xs leading-normal text-destructive">
-                    {toolsError}
-                  </p>
-                )}
-              </fieldset>
-              <SkillPicker
+              <CapabilitiesBlock
+                tools={tools}
                 skills={skills}
-                current={agent?.skills ?? []}
-                selected={skillIds}
-                onToggle={toggleSkill}
+                current={{ tools: agent?.tools ?? [], skills: agent?.skills ?? [] }}
+                selected={{ toolIds, skillIds }}
+                onChange={changeCapabilities}
                 disabled={submitting}
-                error={skillsError}
-                canOpenSkills={canOpenTools}
+                errors={[toolsError, skillsError].filter((error) => error !== null)}
+                workspaceName={workspaceName}
+                canOpenLibrary={canOpenTools}
                 go={go}
               />
               <section className={section}>
