@@ -27,20 +27,20 @@ const STYLES: ReadonlyArray<readonly [DraftRewriteStyle, string]> = [
   ["formal", "More formal"],
 ];
 
-/** The rewrite asked last: an answer to an ask left behind (discarded, or asked again) is not shown. */
-export function useDraftRewrite(rewrite: ComposerRewrite | undefined) {
+/** The rewrite asked last: the answer to an ask left behind (the message sent meanwhile, or another ask) is not shown. */
+export function useDraftRewrite() {
   const [current, setCurrent] = useState<Rewrite | null>(null);
-  const asked = useRef(0);
-  async function ask(text: string, style: DraftRewriteStyle) {
-    if (!rewrite) return;
-    const ask = ++asked.current;
+  const latest = useRef<object | null>(null);
+  async function ask(rewrite: ComposerRewrite, text: string, style: DraftRewriteStyle) {
+    const asked = {};
+    latest.current = asked;
     setCurrent({ state: "asking" });
     const result = await rewrite(text, style);
-    if (ask !== asked.current) return;
+    if (latest.current !== asked) return;
     setCurrent(result.ok ? { state: "suggested", text: result.text } : { state: "failed", message: result.message });
   }
   function clear() {
-    asked.current++;
+    latest.current = null;
     setCurrent(null);
   }
   return { current, ask, clear };
@@ -82,35 +82,37 @@ export function RewriteNote({
   onReplace: (text: string) => void;
   onDiscard: () => void;
 }) {
-  if (rewrite === null) return null;
-  if (rewrite.state === "asking") {
+  if (rewrite?.state === "asking") {
     return (
       <p role="status" aria-label="Write with AI" className="text-xs leading-normal text-muted-foreground">
         Rewriting…
       </p>
     );
   }
-  if (rewrite.state === "failed") {
+  if (rewrite?.state === "failed") {
     return (
       <p role="alert" className="text-xs leading-normal font-medium text-destructive">
         {rewrite.message}
       </p>
     );
   }
-  return (
-    <section
-      aria-label="Suggestion"
-      className="flex flex-col gap-2 rounded-[var(--composer-radius)] border border-border bg-muted p-3"
-    >
-      <p className="text-sm leading-normal break-words whitespace-pre-wrap">{rewrite.text}</p>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onDiscard}>
-          Discard
-        </Button>
-        <Button type="button" size="sm" onClick={() => onReplace(rewrite.text)}>
-          Replace
-        </Button>
-      </div>
-    </section>
-  );
+  if (rewrite?.state === "suggested") {
+    return (
+      <section
+        aria-label="Suggestion"
+        className="flex flex-col gap-2 rounded-[var(--composer-radius)] border border-border bg-muted p-3"
+      >
+        <p className="text-sm leading-normal break-words whitespace-pre-wrap">{rewrite.text}</p>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onDiscard}>
+            Discard
+          </Button>
+          <Button type="button" size="sm" onClick={() => onReplace(rewrite.text)}>
+            Replace
+          </Button>
+        </div>
+      </section>
+    );
+  }
+  return null;
 }

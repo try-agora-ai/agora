@@ -197,7 +197,7 @@ export function Composer({
   const [files, setFiles] = useState<DraftFile[]>([]);
   // The files as of the last change, for several files chosen, dropped or pasted before the next render.
   const filesNow = useRef<DraftFile[]>([]);
-  const rewrite = useDraftRewrite(onRewrite);
+  const rewrite = useDraftRewrite();
 
   const query = mentionQuery(draft, caret);
   const listOpen = query !== null && query.at !== dismissedAt;
@@ -243,9 +243,12 @@ export function Composer({
     if (rewrite.current?.state === "failed") rewrite.clear();
   }
 
-  /** #709: the suggestion takes the draft's place, its mentions written whole made mentions again; nothing is sent. */
+  /**
+   * #709: the suggestion takes the draft's place, each name written whole in it a mention again, the last one too: the
+   * text came whole, nobody is typing it on. Nothing is sent.
+   */
   function replaceWith(text: string) {
-    const resolved = resolveTyped(editDraft(draft, text).draft, candidates, { final: false });
+    const resolved = resolveTyped(editDraft(draft, text).draft, candidates, { final: true });
     moveCaret.current = text.length;
     change(resolved, text.length);
     rewrite.clear();
@@ -563,7 +566,7 @@ export function Composer({
               {onRewrite && (
                 <RewriteAction
                   disabled={draft.text.trim() === "" || rewrite.current?.state === "asking"}
-                  onChoose={(style) => void rewrite.ask(draft.text, style)}
+                  onChoose={(style) => void rewrite.ask(onRewrite, draft.text, style)}
                 />
               )}
             </fieldset>

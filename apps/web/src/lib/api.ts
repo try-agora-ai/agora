@@ -406,8 +406,7 @@ export async function rewriteDraft(
     return { ok: false, failure: "unreachable" };
   }
   if ([400, 403, 409, 429, 503].includes(res.status)) {
-    const refused = await refusal(res);
-    return refused.failure === "refused" ? { ok: false, failure: "refused", message: refused.message } : refused;
+    return refusal(res);
   }
   return read(async () => res, 200, RewriteDraftResponse);
 }

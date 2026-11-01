@@ -700,8 +700,9 @@ export function RoomView({
               const result = await rewriteDraft(client, room.id, text, style);
               if (result.ok) return { ok: true, text: result.value.text };
               if (result.failure === "refused") return { ok: false, message: result.message };
-              if (result.failure === "unauthenticated") onSignedOut();
-              return { ok: false, message: "The draft could not be rewritten now. Try again in a moment." };
+              if (result.failure !== "unauthenticated") return { ok: false, message: failureText(result.failure) };
+              onSignedOut();
+              return { ok: false, message: failureText("unexpected") };
             }}
             onSend={(text, mentions) => {
               stickToBottom.current = true;

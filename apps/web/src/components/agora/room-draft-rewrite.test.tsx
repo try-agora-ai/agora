@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
+function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], onSignedOut: () => void = () => undefined) {
   const live = fakeRealtime();
   const api = fakeApiFetch({
     [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [], lastSeq: 0 } },
@@ -55,8 +55,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0]) {
       )}
       workspaceName="Acme"
       user={ADA}
-      failureText={() => "Could not reach Agora."}
-      onSignedOut={() => undefined}
+      failureText={(failure) => `Could not do it (${failure}).`}
+      onSignedOut={onSignedOut}
       onRemoved={() => undefined}
     />,
   );
@@ -143,23 +143,97 @@ it.each([
   expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
 });
 
-// fails if: an API out of reach leaves the person with no word of it
-it("an API out of reach asks to try again", async () => {
-  renderRoom({ [REWRITES]: new TypeError("offline") });
+// fails if: an API out of reach, or an answer that is not the API's, leaves the person with no word of it, or not the
+// Room's word for that failure
+it.each([
+  [new TypeError("offline"), "Could not do it (unreachable)."],
+  [{ status: 503, body: {} }, "Could not do it (unexpected)."],
+  [{ status: 502, body: {} }, "Could not do it (unavailable)."],
+])("a failure that is not a refusal is said as the Room says it", async (reply, said) => {
+  renderRoom({ [REWRITES]: reply });
   await screen.findByRole("textbox", { name: "Message" });
   write("a draft");
 
   await ask("Fix");
 
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "The draft could not be rewritten now. Try again in a moment.",
-  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(said);
 });
 
-// fails if: an empty draft can be sent to the model
-it("with nothing written, the styles cannot be chosen", async () => {
+// fails if: a lost session does not sign the person out, or leaves the composer without a word while it does
+it("a lost session signs the person out", async () => {
+  const onSignedOut = vi.fn();
+  renderRoom({ [REWRITES]: problem(401, "unauthenticated", "Sign in.") }, onSignedOut);
+  await screen.findByRole("textbox", { name: "Message" });
+  write("a draft");
+
+  await ask("Fix");
+
+  await waitFor(() => expect(onSignedOut).toHaveBeenCalledOnce());
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not do it (unexpected).");
+});
+
+// fails if: writing on takes the suggestion away before the person replaces or discards it
+it("the suggestion stays while the person writes on", async () => {
+  renderRoom({ [REWRITES]: { status: 200, body: { text: "We ship on Friday." } } });
+  await screen.findByRole("textbox", { name: "Message" });
+  write("we ship friday");
+  await ask("Fix");
+  await screen.findByRole("region", { name: "Suggestion" });
+
+  write("we ship friday!");
+
+  expect(screen.getByRole("region", { name: "Suggestion" })).toHaveTextContent("We ship on Friday.");
+});
+
+// fails if: the refusal stays once the person writes on
+it("a refusal goes away as the person writes on", async () => {
+  renderRoom({ [REWRITES]: problem(429, "rate_limited", "Wait a minute before asking for another rewrite.") });
+  await screen.findByRole("textbox", { name: "Message" });
+  write("a draft");
+  await ask("Fix");
+  await screen.findByRole("alert");
+
+  write("a draft, longer");
+
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+// fails if: the answer to an ask the person left behind, by sending the message, shows up over the next draft
+it("a rewrite that comes after the message was sent is not shown", async () => {
+  const answer = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderRoom({ [REWRITES]: answer.promise, [MESSAGES]: { status: 503, body: {} } });
+  await screen.findByRole("textbox", { name: "Message" });
+  write("a draft");
+  await ask("Fix");
+  await screen.findByRole("status", { name: "Write with AI" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await act(async () => answer.resolve({ status: 200, body: { text: "Late." } }));
+
+  expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
+  expect(screen.queryByRole("status", { name: "Write with AI" })).toBeNull();
+});
+
+// fails if: a style can be asked again while a rewrite is on its way
+it("while a rewrite is on its way, no other can be asked", async () => {
+  const answer = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderRoom({ [REWRITES]: answer.promise });
+  await screen.findByRole("textbox", { name: "Message" });
+  write("a draft");
+  await ask("Fix");
+  await screen.findByRole("status", { name: "Write with AI" });
+
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Write with AI" }), { button: 0, ctrlKey: false });
+
+  for (const item of await screen.findAllByRole("menuitem")) expect(item).toHaveAttribute("aria-disabled", "true");
+  await act(async () => answer.resolve({ status: 200, body: { text: "Done." } }));
+});
+
+// fails if: an empty draft, or one of spaces only, can be sent to the model
+it.each(["", "   "])("with %j written, the styles cannot be chosen", async (written) => {
   const api = renderRoom({});
   await screen.findByRole("textbox", { name: "Message" });
+  write(written);
 
   fireEvent.pointerDown(screen.getByRole("button", { name: "Write with AI" }), { button: 0, ctrlKey: false });
 
@@ -186,4 +260,20 @@ it("a mention the rewrite keeps is still a mention when the message is sent", as
   const posted = PostMessageBody.parse(api.bodies.at(-1));
   expect(posted.text).toBe("@Maya Reis, could you check the plan?");
   expect(posted.mentions).toEqual([{ type: "user", id: MAYA }]);
+});
+
+// fails if: a name the rewrite puts at the very end is not a mention until the person types on
+it("a name at the end of the suggestion is a mention as soon as it is taken", async () => {
+  renderRoom({ [REWRITES]: { status: 200, body: { text: "Could you check the plan, @Maya Reis" } } });
+  await screen.findByRole("textbox", { name: "Message" });
+  write("check plan @Maya Reis");
+
+  await ask("More formal");
+  fireEvent.click(
+    within(await screen.findByRole("region", { name: "Suggestion" })).getByRole("button", { name: "Replace" }),
+  );
+
+  expect([...document.querySelectorAll("[data-draft-mention]")].map((mark) => mark.textContent)).toEqual([
+    "@Maya Reis",
+  ]);
 });
