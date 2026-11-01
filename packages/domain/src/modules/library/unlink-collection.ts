@@ -9,11 +9,19 @@ import {
   type RoomCollectionRefusal,
   type RoomCollectionResult,
 } from "./room-collection-change.ts";
-import { markRoomCollectionRemoved } from "./room-collections.repo.ts";
+import { isCollectionBroughtByAgent, isCollectionLinked, markRoomCollectionRemoved } from "./room-collections.repo.ts";
 
 type UnlinkCollectionError = Extract<
   RoomCollectionRefusal,
-  { code: "room_not_found" | "not_room_admin" | "room_archived" | "collection_not_in_room" | "event_id_conflict" }
+  {
+    code:
+      | "room_not_found"
+      | "not_room_admin"
+      | "room_archived"
+      | "collection_not_in_room"
+      | "collection_kept_by_agent"
+      | "event_id_conflict";
+  }
 >;
 
 /**
@@ -55,9 +63,14 @@ export async function unlinkCollection(
       change: async (tx) => {
         // After the Room's row (ADR-0026, order of locks); a rename in progress finishes first.
         payload.name = (await holdCollectionRecord(tx, auth, input.collectionId))?.name ?? "";
-        const now = deps.clock.now();
-        const removed = await markRoomCollectionRemoved(tx, auth, { ...input, now });
-        if (!removed) return err({ code: "collection_not_in_room" });
+        if (!(await isCollectionLinked(tx, auth, input.roomId, input.collectionId))) {
+          return err({ code: "collection_not_in_room" });
+        }
+        // #754: a Collection an agent keeps in the Room would be said removed while it stays: the agent goes first.
+        if (await isCollectionBroughtByAgent(tx, auth, input.roomId, input.collectionId)) {
+          return err({ code: "collection_kept_by_agent" });
+        }
+        await markRoomCollectionRemoved(tx, auth, { ...input, now: deps.clock.now() });
         // #301: narrowing the Room's permissions is a new version too, in the same transaction as its event.
         payload.permissionsVersion = await incrementPermissionsVersion(tx, auth, input.roomId);
         return ok(undefined);
