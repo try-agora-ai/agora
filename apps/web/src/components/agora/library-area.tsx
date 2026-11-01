@@ -6,6 +6,7 @@ import {
   AGENTS_PATH,
   agentPath,
   COLLECTIONS_PATH,
+  CONNECTIONS_PATH,
   collectionPath,
   editAgentPath,
   NEW_AGENT_PATH,
@@ -110,6 +111,7 @@ export function LibraryArea({
           onOpen={(id) => go(collectionPath(id))}
           onNew={() => go(`${COLLECTIONS_PATH}/new`)}
           onEdit={(id) => go(`${collectionPath(id)}/edit`)}
+          onOpenConnections={() => go(CONNECTIONS_PATH)}
           onListed={onCollectionsListed}
         />
       );
@@ -118,6 +120,7 @@ export function LibraryArea({
         <CollectionEditor
           {...common}
           collectionId={null}
+          fromConnectionId={route.fromConnectionId}
           onCancel={() => go(COLLECTIONS_PATH)}
           onSaved={(id) => go(collectionPath(id))}
         />
@@ -141,6 +144,7 @@ export function LibraryArea({
           onBack={() => go(COLLECTIONS_PATH)}
           onEdit={() => go(`${collectionPath(route.collectionId)}/edit`)}
           onRemoved={() => go(COLLECTIONS_PATH)}
+          onOpenRoom={(roomId) => go(roomPath(roomId))}
         />
       );
     case "accounts":

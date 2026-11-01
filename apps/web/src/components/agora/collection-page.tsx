@@ -1,6 +1,7 @@
 import type {
   CollectionGrantListResponse,
   CollectionResponse,
+  CollectionRoomsResponse,
   DataSourceListResponse,
   MemberResponse,
 } from "@agora/contracts";
@@ -15,6 +16,7 @@ import {
   type ApiClient,
   type ApiFailure,
   fetchCollection,
+  fetchCollectionRooms,
   fetchDataSources,
   fetchGrants,
   fetchMembers,
@@ -30,6 +32,7 @@ import { LibraryNotFound } from "./library-not-found.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
 import { outcomeOf, RemoveCollectionDialog } from "./remove-collection-dialog.tsx";
+import { RoomsUsedBy, roomCount } from "./rooms-used-by.tsx";
 import { itemIcon, SelectedItem } from "./selected-item.tsx";
 
 type Props = {
@@ -41,6 +44,8 @@ type Props = {
   onBack: () => void;
   onEdit: () => void;
   onRemoved: () => void;
+  /** #429: opens a Room of Used by. */
+  onOpenRoom: (roomId: string) => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -69,6 +74,7 @@ export function CollectionPage({
   onBack,
   onEdit,
   onRemoved,
+  onOpenRoom,
   banner,
 }: Props) {
   const readSignal = useReadSignal(client, collectionId);
@@ -82,6 +88,8 @@ export function CollectionPage({
   const [revokeBusy, setRevokeBusy] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [rooms, setRooms] = useState<CollectionRoomsResponse | null>(null);
+  const [roomsError, setRoomsError] = useState<string | null>(null);
 
   /** The message of a failure to show, or `null` when the session ended and the page goes. */
   const messageOf = useCallback(
@@ -108,6 +116,17 @@ export function CollectionPage({
     },
   );
   const loadGrants = grantsReading.load;
+
+  // #429: Used by, read for whoever sees the Collection; a failure stays in its tab.
+  const roomsReading = useReadRetry(
+    useCallback((signal: AbortSignal) => fetchCollectionRooms(client, collectionId, signal), [client, collectionId]),
+    (result) => {
+      if (result.ok) {
+        setRooms(result.value);
+        setRoomsError(null);
+      } else setRoomsError(messageOf(result.failure));
+    },
+  );
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchCollection(client, collectionId, signal), [client, collectionId]),
@@ -180,6 +199,7 @@ export function CollectionPage({
   // A member made Owner keeps the grant they had; as an Owner they already have access, so the grant is not shown.
   const given = (grants ?? []).filter((grant) => !owners.some((owner) => owner.userId === grant.person.id));
   const emailOf = (userId: string) => members?.find((person) => person.userId === userId)?.email ?? "";
+  const usedBy = roomCount(rooms);
   const content = collection && (
     <ul aria-label="Content" className="flex flex-col rounded-xl border border-border p-1">
       {collection.items.map((item) => (
@@ -226,18 +246,23 @@ export function CollectionPage({
               </>
             )}
           </header>
-          {collection.canManage ? (
-            <Tabs defaultValue="access" className="gap-5">
-              <TabsList className="w-fit">
+          <Tabs defaultValue={collection.canManage ? "access" : "content"} className="gap-5">
+            <TabsList className="w-fit">
+              {collection.canManage && (
                 <TabsTrigger
                   className="text-muted-foreground"
                   value="access"
                 >{`Access · ${owners.length + given.length}`}</TabsTrigger>
-                <TabsTrigger
-                  className="text-muted-foreground"
-                  value="content"
-                >{`Content · ${collection.items.length}`}</TabsTrigger>
-              </TabsList>
+              )}
+              <TabsTrigger
+                className="text-muted-foreground"
+                value="content"
+              >{`Content · ${collection.items.length}`}</TabsTrigger>
+              <TabsTrigger className="text-muted-foreground" value="used-by">
+                {usedBy === null ? "Used by" : `Used by · ${usedBy}`}
+              </TabsTrigger>
+            </TabsList>
+            {collection.canManage && (
               <TabsContent value="access" className="flex flex-col gap-4">
                 <div className="flex items-center gap-4">
                   <p className="flex-1 text-sm leading-normal text-muted-foreground">
@@ -291,11 +316,20 @@ export function CollectionPage({
                   </>
                 )}
               </TabsContent>
-              <TabsContent value="content">{content}</TabsContent>
-            </Tabs>
-          ) : (
-            content
-          )}
+            )}
+            <TabsContent value="content">{content}</TabsContent>
+            <TabsContent value="used-by" className="flex flex-col gap-3">
+              <RoomsUsedBy
+                rooms={rooms}
+                error={roomsError}
+                pending={roomsReading.pending}
+                onRetry={roomsReading.retry}
+                label="Rooms with this Collection"
+                empty={{ title: "Not in a Room yet", description: "A Room uses it once it is linked there." }}
+                onOpenRoom={onOpenRoom}
+              />
+            </TabsContent>
+          </Tabs>
           {members !== null && grants !== null && (
             <GiveAccessDialog
               open={giving}

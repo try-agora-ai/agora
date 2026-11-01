@@ -1,18 +1,16 @@
 import type { AgentResponse, AgentRoomsResponse } from "@agora/contracts";
-import { ChevronLeft, Hash, Sparkles, Wrench } from "lucide-react";
+import { ChevronLeft, Sparkles, Wrench } from "lucide-react";
 import { type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchAgent, fetchAgentRooms } from "@/lib/api.ts";
-import { roomPath } from "@/lib/route.ts";
 import { AgentBadge } from "./agent-badge.tsx";
 import { Avatar } from "./avatar.tsx";
-import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
-import { LoadError } from "./load-error.tsx";
+import { RoomsUsedBy, roomCount } from "./rooms-used-by.tsx";
 
 type Props = {
   client: ApiClient;
@@ -28,9 +26,6 @@ type Props = {
 };
 
 const nameOf = (author: AgentResponse["createdBy"]) => author.name ?? "A former member";
-
-/** "1 other Room you're not in", "3 other Rooms you're not in": what Used by counts without naming. */
-const othersText = (count: number) => `${count} other ${count === 1 ? "Room" : "Rooms"} you're not in`;
 
 /**
  * #429: an agent's page, in place of its profile's Sheet, as a Skill's (#645): "All agents", the agent's name and
@@ -98,7 +93,7 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
       ))}
     </ul>
   );
-  const usedBy = rooms === null ? null : rooms.rooms.length + rooms.otherRooms;
+  const usedBy = roomCount(rooms);
 
   return (
     <div className="flex h-svh flex-col overflow-y-auto px-7 pt-12 pb-8">
@@ -154,32 +149,15 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
               section("Skills", named(<Sparkles aria-hidden className="size-4 text-muted-foreground" />, agent.skills))}
           </TabsContent>
           <TabsContent value="used-by" className="flex flex-col gap-3 pt-4">
-            {roomsError !== null && (
-              <LoadError message={roomsError} pending={roomsReading.pending} onRetry={roomsReading.retry} />
-            )}
-            {usedBy === 0 && <LibraryEmpty title="Not in a Room yet" description="Add it to a Room from the Room." />}
-            {rooms !== null && rooms.rooms.length > 0 && (
-              <ul aria-label="Rooms with this agent" className="flex flex-col border-t border-border">
-                {rooms.rooms.map((room) => (
-                  <li key={room.id} className="flex min-h-14 items-center border-b border-border px-4 text-sm">
-                    <a
-                      href={roomPath(room.id)}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        onOpenRoom(room.id);
-                      }}
-                      className="flex items-center gap-3 font-medium hover:underline"
-                    >
-                      <Hash aria-hidden className="size-4 text-muted-foreground" />
-                      {room.name}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {rooms !== null && rooms.otherRooms > 0 && (
-              <p className="text-sm text-muted-foreground">{othersText(rooms.otherRooms)}</p>
-            )}
+            <RoomsUsedBy
+              rooms={rooms}
+              error={roomsError}
+              pending={roomsReading.pending}
+              onRetry={roomsReading.retry}
+              label="Rooms with this agent"
+              empty={{ title: "Not in a Room yet", description: "Add it to a Room from the Room." }}
+              onOpenRoom={onOpenRoom}
+            />
           </TabsContent>
         </Tabs>
       </div>

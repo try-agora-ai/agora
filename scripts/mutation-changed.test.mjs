@@ -55,8 +55,9 @@ test("mutation ranges contain only the new side of nonempty hunks", () => {
   assert.deepEqual(lineRanges("@@ -1 +2,2 @@\n+x\n+y\n@@ -9 +10 @@\n+z\n@@ -20,2 +21,0 @@"), ["2-3", "10-10"]);
 });
 
-// fails if: interruption returns before its workers stop and the instrumented source is restored
-test("SIGTERM restores the source before the CLI exits", async (t) => {
+// fails if: interruption returns before its workers stop and the instrumented source is restored, or a signal that
+// arrives again while the CLI cleans up kills it before the cleanup ends (#769)
+test("SIGTERM restores the source and cleans up before the CLI exits, however often it arrives", async (t) => {
   const { dir, write } = fixture(t);
   const source = "export const rule = (n: number) => n >= 3;\n";
   const testSource =
@@ -65,13 +66,27 @@ test("SIGTERM restores the source before the CLI exits", async (t) => {
   write("apps/demo/src/rule.ts", source);
   write("apps/demo/src/rule.test.ts", testSource);
   const child = spawn(process.execPath, [script, "--base", "HEAD"], { cwd: dir, detached: true, stdio: "ignore" });
+  // Once the source is instrumented, SIGTERM; and again as the CLI writes the source back, before the rest of its
+  // cleanup, as a supervisor or a person who presses Ctrl-C twice does.
+  let signalled = false;
+  let again = false;
   const watcher = watch(join(dir, "apps/demo"), { recursive: true }, () => {
     const ready = readdirSync(join(dir, "apps/demo")).some((file) => file.startsWith("stryker-setup-"));
-    if (ready && readFileSync(path, "utf8") !== source) child.kill("SIGTERM");
+    const instrumented = readFileSync(path, "utf8") !== source;
+    if (!signalled && ready && instrumented) {
+      signalled = true;
+      child.kill("SIGTERM");
+    } else if (signalled && !again && !instrumented) {
+      again = true;
+      child.kill("SIGTERM");
+    }
   });
   try {
-    const [code] = await once(child, "exit");
-    assert.equal(code, 143);
+    const [code, signal] = await once(child, "exit");
+    assert.equal(again, true);
+    // Ended by SIGTERM, as a shell sees it (143) either way: handled, or, once the CLI has exited its code and Node
+    // has let go of its handlers, by the signal itself. The cleanup below is what the handlers guarantee.
+    assert.ok(code === 143 || (code === null && signal === "SIGTERM"), `exit ${code} ${signal}`);
     assert.equal(readFileSync(path, "utf8"), source);
     assert.equal(readFileSync(join(dir, "apps/demo/src/rule.test.ts"), "utf8"), testSource);
     assertClean(dir);

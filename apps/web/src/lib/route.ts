@@ -14,7 +14,8 @@ export type Route =
   | { kind: "edit-agent"; agentId: string }
   | { kind: "agent"; agentId: string }
   | { kind: "collections" }
-  | { kind: "new-collection" }
+  /** #739: `fromConnectionId` opens it with what that Connection syncs already picked. */
+  | { kind: "new-collection"; fromConnectionId: string | null }
   | { kind: "collection"; collectionId: string }
   | { kind: "edit-collection"; collectionId: string }
   | { kind: "connections" }
@@ -42,6 +43,7 @@ export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
 const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
 const COLLECTION_PATH = /^\/library\/collections\/([^/]+)(\/edit)?\/?$/;
+const NEW_COLLECTION_FROM_PATH = /^\/library\/collections\/new\/from\/([^/]+)\/?$/;
 const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
 const TOOL_PATH = /^\/library\/tools\/([^/]+)\/?$/;
 const SKILL_PATH = /^\/library\/skills\/([^/]+)\/?$/;
@@ -60,7 +62,11 @@ export function routeOf(pathname: string): Route {
   const agent = AGENT_PATH.exec(pathname);
   if (agent?.[1]) return { kind: "agent", agentId: safeDecode(agent[1]) ?? agent[1] };
   if (path === COLLECTIONS_PATH) return { kind: "collections" };
-  if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection" };
+  if (path === `${COLLECTIONS_PATH}/new`) return { kind: "new-collection", fromConnectionId: null };
+  const newCollectionFrom = NEW_COLLECTION_FROM_PATH.exec(pathname);
+  if (newCollectionFrom?.[1]) {
+    return { kind: "new-collection", fromConnectionId: safeDecode(newCollectionFrom[1]) ?? newCollectionFrom[1] };
+  }
   if (path === CONNECTIONS_PATH) return { kind: "connections" };
   if (path === TOOLS_PATH) return { kind: "tools" };
   if (path === SKILLS_PATH) return { kind: "skills" };
@@ -136,6 +142,10 @@ export const editAgentPath = (agentId: string) => `${AGENTS_PATH}/${encodeURICom
 export const toolPath = (toolId: string) => `${TOOLS_PATH}/${encodeURIComponent(toolId)}`;
 
 export const skillPath = (skillId: string) => `${SKILLS_PATH}/${encodeURIComponent(skillId)}`;
+
+/** #739: New collection with what the Connection syncs already picked, where the end of its sync choice leads. */
+export const newCollectionFromPath = (connectionId: string) =>
+  `${COLLECTIONS_PATH}/new/from/${encodeURIComponent(connectionId)}`;
 
 export const connectionPath = (connectionId: string) => `${CONNECTIONS_PATH}/${encodeURIComponent(connectionId)}`;
 

@@ -103,6 +103,7 @@ export {
   listRoomAgentIds,
   listRoomIdsOfPerson,
   listRoomIdsOfWorkspace,
+  listRoomsSeenByCaller,
   lockRoom,
   type RoomMessage,
   type RoomView,

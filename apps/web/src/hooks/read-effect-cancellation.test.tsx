@@ -60,6 +60,7 @@ it("unmount cancels the source selection's roots", async () => {
       onSignedOut={noop}
       onClose={noop}
       onSaved={noop}
+      onCreateCollection={noop}
     />,
   );
   expect(api.signals).toHaveLength(1);
@@ -291,6 +292,7 @@ it("closing the source selection cancels the expanded children", async () => {
       onSignedOut={noop}
       onClose={noop}
       onSaved={noop}
+      onCreateCollection={noop}
     />,
   );
   fireEvent.click(await screen.findByRole("button", { name: "Expand Wiki" }));

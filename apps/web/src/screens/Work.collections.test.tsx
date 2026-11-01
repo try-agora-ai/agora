@@ -58,6 +58,26 @@ it("a Collection of the list opens its page, and its address opens it again", as
   expect(window.location.pathname).toBe(`/library/collections/${DOCS.id}`);
 });
 
+// fails if: a Room of a Collection's Used by does not open that Room (#429)
+it("a Room of a Collection's Used by opens the Room", async () => {
+  const room = { id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a4d1", name: "Launch" };
+  renderApp(
+    {
+      "/api/me": AS_MEMBER,
+      "/api/rooms": NO_ROOMS,
+      "/api/collections": { status: 200, body: { collections: [DOCS], canCreate: false } },
+      [`/api/collections/${DOCS.id}`]: { status: 200, body: DOCS },
+      [`/api/collections/${DOCS.id}/rooms`]: { status: 200, body: { rooms: [room], otherRooms: 0 } },
+    },
+    `/library/collections/${DOCS.id}`,
+  );
+
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Used by · 1" }), { button: 0 });
+  const rooms = await screen.findByRole("list", { name: "Rooms with this Collection" });
+  fireEvent.click(within(rooms).getByRole("link", { name: "Launch" }));
+  await waitFor(() => expect(window.location.pathname).toBe(`/rooms/${room.id}`));
+});
+
 // fails if: a member at the address of a Collection without access learns it exists
 it("a member at the address of a Collection without access reads Page not found", async () => {
   renderApp(
