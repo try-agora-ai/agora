@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SKILLS_PATH, TOOLS_PATH } from "@/lib/route.ts";
 import { markOf } from "@/lib/tools.ts";
-import { cn } from "@/lib/utils.ts";
 import { CatalogDialog } from "./catalog-dialog.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 
@@ -17,8 +16,8 @@ type Props = {
   tools: AgentToolChoiceListResponse["tools"] | "failed" | undefined;
   /** The active Skills of the workspace (`GET /agents/skills`); left out while read, `"failed"` if not read. */
   skills: AgentSkillChoiceListResponse["skills"] | "failed" | undefined;
-  /** What the agent has now: an archived Skill shows only here, to be removed, never to be added anew (#644). */
-  current: { tools: AgentResponse["tools"]; skills: AgentResponse["skills"] };
+  /** The agent as saved, `null` while new: it names what the workspace's lists no longer offer, as an archived Skill. */
+  agent: AgentResponse | null;
   selected: Capabilities;
   onChange: (next: Capabilities) => void;
   disabled: boolean;
@@ -33,8 +32,9 @@ type Props = {
 };
 
 type Kind = "skill" | "tool";
+/** A Skill or a Tool as a card. Ids carry their kind's prefix (ADR-0013), so an id alone tells two apart. */
 type Capability = { kind: Kind; id: string; name: string; meta: string; mark: ReactNode };
-type Filter = "all" | "skill" | "tool";
+type Filter = "all" | Kind;
 
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: "all", label: "All" },
@@ -79,7 +79,7 @@ const skillOf = (skill: AgentSkillChoiceListResponse["skills"][number]): Capabil
 export function CapabilitiesBlock({
   tools,
   skills,
-  current,
+  agent,
   selected,
   onChange,
   disabled,
@@ -92,40 +92,45 @@ export function CapabilitiesBlock({
   const [knowledgeAsked, setKnowledgeAsked] = useState(false);
   const toolList = Array.isArray(tools) ? tools : [];
   const skillList = Array.isArray(skills) ? skills : [];
+  // What the agent has, by id: it names what left the workspace's lists.
+  const had = new Map<string, { name: string; archived?: boolean }>();
+  if (agent !== null) for (const one of [...agent.tools, ...agent.skills]) had.set(one.id, one);
 
-  // What the agent has, as cards: a Skill, then a Tool, each by the workspace's list or, when it left it, by the agent.
-  const chosenSkills: Capability[] = selected.skillIds.map((id) => {
-    const listed = skillList.find((skill) => skill.id === id);
-    if (listed !== undefined) return skillOf(listed);
-    const had = current.skills.find((skill) => skill.id === id);
-    return {
-      kind: "skill",
-      id,
-      name: had?.name ?? id,
-      meta: had?.archived ? "Archived · keeps working for this agent" : "",
-      mark: SKILL_MARK,
-    };
-  });
-  const chosenTools: Capability[] = selected.toolIds.map((id) => {
-    const listed = toolList.find((tool) => tool.id === id);
-    if (listed !== undefined) return toolOf(listed);
-    const name = current.tools.find((tool) => tool.id === id)?.name ?? id;
-    return { kind: "tool", id, name, meta: "", mark: <ProviderMark provider="mcp_server" size="small" /> };
-  });
-  const chosen = [...chosenSkills, ...chosenTools];
-  const reading = tools === undefined || skills === undefined;
+  // What the agent has, as cards: the Skills, then the Tools, by the workspace's lists or, when they left them, by the
+  // agent. An archived Skill shows only here, to be removed, never to be added anew (#644).
+  const chosen: Capability[] = [
+    ...selected.skillIds.map((id) => {
+      const listed = skillList.find((skill) => skill.id === id);
+      if (listed !== undefined) return skillOf(listed);
+      const old = had.get(id);
+      return {
+        kind: "skill" as const,
+        id,
+        name: old?.name ?? id,
+        meta: old?.archived ? "Archived · keeps working for this agent" : "",
+        mark: SKILL_MARK,
+      };
+    }),
+    ...selected.toolIds.map((id) => {
+      const listed = toolList.find((tool) => tool.id === id);
+      if (listed !== undefined) return toolOf(listed);
+      const mark = <ProviderMark provider="mcp_server" size="small" />;
+      return { kind: "tool" as const, id, name: had.get(id)?.name ?? id, meta: "", mark };
+    }),
+  ];
+  const body = tools === undefined || skills === undefined ? "reading" : chosen.length === 0 ? "empty" : "chosen";
 
+  // Ids carry their kind (ADR-0013): taking one off both lists takes it off the one it is in.
   function remove(capability: Capability) {
-    onChange(
-      capability.kind === "tool"
-        ? { ...selected, toolIds: selected.toolIds.filter((id) => id !== capability.id) }
-        : { ...selected, skillIds: selected.skillIds.filter((id) => id !== capability.id) },
-    );
+    onChange({
+      toolIds: selected.toolIds.filter((id) => id !== capability.id),
+      skillIds: selected.skillIds.filter((id) => id !== capability.id),
+    });
   }
 
   const buttons = (
-    <div className={cn("flex items-center gap-2", chosen.length > 0 ? "shrink-0" : "flex-wrap justify-center")}>
-      <Button type="button" onClick={() => setAdding(true)} disabled={disabled || reading}>
+    <>
+      <Button type="button" onClick={() => setAdding(true)} disabled={disabled}>
         <Grid2x2Plus aria-hidden />
         Add capabilities
       </Button>
@@ -133,7 +138,7 @@ export function CapabilitiesBlock({
         <BookOpen aria-hidden />
         Add knowledge
       </Button>
-    </div>
+    </>
   );
 
   return (
@@ -147,14 +152,14 @@ export function CapabilitiesBlock({
             Add skills, tools, and knowledge to enhance your agent's abilities.
           </p>
         </div>
-        {chosen.length > 0 && buttons}
+        {body === "chosen" && <div className="flex shrink-0 items-center gap-2">{buttons}</div>}
       </header>
       {knowledgeAsked && (
         <p role="status" className="text-xs leading-normal text-muted-foreground">
           Knowledge for agents is coming soon.
         </p>
       )}
-      {reading && <Skeleton className="h-36" />}
+      {body === "reading" && <Skeleton className="h-36" />}
       {tools === "failed" && (
         <p role="alert" className="text-xs leading-normal text-destructive">
           Couldn't read the Tools of the workspace. Open the editor again; the agent keeps the ones it has.
@@ -165,7 +170,7 @@ export function CapabilitiesBlock({
           Couldn't read the skills of the workspace. Open the editor again; the agent keeps the ones it has.
         </p>
       )}
-      {!reading && chosen.length === 0 && (
+      {body === "empty" && (
         <div className="flex flex-col items-center gap-5 rounded-xl border border-border px-4 py-6">
           {/* Decoration, as Dust's: each provider is named where it is chosen, so the strip says nothing aloud. */}
           <div
@@ -183,23 +188,23 @@ export function CapabilitiesBlock({
             ))}
             <ProviderMark provider="files" />
           </div>
-          {buttons}
+          <div className="flex flex-wrap items-center justify-center gap-2">{buttons}</div>
         </div>
       )}
-      {!reading && chosen.length > 0 && (
+      {body === "chosen" && (
         <ul aria-label="Capabilities of this agent" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {chosen.map((capability) => (
             <li
-              key={`${capability.kind}:${capability.id}`}
+              key={capability.id}
               aria-label={capability.name}
               className="flex min-h-16 items-center gap-3 rounded-lg border border-border px-3 py-2"
             >
               {capability.mark}
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-sm leading-normal font-medium">{capability.name}</span>
-                {capability.meta !== "" && (
-                  <span className="truncate text-xs leading-normal text-muted-foreground">{capability.meta}</span>
-                )}
+                <span className="truncate text-xs leading-normal text-muted-foreground empty:hidden">
+                  {capability.meta}
+                </span>
               </span>
               <Button
                 type="button"
@@ -226,7 +231,7 @@ export function CapabilitiesBlock({
             ...skillList.filter((skill) => !selected.skillIds.includes(skill.id)).map(skillOf),
             ...toolList.filter((tool) => !selected.toolIds.includes(tool.id)).map(toolOf),
           ]}
-          empty={skillList.length === 0 && toolList.length === 0}
+          empty={skillList.length + toolList.length === 0}
           workspaceName={workspaceName}
           canOpenLibrary={canOpenLibrary}
           go={go}
@@ -274,13 +279,11 @@ function AddCapabilitiesDialog({
   const visible = offered.filter(
     (capability) => (filter === "all" || capability.kind === filter) && capability.name.toLowerCase().includes(words),
   );
-  const isMarked = (capability: Capability) =>
-    marked.some((one) => one.kind === capability.kind && one.id === capability.id);
 
   function toggle(capability: Capability) {
     setMarked((now) =>
-      isMarked(capability)
-        ? now.filter((one) => one.kind !== capability.kind || one.id !== capability.id)
+      now.some((one) => one.id === capability.id)
+        ? now.filter((one) => one.id !== capability.id)
         : [...now, capability],
     );
   }
@@ -307,13 +310,15 @@ function AddCapabilitiesDialog({
       query={query}
       onQueryChange={setQuery}
       filters={FILTERS.map(({ value, label }) => (
+        // The look follows aria-pressed, which the tests read: no class depends on the filter.
         <Button
           key={value}
           type="button"
           size="sm"
-          variant={filter === value ? "secondary" : "outline"}
+          variant="outline"
           aria-pressed={filter === value}
           onClick={() => setFilter(value)}
+          className="aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
         >
           {label}
         </Button>
@@ -343,39 +348,29 @@ function AddCapabilitiesDialog({
           <p className="text-xs leading-normal text-muted-foreground">
             A tool works in a Room only when its audience is the workspace or one of the Room's Collections.
           </p>
-          {visible.length > 0 && (
-            <ul aria-label="Catalog" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {visible.map((capability) => {
-                const on = isMarked(capability);
-                return (
-                  <li key={`${capability.kind}:${capability.id}`}>
-                    <button
-                      type="button"
-                      aria-label={capability.name}
-                      aria-pressed={on}
-                      onClick={() => toggle(capability)}
-                      className={cn(
-                        "flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border p-3 text-left hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
-                        on ? "border-primary" : "border-border",
-                      )}
-                    >
-                      <span className="flex w-full min-w-0 items-center gap-2">
-                        {capability.mark}
-                        <span className="min-w-0 flex-1 truncate text-sm leading-normal font-medium">
-                          {capability.name}
-                        </span>
-                        {on && <Check aria-hidden className="size-4 shrink-0 text-primary" />}
-                      </span>
-                      <span className="line-clamp-3 text-xs leading-normal text-muted-foreground">
-                        {capability.kind === "skill" ? "Skill" : "Tool"}
-                        {capability.meta !== "" && ` · ${capability.meta}`}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <ul aria-label="Catalog" className="grid grid-cols-1 gap-3 empty:hidden sm:grid-cols-3">
+            {visible.map((capability) => (
+              <li key={capability.id}>
+                {/* The look follows aria-pressed, which the tests read: no class depends on the mark. */}
+                <button
+                  type="button"
+                  aria-label={capability.name}
+                  aria-pressed={marked.some((one) => one.id === capability.id)}
+                  onClick={() => toggle(capability)}
+                  className="group flex h-30 w-full cursor-pointer flex-col items-start gap-2 rounded-lg border border-border p-3 text-left hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-primary"
+                >
+                  <span className="flex w-full min-w-0 items-center gap-2">
+                    {capability.mark}
+                    <span className="min-w-0 flex-1 truncate text-sm leading-normal font-medium">
+                      {capability.name}
+                    </span>
+                    <Check aria-hidden className="hidden size-4 shrink-0 text-primary group-aria-pressed:block" />
+                  </span>
+                  <span className="line-clamp-3 text-xs leading-normal text-muted-foreground">{capability.meta}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
           {visible.length === 0 && (
             <p role="status" className="text-sm leading-normal text-muted-foreground">
               {words === "" ? "This agent already has everything here." : `No capability matches "${query.trim()}".`}

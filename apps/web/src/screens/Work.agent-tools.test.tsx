@@ -87,8 +87,8 @@ it("Edit agent saves the Tools added, and the new version shows them", async () 
       "A tool works in a Room only when its audience is the workspace or one of the Room's Collections.",
     ),
   ).toBeVisible();
-  expect(within(dialog).getByRole("button", { name: "Linear" })).toHaveTextContent("Tool · Audience: Product docs");
-  expect(within(dialog).getByRole("button", { name: "Support desk" })).toHaveTextContent("Tool · Audience: Workspace");
+  expect(within(dialog).getByRole("button", { name: "Linear" })).toHaveTextContent("Audience: Product docs");
+  expect(within(dialog).getByRole("button", { name: "Support desk" })).toHaveTextContent("Audience: Workspace");
   fireEvent.click(within(dialog).getByRole("button", { name: "Linear" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Add capabilities (1)" }));
   expect(within(block(form)).getByRole("listitem", { name: "Linear" })).toHaveTextContent("Audience: Product docs");

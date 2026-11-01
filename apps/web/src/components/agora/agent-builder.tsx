@@ -452,7 +452,7 @@ function BuilderForm({
               <CapabilitiesBlock
                 tools={tools}
                 skills={skills}
-                current={{ tools: agent?.tools ?? [], skills: agent?.skills ?? [] }}
+                agent={agent}
                 selected={{ toolIds, skillIds }}
                 onChange={changeCapabilities}
                 disabled={submitting}
