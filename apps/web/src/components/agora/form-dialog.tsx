@@ -31,6 +31,8 @@ type Props = {
   submitDisabled?: boolean;
   /** Nothing to submit (pen.dev: Add · No access, design/242-room-collections): only Close is left. */
   closeOnly?: boolean;
+  /** #738: what the button beside the main action says, "Back" for a dialog over a catalog it goes back to. */
+  cancelLabel?: string | undefined;
   /** Where the dialog sits, when its approved screens do not center it (design/379-tools). */
   className?: string;
   children: ReactNode;
@@ -58,6 +60,7 @@ export function FormDialog({
   size = "small",
   submitDisabled = false,
   closeOnly = false,
+  cancelLabel = "Cancel",
   className,
   children,
 }: Props) {
@@ -93,7 +96,7 @@ export function FormDialog({
             )}
             <DialogFooter className="m-0 flex-row items-center rounded-none border-0 bg-transparent p-0 sm:justify-end">
               <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
-                {closeOnly ? "Close" : "Cancel"}
+                {closeOnly ? "Close" : cancelLabel}
               </Button>
               {!closeOnly && (
                 <Button type="submit" disabled={submitting || submitDisabled}>
