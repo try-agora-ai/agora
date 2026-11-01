@@ -6,7 +6,8 @@ import { Badge } from "./badge.tsx";
 import { RowMenu } from "./row-menu.tsx";
 
 /** The columns of the People and Pending invites tables: name, role, agents or status, and the menu. */
-export const PEOPLE_COLUMNS = "grid grid-cols-[minmax(0,1fr)_136px_200px_32px] items-center gap-x-0";
+export const PEOPLE_COLUMNS =
+  "grid grid-cols-[minmax(0,1fr)_--spacing(34)_--spacing(50)_--spacing(8)] items-center gap-x-0";
 
 type Props = {
   /** The name as the list shows it, "(you)" included. */

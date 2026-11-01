@@ -11,11 +11,11 @@ type Props = {
  */
 export function WorkingDots({ dotClassName = "bg-muted-foreground" }: Props) {
   return (
-    <span aria-hidden="true" data-slot="working-dots" className="flex h-[5px] w-[21px] shrink-0 items-center gap-[3px]">
+    <span aria-hidden="true" data-slot="working-dots" className="flex h-1.25 w-5.25 shrink-0 items-center gap-0.75">
       {[0, 400, 800].map((delay) => (
         <span
           key={delay}
-          className={cn("working-dot size-[5px] rounded-full", dotClassName)}
+          className={cn("working-dot size-1.25 rounded-full", dotClassName)}
           style={{ animationDelay: `${delay}ms` }}
         />
       ))}

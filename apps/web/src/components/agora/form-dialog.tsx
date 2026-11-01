@@ -80,7 +80,7 @@ export function FormDialog({
       >
         <form onSubmit={submit} noValidate className="flex flex-col gap-5">
           <DialogHeader className="gap-1.5 pr-8">
-            <DialogTitle className="text-lg leading-5.5 font-semibold">{title}</DialogTitle>
+            <DialogTitle className="text-base leading-6 font-semibold">{title}</DialogTitle>
             <DialogDescription className="leading-normal">{description}</DialogDescription>
           </DialogHeader>
           {children}
