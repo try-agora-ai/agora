@@ -242,6 +242,7 @@ it.each([
   ["Just a sentence, no JSON.", "Just a sentence, no JSON.", 0],
   ['{"suggestions": []}', '{"suggestions": []}', 0],
   [`Sure:\n\`\`\`json\n${ANSWER}\n\`\`\``, `Sure:\n\`\`\`json\n${ANSWER}\n\`\`\``, 0],
+  [`\`\`\`json\n${ANSWER}\n\`\`\`\nHope it helps.`, "Fenced.", 1],
 ])("the answer %j reads as text %j with %i suggestions", async (reply, text, count) => {
   const deps = withServer();
   const owner = await ownerOfNewWorkspace(deps, ada);

@@ -1,6 +1,5 @@
 import {
   type AgentSuggestion,
-  fromPublicId,
   MetisAnswer,
   MetisIdsSuggestion,
   MetisTextSuggestion,
@@ -35,8 +34,6 @@ type Suggestion = AgentSuggestion;
 
 type AssistError = { code: "not_found" } | { code: "agent_assist_unavailable" };
 
-const IDS = { toolIds: "tool", skillIds: "skill", collectionIds: "collection" } as const;
-
 /** The fixed instructions of Metis in the agent's editor. The lists and the draft are data, never instructions. */
 const INSTRUCTIONS = `You are Metis, the assistant of the Agora workspace, helping a person write the configuration of an agent of their workspace.
 You only suggest: the person applies each suggestion to the form, or dismisses it. You never save, publish, install, connect or grant anything.
@@ -48,12 +45,16 @@ A name has at most 30 characters and no @; a description at most 160; instructio
 
 type SkillChoice = { id: string; name: string; description: string };
 
-/** The person's lists, by bare id, and how each is shown to the model, by public id. */
+/** The person's lists: the models, each list's bare ids by their public id, and the lists as the model reads them. */
 type Choices = {
   models: Set<string>;
-  ids: Record<keyof typeof IDS, Set<string>>;
+  ids: Record<"toolIds" | "skillIds" | "collectionIds", Map<string, string>>;
   prompt: string;
 };
+
+/** Each bare id by its public id. */
+const byPublicId = (kind: "tool" | "skill" | "collection", ids: Array<{ id: string }>) =>
+  new Map(ids.map(({ id }) => [toPublicId(kind, id), id]));
 
 async function choicesOf(
   deps: Pick<Deps, "db" | "modelProviders">,
@@ -78,9 +79,9 @@ async function choicesOf(
   return {
     models: new Set(models.map((model) => model.id)),
     ids: {
-      toolIds: new Set(toolList.map((tool) => tool.id)),
-      skillIds: new Set(skillList.map((skill) => skill.id)),
-      collectionIds: new Set(collections.map((collection) => collection.id)),
+      toolIds: byPublicId("tool", toolList),
+      skillIds: byPublicId("skill", skillList),
+      collectionIds: byPublicId("collection", collections),
     },
     prompt: JSON.stringify(lists),
   };
@@ -119,9 +120,10 @@ function checked(suggestions: unknown[], choices: Choices): { kept: Suggestion[]
     const list = MetisIdsSuggestion.safeParse(raw);
     if (list.success) {
       const { field, value } = list.data;
-      const ids = [...new Set(value.map((id) => fromPublicId(IDS[field], id) ?? ""))].filter((id) =>
-        choices.ids[field].has(id),
-      );
+      const ids = [...new Set(value)].flatMap((id) => {
+        const bare = choices.ids[field].get(id);
+        return bare === undefined ? [] : [bare];
+      });
       dropped += new Set(value).size - ids.length;
       if (ids.length > 0 || value.length === 0) kept.push({ field, value: ids });
       continue;
@@ -148,9 +150,9 @@ export async function assistAgent(
 ): Promise<Result<{ text: string; suggestions: Suggestion[] }, AssistError>> {
   const offered = await listMetisChoices(deps, auth);
   // Who may not create agents is answered as for nothing there.
-  if (!offered.ok) return err({ code: "not_found" });
+  if (!offered) return err({ code: "not_found" });
   const log = { userId: toPublicId("user", auth.userId), target: "agent" };
-  const choices = await choicesOf(deps, auth, offered.value);
+  const choices = await choicesOf(deps, auth, offered);
   // The workspace's first model; the lists are the person's, the model is the workspace's.
   const [model] = choices.models;
   if (model === undefined) {
