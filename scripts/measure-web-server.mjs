@@ -85,12 +85,15 @@ export async function serveBuild(directory, compressed, { protocol = "h2" } = {}
       response.writeHead(404).end();
     }
   };
-  const server = protocol === "h2" ? createSecureServer(localCertificate(), handle) : createServer(handle);
-  // An HTTP/2 server has no closeAllConnections: its sessions are kept to be closed with it.
-  const sessions = new Set();
-  server.on("session", (session) => {
-    sessions.add(session);
-    session.once("close", () => sessions.delete(session));
+  // The browser negotiates HTTP/2, as with the Cloudflare; a client of HTTP/1.1 alone (Playwright's request, which
+  // reads the scripts again for their gzip size) gets HTTP/1.1 over the same TLS, as the Cloudflare also gives it.
+  const server =
+    protocol === "h2" ? createSecureServer({ ...localCertificate(), allowHTTP1: true }, handle) : createServer(handle);
+  // A secure HTTP/2 server has no closeAllConnections: its connections are kept to be closed with it.
+  const sockets = new Set();
+  server.on("secureConnection", (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
   });
   await new Promise((done, reject) => {
     server.once("error", reject);
@@ -101,7 +104,7 @@ export async function serveBuild(directory, compressed, { protocol = "h2" } = {}
     protocol,
     close: () =>
       new Promise((done, reject) => {
-        if (protocol === "h2") for (const session of sessions) session.destroy();
+        if (protocol === "h2") for (const socket of sockets) socket.destroy();
         else server.closeAllConnections();
         server.close((error) => (error ? reject(error) : done()));
       }),
