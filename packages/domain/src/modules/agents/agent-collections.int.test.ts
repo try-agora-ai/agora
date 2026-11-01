@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { setAgentPermission } from "../identity/index.ts";
 import { createCollection, grantAccess, removeCollection } from "../library/index.ts";
 import { archiveAgent } from "./archive-agent.ts";
@@ -236,4 +238,32 @@ it("the database refuses to change or delete the Collections of a version", asyn
       [agent.value.id],
     ),
   ).rejects.toThrow(/agent_version_collection_agent_version_id_collection_id_key/);
+});
+
+// fails if: a save decides on a Collection a removal in progress is taking away, so the agent is given a Collection
+// that no longer exists (N1 of the review of #753)
+it("a save waits for a removal of the Collection in progress, and then refuses it", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const sales = await collectionOf(deps, owner.auth, "Sales playbook");
+  const agent = await createAgent(deps, owner.auth, ATLAS);
+  if (!agent.ok) throw new Error(agent.error.code);
+  // A removal that took the Collection's row and has not committed yet.
+  const remover = await testWorker().db.$client.connect();
+  let saving: { pending: ReturnType<typeof editAgent> };
+  try {
+    await remover.query("begin");
+    await remover.query("select id from collection where id = $1 for update", [sales]);
+    await remover.query("update collection set status = 'removed', removed_at = now() where id = $1", [sales]);
+
+    saving = await startAndWait(1, () =>
+      editAgent(deps, owner.auth, agent.value.id, { ...ATLAS, collectionIds: [sales] }),
+    );
+    expect(await lockWaiters()).toBe(1);
+    await remover.query("commit");
+  } finally {
+    remover.release();
+  }
+
+  expect(await saving.pending).toEqual({ ok: false, error: { code: "collection_not_found" } });
 });
