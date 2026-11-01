@@ -47,6 +47,8 @@ WORKDIR /app
 COPY --from=deps /repo/node_modules ./node_modules
 COPY --from=deps /repo/apps/run-worker/node_modules ./apps/run-worker/node_modules
 COPY --from=build /repo/apps/run-worker/dist ./apps/run-worker/dist
+# The usage help that the "Agora help" Skill reads, from disk and without the network (ADR-0083).
+COPY --from=build /repo/apps/run-worker/help ./apps/run-worker/help
 WORKDIR /app/apps/run-worker
 USER node
 # The telemetry entry loads first (ADR-0033); without OTEL_EXPORTER_OTLP_ENDPOINT it starts nothing.
