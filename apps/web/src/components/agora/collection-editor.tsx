@@ -263,7 +263,7 @@ export function CollectionEditor({
               {nameError ?? "Shown in Library and in the Rooms it is linked to."}
             </FieldDescription>
           </Field>
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-5">
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_--spacing(100)] gap-5">
             <section aria-labelledby="content-label" className="flex min-h-0 flex-col gap-2">
               <h2 id="content-label" className="text-sm leading-normal font-medium">
                 Content
