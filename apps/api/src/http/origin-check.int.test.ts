@@ -212,6 +212,7 @@ const WRITE_ROUTES = [
   "POST /agents",
   "POST /agents/assist",
   "PUT /agents/:agentId",
+  "POST /agents/:agentId/access-requests",
   "POST /agents/:agentId/archive",
   "POST /agents/:agentId/restore",
   "POST /collections",

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, RoomId, SkillId, ToolId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, EventId, RoomId, SkillId, ToolId, UserId } from "./ids.ts";
 
 // The catalog of agents of the workspace (#16): Library → Agents.
 
@@ -144,3 +144,17 @@ export const AgentRoomsResponse = z.strictObject({
   otherRooms: z.number().int().min(0),
 });
 export type AgentRoomsResponse = z.infer<typeof AgentRoomsResponse>;
+
+/**
+ * Body of `POST /agents/:agentId/access-requests` (#756, ADR-0082): a person asks the Owners, for themself, for the
+ * access to the Collections of the agent they do not read. A resend of the same `eventId` emails nobody again.
+ */
+export const AgentAccessRequestBody = z.strictObject({ eventId: EventId });
+export type AgentAccessRequestBody = z.infer<typeof AgentAccessRequestBody>;
+
+/**
+ * Response of `POST /agents/:agentId/access-requests`: how many Collections were asked for. The person does not read
+ * them, so none is named (ADR-0082); the Owners' email names them.
+ */
+export const AgentAccessRequestResponse = z.strictObject({ hiddenCollectionCount: z.number().int().positive() });
+export type AgentAccessRequestResponse = z.infer<typeof AgentAccessRequestResponse>;
