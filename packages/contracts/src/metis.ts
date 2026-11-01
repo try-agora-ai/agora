@@ -25,22 +25,22 @@ const AgentAssistMessage = z.strictObject({
     .max(20_000, { error: "Use at most 20,000 characters in a message." }),
 });
 
+/** The conversation of a Metis tab, the person's question last; the same in the agent's and the Skill's editor. */
+const AssistMessages = z
+  .array(AgentAssistMessage)
+  .min(1)
+  .max(40, { error: "The conversation is too long: close the editor to start again." })
+  .refine((messages) => messages.at(-1)?.from === "person", { error: "The last message is the person's." })
+  // Review N2: what goes to the model each time, the whole conversation, has a ceiling of its own.
+  .refine((messages) => messages.reduce((total, message) => total + message.text.length, 0) <= 80_000, {
+    error: "The conversation passed 80,000 characters: close the editor to start again.",
+  });
+
 /**
  * Body of `POST /agents/assist`: the agent in the editor and the conversation of the tab, the person's question last.
  * Nothing of it is kept.
  */
-export const AgentAssistBody = z.strictObject({
-  draft: AgentAssistDraft,
-  messages: z
-    .array(AgentAssistMessage)
-    .min(1)
-    .max(40, { error: "The conversation is too long: close the editor to start again." })
-    .refine((messages) => messages.at(-1)?.from === "person", { error: "The last message is the person's." })
-    // Review N2: what goes to the model each time, the whole conversation, has a ceiling of its own.
-    .refine((messages) => messages.reduce((total, message) => total + message.text.length, 0) <= 80_000, {
-      error: "The conversation passed 80,000 characters: close the editor to start again.",
-    }),
-});
+export const AgentAssistBody = z.strictObject({ draft: AgentAssistDraft, messages: AssistMessages });
 export type AgentAssistBody = z.infer<typeof AgentAssistBody>;
 
 /** A change Metis suggests to one field of the agent: the field's new value, whole. */
@@ -60,6 +60,36 @@ export const AgentAssistResponse = z.strictObject({ text: z.string(), suggestion
 export type AgentAssistResponse = z.infer<typeof AgentAssistResponse>;
 
 /**
+ * #764: the Skill as its editor holds it, saved or not, with the limits of `SkillBody`. ADR-0082: a Skill has no
+ * Collections.
+ */
+const SkillAssistDraft = z.strictObject({
+  name: z.string().max(60),
+  description: z.string().max(180),
+  whenToUse: z.string().max(2_000),
+  instructions: z.string().max(20_000),
+  toolIds: z.array(ToolId).max(20),
+});
+
+/** #764: body of `POST /library/skills/assist`: the Skill in the editor and the conversation of the tab. Nothing is kept. */
+export const SkillAssistBody = z.strictObject({ draft: SkillAssistDraft, messages: AssistMessages });
+export type SkillAssistBody = z.infer<typeof SkillAssistBody>;
+
+/** #764: a change Metis suggests to one field of the Skill: the field's new value, whole. */
+const SkillSuggestion = z.union([
+  z.strictObject({ field: z.literal("name"), value: z.string() }),
+  z.strictObject({ field: z.literal("description"), value: z.string() }),
+  z.strictObject({ field: z.literal("whenToUse"), value: z.string() }),
+  z.strictObject({ field: z.literal("instructions"), value: z.string() }),
+  z.strictObject({ field: z.literal("toolIds"), value: z.array(ToolId) }),
+]);
+export type SkillSuggestion = z.infer<typeof SkillSuggestion>;
+
+/** #764: response of `POST /library/skills/assist`, with only the Tools the person may choose. */
+export const SkillAssistResponse = z.strictObject({ text: z.string(), suggestions: z.array(SkillSuggestion) });
+export type SkillAssistResponse = z.infer<typeof SkillAssistResponse>;
+
+/**
  * What the model is told to answer, read loosely: a suggestion it got wrong is dropped alone, not the whole answer.
  * The ids are checked against the person's lists after it.
  */
@@ -71,6 +101,12 @@ export const MetisAnswer = z.object({
 /** A suggestion of the model's answer for a field of text. */
 export const MetisTextSuggestion = z.object({
   field: z.enum(["instructions", "name", "description", "model"]),
+  value: z.string(),
+});
+
+/** #764: a suggestion of the model's answer for a field of text of a Skill. */
+export const MetisSkillTextSuggestion = z.object({
+  field: z.enum(["name", "description", "whenToUse", "instructions"]),
   value: z.string(),
 });
 

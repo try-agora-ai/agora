@@ -1,17 +1,10 @@
-import {
-  type AgentSuggestion,
-  MetisAnswer,
-  MetisIdsSuggestion,
-  MetisTextSuggestion,
-  toPublicId,
-} from "@agora/contracts";
+import { type AgentSuggestion, MetisIdsSuggestion, MetisTextSuggestion, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { listSupportedModels } from "../agents/index.ts";
 import { listCollections, listMetisChoices } from "../library/index.ts";
-import { ASK_TTL_SECONDS, answerKey, askKey } from "./agent-assists.ts";
+import { type AssistError, askLogOf, askModel, conversation, countAsk, METIS_SKILLS } from "./ask-metis.ts";
 
 // #761, ADR-0083: the API's half of Metis in the agent's editor. Metis sees what the person may choose, suggests and
 // never saves; the server drops every id of a suggestion outside the person's lists before the person sees it.
@@ -31,14 +24,6 @@ type AssistInput = { draft: Draft; messages: Array<{ from: "person" | "metis"; t
 
 /** A suggestion as the domain gives it: the Tools, Skills and Collections by their bare ids. */
 type Suggestion = AgentSuggestion;
-
-type AssistError =
-  | { code: "not_found" }
-  | { code: "rate_limited"; retryAfterSeconds: number }
-  | { code: "agent_assist_unavailable" };
-
-/** How many times a person asks Metis in a minute, at most, as the draft's rewrite (ADR-0084). */
-const PER_MINUTE = 10;
 
 /** The limits of an agent's name and description (`AgentBody`): a suggestion is cut to them. */
 const NAME_MAX = 30;
@@ -121,18 +106,6 @@ function fitted(field: "name" | "description", value: string): string | undefine
   return name === "" || /[@\r\n\u2028\u2029]/.test(trimmed) ? undefined : name;
 }
 
-/** The model's answer as JSON, also inside a fenced block; otherwise its text alone, with no suggestion. */
-async function answerOf(reply: string): Promise<{ text: string; suggestions: unknown[] }> {
-  // A fenced block: the lines between its first line ("```json") and its closing fence.
-  const body = reply.startsWith("```") ? reply.slice(reply.indexOf("\n") + 1, reply.lastIndexOf("```")) : reply;
-  // Text that is not JSON reads as no answer of ours.
-  const parsed: unknown = await Promise.resolve()
-    .then(() => JSON.parse(body))
-    .catch(() => undefined);
-  const answer = MetisAnswer.safeParse(parsed);
-  return answer.success ? answer.data : { text: reply, suggestions: [] };
-}
-
 /**
  * The suggestions the person may apply: each id one of their lists has, by its bare id; a model of the workspace. What
  * is dropped is counted: a suggestion the model got wrong, a model not offered, each id outside the lists, and a list
@@ -182,42 +155,20 @@ export async function assistAgent(
   const offered = await listMetisChoices(deps, auth);
   // Who may not create agents is answered as for nothing there.
   if (!offered) return err({ code: "not_found" });
-  const log = { userId: toPublicId("user", auth.userId), target: "agent" };
-  const hits = await deps.redis.countInWindow(`metis-assist-limit:${auth.workspaceId}:${auth.userId}`, 60);
-  if (hits.count > PER_MINUTE) {
-    deps.logger.info("metis assist", { ...log, outcome: "rate_limited" });
-    return err({ code: "rate_limited", retryAfterSeconds: hits.secondsLeft });
-  }
+  const log = askLogOf(auth, "agent");
+  const counted = await countAsk(deps, auth, log);
+  if (!counted.ok) return counted;
   const choices = await choicesOf(deps, auth, offered);
   // The workspace's first model; the lists are the person's, the model is the workspace's.
   const [model] = choices.models;
-  if (model === undefined) {
-    deps.logger.info("metis assist", { ...log, outcome: "no_model" });
-    return err({ code: "agent_assist_unavailable" });
-  }
-  const ask = { workspaceId: auth.workspaceId, userId: auth.userId, requestId: uuidv7(deps.clock.now()) };
-  const stored = JSON.stringify({
+  const answer = await askModel(deps, auth, log, {
     model,
     // ADR-0083 review N3: the instructions hold only what is fixed and the person's lists; the draft is the person's.
-    systemPrompt: `${INSTRUCTIONS}\n\nThe person's lists: ${choices.prompt}`,
-    messages: [
-      draftMessage(input.draft),
-      ...input.messages.map((message) => `[${message.from === "person" ? "Person" : "Metis"}]: ${message.text}`),
-    ],
+    systemPrompt: `${INSTRUCTIONS}\n\n${METIS_SKILLS}\n\nThe person's lists: ${choices.prompt}`,
+    messages: [draftMessage(input.draft), ...conversation(input.messages)],
   });
-  await deps.redis.putExpiring(askKey(ask), stored, ASK_TTL_SECONDS);
-  // The mark the Run Worker writes the answer over, there only while the API waits (`writeAgentAssist`).
-  await deps.redis.putExpiring(answerKey(ask), "", ASK_TTL_SECONDS);
-  const answered = await deps.agentAssistant.assist(ask);
-  const taken = await deps.redis.take(answerKey(ask));
-  // An ask the Run Worker never took leaves now, not when its time runs out.
-  await deps.redis.take(askKey(ask));
-  if (!taken) {
-    deps.logger.info("metis assist", { ...log, outcome: answered ? "unavailable" : "worker_unavailable" });
-    return err({ code: "agent_assist_unavailable" });
-  }
-  const answer = await answerOf(taken);
-  const { kept, dropped } = checked(answer.suggestions, choices);
+  if (!answer.ok) return answer;
+  const { kept, dropped } = checked(answer.value.suggestions, choices);
   deps.logger.info("metis assist", { ...log, outcome: "answered", suggestions: kept.length, dropped });
-  return ok({ text: answer.text, suggestions: kept });
+  return ok({ text: answer.value.text, suggestions: kept });
 }

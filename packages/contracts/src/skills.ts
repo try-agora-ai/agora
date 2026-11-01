@@ -54,6 +54,12 @@ export const SkillResponse = z.strictObject({
   tools: z.array(z.strictObject({ id: ToolId, name: z.string() })),
   /** "Used by": the agents whose current version uses it. */
   usedBy: z.array(z.strictObject({ id: AgentId, name: z.string(), archived: z.boolean() })),
+  /**
+   * #766, ADR-0083: written by the workspace's Owners, or by Agora in its code ("Agora help"), which an Owner reads and
+   * never edits nor archives. The default reads an answer of an API from before #766, while the web and the API are
+   * deployed apart.
+   */
+  origin: z.enum(["workspace", "agora"]).default("workspace"),
 });
 export type SkillResponse = z.infer<typeof SkillResponse>;
 

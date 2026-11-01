@@ -239,3 +239,26 @@ it("a conversation ending with Metis is invalid, and without a session there is 
   expect(anonymous.status).toBe(401);
   expect(deps.metisModel.calls).toEqual([]);
 });
+
+// #764: fails if: the agent's and the Skill's editors each have a limit of their own, letting a person ask Metis more
+// than 10 times a minute in all
+it("the asks of the agent's and the Skill's editors count together: the 11th of a minute answers 429", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session } = await ownerOf(app, deps);
+  const skillAsk = {
+    draft: { name: "", description: "", whenToUse: "", instructions: "", toolIds: [] },
+    messages: asking.messages,
+  };
+  for (let ask = 0; ask < 5; ask++) {
+    deps.metisModel.willReply('{"text": "Ok."}').willReply('{"text": "Ok."}');
+    expect((await postJson(app, session, "/agents/assist", asking)).status).toBe(200);
+    expect((await postJson(app, session, "/library/skills/assist", skillAsk)).status).toBe(200);
+  }
+
+  const refused = await postJson(app, session, "/library/skills/assist", skillAsk);
+
+  expect((await expectJson(refused.clone(), 429, Problem)).code).toBe("rate_limited");
+  expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(deps.metisModel.calls).toHaveLength(10);
+});
