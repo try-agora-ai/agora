@@ -138,7 +138,7 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
   }
 
   async function remove(file: LibraryFileResponse) {
-    const outcome = sourceOutcomeOf(await removeLibraryFile(client, file.id), file.name, failureText);
+    const outcome = sourceOutcomeOf(await removeLibraryFile(client, file.id), failureText);
     if (outcome === null) onSignedOut();
     else if (outcome.kind === "removed") {
       change((shown) => ({

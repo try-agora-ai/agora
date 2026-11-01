@@ -177,11 +177,7 @@ export function CollectionPage({
   }
 
   async function remove() {
-    const outcome = collectionOutcomeOf(
-      await removeCollection(client, collectionId),
-      collection?.name ?? "",
-      failureText,
-    );
+    const outcome = collectionOutcomeOf(await removeCollection(client, collectionId), failureText);
     if (outcome === null) onSignedOut();
     else if (outcome.kind === "removed") onRemoved();
     return outcome ?? { kind: "removed" as const };

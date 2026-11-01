@@ -87,7 +87,7 @@ export function CollectionList({
   }, [client, owner]);
 
   async function remove(collection: Listed) {
-    const outcome = collectionOutcomeOf(await removeCollection(client, collection.id), collection.name, failureText);
+    const outcome = collectionOutcomeOf(await removeCollection(client, collection.id), failureText);
     if (outcome === null) {
       onSignedOut();
       return { kind: "removed" } as const;

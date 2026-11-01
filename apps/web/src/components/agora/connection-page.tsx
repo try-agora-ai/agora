@@ -98,7 +98,7 @@ export function ConnectionPage({
 
   // #316: removed, the Connection is gone, and the page goes back to the list.
   async function remove() {
-    const outcome = sourceOutcomeOf(await removeConnection(client, connectionId), provider ?? "", failureText);
+    const outcome = sourceOutcomeOf(await removeConnection(client, connectionId), failureText);
     if (outcome === null) onSignedOut();
     else if (outcome.kind === "removed") onBack();
     return outcome ?? { kind: "removed" as const };
