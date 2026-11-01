@@ -236,3 +236,48 @@ test("the plan includes changed source lines and declares changed tests", (t) =>
     { directory: "packages/demo", mutate: ["src/committed.ts:1-1"], tests: [] },
   ]);
 });
+
+// fails if: a plan whose initial test run takes longer than Stryker's limit cannot be given more time, the time given
+// is not used, or the timeout is reported without the tests and the argument that would give them more (#782)
+test("--dry-run-timeout-minutes gives the initial test run its time, and a run past it says how to give more", (t) => {
+  const { dir, write } = fixture(t);
+  const source = "export const rule = (n: number) => n >= 3;\n";
+  write("apps/demo/src/rule.ts", source);
+  // About 3 s before its assertions: past 0.02 min (1.2 s), within 1 min.
+  write(
+    "apps/demo/src/rule.test.ts",
+    'import {it,expect} from "vitest"; import {rule} from "./rule.ts"; it("checks the boundary",async()=>{await new Promise((r)=>setTimeout(r,3000));expect(rule(2)).toBe(false);expect(rule(3)).toBe(true);},10_000);',
+  );
+  const run = (...args) =>
+    spawnSync(process.execPath, [script, "--base", "HEAD", ...args], { cwd: dir, encoding: "utf8" });
+
+  const short = run("--dry-run-timeout-minutes", "0.02");
+  assert.equal(short.status, 2, short.stdout + short.stderr);
+  assert.match(
+    short.stderr,
+    /mutation: the initial test run of apps\/demo \(tests: src\/rule\.test\.ts\) did not end in 0\.02 min; give it more with --dry-run-timeout-minutes <minutes>/,
+  );
+  assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), source);
+  assertClean(dir);
+
+  const enough = run("--dry-run-timeout-minutes", "1");
+  assert.equal(enough.status, 0, enough.stdout + enough.stderr);
+  assert.match(enough.stdout, /Killed apps\/demo\/src\/rule.ts:1/);
+  assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), source);
+  assertClean(dir);
+});
+
+// fails if: a limit that is not a number of minutes above 0 reaches Stryker instead of being refused
+test("--dry-run-timeout-minutes refuses anything but minutes above 0", (t) => {
+  const { dir, write } = fixture(t);
+  write("apps/demo/src/rule.ts", "export const rule = true;\n");
+  for (const value of ["0", "-1", "soon"]) {
+    const result = spawnSync(process.execPath, [script, "--base", "HEAD", "--dry-run-timeout-minutes", value], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.match(result.stderr, /mutation: --dry-run-timeout-minutes takes a number of minutes above 0/);
+    assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), "export const rule = true;\n");
+  }
+});
