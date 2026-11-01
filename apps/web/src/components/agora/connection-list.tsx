@@ -2,12 +2,6 @@ import type { LibraryFileListResponse } from "@agora/contracts";
 import { Plus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useConnectionSync } from "@/hooks/use-connection-sync.ts";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchConnections, fetchLibraryFiles } from "@/lib/api.ts";
@@ -25,6 +19,7 @@ import {
   returnErrorText,
 } from "@/lib/connections.ts";
 import { listMemory, useRemembered } from "@/lib/list-memory.ts";
+import { AddConnectionDialog } from "./add-connection-dialog.tsx";
 import { ConnectDialog } from "./connect-dialog.tsx";
 import { LibraryEmpty } from "./library-empty.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
@@ -191,7 +186,7 @@ const remembered = listMemory<Connection[]>();
 /**
  * Library → Connections (#257), as the Library list of agora-design-system#8 draws it (#423, #426): each Connection
  * with how it stands, and Files, filtered by state and searched by name; a row opens the Connection. A provider not
- * connected yet is added, and one that needs reconnecting reconnected, from Add Connection. Only an Owner reaches it.
+ * connected yet is added, and one that needs reconnecting reconnected, from Add Connection's catalog (#738). Only an Owner reaches it.
  */
 export function ConnectionList({
   client,
@@ -208,6 +203,7 @@ export function ConnectionList({
   const [authorizing, setAuthorizing] = useState<
     { kind: "connect"; provider: Connection["kind"] } | { kind: "reconnect"; connection: Connection } | null
   >(null);
+  const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<Filter>("All");
   const [query, setQuery] = useState("");
   // Back from the provider with a new Connection, what it syncs is chosen first (design/240-library-connections, 2).
@@ -255,41 +251,11 @@ export function ConnectionList({
           title="Connections"
           description="Connect accounts, then choose their content in each Collection."
           action={
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button>
-                  <Plus aria-hidden />
-                  Add Connection
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-60">
-                {(["notion", "google_drive"] as const).map((kind) => {
-                  const connection = existing(kind);
-                  const ready = connection !== undefined && (connectedById[connection.id] ?? true);
-                  return (
-                    <DropdownMenuItem
-                      key={kind}
-                      disabled={connections === null || ready}
-                      onSelect={() =>
-                        setAuthorizing(
-                          connection === undefined
-                            ? { kind: "connect", provider: kind }
-                            : { kind: "reconnect", connection },
-                        )
-                      }
-                    >
-                      <ProviderMark provider={kind} size="small" />
-                      {PROVIDER_NAMES[kind]}
-                      {connection !== undefined && (
-                        <span className="ml-auto text-xs text-muted-foreground">
-                          {ready ? "Connected" : "Reconnect"}
-                        </span>
-                      )}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            // #738: the catalog of sources, as Add tools.
+            <Button disabled={connections === null} onClick={() => setAdding(true)}>
+              <Plus aria-hidden />
+              Add Connection
+            </Button>
           }
         />
         {banner}
@@ -350,7 +316,27 @@ export function ConnectionList({
           onSaved={() => onOpenConnection(chosenConnection.id)}
         />
       )}
+      {adding && (
+        <AddConnectionDialog
+          choices={(["notion", "google_drive"] as const).map((kind) => {
+            const connection = existing(kind);
+            // Only one its row read as needing reconnecting is not ready, as on the list.
+            return connection === undefined
+              ? { kind, connection, ready: false }
+              : { kind, connection, ready: connectedById[connection.id] !== false };
+          })}
+          onClose={() => setAdding(false)}
+          onAuthorize={({ kind, connection }) =>
+            setAuthorizing(
+              connection === undefined ? { kind: "connect", provider: kind } : { kind: "reconnect", connection },
+            )
+          }
+          onOpenConnection={onOpenConnection}
+          onOpenFiles={onOpenFiles}
+        />
+      )}
       <ConnectDialog
+        cancelLabel="Back"
         target={authorizing}
         onClose={() => setAuthorizing(null)}
         onContinue={() =>
@@ -358,9 +344,9 @@ export function ConnectionList({
             ? Promise.resolve(null)
             : goAuthorize(
                 client,
-                authorizing.kind === "connect"
-                  ? { provider: authorizing.provider, connectionId: null }
-                  : { provider: authorizing.connection.kind, connectionId: authorizing.connection.id },
+                authorizing.kind === "reconnect"
+                  ? { provider: authorizing.connection.kind, connectionId: authorizing.connection.id }
+                  : { provider: authorizing.provider, connectionId: null },
                 { navigate, onSignedOut, failureText },
               )
         }
