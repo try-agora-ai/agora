@@ -8,6 +8,7 @@ import { setAgentPermission } from "../identity/index.ts";
 import { archiveSkill, createCollection, createSkill, createTool, grantAccess } from "../library/index.ts";
 import { answerKey, askKey } from "./agent-assists.ts";
 import { assistAgent } from "./assist-agent.ts";
+import { assistSkill } from "./assist-skill.ts";
 
 // #761, ADR-0083: Metis in the agent's editor sees only what the person may choose, suggests, and saves nothing; the
 // draft, the conversation and the answer stay out of the logs.
@@ -407,4 +408,30 @@ it("a suggested name and description are trimmed and cut to 30 and 160, and a na
   expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
     expect.objectContaining({ suggestions: 7, dropped: 4 }),
   ]);
+});
+
+// #764: fails if: a person asks Metis more than 10 times a minute across the agent's and the Skill's editors, the refusal
+// does not say when to ask again, or it is not logged
+it("the asks of the agent's and the Skill's editors count together: the 11th in a minute is refused", async () => {
+  const deps = withServer();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const skillAsk = {
+    draft: { name: "", description: "", whenToUse: "", instructions: "", toolIds: [] },
+    messages: asking.messages,
+  };
+  for (let index = 0; index < 10; index++) deps.metisModel.willReply('{"text":"Ok."}');
+  for (let index = 0; index < 5; index++) {
+    await assistAgent(deps, owner.auth, asking);
+    await assistSkill(deps, owner.auth, skillAsk);
+  }
+  const eleventh = await assistSkill(deps, owner.auth, skillAsk);
+
+  expect(eleventh.ok ? 0 : eleventh.error.code === "rate_limited" && eleventh.error.retryAfterSeconds).toBeGreaterThan(
+    0,
+  );
+  expect(deps.metisModel.calls).toHaveLength(10);
+  expect(deps.logger.lines.filter((line) => line.msg === "metis assist").at(-1)).toMatchObject({
+    target: "skill",
+    outcome: "rate_limited",
+  });
 });
