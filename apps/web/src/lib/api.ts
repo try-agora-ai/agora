@@ -1383,14 +1383,7 @@ type SkillField = keyof SkillBody;
 /** A change of a Skill the API refused, with the field it is about (`null` for none) and the message to show. */
 export type SkillRefusal = { ok: false; failure: "refused"; field: SkillField | null; message: string };
 
-const SKILL_FIELDS: readonly SkillField[] = [
-  "name",
-  "description",
-  "whenToUse",
-  "instructions",
-  "collectionIds",
-  "toolIds",
-];
+const SKILL_FIELDS: readonly SkillField[] = ["name", "description", "whenToUse", "instructions", "toolIds"];
 
 async function skillChange(
   request: () => Promise<Response>,

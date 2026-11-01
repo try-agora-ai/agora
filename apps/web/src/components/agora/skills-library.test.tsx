@@ -16,7 +16,6 @@ const skill = (id: string, name: string, overrides: Partial<SkillResponse> = {})
   version: 1,
   archived: false,
   editedAt: "2026-10-31T09:00:00.000Z",
-  collections: [],
   tools: [],
   usedBy: [],
   ...overrides,
@@ -95,7 +94,6 @@ it("creates a skill after reviewing it, and opens it", async () => {
   const api = renderList(
     {
       "/api/library/skills": { status: 200, body: { skills: [] } },
-      "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
       "/api/library/tools": { status: 200, body: { tools: [] } },
       "POST /api/library/skills": { status: 201, body: RESEARCH },
     },
@@ -108,6 +106,8 @@ it("creates a skill after reviewing it, and opens it", async () => {
   fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Be brief." } });
   fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
   expect(await screen.findByRole("heading", { name: "Review skill" })).toBeInTheDocument();
+  // ADR-0082: a Skill has no Collections, so the review names none.
+  expect(screen.queryByText("Collections")).toBeNull();
   expect(api.bodies).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "Create skill" }));
 
@@ -118,7 +118,6 @@ it("creates a skill after reviewing it, and opens it", async () => {
       description: "",
       whenToUse: "Use when asked.",
       instructions: "Be brief.",
-      collectionIds: [],
       toolIds: [],
     },
   ]);
