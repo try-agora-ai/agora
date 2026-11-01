@@ -194,7 +194,8 @@ export const roomEvent = pgTable(
  * refuses any update or delete. Its types: `owner.room_opened` (#21), an Owner opened a Room they are not a member of;
  * `access.granted` and `access.revoked` (#245), an Owner granted or revoked a person's access to a Collection
  * (ADR-0045); `access.requested` (#303), an admin of a Room asked the Owners for a person's access to a Collection the
- * Room requires, one entry per Collection of the request; `output_check.passed`, `output_check.flagged` and
+ * Room requires, one entry per Collection of the request, or (#756) a person asked for themself the access to the
+ * Collections of an agent, with the agent and without a Room; `output_check.passed`, `output_check.flagged` and
  * `output_check.failed` (#302, ADR-0057), the Output Checker's verdict on a run's posted reply, in shadow; `run.stopped`
  * (#387), an active member of a Room stopped a run or removed it from the queue. Ids, codes and numbers only, never the
  * content of a message.
@@ -238,6 +239,9 @@ export const auditEntry = pgTable(
     // #382: the Tool an Owner created, gave a new token or retired. No foreign key to tool, for the reason of
     // collection_id: the entry is written in the transaction that locked the Tool.
     toolId: uuid("tool_id"),
+    // #756 (ADR-0082): the agent whose Collections a person asked access to, for themself, outside any Room. No
+    // foreign key to agent, for the reason of collection_id: the agents module is not this one's to import.
+    agentId: uuid("agent_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
@@ -283,13 +287,15 @@ export const auditEntry = pgTable(
       sql`case when ${table.type} in ('access.granted', 'access.revoked')
         then ${table.roomId} is null and ${table.collectionId} is not null and ${table.subjectId} is not null
         when ${table.type} = 'access.requested'
-        then ${table.roomId} is not null and ${table.collectionId} is not null and ${table.subjectId} is not null
+        then (${table.roomId} is null) <> (${table.agentId} is null) and ${table.collectionId} is not null and ${table.subjectId} is not null
         when ${table.type} = 'tool.account_withdrawn'
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is not null
         when ${table.type} in ('connection.removed', 'file.removed') or ${table.type} like 'tool.%'
         then ${table.roomId} is null and ${table.collectionId} is null and ${table.subjectId} is null
         else ${table.roomId} is not null and ${table.collectionId} is null and ${table.subjectId} is null end`,
     ),
+    // #756: an access request is of a Room's entry (#303) or of an agent's knowledge, and only a request names an agent.
+    check("audit_entry_agent_id_check", sql`${table.agentId} is null or ${table.type} = 'access.requested'`),
     // #387: a stop keeps the `eventId` of its request too, so its resend answers as the request did.
     check(
       "audit_entry_event_id_check",

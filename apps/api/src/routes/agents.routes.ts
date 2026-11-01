@@ -1,4 +1,6 @@
 import {
+  AgentAccessRequestBody,
+  type AgentAccessRequestResponse,
   AgentAssistBody,
   type AgentAssistResponse,
   AgentBody,
@@ -26,6 +28,7 @@ import {
   listAgents,
   listAgentToolChoices,
   listSupportedModels,
+  requestAgentAccess,
   restoreAgent,
   withAgentLibrary,
 } from "@agora/domain";
@@ -299,6 +302,42 @@ export const agentRoutes = (base: Deps) => {
         if (!result.ok) return agentProblem(c, result.error);
         return c.json(toAgentDto(result.value), 200);
       })
+      // #756 (ADR-0082): a person asks the Owners, for themself, for the access to the agent's Collections they lack.
+      .post(
+        "/:agentId/access-requests",
+        validate("param", AgentParam),
+        validate("json", AgentAccessRequestBody),
+        async (c) => {
+          const result = await requestAgentAccess({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+            agentId: agentIdOf(c.req.valid("param")),
+            eventId: c.req.valid("json").eventId,
+          });
+          if (!result.ok) {
+            switch (result.error.code) {
+              case "agent_not_found":
+                return problem(c, { status: 404, code: "not_found", title: "Not found" });
+              case "nothing_to_request":
+                return problem(c, {
+                  status: 409,
+                  code: "nothing_to_request",
+                  title: "Nothing to request",
+                  detail: "You can already read everything this agent knows.",
+                });
+              case "event_id_conflict":
+                return problem(c, {
+                  status: 409,
+                  code: "event_id_conflict",
+                  title: "Event id already used",
+                  detail: "This eventId was already used for another request. Send it with a new eventId.",
+                });
+              default:
+                return assertNever(result.error);
+            }
+          }
+          const body: AgentAccessRequestResponse = { hiddenCollectionCount: result.value.requested };
+          return c.json(body, result.value.resent ? 200 : 201);
+        },
+      )
       // #17: the Rooms the agent is in, for the confirmation of archiving it.
       .get("/:agentId/rooms", validate("param", AgentParam), async (c) => {
         const result = await listAgentRooms(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
