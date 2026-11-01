@@ -604,3 +604,76 @@ it("an edit of an agent's knowledge a member does not read suspends it in the Ro
   expect(text).not.toContain("Pricing");
   expect(text).not.toContain(pricing);
 });
+
+// fails if: the Rooms of an agent leave out one where it is suspended, or do not mark it there alone (N4 of #757's
+// review); or the log of a Room stops reading its page or its Owner's opening
+it("the Rooms of an agent mark the one where it is suspended, and a Room's log still reads by page for an Owner", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId } = await scenario(app, deps);
+  const pricing = (
+    await expectJson(
+      await app.request("/collections", {
+        method: "POST",
+        headers: json(ada.session),
+        body: JSON.stringify({ name: "Pricing", items: [] }),
+      }),
+      201,
+      CollectionResponse,
+    )
+  ).id;
+  const body = (collectionIds: string[]) =>
+    JSON.stringify({
+      name: "Navigator",
+      description: "",
+      instructions: "Be brief.",
+      model: "test-small",
+      collectionIds,
+    });
+  const navigator = (
+    await expectJson(
+      await app.request("/agents", { method: "POST", headers: json(ada.session), body: body([]) }),
+      201,
+      AgentResponse,
+    )
+  ).id;
+  const quiet = await createRoom(app, ada.session, "Quiet");
+  for (const room of [roomId, quiet])
+    await expectJson(await addAgent(app, ada.session, room, navigator), 201, RoomEvent);
+  // Bea, in Launch, does not read Pricing: Navigator is suspended there, not in Quiet.
+  expect(
+    (await app.request(`/agents/${navigator}`, { method: "PUT", headers: json(ada.session), body: body([pricing]) }))
+      .status,
+  ).toBe(200);
+  // A Room of Bea's, where Ada, the Owner, is no member.
+  const beas = await createRoom(app, bea.session, "Bea's notes");
+  for (const text of ["One.", "Two."]) {
+    const posted = await app.request(`/rooms/${beas}/messages`, {
+      method: "POST",
+      headers: json(bea.session),
+      body: JSON.stringify({ eventId: crypto.randomUUID(), text }),
+    });
+    expect(posted.status).toBe(201);
+  }
+
+  const rooms = await expectJson(
+    await app.request(`/agents/${navigator}/rooms`, { headers: ada.session }),
+    200,
+    AgentRoomsResponse,
+  );
+  const page = await expectJson(
+    await app.request(`/rooms/${beas}/events?limit=1`, { headers: ada.session }),
+    200,
+    RoomEventsResponse,
+  );
+
+  expect(rooms).toEqual({
+    rooms: [
+      { id: roomId, name: "Launch", suspended: true },
+      { id: quiet, name: "Quiet" },
+    ],
+    otherRooms: 0,
+  });
+  expect(page.events.length).toBe(1);
+  expect(deps.logger.lines.some((line) => String(line.msg).includes("opened"))).toBe(true);
+});
