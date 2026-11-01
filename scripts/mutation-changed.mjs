@@ -44,10 +44,34 @@ export function resultCode(results) {
   return results.some(({ status }) => ["Survived", "NoCoverage"].includes(status)) ? 1 : 0;
 }
 
-async function worker({ directory, mutate, configFile, tempDirName }) {
+/** Stryker's own limit for the initial test run, in minutes, when `--dry-run-timeout-minutes` is not given. */
+const DRY_RUN_MINUTES = 5;
+
+async function worker({ directory, mutate, tests, configFile, tempDirName, dryRunTimeoutMinutes }) {
   const { Stryker } = await import("@stryker-mutator/core");
-  const options = { ...config, mutate, tempDirName, vitest: { configFile, pool: "forks" } };
-  const results = await new Stryker(options).runMutationTest();
+  const minutes = dryRunTimeoutMinutes ?? DRY_RUN_MINUTES;
+  const options = {
+    ...config,
+    mutate,
+    tempDirName,
+    dryRunTimeoutMinutes: minutes,
+    vitest: { configFile, pool: "forks" },
+  };
+  const startedAt = performance.now();
+  let results;
+  try {
+    results = await new Stryker(options).runMutationTest();
+  } catch (error) {
+    // #782: Stryker throws the same error for a failed and for a timed-out initial run; a run that took the whole limit
+    // is the timed-out one, and the person needs to know which tests and how to give them more.
+    if (!String(error?.message).includes("initial test run") || performance.now() - startedAt < minutes * 60_000) {
+      throw error;
+    }
+    console.error(
+      `mutation: the initial test run of ${directory} (tests: ${tests.join(", ") || "all related tests"}) did not end in ${minutes} min; give it more with --dry-run-timeout-minutes <minutes>`,
+    );
+    return 2;
+  }
   for (const result of results) {
     console.log(
       `${result.status} ${directory}/${relative(process.cwd(), result.fileName)}:${result.location.start.line} ${result.mutatorName}`,
@@ -111,6 +135,14 @@ async function main(args) {
     : 600_000;
   const deadline = Date.now() + budget;
   console.log(`mutation: time budget ${budget} ms`);
+  // #782: a plan whose tests take longer than Stryker's 5 minutes before any mutant runs, within the budget above.
+  const dryRunTimeoutMinutes = args.includes("--dry-run-timeout-minutes")
+    ? Number(args[args.indexOf("--dry-run-timeout-minutes") + 1])
+    : undefined;
+  if (dryRunTimeoutMinutes !== undefined && !(dryRunTimeoutMinutes > 0)) {
+    console.error("mutation: --dry-run-timeout-minutes takes a number of minutes above 0");
+    return 2;
+  }
   const plan = mutationPlan(root, base);
   if (plan.length === 0) console.log("mutation: no changed TypeScript source lines");
   for (const group of plan) {
@@ -135,7 +167,11 @@ async function main(args) {
 export default async (env) => { const config = await (typeof original === "function" ? original(env) : original);
 return {...config, test: {...config.test, ${group.tests.length ? `include: ${JSON.stringify(group.tests)}` : ""}}}; };`,
       );
-      const code = await runWorker(cwd, { ...group, configFile, tempDirName }, deadline - Date.now());
+      const code = await runWorker(
+        cwd,
+        { ...group, configFile, tempDirName, dryRunTimeoutMinutes },
+        deadline - Date.now(),
+      );
       if (code !== 0) return code;
     } finally {
       for (const [path, content] of originals) writeFileSync(path, content);
