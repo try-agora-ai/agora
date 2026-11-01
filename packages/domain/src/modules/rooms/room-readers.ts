@@ -127,7 +127,14 @@ export function createRoomReaders(): RoomReaders {
       (event) => event.type === "member.suspended" && event.payload.userId === one.auth.userId,
     );
     // ADR-0047: account labels depend on this person's Tool access in the same snapshot, after their visibility cut.
-    const visible = await roomEventViews(tx, one.auth, roomId, cut === -1 ? events : events.slice(0, cut), one.deps);
+    const visible = await roomEventViews(
+      tx,
+      one.auth,
+      roomId,
+      cut === -1 ? events : events.slice(0, cut),
+      one.deps.toolAccountLabels,
+      one.deps.readableCollections,
+    );
     return cut === -1 ? { events: visible, reading } : { events: visible, ended: "suspended", reading };
   }
 

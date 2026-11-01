@@ -42,10 +42,10 @@ export async function roomEventViews(
   auth: AuthContext,
   roomId: string,
   stored: RoomEvent[],
-  readers: { toolAccountLabels?: ToolAccountLabels | undefined; readableCollections?: ReadableCollections | undefined },
+  readLabels: ToolAccountLabels | undefined,
+  readCollections?: ReadableCollections,
 ): Promise<RoomEvent[]> {
-  const events = await suspensionViews(tx, auth, stored, readers.readableCollections);
-  const readLabels = readers.toolAccountLabels;
+  const events = await suspensionViews(tx, auth, stored, readCollections);
   const ids = events.flatMap((event) => (event.type === "approval.requested" ? [event.payload.toolId] : []));
   if (ids.length === 0 || !readLabels) return events;
   const labels = await readLabels(tx, auth, roomId, ids);

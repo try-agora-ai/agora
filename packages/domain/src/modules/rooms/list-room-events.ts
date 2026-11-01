@@ -24,7 +24,14 @@ export async function listRoomEvents(
   // One snapshot for both reads: the last seq is never behind the events of the page.
   const page = await deps.db.transaction(
     async (tx) => ({
-      events: await roomEventViews(tx, auth, input.roomId, await listEvents(tx, auth, input), deps),
+      events: await roomEventViews(
+        tx,
+        auth,
+        input.roomId,
+        await listEvents(tx, auth, input),
+        deps.toolAccountLabels,
+        deps.readableCollections,
+      ),
       lastSeq: await findLastSeq(tx, auth, input.roomId),
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" },
