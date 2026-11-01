@@ -138,7 +138,7 @@ export async function seedDemoData(deps: Deps): Promise<DemoData> {
       throw new Error(`The demo member was refused: ${added.error.code}`);
     }
   }
-  const agentAdded = await addRoomAgent(deps, igor, {
+  const agentAdded = await addRoomAgent(withAgentLibrary(deps), igor, {
     roomId,
     eventId: messageEventId(ATLAS.name, `${ROOM}\nagent`, 0),
     agentId: atlas.id,

@@ -182,6 +182,19 @@ export function roomAgentProblem(error: RoomAgentError): ProblemInput<404 | 403 
       return EVENT_ID_CONFLICT;
     case "room_archived":
       return ROOM_ARCHIVED;
+    // #754 (ADR-0082): who lacks what the agent brings; the web names them from `userIds` and `collections`.
+    case "members_without_access":
+      return {
+        status: 409,
+        code: "members_without_access",
+        title: "Members without access",
+        detail: `${error.userIds.length === 1 ? "A member" : `${error.userIds.length} members`} of the Room cannot read what this agent knows.`,
+        userIds: error.userIds.map((userId) => toPublicId("user", userId)),
+        collections: error.collections.map((collection) => ({
+          collectionId: toPublicId("collection", collection.collectionId),
+          name: collection.name,
+        })),
+      };
     default:
       return assertNever(error);
   }
