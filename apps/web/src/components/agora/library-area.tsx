@@ -66,8 +66,8 @@ export function LibraryArea({
   onCollectionsListed,
   ...common
 }: Props) {
-  // #741: how many times the agent's editor saved, which remounts the catalog under it so it reads the agents again.
-  const [saves, setSaves] = useState(0);
+  // #741: flips at each save of the agent's editor, which remounts the catalog under it so it reads the agents again.
+  const [fresh, setFresh] = useState(false);
   // The `key`s remount the page and the editor when the address names another Collection, so nothing read for the one
   // before stays on screen.
   switch (route.kind) {
@@ -79,7 +79,7 @@ export function LibraryArea({
       return (
         <>
           <AgentCatalog
-            key={saves}
+            key={Number(fresh)}
             {...common}
             onNew={() => go(NEW_AGENT_PATH)}
             onOpen={(agent) => go(agentPath(agent.id))}
@@ -87,14 +87,15 @@ export function LibraryArea({
           />
           {route.kind !== "agents" && (
             <AgentBuilder
-              key={route.kind === "edit-agent" ? route.agentId : "new"}
+              // Another address, another editor: creating an agent moves from New agent to its own editor.
+              key={JSON.stringify(route)}
               {...common}
               agentId={route.kind === "edit-agent" ? route.agentId : null}
               workspaceName={workspace.name}
               go={go}
               guardLeave={guardLeave}
               onTry={onTryAgent}
-              onSaved={() => setSaves((count) => count + 1)}
+              onSaved={() => setFresh((now) => !now)}
               // Library → Tools is the Owners' (#390): anyone else would land on Page not found.
               canOpenTools={workspace.role === "owner"}
             />

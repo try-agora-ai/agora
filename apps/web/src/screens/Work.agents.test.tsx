@@ -364,11 +364,19 @@ const EDITOR_ROUTES = {
   "/api/agents/skills": { status: 200, body: { skills: [] } },
 };
 
+/** From the home of Work to Library → Agents, a move to another page, which takes the focus to its title (#475). */
+async function openAgents() {
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Agents" })).toHaveFocus());
+}
+
 // fails if: New agent opens anywhere but over the catalog at its own address, closing it leaves the focus off the
 // button that opened it, or reloading does not reopen it (#741)
 it("New agent opens over the catalog at its own address, gives the focus back, and reopens on reload", async () => {
-  window.history.replaceState(null, "", "/library/agents");
-  renderApp(EDITOR_ROUTES, "/library/agents");
+  window.history.replaceState(null, "", "/");
+  renderApp(EDITOR_ROUTES);
+  await openAgents();
   const opener = await screen.findByRole("button", { name: "New agent" });
   opener.focus();
   fireEvent.click(opener);
@@ -393,8 +401,9 @@ it("New agent opens over the catalog at its own address, gives the focus back, a
 // fails if: Edit opens anywhere but over the catalog at the agent's address, or closing it leaves the focus off the
 // button of the row whose menu opened it (#741)
 it("Edit opens over the catalog at the agent's address, and closing gives the focus back to its row", async () => {
-  window.history.replaceState(null, "", "/library/agents");
-  renderApp(EDITOR_ROUTES, "/library/agents");
+  window.history.replaceState(null, "", "/");
+  renderApp(EDITOR_ROUTES);
+  await openAgents();
   const actions = within(await screen.findByRole("listitem", { name: "Atlas" })).getByRole("button", {
     name: "Actions for Atlas",
   });
@@ -408,4 +417,70 @@ it("Edit opens over the catalog at the agent's address, and closing gives the fo
 
   await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
   await waitFor(() => expect(actions).toHaveFocus());
+});
+
+/** Opens the editor of an agent of the catalog from its row's menu. */
+async function editFromRow(name: string) {
+  fireEvent.pointerDown(
+    within(await screen.findByRole("listitem", { name })).getByRole("button", { name: `Actions for ${name}` }),
+    { button: 0, ctrlKey: false },
+  );
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  return screen.findByRole("form", { name: `Edit ${name}` });
+}
+
+// fails if: the catalog under the editor keeps showing what it read before a save, the first time or the next (#741)
+it("each save reads the catalog under the editor again", async () => {
+  const prime: AgentResponse = { ...ATLAS, name: "Atlas Prime", version: 4 };
+  const max: AgentResponse = { ...ATLAS, name: "Atlas Max", version: 5 };
+  window.history.replaceState(null, "", "/library/agents");
+  renderApp(
+    {
+      ...EDITOR_ROUTES,
+      // The catalog, then for each save: the editor, the catalog read again.
+      "/api/agents": [catalog([ATLAS]), catalog([ATLAS]), catalog([prime]), catalog([prime]), catalog([max])],
+      [`/api/agents/${ATLAS.id}/rooms`]: { status: 200, body: { rooms: [], otherRooms: 0 } },
+      [`PUT /api/agents/${ATLAS.id}`]: [
+        { status: 200, body: prime },
+        { status: 200, body: max },
+      ],
+    },
+    "/library/agents",
+  );
+
+  for (const [from, to] of [
+    ["Atlas", "Atlas Prime"],
+    ["Atlas Prime", "Atlas Max"],
+  ] as const) {
+    const form = await editFromRow(from);
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: to } });
+    fireEvent.click(within(form).getByRole("button", { name: "Review changes" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Review changes" })).getByRole("button", { name: "Save" }),
+    );
+
+    expect(await screen.findByRole("listitem", { name: to })).toBeVisible();
+    expect(screen.queryByRole("listitem", { name: from })).toBeNull();
+  }
+});
+
+// fails if: New agent's empty Add capabilities links someone who is not an Owner to Library pages they get Page not
+// found on, or leaves an Owner without the links (#647)
+it.each([
+  ["owner", ["Library → Skills", "Library → Tools"]],
+  ["member", []],
+] as const)("as %s, New agent's empty Add capabilities links to the Library only for an Owner", async (role, links) => {
+  renderApp(
+    { ...EDITOR_ROUTES, "/api/me": { status: 200, body: { user: USER, workspace: { ...WORKSPACE, role } } } },
+    "/library/agents/new",
+  );
+
+  const form = await screen.findByRole("form", { name: "Create new agent" });
+  fireEvent.click(await within(form).findByRole("button", { name: "Add capabilities" }));
+  const catalogDialog = await screen.findByRole("dialog", { name: "Add capabilities" });
+  expect(
+    within(catalogDialog)
+      .queryAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(links);
 });
