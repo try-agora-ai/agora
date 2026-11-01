@@ -356,7 +356,13 @@ async function citedThenUnlinked(deps: TestDeps) {
 }
 
 const foundIn = async (deps: TestDeps, owner: AuthContext, roomId: string) => {
-  const searched = await searchRoomLibrary(deps, owner, { roomId, query: "support plan", topK: 8 });
+  // An admin's link: any agent of the Room searches it, until the Rooms stop choosing Collections (K6).
+  const searched = await searchRoomLibrary(deps, owner, {
+    roomId,
+    agentId: randomUUID(),
+    query: "support plan",
+    topK: 8,
+  });
   return searched.kind === "found" ? searched.hits.map((hit) => hit.documentId).sort() : [];
 };
 

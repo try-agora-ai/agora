@@ -9,15 +9,15 @@ const tool = { status: "active" as const, audienceCollectionId: null, needsRecon
 // reconnecting applies anywhere, or an agent gets a Tool it was not given (#384, P6, P8)
 it.each([
   { name: "audience Workspace, in a Room with no Collection", facts: {}, expected: true },
-  { name: "audience Workspace, in a Room with a Collection", facts: { roomCollectionIds: [B] }, expected: true },
+  { name: "audience Workspace, in a Room with a Collection", facts: { collectionIds: [B] }, expected: true },
   {
     name: "audience A, in a Room with A",
-    facts: { audienceCollectionId: A, roomCollectionIds: [B, A] },
+    facts: { audienceCollectionId: A, collectionIds: [B, A] },
     expected: true,
   },
   {
     name: "audience A, in a Room with B only",
-    facts: { audienceCollectionId: A, roomCollectionIds: [B] },
+    facts: { audienceCollectionId: A, collectionIds: [B] },
     expected: false,
   },
   { name: "audience A, in a Room with no Collection", facts: { audienceCollectionId: A }, expected: false },
@@ -25,18 +25,18 @@ it.each([
   { name: "its Connection needs reconnecting", facts: { needsReconnecting: true }, expected: false },
   { name: "the agent's version does not have it", facts: { agentHasTool: false }, expected: false },
 ])("a Tool $name: $expected", ({ facts, expected }) => {
-  const { roomCollectionIds = [], agentHasTool = true, ...toolFacts } = facts;
-  expect(canUseToolInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, roomCollectionIds })).toBe(expected);
+  const { collectionIds = [], agentHasTool = true, ...toolFacts } = facts;
+  expect(canUseToolInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, collectionIds })).toBe(expected);
 });
 
 // fails if: Room settings shows a Tool filtered without its reason, with the wrong one, or a usable Tool as filtered
 // (#422): the reason comes from the same rule the run uses
 it.each([
   { name: "audience Workspace", facts: {}, expected: null },
-  { name: "audience A, in a Room with A", facts: { audienceCollectionId: A, roomCollectionIds: [A] }, expected: null },
+  { name: "audience A, in a Room with A", facts: { audienceCollectionId: A, collectionIds: [A] }, expected: null },
   {
     name: "audience A, in a Room with B only",
-    facts: { audienceCollectionId: A, roomCollectionIds: [B] },
+    facts: { audienceCollectionId: A, collectionIds: [B] },
     expected: "audience_not_in_room",
   },
   { name: "its Connection needs reconnecting", facts: { needsReconnecting: true }, expected: "needs_reconnecting" },
@@ -48,8 +48,8 @@ it.each([
   { name: "retired", facts: { status: "retired" as const }, expected: "retired" },
   { name: "the agent's version does not have it", facts: { agentHasTool: false }, expected: "not_given" },
 ])("the refusal of a Tool $name in a Room: $expected", ({ facts, expected }) => {
-  const { roomCollectionIds = [], agentHasTool = true, ...toolFacts } = facts;
-  expect(toolRefusalInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, roomCollectionIds })).toBe(expected);
+  const { collectionIds = [], agentHasTool = true, ...toolFacts } = facts;
+  expect(toolRefusalInRoom({ tool: { ...tool, ...toolFacts }, agentHasTool, collectionIds })).toBe(expected);
 });
 
 // fails if: a run of someone without their own account, or with it refused, uses a personal Tool, or one with it is
@@ -63,7 +63,7 @@ it.each([
   const facts = {
     tool: { ...tool, accountMode: "personal" as const },
     agentHasTool: true,
-    roomCollectionIds: [],
+    collectionIds: [],
     ...(requesterAccount === undefined ? {} : { requesterAccount }),
   };
   expect(toolRefusalInRoom(facts)).toBe(expected);
