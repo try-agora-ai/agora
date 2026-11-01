@@ -1,5 +1,5 @@
 import { type AttachmentKind, StoredAttachmentRefs } from "@agora/contracts";
-import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -899,10 +899,18 @@ function toRoomEvent(row: EventRow): RoomEvent {
       throw new Error(`A ${row.type} event has no Collection`);
     }
     const permissionsVersion = field("permissionsVersion");
-    if (typeof permissionsVersion === "number") {
-      return { ...base, type: row.type, payload: { collectionId, name, permissionsVersion } };
-    }
-    return { ...base, type: row.type, payload: { collectionId, name } };
+    // #754: an agent brought it in or took it out; an admin's link has no agent.
+    const agentId = field("agentId");
+    return {
+      ...base,
+      type: row.type,
+      payload: {
+        collectionId,
+        name,
+        ...(typeof permissionsVersion === "number" && { permissionsVersion }),
+        ...(typeof agentId === "string" && { agentId }),
+      },
+    };
   }
   if (isMemberAccessChange(row.type)) {
     const userId = field("userId");
@@ -1198,20 +1206,27 @@ export async function listEvents(
  * #301 (#3, P9): the Collections unlinked from the Room after an agent answered there while they were linked: a
  * `message.posted` by an agent between a `collection.added` and the next `collection.removed` of the same
  * Collection. Each of them still counts in the Room's entry requirement; one linked and unlinked with no answer in
- * between does not. The Collections linked now are not here: `room_collection` says which they are.
+ * between does not. The Collections linked now are not here: `room_collection` says which they are. #754 (ADR-0082):
+ * a Collection an agent brought counts only if that agent answered while it was there; an admin's link, as before,
+ * with any agent's answer.
  */
 export async function findCollectionsAnsweredWith(db: Db | Tx, auth: AuthContext, roomId: string): Promise<string[]> {
   const ofRoom = and(inWorkspace(roomEvent.workspaceId, auth), eq(roomEvent.roomId, roomId));
   const collectionId = sql<string>`${roomEvent.payload}->>'collectionId'`;
+  // `null` for an admin's link, which any agent's answer covers.
+  const agentId = sql<string | null>`${roomEvent.payload}->>'agentId'`;
   const changes = db.$with("collection_changes").as(
     db
       .select({
         collectionId: collectionId.as("collection_id"),
+        agentId: agentId.as("agent_id"),
         type: roomEvent.type,
         seq: roomEvent.seq,
         nextSeq: sql<
           number | null
-        >`lead(${roomEvent.seq}) over (partition by ${collectionId} order by ${roomEvent.seq})`.as("next_seq"),
+        >`lead(${roomEvent.seq}) over (partition by ${collectionId}, ${agentId} order by ${roomEvent.seq})`.as(
+          "next_seq",
+        ),
       })
       .from(roomEvent)
       .where(and(ofRoom, inArray(roomEvent.type, ["collection.added", "collection.removed"]))),
@@ -1226,6 +1241,7 @@ export async function findCollectionsAnsweredWith(db: Db | Tx, auth: AuthContext
         eq(roomEvent.authorType, "agent"),
         gt(roomEvent.seq, changes.seq),
         lt(roomEvent.seq, changes.nextSeq),
+        or(isNull(changes.agentId), sql`${roomEvent.authorId}::text = ${changes.agentId}`),
       ),
     );
   const rows = await db

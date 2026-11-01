@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { setAgentPermission } from "../identity/index.ts";
 import { createCollection, grantAccess, removeCollection } from "../library/index.ts";
 import { archiveAgent } from "./archive-agent.ts";
@@ -170,16 +172,21 @@ it("the agent names only the Collections the person reads, and counts the others
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Product docs");
 });
 
-// fails if: a Collection removed after it was chosen still shows, or keeps the agent from being saved
-it("a Collection removed after it was chosen no longer shows, and an edit without Collections drops it", async () => {
+// fails if: a Collection removed after it was chosen still shows, or keeps the agent from being saved. #754: an
+// active agent's Collection is not removed, so the agent was archived while it was.
+it("a Collection removed while the agent was archived no longer shows, and an edit without Collections drops it", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const sales = await collectionOf(deps, owner.auth, "Sales playbook");
   const docs = await collectionOf(deps, owner.auth, "Product docs");
   const agent = await createAgent(deps, owner.auth, { ...ATLAS, collectionIds: [sales, docs] });
   if (!agent.ok) throw new Error(agent.error.code);
+  const archived = await archiveAgent(deps, owner.auth, agent.value.id);
+  if (!archived.ok) throw new Error(archived.error.code);
   const removed = await removeCollection(deps, owner.auth, sales);
   if (!removed.ok) throw new Error(removed.error.code);
+  const restored = await restoreAgent(deps, owner.auth, agent.value.id, {});
+  if (!restored.ok) throw new Error(restored.error.code);
 
   const shown = await getAgent(deps, owner.auth, agent.value.id);
   const edited = await editAgent(deps, owner.auth, agent.value.id, { ...ATLAS, instructions: "Answer in French." });
@@ -231,4 +238,32 @@ it("the database refuses to change or delete the Collections of a version", asyn
       [agent.value.id],
     ),
   ).rejects.toThrow(/agent_version_collection_agent_version_id_collection_id_key/);
+});
+
+// fails if: a save decides on a Collection a removal in progress is taking away, so the agent is given a Collection
+// that no longer exists (N1 of the review of #753)
+it("a save waits for a removal of the Collection in progress, and then refuses it", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const sales = await collectionOf(deps, owner.auth, "Sales playbook");
+  const agent = await createAgent(deps, owner.auth, ATLAS);
+  if (!agent.ok) throw new Error(agent.error.code);
+  // A removal that took the Collection's row and has not committed yet.
+  const remover = await testWorker().db.$client.connect();
+  let saving: { pending: ReturnType<typeof editAgent> };
+  try {
+    await remover.query("begin");
+    await remover.query("select id from collection where id = $1 for update", [sales]);
+    await remover.query("update collection set status = 'removed', removed_at = now() where id = $1", [sales]);
+
+    saving = await startAndWait(1, () =>
+      editAgent(deps, owner.auth, agent.value.id, { ...ATLAS, collectionIds: [sales] }),
+    );
+    expect(await lockWaiters()).toBe(1);
+    await remover.query("commit");
+  } finally {
+    remover.release();
+  }
+
+  expect(await saving.pending).toEqual({ ok: false, error: { code: "collection_not_found" } });
 });

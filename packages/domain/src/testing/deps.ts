@@ -3,6 +3,7 @@ import { createDevIdentity } from "../adapters/better-auth/dev-identity.ts";
 import type { Deps } from "../deps.ts";
 import type { AgentCollections, AgentSkills, AgentTools } from "../modules/agents/index.ts";
 import { listCredentialOperations, withAgentLibrary } from "../modules/library/index.ts";
+import type { AgentKnowledge } from "../modules/rooms/index.ts";
 import { createRoomReaders } from "../modules/rooms/index.ts";
 import type { Clock } from "../platform/clock.ts";
 import { closeDb, createDb } from "../platform/db/create-db.ts";
@@ -45,6 +46,7 @@ type TestDeps = Deps & {
   /** #644: the Skills of the agent versions, handed in the same way. */
   agentSkills: AgentSkills;
   agentCollections: AgentCollections;
+  agentKnowledge: AgentKnowledge;
   /** #384: the vault as the Run Worker reads a Tool's token from it: the same fake as `connectionCredentials`. */
   toolTokens: FakeConnectionCredentials;
 };

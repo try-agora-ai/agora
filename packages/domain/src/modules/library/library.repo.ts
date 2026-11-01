@@ -4,6 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import { agent } from "../agents/index.ts";
 import { workspaceMember } from "../identity/index.ts";
 import {
   agentVersionCollection,
@@ -210,7 +211,8 @@ export async function countCollectionReach(db: Db | Tx, auth: AuthContext): Prom
     .select({
       id: collection.id,
       peopleWithAccess: countDistinct(collectionGrant.id),
-      roomCount: countDistinct(roomCollection.id),
+      // #754: a Collection two agents brought to one Room is in one Room.
+      roomCount: countDistinct(roomCollection.roomId),
     })
     .from(collection)
     .leftJoin(
@@ -440,4 +442,70 @@ export async function insertVersionCollections(
       createdAt: input.now,
     })),
   );
+}
+
+/**
+ * #754 (ADR-0082): how many active agents know the Collection now, through their current version. Called with the
+ * Collection's row held for its removal: a save of an agent holds the rows of its Collections in share mode, so none
+ * gives it to an agent between this count and the removal.
+ */
+export async function countAgentsKnowing(db: Db | Tx, auth: AuthContext, collectionId: string): Promise<number> {
+  const rows = await db
+    .select({ n: countDistinct(agent.id) })
+    .from(agentVersionCollection)
+    .innerJoin(
+      agent,
+      and(
+        eq(agent.workspaceId, agentVersionCollection.workspaceId),
+        eq(agent.currentVersionId, agentVersionCollection.agentVersionId),
+      ),
+    )
+    .where(
+      and(
+        inWorkspace(agentVersionCollection.workspaceId, auth),
+        eq(agentVersionCollection.collectionId, collectionId),
+        eq(agent.status, "active"),
+      ),
+    );
+  // An aggregate answers one row.
+  return rows.reduce((total, row) => total + row.n, 0);
+}
+
+/**
+ * #754: the Collections of the caller's workspace among `collectionIds`, removed ones included, their rows held in
+ * share mode in the order of their ids until the transaction ends (ADR-0026): a removal of one waits for the save that
+ * gives it to an agent, or finishes first and the save sees it removed.
+ */
+export async function holdCollectionStates(
+  tx: Tx,
+  auth: AuthContext,
+  collectionIds: string[],
+): Promise<Array<{ id: string; name: string; status: string }>> {
+  return tx
+    .select({ id: collection.id, name: collection.name, status: collection.status })
+    .from(collection)
+    .where(and(inWorkspace(collection.workspaceId, auth), inArray(collection.id, collectionIds)))
+    .orderBy(asc(collection.id))
+    .for("share");
+}
+
+/** #754: the Collections of the agent's current version, removed ones included, by id. */
+export async function listAgentCurrentCollectionIds(
+  db: Db | Tx,
+  auth: AuthContext,
+  agentId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ collectionId: agentVersionCollection.collectionId })
+    .from(agentVersionCollection)
+    .innerJoin(
+      agent,
+      and(
+        eq(agent.workspaceId, agentVersionCollection.workspaceId),
+        eq(agent.currentVersionId, agentVersionCollection.agentVersionId),
+      ),
+    )
+    .where(and(inWorkspace(agentVersionCollection.workspaceId, auth), eq(agent.id, agentId)))
+    .orderBy(asc(agentVersionCollection.collectionId));
+  return rows.map((row) => row.collectionId);
 }
