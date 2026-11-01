@@ -186,29 +186,6 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       },
     };
   }
-  // #757: an agent suspended or back, by who changed its knowledge or the access, or by the system.
-  if (event.type === "agent.suspended" || event.type === "agent.reinstated") {
-    if (event.author.type === "agent") throw new Error(`A ${event.type} event has an agent as its author`);
-    const author =
-      event.author.type === "system"
-        ? { type: "system" as const }
-        : { type: event.author.type, id: toPublicId("user", event.author.id) };
-    const agent = { agentId: toPublicId("agent", event.payload.agentId), name: event.payload.name };
-    if (event.type === "agent.reinstated") return { ...header, type: event.type, author, payload: agent };
-    return {
-      ...header,
-      type: event.type,
-      author,
-      payload: {
-        ...agent,
-        collections: event.payload.collections.map((one) => ({
-          collectionId: toPublicId("collection", one.collectionId),
-          name: one.name,
-        })),
-        userIds: event.payload.userIds.map((userId) => toPublicId("user", userId)),
-      },
-    };
-  }
   // #386: the request of an agent's run for a write of a Tool, whole (P3), and what the system writes of it.
   if (event.type === "approval.requested") {
     if (event.author.type !== "agent") throw new Error("An approval.requested event has no agent as its author");
@@ -266,6 +243,27 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
   switch (event.type) {
+    // #757: an agent suspended or back, by who changed its knowledge or the access.
+    case "agent.reinstated":
+      return {
+        ...base,
+        type: event.type,
+        payload: { agentId: toPublicId("agent", event.payload.agentId), name: event.payload.name },
+      };
+    case "agent.suspended":
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          agentId: toPublicId("agent", event.payload.agentId),
+          name: event.payload.name,
+          collections: event.payload.collections.map((one) => ({
+            collectionId: toPublicId("collection", one.collectionId),
+            name: one.name,
+          })),
+          userIds: event.payload.userIds.map((userId) => toPublicId("user", userId)),
+        },
+      };
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
     case "room.archived":
