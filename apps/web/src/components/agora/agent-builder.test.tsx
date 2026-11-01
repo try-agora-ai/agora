@@ -77,6 +77,7 @@ it("New agent: the summary follows the form, and Save creates the agent without 
   expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
   const summary = screen.getByRole("complementary", { name: "Agent summary" });
   expect(within(summary).getByText("Your agent")).toBeVisible();
+  expect(within(summary).getByText("Not chosen")).toBeVisible();
   expect(screen.getByText("People will mention this agent with @name.")).toBeVisible();
 
   type("Name", "  Análise de Mercado ");
@@ -86,6 +87,8 @@ it("New agent: the summary follows the form, and Save creates the agent without 
   fireEvent.change(field("Model"), { target: { value: "gpt-5-mini" } });
   expect(within(summary).getByText("Análise de Mercado")).toBeVisible();
   expect(within(summary).getByText("Reads the market")).toBeVisible();
+  expect(within(summary).getByText("GPT-5 mini")).toBeVisible();
+  expect(within(summary).queryByText("Not chosen")).toBeNull();
   fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
 
   // #649: the new agent stays in its editor, now saved, where Try it in a Room is offered.
@@ -331,7 +334,8 @@ it("leaving without changes does not ask", async () => {
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
-// fails if: the editor of an agent the person may not manage, or that does not exist, shows its fields
+// fails if: the editor of an agent the person may not manage, or that does not exist, shows its fields or leaves no way
+// back to the catalog
 it.each([
   ["may not manage", catalog([{ ...ATLAS, canManage: false }])],
   ["does not exist", catalog([])],
@@ -340,6 +344,8 @@ it.each([
 
   expect(await screen.findByRole("heading", { name: "Agent not found" })).toBeVisible();
   expect(screen.queryByLabelText("Instructions")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Back to agents" }));
+  await waitFor(() => expect(window.location.pathname).toBe("/library/agents"));
 });
 
 const RESEARCH = {
