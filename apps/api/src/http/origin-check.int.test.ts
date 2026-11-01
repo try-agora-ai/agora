@@ -222,6 +222,7 @@ const WRITE_ROUTES = [
   "DELETE /collections/:collectionId/grants/:userId",
   "POST /library/files",
   "POST /library/skills",
+  "POST /library/skills/assist",
   "POST /library/skills/:skillId/archive",
   "POST /library/skills/:skillId/restore",
   "POST /library/connections/start",
