@@ -79,10 +79,13 @@ function lineOf(
   if (event.type === "room.renamed") {
     return { icon: Pencil, text: `${authorName} renamed the Room to ${event.payload.name}` };
   }
+  // #756 (ADR-0082): a Collection an agent brought in, or took out, reads as the agent's, under its own line.
   if (event.type === "collection.added") {
+    if (event.payload.agentId) return { icon: LayersPlus, text: `${agentName} brought ${event.payload.name}` };
     return { icon: LayersPlus, text: `${authorName} added the Collection ${event.payload.name}` };
   }
   if (event.type === "collection.removed") {
+    if (event.payload.agentId) return { icon: LayersMinus, text: `${agentName} took ${event.payload.name} out` };
     return { icon: LayersMinus, text: `${authorName} removed the Collection ${event.payload.name}` };
   }
   const person = event.payload.name;

@@ -4,8 +4,8 @@ import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { LinkableCollection, LinkFailure } from "@/hooks/use-room-collections.ts";
-import type { AddFailure, Candidates } from "@/hooks/use-room-members.ts";
-import { connectionKindsText, itemCountText, listOf } from "@/lib/collections.ts";
+import type { AddFailure, AgentAddFailure, Candidates } from "@/hooks/use-room-members.ts";
+import { connectionKindsText, itemCountText, listOf, namedAndHidden } from "@/lib/collections.ts";
 import type { SettingsStep } from "@/lib/room-settings.ts";
 import { CandidateRow } from "./candidate-row.tsx";
 import { CollectionOption } from "./collection-option.tsx";
@@ -32,8 +32,8 @@ type Props = {
   loadAgents: (signal: AbortSignal) => Promise<AgentResponse[] | string>;
   /** The Room's agents now, as the log has them: one added meanwhile leaves the list without reading it again. */
   agentsInRoom: string[];
-  /** Adds one agent; resolves with the message to show when it was not added, or `null`. */
-  onAddAgent: (agentId: string) => Promise<string | null>;
+  /** Adds one agent; resolves with why it was not added, or `null`. */
+  onAddAgent: (agentId: string) => Promise<AgentAddFailure | null>;
   /** Collections: what the admin may link, or the message to show. */
   loadCollections: (signal: AbortSignal) => Promise<LinkableCollection[] | string>;
   /** The Room's Collections now, as the log has them. */
@@ -318,21 +318,44 @@ function PeopleStep(props: Props) {
   );
 }
 
-/** #17: the catalog's active agents outside the Room, each an Agents / Mention option with what it does. */
+/** #756: "Brings Sales playbook, Product docs": what the agent brings into the Room; `undefined` when nothing. */
+function bringsText(agent: Pick<AgentResponse, "collections" | "hiddenCollectionCount">) {
+  const brought = namedAndHidden(
+    agent.collections.map((collection) => collection.name),
+    agent.hiddenCollectionCount,
+  );
+  return brought.length === 0 ? undefined : `Brings ${brought.join(", ")}`;
+}
+
+/**
+ * #17: the catalog's active agents outside the Room, each an Agents / Mention option with what it brings, or else what
+ * it does. #756 (ADR-0082): an agent whose Collections members of the Room cannot read is refused; the step says who,
+ * names the Collections the admin reads and counts the others, and tells them to ask on the agent's page: the admin
+ * does not ask for them.
+ */
 function AgentsStep(props: Props) {
   const { roomName, query } = props;
   const state = useStep(props.loadAgents, props.onBack, props.agentsInRoom);
   const { loaded, chosen } = state;
+  const [refusal, setRefusal] = useState<{ name: string; failure: Exclude<AgentAddFailure, string> } | null>(null);
   const needle = query.trim().toLowerCase();
   const offered = (loaded ?? []).filter((agent) => !props.agentsInRoom.includes(agent.id));
   const shown = offered.filter((agent) => matches(needle, agent.name, agent.description));
 
   async function add(agentId: string) {
     const failure = await props.onAddAgent(agentId);
-    if (failure !== null) state.setError(failure);
-    return failure === null;
+    if (failure === null) return true;
+    if (typeof failure === "string") state.setError(failure);
+    else {
+      // Nothing to try again until they get access or leave the Room, as a refused Collection.
+      const name = offered.find((agent) => agent.id === agentId)?.name ?? "the agent";
+      setRefusal({ name, failure });
+      state.setChosen((current) => current.filter((each) => each !== agentId));
+    }
+    return false;
   }
 
+  const rest = (refusal?.failure.userIds.length ?? 0) - SHOWN;
   return (
     <StepFrame
       title={`Add agents to ${roomName}`}
@@ -343,6 +366,28 @@ function AgentsStep(props: Props) {
       onBack={props.onBack}
       submitting={state.submitting}
       error={state.error}
+      notice={
+        refusal && (
+          <div role="alert" className="flex flex-col gap-1 rounded-lg border border-border p-4">
+            <p className="font-semibold">{`Can't add ${refusal.name}`}</p>
+            <p>{`These people can't read what ${refusal.name} knows:`}</p>
+            <ul>
+              {refusal.failure.userIds.slice(0, SHOWN).map((userId) => (
+                <li key={userId}>{props.memberName(userId)}</li>
+              ))}
+            </ul>
+            {rest > 0 && <p>{`+${rest} more`}</p>}
+            <p>
+              {`They need access to ${listOf(
+                namedAndHidden(
+                  refusal.failure.collections.map((collection) => collection.name),
+                  refusal.failure.hiddenCollectionCount,
+                ),
+              )}. Each of them can ask the Owners for it on ${refusal.name}'s page, in Library → Agents. Then add ${refusal.name} again.`}
+            </p>
+          </div>
+        )
+      }
       listLabel={`Agents in ${props.workspaceName} workspace`}
       empty={
         loaded === null || shown.length > 0
@@ -352,7 +397,10 @@ function AgentsStep(props: Props) {
             : "No matching agents."
       }
       action={labelOf(chosen.length, "agent", "agents")}
-      onAction={() => void state.addAll(add)}
+      onAction={() => {
+        setRefusal(null);
+        void state.addAll(add);
+      }}
       actionDisabled={chosen.length === 0}
     >
       {shown.map((agent) => (
@@ -370,7 +418,7 @@ function AgentsStep(props: Props) {
               kind="agent"
               state="default"
               name={agent.name}
-              detail={agent.description || agent.model.name}
+              detail={bringsText(agent) ?? (agent.description || agent.model.name)}
             />
             <span className="mr-2 flex size-5 shrink-0 items-center justify-center text-primary" aria-hidden>
               {chosen.includes(agent.id) && <Check className="size-5" />}

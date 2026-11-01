@@ -23,6 +23,14 @@ type Member = RoomResponse["members"][number];
 export type Candidates = { people: RoomCandidatesResponse["people"]; requirement: string[] };
 /** Why a person was not added: the message to show, or the Collections they lost access to after being chosen. */
 export type AddFailure = string | { missing: RoomCandidatesResponse["people"][number]["missingCollections"] };
+
+/**
+ * #756 (ADR-0082): an agent refused because members of the Room cannot read what it knows: who, the Collections the
+ * admin reads by name and the others counted; or the message to show.
+ */
+export type AgentAddFailure =
+  | string
+  | { userIds: string[]; collections: { collectionId: string; name: string }[]; hiddenCollectionCount: number };
 type Agent = RoomResponse["agents"][number];
 /**
  * The Room as opened; one read before #17 has no agents, and one before #310 no member status. #439: its archived
@@ -177,13 +185,17 @@ export function useRoomMembers({ client, room, user, log, failureText, onSignedO
   );
 
   /** Adds one agent; resolves with what to show when it was not added, or `null`. */
-  async function addAgent(agentId: string): Promise<string | null> {
+  async function addAgent(agentId: string): Promise<AgentAddFailure | null> {
     const result = await attempt(`add-agent:${agentId}`, (eventId) =>
       addRoomAgent(client, room.id, { eventId, agentId }),
     );
     if (result.ok) {
       log.record(result.value);
       return null;
+    }
+    if (result.failure === "refused" && result.code === "members_without_access") {
+      const { userIds = [], collections = [], hiddenCollectionCount = 0 } = result;
+      return { userIds, collections, hiddenCollectionCount };
     }
     if (result.failure === "refused") return result.message;
     if (result.failure === "unauthenticated") {

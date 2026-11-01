@@ -1,4 +1,4 @@
-import type { AgentResponse } from "@agora/contracts";
+import { AgentAccessRequestBody, type AgentResponse } from "@agora/contracts";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
@@ -236,4 +236,95 @@ it("leaving the page cancels the reading of the agent", async () => {
 
   cleanup();
   expect(api.signals[index]?.aborted).toBe(true);
+});
+
+// #756 (ADR-0082): the agent's Knowledge, and Request access for who does not read all of it.
+const REQUEST = `POST /api/agents/${ID}/access-requests`;
+const knowing = (hiddenCollectionCount: number) => ({
+  status: 200,
+  body: {
+    ...ATLAS,
+    collections: [{ id: "collection_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1", name: "Sales playbook" }],
+    hiddenCollectionCount,
+  },
+});
+const knowledge = () => within(screen.getByRole("tabpanel", { name: "Info" }));
+
+// fails if: Knowledge leaves out a Collection the person reads, or offers Request access to who reads them all
+it("Knowledge names the Collections the agent knows, without Request access for who reads them all", async () => {
+  renderPage({ [`/api/agents/${ID}`]: knowing(0) });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "Knowledge" })).toBeVisible();
+  expect(knowledge().getByText("Sales playbook")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Request access" })).toBeNull();
+  expect(screen.queryByText(/you can't read/)).toBeNull();
+});
+
+// fails if: the Collections the person cannot read are not counted, Request access does not ask the API with an
+// eventId, or the page does not say the Owners were emailed about how many
+it("Request access asks the Owners for the Collections the person can't read, and says it was requested", async () => {
+  const { api } = renderPage({
+    [`/api/agents/${ID}`]: knowing(2),
+    [REQUEST]: { status: 201, body: { hiddenCollectionCount: 2 } },
+  });
+
+  expect(
+    await screen.findByText("2 Collections you can't read. Ask the Owners for access to use Atlas in your Rooms."),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Requested. We emailed the Owners about the 2 Collections you can't read.",
+  );
+  expect(screen.queryByRole("button", { name: "Request access" })).toBeNull();
+  expect(api.requests.filter((call) => call === REQUEST)).toHaveLength(1);
+  expect(api.bodies.at(-1)).toEqual({ eventId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+});
+
+// fails if: trying again after an unknown answer sends a new eventId (emailing the Owners twice), a refusal keeps its
+// eventId, the refusal's message is not shown, or one Collection reads in the plural
+it("Request access tried again after a failure keeps its eventId, and a refusal says why", async () => {
+  const nothing = {
+    status: 409,
+    body: {
+      type: "about:blank",
+      status: 409,
+      code: "nothing_to_request",
+      title: "Nothing to request",
+      detail: "You can already read everything this agent knows.",
+    },
+  };
+  const { api } = renderPage({
+    [`/api/agents/${ID}`]: knowing(1),
+    [REQUEST]: [new TypeError("Failed to fetch"), nothing, { status: 200, body: { hiddenCollectionCount: 1 } }],
+  });
+  const button = await screen.findByRole("button", { name: "Request access" });
+  expect(
+    screen.getByText("1 Collection you can't read. Ask the Owners for access to use Atlas in your Rooms."),
+  ).toBeVisible();
+
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach Agora.");
+  fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert")).toHaveTextContent("You can already read everything this agent knows."),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Request access" }));
+
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Requested. We emailed the Owners about the 1 Collection you can't read.",
+  );
+  expect(screen.queryByRole("alert")).toBeNull();
+  const [first, second, third] = api.bodies.map((body) => AgentAccessRequestBody.parse(body).eventId);
+  expect(second).toBe(first);
+  expect(third).not.toBe(second);
+});
+
+// fails if: a 401 on Request access does not sign the person out
+it("a 401 on Request access signs the person out", async () => {
+  renderPage({ [`/api/agents/${ID}`]: knowing(1), [REQUEST]: problem(401) });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Request access" }));
+
+  await waitFor(() => expect(calls).toEqual(["signed out"]));
 });
