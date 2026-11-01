@@ -124,7 +124,7 @@ export function CapabilitiesBlock({
   }
 
   const buttons = (
-    <div className="flex flex-wrap items-center justify-center gap-2">
+    <div className={cn("flex items-center gap-2", chosen.length > 0 ? "shrink-0" : "flex-wrap justify-center")}>
       <Button type="button" onClick={() => setAdding(true)} disabled={disabled || reading}>
         <Grid2x2Plus aria-hidden />
         Add capabilities
@@ -311,7 +311,7 @@ function AddCapabilitiesDialog({
           key={value}
           type="button"
           size="sm"
-          variant={filter === value ? "secondary" : "ghost"}
+          variant={filter === value ? "secondary" : "outline"}
           aria-pressed={filter === value}
           onClick={() => setFilter(value)}
         >
