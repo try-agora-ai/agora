@@ -803,6 +803,30 @@ it("lines that take their height while the older page loads keep the message rea
   expect(box.scrollTop).toBe(1390);
 });
 
+// fails if: the spacer or a day separator takes the guessed height of a line (#468), which moves the message read once
+// they show after a jump to the top
+it("only messages take a guessed height: the spacer above them and their day do not", async () => {
+  renderRoom({ [EVENTS]: page([message(3, BEA_ID, "third")], 3) });
+  await screen.findByText("third");
+  const conversation = screen.getByRole("log", { name: "Conversation" });
+  const notLines = [...conversation.querySelectorAll(":scope > [data-not-a-line]")];
+
+  expect(notLines).toHaveLength(2);
+  expect(notLines[0]).toHaveAttribute("aria-hidden", "true");
+  expect(notLines[0]).toBeEmptyDOMElement();
+  expect(notLines[1]).toContainElement(within(conversation).getByRole("separator"));
+  expect(screen.getByRole("article").closest("[data-not-a-line]")).toBeNull();
+});
+
+// fails if: an empty Room gets a spacer beside its start, which would share the room the start fills
+it("an empty Room has nothing beside its start that is not a line", async () => {
+  renderRoom({ [EVENTS]: EMPTY });
+  await screen.findByRole("heading", { level: 2, name: "This is the start of Product launch" });
+
+  const conversation = screen.getByRole("log", { name: "Conversation" });
+  expect(conversation.querySelectorAll(":scope > [data-not-a-line]")).toHaveLength(0);
+});
+
 // fails if: someone 48 px from the end, already reading above it, is taken to the end by a change of height (#469)
 it("48 px from the end, a change of height leaves the conversation where it is", async () => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
