@@ -980,7 +980,7 @@ model {
   agora.connectors -> agora.core.ingest 'remove o data source de uma Connection removida, com cada documento, e o documento de um arquivo removido, com versão (#316, ADR-0061)'
   agora.upsertQueue -> agora.core.ingest 'upsert com novas tentativas'
   agora.upsertQueue -[dados]-> agora.blob 'payload dos documentos'
-  agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção e o de cada leitura das raízes do Notion, na task queue connectors (ADR-0049)'
+  agora.connectors -[async]-> temporal 'inicia o workflow de sync de cada seleção, na task queue connectors (ADR-0049), e o de cada leitura das raízes do Notion, na task queue connectors-roots (ADR-0085)'
 
   agora.core.ingest -> llm 'embeddings'
   agora.core.ingest -> agora.core.index 'trechos e nós'

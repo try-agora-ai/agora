@@ -88,7 +88,7 @@ deployment {
           description 'Cofre privado na porta 3200, banco agora_credentials, chave do ambiente (ADR-0043). Dorme sem uso. Upload do contexto rust/; automação na #600.'
         }
         connectors = instanceOf agora.connectors {
-          description 'HTTP privado na porta 3300, banco agora_connectors; workers connectors e upsert-queue no Temporal Cloud. Não dorme por causa do long-poll.'
+          description 'HTTP privado na porta 3300, banco agora_connectors; workers connectors, connectors-roots e upsert-queue no Temporal Cloud, numa conexão só. Não dorme por causa do long-poll.'
         }
         qdrant = instanceOf agora.qdrant {
           description 'qdrant/qdrant:v1.19.2, volume em /qdrant/storage, API key e gRPC privado na porta 6334; sem domínio público.'

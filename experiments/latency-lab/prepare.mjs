@@ -1,11 +1,10 @@
 import {
-  agentSkills,
-  agentTools,
   closeDb,
   createAgent,
   createJsonLogger,
   createWorkspaceWithDefaultRoom,
   resolveViewer,
+  withAgentLibrary,
 } from "@agora/domain";
 import { chromium } from "@playwright/test";
 import { loadConfig } from "../../apps/api/src/config.ts";
@@ -99,7 +98,7 @@ export async function prepare(scope, { output, counts, streamLifetimeMs }) {
     people.push({ id: userId, cookies });
   }
   const agent = checked(
-    await createAgent({ ...deps, agentTools, agentSkills }, owner, {
+    await createAgent(withAgentLibrary(deps), owner, {
       name: "Atlas",
       description: "Latency probe",
       instructions: "Answer immediately in one sentence.",
