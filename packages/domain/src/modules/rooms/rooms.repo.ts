@@ -899,10 +899,18 @@ function toRoomEvent(row: EventRow): RoomEvent {
       throw new Error(`A ${row.type} event has no Collection`);
     }
     const permissionsVersion = field("permissionsVersion");
-    if (typeof permissionsVersion === "number") {
-      return { ...base, type: row.type, payload: { collectionId, name, permissionsVersion } };
-    }
-    return { ...base, type: row.type, payload: { collectionId, name } };
+    // #754: an agent brought it in or took it out; an admin's link has no agent.
+    const agentId = field("agentId");
+    return {
+      ...base,
+      type: row.type,
+      payload: {
+        collectionId,
+        name,
+        ...(typeof permissionsVersion === "number" && { permissionsVersion }),
+        ...(typeof agentId === "string" && { agentId }),
+      },
+    };
   }
   if (isMemberAccessChange(row.type)) {
     const userId = field("userId");
