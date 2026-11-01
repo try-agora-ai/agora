@@ -65,6 +65,21 @@ async function skillOf(deps: TestDeps, owner: AuthContext, fields: Partial<typeo
   return created.value.id;
 }
 
+// fails if: a run of an agent without Skills fails, or tells the model it has some
+it("a run of an agent without Skills has no section of Skills", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas what did customers say?");
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+  if (!run) throw new Error("no run was queued");
+  const runtime = new FakeAgentRuntime().willReply("Exports.");
+
+  await generate(deps, runtime, owner, run.runId);
+
+  const prompt = String(runtime.calls[0]?.systemPrompt);
+  expect(prompt).toContain("Answer in one sentence.");
+  expect(prompt).not.toContain("Skills you have");
+});
+
 // fails if: the Skill's instructions do not reach the model, come before the agent's, lose the name or "when to use",
 // or the run does not log how many Skills it used, or logs their text
 it("a run gets the instructions of its agent's Skill after the agent's, and logs how many Skills it used", async () => {

@@ -55,15 +55,12 @@ async function readSkills(db: Db | Tx, auth: AuthContext, where = sql`true`): Pr
     .where(and(inWorkspace(skill.workspaceId, auth), where))
     .orderBy(asc(sql`lower(${skill.name})`), asc(skill.id));
   const versionIds = rows.map((row) => row.versionId);
-  const toolIds = new Map<string, string[]>(versionIds.map((id) => [id, []]));
-  if (versionIds.length > 0) {
-    const tools = await db
-      .select({ versionId: skillVersionTool.skillVersionId, id: skillVersionTool.toolId })
-      .from(skillVersionTool)
-      .where(and(inWorkspace(skillVersionTool.workspaceId, auth), inArray(skillVersionTool.skillVersionId, versionIds)))
-      .orderBy(asc(skillVersionTool.toolId));
-    for (const row of tools) toolIds.get(row.versionId)?.push(row.id);
-  }
+  // An empty list reads nothing: `inArray` of none is false.
+  const tools = await db
+    .select({ versionId: skillVersionTool.skillVersionId, id: skillVersionTool.toolId })
+    .from(skillVersionTool)
+    .where(and(inWorkspace(skillVersionTool.workspaceId, auth), inArray(skillVersionTool.skillVersionId, versionIds)))
+    .orderBy(asc(skillVersionTool.toolId));
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -78,7 +75,7 @@ async function readSkills(db: Db | Tx, auth: AuthContext, where = sql`true`): Pr
       instructions: row.instructions,
       createdBy: row.editedBy,
       createdAt: row.editedAt,
-      toolIds: toolIds.get(row.versionId) ?? [],
+      toolIds: tools.filter((tool) => tool.versionId === row.versionId).map((tool) => tool.id),
     },
   }));
 }
