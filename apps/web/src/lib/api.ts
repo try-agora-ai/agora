@@ -867,15 +867,9 @@ type AgentField = keyof AgentBody;
 /** A change the API refused, with the field it is about (`null` when it is about no field) and the message to show. */
 export type AgentRefusal = { ok: false; failure: "refused"; field: AgentField | null; message: string };
 
-const AGENT_FIELDS: readonly AgentField[] = [
-  "name",
-  "description",
-  "instructions",
-  "model",
-  "toolIds",
-  "skillIds",
-  "collectionIds",
-];
+const AGENT_FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model", "toolIds", "skillIds"];
+// #756: a refusal of the Collections shows in Capabilities and knowledge.
+const REFUSABLE_FIELDS: readonly AgentField[] = [...AGENT_FIELDS, "collectionIds"];
 
 async function agentChange(
   request: () => Promise<Response>,
@@ -893,7 +887,7 @@ async function agentChange(
     if (!problem.success) return { ok: false, failure: "unexpected" };
     // The field errors start with the field (`name: …`), as the API writes them for the contract and the name.
     const [, prefix, message] = /^(\w+): (.*)$/.exec(problem.data.detail ?? "") ?? [];
-    const field = AGENT_FIELDS.find((known) => known === prefix);
+    const field = REFUSABLE_FIELDS.find((known) => known === prefix);
     if (field !== undefined && message !== undefined) return { ok: false, failure: "refused", field, message };
     return { ok: false, failure: "refused", field: null, message: problem.data.detail ?? problem.data.title };
   }
