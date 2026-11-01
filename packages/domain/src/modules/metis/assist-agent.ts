@@ -11,9 +11,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { listSupportedModels } from "../agents/index.ts";
-import { findAgentManager } from "../identity/index.ts";
-import { listAgentSkillChoices, listAgentToolChoices, listCollections } from "../library/index.ts";
-import { canManageAgents } from "../policy/index.ts";
+import { listCollections, listMetisChoices } from "../library/index.ts";
 import { ASK_TTL_SECONDS, answerKey, askKey } from "./agent-assists.ts";
 
 // #761, ADR-0083: the API's half of Metis in the agent's editor. Metis sees what the person may choose, suggests and
@@ -48,6 +46,8 @@ Answer with one JSON object and nothing else: {"text": "<what you tell the perso
 Each suggestion is the new value of one field, whole: {"field": "instructions" | "name" | "description" | "model", "value": "<text>"} or {"field": "toolIds" | "skillIds" | "collectionIds", "value": ["<id>", ...]}.
 A name has at most 30 characters and no @; a description at most 160; instructions at most 20,000.`;
 
+type SkillChoice = { id: string; name: string; description: string };
+
 /** The person's lists, by bare id, and how each is shown to the model, by public id. */
 type Choices = {
   models: Set<string>;
@@ -55,16 +55,12 @@ type Choices = {
   prompt: string;
 };
 
-async function choicesOf(deps: Pick<Deps, "db" | "modelProviders">, auth: AuthContext): Promise<Choices> {
-  const [models, tools, skills, { collections }] = await Promise.all([
-    listSupportedModels(deps, auth),
-    listAgentToolChoices(deps, auth),
-    listAgentSkillChoices(deps, auth),
-    listCollections(deps, auth),
-  ]);
-  // The person may manage agents, checked before: the choices are theirs to read.
-  const toolList = tools.ok ? tools.value : [];
-  const skillList = skills.ok ? skills.value : [];
+async function choicesOf(
+  deps: Pick<Deps, "db" | "modelProviders">,
+  auth: AuthContext,
+  { tools: toolList, skills: skillList }: { tools: Array<{ id: string; name: string }>; skills: SkillChoice[] },
+): Promise<Choices> {
+  const [models, { collections }] = await Promise.all([listSupportedModels(deps, auth), listCollections(deps, auth)]);
   const lists = {
     models: models.map((model) => ({ id: model.id, name: model.name })),
     tools: toolList.map((tool) => ({ id: toPublicId("tool", tool.id), name: tool.name })),
@@ -100,14 +96,13 @@ const draftPrompt = (draft: Draft) =>
   });
 
 /** The model's answer as JSON, also inside a fenced block; otherwise its text alone, with no suggestion. */
-function answerOf(reply: string): { text: string; suggestions: unknown[] } {
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(reply)?.[1] ?? reply;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(fenced);
-  } catch {
-    return { text: reply, suggestions: [] };
-  }
+async function answerOf(reply: string): Promise<{ text: string; suggestions: unknown[] }> {
+  // A fenced block: the lines between its first line ("```json") and its closing fence.
+  const body = reply.startsWith("```") ? reply.slice(reply.indexOf("\n") + 1, reply.lastIndexOf("```")) : reply;
+  // Text that is not JSON reads as no answer of ours.
+  const parsed: unknown = await Promise.resolve()
+    .then(() => JSON.parse(body))
+    .catch(() => undefined);
   const answer = MetisAnswer.safeParse(parsed);
   return answer.success ? answer.data : { text: reply, suggestions: [] };
 }
@@ -151,11 +146,11 @@ export async function assistAgent(
   auth: AuthContext,
   input: AssistInput,
 ): Promise<Result<{ text: string; suggestions: Suggestion[] }, AssistError>> {
-  const person = await findAgentManager(deps.db, auth);
-  // Who may not edit agents is answered as for nothing there.
-  if (!person || !canManageAgents(person)) return err({ code: "not_found" });
+  const offered = await listMetisChoices(deps, auth);
+  // Who may not create agents is answered as for nothing there.
+  if (!offered.ok) return err({ code: "not_found" });
   const log = { userId: toPublicId("user", auth.userId), target: "agent" };
-  const choices = await choicesOf(deps, auth);
+  const choices = await choicesOf(deps, auth, offered.value);
   // The workspace's first model; the lists are the person's, the model is the workspace's.
   const [model] = choices.models;
   if (model === undefined) {
@@ -175,11 +170,11 @@ export async function assistAgent(
   const taken = await deps.redis.take(answerKey(ask));
   // An ask the Run Worker never took leaves now, not when its time runs out.
   await deps.redis.take(askKey(ask));
-  if (taken === null || taken === "") {
+  if (!taken) {
     deps.logger.info("metis assist", { ...log, outcome: answered ? "unavailable" : "worker_unavailable" });
     return err({ code: "agent_assist_unavailable" });
   }
-  const answer = answerOf(taken);
+  const answer = await answerOf(taken);
   const { kept, dropped } = checked(answer.suggestions, choices);
   deps.logger.info("metis assist", { ...log, outcome: "answered", suggestions: kept.length, dropped });
   return ok({ text: answer.text, suggestions: kept });

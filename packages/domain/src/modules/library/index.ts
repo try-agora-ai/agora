@@ -43,6 +43,7 @@ export { listRoomCollections } from "./list-room-collections.ts";
 export { listSkills } from "./list-skills.ts";
 export { listToolCatalog } from "./list-tool-catalog.ts";
 export { listTools } from "./list-tools.ts";
+export { listMetisChoices } from "./metis-choices.ts";
 export { openCitedFile } from "./open-cited-file.ts";
 export {
   disconnectOwnToolAccount,

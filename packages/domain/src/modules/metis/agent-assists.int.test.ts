@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { AgentReply, AgentRuntime, AgentRuntimeInput, AgentUsage } from "../../ports/agent-runtime.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
-import { ASK_TTL_SECONDS, answerKey, askKey, writeAgentAssist } from "./agent-assists.ts";
+import { ASK_TTL_SECONDS, writeAgentAssist } from "./agent-assists.ts";
 
 // #761, ADR-0083: the Run Worker's half of Metis in the agent's editor: one call to the model, within its ceiling of
 // tokens, and the answer left next to the ask only while the API waits for it.
@@ -31,6 +31,9 @@ function modelAnswering(reply: AgentReply) {
 }
 
 const ask = { workspaceId: "w1", userId: "u1", requestId: "q1" };
+// ADR-0084: the keys are bound to the workspace and the person who asked, besides the ask's own id.
+const ASK_KEY = "agent-assist:w1:u1:q1";
+const ANSWER_KEY = "agent-assist:w1:u1:q1:result";
 const stored = JSON.stringify({ model: "test-small", systemPrompt: "You are Metis.", messages: ["[Person]: hi"] });
 
 /** Valkey connected, as the Run Worker's is before it takes a task. */
@@ -42,8 +45,8 @@ async function connectedDeps() {
 
 /** The ask left in Valkey as the API leaves it, with the empty mark where the answer goes. */
 async function asked(deps: ReturnType<typeof makeTestDeps>) {
-  await deps.redis.putExpiring(askKey(ask), stored, ASK_TTL_SECONDS);
-  await deps.redis.putExpiring(answerKey(ask), "", ASK_TTL_SECONDS);
+  await deps.redis.putExpiring(ASK_KEY, stored, ASK_TTL_SECONDS);
+  await deps.redis.putExpiring(ANSWER_KEY, "", ASK_TTL_SECONDS);
 }
 
 // fails if: the model may be called again, a call past the ceiling of tokens does not end the reply, the answer is not
@@ -56,8 +59,8 @@ it("the model is called once, a call past 8,000 tokens ends the reply, and the t
   await writeAgentAssist({ redis: deps.redis, agentRuntime: model.runtime }, ask);
 
   expect(model.heard).toEqual({ afterSmallCall: true, afterLargeCall: false, mayCallAgain: false });
-  expect(await deps.redis.take(answerKey(ask))).toBe("Here is a start.");
-  expect(await deps.redis.take(askKey(ask))).toBeNull();
+  expect(await deps.redis.take(ANSWER_KEY)).toBe("Here is a start.");
+  expect(await deps.redis.take(ASK_KEY)).toBeNull();
 });
 
 // fails if: a reply stopped by the ceiling, or one cut short, leaves an answer
@@ -70,7 +73,7 @@ it.each<AgentReply>([
 
   await writeAgentAssist({ redis: deps.redis, agentRuntime: modelAnswering(reply).runtime }, ask);
 
-  expect(await deps.redis.take(answerKey(ask))).toBe("");
+  expect(await deps.redis.take(ANSWER_KEY)).toBe("");
 });
 
 // fails if: an ask already gone, as one the API stopped waiting for, still calls the model
@@ -88,5 +91,5 @@ it("an ask that is gone does not call the model", async () => {
   await writeAgentAssist({ redis: deps.redis, agentRuntime: runtime }, ask);
 
   expect(called).toBe(false);
-  expect(await deps.redis.take(answerKey(ask))).toBeNull();
+  expect(await deps.redis.take(ANSWER_KEY)).toBeNull();
 });

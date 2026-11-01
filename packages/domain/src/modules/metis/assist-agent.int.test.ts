@@ -114,7 +114,10 @@ it("the suggestions keep only what the person may choose, and the model is shown
     }),
   );
 
-  const answer = await assistAgent(deps, member.auth, asking);
+  const answer = await assistAgent(deps, member.auth, {
+    ...asking,
+    draft: { ...emptyDraft, toolIds: [linear], skillIds: [research], collectionIds: [product] },
+  });
 
   expect(answer).toEqual({
     ok: true,
@@ -129,8 +132,24 @@ it("the suggestions keep only what the person may choose, and the model is shown
       ],
     },
   });
+  expect(deps.agentAssistant.requests).toEqual([
+    { workspaceId: member.auth.workspaceId, userId: member.auth.userId, requestId: expect.any(String) },
+  ]);
+  expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
+    expect.objectContaining({ suggestions: 5, dropped: 6 }),
+  ]);
   const [call] = deps.metisModel.calls;
   expect(call?.model).toBe("test-small");
+  // The lists by public id, with names, a Skill's description, and the draft's ids public too.
+  expect(call?.systemPrompt).toContain('{"id":"test-small","name":"Test small"}');
+  expect(call?.systemPrompt).toContain(`{"id":"${toPublicId("tool", linear)}","name":"Linear"}`);
+  expect(call?.systemPrompt).toContain(
+    `{"id":"${toPublicId("skill", research)}","name":"Research","description":"Research skill"}`,
+  );
+  expect(call?.systemPrompt).toContain(`{"id":"${toPublicId("collection", product)}","name":"Product docs"}`);
+  expect(call?.systemPrompt).toContain(
+    `"toolIds":["${toPublicId("tool", linear)}"],"skillIds":["${toPublicId("skill", research)}"],"collectionIds":["${toPublicId("collection", product)}"]`,
+  );
   expect(call?.maxOutputTokens).toBe(8_000);
   expect(call?.messages).toEqual(["[Person]: zqask a pricing agent"]);
   expect(call?.systemPrompt).toContain(toPublicId("collection", product));
@@ -213,11 +232,16 @@ it("without a model in the workspace, Metis is unavailable and the Run Worker is
   ]);
 });
 
-// fails if: an answer in a fenced block loses its suggestions, or one that is not JSON is lost instead of read as text
+const ANSWER = '{"text": "Fenced.", "suggestions": [{"field": "name", "value": "Pricing"}]}';
+
+// fails if: an answer in a fenced block, with its language or not, loses its suggestions, one that is not JSON or not of
+// our shape is lost instead of read as text, or text around a fence is taken for the answer
 it.each([
-  ['```json\n{"text": "Fenced.", "suggestions": [{"field": "name", "value": "Pricing"}]}\n```', "Fenced.", 1],
+  [`\`\`\`json\n${ANSWER}\n\`\`\``, "Fenced.", 1],
+  [`\`\`\`\n${ANSWER}\n\`\`\``, "Fenced.", 1],
   ["Just a sentence, no JSON.", "Just a sentence, no JSON.", 0],
   ['{"suggestions": []}', '{"suggestions": []}', 0],
+  [`Sure:\n\`\`\`json\n${ANSWER}\n\`\`\``, `Sure:\n\`\`\`json\n${ANSWER}\n\`\`\``, 0],
 ])("the answer %j reads as text %j with %i suggestions", async (reply, text, count) => {
   const deps = withServer();
   const owner = await ownerOfNewWorkspace(deps, ada);
@@ -227,12 +251,17 @@ it.each([
 
   expect(answer.ok && answer.value.text).toBe(text);
   expect(answer.ok && answer.value.suggestions.length).toBe(count);
+  // An answer read as text has no suggestion to drop.
+  expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
+    expect.objectContaining({ suggestions: count, dropped: 0 }),
+  ]);
 });
 
 // fails if: a Run Worker that does not answer is told as anything but unavailable, or logged as the model's failure
 it("a Run Worker that does not answer makes Metis unavailable, logged as such", async () => {
   const deps = withServer();
   const owner = await ownerOfNewWorkspace(deps, ada);
+  deps.metisModel.willReply("never asked");
   deps.agentAssistant.willNotAnswer();
 
   const answer = await assistAgent(deps, owner.auth, asking);
@@ -241,6 +270,7 @@ it("a Run Worker that does not answer makes Metis unavailable, logged as such", 
   expect(deps.logger.lines.filter((line) => line.msg === "metis assist")).toEqual([
     expect.objectContaining({ outcome: "worker_unavailable" }),
   ]);
+  expect(deps.metisModel.calls).toEqual([]);
 });
 
 // fails if: the model is not given Metis's instructions first, a turn of Metis is labelled as the person's, an empty
