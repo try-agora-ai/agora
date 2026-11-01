@@ -84,7 +84,8 @@ it("leaving the agent editor cancels its model and Tool-choice readings", async 
     },
     "/library/agents",
   );
-  fireEvent.click(await screen.findByRole("button", { name: "New agent" }));
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "New agent" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "From scratch" }));
   await waitFor(() => expect(api.requests).toContain("GET /api/agents/tools"));
   const signals = ["GET /api/agents/models", "GET /api/agents/tools"].map(
     (url) => api.signals[api.requests.indexOf(url)],

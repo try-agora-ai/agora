@@ -71,6 +71,8 @@ type Common = {
 type Props = Common & {
   /** `null` creates an agent; an id edits that agent. */
   agentId: string | null;
+  /** #763: a new agent opens on Metis (New agent ▾ With Metis), or on the form (From scratch). */
+  withMetis: boolean;
 };
 
 // The text fields; the Tools (#390), the Skills (#645) and the Collections (#756) are picked in Capabilities and
@@ -96,7 +98,7 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
  * the right, Cancel and Review changes at the foot. The agent is read from the catalog, which says who may create and manage it; anyone else reads
  * Agent not found, as the API would answer them.
  */
-export function AgentBuilder({ agentId, ...common }: Props) {
+export function AgentBuilder({ agentId, withMetis, ...common }: Props) {
   const { client, failureText, onSignedOut, go } = common;
   const [opened, setOpened] = useState<{ agent: AgentResponse | null } | "not-found" | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -139,7 +141,7 @@ export function AgentBuilder({ agentId, ...common }: Props) {
           )}
         </EditorLayout>
       ) : (
-        <BuilderForm {...common} agent={opened.agent} />
+        <BuilderForm {...common} agent={opened.agent} withMetis={withMetis} />
       )}
     </EditorSurface>
   );
@@ -157,7 +159,8 @@ function BuilderForm({
   banner,
   onTry,
   onSaved,
-}: Common & { agent: AgentResponse | null }) {
+  withMetis,
+}: Common & { agent: AgentResponse | null; withMetis: boolean }) {
   const initial = draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
@@ -225,6 +228,13 @@ function BuilderForm({
       else setModelsError(failureText(result.failure));
     },
   );
+
+  // #763: From scratch puts the cursor in the name, once the editor gave its title the focus as it opened; With Metis,
+  // Metis's tab gives its composer the focus, and an edit keeps it on the title.
+  const startsFromScratch = agent === null && !withMetis;
+  useEffect(() => {
+    if (startsFromScratch) document.getElementById("agent-name")?.focus();
+  }, [startsFromScratch]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -505,8 +515,8 @@ function BuilderForm({
     <EditorLayout
       title={title}
       banner={banner}
-      // #762: Metis first; a new agent opens on it, ready to write to it.
-      openTab={agent === null ? "Metis" : "Summary"}
+      // #762: Metis first; a new agent With Metis opens on it, ready to write to it (#763).
+      openTab={withMetis ? "Metis" : "Summary"}
       tabs={[
         { label: "Metis", content: <MetisTab conversation={metis} viewOf={viewOf} onApply={apply} /> },
         {
