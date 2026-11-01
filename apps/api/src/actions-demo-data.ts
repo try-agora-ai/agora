@@ -1,8 +1,6 @@
 import {
   addRoomAgent,
   addRoomMember,
-  agentSkills,
-  agentTools,
   createAgent,
   createCollection,
   createRoom,
@@ -13,6 +11,7 @@ import {
   listAgents,
   listCollections,
   listRooms,
+  withAgentLibrary,
 } from "@agora/domain";
 import { seedDemoData } from "./demo-data.ts";
 import { messageEventId } from "./sample-data.ts";
@@ -59,7 +58,7 @@ export async function seedActionsDemoData(deps: Deps): Promise<void> {
   if (!linked.ok && linked.error.code !== "collection_already_in_room") {
     throw new Error(`The actions' Collection link was refused: ${linked.error.code}`);
   }
-  const withTools = { ...deps, agentTools, agentSkills };
+  const withTools = withAgentLibrary(deps);
   const agentIds = [atlasId];
   for (const [name, instructions] of [
     ["Analista", "You are Analista. Compute the requested number and post it in this Room."],

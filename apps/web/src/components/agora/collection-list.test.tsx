@@ -91,12 +91,12 @@ it("removing a Collection in use shows the number of Rooms and does not remove i
   });
 
   const dialog = await chooseRemove("Product docs");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Remove collection" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
     "Product docs is in 2 Rooms, so it wasn't removed. Take it out of these Rooms first, then try again.",
   );
-  expect(within(dialog).queryByRole("button", { name: "Remove collection" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Remove" })).toBeNull();
   // Cancel turned into Close, beside the X.
   expect(within(dialog).getAllByRole("button", { name: "Close" })).toHaveLength(2);
   fireEvent.keyDown(dialog, { key: "Escape" });
@@ -116,7 +116,7 @@ it("removing a Collection in use without the number of Rooms says it is in Rooms
   });
 
   const dialog = await chooseRemove("Product docs");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Remove collection" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
 
   expect(await within(dialog).findByRole("alert")).toHaveTextContent(
     "Product docs is in Rooms, so it wasn't removed. Take it out of these Rooms first, then try again.",
@@ -210,7 +210,7 @@ it("removing a Collection in no Room takes it off the list", async () => {
   });
 
   const dialog = await chooseRemove("Board materials");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Remove collection" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(names()).toEqual(["Product docs"]);
 });

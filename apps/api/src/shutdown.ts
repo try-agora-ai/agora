@@ -15,7 +15,7 @@ function closeServer(server: Server): Promise<void> {
  */
 async function shutdown(
   server: Server,
-  deps: Pick<Deps, "db" | "redis" | "logger" | "runLauncher" | "toolOperations">,
+  deps: Pick<Deps, "db" | "redis" | "logger" | "runLauncher" | "toolOperations" | "draftRewriter">,
 ): Promise<number> {
   let failed = false;
   const report = (dependency: string) => (error: unknown) => {
@@ -30,6 +30,7 @@ async function shutdown(
     deps.redis.close().catch(report("redis")),
     deps.runLauncher.close().catch(report("temporal")),
     deps.toolOperations.close().catch(report("temporal")),
+    deps.draftRewriter.close().catch(report("temporal")),
   ]);
   return failed ? 1 : 0;
 }
@@ -49,7 +50,7 @@ const nodeTimer: StartTimer = (ms, onExpire) => {
  */
 export function createShutdown(
   server: Server,
-  deps: Pick<Deps, "db" | "redis" | "logger" | "runLauncher" | "toolOperations">,
+  deps: Pick<Deps, "db" | "redis" | "logger" | "runLauncher" | "toolOperations" | "draftRewriter">,
   timeoutMs = 10_000,
   startTimer: StartTimer = nodeTimer,
 ) {

@@ -32,6 +32,8 @@ const ATLAS: AgentResponse = {
   canManage: true,
   tools: [],
   skills: [],
+  collections: [],
+  hiddenCollectionCount: 0,
 };
 const SCOUT: AgentResponse = {
   ...ATLAS,
