@@ -1,0 +1,4 @@
+DROP INDEX "room_collection_room_id_collection_id_active_key";--> statement-breakpoint
+ALTER TABLE "room_collection" ADD COLUMN "agent_id" uuid;--> statement-breakpoint
+ALTER TABLE "room_collection" ADD CONSTRAINT "room_collection_agent_fk" FOREIGN KEY ("workspace_id","agent_id") REFERENCES "public"."agent"("workspace_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "room_collection_room_id_collection_id_agent_id_active_key" ON "room_collection" USING btree ("room_id","collection_id",coalesce("agent_id", '00000000-0000-0000-0000-000000000000'::uuid)) WHERE "room_collection"."status" = 'active';

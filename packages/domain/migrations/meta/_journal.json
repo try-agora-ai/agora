@@ -330,6 +330,13 @@
       "when": 1793497555716,
       "tag": "0046_agent_version_collection",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1793500569092,
+      "tag": "0047_room_collection_agent",
+      "breakpoints": true
     }
   ]
 }

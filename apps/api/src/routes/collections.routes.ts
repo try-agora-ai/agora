@@ -56,7 +56,21 @@ type CollectionError =
   | { code: "collection_name_taken" }
   | { code: "data_source_not_found" }
   | { code: "node_not_found" }
-  | { code: "collection_in_use"; roomCount: number };
+  | { code: "collection_in_use"; roomCount: number; agentCount: number };
+
+const counted = (count: number, one: string, many: string) => (count === 1 ? one : `${count} ${many}`);
+
+/** "It is linked to 2 Rooms and known by an agent. Unlink it and change the agent first." */
+function inUseDetail(use: { roomCount: number; agentCount: number }): string {
+  const linked = use.roomCount > 0 ? `linked to ${counted(use.roomCount, "a Room", "Rooms")}` : null;
+  const known = use.agentCount > 0 ? `known by ${counted(use.agentCount, "an agent", "agents")}` : null;
+  const steps = [
+    ...(linked ? ["unlink it"] : []),
+    ...(known ? [`change ${use.agentCount === 1 ? "the agent" : "the agents"}`] : []),
+  ];
+  const first = steps.join(" and ");
+  return `It is ${[linked, known].filter((part) => part !== null).join(" and ")}. ${first.charAt(0).toUpperCase()}${first.slice(1)} first.`;
+}
 
 // The `detail` of the field errors starts with the field, as the 400 of the contract does: the form shows it there.
 function collectionProblem(c: Context, error: CollectionError) {
@@ -94,14 +108,15 @@ function collectionProblem(c: Context, error: CollectionError) {
         title: "An item is not available",
         detail: "items: One of the pages or folders chosen is no longer in its data source.",
       });
-    // #248: the web names how many Rooms to unlink it from first.
+    // #248: the web names how many Rooms to unlink it from first; #754: and how many agents know it.
     case "collection_in_use":
       return problem(c, {
         status: 409,
         code: "collection_in_use",
         title: "The Collection is in use",
-        detail: `It is linked to ${error.roomCount === 1 ? "a Room" : `${error.roomCount} Rooms`}. Unlink it first.`,
-        roomCount: error.roomCount,
+        detail: inUseDetail(error),
+        ...(error.roomCount > 0 ? { roomCount: error.roomCount } : {}),
+        ...(error.agentCount > 0 ? { agentCount: error.agentCount } : {}),
       });
     default:
       return assertNever(error);
