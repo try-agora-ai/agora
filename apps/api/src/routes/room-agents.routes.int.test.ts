@@ -516,3 +516,77 @@ it("an admin who does not read what the agent brings learns how many Collections
     1,
   ]);
 });
+
+// #757 (ADR-0082): a change of an agent's knowledge suspends it in a Room whose member does not read it, and the
+// Room's log says so with public ids.
+
+// fails if: the suspension of an agent reaches the Room's log without who lacks what, or with bare ids
+it("an edit of an agent's knowledge a member does not read suspends it in the Room, and the log says who and what", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { ada, bea, roomId } = await scenario(app, deps);
+  const collectionOf = async (name: string) =>
+    (
+      await expectJson(
+        await app.request("/collections", {
+          method: "POST",
+          headers: json(ada.session),
+          body: JSON.stringify({ name, items: [] }),
+        }),
+        201,
+        CollectionResponse,
+      )
+    ).id;
+  const sales = await collectionOf("Sales playbook");
+  const pricing = await collectionOf("Pricing");
+  const granted = await app.request(`/collections/${sales}/grants/${bea.userId}`, {
+    method: "PUT",
+    headers: json(ada.session),
+  });
+  expect(granted.status).toBe(204);
+  const body = (collectionIds: string[]) =>
+    JSON.stringify({
+      name: "Navigator",
+      description: "",
+      instructions: "Be brief.",
+      model: "test-small",
+      collectionIds,
+    });
+  const navigator = (
+    await expectJson(
+      await app.request("/agents", { method: "POST", headers: json(ada.session), body: body([sales]) }),
+      201,
+      AgentResponse,
+    )
+  ).id;
+  await expectJson(await addAgent(app, ada.session, roomId, navigator), 201, RoomEvent);
+
+  const edited = await app.request(`/agents/${navigator}`, {
+    method: "PUT",
+    headers: json(ada.session),
+    body: body([pricing]),
+  });
+  const back = await app.request(`/agents/${navigator}`, {
+    method: "PUT",
+    headers: json(ada.session),
+    body: body([sales]),
+  });
+
+  expect([edited.status, back.status]).toEqual([200, 200]);
+  const events = (await eventsOf(app, ada.session, roomId)).filter(
+    (event) => event.type === "agent.suspended" || event.type === "agent.reinstated",
+  );
+  expect(events.map((event) => [event.type, event.author, event.payload])).toEqual([
+    [
+      "agent.suspended",
+      { type: "user", id: ada.userId },
+      {
+        agentId: navigator,
+        name: "Navigator",
+        collections: [{ collectionId: pricing, name: "Pricing" }],
+        userIds: [bea.userId],
+      },
+    ],
+    ["agent.reinstated", { type: "user", id: ada.userId }, { agentId: navigator, name: "Navigator" }],
+  ]);
+});
