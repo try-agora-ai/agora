@@ -161,3 +161,22 @@ it.each([
   if (detail !== undefined) expect(refused.detail).toBe(detail);
   expect(deps.draftRewriter.requests).toEqual([]);
 });
+
+// fails if: a body far past the longest draft is read whole before it is refused, or the longest draft is refused
+it("a body past the longest draft is refused as too large, and the longest draft is not", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, roomId } = await generalOf(app, deps, ada, "Acme");
+  deps.draftModel.willReply("Done.");
+
+  const longest = await rewrite(app, session, roomId, { text: "語".repeat(20_000), style: "fix" });
+  const refused = await expectJson(
+    await rewrite(app, session, roomId, { text: "a".repeat(200_000), style: "fix" }),
+    413,
+    Problem,
+  );
+
+  expect(longest.status).toBe(200);
+  expect([refused.code, refused.detail]).toEqual(["payload_too_large", "text: Shorten the message to rewrite it."]);
+  expect(deps.draftRewriter.requests).toHaveLength(1);
+});

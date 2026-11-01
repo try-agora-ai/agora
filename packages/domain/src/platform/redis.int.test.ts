@@ -332,3 +332,19 @@ it("a value put with an expiry is taken once, under the prefix, and is gone once
   await expect.poll(() => observer.exists(name("draft:brief")), { timeout: 3_000 }).toBe(0);
   expect(await redis.take("draft:brief")).toBeNull();
 });
+
+// #709 (d), ADR-0084: the Run Worker writes a rewrite over the API's mark, only while the API waits for it.
+// fails if: a value replaces a key that is gone, or does not replace one that is there, with its prefix and expiry
+it("a value replaces a key only while it is there, keeping an expiry", async () => {
+  const { redis } = makeTestDeps();
+  const observer = await connect();
+  await redis.putExpiring("mark:there", "", 30);
+
+  await redis.replaceExpiring("mark:there", "the rewrite", 20);
+  await redis.replaceExpiring("mark:gone", "the rewrite", 20);
+
+  const ttl = await observer.ttl(name("mark:there"));
+  expect(ttl > 0 && ttl <= 20).toBe(true);
+  expect(await redis.take("mark:there")).toBe("the rewrite");
+  expect(await observer.exists(name("mark:gone"))).toBe(0);
+});

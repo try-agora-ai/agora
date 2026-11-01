@@ -49,16 +49,21 @@ export async function rewriteDraft(
     deps.logger.info("draft rewrite", { ...ids, outcome: "no_model" });
     return err({ code: "draft_rewrite_unavailable" });
   }
-  const requestId = uuidv7(deps.clock.now());
-  await deps.redis.putExpiring(
-    draftKey(auth.workspaceId, requestId),
-    JSON.stringify({ text: input.text, style: input.style, model }),
-    DRAFT_TTL_SECONDS,
-  );
-  const answered = await deps.draftRewriter.rewrite({ workspaceId: auth.workspaceId, requestId });
-  const text = await deps.redis.take(rewriteKey(auth.workspaceId, requestId));
+  const ask = {
+    workspaceId: auth.workspaceId,
+    roomId: input.roomId,
+    userId: auth.userId,
+    requestId: uuidv7(deps.clock.now()),
+  };
+  const draft = JSON.stringify({ text: input.text, style: input.style, model });
+  await deps.redis.putExpiring(draftKey(ask), draft, DRAFT_TTL_SECONDS);
+  // The mark the Run Worker writes the rewrite over, there only while the API waits (`writeDraftRewrite`).
+  await deps.redis.putExpiring(rewriteKey(ask), "", DRAFT_TTL_SECONDS);
+  const answered = await deps.draftRewriter.rewrite(ask);
+  const taken = await deps.redis.take(rewriteKey(ask));
   // A draft the Run Worker never took leaves now, not when its time runs out.
-  await deps.redis.take(draftKey(auth.workspaceId, requestId));
+  await deps.redis.take(draftKey(ask));
+  const text = taken === "" ? null : taken;
   const outcome = text !== null ? "rewritten" : answered ? "unavailable" : "worker_unavailable";
   deps.logger.info("draft rewrite", { ...ids, outcome });
   return text === null ? err({ code: "draft_rewrite_unavailable" }) : ok({ text });

@@ -6,6 +6,7 @@ import { createTemporalDraftRewriter, temporalClient } from "./temporal-draft-re
 // The way through a real workflow and activity is tested on the Run Worker (`draft-rewrite.wf.test.ts`).
 
 const options = { address: "127.0.0.1:7233", namespace: "default" };
+const ask = (requestId: string) => ({ workspaceId: "w1", roomId: "room1", userId: "user1", requestId });
 
 /** A Temporal client whose workflow ends as `ends` says, keeping each start. */
 function temporalThat(ends: () => Promise<unknown>) {
@@ -32,14 +33,14 @@ it("a rewrite is asked by the draft's workflow on the runs' queue, with the ids 
   const temporal = temporalThat(async () => undefined);
   const rewriter = createTemporalDraftRewriter(options, temporal.client);
 
-  await expect(rewriter.rewrite({ workspaceId: "w1", requestId: "r1" })).resolves.toBe(true);
-  await rewriter.rewrite({ workspaceId: "w1", requestId: "r2" });
+  await expect(rewriter.rewrite(ask("r1"))).resolves.toBe(true);
+  await rewriter.rewrite(ask("r2"));
 
   expect(temporal.started.map((start) => start.workflowType)).toEqual(["draftRewriteWorkflow", "draftRewriteWorkflow"]);
   expect(temporal.started[0]?.options).toEqual({
     workflowId: expect.stringMatching(/^draft-rewrite-[0-9a-f-]{36}$/),
     taskQueue: "agent-runs",
-    args: [{ workspaceId: "w1", requestId: "r1" }],
+    args: [ask("r1")],
     workflowExecutionTimeout: "30 seconds",
   });
   // Each ask is a workflow of its own: the same id twice would be refused, or answered by the first.
@@ -62,7 +63,7 @@ it.each([
 ])("when %s, no rewrite came", async (_, error) => {
   const rewriter = createTemporalDraftRewriter(options, temporalThat(() => Promise.reject(error)).client);
 
-  await expect(rewriter.rewrite({ workspaceId: "w1", requestId: "r1" })).resolves.toBe(false);
+  await expect(rewriter.rewrite(ask("r1"))).resolves.toBe(false);
 });
 
 // fails if: the shutdown leaves the connection to Temporal open

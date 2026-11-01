@@ -1,6 +1,6 @@
 import { writeDraftRewrite } from "../../modules/rooms/draft-rewrites.ts";
 import type { Redis } from "../../platform/redis.ts";
-import type { DraftRewriter } from "../../ports/draft-rewriter.ts";
+import type { DraftRewriteAsk, DraftRewriter } from "../../ports/draft-rewriter.ts";
 import { FakeAgentRuntime } from "./agent-runtime.ts";
 
 /**
@@ -8,7 +8,7 @@ import { FakeAgentRuntime } from "./agent-runtime.ts";
  * model faked (`model`): what Temporal carries between the two halves is ids only, tested on the Run Worker.
  */
 export class FakeDraftRewriter implements DraftRewriter {
-  readonly requests: Array<{ workspaceId: string; requestId: string }> = [];
+  readonly requests: DraftRewriteAsk[] = [];
   readonly model = new FakeAgentRuntime();
   private readonly redis: Redis;
 
@@ -23,7 +23,7 @@ export class FakeDraftRewriter implements DraftRewriter {
     this.answers = false;
   }
 
-  async rewrite(input: { workspaceId: string; requestId: string }): Promise<boolean> {
+  async rewrite(input: DraftRewriteAsk): Promise<boolean> {
     this.requests.push(input);
     if (this.answers) await writeDraftRewrite({ redis: this.redis, agentRuntime: this.model }, input);
     return this.answers;

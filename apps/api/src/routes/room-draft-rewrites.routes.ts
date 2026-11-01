@@ -2,6 +2,7 @@ import { RewriteDraftBody, type RewriteDraftResponse, RoomParam } from "@agora/c
 import { type Deps, rewriteDraft } from "@agora/domain";
 import { recordDraftRewrite } from "@agora/telemetry";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { type ProblemInput, problem } from "../http/problem.ts";
@@ -9,6 +10,19 @@ import { validate } from "../http/validate.ts";
 import { NOT_FOUND, ROOM_ARCHIVED } from "./rooms.problems.ts";
 
 type RewriteErrorCode = Extract<Awaited<ReturnType<typeof rewriteDraft>>, { ok: false }>["error"]["code"];
+
+/**
+ * The largest body a draft of 20,000 characters makes: 4 bytes in UTF-8 each, or 6 escaped in JSON, with room for the
+ * style. A body past it is refused before it is read whole.
+ */
+const MAX_BODY_BYTES = 128 * 1024;
+
+const TOO_LARGE = {
+  status: 413,
+  code: "payload_too_large",
+  title: "The draft is too large",
+  detail: "text: Shorten the message to rewrite it.",
+} as const;
 
 /** What each refusal of a rewrite answers; the type keeps it whole. */
 const REWRITE_PROBLEMS: Record<RewriteErrorCode, ProblemInput<ContentfulStatusCode>> = {
@@ -37,6 +51,7 @@ export const roomDraftRewriteRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>().post(
     "/draft-rewrites",
     validate("param", RoomParam),
+    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => problem(c, TOO_LARGE) }),
     validate("json", RewriteDraftBody),
     async (c) => {
       const result = await rewriteDraft({ ...deps, logger: c.get("logger") }, c.get("auth"), {

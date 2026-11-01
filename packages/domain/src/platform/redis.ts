@@ -14,6 +14,8 @@ export type Redis = {
   putExpiring(key: string, value: string, seconds: number): Promise<void>;
   /** #709 (d): reads the value at `key` and deletes it in one command: a second take finds nothing. */
   take(key: string): Promise<string | null>;
+  /** #709 (d): puts `value` at `key` for `seconds`, only while `key` is there; nothing when it is gone. */
+  replaceExpiring(key: string, value: string, seconds: number): Promise<void>;
   /**
    * Puts `member` in the set at `key`, valid until `expiresAtMs`, and keeps the key `keyTtlMs` more. Returns whether
    * the member was not there yet. The expiry of each member is a time of `deps.clock`, read by `readExpiringSets`; the
@@ -181,6 +183,9 @@ export function createRedis(options: CreateRedisOptions): Redis {
     },
     async take(key) {
       return client.getDel(prefixed(key));
+    },
+    async replaceExpiring(key, value, seconds) {
+      await client.set(prefixed(key), value, { condition: "XX", expiration: { type: "EX", value: seconds } });
     },
     async addToExpiringSet(key, member, expiresAtMs, keyTtlMs) {
       const name = prefixed(key);
