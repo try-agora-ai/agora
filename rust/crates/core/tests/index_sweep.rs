@@ -34,6 +34,13 @@ const REFUSE_NEW_DOCUMENT: &str = "CREATE FUNCTION refuse_new_document() RETURNS
        EXECUTE FUNCTION refuse_new_document();";
 const ACCEPT_NEW_DOCUMENT: &str = "DROP TRIGGER refuse_new_document ON document; DROP FUNCTION refuse_new_document();";
 
+/// Makes every change of a document's text fail in Postgres, after the Core wrote the new chunks in Qdrant.
+const REFUSE_NEW_TEXT: &str = "CREATE FUNCTION refuse_new_text() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN RAISE EXCEPTION 'the test refuses the new text'; END $$;
+     CREATE TRIGGER refuse_new_text BEFORE UPDATE ON document FOR EACH ROW
+       WHEN (NEW.text_hash <> OLD.text_hash) EXECUTE FUNCTION refuse_new_text();";
+const ACCEPT_NEW_TEXT: &str = "DROP TRIGGER refuse_new_text ON document; DROP FUNCTION refuse_new_text();";
+
 async fn written(core: &TestCore, body: &Value) {
     let (status, answer) = core.post("/v1/documents", body).await;
     assert_eq!(status, 200, "{answer}");
@@ -128,6 +135,51 @@ async fn a_first_write_never_repeated_leaves_nothing_after_the_sweep() {
     assert_eq!((swept.writes, swept.skipped), (1, 0));
     assert_eq!(core.indexed_texts(&ws).await, Vec::<String>::new());
     assert_eq!(core.index_writes(&ws).await, 0);
+}
+
+// fails if: a retry under another model leaves the attempt's chunks in the first collection for good: the key has a row
+// now, published in another collection, and only the record still reaches them
+#[tokio::test]
+async fn a_retry_under_another_model_leaves_the_first_collection_after_the_sweep() {
+    let first = TestCore::start().await;
+    let ws = workspace();
+    let ds = first.data_source(&ws, "notion").await;
+    first_write_failed(&first, &ws, &ds, "page").await;
+    let second = first.restart_with_model("fake-v2").await;
+
+    written(&second, &page(&ws, &ds, "page", A, 1)).await;
+    let before = first.indexed_texts(&ws).await;
+    let swept = second.sweep(NOW).await;
+
+    assert_eq!(before, vec![chunk("page", A)]);
+    assert_eq!((swept.writes, swept.skipped), (1, 0));
+    assert_eq!(first.indexed_texts(&ws).await, Vec::<String>::new());
+    assert_eq!(second.indexed_texts(&ws).await, vec![chunk("page", A)]);
+    assert_eq!(second.indexed_keys(&ws).await, second.document_keys(&ws).await);
+    assert_eq!(second.index_writes(&ws).await, 0);
+}
+
+// fails if: the record of a failed write stays forever once its document is removed: its key has a row, removed, that
+// no later write takes again (ADR-0024)
+#[tokio::test]
+async fn the_record_of_a_removed_row_goes_with_the_sweep() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    written(&core, &page(&ws, &ds, "page", A, 1)).await;
+    core.execute_as_admin(REFUSE_NEW_TEXT).await;
+    let (failed, _) = core.post("/v1/documents", &page(&ws, &ds, "page", B, 2)).await;
+    core.execute_as_admin(ACCEPT_NEW_TEXT).await;
+    let removal = json!({ "workspace_id": ws, "data_source_id": ds, "document_id": "page", "version": 3 });
+    let (removed, _) = core.post("/v1/documents/remove", &removal).await;
+    let recorded = core.index_writes(&ws).await;
+
+    let swept = core.sweep(NOW).await;
+
+    assert_eq!((failed, removed, recorded), (500, 200, 1));
+    assert_eq!((swept.writes, swept.skipped), (1, 0));
+    assert_eq!(core.index_writes(&ws).await, 0);
+    assert_eq!(core.indexed_keys(&ws).await, Vec::<String>::new());
 }
 
 // fails if: after an upsert refused by the data source's removal, with the deletions by filter refused in Qdrant, a
