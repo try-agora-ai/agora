@@ -74,7 +74,7 @@ it.each([
     createdAt: "2026-11-01T10:00:00.000Z",
   };
 
-  render(<SystemLine event={event} authorName="Ada Lovelace" />);
+  render(<SystemLine event={event} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} />);
 
   expect(screen.getByRole("note").textContent).toBe(line);
 });
@@ -89,7 +89,7 @@ it("an agent's return reads as its return", () => {
     createdAt: "2026-11-01T10:00:00.000Z",
   };
 
-  render(<SystemLine event={event} authorName="Ada Lovelace" />);
+  render(<SystemLine event={event} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} />);
 
   expect(screen.getByRole("note").textContent).toBe("Atlas is back");
 });
