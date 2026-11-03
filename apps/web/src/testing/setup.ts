@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, configure } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, vi } from "vitest";
+import { cleanup, configure, fireEvent, render } from "@testing-library/react";
+import { createElement } from "react";
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { keepListsOf } from "@/lib/list-memory.ts";
 
 // #340: a findBy or waitFor on a screen waits for CPU, not for a timer or a chain of fake answers: React renders the
@@ -22,6 +23,8 @@ beforeEach(() => {
 // reply that renders before the parser. Imported here, after the test file's own imports: `zod-config.test.ts` sets up
 // Zod before any contract is built.
 beforeAll(async () => {
+  // #819: Testing Library sets this once, in the first file of a worker, and takes it back when that file ends.
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const [{ preloadAreas }, { preloadLibrary }, { loadMarkdown }] = await Promise.all([
     import("@/screens/areas.ts"),
     import("@/screens/Work.tsx"),
@@ -40,6 +43,22 @@ afterEach(() => {
   window.sessionStorage.clear();
   // #420: an open panel is in the address (`?panel=settings`); the next test opens its Room without it.
   window.history.replaceState(null, "", window.location.pathname);
+  for (const style of document.head.querySelectorAll("style[data-app-styles]")) style.remove();
+});
+
+// #819: the worker keeps this document and this react-dom for the next test file.
+afterAll(() => {
+  // React keeps `mouseDown` from the last press with no release (a tab pressed by fireEvent.mouseDown), and while it is
+  // set it fires no onSelect at all: the next file's caret would never move.
+  const { container, unmount } = render(createElement("div"));
+  fireEvent.mouseUp(container);
+  unmount();
+  document.title = "";
+  document.head.replaceChildren();
+  document.body.removeAttribute("style");
+  document.body.removeAttribute("class");
+  for (const { name } of Array.from(document.documentElement.attributes))
+    document.documentElement.removeAttribute(name);
 });
 
 // jsdom parses its default stylesheet on the first getComputedStyle of each process, 0.1 to 0.2 s with the machine idle.

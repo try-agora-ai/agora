@@ -48,7 +48,14 @@ export default defineConfig(() => {
       css: { include: /index\.css/ },
       include: ["src/**/*.test.{ts,tsx}", "build/**/*.test.ts"],
       // #467: render-count.ts first, so React finds the hook it reports its commits to when react-dom loads.
-      setupFiles: ["./src/testing/render-count.ts", "./src/testing/setup.ts"],
+      setupFiles: [
+        "./src/testing/setup-render-count.ts",
+        "./src/testing/setup.ts",
+        "../../tests/setup.reset-after-file.ts",
+      ],
+      // #819: a worker keeps its modules and its jsdom between test files: half the time of a run. What a file leaves in
+      // the process goes in tests/reset-after-file.ts, and in the document in src/testing/setup.ts.
+      isolate: false,
       // Every jsdom test is CPU-bound, and the default (one worker per core but one) left no core for the other
       // worktrees testing on the same machine: under their load a Room took over the 1 s of a findBy to render.
       // Half the cores ended as fast under that load, with the slowest test at 1.7 s instead of 2.1 to 3.2 s.
