@@ -82,20 +82,26 @@ function readIssue(number) {
   }
 }
 
+/** Every problem of this pull request. `--before-review` waives the review and nothing else. */
+export function gateProblems({ body, files, readIssue: read, beforeReview, isPromotion }) {
+  const problems = closedIssues(body).flatMap((number) => issueProblem(number, read(number)) ?? []);
+  // A promotion only carries what already went through this gate on its way into `development`.
+  const review = beforeReview || isPromotion ? undefined : reviewProblem(body, files);
+  return review ? [...problems, review] : problems;
+}
+
 function main(argv) {
   const baseAt = argv.indexOf("--base");
   const base = baseAt === -1 ? DEFAULT_BASE : argv[baseAt + 1];
-  const body = readFileSync(argv[0], "utf8");
-  const problems = closedIssues(body).flatMap((number) => issueProblem(number, readIssue(number)) ?? []);
-  // A promotion only carries what already went through this gate on its way into `development`.
-  const isPromotion = git(["rev-parse", "--abbrev-ref", "HEAD"]).trim() === "development";
-  if (!argv.includes("--before-review") && !isPromotion) {
-    const files = git(["diff", "--name-only", "--no-renames", `${base}...HEAD`])
+  const problems = gateProblems({
+    body: readFileSync(argv[0], "utf8"),
+    files: git(["diff", "--name-only", "--no-renames", `${base}...HEAD`])
       .split("\n")
-      .filter(Boolean);
-    const problem = reviewProblem(body, files);
-    if (problem) problems.push(problem);
-  }
+      .filter(Boolean),
+    readIssue,
+    beforeReview: argv.includes("--before-review"),
+    isPromotion: git(["rev-parse", "--abbrev-ref", "HEAD"]).trim() === "development",
+  });
   for (const problem of problems) console.error(`check:pr-gates: ${problem}`);
   if (problems.length === 0) console.log("check:pr-gates: the plan and the review are in place");
   return problems.length === 0 ? 0 : 1;

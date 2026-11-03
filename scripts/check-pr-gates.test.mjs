@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { closedIssues, issueProblem, reviewProblem, sensitivePaths } from "./check-pr-gates.mjs";
+import { closedIssues, gateProblems, issueProblem, reviewProblem, sensitivePaths } from "./check-pr-gates.mjs";
 
 const PLAN = "## Plano\n**Arquivos:** a\n**Ordem:** b\n**Riscos:** c\n**Prova:** d\n";
 const issue = (size, ...comments) => ({
@@ -64,6 +64,7 @@ test("reads every issue the description closes, and none when there is no issue"
   assert.deepEqual(closedIssues("Sem issue associada: conserto da development\n"), []);
   assert.deepEqual(closedIssues("<!-- Closes #9 -->\nSem issue associada: x y z\n"), []);
   assert.deepEqual(closedIssues("closes try-agora-ai/agora#7\n"), [7]);
+  assert.deepEqual(closedIssues("<!--\nCloses #9\n-->\nSem issue associada: x y z\n"), []);
 });
 
 const SENSITIVE = [
@@ -119,6 +120,7 @@ test("a review that blocked does not count", () => {
 test("a verdict in a comment or in another section does not count", () => {
   // fails if: what the reader of the page cannot see counts as a review, or another section stands in for this one
   assert.ok(reviewProblem(body("<!-- VERDICT: APPROVE -->"), TOUCHED));
+  assert.ok(reviewProblem(body("<!--\nVERDICT: APPROVE\n-->"), TOUCHED));
   assert.ok(reviewProblem(body(""), TOUCHED));
 });
 
@@ -131,6 +133,26 @@ test("the last verdict is the one that counts, after a second round", () => {
 test("an approved review passes, and a diff that is not sensitive needs none", () => {
   assert.equal(reviewProblem(body("achados: nenhum\n\nVERDICT: APPROVE"), TOUCHED), undefined);
   assert.equal(reviewProblem(body(""), ["docs/README.md"]), undefined);
+});
+
+const gates = (over) =>
+  gateProblems({
+    body: body(""),
+    files: TOUCHED,
+    readIssue: () => issue("P"),
+    beforeReview: false,
+    isPromotion: false,
+    ...over,
+  });
+
+test("--before-review waives the review of a sensitive diff, and so does a promotion, but neither the plan", () => {
+  // fails if: the author's run cannot pass before a review exists, or the CI's run, without the flag, does not ask for it
+  assert.equal(gates().length, 1);
+  assert.deepEqual(gates({ beforeReview: true }), []);
+  assert.deepEqual(gates({ isPromotion: true }), []);
+  const noPlan = { body: "Closes #1\n", readIssue: () => issue("M") };
+  assert.equal(gates({ ...noPlan, beforeReview: true }).length, 1);
+  assert.equal(gates({ ...noPlan, isPromotion: true }).length, 1);
 });
 
 const SCRIPT = fileURLToPath(new URL("./check-pr-gates.mjs", import.meta.url));
@@ -149,7 +171,9 @@ function run(description, issueAnswer, ...flags) {
 
 test("the script exits 1 on an issue with no plan, and 0 once it has one", () => {
   // fails if: the wiring lets a problem through, whatever the functions above say
-  assert.equal(run("Closes #1\n", issue("M")).status, 1);
+  const refused = run("Closes #1\n", issue("M"));
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^check:pr-gates: issue #1 is size M/);
   assert.equal(run("Closes #1\n", issue("M", PLAN)).status, 0);
 });
 
