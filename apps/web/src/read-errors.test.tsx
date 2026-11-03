@@ -34,7 +34,8 @@ it("the Rooms list retries only its failed reading", async () => {
   await screen.findByRole("heading", { name: "No Rooms yet" });
   expect(screen.queryByRole("alert")).toBeNull();
   // #647: the agents are read by the "No Rooms yet" that the list brings, not by the retry.
-  expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms", "GET /api/agents"]);
+  // #819: read by an effect of that screen, which can run after the heading is found.
+  await waitFor(() => expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms", "GET /api/agents"]));
   expect(api.visited).toEqual([]);
 });
 
@@ -55,7 +56,14 @@ it("the opened Room retries only its failed reading", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByRole("heading", { name: ROOM_A.name });
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(api.api.requests.slice(before).every((call) => call.startsWith(`GET /api/rooms/${ROOM_A.id}`))).toBe(true);
+  // #819: the agents are read by the "Create your first agent" of the empty Room, not by the retry, in an effect that can
+  // run after the heading is found. Anything else (the session, the list) is what a retry must not read again.
+  await waitFor(() => expect(api.api.requests.slice(before)).toContain("GET /api/agents"));
+  expect(
+    api.api.requests
+      .slice(before)
+      .every((call) => call.startsWith(`GET /api/rooms/${ROOM_A.id}`) || call === "GET /api/agents"),
+  ).toBe(true);
   expect(api.visited).toEqual([]);
 });
 

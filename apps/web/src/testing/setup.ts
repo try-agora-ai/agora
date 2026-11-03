@@ -29,6 +29,9 @@ beforeAll(async () => {
     import("@/screens/areas.ts"),
     import("@/screens/Work.tsx"),
     import("@/lib/load-markdown.ts"),
+    // #819: the chunk `App.tsx` starts on its own. A worker that kept the other modules is here sooner than before, and
+    // under a fake clock a test would reach the screen with the chunk still on its way, and nothing drawn.
+    import("@/screens/outside.tsx"),
   ]);
   await Promise.all([preloadAreas(), preloadLibrary(), loadMarkdown()]);
 });
