@@ -630,36 +630,21 @@ export async function setRoomAgentSuspended(
  * agent in meanwhile.
  */
 export async function lockRoomsOfAgent(tx: Tx, auth: AuthContext, agentId: string): Promise<string[]> {
-  const isLiveHere = and(
-    inWorkspace(roomAgent.workspaceId, auth),
-    eq(roomAgent.agentId, agentId),
-    inArray(roomAgent.status, ["active", "suspended"]),
-  );
-  const seen = await tx.select({ roomId: roomAgent.roomId }).from(roomAgent).where(isLiveHere);
-  await tx
+  const rows = await tx
     .select({ id: room.id })
     .from(room)
+    .innerJoin(roomAgent, and(eq(roomAgent.workspaceId, room.workspaceId), eq(roomAgent.roomId, room.id)))
     .where(
       and(
         inWorkspace(room.workspaceId, auth),
-        inArray(
-          room.id,
-          seen.map((row) => row.roomId),
-        ),
+        eq(roomAgent.agentId, agentId),
+        inArray(roomAgent.status, ["active", "suspended"]),
       ),
     )
     .orderBy(asc(room.id))
+    // The agent's rows in those Rooms too, which the change writes, in the same order as the Rooms'.
     .for("update");
-  // #757: the agent's rows only now, which the change writes. In one statement with the Rooms' they could be taken
-  // first, and a grant bringing the agent back, holding a Room and writing its row there, would close a cycle. Read
-  // again: a removal of the agent may have committed while this waited; its entry cannot, behind the agent's row.
-  const rows = await tx
-    .select({ roomId: roomAgent.roomId })
-    .from(roomAgent)
-    .where(isLiveHere)
-    .orderBy(asc(roomAgent.roomId))
-    .for("update");
-  return rows.map((row) => row.roomId);
+  return rows.map((row) => row.id);
 }
 
 /**

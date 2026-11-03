@@ -31,7 +31,7 @@ export async function grantAccess(
     | { activeGrants: number; applied: Awaited<ReturnType<typeof applyRoomAccess>>; returns: AgentReturn[] }
     | null
     | "person_not_found"
-  >(deps, auth, input, "suspended", async (tx, roomIds, returning) => {
+  >(deps, auth, input, "suspended", async (tx, roomIds, returningRoomIds) => {
     // The workspace row is already held, so a removal of the person in progress finished before this read.
     if (!(await findActiveRole(tx, auth, input.userId))) return ok("person_not_found");
     if (await hasActiveGrant(tx, auth, input.collectionId, input.userId)) return ok(null);
@@ -51,7 +51,7 @@ export async function grantAccess(
     });
     // #757 (ADR-0082): last, with the person in the Rooms they just came back to.
     const returns = await agentReturns.bringBack(tx, deps, auth, {
-      ...returning,
+      roomIds: returningRoomIds,
       author: { type: "user", id: auth.userId },
     });
     return ok({ activeGrants: await countActiveGrants(tx, auth), applied, returns });

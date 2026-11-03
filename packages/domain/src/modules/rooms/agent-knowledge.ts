@@ -48,22 +48,14 @@ export type AgentKnowledge = {
  */
 export type AgentReturns = {
   /**
-   * The agents suspended in `roomIds`, their rows held `FOR SHARE`, by id, before the Rooms' locks (ADR-0026: agent, then
-   * Room). A return writes rows that point to the agent, so without this an edit holding it and waiting for the Room
-   * would close a cycle with a transaction holding the Room.
-   */
-  holdWaiting(tx: Tx, auth: AuthContext, roomIds: readonly string[]): Promise<string[]>;
-  /**
    * Under the locks of `roomIds`, by id, and after the workspace's row (ADR-0026): takes the Collections of what the
    * suspended agents know, then the grants of the Rooms' active members, and brings back those every one of them reads.
-   * `agentIds`, when given, are the only ones it may bring back: those `holdWaiting` held. Without it, the caller holds
-   * the workspace's row exclusively, so no edit is in progress.
    */
   bringBack(
     tx: Tx,
     deps: Pick<Deps, "clock">,
     auth: AuthContext,
-    input: { roomIds: readonly string[]; author: RoomEventAuthor; agentIds?: readonly string[] },
+    input: { roomIds: readonly string[]; author: RoomEventAuthor },
   ): Promise<AgentReturn[]>;
   /** After the commit: the notice of each Room's last event and the log line of each return. */
   announce(deps: Pick<Deps, "redis" | "logger">, auth: AuthContext, returns: readonly AgentReturn[]): Promise<void>;

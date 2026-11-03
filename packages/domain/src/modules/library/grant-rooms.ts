@@ -3,7 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { ok, type Result } from "../../platform/result.ts";
 import { listActiveMemberIds } from "../rooms/index.ts";
-import { findRoomsWaitingFor, holdWaitingAgents, knowledgeOfWaitingAgents } from "./agent-return.ts";
+import { findRoomsWaitingFor, knowledgeOfWaitingAgents } from "./agent-return.ts";
 import { type ChangeRefusal, holdCollectionForChange } from "./collection-access.ts";
 import { lockGrantsForReturn, lockGrantsOfPerson } from "./grants.repo.ts";
 import { findRoomsRequiring, lockRooms } from "./room-access.ts";
@@ -25,11 +25,7 @@ export async function withRoomsRequiring<T>(
   auth: AuthContext,
   input: { collectionId: string; userId: string },
   status: "active" | "suspended",
-  change: (
-    tx: Tx,
-    roomIds: string[],
-    returning: { roomIds: string[]; agentIds: string[] },
-  ) => Promise<Result<T, ChangeRefusal>>,
+  change: (tx: Tx, roomIds: string[], returningRoomIds: string[]) => Promise<Result<T, ChangeRefusal>>,
 ): Promise<Result<T, ChangeRefusal>> {
   // #757 (ADR-0082): a grant also holds the Rooms where an agent suspended waits for this Collection, a revoke does not:
   // what it takes away cannot complete a Room.
@@ -40,12 +36,9 @@ export async function withRoomsRequiring<T>(
         let roomIds: string[] = [];
         let locked: string[] = [];
         let known: string[] = [];
-        let agentIds: string[] = [];
         const held = await holdCollectionForChange(tx, auth, input.collectionId, async () => {
           roomIds = await findRoomsRequiring(tx, auth, input, status);
           locked = [...new Set([...roomIds, ...(await waitingIn(tx))])].sort();
-          // ADR-0026: the agents before the Rooms, as an edit takes them.
-          if (status === "suspended") agentIds = await holdWaitingAgents(tx, auth, locked);
           await lockRooms(tx, auth, locked);
           known = status === "suspended" ? await knowledgeOfWaitingAgents(tx, auth, locked) : [];
           return known;
@@ -64,7 +57,7 @@ export async function withRoomsRequiring<T>(
         const now = [...(await findRoomsRequiring(tx, auth, input, status)), ...(await waitingIn(tx))];
         // A Room no longer among them (the person left it, or was suspended) changes nothing: `change` skips it.
         if (now.some((roomId) => !lockedSet.has(roomId))) return ok({ again: true });
-        const changed = await change(tx, roomIds, { roomIds: locked, agentIds });
+        const changed = await change(tx, roomIds, locked);
         return changed.ok ? ok({ value: changed.value }) : changed;
       },
     );

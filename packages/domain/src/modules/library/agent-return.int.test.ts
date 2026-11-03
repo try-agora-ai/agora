@@ -284,9 +284,8 @@ it("an edit waiting behind the grant that brought the agent back decides on what
   await expectEveryoneReads(deps, owner, deals);
 });
 
-// fails if: the edit takes the agent's row in a Room before that Room's lock: removing the agent, which holds the Room
-// and then writes the row, would close a cycle with it (deadlock)
-it("an edit waiting for a Room leaves the agent's row there to who holds the Room, and skips the Room it left", async () => {
+// fails if: an edit that waited for a Room writes there though the agent has just left it
+it("an edit that waited for a Room skips it when the agent has just left it", async () => {
   const deps = newDeps();
   const { owner, sales, agentId, deals } = await suspendedInDeals(deps);
 

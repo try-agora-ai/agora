@@ -45,7 +45,6 @@ export async function removeRoomMember(
   if (!access.ok) return access;
   const name = (await findPeopleNames(deps.db, auth, [input.userId])).get(input.userId);
 
-  let agentIds: string[] | undefined;
   let returns: AgentReturn[] | undefined;
   const outcome = await appendEvent<RemoveRoomMemberError>(
     deps,
@@ -78,14 +77,10 @@ export async function removeRoomMember(
         return ok(undefined);
       },
       // #757 (ADR-0082): the person who leaves may be the last one who did not read what a suspended agent knows.
-      before: async (tx) => {
-        agentIds = await agentReturns?.holdWaiting(tx, auth, [input.roomId]);
-      },
       after: async (tx) => {
         returns = await agentReturns?.bringBack(tx, deps, auth, {
           roomIds: [input.roomId],
           author: { type: "user", id: auth.userId },
-          agentIds: agentIds ?? [],
         });
       },
     },

@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { ok } from "../../platform/result.ts";
-import { findAgentSummaries, holdAgentRow } from "../agents/index.ts";
+import { findAgentSummaries } from "../agents/index.ts";
 import { findActiveRoles } from "../identity/index.ts";
 import { canChangeRoomPermissions } from "../policy/index.ts";
 import {
@@ -114,25 +114,10 @@ export async function findRoomsWaitingFor(
   return rooms;
 }
 
-/** See `AgentReturns.holdWaiting`. */
-export async function holdWaitingAgents(tx: Tx, auth: AuthContext, roomIds: readonly string[]): Promise<string[]> {
-  const agentIds = new Set<string>();
-  for (const roomId of roomIds) {
-    for (const agentId of await listSuspendedRoomAgentIds(tx, auth, roomId)) agentIds.add(agentId);
-  }
-  const sorted = [...agentIds].sort();
-  for (const agentId of sorted) await holdAgentRow(tx, auth, agentId);
-  return sorted;
-}
-
 /** #757 (ADR-0082): see `AgentReturns`, in the module of the Rooms. */
 export const agentReturns: AgentReturns = {
-  holdWaiting: holdWaitingAgents,
-
-  async bringBack(tx, deps, auth, { roomIds, author, agentIds }) {
-    const waiting = (await waitingAgents(tx, auth, roomIds)).filter(
-      (one) => agentIds === undefined || agentIds.includes(one.agentId),
-    );
+  async bringBack(tx, deps, auth, { roomIds, author }) {
+    const waiting = await waitingAgents(tx, auth, roomIds);
     if (waiting.length === 0) return [];
     // ADR-0026: the Collections, by id, then the grants in one call, by id (ADR-0054). A revoke of what an agent needs
     // holds the Collection first: it ends before this reads the grants, or waits, and then finds the Room requiring it.
