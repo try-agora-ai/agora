@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// ADR-0087: what is cheap enough to run on every push (goal: under 30 s). The local CI runs the rest, on the exact commit.
+
+const NO_COMMIT = /^0+$/;
+const PROTECTED_REFS = new Set(["refs/heads/development", "refs/heads/main"]);
+/** A change here can break the types of every package. */
+const SHARED_TYPES = /^(package\.json|bun\.lock|tsconfig[^/]*\.json)$/;
+const TYPED_SOURCE = /\.(ts|tsx|mts|cts)$|(^|\/)(package|tsconfig[^/]*)\.json$/;
+const LINTED = /\.(ts|tsx|js|jsx|mjs|cjs|json|jsonc|css)$/;
+
+export const parsePushLines = (text) =>
+  text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [localRef, localSha, remoteRef, remoteSha] = line.split(" ");
+      return { localRef, localSha, remoteRef, remoteSha };
+    });
+
+/** The refs this push may not reach, deleting them included. */
+export const refusedRefs = (updates) =>
+  updates.filter(({ remoteRef }) => PROTECTED_REFS.has(remoteRef)).map(({ remoteRef }) => remoteRef);
+
+/** The commits whose content this push publishes: not deletions, and not tags. */
+export const commitsToCheck = (updates) =>
+  updates.filter(({ localSha, remoteRef }) => !NO_COMMIT.test(localSha) && remoteRef.startsWith("refs/heads/"));
+
+/** Each workspace with its name and what it depends on. */
+export function readWorkspaces(root) {
+  const workspaces = [];
+  for (const parent of ["apps", "packages"]) {
+    for (const entry of readdirSync(join(root, parent), { withFileTypes: true })) {
+      const file = join(root, parent, entry.name, "package.json");
+      if (!entry.isDirectory() || !existsSync(file)) continue;
+      const manifest = JSON.parse(readFileSync(file, "utf8"));
+      workspaces.push({
+        dir: `${parent}/${entry.name}`,
+        name: manifest.name,
+        typed: Boolean(manifest.scripts?.typecheck),
+        dependencies: Object.keys({
+          ...manifest.dependencies,
+          ...manifest.devDependencies,
+          ...manifest.peerDependencies,
+        }),
+      });
+    }
+  }
+  return workspaces;
+}
+
+/** The TypeScript projects a change can break: its own, and every workspace that depends on it, however indirectly. */
+export function projectsToTypecheck(files, workspaces) {
+  const roots = ["tests", "e2e"];
+  const all = [...roots, ...workspaces.filter(({ typed }) => typed).map(({ dir }) => dir)];
+  if (files.some((file) => SHARED_TYPES.test(file))) return all;
+  const typedFiles = files.filter((file) => TYPED_SOURCE.test(file));
+  const affected = new Set(typedFiles.flatMap((file) => workspaces.filter(({ dir }) => file.startsWith(`${dir}/`))));
+  const seen = new Set(affected);
+  for (const workspace of seen) {
+    for (const other of workspaces) if (other.dependencies.includes(workspace.name)) seen.add(other);
+  }
+  const selected = [...seen].filter(({ typed }) => typed).map(({ dir }) => dir);
+  // The root projects import from the workspaces, so a workspace change can break them too.
+  const touchesRoots = seen.size > 0 || typedFiles.some((file) => roots.some((root) => file.startsWith(`${root}/`)));
+  return touchesRoots ? [...roots, ...selected] : selected;
+}
+
+const git = (args) => {
+  const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return { status: result.status ?? 1, stdout: result.stdout ?? "" };
+};
+
+/** Returns the reason this push is refused, or null. */
+function check(updates, run) {
+  const refused = refusedRefs(updates);
+  if (refused.length) {
+    return `a push to ${refused.join(", ")} is refused. Work reaches them by pull request (ADR-0016): push your branch and open one.`;
+  }
+  const commits = commitsToCheck(updates);
+  if (commits.length === 0) return null;
+  const head = git(["rev-parse", "HEAD"]).stdout.trim();
+  // Lint and types read the working tree, so anything else would prove the wrong content.
+  const other = commits.find(({ localSha }) => localSha !== head);
+  if (other) {
+    return `this push publishes ${other.localRef}, which is not the checked-out commit, so its checks would read other files. Check it out and push from there.`;
+  }
+  if (!existsSync("node_modules/.bin/biome") || !existsSync("node_modules/.bin/tsc")) {
+    return "the project tools are not installed in this checkout. Run `bun install` and push again.";
+  }
+  const base = ["origin/development", "origin/main"].find(
+    (ref) => git(["rev-parse", "--verify", "-q", ref]).status === 0,
+  );
+  if (!base) return null;
+  const changed = git(["diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", `${base}...${head}`])
+    .stdout.split("\0")
+    .filter(Boolean);
+  if (changed.length === 0) return null;
+  const dirty = git(["status", "--porcelain", "--untracked-files=no", "-z", "--", ...changed]).stdout;
+  if (dirty) {
+    return "a file in this push has uncommitted changes, so its checks would read something other than what is published. Commit or set them aside and push again.";
+  }
+  const lint = changed.filter((file) => LINTED.test(file));
+  if (lint.length) {
+    const failed = run("biome", [
+      "ci",
+      "--error-on-warnings",
+      "--no-errors-on-unmatched",
+      "--files-ignore-unknown=true",
+      ...lint,
+    ]);
+    if (failed)
+      return "lint or formatting failed. Fix it with `bun run biome check --write <files>`, commit and push again.";
+  }
+  for (const project of projectsToTypecheck(changed, readWorkspaces("."))) {
+    if (run("tsc", ["--noEmit", "-p", project])) return `type errors in ${project}. Fix them, commit and push again.`;
+  }
+  return null;
+}
+
+function main() {
+  const started = performance.now();
+  const run = (tool, args) => {
+    const result = spawnSync(join("node_modules", ".bin", tool), args, { stdio: ["ignore", "inherit", "inherit"] });
+    return result.status !== 0;
+  };
+  const reason = check(parsePushLines(readFileSync(0, "utf8")), run);
+  if (reason) {
+    process.stderr.write(`Push refused: ${reason}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  process.stderr.write(`pre-push: ok in ${((performance.now() - started) / 1000).toFixed(1)}s\n`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

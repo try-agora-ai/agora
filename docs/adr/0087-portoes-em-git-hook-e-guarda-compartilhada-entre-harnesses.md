@@ -1,0 +1,53 @@
+# ADR-0087: O que precisa valer sempre fica em git hook e numa guarda de comandos compartilhada entre Claude Code e Codex; merge só com `local-ci` verde no commit exato, e só o fundador aprova a `main`
+
+Status: proposta
+Data: 2026-11-03
+Origem: #817 (épico #816). Decisões do fundador de 2026-11-03: o agente faz merge na `development` só com o CI local verde; só o fundador aprova a promoção para a `main`; no máximo 3 autores simultâneos por projeto; sem pagar GitHub Actions; a regra fica em git hook e em script compartilhado, e não só em linha de instrução. Aplica o ADR-0016 (branches) e o ADR-0003 (migration aplicada não muda).
+
+## Contexto
+
+Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` precisou de pelo menos 8 PRs de conserto. Os três últimos PRs que entraram antes desta decisão (#813, #814 e #815) não têm status `local-ci` no commit. O repositório não tinha git hook, o plano do GitHub não permite trava automática, e o Actions está suspenso. Os autores trabalham em dois harnesses, Claude Code e Codex.
+
+## Decisão
+
+- **Git hooks versionados, em `.githooks/`,** ativados pelo `prepare` do `bun install` com `core.hooksPath` relativo, o que vale em todo worktree. Valem para qualquer processo, com ou sem harness.
+  - `pre-push`: recusa push em `development` e `main`, deleção inclusive; roda Biome nos arquivos alterados e `tsc` nos projetos afetados. Recusa o push de um commit que não seja o checado no worktree, ou com arquivo do diff sujo, porque lint e tipos leem o working tree.
+  - `pre-commit`: procura segredo no índice. A guarda vê `git add x && git commit` antes do `add`; só aqui o índice é o definitivo.
+- **Uma guarda de comandos,** `scripts/agent-hooks/guard.mjs`, sem dependência. Cada harness tem uma casca de uma linha (`.claude/settings.json`, `.codex/hooks.json`). A entrada é o JSON do `PreToolUse`; a recusa é saída 2 com motivo e caminho certo no stderr, que é o contrato comum aos dois. A guarda bloqueia:
+  - merge de PR (`gh pr merge`, `gh api`, GraphQL, `curl`) sem `local-ci` = `success` no head do PR, e postar esse status à mão;
+  - qualquer merge ou PR para a `main`;
+  - deploy em produção, e também deploy sem ambiente literal, porque o padrão pode ser produção (`railway up`, `wrangler deploy`, `cf deploy`);
+  - segredo no diff de `git commit`;
+  - desligar os hooks (`--no-verify`, `core.hooksPath`);
+  - editar à mão migration já aplicada, `packages/domain/migrations/meta`, `apps/web/src/components/ui` e as skills de `skills-lock.json`, pela ferramenta de arquivo ou por escrita no shell. Migration ainda não aplicada, a que não existe em `origin/development` nem em `origin/main`, continua editável.
+- **Comando é separado de texto** por um leitor de shell próprio: o que está em `--body`, heredoc ou `hc-project send` é texto; o que está em `$(…)`, `bash -c`, `eval` ou `hc run` é comando.
+- **Falha aberta só em erro interno.** Um defeito da guarda deixa o comando passar e registra o erro em `~/.local/state/agora/agent-guard-errors.log`, sem o texto do comando. `gh` sem resposta é outra coisa: o status não foi confirmado, e o merge é recusado.
+
+## Alternativas rejeitadas
+
+- **Só linha no `AGENTS.md`:** foi o que falhou em 2026-10-31.
+- **Trava no GitHub (branch protection ou merge queue) e Actions:** pedem plano pago, o que o fundador descartou.
+- **Husky ou lint-staged:** dependência nova para o que um `sh` de uma linha resolve.
+- **Regex sobre o comando inteiro:** bloquearia `gh pr create --body "..."` que cita um merge, e quem é barrado sem motivo aprende a contornar.
+- **Uma guarda em cada harness:** as duas divergiriam. A regra mora num lugar só.
+- **Rodar a verificação inteira no pre-push:** é o `ci:local` (#818). O pre-push fica abaixo de 30 s, senão as pessoas e os agentes querem pular.
+
+## Consequências
+
+- Mais fácil: a regra deixa de depender de memória, e toda recusa diz o caminho certo.
+- Mais difícil: push com arquivo do diff sujo, ou de branch que não está no worktree, é recusado; um hook novo no Codex precisa de aprovação.
+- Proibido: `--no-verify`, desligar `core.hooksPath`, postar `local-ci` à mão, agente fazer merge ou abrir PR para a `main`.
+- **A guarda é trilho, não sandbox.** Comando dentro de um arquivo de script (`bash x.sh`) passa de propósito: é por script que o CI local publica. Variável que guarda o nome do programa e linguagem interpretada fora de `-c`/`-e` também passam. Entre conferir o status e o merge, o head do PR pode mudar. A lista de produção cobre as ferramentas do projeto (Railway, Cloudflare e `gh workflow run`).
+- **O Codex só roda hook de projeto com o projeto confiável e o hash aprovado em `/hooks`, por caminho.** Num worktree sem essa aprovação, o Codex fica só com os git hooks. Provado em sessão real em 2026-11-03: sem aprovação, o comando proibido chegou a executar.
+
+## Como é conferido
+
+`scripts/agent-hooks/*.test.mjs`, dentro de `bun run test:scripts`: um caso para cada bloqueio, comandos parecidos que passam, `gh` falso na borda e git real em repositório temporário. A prova nos dois harnesses e o tempo do pre-push estão na descrição do pull request da #817.
+
+## Quando rever
+
+Se um agente furar a guarda por um caminho que se repita, se o Codex oferecer hook gerenciado sem aprovação por caminho, se o pre-push passar de 30 s, ou se o GitHub passar a oferecer trava no plano atual.
+
+## Em linguagem simples
+
+As regras mais importantes deixam de ser só um combinado escrito e passam a valer sozinhas. Quando um agente tenta enviar código com erro, juntar um trabalho sem a verificação verde, mexer na produção, aprovar algo para a `main` ou gravar uma senha no código, ele é barrado na hora, e a mensagem explica o motivo e o caminho certo. A mesma regra vale para o Claude e para o Codex. Ela é um trilho, não uma cela: quem insistir por dentro de um script ainda passa, e a revisão continua existindo. No Codex, ela só liga depois que o fundador a aprova.

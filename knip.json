@@ -6,6 +6,9 @@
       "ignoreBinaries": ["mktemp", "openssl"],
       "entry": [
         "scripts/*.mjs",
+        "scripts/agent-hooks/guard.mjs",
+        "scripts/agent-hooks/pre-commit.mjs",
+        "scripts/agent-hooks/pre-push.mjs",
         "tests/*.ts",
         "design/spike-pen/build-lib.mjs",
         "design/spike-pen/check-pen.mjs",
