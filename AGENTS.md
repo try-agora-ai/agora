@@ -90,4 +90,4 @@ Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada um
 - A descrição segue `.github/pull_request_template.md`, com a prova de cada critério de aceite. Antes de abrir, rode `bun run check:pr <arquivo>`, que confere branches, descrição, testes alterados, dependência nova e commits e diz o que falta (regras: `docs/README.md`, "Formato do pull request").
 - Commit e título de pull request: `<tipo>: <assunto>`, em inglês, no imperativo, sem ponto final (`fix: reject an empty Room name`).
 - O pull request atende aos critérios técnicos de `docs/REVIEW.md` e aos gates de `docs/DEVELOPMENT.md`.
-- Só se faz merge com a verificação verde. Não há trava automática (o plano do GitHub não permite): a regra é esta linha.
+- Só se faz merge com o status `local-ci` verde no commit exato, e só o fundador aprova a `main` (ADR-0087). Os git hooks e a guarda de `scripts/agent-hooks/` recusam o resto; quando recusarem, siga o caminho que a mensagem indica, sem contornar.
