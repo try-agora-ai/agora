@@ -137,15 +137,18 @@ async fn a_first_write_never_repeated_leaves_nothing_after_the_sweep() {
     assert_eq!(core.index_writes(&ws).await, 0);
 }
 
-// fails if: a retry under another model leaves the attempt's chunks in the first collection for good: the key has a row
-// now, published in another collection, and only the record still reaches them
+// fails if: a retry under another collection leaves the attempt's chunks in the first one for good: the key has a row
+// now, published elsewhere, and only the record still reaches them. Another prefix keeps the model, so the chunks left
+// behind are of the very revision the row published, and only the row's collection tells them apart.
 #[tokio::test]
-async fn a_retry_under_another_model_leaves_the_first_collection_after_the_sweep() {
+async fn a_retry_under_another_collection_leaves_the_first_one_after_the_sweep() {
     let first = TestCore::start().await;
     let ws = workspace();
     let ds = first.data_source(&ws, "notion").await;
     first_write_failed(&first, &ws, &ds, "page").await;
-    let second = first.restart_with_model("fake-v2").await;
+    let second = first
+        .restart_with_prefix(&format!("sweep_{}", uuid::Uuid::now_v7().simple()))
+        .await;
 
     written(&second, &page(&ws, &ds, "page", A, 1)).await;
     let before = first.indexed_texts(&ws).await;
