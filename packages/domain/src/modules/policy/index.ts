@@ -5,7 +5,7 @@ export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
-export { canJoin } from "./can-join.ts";
+export { canJoin, type JoinPerson } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canLinkCollection } from "./can-link-collection.ts";
 export { type AgentManagerFacts, canManageAgents } from "./can-manage-agents.ts";

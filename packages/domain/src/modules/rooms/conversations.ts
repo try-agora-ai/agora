@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { holdActiveMembership } from "../identity/index.ts";
-import { canChangeConversation, canJoin, canReadConversation } from "../policy/index.ts";
+import { canChangeConversation, canJoin, canReadConversation, type JoinPerson } from "../policy/index.ts";
 import {
   type ConversationRow,
   listConversationsOfCaller,
@@ -25,20 +25,12 @@ export type ConversationNotFound = { code: "conversation_not_found" };
 /** How many conversations one page of the list brings, at most. */
 const CONVERSATION_PAGE_MAX = 50;
 
-/**
- * Every entry into a Room goes through canJoin (#14), a conversation's owner's too: nothing of a conversation can refuse
- * them yet, but a rule added there later covers this path without anyone remembering it. A conversation requires no
- * Collection; `required` is what proves that the owner's role still reaches the decision.
- */
-export const ownerEntry = (auth: AuthContext, inWorkspace: boolean, required: readonly string[] = []) =>
-  canJoin(
-    {
-      workspaceId: inWorkspace ? auth.workspaceId : null,
-      membership: null,
-      access: { role: auth.role, grantedCollectionIds: [] },
-    },
-    { workspaceId: auth.workspaceId, entryRequirement: required },
-  );
+/** The owner of a conversation as canJoin reads them: of the workspace if found in it, not in the Room, and no grants. */
+export const ownerAsEntering = (auth: AuthContext, inWorkspace: boolean): JoinPerson => ({
+  workspaceId: inWorkspace ? auth.workspaceId : null,
+  membership: null,
+  access: { role: auth.role, grantedCollectionIds: [] },
+});
 
 const toView = (row: ConversationRow): ConversationView => ({
   id: row.id,
@@ -69,7 +61,12 @@ export async function createConversation(
   const now = deps.clock.now();
   const created = await deps.db.transaction(
     async (tx): Promise<Result<ConversationRow, { code: "not_in_workspace" }>> => {
-      const entry = ownerEntry(auth, await holdActiveMembership(tx, auth, auth.userId));
+      // Every entry into a Room goes through canJoin (#14), a conversation's owner's too: nothing of a conversation can
+      // refuse them yet, but a rule added there later covers this path without anyone remembering it.
+      const entry = canJoin(ownerAsEntering(auth, await holdActiveMembership(tx, auth, auth.userId)), {
+        workspaceId: auth.workspaceId,
+        entryRequirement: [],
+      });
       if (!entry.allowed) return err({ code: "not_in_workspace" });
       const row = await insertRoom(tx, auth, {
         id: uuidv7(now),
