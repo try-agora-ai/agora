@@ -29,6 +29,8 @@ export function mutationPlan(root, base) {
       group.tests.push(file);
       continue;
     }
+    // ADR-0075: test support; what guards it is the test that proves the leak it stops, not a mutant of one hook.
+    if (file.startsWith("src/testing/")) continue;
     const text = readFileSync(join(root, path), "utf8");
     if (!text) continue;
     const ranges = untracked.includes(path)

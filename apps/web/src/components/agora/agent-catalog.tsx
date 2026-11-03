@@ -1,7 +1,8 @@
 import type { AgentResponse, AgentRoomsResponse } from "@agora/contracts";
-import { Plus } from "lucide-react";
+import { Bot, ChevronDown, Sparkles } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type AgentRefusal,
@@ -18,6 +19,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { LibraryFilters } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
+import { MenuItem } from "./menu-item.tsx";
 import { RestoreWithNameDialog } from "./restore-name-dialog.tsx";
 
 type Props = {
@@ -26,8 +28,8 @@ type Props = {
   onSignedOut: () => void;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
-  /** #431: New agent and Edit open the agent's editor, a page of its own. */
-  onNew: () => void;
+  /** #431: New agent and Edit open the agent's editor, a page of its own; #763, New agent ▾ With Metis or From scratch. */
+  onNew: (withMetis: boolean) => void;
   /** #429: an agent opens its page. */
   onOpen: (agent: AgentResponse) => void;
   onEdit: (agent: AgentResponse) => void;
@@ -169,10 +171,18 @@ export function AgentCatalog({ client, failureText, onSignedOut, banner, onNew, 
           description="Find and manage agents in your workspace."
           action={
             catalog?.canCreate && (
-              <Button onClick={onNew}>
-                <Plus aria-hidden />
-                New agent
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button>
+                    New agent
+                    <ChevronDown aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <MenuItem icon={Bot} label="From scratch" onSelect={() => onNew(false)} />
+                  <MenuItem icon={Sparkles} label="With Metis" onSelect={() => onNew(true)} />
+                </DropdownMenuContent>
+              </DropdownMenu>
             )
           }
         />

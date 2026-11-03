@@ -7,10 +7,9 @@ name: Skills update
 # A pull request opened with the workflow token does not start other workflows, so CI does not run on it by
 # itself: the checks below are the ones a skill update can break. Closing and reopening the pull request
 # starts the full CI.
+# No automatic trigger: Actions is suspended, and a red X on every push means nothing. The gate is the commit
+# status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). The weekly run described above waits for a dispatch.
 on:
-  schedule:
-    # Mondays, 09:30 UTC, after the stale branches report. Scheduled workflows run from development.
-    - cron: "30 9 * * 1"
   workflow_dispatch:
 
 concurrency:

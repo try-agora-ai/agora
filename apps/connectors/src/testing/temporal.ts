@@ -1,8 +1,22 @@
 import type { WorkflowHandle } from "@temporalio/client";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
-import type { Worker } from "@temporalio/worker";
+import { bundleWorkflowCode, type Worker } from "@temporalio/worker";
 import type { Deps } from "../deps.ts";
-import { createSyncWorker, createUpsertWorker, type SyncWorkers, workflowsPath } from "../worker.ts";
+import {
+  createSyncWorker,
+  createUpsertWorker,
+  type SyncWorkers,
+  workflowInterceptorModules,
+  workflowsPath,
+} from "../worker.ts";
+
+// #819: compiling the workflows takes seconds of CPU, and was most of this package's test time: each worker a test made
+// compiled them again. One compilation per Vitest worker, made as the image's build makes it (`bundle-workflows.ts`).
+let bundled: Promise<{ code: string }> | undefined;
+const testWorkflows = async () => {
+  bundled ??= bundleWorkflowCode({ workflowsPath, workflowInterceptorModules });
+  return { workflowBundle: await bundled };
+};
 
 /**
  * Temporal's development server for a test file: the SDK's local environment, the same server binary as
@@ -13,25 +27,25 @@ export function startTemporal(): Promise<TestWorkflowEnvironment> {
 }
 
 /** The upsert queue's worker on the test server, with the given deps. */
-export function upsertWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promise<Worker> {
+export async function upsertWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promise<Worker> {
   return createUpsertWorker({
     connection: env.nativeConnection,
     namespace: env.namespace ?? "default",
     deps,
     concurrency: 4,
-    workflows: { workflowsPath },
+    workflows: await testWorkflows(),
   });
 }
 
 /** The workers of the Connectors' own queues on the test server (#251): the syncs, and the reads of the roots (#571). */
-export function syncWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promise<SyncWorkers> {
+export async function syncWorkerFor(env: TestWorkflowEnvironment, deps: Deps): Promise<SyncWorkers> {
   return createSyncWorker({
     connection: env.nativeConnection,
     namespace: env.namespace ?? "default",
     deps,
     concurrency: 2,
     rootsConcurrency: 2,
-    workflows: { workflowsPath },
+    workflows: await testWorkflows(),
   });
 }
 
