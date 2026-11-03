@@ -28,17 +28,44 @@ Isso cria um projeto Compose exclusivo e portas livres. `bun run worktree:remove
 
 ## Validação do diff
 
-Antes de abrir ou atualizar um pull request, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo>`. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados. Mudança apenas em documentação não seleciona testes de pacote.
+Enquanto trabalha, e antes de entregar a branch, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo>`. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados. Mudança apenas em documentação não seleciona testes de pacote.
 
 O teste de mutação do diff e sua prova seguem o [ADR-0075](adr/0075-diff-mutation-testing.md) e [REVIEW.md](REVIEW.md). Use a ferramenta atual em vez de repetir manualmente um procedimento antigo. Quando os testes do plano levam mais de 5 minutos antes do primeiro mutante, o comando para com "the initial test run … did not end"; dê mais tempo com `bun run test:mutation:changed --dry-run-timeout-minutes <minutos>`, dentro do limite total de 10 minutos.
 
 ## Antes do merge
 
-O CI completo roda uma vez no commit final, depois da revisão e da sincronização com `development`: `bun run verify`, e2e, imagens, Rust e modelo de arquitetura. Só se faz merge com essa execução verde. Quando o CI remoto não estiver disponível, execute localmente e registre cada resultado no pull request; disponibilidade remota precisa ser conferida na ocasião.
+O caminho único de publicar é `bun run publish:pr <branch> <arquivo-da-descrição>`. Ele acha o worktree da branch, traz a `development`, roda `check:pr`, envia a branch, abre ou atualiza o pull request, roda o CI local e faz o merge com o status `local-ci` verde naquele commit exato. Só depois de o GitHub responder `merged=true` ele apaga a branch, a infraestrutura própria e o worktree. Conflito, CI vermelho, `development` que andou durante a execução ou merge recusado param tudo e não limpam nada; a saída diz o que fazer.
+
+`bun run ci:local <PR>` é só a verificação: roda no commit do pull request e publica `local-ci`, com `success`, `failure` ou, quando a máquina não pôde julgar o código (sem disco, infraestrutura fora do ar), `error`. Ele recusa branch atrás da `development`. Roda um por vez, com trava em `~/.local/state/agora/ci/`, onde também ficam os logs, num único worktree de CI (`agora-wt-ci`), que não deve ser usado para outra coisa. Usa a infraestrutura compartilhada, sem tocar nela; só um diff em `compose.yaml` ou `docker/` sobe uma própria, removida ao fim. O `.env` de quem chama não passa para os passos. Exige Node 24 (`nvm use`) e não atende promoção para a `main`.
+
+| Sempre roda | Conforme o diff |
+| --- | --- |
+| Instalação, auditoria, checks estáticos com lint inteiro, typecheck inteiro, `test:scripts`, mutação do diff, formato do pull request | Testes do pacote alterado e dos que dependem dele; build; orçamento do bundle da web; imagens; e2e; Rust; modelo de arquitetura |
+
+Diff só de documentos faz só a primeira coluna. Teste alterado roda só os testes do pacote, e um spec alterado roda só esse spec. Qualquer outra mudança em `apps/`, `packages/` ou `rust/` roda imagens e e2e inteiros. Um caminho que nenhuma regra conhece seleciona tudo. As regras estão em `scripts/ci-plan.mjs`, e o teste ao lado guarda os casos que escaparam em 2026-10-31: quem muda uma regra de pular muda esse teste junto, e isso é item de revisão. Um passo que falhou só por tempo esgotado, com a máquina carregada, roda de novo uma vez, depois que ela acalma.
+
+### Rodada noturna
+
+Às 3h, um timer de usuário do systemd roda a suíte inteira e o e2e na `development`, com infraestrutura própria e na mesma trava. Se falhar, ou não conseguir rodar, abre ou atualiza a issue `Rodada noturna vermelha na development`. O último log é `~/.local/state/agora/ci/nightly.log`, e `nightly-history.txt`, ao lado, guarda uma linha por execução. Para rodar agora: `bun run ci:nightly`.
+
+Para instalar o timer, uma vez, depois que o script estiver no checkout principal, que é de onde ele parte:
+
+```bash
+systemctl --user link ~/work/agora/scripts/systemd/agora-ci-nightly.service
+systemctl --user enable --now ~/work/agora/scripts/systemd/agora-ci-nightly.timer
+```
+
+### E2e instável
+
+Teste e2e instável que falha e só passa ao repetir em duas execuções entra em quarentena: a falha dele fica registrada e não bloqueia. A lista versionada é `e2e/quarantine.txt`, com o spec, o título e a issue. Como o CI não faz commit, o teste que chega à segunda instabilidade conta como em quarentena pelo registro local (`flaky-ledger.txt`), e o CI abre a issue dele, com comandos e traces a preencher; a linha entra na lista por pull request. A quarentena não adiciona `.skip` ou retry ao teste e não transforma falha reproduzível do diff em aprovação. A issue registra a causa e a prova da correção antes de o teste sair da lista.
+
+### Merge da `development` depois da revisão
 
 Um merge com `development` que altere código depois da revisão exige conferir o intervalo novo, inclusive chamadores fora do diff original. Só documentos e merge sem conflito dispensam essa conferência.
 
-Teste e2e instável que falha e só passa ao repetir em duas execuções recebe issue com comandos e traces e roda separado até diagnóstico. A quarentena não adiciona `.skip` ou retry ao teste e não transforma falha reproduzível do diff em aprovação. A issue registra a causa e a prova da correção antes de voltar ao gate.
+### GitHub Actions
+
+Os workflows ficam no repositório só com disparo manual (`workflow_dispatch`): o Actions está suspenso, e um X vermelho em todo push não diz nada. O portão é o status `local-ci`. A atualização semanal das skills e o relatório de branches paradas também só rodam quando disparados.
 
 ## Número repetido de migration ou de ADR
 

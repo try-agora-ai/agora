@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { issueBody, runNightly } from "./ci-nightly.mjs";
+
+const scene = (code) => {
+  const seen = { reports: [], closed: 0 };
+  return {
+    seen,
+    run: () =>
+      runNightly({
+        sha: "abc",
+        plan: () => [{ name: "e2e", command: ["e2e"] }],
+        settler: () => async () => ({ passed: false, notes: [] }),
+        report: (title, body) => seen.reports.push({ title, body }),
+        log: () => undefined,
+        prepare: async ({ ownInfra }) => {
+          seen.ownInfra = ownInfra;
+          return {
+            dir: "/ci",
+            exec: async () => ({ code, output: "the end of it" }),
+            close: async () => {
+              seen.closed += 1;
+            },
+          };
+        },
+      }),
+  };
+};
+
+// fails if: a red night is silent, a green one files an issue, or a run keeps its infrastructure afterwards
+test("a red night reports to one issue and a green one reports nothing", async () => {
+  const red = scene(1);
+  assert.equal(await red.run(), false);
+  assert.equal(red.seen.reports.length, 1);
+  assert.match(red.seen.reports[0].title, /Rodada noturna/);
+  assert.match(red.seen.reports[0].body, /the end of it/);
+  assert.equal(red.seen.closed, 1);
+  const green = scene(0);
+  assert.equal(await green.run(), true);
+  assert.deepEqual(green.seen.reports, []);
+  assert.equal(green.seen.closed, 1);
+  assert.equal(green.seen.ownInfra, true);
+});
+
+// fails if: terminal colors or a fence in the output break the issue's formatting, or a long log floods it
+test("the issue carries the end of the output, clean", () => {
+  const tail = `${Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n")}\n\u001b[31mred\u001b[0m\n\`\`\`fence`;
+  const body = issueBody({ sha: "abc", failed: ["e2e"], lines: ["FAIL e2e"], tail, logPath: "/l" });
+  assert.ok(!body.includes("\u001b"));
+  assert.doesNotMatch(body, /line 10\n/);
+  assert.match(body, /line 99\nred\n'''fence/);
+});
+
+// fails if: the timer stops firing nightly, or the service loses the lock that keeps it off a pull request's run
+test("the timer and the script keep their promises", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("./systemd/agora-ci-nightly.timer"), /OnCalendar=\*-\*-\* 03:00/);
+  assert.match(read("./systemd/agora-ci-nightly.service"), /ExecStart=.*scripts\/ci-nightly\.sh/);
+  assert.match(read("./ci-nightly.sh"), /ci-lock\.sh/);
+});
