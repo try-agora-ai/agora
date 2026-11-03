@@ -76,6 +76,16 @@ const blocked = [
   ["node -e \"require('child_process').execSync('gh pr merge 5')\"", /inline/],
   ["python3 -c 'import os; os.system(\"gh pr merge 5\")'", /inline/],
   ["gh alias set m 'pr merge'", /alias/],
+  // gh api: a query, a full URL or a variable must not hide the merge (review of #817)
+  ["gh api -X PUT 'repos/try-agora-ai/agora/pulls/6/merge?merge_method=squash'", /local-ci/],
+  ["gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
+  ["gh api -X PUT /repos/try-agora-ai/agora/pulls/6/merge/", /local-ci/],
+  ["gh api -X PUT repos/$REPO/pulls/5/merge", /literal/],
+  ["gh api -X PUT repos/try-agora-ai/agora/pulls/$N/merge", /literal/],
+  ["gh api -X GET -X PUT repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
+  ["gh api -X POST https://api.github.com/repos/o/r/merges -f base=development", /merge/],
+  ["gh api -X PATCH https://api.github.com/repos/o/r/pulls/5 -f base=main", /main/],
+  ["gh api -X PATCH https://api.github.com/repos/o/r/git/refs/heads/main?x=1 -f sha=abc", /main/],
   // forging the status the merge rule trusts
   ["gh api repos/try-agora-ai/agora/statuses/abc -f state=success -f context=local-ci", /local-ci/],
   ['curl -d \'{"context":"local-ci"}\' https://api.github.com/repos/o/r/statuses/abc', /local-ci/],
@@ -107,6 +117,19 @@ const blocked = [
   ["cf deploy", /production/],
   ["bunx wrangler deploy", /production/],
   ["gh workflow run deploy.yml -f environment=production", /production/],
+  // every Railway verb that acts on whatever is linked (review of #817)
+  ["railway deployment up", /production/],
+  ["railway deployment redeploy", /production/],
+  ["railway deployment deploy", /production/],
+  ["railway service redeploy", /production/],
+  ["railway service restart", /production/],
+  ["railway restart", /production/],
+  ["railway variable set X=y", /production/],
+  ["railway variables --set X=y", /production/],
+  ["railway config apply", /production/],
+  ["bunx @railway/cli up", /production/],
+  ["npx @railway/cli@4 deployment up -e production", /production/],
+  ["railway link -e production", /production/],
   // disabling the hooks themselves
   ["git push --no-verify", /no-verify/],
   ["git commit --no-verify -m x", /no-verify/],
@@ -115,6 +138,20 @@ const blocked = [
   ["git -c core.hooksPath=/dev/null push", /hook/],
   ["git config core.hooksPath /dev/null", /hook/],
   ["git config --unset core.hooksPath", /hook/],
+  ["git push --no-verif", /no-verify/],
+  ["git push --no-veri", /no-verify/],
+  ["git commit --no-veri -m x", /no-verify/],
+  ["git merge --no-verif origin/development", /no-verify/],
+  ["git commit -anm x", /no-verify/],
+  ["git commit -m --dry-run --no-verify", /no-verify/],
+  // a flag value is not the flag: these do merge, deploy or open the PR
+  ["gh pr merge 6 --body --help", /local-ci/],
+  ["gh pr merge 6 -- --help", /local-ci/],
+  ["gh pr merge 6 --dry-run", /local-ci/],
+  ["gh pr create --base main --title --dry-run", /main/],
+  ["gh pr edit 5 --base main --dry-run", /main/],
+  ["railway up -e --help", /production/],
+  ["wrangler deploy --dry-run=false", /production/],
   ["git config --local core.hooksPath /dev/null", /hook/],
   ["env GIT_CONFIG_KEY_0=core.hooksPath git push", /hook/],
 ];
@@ -131,6 +168,45 @@ for (const [command, reason] of blocked) {
 
 const allowed = [
   "gh pr view 5",
+  // the same green merge, however the endpoint is written
+  "gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/5/merge",
+  "gh api -X PUT 'repos/try-agora-ai/agora/pulls/5/merge?merge_method=squash'",
+  "gh api -X PUT repos/try-agora-ai/agora/pulls/6/merge --help",
+  "git merge -",
+  "git push -",
+  // help and dry runs do nothing, and refusing them sends the agent looking for another way
+  "gh pr merge --help",
+  "gh pr merge 6 --help",
+  "gh pr merge -h",
+  "gh api --help",
+  "gh pr create --base main --dry-run --title x",
+  "gh pr create --base main --help",
+  "railway up --help",
+  "railway deployment up --help",
+  "railway --help",
+  "wrangler deploy --help",
+  "wrangler deploy --dry-run",
+  "cf deploy --help",
+  "cf deploy --dry-run",
+  "git commit --no-verify --dry-run -m x",
+  "git push --no-verify --dry-run",
+  // git's own short flags that only look like -n
+  "git commit -uno -m x",
+  "git commit -mnext",
+  "git commit -m next",
+  "git commit -am next",
+  "git push --no-verbose",
+  // Railway commands that do not touch an environment, or name a safe one
+  "railway deployment up -e staging",
+  "railway service redeploy --environment staging",
+  "railway variables --set X=y -e staging",
+  "railway ssh --service api --environment staging",
+  "railway link --project agora",
+  "railway environment staging",
+  "railway whoami",
+  "bunx @railway/cli status",
+  "gh api -X PUT repos/$REPO/issues/5/labels -f labels=x",
+  "gh api repos/$REPO/pulls/5/merge",
   "gh pr view 6 --json mergeable,mergeStateStatus",
   "gh pr list --base main --state merged --limit 1 --json mergedAt",
   "gh pr checks 6",
@@ -306,6 +382,28 @@ for (const command of [
     assert.match(block.reason, /applied migration/);
   });
 }
+
+test("tells the check which targets are removed, since a folder is only protected for what it holds then", () => {
+  // fails if: `rm -rf` of a folder is judged like a write into it, and the whole protected folder goes away
+  const seen = [];
+  const protectedReason = (path, options) => {
+    seen.push([path, options?.removes === true]);
+    return null;
+  };
+  for (const command of ["rm -rf a", "mv b c", "cp d e", "echo x > f", "git rm g", "git mv h i"]) {
+    evaluateCommand(command, context({ protectedReason }));
+  }
+  assert.deepEqual(seen, [
+    ["/repo/a", true],
+    ["/repo/b", true],
+    ["/repo/c", false],
+    ["/repo/e", false],
+    ["/repo/f", false],
+    ["/repo/g", true],
+    ["/repo/h", true],
+    ["/repo/i", false],
+  ]);
+});
 
 for (const command of [
   "cat packages/domain/migrations/0001_x.sql",

@@ -82,6 +82,26 @@ test("a log that cannot be written still lets the command through, and says so",
   assert.match(result.stderr, /could not record an internal error: ENOTDIR/);
 });
 
+test("a state folder that cannot exist does not hang the guard", () => {
+  // fails if: a recursive mkdir spins on a path like /proc/nope and holds up every command (review of #817)
+  const result = spawnSync(process.execPath, [GUARD], {
+    input: "not json",
+    encoding: "utf8",
+    timeout: 10_000,
+    env: { ...process.env, XDG_STATE_HOME: "/proc/nope" },
+  });
+  assert.deepEqual([result.status, result.signal], [0, null]);
+});
+
+test("an rm of a whole protected folder is refused end to end", () => {
+  // fails if: the guard does not pass the removal on to the protected-paths check
+  const root = repositoryWithAppliedMigration();
+  const command = "rm -rf packages/domain/migrations";
+  const result = guard({ tool_name: "Bash", tool_input: { command }, cwd: root });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /applied migration/);
+});
+
 function realRepository() {
   const root = mkdtempSync(join(tmpdir(), "guard-repo-"));
   for (const args of [

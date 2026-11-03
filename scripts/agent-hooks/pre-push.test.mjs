@@ -64,14 +64,14 @@ for (const [files, expected] of [
 }
 
 /** A checkout with stand-ins for the two project tools: they log their arguments and fail on demand. */
-function checkout({ failing } = {}) {
+function checkout({ failing, tools = true, file = "apps/one/src/a.ts" } = {}) {
   const root = mkdtempSync(join(tmpdir(), "pre-push-"));
   const sh = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   const bin = join(root, "node_modules/.bin");
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(root, "apps/one/src"), { recursive: true });
   mkdirSync(join(root, "packages"), { recursive: true });
-  for (const tool of ["biome", "tsc"]) {
+  for (const tool of tools ? ["biome", "tsc"] : []) {
     const exit = failing === tool ? 1 : 0;
     writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> "${root}/.tools.log"\nexit ${exit}\n`);
     chmodSync(join(bin, tool), 0o755);
@@ -88,7 +88,7 @@ function checkout({ failing } = {}) {
   sh("commit", "-qm", "base");
   sh("update-ref", "refs/remotes/origin/development", "HEAD");
   sh("switch", "-qc", "feat/x");
-  writeFileSync(join(root, "apps/one/src/a.ts"), "export {};\n");
+  writeFileSync(join(root, file), "export {};\n");
   sh("add", ".");
   sh("commit", "-qm", "change");
   return { root, head: sh("rev-parse", "HEAD"), sh };
@@ -154,21 +154,19 @@ test("an uncommitted change elsewhere does not stop the push", () => {
   assert.equal(push(root, branchPush(head)).status, 0);
 });
 
-test("says to install when the tools are missing", () => {
-  // fails if: a checkout without node_modules pushes with no checks at all
-  const root = mkdtempSync(join(tmpdir(), "pre-push-empty-"));
-  for (const args of [
-    ["init", "-q"],
-    ["config", "user.email", "t@example.com"],
-    ["config", "user.name", "t"],
-    ["commit", "-q", "--allow-empty", "-m", "x"],
-  ]) {
-    execFileSync("git", args, { cwd: root });
-  }
-  const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+test("says to install when the tools are missing and the push has code", () => {
+  // fails if: a checkout without node_modules publishes code with no checks at all
+  const { root, head } = checkout({ tools: false });
   const result = push(root, branchPush(head));
   assert.equal(result.status, 1);
   assert.match(result.stderr, /bun install/);
+});
+
+test("a push of documentation alone needs no tools", () => {
+  // fails if: a worktree without bun cannot publish a document, and has no way out since --no-verify is refused
+  const { root, sh } = checkout({ tools: false, file: "README.md" });
+  const result = push(root, branchPush(sh("rev-parse", "HEAD")));
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("a deletion of an ordinary branch passes without the tools", () => {

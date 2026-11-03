@@ -27,6 +27,23 @@ function repository() {
   return root;
 }
 
+/** A repository whose index also holds one file of each protected kind, and ordinary files around them. */
+function withTrackedFiles() {
+  const root = repository();
+  for (const path of [
+    "apps/web/src/components/ui/button.tsx",
+    "apps/web/own/a.ts",
+    ".agents/skills/shadcn/SKILL.md",
+    ".agents/skills/testes/SKILL.md",
+  ]) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), "x\n");
+  }
+  mkdirSync(join(root, "apps/web/dist"), { recursive: true });
+  execFileSync("git", ["add", "."], { cwd: root });
+  return root;
+}
+
 const cases = [
   // fails if: a hand edit reaches a file the project says never changes by hand
   ["packages/domain/migrations/0001_old.sql", /applied migration/],
@@ -58,6 +75,65 @@ for (const path of [
     assert.equal(protectedReason(join(repository(), path), git), null);
   });
 }
+
+for (const [path, reason] of [
+  // fails if: removing the folder gets past a rule that only reads the files inside it (review of #817)
+  ["packages/domain/migrations/meta", /generated/],
+  ["apps/web/src/components/ui", /shadcn/],
+  [".agents/skills/shadcn", /skills-lock/],
+  [".claude/skills/shadcn", /skills-lock/],
+]) {
+  test(`protects the whole folder ${path}`, () => {
+    const root = repository();
+    mkdirSync(join(root, path), { recursive: true });
+    assert.match(protectedReason(join(root, path), git)?.reason ?? "", reason);
+    assert.match(protectedReason(join(root, path), git, { removes: true })?.reason ?? "", reason);
+  });
+}
+
+for (const [path, reason] of [
+  // fails if: removing a parent takes the protected files with it
+  ["packages/domain/migrations", /applied migration/],
+  ["packages/domain", /applied migration/],
+  ["rust/crates/core", /applied migration/],
+  ["apps/web/src", /shadcn/],
+  [".agents/skills", /skills-lock/],
+]) {
+  test(`removing ${path} is refused, because of what it holds`, () => {
+    const root = withTrackedFiles();
+    assert.match(protectedReason(join(root, path), git, { removes: true })?.reason ?? "", reason);
+  });
+}
+
+test("writing into a parent of a protected folder is free", () => {
+  // fails if: `cp a.tsx apps/web/src/components/` is refused because the folder also holds ui/
+  const root = withTrackedFiles();
+  assert.equal(protectedReason(join(root, "apps/web/src"), git), null);
+  assert.equal(protectedReason(join(root, "packages/domain/migrations"), git), null);
+});
+
+test("removing a folder with no protected file is free", () => {
+  // fails if: cleaning a build folder or an unrelated source folder is refused
+  const root = withTrackedFiles();
+  assert.equal(protectedReason(join(root, "apps/web/own"), git, { removes: true }), null);
+  assert.equal(protectedReason(join(root, "apps/web/dist"), git, { removes: true }), null);
+  assert.equal(protectedReason(join(root, ".agents/skills/testes"), git, { removes: true }), null);
+});
+
+test("removing a checkout from outside it is free", () => {
+  // fails if: cleaning up a whole throwaway checkout is refused for the files it holds
+  assert.equal(protectedReason(withTrackedFiles(), git, { removes: true }), null);
+});
+
+test("a folder holding only a migration not yet applied can go", () => {
+  // fails if: an author cannot throw away the migration they just generated
+  const root = withTrackedFiles();
+  const dir = join(root, "apps/connectors/migrations");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "0001_new.sql"), "x\n");
+  execFileSync("git", ["add", "."], { cwd: root });
+  assert.equal(protectedReason(dir, git, { removes: true }), null);
+});
 
 test("a path outside any repository is free", () => {
   // fails if: the guard refuses an edit in a scratch folder that only looks like a migrations folder

@@ -33,7 +33,7 @@ export const commitsToCheck = (updates) =>
 /** Each workspace with its name and what it depends on. */
 export function readWorkspaces(root) {
   const workspaces = [];
-  for (const parent of ["apps", "packages"]) {
+  for (const parent of ["apps", "packages"].filter((name) => existsSync(join(root, name)))) {
     for (const entry of readdirSync(join(root, parent), { withFileTypes: true })) {
       const file = join(root, parent, entry.name, "package.json");
       if (!entry.isDirectory() || !existsSync(file)) continue;
@@ -104,9 +104,6 @@ async function check(updates) {
   if (other) {
     return `this push publishes ${other.localRef}, which is not the checked-out commit, so its checks would read other files. Check it out and push from there.`;
   }
-  if (!existsSync("node_modules/.bin/biome") || !existsSync("node_modules/.bin/tsc")) {
-    return "the project tools are not installed in this checkout. Run `bun install` and push again.";
-  }
   const base = ["origin/development", "origin/main"].find(
     (ref) => git(["rev-parse", "--verify", "-q", ref]).status === 0,
   );
@@ -120,6 +117,12 @@ async function check(updates) {
     return "a file in this push has uncommitted changes, so its checks would read something other than what is published. Commit or set them aside and push again.";
   }
   const lint = changed.filter((file) => LINTED.test(file));
+  const projects = projectsToTypecheck(changed, readWorkspaces("."));
+  // A push of documents alone needs no tools, so a checkout without them can still publish one.
+  if (lint.length + projects.length === 0) return null;
+  if (!existsSync("node_modules/.bin/biome") || !existsSync("node_modules/.bin/tsc")) {
+    return "the project tools are not installed in this checkout. Run `bun install` and push again.";
+  }
   if (lint.length) {
     const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
     if (!(await passes("biome", [...flags, ...lint]))) {
@@ -127,7 +130,6 @@ async function check(updates) {
     }
   }
   // Type checks only read files, and side by side they keep a change to the contracts under the 30 s goal.
-  const projects = projectsToTypecheck(changed, readWorkspaces("."));
   const results = await Promise.all(projects.map((project) => passes("tsc", ["--noEmit", "-p", project])));
   const failed = projects.filter((_, index) => !results[index]);
   return failed.length ? `type errors in ${failed.join(", ")}. Fix them, commit and push again.` : null;

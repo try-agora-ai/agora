@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathsInPatch, protectedReason } from "./protected-paths.mjs";
@@ -15,7 +15,7 @@ const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 function evaluate(input) {
   const cwd = input.cwd || process.cwd();
   const toolInput = input.tool_input ?? {};
-  const isProtected = (path) => protectedReason(path, git);
+  const isProtected = (path, options) => protectedReason(path, git, options);
   if (input.tool_name === "Bash") {
     const command = Array.isArray(toolInput.command) ? toolInput.command.join(" ") : String(toolInput.command ?? "");
     return evaluateCommand(command, {
@@ -38,12 +38,19 @@ function evaluate(input) {
   return null;
 }
 
+/** One level at a time: a recursive mkdir can spin forever on a path like /proc/nope (review of #817). */
+function makeFolders(folder) {
+  if (existsSync(folder)) return;
+  makeFolders(dirname(folder));
+  mkdirSync(folder);
+}
+
 /** A bug here must not stop the agent's work, so it lets the command through and leaves a trace of itself. */
 function recordInternalError(error) {
   try {
     const home = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
     const file = join(home, "agora", "agent-guard-errors.log");
-    mkdirSync(dirname(file), { recursive: true });
+    makeFolders(dirname(file));
     // Only the frames: the message of a parse error can quote the command, which can hold a secret.
     const frames = String(error?.stack ?? "")
       .split("\n")

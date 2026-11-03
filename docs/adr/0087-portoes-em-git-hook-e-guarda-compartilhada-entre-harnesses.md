@@ -16,7 +16,7 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 - **Uma guarda de comandos,** `scripts/agent-hooks/guard.mjs`, sem dependência. Cada harness tem uma casca de uma linha (`.claude/settings.json`, `.codex/hooks.json`). A entrada é o JSON do `PreToolUse`; a recusa é saída 2 com motivo e caminho certo no stderr, que é o contrato comum aos dois. A guarda bloqueia:
   - merge de PR (`gh pr merge`, `gh api`, GraphQL, `curl`) sem `local-ci` = `success` no head do PR, e postar esse status à mão;
   - qualquer merge ou PR para a `main`;
-  - deploy em produção, e também deploy sem ambiente literal, porque o padrão pode ser produção (`railway up`, `wrangler deploy`, `cf deploy`);
+  - deploy em produção, e também deploy sem ambiente literal, porque o padrão pode ser produção: `wrangler deploy`, `cf deploy` e todo comando do Railway fora de uma lista de leitura. `--help` e `--dry-run` passam;
   - segredo no diff de `git commit`;
   - desligar os hooks (`--no-verify`, `core.hooksPath`);
   - editar à mão migration já aplicada, `packages/domain/migrations/meta`, `apps/web/src/components/ui` e as skills de `skills-lock.json`, pela ferramenta de arquivo ou por escrita no shell. Migration ainda não aplicada, a que não existe em `origin/development` nem em `origin/main`, continua editável.
@@ -37,7 +37,15 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 - Mais fácil: a regra deixa de depender de memória, e toda recusa diz o caminho certo.
 - Mais difícil: push com arquivo do diff sujo, ou de branch que não está no worktree, é recusado; um hook novo no Codex precisa de aprovação.
 - Proibido: `--no-verify`, desligar `core.hooksPath`, postar `local-ci` à mão, agente fazer merge ou abrir PR para a `main`.
-- **A guarda é trilho, não sandbox.** Comando dentro de um arquivo de script (`bash x.sh`) passa de propósito: é por script que o CI local publica. Também passam linguagem interpretada fora de `-c`/`-e` e escrita em arquivo protegido cujo caminho está numa variável (`echo x >> "$f"`), o que a guarda não tem como resolver sem executar; o merge por variável, ao contrário, é recusado. Entre conferir o status e o merge, o head do PR pode mudar. A lista de produção cobre as ferramentas do projeto (Railway, Cloudflare e `gh workflow run`).
+- **A guarda é trilho, não sandbox.** Ela lê o comando, sem executá-lo, e não acompanha variável. Merge com variável na forma direta é recusado (`gh pr merge "$PR"`, `$GH pr merge 5`, `gh api -X PUT repos/$REPO/pulls/5/merge`). Continuam fora, e a revisão é quem pega:
+  - comando dentro de arquivo de script (`bash x.sh`), de propósito: é por script que o CI local publica;
+  - texto levado ao shell por pipe (`echo '…' | bash`), variável com o comando (`$cmd`, `eval "$cmd"`, `gh pr $x 5`), `awk 'BEGIN{system(…)}'` e linguagem interpretada fora de `-c`/`-e`;
+  - `curl` atrás de outro programa (`env T=1 curl …`, `timeout 5 curl …`) e GraphQL com a query em arquivo ou variável;
+  - escrita em arquivo protegido com caminho em variável (`echo x >> "$f"`), `cp -t`, `find -delete`, `patch`, `git apply`, `git -C . rm` e `rm -rf .` na raiz;
+  - apagar ou desligar os próprios hooks (`rm -rf .githooks`, `chmod -x`), que aparece no diff do pull request;
+  - escrita direta na `main` por `gh api …/contents`, ambiente de PR em variável (`--base "$BASE"`, com o merge para a `main` ainda recusado depois) e produção por `wrangler rollback`, `wrangler secret put` ou outro comando fora da lista.
+
+  Entre conferir o status e o merge, o head do PR pode mudar. A busca de segredo olha formas com prefixo reconhecível, para não barrar commit à toa; atribuição sem prefixo (`RAILWAY_TOKEN=…`) passa.
 - **O Codex só roda hook de projeto com o projeto confiável e o hash aprovado em `/hooks`, por caminho.** Num worktree sem essa aprovação, o Codex fica só com os git hooks. Provado em sessão real em 2026-11-03: sem aprovação, o comando proibido chegou a executar.
 
 ## Como é conferido

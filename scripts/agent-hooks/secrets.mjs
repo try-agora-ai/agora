@@ -10,6 +10,8 @@ const SECRET_SHAPES = [
   ["Slack token", /\bxox[abeoprs]-[A-Za-z0-9-]{20,}/],
   ["Stripe live key", /\b[rs]k_live_[A-Za-z0-9]{20,}/],
   ["Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/],
+  ["Resend key", /\bre_(?=[A-Za-z0-9_]*[0-9])[A-Za-z0-9_]{30,}/],
+  ["Google OAuth secret", /\bGOCSPX-[A-Za-z0-9_-]{20,}/],
   ["SendGrid key", /\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/],
   ["JSON web token", /\beyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/],
   [
