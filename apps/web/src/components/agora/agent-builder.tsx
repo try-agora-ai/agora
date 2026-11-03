@@ -1,4 +1,5 @@
 import {
+  type AgentAssistResponse,
   AgentBody,
   type AgentResponse,
   type AgentRoomsResponse,
@@ -20,6 +21,7 @@ import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import {
   type ApiClient,
   type ApiFailure,
+  assistAgent,
   createAgent,
   editAgent,
   fetchAgentRooms,
@@ -44,7 +46,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
-import { type AgentSuggestion, MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
+import { MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
 import { Notice } from "./notice.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
@@ -74,6 +76,8 @@ type Props = Common & {
   /** #763: a new agent opens on Metis (New agent ▾ With Metis), or on the form (From scratch). */
   withMetis: boolean;
 };
+
+type AgentSuggestion = AgentAssistResponse["suggestions"][number];
 
 // The text fields; the Tools (#390), the Skills (#645) and the Collections (#756) are picked in Capabilities and
 // knowledge (#740).
@@ -287,18 +291,21 @@ function BuilderForm({
 
   // #762 (ADR-0083): Metis reads the agent as the form holds it, cut to what an agent may hold.
   const metis = useMetisConversation({
-    client,
     failureText,
     onSignedOut,
-    draft: () => ({
-      name: draft.name.slice(0, 30),
-      description: draft.description.slice(0, DESCRIPTION_MAX),
-      instructions: draft.instructions.slice(0, 20_000),
-      model: draft.model,
-      toolIds,
-      skillIds,
-      collectionIds,
-    }),
+    ask: (messages) =>
+      assistAgent(client, {
+        draft: {
+          name: draft.name.slice(0, 30),
+          description: draft.description.slice(0, DESCRIPTION_MAX),
+          instructions: draft.instructions.slice(0, 20_000),
+          model: draft.model,
+          toolIds,
+          skillIds,
+          collectionIds,
+        },
+        messages,
+      }),
   });
   const talked = metis.turns.length > 0;
 
@@ -518,7 +525,17 @@ function BuilderForm({
       // #762: Metis first; a new agent With Metis opens on it, ready to write to it (#763).
       openTab={withMetis ? "Metis" : "Summary"}
       tabs={[
-        { label: "Metis", content: <MetisTab conversation={metis} viewOf={viewOf} onApply={apply} /> },
+        {
+          label: "Metis",
+          content: (
+            <MetisTab
+              conversation={metis}
+              greeting="Not sure where to start? Tell me what this agent should do and I'll draft the instructions and pick its capabilities."
+              viewOf={viewOf}
+              onApply={apply}
+            />
+          ),
+        },
         {
           label: "Summary",
           content: (

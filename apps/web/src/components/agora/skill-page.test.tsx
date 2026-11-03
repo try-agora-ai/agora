@@ -52,6 +52,15 @@ const openTab = (name: RegExp) => {
   fireEvent.click(screen.getByRole("tab", { name }));
 };
 
+// fails if: Edit opens on Metis, which is for starting a Skill With Metis, instead of on the Skill as it is (#764)
+it("Edit opens the editor on Summary", async () => {
+  renderPage({ "/api/library/tools": { status: 200, body: { tools: [] } } });
+
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+
+  expect(await screen.findByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+});
+
 // fails if: the page leaves out when to use or the instructions, or Used by does not name the agents
 it("shows the skill's info and the agents that use it", async () => {
   renderPage({});
