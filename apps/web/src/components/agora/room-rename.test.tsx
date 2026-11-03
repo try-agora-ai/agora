@@ -86,7 +86,7 @@ it("an admin renames the Room in Room settings, and the header, the conversation
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("General");
   await act(async () => answer.resolve({ status: 201, body: renamed(1, "Acme team") }));
 
-  await screen.findByRole("heading", { level: 1, name: "Acme team" });
+  expect(await screen.findByRole("heading", { level: 1, name: "Acme team" })).toBeVisible();
   expect(await screen.findByRole("note")).toHaveTextContent("Ada Lovelace renamed the Room to Acme team");
   await waitFor(() => expect(screen.queryByRole("textbox", { name: "Room name" })).toBeNull());
   expect(
@@ -142,7 +142,7 @@ it("a rename by an admin reaches a member with the Room open, without reloading"
 
   act(() => source.emit("room.event", { roomId: ROOM_ID, event: renamed(1, "Acme team") }, "1"));
 
-  await screen.findByRole("heading", { level: 1, name: "Acme team" });
+  expect(await screen.findByRole("heading", { level: 1, name: "Acme team" })).toBeVisible();
   expect(await screen.findByRole("note")).toHaveTextContent("Ada Lovelace renamed the Room to Acme team");
   await waitFor(() => expect(names).toEqual(["Acme team"]));
 });
@@ -166,7 +166,7 @@ it.each([new TypeError("Failed to fetch"), { status: 503, body: {} }])(
     expect(await within(panel).findByText("Could not reach Agora.")).toBeVisible();
     saveIn(panel, "Acme team");
 
-    await screen.findByRole("heading", { level: 1, name: "Acme team" });
+    expect(await screen.findByRole("heading", { level: 1, name: "Acme team" })).toBeVisible();
     const [first, again] = RenameRoomBody.array().parse(api.bodies);
     expect(again?.eventId).toBe(first?.eventId);
   },
@@ -186,7 +186,7 @@ it("saving a different name after a lost answer sends it with a new eventId", as
   expect(await within(panel).findByText("Could not reach Agora.")).toBeVisible();
   saveIn(panel, "Second name");
 
-  await screen.findByRole("heading", { level: 1, name: "Second name" });
+  expect(await screen.findByRole("heading", { level: 1, name: "Second name" })).toBeVisible();
   const sent = RenameRoomBody.array().parse(api.bodies);
   expect(sent.map((body) => body.name)).toEqual(["First name", "Second name"]);
   expect(sent[1]?.eventId).not.toBe(sent[0]?.eventId);
