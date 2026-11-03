@@ -37,7 +37,7 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 - Mais fácil: a regra deixa de depender de memória, e toda recusa diz o caminho certo.
 - Mais difícil: push com arquivo do diff sujo, ou de branch que não está no worktree, é recusado; um hook novo no Codex precisa de aprovação.
 - Proibido: `--no-verify`, desligar `core.hooksPath`, postar `local-ci` à mão, agente fazer merge ou abrir PR para a `main`.
-- **A guarda é trilho, não sandbox.** Comando dentro de um arquivo de script (`bash x.sh`) passa de propósito: é por script que o CI local publica. Variável que guarda o nome do programa e linguagem interpretada fora de `-c`/`-e` também passam. Entre conferir o status e o merge, o head do PR pode mudar. A lista de produção cobre as ferramentas do projeto (Railway, Cloudflare e `gh workflow run`).
+- **A guarda é trilho, não sandbox.** Comando dentro de um arquivo de script (`bash x.sh`) passa de propósito: é por script que o CI local publica. Também passam linguagem interpretada fora de `-c`/`-e` e escrita em arquivo protegido cujo caminho está numa variável (`echo x >> "$f"`), o que a guarda não tem como resolver sem executar; o merge por variável, ao contrário, é recusado. Entre conferir o status e o merge, o head do PR pode mudar. A lista de produção cobre as ferramentas do projeto (Railway, Cloudflare e `gh workflow run`).
 - **O Codex só roda hook de projeto com o projeto confiável e o hash aprovado em `/hooks`, por caminho.** Num worktree sem essa aprovação, o Codex fica só com os git hooks. Provado em sessão real em 2026-11-03: sem aprovação, o comando proibido chegou a executar.
 
 ## Como é conferido
