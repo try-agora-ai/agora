@@ -50,8 +50,9 @@ function recordInternalError(error) {
       .slice(1)
       .join("\n");
     appendFileSync(file, `${new Date().toISOString()} ${error?.name ?? "Error"}\n${frames}\n`);
-  } catch {
-    // The guard has no other place to report to, and it still must not stop the agent.
+  } catch (logError) {
+    // Still must not stop the agent: stderr with exit 0 is the only place left to say so.
+    process.stderr.write(`agent guard: could not record an internal error: ${logError?.code ?? "unknown"}\n`);
   }
 }
 

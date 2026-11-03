@@ -73,6 +73,15 @@ test("a bug in the guard lets the command through and records it, without the co
   assert.equal(log.includes("SECRET-VALUE"), false);
 });
 
+test("a log that cannot be written still lets the command through, and says so", () => {
+  // fails if: a full disk or a bad state folder turns a guard bug into a stop for all agent work, in silence
+  const stateFile = join(mkdtempSync(join(tmpdir(), "guard-file-")), "not-a-folder");
+  writeFileSync(stateFile, "x");
+  const result = guard(undefined, { raw: "not json", env: { XDG_STATE_HOME: stateFile } });
+  assert.equal(result.status, 0);
+  assert.match(result.stderr, /could not record an internal error: ENOTDIR/);
+});
+
 function realRepository() {
   const root = mkdtempSync(join(tmpdir(), "guard-repo-"));
   for (const args of [
