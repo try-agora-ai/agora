@@ -1,14 +1,16 @@
 // Runs, before the pull request is opened, the checks that CI runs against it: the branches it comes
 // from and goes to, the format of the description, its size, the test protection, the new dependencies and the
-// commit subjects. The base is `origin/development` unless `--base <ref>` says otherwise.
+// commit subjects, the plan of the issue and the review of a sensitive diff. The base is `origin/development` unless
+// `--base <ref>` says otherwise.
 //
-// Usage: node scripts/check-pr.mjs <pr-description-file> [--base <ref>]
+// Usage: node scripts/check-pr.mjs <pr-description-file> [--base <ref>] [--before-review]
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const [bodyFile, ...rest] = process.argv.slice(2);
+const [bodyFile, ...given] = process.argv.slice(2);
+const rest = given.filter((arg) => arg !== "--before-review");
 if (!bodyFile || bodyFile.startsWith("--")) {
-  console.error("Usage: node scripts/check-pr.mjs <pr-description-file> [--base <ref>]");
+  console.error("Usage: node scripts/check-pr.mjs <pr-description-file> [--base <ref>] [--before-review]");
   process.exit(2);
 }
 
@@ -19,6 +21,7 @@ const checks = [
   ["check-test-protection.mjs", [bodyFile, ...rest]],
   ["check-new-deps.mjs", [bodyFile, ...rest]],
   ["check-commits.mjs", rest],
+  ["check-pr-gates.mjs", [bodyFile, ...given]],
 ];
 
 // The CI event file must not win over the description file given on the command line.
