@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { commitsToCheck, parsePushLines, projectsToTypecheck, refusedRefs } from "./pre-push.mjs";
+
+const PRE_PUSH = fileURLToPath(new URL("./pre-push.mjs", import.meta.url));
+const SHA = "a".repeat(40);
+const ZERO = "0".repeat(40);
+
+const WORKSPACES = [
+  { dir: "packages/contracts", name: "@agora/contracts", typed: true, dependencies: [] },
+  { dir: "packages/domain", name: "@agora/domain", typed: true, dependencies: ["@agora/contracts"] },
+  { dir: "apps/api", name: "@agora/api", typed: true, dependencies: ["@agora/domain"] },
+  { dir: "apps/web", name: "@agora/web", typed: true, dependencies: ["@agora/contracts"] },
+  { dir: "apps/solo", name: "@agora/solo", typed: true, dependencies: [] },
+  { dir: "apps/none", name: "@agora/none", typed: false, dependencies: [] },
+];
+
+test("refuses development and main, deletions included", () => {
+  // fails if: a direct push or a deletion reaches an integration branch
+  const updates = parsePushLines(
+    `refs/heads/x ${SHA} refs/heads/development ${ZERO}\n(delete) ${ZERO} refs/heads/main ${SHA}\nrefs/heads/y ${SHA} refs/heads/y ${ZERO}\n`,
+  );
+  assert.deepEqual(refusedRefs(updates), ["refs/heads/development", "refs/heads/main"]);
+});
+
+test("checks only the commits a branch push publishes", () => {
+  // fails if: deleting a branch or pushing a tag runs the checks on a commit that is not being published
+  const updates = parsePushLines(
+    `(delete) ${ZERO} refs/heads/old ${SHA}\nrefs/tags/v1 ${SHA} refs/tags/v1 ${ZERO}\nrefs/heads/y ${SHA} refs/heads/y ${ZERO}\n`,
+  );
+  assert.deepEqual(
+    commitsToCheck(updates).map(({ remoteRef }) => remoteRef),
+    ["refs/heads/y"],
+  );
+});
+
+for (const [files, expected] of [
+  // fails if: a change skips a package it can break, which is the failure the pre-push exists to stop (#816)
+  [["apps/solo/src/a.ts"], ["tests", "e2e", "apps/solo"]],
+  [["packages/contracts/src/a.ts"], ["tests", "e2e", "packages/contracts", "packages/domain", "apps/web", "apps/api"]],
+  [["packages/domain/src/a.ts"], ["tests", "e2e", "packages/domain", "apps/api"]],
+  [["apps/web/src/a.tsx"], ["tests", "e2e", "apps/web"]],
+  [["tests/a.ts"], ["tests", "e2e"]],
+  [["e2e/a.spec.ts"], ["tests", "e2e"]],
+  [["apps/none/src/a.ts"], ["tests", "e2e"]],
+  [["bun.lock"], ["tests", "e2e", "packages/contracts", "packages/domain", "apps/api", "apps/web", "apps/solo"]],
+  [
+    ["tsconfig.base.json"],
+    ["tests", "e2e", "packages/contracts", "packages/domain", "apps/api", "apps/web", "apps/solo"],
+  ],
+  [["apps/solo/package.json"], ["tests", "e2e", "apps/solo"]],
+  [["docs/a.md"], []],
+  [["scripts/a.mjs"], []],
+  [["apps/web/public/a.png"], []],
+]) {
+  test(`typechecks the right projects for ${files}`, () => {
+    assert.deepEqual(projectsToTypecheck(files, WORKSPACES), expected);
+  });
+}
+
+/** A checkout with stand-ins for the two project tools: they log their arguments and fail on demand. */
+function checkout({ failing, tools = true, file = "apps/one/src/a.ts" } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "pre-push-"));
+  const sh = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const bin = join(root, "node_modules/.bin");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(join(root, "apps/one/src"), { recursive: true });
+  mkdirSync(join(root, "packages"), { recursive: true });
+  for (const tool of tools ? ["biome", "tsc"] : []) {
+    const exit = failing === tool ? 1 : 0;
+    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> "${root}/.tools.log"\nexit ${exit}\n`);
+    chmodSync(join(bin, tool), 0o755);
+  }
+  writeFileSync(join(root, ".gitignore"), "node_modules\n.tools.log\n");
+  writeFileSync(
+    join(root, "apps/one/package.json"),
+    JSON.stringify({ name: "@agora/one", scripts: { typecheck: "tsc --noEmit" } }),
+  );
+  sh("init", "-q", "-b", "development");
+  sh("config", "user.email", "t@example.com");
+  sh("config", "user.name", "t");
+  sh("add", ".");
+  sh("commit", "-qm", "base");
+  sh("update-ref", "refs/remotes/origin/development", "HEAD");
+  sh("switch", "-qc", "feat/x");
+  writeFileSync(join(root, file), "export {};\n");
+  sh("add", ".");
+  sh("commit", "-qm", "change");
+  return { root, head: sh("rev-parse", "HEAD"), sh };
+}
+
+const push = (root, line) =>
+  spawnSync(process.execPath, [PRE_PUSH], { cwd: root, input: `${line}\n`, encoding: "utf8" });
+const branchPush = (head) => `refs/heads/feat/x ${head} refs/heads/feat/x ${ZERO}`;
+
+test("passes a clean push and checks only the files and projects in it", () => {
+  // fails if: the hook stops running a tool, or lints the whole repository and misses the 30 s goal
+  const { root, head } = checkout();
+  const result = push(root, branchPush(head));
+  assert.equal(result.status, 0, result.stderr);
+  const log = execFileSync("cat", [join(root, ".tools.log")], { encoding: "utf8" });
+  assert.match(log, /^biome ci --error-on-warnings .* apps\/one\/src\/a\.ts$/m);
+  assert.match(log, /^tsc --noEmit -p apps\/one$/m);
+});
+
+for (const [tool, message] of [
+  // fails if: a push with a lint or type error is published
+  ["biome", /lint or formatting/],
+  ["tsc", /type errors/],
+]) {
+  test(`refuses the push when ${tool} fails`, () => {
+    const { root, head } = checkout({ failing: tool });
+    const result = push(root, branchPush(head));
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+  });
+}
+
+test("refuses a push to development before running anything", () => {
+  // fails if: a direct push is judged by its content instead of refused
+  const { root, head } = checkout();
+  const result = push(root, `refs/heads/feat/x ${head} refs/heads/development ${SHA}`);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /pull request/);
+});
+
+test("refuses a commit other than the one checked out", () => {
+  // fails if: the checks read one tree and the push publishes another
+  const { root, sh } = checkout();
+  const other = sh("rev-parse", "HEAD~1");
+  const result = push(root, branchPush(other));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /not the checked-out commit/);
+});
+
+test("refuses when a file in the push has uncommitted changes", () => {
+  // fails if: an error fixed only in the working tree passes the checks and is published anyway
+  const { root, head } = checkout();
+  writeFileSync(join(root, "apps/one/src/a.ts"), "export const fixed = 1;\n");
+  const result = push(root, branchPush(head));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /uncommitted/);
+});
+
+test("an uncommitted change elsewhere does not stop the push", () => {
+  // fails if: a stray edit in another file gets in the way of an ordinary push
+  const { root, head } = checkout();
+  writeFileSync(join(root, ".gitignore"), "node_modules\n.tools.log\nmore\n");
+  assert.equal(push(root, branchPush(head)).status, 0);
+});
+
+test("says to install when the tools are missing and the push has code", () => {
+  // fails if: a checkout without node_modules publishes code with no checks at all
+  const { root, head } = checkout({ tools: false });
+  const result = push(root, branchPush(head));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /bun install/);
+});
+
+test("a push of documentation alone needs no tools", () => {
+  // fails if: a worktree without bun cannot publish a document, and has no way out since --no-verify is refused
+  const { root, sh } = checkout({ tools: false, file: "README.md" });
+  const result = push(root, branchPush(sh("rev-parse", "HEAD")));
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("a deletion of an ordinary branch passes without the tools", () => {
+  // fails if: `branches:prune` stops being able to delete merged branches
+  const { root } = checkout();
+  assert.equal(push(root, `(delete) ${ZERO} refs/heads/old ${SHA}`).status, 0);
+});

@@ -1,0 +1,81 @@
+// The nightly run (#818, ADR-0087): the whole suite and the journeys on `development`, which catch what the selection
+// of `ci:local` let through and what breaks between pull requests. It runs on infrastructure of its own: the shared one
+// may be down after a reboot, and it must not load what the authors are using.
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
+import {
+  closeIssue,
+  e2eSettler,
+  NIGHTLY_ISSUE,
+  openOrUpdateIssue,
+  prepareCheckout,
+  requireLock,
+  runPipeline,
+  sh,
+  stateDir,
+  waitForQuiet,
+} from "./ci-local.mjs";
+import { fullPlan } from "./ci-plan.mjs";
+
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+const TAIL_LINES = 60;
+
+/** Keeps the issue readable: the end of each failed step, without terminal colors. */
+export function issueBody({ sha, failed, lines, tail, logPath }) {
+  const end = stripVTControlCharacters(tail).split("\n").slice(-TAIL_LINES).join("\n").replaceAll("```", "'''");
+  return [
+    `A rodada noturna falhou em \`${sha}\`, no passo **${failed.join(", ")}**.`,
+    `Passos:\n\n\`\`\`\n${lines.join("\n")}\n\`\`\``,
+    `Fim da saída (completa em \`${logPath}\`, na máquina da rodada):\n\n\`\`\`\n${end}\n\`\`\``,
+  ].join("\n\n");
+}
+
+/** @returns {Promise<boolean>} whether the run was green */
+export async function runNightly({ sha, plan, prepare, settler, report, resolve, log }) {
+  const logPath = join(stateDir(), "nightly.log");
+  const checkout = await prepare({ sha, ownInfra: true, logPath });
+  try {
+    const { failed, lines, tail } = await runPipeline(plan(), {
+      exec: checkout.exec,
+      quiet: waitForQuiet,
+      keepGoing: true,
+      settleE2e: settler({ checkout, label: `nightly-${new Date().toISOString().slice(0, 10)}` }),
+    });
+    log(`${lines.join("\n")}\n${failed.length === 0 ? "NIGHTLY_OK" : "NIGHTLY_FAIL"} ${sha}`);
+    if (failed.length > 0) report(NIGHTLY_ISSUE, issueBody({ sha, failed, lines, tail, logPath }));
+    if (failed.length === 0) resolve(NIGHTLY_ISSUE, `A rodada noturna passou em \`${sha}\`.`);
+    return failed.length === 0;
+  } finally {
+    await checkout.close();
+  }
+}
+
+if (import.meta.main) {
+  requireLock();
+  const ref = process.env.AGORA_CI_NIGHTLY_REF ?? "origin/development";
+  const sha = sh("git", ["rev-parse", ref], { cwd: repoRoot });
+  const history = join(stateDir(), "nightly-history.txt");
+  mkdirSync(stateDir(), { recursive: true });
+  const started = new Date().toISOString();
+  let green = false;
+  try {
+    green = await runNightly({
+      sha,
+      plan: () => fullPlan(repoRoot),
+      prepare: prepareCheckout,
+      settler: e2eSettler,
+      report: openOrUpdateIssue,
+      resolve: closeIssue,
+      log: console.log,
+    });
+  } catch (error) {
+    // The machine could not run the suite. That is not the code's fault, but a silent night hides it just the same.
+    openOrUpdateIssue(NIGHTLY_ISSUE, `A rodada noturna não conseguiu rodar em \`${sha}\`: ${error.message}`);
+    throw error;
+  } finally {
+    appendFileSync(history, `${started}\t${new Date().toISOString()}\t${sha}\t${green ? "green" : "red"}\n`);
+  }
+  process.exitCode = green ? 0 : 1;
+}

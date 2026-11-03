@@ -28,7 +28,7 @@ Um teste pode herdar estado de outro arquivo, e a falha aparece longe da causa e
 
 ## Como é conferido
 
-`scripts/reset-after-file.test.mjs` roda dois arquivos no mesmo processo, com e sem o hook. `packages/domain/src/testing/deps.int.test.ts` confere a ordem de fechamento do `fetch` falso, e `packages/telemetry/src/testing/metrics.unit.test.ts`, o contador guardado de um arquivo anterior.
+`scripts/reset-after-file.test.mjs` roda dois arquivos no mesmo processo, com e sem o hook. Ele é a garantia do hook: `src/testing/` e `tests/` ficam fora do teste de mutação (ADR-0075). `packages/domain/src/testing/deps.int.test.ts` confere a ordem de fechamento do `fetch` falso, e `packages/telemetry/src/testing/metrics.unit.test.ts`, o contador guardado de um arquivo anterior.
 
 ## Quando rever
 
