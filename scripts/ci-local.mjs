@@ -93,6 +93,8 @@ export async function prepareCheckout({ sha, ownInfra, logPath }) {
     exec: (step) => runStep(step, dir, env(), log),
     close: async () => {
       if (ownInfra) inCheckout("node", "scripts/worktree-env.mjs", "--remove-infra");
+      // 12 GB after one build, and only a Rust diff or the night asks for it: compiling again is cheaper than the disk.
+      rmSync(join(dir, "rust/target"), { recursive: true, force: true });
       await new Promise((done) => log.end(done));
     },
   };
