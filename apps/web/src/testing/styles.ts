@@ -1,8 +1,10 @@
-import { afterEach } from "vitest";
 import css from "@/index.css?inline";
 
 // Use the app's compiled CSS: a copied accessibility rule would keep passing after the real rule broke.
 const style = document.createElement("style");
+// #819: the marker setup.ts removes it by, after each test. A hook here would be registered only in the first file of
+// a worker, the one that loads this module.
+style.dataset.appStyles = "";
 export function applyAppStyles() {
   style.textContent = css;
   document.head.append(style);
@@ -11,7 +13,6 @@ export function applyAppStyles() {
   if (!style.sheet) throw new Error("The application stylesheet did not load.");
   style.textContent = withoutLayers(style.sheet.cssRules);
 }
-afterEach(() => style.remove());
 
 function withoutLayers(rules: CSSRuleList): string {
   return Array.from(rules, (rule) =>

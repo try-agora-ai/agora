@@ -15,7 +15,7 @@ Leia a página da biblioteca antes de usar uma API que você não viu neste repo
 - Temporal https://docs.temporal.io/llms.txt (página + `.md`; skill `temporal-developer`)
 - pi https://github.com/earendil-works/pi (`packages/agent/README.md`, `packages/ai/README.md`)
 - OpenAI https://developers.openai.com/api/llms.txt
-- Better Auth **1.7**, com o plugin organization; só no adaptador (ADR-0020) https://better-auth.com/llms.txt (skills `better-auth-best-practices`, `better-auth-security-best-practices`, `organization-best-practices`, `create-auth`)
+- Better Auth **1.7**, com o plugin organization; só no adaptador (ADR-0020) https://better-auth.com/llms.txt (skills `better-auth-best-practices`, `better-auth-security-best-practices`, `organization-best-practices`)
 - OpenTelemetry https://opentelemetry.io/llms.txt
 - Qdrant https://qdrant.tech/llms.txt
 - Notion https://developers.notion.com/llms.txt

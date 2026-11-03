@@ -1,6 +1,6 @@
 import { FakeAgentRuntime } from "@agora/domain/testing";
 import { shutdownTelemetry, startTelemetry } from "@agora/telemetry";
-import { startOtlpReceiver } from "@agora/telemetry/testing";
+import { forgetTelemetry, startOtlpReceiver } from "@agora/telemetry/testing";
 import { expect, it, vi } from "vitest";
 import { createAgentRuntime } from "./agent-runtime.ts";
 import { loadConfig } from "./config.ts";
@@ -39,6 +39,7 @@ it("traces API and both subscription providers without credentials", async () =>
       unavailable: false,
     });
     await shutdownTelemetry(3000);
+    forgetTelemetry();
     expect(
       receiver.spans.map(({ attributes }) => ({
         provider: attributes["gen_ai.provider.name"],

@@ -136,6 +136,9 @@ bun run --filter @agora/api test src/routes/health.routes.int.test.ts   # um arq
 bun run --filter @agora/api test                  # um pacote
 bun run verify:changed                            # antes do PR: checks estáticos, typecheck de tudo e testes/passos afetados pelo diff
 bun run verify                                    # CI completo no commit final: lint, fronteiras, código morto, padrões, glossário, skills, tipos, testes e build
+bun run ci:local <PR>                             # CI local de um PR no commit exato: publica o status local-ci (docs/DEVELOPMENT.md)
+bun run publish:pr <branch> <descrição>           # caminho único de publicar: merge da development, CI local, PR, merge e limpeza
+bun run ci:nightly                                # a rodada noturna, agora: suíte inteira e e2e na development
 ./scripts/smoke-images.sh                      # constrói as imagens e confere que sobem
 ```
 

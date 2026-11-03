@@ -35,6 +35,12 @@ const REFUSE_NEW_TEXT: &str = "CREATE FUNCTION refuse_new_text() RETURNS trigger
        WHEN (NEW.text_hash <> OLD.text_hash) EXECUTE FUNCTION refuse_new_text();";
 const ACCEPT_NEW_TEXT: &str = "DROP TRIGGER refuse_new_text ON document; DROP FUNCTION refuse_new_text();";
 
+/// Makes recording a write fail, which must stop it before it reaches Qdrant.
+const REFUSE_RECORD: &str = "CREATE FUNCTION refuse_record() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN RAISE EXCEPTION 'the test refuses the record'; END $$;
+     CREATE TRIGGER refuse_record BEFORE INSERT ON index_write FOR EACH ROW EXECUTE FUNCTION refuse_record();";
+const ACCEPT_RECORD: &str = "DROP TRIGGER refuse_record ON index_write; DROP FUNCTION refuse_record();";
+
 async fn written(core: &TestCore, body: &Value) {
     let (status, answer) = core.post("/v1/documents", body).await;
     assert_eq!(status, 200, "{answer}");
@@ -70,6 +76,41 @@ async fn the_retry_of_a_failed_first_write_leaves_only_the_published_chunks() {
             .await,
         vec![chunk(A)]
     );
+}
+
+// fails if: a new document's write reaches Qdrant before its record, so a failure in between leaves chunks that no row
+// and no record reach, which is the orphan this exists to end
+#[tokio::test]
+async fn a_new_document_that_cannot_be_recorded_puts_nothing_in_the_index() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    core.execute_as_admin(REFUSE_RECORD).await;
+
+    let (status, _) = core.post("/v1/documents", &page(&ws, &ds, A, 1)).await;
+
+    core.execute_as_admin(ACCEPT_RECORD).await;
+    assert_eq!(status, 500);
+    assert_eq!(core.indexed_keys(&ws).await, Vec::<String>::new());
+    assert_eq!(core.document_keys(&ws).await, Vec::<String>::new());
+}
+
+// fails if: only a new document's write is recorded, or a new text of a published document reaches Qdrant before its
+// record
+#[tokio::test]
+async fn a_new_text_that_cannot_be_recorded_leaves_only_the_published_revision() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    written(&core, &page(&ws, &ds, A, 1)).await;
+    core.execute_as_admin(REFUSE_RECORD).await;
+
+    let (status, _) = core.post("/v1/documents", &page(&ws, &ds, B, 2)).await;
+
+    core.execute_as_admin(ACCEPT_RECORD).await;
+    assert_eq!(status, 500);
+    assert_eq!(core.indexed_texts(&ws).await, vec![chunk(A)]);
+    assert_eq!(core.index_writes(&ws).await, 0);
 }
 
 // fails if: a retry with another text leaves the failed attempt's chunks in the index

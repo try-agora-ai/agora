@@ -12,11 +12,27 @@ Classifique pelo maior risco presente, antes de revisar. Um teste ou documento n
 
 | Risco | Caminhos | Profundidade |
 | --- | --- | --- |
-| ALTO | Migrations; módulos `policy` e `identity`; `packages/contracts/`; `rust/`; `apps/api/src/http/`; `.github/`; os próprios checks (`scripts/check-*.mjs`, `scripts/pr-context.mjs`, `scripts/verify*.mjs`); `biome.json`; `knip.json`; compose | Todos os itens abaixo, com atenção especial a regras, mutações, checks e banco (2, 3, 6 e 14). |
+| ALTO | Migrations; módulos `policy` e `identity`; `packages/contracts/`; `rust/`; `apps/api/src/http/`; `.github/`; os próprios checks (`scripts/check-*.mjs`, `scripts/pr-context.mjs`, `scripts/verify*.mjs`, `scripts/ci-*`, `scripts/publish-pr.mjs`); `biome.json`; `knip.json`; compose | Todos os itens abaixo, com atenção especial a regras, mutações, checks e banco (2, 3, 6 e 14). |
 | BAIXO | Só documentos, testes (`*.test.ts`, `*.test.tsx`, `*.test.mjs`, `*.spec.ts`), suporte de e2e, experimentos e design | Itens 1, 4, 8 e 12; item 3 quando há regra nova em teste ou helper. Bloqueia critério não reproduzível, teste que deixou de proteger uma regra ou escopo fora da issue. |
 | NORMAL | O restante | Todos os itens aplicáveis abaixo. |
 
-Rode só os comandos que provam o diff, em primeiro plano e até o fim. Use os testes dos arquivos e pacotes afetados, typecheck dos pacotes, Biome nos arquivos alterados e `bun run check:pr <arquivo>`. Mudança em Rust, imagem ou e2e pede o passo afetado. O CI completo roda uma vez no commit final, como descrito em [DEVELOPMENT.md](DEVELOPMENT.md#antes-do-merge).
+Rode só os comandos que provam o diff, em primeiro plano e até o fim. Use os testes dos arquivos e pacotes afetados, typecheck dos pacotes, Biome nos arquivos alterados e `bun run check:pr <arquivo>`. Mudança em Rust, imagem ou e2e pede o passo afetado. O CI local (`bun run ci:local`) roda uma vez no commit final, como descrito em [DEVELOPMENT.md](DEVELOPMENT.md#antes-do-merge), e publica o status `local-ci`.
+
+## Revisão obrigatória
+
+Diff que toca permissão, dados, credenciais ou migration não entra sem revisão independente: o `check:pr` confere pelos caminhos (`scripts/check-pr-gates.mjs`, módulos `policy` e `identity`, login, `*.repo.ts`, `schema.ts`, migrations, cofre, a guarda de `scripts/agent-hooks/`). O parecer vai na seção "Revisão independente" e termina em `VERDICT: APPROVE`; diga nela o harness do revisor, que deve ser outro que não o do autor quando houver. O check lê o texto e não prova quem revisou. O autor roda `bun run check:pr <arquivo> --before-review` antes da revisão; o CI local roda sem o flag.
+
+## Três passadas
+
+Faça uma passada por vez: quem procura tudo junto acha o mais fácil. Os números são os itens da lista abaixo.
+
+| Passada | A pergunta | Itens |
+| --- | --- | --- |
+| **Bugs** | O código faz o que diz, também no caso ruim? | 1, 3, 4, 5, 14 |
+| **Segurança** | Dá para ler, escrever ou agir fora do permitido, ou para desligar um portão? | 2, 6, 7, 8 |
+| **Conformidade** | É o que a issue, o plano e os ADRs pedem, nada a mais e nada a menos? | 1, 2, 12, 13, 15; em issue M ou G, confira o diff contra o plano comentado nela |
+
+**Importante** é o que bloqueia, como definido em "Como escrever o achado". **Detalhe** é o resto, inclusive os itens 9, 10 e 11 quando não escondem um defeito: escreva no máximo cinco, os mais úteis, e deixe os demais de fora. Um parecer longo esconde o que importa.
 
 ## O que conferir, nesta ordem
 
@@ -25,7 +41,7 @@ Rode só os comandos que provam o diff, em primeiro plano e até o fim. Use os t
 3. **Leia o relatório de mutação do diff.** `bun run test:mutation:changed` roda no CI local; confira o escopo declarado de fontes e testes e os resultados com arquivo e linha. `Survived`, `NoCoverage`, erro, prazo excedido ou dry run vazio impedem a prova: são achados bloqueantes. Reproduza o comando se a prova não corresponder ao diff; não repita as mutações à mão. Os limites e a seleção de testes estão no [ADR-0075](adr/0075-diff-mutation-testing.md). Comportamentos fora do alcance da ferramenta continuam sendo conferidos pelos itens 1 e 2.
 4. **Testes alterados, dependências novas e PR grande.** Se a descrição traz `Testes alterados:`, `Dependência nova:` ou `PR grande:`, confira se o motivo é verdadeiro e suficiente: o check só confere que a linha está visível e tem um motivo de três palavras. Para `PR grande:`, confira por que não cabe dividir o PR em partes verificáveis de até 400 linhas não geradas. Olhe o diff dos testes mesmo sem a linha, porque o check conta casos e asserções e não vê: asserção trocada por outra mais fraca (`toThrow` por `toBeDefined`), `return` antes do `expect`, linha tirada de uma tabela de `it.each`, teste pulado em tempo de execução (`ctx.skip()`). Em dependências, procure `npx -y` em script: é a troca de pacote que o check não vê (`npm:` no catálogo e entrada nova em `overrides` ou `resolutions` ele barra, ADR-0039).
 5. **O que o lint não enxerga.** Promise de biblioteca sem `await` (a consulta Drizzle sem `await` não roda e ninguém avisa; também `readFile()`, `app.request()`, `setTimeout(fnAssíncrona)`); erro engolido por `catch { void 0 }` ou `.catch(() => undefined)`; `any` que entra sem a palavra (`JSON.parse` atribuído a um tipo, genérico `parse<T>()`, type guard que mente); `process.env` lido por apelido (`const p = process`, `process[chave]`, `import.meta.env`).
-6. **Mudança nos próprios checks.** Se o diff toca `scripts/check-*.mjs`, `scripts/pr-context.mjs`, `biome.json`, `knip.json`, `.github/workflows/` ou uma lista de exceção, confira se o pull request não afrouxou uma regra para ele mesmo passar. Toda regra afrouxada precisa estar dita na descrição.
+6. **Mudança nos próprios checks.** Se o diff toca `scripts/check-*.mjs`, `scripts/pr-context.mjs`, `scripts/ci-plan.mjs`, `e2e/quarantine.txt`, `biome.json`, `knip.json`, `.github/workflows/` ou uma lista de exceção, confira se o pull request não afrouxou uma regra para ele mesmo passar. Regra de pular nova em `scripts/ci-plan.mjs` precisa de um caso no teste ao lado. Toda regra afrouxada precisa estar dita na descrição.
 7. **Skill nova ou alterada.** A execução automática de comandos por skills está ligada (decisão do fundador). Num pull request que adiciona ou altera uma skill em `.agents/skills/`, confira: se ela executa comandos ao ser carregada, e quais; se baixa versão móvel (`@latest`, `npx` sem versão, `curl` de uma branch); e se a origem e a versão do que ela traz de fora estão registradas na própria skill.
 8. **Escapes.** Procure no diff `biome-ignore`, `glossary-ignore`, `@ts-expect-error`, `void` diante de uma promise, `.catch(() => undefined)`, `#[allow(clippy::…)]` e entrada nova em lista de exceção (`knip.json`, `overrides` do `biome.json`, `GLOBAL_TABLES`). Cada um precisa de um motivo escrito que se sustente; sem motivo, é achado. Em Rust, `#[allow(clippy::unwrap_used)]` (ou `expect_used`) e um crate sem `[lints] workspace = true` no `Cargo.toml` desligam a regra que nega `unwrap` e `expect`, e o CI passa: um pânico volta a ser possível em produção.
 9. **Comentários.** Comentário que narra o que o código já diz, conta a história da mudança ("agora usa X", "antes era Y") ou guarda código desativado é achado. Falta de comentário onde o código parece errado mas é de propósito também é: peça a referência à decisão (`// ADR-0010: ...`).

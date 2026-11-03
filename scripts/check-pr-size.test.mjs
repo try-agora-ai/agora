@@ -44,12 +44,17 @@ function fixture(t) {
           ? `## ${title}\n\n| Critério | Estado | Prova |\n| --- | --- | --- |\n| Limite | Verificado | node --test |`
           : `## ${title}\n\nNada.`,
       ).join("\n\n");
-      write("body.md", `${body}\n\n${reason}\n\nCloses #592\n`);
-      return spawnSync(process.execPath, ["scripts/check-pr.mjs", "body.md", "--base", "development"], {
-        cwd: root,
-        encoding: "utf8",
-        env: { ...process.env, GITHUB_EVENT_PATH: "" },
-      });
+      // These cases are about the size: no issue to read on GitHub, and no review of the paths they use to fill the diff.
+      write("body.md", `${body}\n\n${reason}\n\nSem issue associada: fixture of the size check\n`);
+      return spawnSync(
+        process.execPath,
+        ["scripts/check-pr.mjs", "body.md", "--base", "development", "--before-review"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: { ...process.env, GITHUB_EVENT_PATH: "" },
+        },
+      );
     },
   };
 }

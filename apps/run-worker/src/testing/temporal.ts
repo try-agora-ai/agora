@@ -3,11 +3,19 @@ import type { AgentRuntime, OutputChecker } from "@agora/domain";
 import { makeTestDeps } from "@agora/domain/testing";
 import { defaultPayloadConverter, type Payload } from "@temporalio/common";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
-import type { Worker } from "@temporalio/worker";
+import { bundleWorkflowCode, type Worker } from "@temporalio/worker";
 import { expect } from "vitest";
 import type { RunActivities } from "../activities/index.ts";
 import { loadConfig, type RunSettings } from "../config.ts";
-import { createRunWorker, workflowsPath } from "../worker.ts";
+import { createRunWorker, workflowInterceptorModules, workflowsPath } from "../worker.ts";
+
+// #819: compiling the workflows takes seconds of CPU, and was most of this package's test time: each worker a test made
+// compiled them again. One compilation per Vitest worker, made as the image's build makes it (`bundle-workflows.ts`).
+let bundled: Promise<{ code: string }> | undefined;
+const testWorkflows = async () => {
+  bundled ??= bundleWorkflowCode({ workflowsPath, workflowInterceptorModules });
+  return { workflowBundle: await bundled };
+};
 
 const defaults = () =>
   loadConfig({ API_DATABASE_URL: "postgres://unused", REDIS_URL: "redis://unused", OPENAI_API_KEY: "unused" });
@@ -42,7 +50,7 @@ export function startTemporal(): Promise<TestWorkflowEnvironment> {
  * A run worker on the test server, with this worker's Postgres and Redis and a faked agent runtime. #302: with
  * `outputChecker`, the Output Checker is on, as with OUTPUT_CHECKER_MODEL set, and its time limit the default's.
  */
-export function runWorkerFor(
+export async function runWorkerFor(
   env: TestWorkflowEnvironment,
   agentRuntime: AgentRuntime,
   options: {
@@ -65,7 +73,7 @@ export function runWorkerFor(
     },
     maxHeartbeatThrottleMs: defaults().maxHeartbeatThrottleMs,
     shutdownGraceMs: 0,
-    workflows: { workflowsPath },
+    workflows: await testWorkflows(),
     ...(options.identity === undefined ? {} : { identity: options.identity }),
   });
 }
