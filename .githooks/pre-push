@@ -1,0 +1,3 @@
+#!/bin/sh
+# ADR-0087: versioned hook, activated by the prepare script (core.hooksPath), in every worktree.
+exec node scripts/agent-hooks/pre-push.mjs "$@"
