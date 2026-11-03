@@ -193,6 +193,8 @@ export async function runPipeline(steps, { exec, quiet, settleE2e, keepGoing = f
 }
 
 export const NIGHTLY_ISSUE = "Rodada noturna vermelha na development";
+/** The commit status a promotion to main is checked against (ADR-0087). */
+export const NIGHTLY_CONTEXT = "nightly";
 
 /** The open issue with exactly this title; a search also finds titles that only contain it. */
 function openIssue(title, run) {
@@ -254,27 +256,30 @@ export function e2eSettler({ checkout, label, report = openOrUpdateIssue }) {
     });
 }
 
+export function postStatus(context, sha, state, description) {
+  return sh(
+    "gh",
+    [
+      "api",
+      `repos/{owner}/{repo}/statuses/${sha}`,
+      "-f",
+      `state=${state}`,
+      "-f",
+      `context=${context}`,
+      "-f",
+      `description=${description.slice(0, STATUS_DESCRIPTION_LIMIT)}`,
+    ],
+    { cwd: repoRoot },
+  );
+}
+
 function realGithub(pr) {
   return {
     read: () =>
       JSON.parse(
         sh("gh", ["pr", "view", String(pr), "--json", "headRefName,headRefOid,baseRefName,body"], { cwd: repoRoot }),
       ),
-    status: (sha, state, description) =>
-      sh(
-        "gh",
-        [
-          "api",
-          `repos/{owner}/{repo}/statuses/${sha}`,
-          "-f",
-          `state=${state}`,
-          "-f",
-          `context=${STATUS_CONTEXT}`,
-          "-f",
-          `description=${description.slice(0, STATUS_DESCRIPTION_LIMIT)}`,
-        ],
-        { cwd: repoRoot },
-      ),
+    status: (sha, state, description) => postStatus(STATUS_CONTEXT, sha, state, description),
   };
 }
 

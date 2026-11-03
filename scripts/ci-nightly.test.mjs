@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { issueBody, runNightly } from "./ci-nightly.mjs";
 
 const scene = (code) => {
-  const seen = { reports: [], closed: 0 };
+  const seen = { reports: [], closed: 0, statuses: [] };
   return {
     seen,
     run: () =>
@@ -16,6 +16,7 @@ const scene = (code) => {
         resolve: (title) => {
           seen.resolved = title;
         },
+        status: (sha, state) => seen.statuses.push([sha, state]),
         log: () => undefined,
         prepare: async ({ ownInfra }) => {
           seen.ownInfra = ownInfra;
@@ -48,6 +49,19 @@ test("a red night reports to one issue and a green one closes it", async () => {
   assert.equal(green.seen.ownInfra, true);
 });
 
+// fails if: a red night leaves a green status, or a green one leaves none: a promotion to main is checked against it
+test("the night's result is the status of its commit", async () => {
+  const red = scene(1);
+  await red.run();
+  assert.deepEqual(red.seen.statuses, [
+    ["abc", "pending"],
+    ["abc", "failure"],
+  ]);
+  const green = scene(0);
+  await green.run();
+  assert.deepEqual(green.seen.statuses.at(-1), ["abc", "success"]);
+});
+
 // fails if: a red step hides what the rest of the suite would have found: no merge waits for this run
 test("a red night still runs the rest of the suite", async () => {
   const ran = [];
@@ -60,6 +74,7 @@ test("a red night still runs the rest of the suite", async () => {
     settler: () => async () => ({ passed: false, notes: [] }),
     report: () => undefined,
     resolve: () => assert.fail("a red night resolves nothing"),
+    status: () => undefined,
     log: () => undefined,
     prepare: async () => ({
       dir: "/ci",
