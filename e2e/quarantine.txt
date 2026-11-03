@@ -1,4 +1,3 @@
 # Journeys that failed and passed on retry in two runs (docs/DEVELOPMENT.md). A failure here is recorded and does not
 # block `bun run ci:local`. Each line is "<spec> › <test title>", the issue with the diagnosis after a "#".
-e2e/tools-and-agents.spec.ts › the six steps of the actions and several agents demo # #590
 e2e/room-colaboracao-acesso.spec.ts › an Owner invites a person who accepts by keyboard and joins General as a Member # #579
