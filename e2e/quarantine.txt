@@ -1,3 +1,4 @@
-# Journeys that failed and passed on retry in two runs (docs/DEVELOPMENT.md). A failure here is recorded and does not
-# block `bun run ci:local`. Each line is "<spec> › <test title>", the issue with the diagnosis after a "#".
+# Journeys known to be unstable. Being here does not let a failure through: a journey that fails twice in a run is red
+# (docs/DEVELOPMENT.md). It only stops `bun run ci:local` from reporting what already has an issue. A line enters by a
+# reviewed commit and reads "<spec> › <test title> # #<issue>".
 e2e/room-colaboracao-acesso.spec.ts › an Owner invites a person who accepts by keyboard and joins General as a Member # #579

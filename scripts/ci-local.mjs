@@ -208,10 +208,10 @@ export function e2eSettler({ checkout, label, report = openOrUpdateIssue }) {
             "bun run check:node >/dev/null && bunx playwright test -c e2e/playwright.config.ts --last-failed",
           ],
         }),
-      quarantined: (key) =>
+      unstable: (key, runs) =>
         report(
           `Teste e2e instável: ${key}`,
-          `\`${key}\` passou só na nova tentativa em duas execuções (a última em ${label}) e conta como em quarentena pelo registro local do CI. Diagnostique com comandos e traces e, enquanto isso, acrescente a linha em \`e2e/quarantine.txt\` (\`docs/DEVELOPMENT.md\`).`,
+          `\`${key}\` passou só na nova tentativa em ${runs} execuções (a última em ${label}). Diagnostique com comandos e traces. Para deixar de receber este aviso enquanto isso, acrescente a linha em \`e2e/quarantine.txt\` por pull request, citando esta issue (\`docs/DEVELOPMENT.md\`).`,
         ),
     });
 }
@@ -268,7 +268,7 @@ export async function runPr(pr, deps = {}) {
   const github = deps.github ?? realGithub(pr);
   const repository = deps.repository ?? realRepository();
   const prepare = deps.prepare ?? prepareCheckout;
-  const plan = deps.plan ?? ((files) => ciPlan(files, repoRoot));
+  const plan = deps.plan ?? ciPlan;
   const settler = deps.settler ?? e2eSettler;
   const { headRefName, headRefOid: sha, baseRefName, body } = github.read();
   // A promotion is judged by the founder, and a head other than a work branch does not fit the checks below.
@@ -289,7 +289,8 @@ export async function runPr(pr, deps = {}) {
     writeFileSync(bodyFile, body);
     checkout = await prepare({ sha, ownInfra: touchesCompose(files), logPath: join(stateDir(), `pr${pr}.log`) });
     const steps = [
-      ...plan(files),
+      // The pull request's tree, not the caller's: only it knows which specs and workspaces exist at this commit.
+      ...plan(files, checkout.dir),
       { name: "pr-format", command: ["bun", "run", "check:pr", bodyFile, "--base", `origin/${BASE}`] },
     ];
     const { failed, lines } = await runPipeline(steps, {

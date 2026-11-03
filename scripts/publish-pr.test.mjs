@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -52,7 +52,9 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0 } = {}) {
       if (args[0] === "pr" && args[1] === "list") return asValue(answers.list);
       if (args[0] === "pr" && args[1] === "create") return asValue(answers.create);
       if (args[0] === "pr" && args[1] === "edit") return asValue("");
-      if (args[0] === "pr" && args[1] === "merge") return asValue(answers.merge);
+      if (args[0] === "pr" && args[1] === "merge") {
+        return asValue(typeof answers.merge === "function" ? answers.merge() : answers.merge);
+      }
       if (args[0] === "api" && args[1].includes("/statuses")) return asValue(answers.status);
       if (args[0] === "api" && args[1].includes("/pulls/")) return asValue(answers.merged);
       throw new Error(`unexpected gh ${args}`);
@@ -183,6 +185,65 @@ test("development moving during the run does not merge", async (t) => {
   s.git(s.worktree, "commit", "-q", "--allow-empty", "-m", "fix: do it");
   assert.equal(await s.go(), 1);
   assert.match(s.logs.join("\n"), /moved during the run/);
+  assert.equal(mergeCalled(s), false);
+  s.intact();
+});
+
+// fails if: a commit made while the run took minutes is merged around or lost with the branch: it exists nowhere else
+test("a commit made during the run stops before the merge", async (t) => {
+  let s;
+  s = scene(t, {
+    ci: () => {
+      s.git(s.worktree, "commit", "-q", "--allow-empty", "-m", "fix: one more thing");
+      return { ok: true };
+    },
+  });
+  s.commit(s.worktree, "mine\n", "fix: do it");
+  assert.equal(await s.go(), 1);
+  assert.match(s.logs.join("\n"), /is at .*, but local CI approved/);
+  assert.equal(mergeCalled(s), false);
+  s.intact();
+  assert.equal(s.git(s.worktree, "log", "-1", "--format=%s"), "fix: one more thing");
+});
+
+// fails if: work that appears between the merge and the cleanup is deleted: the remote branch, the worktree or the
+// local branch was its only copy
+test("work that appears during the merge keeps the worktree and both branches", async (t) => {
+  const during = {
+    "a commit": (s) => s.git(s.worktree, "commit", "-q", "--allow-empty", "-m", "fix: one more thing"),
+    "an uncommitted change": (s) => writeFileSync(join(s.worktree, "shared.txt"), "half done\n"),
+  };
+  for (const [what, act] of Object.entries(during)) {
+    let s;
+    s = scene(t, {
+      gh: {
+        merge: () => {
+          act(s);
+          return { code: 0, out: "" };
+        },
+      },
+    });
+    s.commit(s.worktree, "mine\n", "fix: do it");
+    assert.equal(await s.go(), 0, what);
+    assert.match(s.logs.join("\n"), /PUBLISHED #42/, what);
+    assert.match(s.logs.join("\n"), /CLEANUP_SKIPPED/, what);
+    s.intact();
+    assert.notEqual(s.git(s.main, "ls-remote", "--heads", "origin", BRANCH), "", what);
+  }
+});
+
+// fails if: a failed fetch compares with a stale development and lets through a tree that was never tested
+test("a fetch that fails after the run stops before the merge", async (t) => {
+  let s;
+  s = scene(t, {
+    ci: () => {
+      renameSync(s.origin, `${s.origin}.gone`);
+      return { ok: true };
+    },
+  });
+  s.commit(s.worktree, "mine\n", "fix: do it");
+  assert.equal(await s.go(), 1);
+  assert.match(s.logs.join("\n"), /could not fetch development/);
   assert.equal(mergeCalled(s), false);
   s.intact();
 });

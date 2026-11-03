@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -67,6 +67,8 @@ const fakeRun = ({
   baseRefName = "development",
   prepareFails = false,
   files = ["docs/a.md"],
+  realPlan = false,
+  dir = "/ci",
 } = {}) => {
   const statuses = [];
   const seen = {};
@@ -81,15 +83,16 @@ const fakeRun = ({
         status: (sha, state, description) => statuses.push({ sha, state, description }),
       },
       repository: { fetch: () => undefined, isUpToDate: () => upToDate, changedFiles: () => files },
-      plan: () => [{ name: "lint", command: ["lint"] }],
+      plan: realPlan ? undefined : () => [{ name: "lint", command: ["lint"] }],
       settler: () => async () => ({ passed: false, notes: [] }),
       prepare: async ({ ownInfra }) => {
         seen.ownInfra = ownInfra;
         if (prepareFails) throw new Error("no infrastructure");
         return {
-          dir: "/ci",
+          dir,
           exec: async ({ name, command }) => {
             seen.steps = [...(seen.steps ?? []), name];
+            seen.commands = { ...seen.commands, [name]: command };
             if (name === "pr-format") seen.body = readFileSync(command[3], "utf8");
             return { code: name === "lint" ? pipelineCode : 0, output: "" };
           },
@@ -182,6 +185,26 @@ test("only a compose diff asks for its own infrastructure", async (t) => {
   });
 });
 
+// fails if: the plan reads the caller's checkout: a pull request that only adds a journey would run no e2e and go green,
+// and one that deletes a journey the caller still has would ask for a file that is not there
+test("the plan comes from the pull request's tree, not the caller's", async (t) => {
+  await withState(t, async () => {
+    const tree = mkdtempSync(join(tmpdir(), "ci-pr-tree-"));
+    t.after(() => rmSync(tree, { recursive: true, force: true }));
+    writeFileSync(join(tree, "package.json"), JSON.stringify({ workspaces: { packages: ["apps/*"] } }));
+    mkdirSync(join(tree, "e2e"));
+    writeFileSync(join(tree, "e2e/only-in-the-pr.spec.ts"), "");
+    const added = fakeRun({ realPlan: true, dir: tree, files: ["e2e/only-in-the-pr.spec.ts"] });
+    await runPr(1, added.deps);
+    assert.ok(added.seen.steps.includes("e2e"), `${added.seen.steps}`);
+    assert.ok(added.seen.commands.e2e.includes("only-in-the-pr.spec.ts"));
+    // room-viva.spec.ts is in this repository, the caller here, and not in the pull request's tree.
+    const deleted = fakeRun({ realPlan: true, dir: tree, files: ["e2e/room-viva.spec.ts"] });
+    await runPr(1, deleted.deps);
+    assert.ok(!deleted.seen.steps.includes("e2e"), `${deleted.seen.steps}`);
+  });
+});
+
 // fails if: the steps inherit the ports and compose project of the worktree that called the script
 test("a step sees the CI checkout's .env, not the caller's", () => {
   const env = stepEnv(
@@ -243,7 +266,7 @@ const settle = (t, overrides) => {
           return { code: options.rerunCode ?? 0 };
         },
         quiet: async () => undefined,
-        quarantined: (key) => told.push(key),
+        unstable: (key, runs) => told.push([key, runs]),
         ...overrides,
         ...options,
       });
@@ -258,24 +281,23 @@ test("failed journeys are named by spec and title, without the line or the step"
   assert.deepEqual(failedJourneys("no failure here"), []);
 });
 
-// fails if: the versioned list stops being read, or a comment becomes part of a key
-test("the versioned quarantine reads with notes and comments", () => {
-  const list = parseQuarantine(readFileSync(new URL("../e2e/quarantine.txt", import.meta.url), "utf8"));
-  assert.ok(list.length > 0);
-  for (const key of list) assert.match(key, /^e2e\/\S+\.spec\.ts › \S.*\S$/);
+// fails if: the versioned list stops being read, a comment becomes part of a key, or a line enters without its issue
+test("the versioned quarantine reads with notes and comments, and every line cites an issue", () => {
+  const text = readFileSync(new URL("../e2e/quarantine.txt", import.meta.url), "utf8");
+  for (const key of parseQuarantine(text)) assert.match(key, /^e2e\/\S+\.spec\.ts › \S.*\S$/);
+  for (const line of text.split("\n").filter((each) => each && !each.startsWith("#"))) {
+    assert.match(line, / # #\d+$/);
+  }
   assert.deepEqual(parseQuarantine("# note\n\ne2e/a.spec.ts › t # #590\n"), ["e2e/a.spec.ts › t"]);
 });
 
-// fails if: a quarantined journey blocks, or a failure outside the quarantine passes without a retry
-test("a failure only in quarantine passes without a retry; any other needs one", async (t) => {
-  const held = settle(t, { quarantine: BOTH });
-  const { passed, notes } = await held.run();
-  assert.equal(passed, true);
-  assert.equal(held.reruns(), 0);
-  assert.match(notes[0], /QUARANTINED/);
-  const mixed = settle(t, { quarantine: [BOTH[0]] });
-  assert.equal((await mixed.run({ rerunCode: 1 })).passed, false);
-  assert.equal(mixed.reruns(), 1);
+// fails if: a quarantine passes a failure that repeats: it hid a real break of tools-and-agents
+test("a failure that repeats is red, on the list or not", async (t) => {
+  for (const quarantine of [BOTH, [BOTH[0]], []]) {
+    const repeated = settle(t, { quarantine });
+    assert.equal((await repeated.run({ rerunCode: 1 })).passed, false);
+    assert.equal(repeated.reruns(), 1);
+  }
 });
 
 // fails if: a failure with no journey named (the stack did not start) passes through the quarantine
@@ -285,16 +307,32 @@ test("a failure that names no journey stays red", async (t) => {
   assert.equal(setup.reruns(), 0);
 });
 
-// fails if: instability is not recorded, or the second one neither quarantines the journey nor asks for an issue
-test("the second instability quarantines the journey and reports it once", async (t) => {
+// fails if: instability blocks a pull request, goes unrecorded, or does not ask for its issue from the second one on
+test("instability passes, is recorded, and asks for an issue from the second time", async (t) => {
   const flaky = settle(t);
-  assert.match((await flaky.run()).notes[0], /FLAKY/);
+  const first = await flaky.run();
+  assert.equal(first.passed, true);
+  assert.match(first.notes[0], /FLAKY/);
   assert.deepEqual(flaky.told, []);
   await flaky.run();
-  assert.deepEqual(flaky.told, BOTH);
-  const reruns = flaky.reruns();
-  assert.match((await flaky.run()).notes[0], /QUARANTINED/);
-  assert.equal(flaky.reruns(), reruns);
-  assert.deepEqual(flaky.told, BOTH);
+  assert.deepEqual(
+    flaky.told,
+    BOTH.map((key) => [key, 2]),
+  );
+  await flaky.run();
+  assert.equal(flaky.reruns(), 3, "the ledger never waives the retry");
+  assert.deepEqual(
+    flaky.told.slice(2),
+    BOTH.map((key) => [key, 3]),
+  );
   assert.equal(readFileSync(flaky.ledger, "utf8").trim().split("\n").length, 6);
+});
+
+// fails if: a journey that already has its issue keeps reporting, or the list waives its retry
+test("a journey on the list retries like any other and reports nothing", async (t) => {
+  const known = settle(t, { quarantine: BOTH });
+  await known.run();
+  await known.run();
+  assert.equal(known.reruns(), 2);
+  assert.deepEqual(known.told, []);
 });

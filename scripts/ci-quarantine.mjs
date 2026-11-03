@@ -1,11 +1,11 @@
-// What a failed e2e step means (docs/DEVELOPMENT.md): a failure only in quarantined journeys does not block; any other
-// runs again once, on a quiet machine, and passing there is recorded as instability, not as luck. The run cannot commit
-// the versioned list, so a journey with two instabilities counts as quarantined by the ledger until a pull request
-// moves it to e2e/quarantine.txt, and it gets an issue.
+// What a failed e2e step means (docs/DEVELOPMENT.md): every failed journey runs again once, on a quiet machine. Failing
+// again is red, quarantined or not: a quarantine that passes a failure hid a real break of tools-and-agents. Passing is
+// instability, which does not block and is recorded; two of them ask for an issue. Only a reviewed commit changes
+// e2e/quarantine.txt, and being on it only means the journey already has its issue.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-const FLAKY_RUNS_TO_QUARANTINE = 2;
+const FLAKY_RUNS_TO_REPORT = 2;
 
 /** `  1) e2e/x.spec.ts:100:1 › the title › 5. a step` → `e2e/x.spec.ts › the title`. Lines drift; titles do not. */
 export function failedJourneys(output) {
@@ -43,25 +43,21 @@ const flakyRuns = (path, key) => readLedger(path).filter(([, , kind, each]) => k
  * @param {string} run.label who ran it: `pr812`, `nightly`
  * @param {() => Promise<{ code: number }>} run.rerun runs only the failed journeys again
  * @param {() => Promise<void>} run.quiet waits for the machine to calm down
- * @param {(key: string) => void} run.quarantined told once, when a journey reaches the second instability
+ * @param {(key: string, runs: number) => void} run.unstable told from the second instability on, unless it is on the list
  * @returns {Promise<{ passed: boolean, notes: string[] }>}
  */
-export async function settleE2eFailure({ output, quarantine, ledger, label, rerun, quiet, quarantined }) {
+export async function settleE2eFailure({ output, quarantine, ledger, label, rerun, quiet, unstable }) {
   const failed = failedJourneys(output);
-  // No journey named: the setup or the stack failed, which a quarantine does not cover and a retry does not explain.
+  // No journey named: the setup or the stack failed, which a retry of the failed journeys does not explain.
   if (failed.length === 0) return { passed: false, notes: [] };
-  const known = new Set(quarantine);
-  const held = (key) => known.has(key) || flakyRuns(ledger, key) >= FLAKY_RUNS_TO_QUARANTINE;
-  if (failed.every(held)) {
-    for (const key of failed) record(ledger, label, "quarantined-fail", key);
-    return { passed: true, notes: [`QUARANTINED failed only in quarantine: ${failed.join("; ")}`] };
-  }
   await quiet();
   const { code } = await rerun();
   if (code !== 0) return { passed: false, notes: [] };
+  const known = new Set(quarantine);
   for (const key of failed) {
     record(ledger, label, "flaky", key);
-    if (!known.has(key) && flakyRuns(ledger, key) === FLAKY_RUNS_TO_QUARANTINE) quarantined(key);
+    const runs = flakyRuns(ledger, key);
+    if (!known.has(key) && runs >= FLAKY_RUNS_TO_REPORT) unstable(key, runs);
   }
   return { passed: true, notes: [`FLAKY passed on retry: ${failed.join("; ")}`] };
 }

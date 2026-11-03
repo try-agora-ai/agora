@@ -94,8 +94,12 @@ export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr,
   log(lines.join("\n"));
   if (!ok) return stop(`local CI is red on #${pr}, which stays open`);
 
+  // The run takes minutes and the worktree stays open: a commit made meanwhile was not approved, and exists nowhere else.
+  const head = () => git("rev-parse", "HEAD").out;
+  if (head() !== sha) return stop(`${worktree} is at ${head()}, but local CI approved ${sha}: publish #${pr} again`);
   // The lock keeps other publications out, but not a merge by hand; a moved base means the green is about another tree.
-  git("fetch", "-q", "origin", BASE);
+  const refetched = git("fetch", "-q", "origin", BASE);
+  if (refetched.code !== 0) return stop(`could not fetch ${BASE} to compare it with ${sha}: ${refetched.err}`);
   if (git("merge-base", "--is-ancestor", `origin/${BASE}`, sha).code !== 0) {
     return stop(`${BASE} moved during the run: publish #${pr} again`);
   }
@@ -111,6 +115,10 @@ export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr,
   const confirmed = gh("api", `repos/{owner}/{repo}/pulls/${pr}`, "--jq", ".merged").out === "true";
   if (!confirmed) return stop(`#${pr} did not merge: ${merged.err}`);
   log(`PUBLISHED #${pr} ${sha}`);
+  if (head() !== sha || git("status", "--porcelain").out) {
+    log(`CLEANUP_SKIPPED ${worktree} has work beyond ${sha}: it and ${branch} stay, here and on the remote.`);
+    return 0;
+  }
   cleanUp({ branch, worktree, run, log });
   return 0;
 }

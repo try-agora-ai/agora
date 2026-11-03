@@ -34,7 +34,7 @@ O teste de mutação do diff e sua prova seguem o [ADR-0075](adr/0075-diff-mutat
 
 ## Antes do merge
 
-O caminho único de publicar é `bun run publish:pr <branch> <arquivo-da-descrição>`. Ele acha o worktree da branch, traz a `development`, roda `check:pr`, envia a branch, abre ou atualiza o pull request, roda o CI local e faz o merge com o status `local-ci` verde naquele commit exato. Só depois de o GitHub responder `merged=true` ele apaga a branch, a infraestrutura própria e o worktree. Conflito, CI vermelho, `development` que andou durante a execução ou merge recusado param tudo e não limpam nada; a saída diz o que fazer.
+O caminho único de publicar é `bun run publish:pr <branch> <arquivo-da-descrição>`. Ele acha o worktree da branch, traz a `development`, roda `check:pr`, envia a branch, abre ou atualiza o pull request, roda o CI local e faz o merge com o status `local-ci` verde naquele commit exato. Só depois de o GitHub responder `merged=true` ele apaga a branch, a infraestrutura própria e o worktree. Conflito, CI vermelho, `development` que andou durante a execução, commit novo no worktree durante a execução ou merge recusado param tudo e não limpam nada; a saída diz o que fazer. Trabalho que aparece no worktree durante o próprio merge também não é apagado: o pull request entra, e a saída traz `CLEANUP_SKIPPED`.
 
 `bun run ci:local <PR>` é só a verificação: roda no commit do pull request e publica `local-ci`, com `success`, `failure` ou, quando a máquina não pôde julgar o código (sem disco, infraestrutura fora do ar), `error`. Ele recusa branch atrás da `development`. Roda um por vez, com trava em `~/.local/state/agora/ci/`, onde também ficam os logs, num único worktree de CI (`agora-wt-ci`), que não deve ser usado para outra coisa. Usa a infraestrutura compartilhada, sem tocar nela; só um diff em `compose.yaml` ou `docker/` sobe uma própria, removida ao fim. O `.env` de quem chama não passa para os passos. Exige Node 24 (`nvm use`) e não atende promoção para a `main`.
 
@@ -57,7 +57,9 @@ systemctl --user enable --now ~/work/agora/scripts/systemd/agora-ci-nightly.time
 
 ### E2e instável
 
-Teste e2e instável que falha e só passa ao repetir em duas execuções entra em quarentena: a falha dele fica registrada e não bloqueia. A lista versionada é `e2e/quarantine.txt`, com o spec, o título e a issue. Como o CI não faz commit, o teste que chega à segunda instabilidade conta como em quarentena pelo registro local (`flaky-ledger.txt`), e o CI abre a issue dele, com comandos e traces a preencher; a linha entra na lista por pull request. A quarentena não adiciona `.skip` ou retry ao teste e não transforma falha reproduzível do diff em aprovação. A issue registra a causa e a prova da correção antes de o teste sair da lista.
+Toda jornada e2e que falha roda de novo uma vez, com a máquina calma. Se falhar de novo, o passo fica vermelho, esteja ela na quarentena ou não. Se passar, é instabilidade: não bloqueia e fica no registro local (`flaky-ledger.txt`). A partir da segunda instabilidade, o CI abre ou atualiza a issue da jornada, com comandos e traces a preencher.
+
+O registro não põe ninguém em quarentena. A lista `e2e/quarantine.txt` só muda por commit revisado, com o spec, o título e a issue. Estar nela só significa que a jornada já tem issue, e o CI deixa de avisar sobre ela: a quarentena não adiciona `.skip` ou retry ao teste e não transforma falha reproduzível em aprovação. A issue registra a causa e a prova da correção antes de o teste sair da lista.
 
 ### Merge da `development` depois da revisão
 
