@@ -1,6 +1,6 @@
 import type { SkillResponse } from "@agora/contracts";
 import { Blocks, ChevronDown, Sparkles } from "lucide-react";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
@@ -65,6 +65,7 @@ export function SkillsLibrary({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<SkillTab>("Workspace");
   const [query, setQuery] = useState("");
+  const chosen = useRef<boolean | null>(null);
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchSkills(client, signal), [client]),
@@ -94,9 +95,31 @@ export function SkillsLibrary({
                   <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                <MenuItem icon={Blocks} label="From scratch" onSelect={() => onCreate(false)} />
-                <MenuItem icon={Sparkles} label="With Metis" onSelect={() => onCreate(true)} />
+              <DropdownMenuContent
+                align="end"
+                className="w-44"
+                // #764: the editor opens over this list, so it opens once the menu closed: a menu still open holds the
+                // focus, and refuses it to the editor. The menu has given it back to Create skill by now, which is where
+                // the editor returns it when it closes.
+                onCloseAutoFocus={() => {
+                  if (chosen.current !== null) onCreate(chosen.current);
+                  chosen.current = null;
+                }}
+              >
+                <MenuItem
+                  icon={Blocks}
+                  label="From scratch"
+                  onSelect={() => {
+                    chosen.current = false;
+                  }}
+                />
+                <MenuItem
+                  icon={Sparkles}
+                  label="With Metis"
+                  onSelect={() => {
+                    chosen.current = true;
+                  }}
+                />
               </DropdownMenuContent>
             </DropdownMenu>
           }

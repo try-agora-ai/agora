@@ -239,11 +239,9 @@ export function SkillEditor({ client, skill, withMetis, failureText, onSignedOut
   }
 
   /** Puts Metis's suggestion in the editor, as if the person typed or picked it; nothing is saved. */
-  function apply(suggestion: SkillSuggestion) {
-    if (suggestion.field === "toolIds") {
-      setDraft((current) => ({ ...current, toolIds: suggestion.value }));
-      setErrors((current) => ({ ...current, toolIds: undefined }));
-    } else change(suggestion.field, suggestion.value);
+  function apply({ field, value }: SkillSuggestion) {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
   const toolChoices = (

@@ -101,6 +101,16 @@ function askMetis(text: string) {
 
 const card = (label: string) => within(metis()).getByRole("listitem", { name: `Suggestion: ${label}` });
 
+// fails if: a new agent With Metis does not open on Metis, ready to write to it (#763), after #764 moved the tab's asking
+// to the editor that holds it
+it("a new agent With Metis opens on Metis, with the focus in its composer", async () => {
+  renderEditor(NEW_PATH, {});
+  await screen.findByRole("form", { name: "Create new agent" });
+
+  expect(screen.getByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(within(metis()).getByRole("textbox", { name: "Message" })).toHaveFocus());
+});
+
 // fails if: the ask does not carry the form and the conversation, the suggestions do not come as cards, Apply does not
 // fill the form, or anything is saved before Save
 it("asking for a pricing agent brings suggestions, and Apply fills the form without saving", async () => {

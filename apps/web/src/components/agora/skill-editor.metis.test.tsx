@@ -282,3 +282,22 @@ it("asked too often, Metis says so, and Try again asks again", async () => {
   expect(await within(metis()).findByText("Here is a start for a triage skill.")).toBeVisible();
   expect(api.requests.filter((request) => request === "POST /api/library/skills/assist")).toHaveLength(2);
 });
+
+// fails if: applying a suggestion leaves the refusal of its field on screen, or takes the refusal of another field away
+it("Apply clears the refusal of its own field and keeps the others", async () => {
+  renderEditor({ "POST /api/library/skills/assist": answer([{ field: "name", value: "Bug triage" }]) });
+  await screen.findByRole("list", { name: "Tools of the workspace" });
+  fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
+  expect(field("Name")).toHaveAttribute("aria-invalid", "true");
+  expect(field("Instructions")).toHaveAttribute("aria-invalid", "true");
+
+  askMetis(ASK);
+  fireEvent.click(
+    within(await within(metis()).findByRole("listitem", { name: "Suggestion: Name" })).getByRole("button", {
+      name: "Apply",
+    }),
+  );
+
+  expect(field("Name")).toHaveAttribute("aria-invalid", "false");
+  expect(field("Instructions")).toHaveAttribute("aria-invalid", "true");
+});
