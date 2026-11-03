@@ -1,0 +1,118 @@
+{
+  "why": "Which journeys a pull request runs (docs/DEVELOPMENT.md). The whole set runs at night. Each path is a regular expression; a file that matches no area runs only the smoke journeys.",
+  "smoke": ["room-viva.spec.ts", "sidebar-navigation.spec.ts"],
+  "areas": [
+    {
+      "area": "agent editor and catalog",
+      "why": "#740 and #750 moved the agent's Tools into Capabilities and knowledge; connectLinear and the Library demo walk through there, and the break stayed hidden until #823",
+      "paths": [
+        "^apps/web/src/components/agora/(agent-|capabilities-|add-|catalog-|editor-surface|tool-|tools-area|skill-|skills-)",
+        "^apps/web/src/screens/Work\\.(agents|agent-tools|tools)",
+        "^apps/web/src/lib/tools",
+        "^apps/api/src/routes/(agents|tools|own-tools|skills|metis)",
+        "^packages/contracts/src/(agents|tools|skills)",
+        "^packages/domain/src/modules/(agents|metis)/"
+      ],
+      "specs": ["tools-and-agents.spec.ts", "library-na-room.spec.ts", "editor-modal.spec.ts", "metis-tab.spec.ts"]
+    },
+    {
+      "area": "actions and approvals",
+      "why": "An action waits for approval across the web, the API and the worker, also in an archived Room",
+      "paths": [
+        "^apps/web/src/components/agora/(approval-|archived-|room-approvals|room-archive)",
+        "^apps/api/src/routes/room-(tools|approvals|archive)",
+        "^apps/run-worker/src/activities/"
+      ],
+      "specs": ["tools-and-agents.spec.ts", "tools-in-an-archived-room.spec.ts"]
+    },
+    {
+      "area": "Library and sources",
+      "why": "Collections, Connections and their syncs reach the Room through the Connectors and the Core",
+      "paths": [
+        "^apps/web/src/components/agora/(collection-|connection|library-|sync-|source-)",
+        "^apps/api/src/routes/(library|collections|room-collections|room-citations|room-attachments)",
+        "^packages/contracts/src/(library|collections)",
+        "^packages/domain/src/modules/library/",
+        "^apps/connectors/",
+        "^rust/"
+      ],
+      "specs": ["library-na-room.spec.ts"]
+    },
+    {
+      "area": "conversation",
+      "why": "Messages, mentions, typing and read marks travel by the Room's log and the realtime stream",
+      "paths": [
+        "^apps/web/src/components/agora/(message-|composer|mention|typing-|room-conversation|room-live|room-view|history-)",
+        "^apps/web/src/screens/Work\\.mentions",
+        "^apps/api/src/routes/(rooms|realtime|room-draft-rewrites)",
+        "^packages/contracts/src/rooms",
+        "^packages/domain/src/modules/rooms/"
+      ],
+      "specs": [
+        "room-colaboracao-conversa.spec.ts",
+        "mention-picker.spec.ts",
+        "composer-write-with-ai.spec.ts",
+        "read-across-tabs.spec.ts",
+        "read-on-close.spec.ts"
+      ]
+    },
+    {
+      "area": "people and access",
+      "why": "Who enters a Room or a workspace is decided in policy, and a wrong answer shows only with two people in a browser",
+      "paths": [
+        "^apps/web/src/components/agora/(room-settings|member|members-|invite-|people-|account-)",
+        "^apps/web/src/screens/(Members|AcceptInvite|CreateWorkspace)",
+        "^apps/api/src/routes/(members|invites|room-members|workspaces|me)",
+        "^packages/domain/src/modules/(policy|identity)/"
+      ],
+      "specs": ["room-colaboracao-acesso.spec.ts", "permissoes-e-gate.spec.ts", "suspension-announce.spec.ts"]
+    },
+    {
+      "area": "runs",
+      "why": "Several agents and queued requests depend on the worker, the Run's states and the writing line",
+      "paths": [
+        "^apps/web/src/components/agora/(run-|working-|room-agent)",
+        "^apps/web/src/screens/Manage\\.runs",
+        "^apps/api/src/routes/(runs|room-runs|room-agents)",
+        "^apps/run-worker/",
+        "^packages/contracts/src/runs",
+        "^packages/domain/src/modules/runs/"
+      ],
+      "specs": ["room-colaboracao-agents.spec.ts", "qa-agents.spec.ts"]
+    },
+    {
+      "area": "shell and layout",
+      "why": "The sidebar, the surfaces and the tokens are measured only in a real browser: widths, reflow, focus and contrast",
+      "paths": [
+        "^apps/web/src/components/agora/(app-sidebar|work-|all-rooms|form-dialog|confirm-dialog)",
+        "^apps/web/src/components/ui/",
+        "^apps/web/src/index\\.css$",
+        "^apps/web/src/screens/(areas|ManageArea)"
+      ],
+      "specs": [
+        "sidebar-by-area.spec.ts",
+        "reflow-320.spec.ts",
+        "focus-indicator.spec.ts",
+        "floating-surfaces.spec.ts",
+        "room-switch.spec.ts"
+      ]
+    },
+    {
+      "area": "loading",
+      "why": "The bundle's split decides what each page downloads",
+      "paths": ["^apps/web/(vite\\.config|index\\.html)", "^apps/web/src/(main|App)"],
+      "specs": ["web-chunks.spec.ts"]
+    },
+    {
+      "area": "sign-in and the API's edge",
+      "why": "Cookies, origins and startup depend on the real stack",
+      "paths": [
+        "^apps/web/src/screens/SignIn",
+        "^apps/api/src/routes/auth",
+        "^apps/api/src/(http/|main|deps|config)",
+        "^packages/domain/src/adapters/better-auth/"
+      ],
+      "specs": ["sign-in-page.spec.ts", "cross-origin.spec.ts", "stack-startup.spec.ts"]
+    }
+  ]
+}

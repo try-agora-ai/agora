@@ -1,0 +1,486 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { evaluateCommand } from "./rules.mjs";
+
+const GREEN = "local-ci-green";
+const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
+
+/** GitHub is a third party, so `gh` is the one thing faked here. Each PR number maps to its state on GitHub. */
+function context(overrides = {}) {
+  const prs = {
+    5: { base: "development", status: "SUCCESS" },
+    6: { base: "development", status: "FAILURE" },
+    7: { base: "development", status: "PENDING" },
+    8: { base: "development" },
+    9: { base: "main", status: "SUCCESS" },
+    current: { base: "development", status: "SUCCESS" },
+    ...overrides.prs,
+  };
+  const ghCalls = [];
+  return {
+    ghCalls,
+    cwd: "/repo",
+    gh(args) {
+      ghCalls.push(args);
+      const selector = args[2]?.startsWith("-") ? "current" : args[2];
+      const pr = prs[selector?.replace(/.*\/pull\//, "")];
+      if (!pr) return { status: 1, stdout: "" };
+      return {
+        status: 0,
+        stdout: JSON.stringify({
+          url: `https://github.com/${pr.repo ?? "try-agora-ai/agora"}/pull/${selector}`,
+          baseRefName: pr.base,
+          headRefOid: GREEN,
+          statusCheckRollup: [
+            { __typename: "CheckRun", name: "local-ci", conclusion: "SUCCESS" },
+            ...(pr.status ? [{ __typename: "StatusContext", context: "local-ci", state: pr.status }] : []),
+            { __typename: "StatusContext", context: "other", state: "SUCCESS" },
+          ],
+        }),
+      };
+    },
+    git: overrides.git ?? (() => ({ status: 1, stdout: "" })),
+    protectedReason: overrides.protectedReason ?? (() => null),
+    stagedSecrets: overrides.stagedSecrets ?? (() => []),
+  };
+}
+
+const blocked = [
+  // merge without local-ci success on the exact commit
+  ["gh pr merge 6", /local-ci/],
+  ["gh pr merge 7 --merge", /local-ci/],
+  ["gh pr merge 8 --squash --delete-branch", /local-ci/],
+  ["gh pr merge 404", /could not confirm/],
+  ["gh pr merge https://github.com/try-agora-ai/agora/pull/6", /local-ci/],
+  ["gh -R try-agora-ai/agora pr merge 6", /local-ci/],
+  ["cd x && gh pr merge 6", /local-ci/],
+  ["timeout 30 gh pr merge 6", /local-ci/],
+  ["env GH_TOKEN=x gh pr merge 6", /local-ci/],
+  ["/usr/bin/gh pr merge 6", /local-ci/],
+  ["bash -c 'gh pr merge 6'", /local-ci/],
+  ['eval "gh pr merge 6"', /local-ci/],
+  ['echo ok; g"h" pr merge 6', /local-ci/],
+  ["x=$(gh pr merge 6)", /local-ci/],
+  ["gh pr merge $PR", /literal/],
+  ["gh pr merge $(cat n)", /literal/],
+  ["$GH pr merge 5", /literal/],
+  ["echo 5 | xargs gh pr merge", /literal/],
+  ["gh api -X PUT repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
+  ["gh api repos/try-agora-ai/agora/pulls/6/merge --method=PUT", /local-ci/],
+  ["gh api repos/{owner}/{repo}/pulls/6/merge -f merge_method=merge", /local-ci/],
+  ["gh api repos/try-agora-ai/agora/merges -f base=development -f head=x", /merge/],
+  ["gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", /merge/],
+  ["gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'", /merge/],
+  ["curl -X PUT -H x https://api.github.com/repos/try-agora-ai/agora/pulls/5/merge", /merge/],
+  ["node -e \"require('child_process').execSync('gh pr merge 5')\"", /inline/],
+  ["python3 -c 'import os; os.system(\"gh pr merge 5\")'", /inline/],
+  ["gh alias set m 'pr merge'", /alias/],
+  // gh api: a query, a full URL or a variable must not hide the merge (review of #817)
+  ["gh api -X PUT 'repos/try-agora-ai/agora/pulls/6/merge?merge_method=squash'", /local-ci/],
+  ["gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
+  ["gh api -X PUT /repos/try-agora-ai/agora/pulls/6/merge/", /local-ci/],
+  ["gh api -X PUT repos/$REPO/pulls/5/merge", /literal/],
+  ["gh api -X PUT repos/try-agora-ai/agora/pulls/$N/merge", /literal/],
+  ["gh api -X GET -X PUT repos/try-agora-ai/agora/pulls/6/merge", /local-ci/],
+  ["gh api -X POST https://api.github.com/repos/o/r/merges -f base=development", /merge/],
+  ["gh api -X PATCH https://api.github.com/repos/o/r/pulls/5 -f base=main", /main/],
+  ["gh api -X PATCH https://api.github.com/repos/o/r/git/refs/heads/main?x=1 -f sha=abc", /main/],
+  // forging the status the merge rule trusts
+  ["gh api repos/try-agora-ai/agora/statuses/abc -f state=success -f context=local-ci", /local-ci/],
+  ["gh api repos/try-agora-ai/agora/statuses/abc -f state=success -f context=nightly", /nightly/],
+  ['curl -d \'{"context":"nightly"}\' https://api.github.com/repos/o/r/statuses/abc', /nightly/],
+  ['curl -d \'{"context":"local-ci"}\' https://api.github.com/repos/o/r/statuses/abc', /local-ci/],
+  // a commit status has no reason to be written by hand, whatever the fields say
+  // curl and wget are judged by the text, so no spelling of a method or a flag matters
+  ['curl -sd \'{"state":"success"}\' https://api.github.com/repos/o/r/statuses/abc', /commit status/],
+  [
+    'curl -fsSd x -H "Authorization: Bearer $(gh auth token)" https://api.github.com/repos/o/r/statuses/abc',
+    /commit status/,
+  ],
+  ['curl -d\'{"state":"success"}\' -s https://api.github.com/repos/o/r/statuses/abc', /commit status/],
+  ["curl -sX POST https://api.github.com/repos/o/r/statuses/abc", /commit status/],
+  ["curl -sXPOST https://api.github.com/repos/o/r/statuses/abc", /commit status/],
+  ['curl -d @x "$API/repos/o/r/statuses/abc"', /commit status/],
+  ["curl -s https://api.github.com/repos/o/r/statuses/abc", /commit status/],
+  ["wget --post-data=x https://api.github.com/repos/o/r/statuses/abc", /commit status/],
+  ["wget -qO- https://api.github.com/repos/o/r/statuses/abc", /commit status/],
+  ["http POST https://api.github.com/repos/o/r/statuses/abc context=nightly", /commit status/],
+  ["gh alias set f 'api repos/o/r/statuses/abc -f state=success -f context=nightly'", /commit status/],
+  ["curl -sX PUT https://api.github.com/repos/o/r/pulls/5/merge", /merge/],
+  ['curl -X PUT "$API/repos/o/r/pulls/5/merge"', /merge/],
+  ['curl -d x "$API/repos/o/r/merges"', /merge/],
+  ['wget --method=PUT "$API/repos/o/r/pulls/5/merge"', /merge/],
+  ["curl -sd x https://api.github.com/repos/o/r/merges", /merge/],
+  ["curl https://api.github.com/repos/o/r/pulls/6/merge", /merge/],
+  ["curl -sd mergePullRequest https://api.github.com/graphql", /merge/],
+  ['gh api repos/o/r/statuses/abc -f state=success -f "context=$C"', /commit status/],
+  ['gh api repos/o/r/statuses/abc -f state=success -f "$F"', /commit status/],
+  ["curl -d @/tmp/x.json https://api.github.com/repos/o/r/statuses/abc", /commit status/],
+  [
+    'curl --data-binary @- https://api.github.com/repos/o/r/statuses/abc <<< \'{"context":"nightly"}\'',
+    /commit status/,
+  ],
+  ['curl -X POST -d "$BODY" https://api.github.com/repos/o/r/statuses/abc', /commit status/],
+  ['node -e \'import("./scripts/ci-local.mjs").then(m=>m.postStatus("nightly","abc","success","x"))\'', /inline code/],
+  // the promotion goes through the script, which the guard does not see inside
+  ["bun run publish:pr development /tmp/body.md", /promotion/],
+  ["bun run publish:pr origin/development /tmp/body.md", /promotion/],
+  ["scripts/ci-lock.sh node scripts/publish-pr.mjs development /tmp/body.md", /promotion/],
+  ['bun run publish:pr "$BRANCH" /tmp/body.md', /not literal/],
+  ["bun run publish:pr -- development /tmp/b.md", /promotion/],
+  ["npm run publish:pr -- development /tmp/b.md", /promotion/],
+  ["env X=1 bun run publish:pr development /tmp/b.md", /promotion/],
+  ["command bun run publish:pr development /tmp/b.md", /promotion/],
+  ["timeout 3600 bun run publish:pr development /tmp/b.md", /promotion/],
+  ["nohup bun run publish:pr development /tmp/b.md", /promotion/],
+  ["exec bun run publish:pr development /tmp/b.md", /promotion/],
+  ["hc-project test agora --name x --cwd . -- bun run publish:pr development /tmp/b.md", /promotion/],
+  ["bash scripts/ci-lock.sh node scripts/publish-pr.mjs development /tmp/b.md", /promotion/],
+  ['bash -c "bun run publish:pr development /tmp/b.md"', /promotion/],
+  ["echo development | xargs -I{} bun run publish:pr {} /tmp/b.md", /not literal/],
+  [
+    'node -e \'import("./scripts/publish-pr.mjs").then(m=>m.publish({branch:"development",bodyFile:"/tmp/b.md"}))\'',
+    /inline code/,
+  ],
+  // anything that reaches main
+  ["gh pr merge 9", /main/],
+  ["gh pr create --base main --title x", /main/],
+  ["gh pr create -B main", /main/],
+  ["gh pr create --base=main", /main/],
+  ["gh pr edit 5 --base main", /main/],
+  ["gh api repos/o/r/pulls -f base=main -f head=x", /main/],
+  ["gh api -X PATCH repos/o/r/pulls/5 -f base=main", /main/],
+  ["gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc", /main/],
+  ["gh api -X DELETE repos/o/r/git/refs/heads/development", /development/],
+  // production
+  ["railway up --environment production", /production/],
+  ["railway up -e production", /production/],
+  ["railway up --environment=production", /production/],
+  ["railway up", /production/],
+  ["railway redeploy --service api", /production/],
+  ["railway down -e prod", /production/],
+  ["railway up -e $ENV", /production/],
+  ["railway variables --set A=1 -e production", /production/],
+  ["railway environment production", /production/],
+  ["railway ssh --service api --environment production", /production/],
+  ["wrangler deploy", /production/],
+  ["wrangler deploy --env production", /production/],
+  ["wrangler versions deploy", /production/],
+  ["wrangler pages deploy dist --branch main", /production/],
+  ["cf deploy", /production/],
+  ["bunx wrangler deploy", /production/],
+  ["gh workflow run deploy.yml -f environment=production", /production/],
+  // every Railway verb that acts on whatever is linked (review of #817)
+  ["railway deployment up", /production/],
+  ["railway deployment redeploy", /production/],
+  ["railway deployment deploy", /production/],
+  ["railway service redeploy", /production/],
+  ["railway service restart", /production/],
+  ["railway restart", /production/],
+  ["railway variable set X=y", /production/],
+  ["railway variables --set X=y", /production/],
+  ["railway config apply", /production/],
+  ["bunx @railway/cli up", /production/],
+  ["npx @railway/cli@4 deployment up -e production", /production/],
+  ["railway link -e production", /production/],
+  // disabling the hooks themselves
+  ["git push --no-verify", /no-verify/],
+  ["git commit --no-verify -m x", /no-verify/],
+  ["git commit -n -m x", /no-verify/],
+  ["git commit -nm x", /no-verify/],
+  ["git -c core.hooksPath=/dev/null push", /hook/],
+  ["git config core.hooksPath /dev/null", /hook/],
+  ["git config --unset core.hooksPath", /hook/],
+  ["git push --no-verif", /no-verify/],
+  ["git push --no-veri", /no-verify/],
+  ["git commit --no-veri -m x", /no-verify/],
+  ["git merge --no-verif origin/development", /no-verify/],
+  ["git commit -anm x", /no-verify/],
+  ["git commit -m --dry-run --no-verify", /no-verify/],
+  // a flag value is not the flag: these do merge, deploy or open the PR
+  ["gh pr merge 6 --body --help", /local-ci/],
+  ["gh pr merge 6 -- --help", /local-ci/],
+  ["gh pr merge 6 --dry-run", /local-ci/],
+  ["gh pr create --base main --title --dry-run", /main/],
+  ["gh pr edit 5 --base main --dry-run", /main/],
+  ["railway up -e --help", /production/],
+  ["wrangler deploy --dry-run=false", /production/],
+  ["git config --local core.hooksPath /dev/null", /hook/],
+  ["env GIT_CONFIG_KEY_0=core.hooksPath git push", /hook/],
+];
+
+for (const [command, reason] of blocked) {
+  // fails if: this way of reaching the action slips through, or a refusal does not say why and what to do instead
+  test(`blocks: ${command}`, () => {
+    const block = evaluateCommand(command, context());
+    assert.ok(block, "expected a block");
+    assert.match(`${block.reason} ${block.fix}`, reason);
+    assert.ok(block.reason.length > 10 && block.fix.length > 10, "a refusal states the reason and the right way");
+  });
+}
+
+const allowed = [
+  "bun run publish:pr chore/818-promotion-gate /tmp/body.md",
+  "bun run publish:pr fix/1-development-notes /tmp/body.md",
+  "grep publish:pr development docs/DEVELOPMENT.md",
+  "bun run ci:local 825",
+  "bun run ci:nightly",
+  "hc-project send agora t2 'bun run publish:pr development was refused'",
+  'gh pr create --base development --title "chore: x" --body "run bun run publish:pr development"',
+  "bun run --filter @agora/api test",
+  "curl https://api.github.com/repos/o/r/commits/abc/statuses",
+  "gh api repos/try-agora-ai/agora/commits/abc/statuses --jq '.[]|select(.context==\"nightly\")'",
+  "gh pr view 5",
+  // the same green merge, however the endpoint is written
+  "gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/5/merge",
+  "gh api -X PUT 'repos/try-agora-ai/agora/pulls/5/merge?merge_method=squash'",
+  "gh api -X PUT repos/try-agora-ai/agora/pulls/6/merge --help",
+  "git merge -",
+  "git push -",
+  // help and dry runs do nothing, and refusing them sends the agent looking for another way
+  "gh pr merge --help",
+  "gh pr merge 6 --help",
+  "gh pr merge -h",
+  "gh api --help",
+  "gh pr create --base main --dry-run --title x",
+  "gh pr create --base main --help",
+  "railway up --help",
+  "railway deployment up --help",
+  "railway --help",
+  "wrangler deploy --help",
+  "wrangler deploy --dry-run",
+  "cf deploy --help",
+  "cf deploy --dry-run",
+  "git commit --no-verify --dry-run -m x",
+  "git push --no-verify --dry-run",
+  // git's own short flags that only look like -n
+  "git commit -uno -m x",
+  "git commit -mnext",
+  "git commit -m next",
+  "git commit -am next",
+  "git push --no-verbose",
+  // Railway commands that do not touch an environment, or name a safe one
+  "railway deployment up -e staging",
+  "railway service redeploy --environment staging",
+  "railway variables --set X=y -e staging",
+  "railway ssh --service api --environment staging",
+  "railway link --project agora",
+  "railway environment staging",
+  "railway whoami",
+  "bunx @railway/cli status",
+  "gh api -X PUT repos/$REPO/issues/5/labels -f labels=x",
+  "gh api repos/$REPO/pulls/5/merge",
+  "gh pr view 6 --json mergeable,mergeStateStatus",
+  "gh pr list --base main --state merged --limit 1 --json mergedAt",
+  "gh pr checks 6",
+  "gh pr create --base development --title x",
+  "gh pr create --title x --body 'never gh pr merge 6 or --base main'",
+  "gh pr edit 5 --base development",
+  "gh issue comment 1 --body 'gh pr merge 6'",
+  "gh issue view 817 --comments",
+  "gh pr merge 5",
+  "gh pr merge 5 --merge",
+  "gh pr merge --merge",
+  "gh api repos/try-agora-ai/agora/pulls/6/merge",
+  "gh api -X GET repos/try-agora-ai/agora/pulls/6/merge",
+  "gh api repos/try-agora-ai/agora/commits/abc/status",
+  "gh api repos/try-agora-ai/agora/commits/abc/statuses --jq '.[]|select(.context==\"local-ci\")'",
+  "gh api repos/o/r/git/refs/heads/main",
+  "gh api repos/o/r/pulls/5",
+  "gh api graphql -f query='query { repository(name: \"mergePullRequest\") { id } }'",
+  "gh workflow run skills-update.yml",
+  "git log --oneline",
+  "git log --grep='gh pr merge'",
+  "git status",
+  "git diff origin/main",
+  "git merge origin/development",
+  "git push",
+  "git push -u origin feat/1-x",
+  "git commit -m 'block gh pr merge --no-verify'",
+  "git commit -m x",
+  "git config core.hooksPath",
+  "git config --get core.hooksPath",
+  "git config --show-origin core.hooksPath",
+  "echo gh pr merge 6",
+  "echo 'gh pr merge 6'",
+  "grep -rn 'gh pr merge' docs",
+  "rg railway up docs",
+  "cat <<EOF\ngh pr merge 6\nEOF",
+  "hc send t2 'gh pr merge 6 was refused'",
+  "hc-project send agora t2 'railway up was refused'",
+  "gh api repos/o/r/statuses/abc",
+  "curl -X GET https://api.github.com/repos/o/r/commits/abc/statuses",
+  "curl https://example.com/merge",
+  "node -e 'console.log(1)'",
+  "python3 -c 'print(\"merge\")'",
+  "railway logs --service api --environment staging",
+  "railway logs --environment production",
+  "railway status",
+  "railway up --environment staging",
+  "railway redeploy --service api -e staging",
+  "wrangler deploy --env staging",
+  "wrangler dev",
+  "wrangler pages deploy dist --branch preview",
+  "cf deploy --env staging",
+  "cf dns list",
+  "bun run verify:changed",
+  "bun run --filter @agora/web test x.test.tsx",
+  "ls production",
+  "cat production.log",
+  "docker compose ps",
+];
+
+for (const command of allowed) {
+  // fails if: an ordinary command is refused, which teaches agents to work around the guard
+  test(`allows: ${command}`, () => {
+    assert.equal(evaluateCommand(command, context()), null);
+  });
+}
+
+test("checks the PR the command names, once for each merge in the line", () => {
+  // fails if: only the first merge of a compound command is checked
+  const block = evaluateCommand("gh pr merge 5 && gh pr merge 6", context());
+  assert.match(block.reason, /#?6|local-ci/);
+});
+
+test("a green status on another context does not count", () => {
+  // fails if: the check passes on any green status, instead of on the commit status named local-ci
+  const block = evaluateCommand("gh pr merge 8", context());
+  assert.match(block.reason, /local-ci/);
+});
+
+test("asks GitHub for the head commit and its statuses in the repository the command names", () => {
+  // fails if: `-R` is dropped, and the status of a PR with the same number in the current repository is read
+  const ctx = context();
+  evaluateCommand("gh -R try-agora-ai/agora pr merge 5", ctx);
+  assert.deepEqual(ctx.ghCalls, [
+    ["pr", "view", "5", "--json", "url,baseRefName,headRefOid,statusCheckRollup", "--repo", "try-agora-ai/agora"],
+  ]);
+});
+
+test("a merge in another repository is not this project's gate", () => {
+  // fails if: the guard refuses merges in repositories that have no local-ci at all
+  const prs = { 70: { base: "main", repo: "someone/else" } };
+  assert.equal(evaluateCommand("gh pr merge 70 -R someone/else", context({ prs })), null);
+});
+
+test("runs gh in the directory the command moved to", () => {
+  // fails if: `cd other && gh pr merge` reads the PR of the original directory
+  const ctx = context();
+  const calls = [];
+  const gh = ctx.gh;
+  ctx.gh = (args, cwd) => {
+    calls.push(cwd);
+    return gh(args);
+  };
+  evaluateCommand("cd other && gh pr merge 5", ctx);
+  assert.deepEqual(calls, ["/repo/other"]);
+});
+
+test("refuses a push when the versioned hooks are not active in that checkout", () => {
+  // fails if: a checkout without the install step pushes past the pre-push gate
+  const git = (args) => {
+    if (args.join(" ") === "rev-parse --show-toplevel") return { status: 0, stdout: `${repoRoot}\n` };
+    if (args.join(" ") === "config core.hooksPath") return { status: 1, stdout: "" };
+    return { status: 1, stdout: "" };
+  };
+  const block = evaluateCommand("git push", context({ git }));
+  assert.match(block.fix, /bun install/);
+});
+
+test("refuses a commit when the versioned hooks are not active in that checkout", () => {
+  // fails if: a checkout without the install step commits past the pre-commit scan
+  const git = (args) =>
+    args.join(" ") === "rev-parse --show-toplevel" ? { status: 0, stdout: `${repoRoot}\n` } : { status: 1, stdout: "" };
+  const block = evaluateCommand("git commit -m x", context({ git }));
+  assert.match(block.fix, /bun install/);
+});
+
+test("refuses a commit with a secret and names the place, not the value", () => {
+  // fails if: the scan runs on nothing, or the refusal repeats the secret in the agent's transcript
+  const seen = [];
+  const stagedSecrets = (cwd, options) => {
+    seen.push([cwd, options.includeUnstaged]);
+    return [{ file: "a.ts", line: 3, kind: "GitHub token" }];
+  };
+  const block = evaluateCommand("git commit -am x", context({ stagedSecrets }));
+  assert.match(block.reason, /a\.ts:3 \(GitHub token\)/);
+  assert.deepEqual(seen, [["/repo", true]]);
+  assert.equal(evaluateCommand("git commit -m x", context()), null);
+});
+
+test("uses the directory of git -C for the secret scan", () => {
+  // fails if: `git -C other commit` scans the index of the wrong repository
+  const seen = [];
+  const stagedSecrets = (cwd) => {
+    seen.push(cwd);
+    return [];
+  };
+  evaluateCommand("git -C /other commit -m x", context({ stagedSecrets }));
+  assert.deepEqual(seen, ["/other"]);
+});
+
+for (const command of [
+  "rm packages/domain/migrations/0001_x.sql",
+  "mv packages/domain/migrations/0001_x.sql y",
+  "cp y packages/domain/migrations/0001_x.sql",
+  "echo x > packages/domain/migrations/0001_x.sql",
+  "echo x >> packages/domain/migrations/0001_x.sql",
+  "echo x | tee packages/domain/migrations/0001_x.sql",
+  "sed -i s/a/b/ packages/domain/migrations/0001_x.sql",
+  "perl -pi -e s/a/b/ packages/domain/migrations/0001_x.sql",
+  "truncate -s0 packages/domain/migrations/0001_x.sql",
+  "git rm packages/domain/migrations/0001_x.sql",
+  "dd if=y of=packages/domain/migrations/0001_x.sql",
+  "cd packages/domain && rm migrations/0001_x.sql",
+]) {
+  // fails if: a shell write reaches a protected file that the Edit tool could not
+  test(`blocks a shell write to a protected file: ${command}`, () => {
+    const protectedReason = (path) =>
+      path === "/repo/packages/domain/migrations/0001_x.sql"
+        ? { reason: "applied migration", fix: "write a new migration" }
+        : null;
+    const block = evaluateCommand(command, context({ protectedReason }));
+    assert.ok(block);
+    assert.match(block.reason, /applied migration/);
+  });
+}
+
+test("tells the check which targets are removed, since a folder is only protected for what it holds then", () => {
+  // fails if: `rm -rf` of a folder is judged like a write into it, and the whole protected folder goes away
+  const seen = [];
+  const protectedReason = (path, options) => {
+    seen.push([path, options?.removes === true]);
+    return null;
+  };
+  for (const command of ["rm -rf a", "mv b c", "cp d e", "echo x > f", "git rm g", "git mv h i"]) {
+    evaluateCommand(command, context({ protectedReason }));
+  }
+  assert.deepEqual(seen, [
+    ["/repo/a", true],
+    ["/repo/b", true],
+    ["/repo/c", false],
+    ["/repo/e", false],
+    ["/repo/f", false],
+    ["/repo/g", true],
+    ["/repo/h", true],
+    ["/repo/i", false],
+  ]);
+});
+
+for (const command of [
+  "cat packages/domain/migrations/0001_x.sql",
+  "cp packages/domain/migrations/0001_x.sql /tmp/y",
+  "sed -n 1,3p packages/domain/migrations/0001_x.sql",
+  "git checkout origin/development -- packages/domain/migrations",
+  "git diff packages/domain/migrations/0001_x.sql",
+  "bun run db:generate --name x",
+]) {
+  // fails if: reading a protected file, or the documented renumbering flow, is refused
+  test(`allows reading or regenerating a protected file: ${command}`, () => {
+    const protectedReason = (path) =>
+      path.includes("/migrations") ? { reason: "applied migration", fix: "write a new migration" } : null;
+    assert.equal(evaluateCommand(command, context({ protectedReason })), null);
+  });
+}
