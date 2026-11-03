@@ -25,6 +25,21 @@ export type ConversationNotFound = { code: "conversation_not_found" };
 /** How many conversations one page of the list brings, at most. */
 const CONVERSATION_PAGE_MAX = 50;
 
+/**
+ * Every entry into a Room goes through canJoin (#14), a conversation's owner's too: nothing of a conversation can refuse
+ * them yet, but a rule added there later covers this path without anyone remembering it. A conversation requires no
+ * Collection; `required` is what proves that the owner's role still reaches the decision.
+ */
+export const ownerEntry = (auth: AuthContext, inWorkspace: boolean, required: readonly string[] = []) =>
+  canJoin(
+    {
+      workspaceId: inWorkspace ? auth.workspaceId : null,
+      membership: null,
+      access: { role: auth.role, grantedCollectionIds: [] },
+    },
+    { workspaceId: auth.workspaceId, entryRequirement: required },
+  );
+
 const toView = (row: ConversationRow): ConversationView => ({
   id: row.id,
   title: row.name === "" ? null : row.name,
@@ -54,17 +69,7 @@ export async function createConversation(
   const now = deps.clock.now();
   const created = await deps.db.transaction(
     async (tx): Promise<Result<ConversationRow, { code: "not_in_workspace" }>> => {
-      const inWorkspace = await holdActiveMembership(tx, auth, auth.userId);
-      // Every entry into a Room goes through canJoin (#14), a conversation's owner's too: nothing of a conversation
-      // can refuse them yet, but a rule added there later covers this path without anyone remembering it.
-      const entry = canJoin(
-        {
-          workspaceId: inWorkspace ? auth.workspaceId : null,
-          membership: null,
-          access: { role: auth.role, grantedCollectionIds: [] },
-        },
-        { workspaceId: auth.workspaceId, entryRequirement: [] },
-      );
+      const entry = ownerEntry(auth, await holdActiveMembership(tx, auth, auth.userId));
       if (!entry.allowed) return err({ code: "not_in_workspace" });
       const row = await insertRoom(tx, auth, {
         id: uuidv7(now),
