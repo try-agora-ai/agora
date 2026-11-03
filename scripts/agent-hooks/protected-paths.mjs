@@ -32,7 +32,6 @@ export function protectedReason(absolutePath, git) {
   if (top.status !== 0) return null;
   const root = top.stdout.trim();
   const path = relative(root, absolutePath);
-  if (path.startsWith("..")) return null;
 
   if (path.startsWith("packages/domain/migrations/meta/")) {
     return {

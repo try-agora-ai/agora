@@ -249,6 +249,14 @@ test("refuses a push when the versioned hooks are not active in that checkout", 
   assert.match(block.fix, /bun install/);
 });
 
+test("refuses a commit when the versioned hooks are not active in that checkout", () => {
+  // fails if: a checkout without the install step commits past the pre-commit scan
+  const git = (args) =>
+    args.join(" ") === "rev-parse --show-toplevel" ? { status: 0, stdout: `${repoRoot}\n` } : { status: 1, stdout: "" };
+  const block = evaluateCommand("git commit -m x", context({ git }));
+  assert.match(block.fix, /bun install/);
+});
+
 test("refuses a commit with a secret and names the place, not the value", () => {
   // fails if: the scan runs on nothing, or the refusal repeats the secret in the agent's transcript
   const seen = [];
