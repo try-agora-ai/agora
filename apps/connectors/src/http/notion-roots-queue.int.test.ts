@@ -1,6 +1,6 @@
 import { ConnectorsContract, toPublicId } from "@agora/contracts";
 import { shutdownTelemetry, startTelemetry } from "@agora/telemetry";
-import { startOtlpReceiver } from "@agora/telemetry/testing";
+import { forgetTelemetry, startOtlpReceiver } from "@agora/telemetry/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createTemporalSyncLauncher } from "../adapters/temporal-sync-launcher.ts";
@@ -204,6 +204,7 @@ it("a read of the roots is traced, its workflow and its activity", async () => {
       await rootsRead(service, ADA);
     });
     await shutdownTelemetry(5_000);
+    forgetTelemetry();
 
     const names = receiver.spans.map((span) => span.name);
     expect(names).toContain("RunWorkflow:notionRootsWorkflow");

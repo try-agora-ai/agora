@@ -27,6 +27,8 @@ export function integrationTest(name: string, options: { migrationsDir?: string;
     maxWorkers: WORKERS,
     // #819: a worker keeps its modules between test files; setup.reset-after-file.ts undoes what a file changed.
     isolate: options.isolate ?? false,
+    // #819: a third of the time of running one test file. Off in the web, whose CSS is built from the other files.
+    experimental: { fsModuleCache: true },
     ...(options.migrationsDir === undefined ? {} : { provide: { migrationsDir: options.migrationsDir } }),
   };
 }
