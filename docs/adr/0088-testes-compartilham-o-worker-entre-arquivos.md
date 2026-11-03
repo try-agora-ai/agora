@@ -1,6 +1,6 @@
 # ADR-0088: Os testes compartilham o worker entre arquivos
 
-Status: proposta
+Status: aceita (2026-11-03)
 Data: 2026-11-03
 Origem: #819, épico #816
 
