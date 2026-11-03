@@ -26,6 +26,8 @@ const EVENTS = `/api/rooms/${ROOM_ID}/events`;
 const RENAME = `PATCH /api/rooms/${ROOM_ID}`;
 const EMPTY = { status: 200, body: { events: [], lastSeq: 0 } };
 const COLLECTIONS = `/api/rooms/${ROOM_ID}/collections`;
+const TOOLS = `/api/rooms/${ROOM_ID}/tools`;
+const ATTENTION = `/api/rooms/${ROOM_ID}/runs/attention`;
 const renamed = (seq: number, name: string) => ({
   seq,
   eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
@@ -36,7 +38,14 @@ const renamed = (seq: number, name: string) => ({
 });
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA) {
-  const api = fakeApiFetch({ [COLLECTIONS]: { status: 200, body: { collections: [] } }, ...routes });
+  // #821: every other read of the panel has an answer: a failed one shows the same text as a rename that failed, and a
+  // test waiting for that text would go on while the rename is still saving.
+  const api = fakeApiFetch({
+    [COLLECTIONS]: { status: 200, body: { collections: [] } },
+    [TOOLS]: { status: 200, body: { tools: [], canManageTools: false } },
+    [ATTENTION]: { status: 200, body: { runs: [] } },
+    ...routes,
+  });
   const live = fakeRealtime();
   const names: string[] = [];
   render(
