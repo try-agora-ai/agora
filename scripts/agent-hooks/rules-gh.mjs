@@ -13,7 +13,7 @@ const STATUS_FIX = `Run the local CI on this PR, which posts ${STATUS_CONTEXT} o
 const LITERAL_FIX = `Name the PR with a literal number in a plain \`gh pr merge <number>\`, so its ${STATUS_CONTEXT} status can be checked.`;
 const FORGE_BLOCK = {
   reason: `writing a commit status by hand (${STATUS_CONTEXT}, nightly) would forge the result the gates trust.`,
-  fix: "Run the local CI or the nightly run, which are what post them (docs/DEVELOPMENT.md).",
+  fix: "Run the local CI or the nightly run, which are what post them (docs/DEVELOPMENT.md). To read one, use `gh api` with no write.",
 };
 const PR_FIELDS = "url,baseRefName,headRefOid,statusCheckRollup";
 
@@ -166,6 +166,7 @@ export function checkGh(command, cwd, ctx) {
     if (rest.some((word) => /merge/.test(word.value))) {
       return { reason: "an alias for merging hides the merge from this check.", fix: STATUS_FIX };
     }
+    if (rest.some((word) => /statuses/.test(word.value))) return FORGE_BLOCK;
     return null;
   }
   if (group?.value === "api") return checkGhApi(argsAfter(group), cwd, ctx);
@@ -228,14 +229,16 @@ export function checkHttpClient({ words }) {
   const program = baseName(words[0]?.value ?? "");
   if (!["curl", "wget", "http", "https"].includes(program)) return null;
   const text = words.map((word) => word.value).join(" ");
+  // By what the text cites, not by method or flag, which curl spells too many ways (`-sd`, `-sXPOST`, `-d'…'`). An agent
+  // has no reason to reach these by hand: a status is read with `gh api`, and a PR with `gh pr view`.
+  if (/\/statuses\//.test(text)) return FORGE_BLOCK;
   if (!/github\.com/.test(text)) return null;
-  const method = /(?:^|\s)(?:-X\s*|--request[=\s]|--method[=\s])(\w+)/.exec(text)?.[1]?.toUpperCase();
-  const sendsBody = /(?:^|\s)(-d|--data\S*|--json|--post-data\S*|--post-file\S*|-F|--form)(\s|=|$)/.test(text);
-  if (method ? method === "GET" : !sendsBody) return null;
   if (/\/pulls\/[^/\s]+\/merge\b|\/merges\b|mergePullRequest|enablePullRequestAutoMerge/.test(text)) {
     return { reason: "a merge through a raw HTTP call skips the status check.", fix: STATUS_FIX };
   }
-  if (/\/statuses\//.test(text)) return FORGE_BLOCK;
+  const method = /(?:^|\s)(?:-X\s*|--request[=\s]|--method[=\s])(\w+)/.exec(text)?.[1]?.toUpperCase();
+  const sendsBody = /(?:^|\s)(-d|--data\S*|--json|--post-data\S*|--post-file\S*|-F|--form)(\s|=|$)/.test(text);
+  if (method ? method === "GET" : !sendsBody) return null;
   if (/\/git\/refs\/heads\/(main|development)\b/.test(text)) {
     return { reason: "writing a protected branch through the API skips every gate.", fix: STATUS_FIX };
   }
