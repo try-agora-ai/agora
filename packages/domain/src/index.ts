@@ -127,7 +127,6 @@ export {
   acceptInviteIntoDefaultRoom,
   addRoomAgent,
   addRoomMember,
-  CONVERSATION_PAGE_MAX,
   type ConversationView,
   changeMemberRole,
   createConversation,

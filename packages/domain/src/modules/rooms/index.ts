@@ -32,7 +32,6 @@ export {
 } from "./audit.repo.ts";
 export { changeMemberRole } from "./change-member-role.ts";
 export {
-  CONVERSATION_PAGE_MAX,
   type ConversationView,
   createConversation,
   deleteConversation,
