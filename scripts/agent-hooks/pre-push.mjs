@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,8 +75,23 @@ const git = (args) => {
   return { status: result.status ?? 1, stdout: result.stdout ?? "" };
 };
 
+/** Runs a project tool, keeping its output whole so projects running side by side do not interleave. */
+function passes(tool, args) {
+  return new Promise((done) => {
+    const child = spawn(join("node_modules", ".bin", tool), args, { stdio: ["ignore", "pipe", "pipe"] });
+    const output = [];
+    child.stdout.on("data", (chunk) => output.push(chunk));
+    child.stderr.on("data", (chunk) => output.push(chunk));
+    child.on("error", () => done(false));
+    child.on("close", (code) => {
+      if (code !== 0) process.stderr.write(Buffer.concat(output));
+      done(code === 0);
+    });
+  });
+}
+
 /** Returns the reason this push is refused, or null. */
-function check(updates, run) {
+async function check(updates) {
   const refused = refusedRefs(updates);
   if (refused.length) {
     return `a push to ${refused.join(", ")} is refused. Work reaches them by pull request (ADR-0016): push your branch and open one.`;
@@ -106,29 +121,21 @@ function check(updates, run) {
   }
   const lint = changed.filter((file) => LINTED.test(file));
   if (lint.length) {
-    const failed = run("biome", [
-      "ci",
-      "--error-on-warnings",
-      "--no-errors-on-unmatched",
-      "--files-ignore-unknown=true",
-      ...lint,
-    ]);
-    if (failed)
+    const flags = ["ci", "--error-on-warnings", "--no-errors-on-unmatched", "--files-ignore-unknown=true"];
+    if (!(await passes("biome", [...flags, ...lint]))) {
       return "lint or formatting failed. Fix it with `bun run biome check --write <files>`, commit and push again.";
+    }
   }
-  for (const project of projectsToTypecheck(changed, readWorkspaces("."))) {
-    if (run("tsc", ["--noEmit", "-p", project])) return `type errors in ${project}. Fix them, commit and push again.`;
-  }
-  return null;
+  // Type checks only read files, and side by side they keep a change to the contracts under the 30 s goal.
+  const projects = projectsToTypecheck(changed, readWorkspaces("."));
+  const results = await Promise.all(projects.map((project) => passes("tsc", ["--noEmit", "-p", project])));
+  const failed = projects.filter((_, index) => !results[index]);
+  return failed.length ? `type errors in ${failed.join(", ")}. Fix them, commit and push again.` : null;
 }
 
-function main() {
+async function main() {
   const started = performance.now();
-  const run = (tool, args) => {
-    const result = spawnSync(join("node_modules", ".bin", tool), args, { stdio: ["ignore", "inherit", "inherit"] });
-    return result.status !== 0;
-  };
-  const reason = check(parsePushLines(readFileSync(0, "utf8")), run);
+  const reason = await check(parsePushLines(readFileSync(0, "utf8")));
   if (reason) {
     process.stderr.write(`Push refused: ${reason}\n`);
     process.exitCode = 1;
@@ -137,4 +144,4 @@ function main() {
   process.stderr.write(`pre-push: ok in ${((performance.now() - started) / 1000).toFixed(1)}s\n`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
