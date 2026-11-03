@@ -13,7 +13,7 @@
         "^packages/contracts/src/(agents|tools|skills)",
         "^packages/domain/src/modules/(agents|metis)/"
       ],
-      "specs": ["tools-and-agents.spec.ts", "library-na-room.spec.ts", "editor-modal.spec.ts", "metis-tab.spec.ts"]
+      "specs": ["tools-and-agents.spec.ts", "library-na-room.spec.ts", "editor-modal.spec.ts", "metis-tab.spec.ts", "metis-skill-tab.spec.ts"]
     },
     {
       "area": "actions and approvals",
