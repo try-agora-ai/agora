@@ -213,4 +213,6 @@ async fn an_upsert_under_way_when_the_data_source_is_removed_leaves_nothing() {
     assert_eq!(status, 404, "{body}");
     assert_eq!(removed, 200);
     assert_eq!(core.indexed_texts(&ws).await, Vec::<String>::new());
+    // #507: the upsert took its chunks out itself, and its record with them.
+    assert_eq!(core.index_writes(&ws).await, 0);
 }
