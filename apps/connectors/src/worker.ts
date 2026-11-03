@@ -29,7 +29,7 @@ export type WorkerOptions = {
   /** How many activities the worker runs at a time: upserts sent to the Core (#244), or syncs reading a source (#251). */
   concurrency: number;
   /** The workflows bundled ahead by the build (the image), or their source. */
-  workflows: { workflowBundle: { codePath: string } } | { workflowsPath: string };
+  workflows: { workflowBundle: { codePath: string } | { code: string } } | { workflowsPath: string };
 };
 
 /** The worker of the upsert queue: one workflow per document, and the activity that calls the Core. */

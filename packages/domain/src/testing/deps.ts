@@ -55,7 +55,14 @@ const closers: Array<() => Promise<void>> = [];
 
 /** Closes what the tests opened; the integration setup runs it after each test. */
 export async function closeTestResources(): Promise<void> {
-  await Promise.all(closers.splice(0).map((close) => close()));
+  // Last opened, first closed: a second makeTestDeps saved the first one's fake `fetch` as the one to bring back, so
+  // closing in the order of opening left the fake installed for whatever runs next (#819).
+  await Promise.all(
+    closers
+      .splice(0)
+      .reverse()
+      .map((close) => close()),
+  );
 }
 
 /**

@@ -31,3 +31,16 @@ export function loadTestEnv(): TestEnv {
 
 /** Vitest numbers its workers from 1 to `maxWorkers`. */
 export const vitestWorkerId = (): number => Number(process.env.VITEST_POOL_ID);
+
+/** Keeps the environment as it is now, but for the names `skip` leaves out; the function returned brings it back. */
+export function snapshotEnv(skip: (name: string) => boolean): () => void {
+  const kept = { ...process.env };
+  return () => {
+    for (const name of Object.keys(process.env)) {
+      if (!skip(name) && !(name in kept)) delete process.env[name];
+    }
+    for (const [name, value] of Object.entries(kept)) {
+      if (!skip(name) && process.env[name] !== value) process.env[name] = value;
+    }
+  };
+}

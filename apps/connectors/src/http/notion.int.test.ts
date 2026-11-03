@@ -9,6 +9,7 @@ import type { Deps, NotionCadence } from "../deps.ts";
 import type { RootsReader, SyncLauncher, SyncResumer } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { rootsReadWorkflowId, syncWorkflowId, upsertWorkflowId } from "../queues.ts";
+import { findConnector } from "../sync/sync.repo.ts";
 import {
   CORE_TOKEN,
   FAST_SYNC_RETRY,
@@ -648,7 +649,13 @@ it("a read of the roots with a token Notion refuses answers the source unavailab
     await expect
       .poll(async () => (await listRoots(service).catch(() => undefined)) === undefined, { timeout: 30_000 })
       .toBe(true);
-    return service.app.request(listRoute, { headers: auth });
+    const answered = await service.app.request(listRoute, { headers: auth });
+    // #819: each refused listing can start a read, and one left under way when this worker stops keeps its claim on the
+    // connector: no other read starts, and the listing below stays refused.
+    await expect
+      .poll(async () => (await findConnector(db, workspaceA, connectionId))?.rootsReadId, { timeout: 30_000 })
+      .toBeNull();
+    return answered;
   });
   notion.acceptToken(NOTION_TOKEN);
   const listed = await running(service, async () => {
