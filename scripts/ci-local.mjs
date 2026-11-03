@@ -125,20 +125,22 @@ const onlyTransient = ({ transient }, output) =>
   Boolean(transient) && transient.again.test(output) && !transient.real.test(output);
 
 /**
- * Stops at the first red step: it already blocks the merge, and the later steps are the heaviest.
+ * Stops at the first red step: it already blocks the merge, and the later steps are the heaviest. The nightly run asks
+ * to go on, since nothing waits for it and the issue should list everything that broke.
  *
  * @param {Array<{ name: string, command: string[], transient?: { again: RegExp, real: RegExp } }>} steps
  * @param {object} deps
  * @param {(step: object) => Promise<{ code: number, output: string }>} deps.exec
  * @param {() => Promise<void>} deps.quiet
  * @param {(step: object, output: string) => Promise<{ passed: boolean, notes: string[] }>} deps.settleE2e
+ * @param {boolean} [deps.keepGoing]
  */
-export async function runPipeline(steps, { exec, quiet, settleE2e }) {
+export async function runPipeline(steps, { exec, quiet, settleE2e, keepGoing = false }) {
   const lines = [];
   const failed = [];
   const tails = [];
   for (const step of steps) {
-    if (failed.length > 0) {
+    if (failed.length > 0 && !keepGoing) {
       lines.push(`skip ${step.name}`);
       continue;
     }

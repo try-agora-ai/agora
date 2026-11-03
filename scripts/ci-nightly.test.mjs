@@ -43,6 +43,30 @@ test("a red night reports to one issue and a green one reports nothing", async (
   assert.equal(green.seen.ownInfra, true);
 });
 
+// fails if: a red step hides what the rest of the suite would have found: no merge waits for this run
+test("a red night still runs the rest of the suite", async () => {
+  const ran = [];
+  await runNightly({
+    sha: "abc",
+    plan: () => [
+      { name: "test", command: ["test"] },
+      { name: "e2e", command: ["e2e"] },
+    ],
+    settler: () => async () => ({ passed: false, notes: [] }),
+    report: () => undefined,
+    log: () => undefined,
+    prepare: async () => ({
+      dir: "/ci",
+      exec: async ({ name }) => {
+        ran.push(name);
+        return { code: 1, output: "" };
+      },
+      close: async () => undefined,
+    }),
+  });
+  assert.deepEqual(ran, ["test", "e2e"]);
+});
+
 // fails if: terminal colors or a fence in the output break the issue's formatting, or a long log floods it
 test("the issue carries the end of the output, clean", () => {
   const tail = `${Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n")}\n\u001b[31mred\u001b[0m\n\`\`\`fence`;

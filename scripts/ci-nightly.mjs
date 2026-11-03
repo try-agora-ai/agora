@@ -21,7 +21,7 @@ const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const ISSUE_TITLE = "Rodada noturna vermelha na development";
 const TAIL_LINES = 60;
 
-/** Keeps the issue readable: the end of the failed step, without terminal colors. */
+/** Keeps the issue readable: the end of each failed step, without terminal colors. */
 export function issueBody({ sha, failed, lines, tail, logPath }) {
   const end = stripVTControlCharacters(tail).split("\n").slice(-TAIL_LINES).join("\n").replaceAll("```", "'''");
   return [
@@ -39,6 +39,7 @@ export async function runNightly({ sha, plan, prepare, settler, report, log }) {
     const { failed, lines, tail } = await runPipeline(plan(), {
       exec: checkout.exec,
       quiet: waitForQuiet,
+      keepGoing: true,
       settleE2e: settler({ checkout, label: `nightly-${new Date().toISOString().slice(0, 10)}` }),
     });
     log(`${lines.join("\n")}\n${failed.length === 0 ? "NIGHTLY_OK" : "NIGHTLY_FAIL"} ${sha}`);
