@@ -4,9 +4,9 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
-import { BASE, NIGHTLY_ISSUE, requireLock, runPr } from "./ci-local.mjs";
+import { BASE, NIGHTLY_CONTEXT, NIGHTLY_ISSUE, requireLock, runPr } from "./ci-local.mjs";
 
 const OWN_INFRA_PREFIX = "agora-wt-";
 
@@ -33,7 +33,11 @@ function cleanUp({ branch, worktree, run, log }) {
     const { code, err } = run(command, args, options);
     if (code !== 0) problems.push(`${what}: ${err}`);
   };
-  attempt("delete the remote branch", "git", ["-C", worktree, "push", "origin", "--delete", branch]);
+  // GitHub may have deleted it with the merge, which is what this step was after.
+  const remote = run("git", ["-C", worktree, "push", "origin", "--delete", branch]);
+  if (remote.code !== 0 && !/remote ref does not exist/.test(remote.err)) {
+    problems.push(`delete the remote branch: ${remote.err}`);
+  }
   const dotEnv = join(worktree, ".env");
   const project = existsSync(dotEnv) ? parseEnv(readFileSync(dotEnv, "utf8")).COMPOSE_PROJECT_NAME : undefined;
   if (project?.startsWith(OWN_INFRA_PREFIX)) {
@@ -44,10 +48,55 @@ function cleanUp({ branch, worktree, run, log }) {
     // docs/DEVELOPMENT.md: .codex/ holds local configuration that the worktree's removal would lose.
     cpSync(codex, join(homedir(), ".config/agora", `codex-backup-${basename(worktree)}`), { recursive: true });
   }
-  const main = run("git", ["-C", worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"]).out;
-  attempt("remove the worktree", "git", ["--git-dir", main, "worktree", "remove", worktree]);
-  attempt("delete the local branch", "git", ["--git-dir", main, "branch", "-D", branch]);
+  // From the main checkout: this very process may be running inside the worktree that is about to go.
+  const main = dirname(run("git", ["-C", worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"]).out);
+  attempt("remove the worktree", "git", ["worktree", "remove", worktree], { cwd: main });
+  attempt("delete the local branch", "git", ["branch", "-D", branch], { cwd: main });
   for (const problem of problems) log(`CLEANUP_INCOMPLETE ${problem}`);
+}
+
+/**
+ * `publish:pr development <description>`: the founder's promotion. It opens the pull request into main only with the
+ * whole suite green on that exact commit (ADR-0087), and never merges. The guard refuses it to agents, since this
+ * process can open what they may not.
+ */
+function promote({ bodyFile, run, log }) {
+  const stop = (reason) => {
+    log(`PROMOTION_STOPPED ${reason}`);
+    return 1;
+  };
+  const fetched = run("git", ["fetch", "-q", "origin", BASE]);
+  if (fetched.code !== 0) return stop(`could not fetch ${BASE}: ${fetched.err}`);
+  const sha = run("git", ["rev-parse", `origin/${BASE}`]).out;
+  const nightly = run("gh", [
+    "api",
+    `repos/{owner}/{repo}/commits/${sha}/statuses`,
+    "--jq",
+    `[.[]|select(.context=="${NIGHTLY_CONTEXT}")][0].state`,
+  ]).out;
+  if (nightly !== "success") {
+    return stop(`the nightly run on ${sha} reads "${nightly}", not success: run \`bun run ci:nightly\` on it first`);
+  }
+  const open = JSON.parse(
+    run("gh", ["pr", "list", "--head", BASE, "--base", "main", "--state", "open", "--json", "number"]).out || "[]",
+  );
+  const answer = open[0]
+    ? run("gh", ["pr", "edit", String(open[0].number), "--body-file", bodyFile])
+    : run("gh", [
+        "pr",
+        "create",
+        "--base",
+        "main",
+        "--head",
+        BASE,
+        "--title",
+        "chore: promote development to main",
+        "--body-file",
+        bodyFile,
+      ]);
+  if (answer.code !== 0) return stop(`could not prepare the pull request: ${answer.err}`);
+  log(`PROMOTION_READY ${answer.out} at ${sha}. Only the founder merges it.`);
+  return 0;
 }
 
 /**
@@ -56,6 +105,7 @@ function cleanUp({ branch, worktree, run, log }) {
  * @returns {Promise<number>} the exit code
  */
 export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr, log = console.log } = {}) {
+  if (branch === BASE) return promote({ bodyFile, run, log });
   const stop = (reason) => {
     log(`PUBLISH_STOPPED ${reason}\nNothing was cleaned.`);
     return 1;

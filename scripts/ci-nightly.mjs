@@ -8,8 +8,10 @@ import { stripVTControlCharacters } from "node:util";
 import {
   closeIssue,
   e2eSettler,
+  NIGHTLY_CONTEXT,
   NIGHTLY_ISSUE,
   openOrUpdateIssue,
+  postStatus,
   prepareCheckout,
   requireLock,
   runPipeline,
@@ -33,8 +35,9 @@ export function issueBody({ sha, failed, lines, tail, logPath }) {
 }
 
 /** @returns {Promise<boolean>} whether the run was green */
-export async function runNightly({ sha, plan, prepare, settler, report, resolve, log }) {
+export async function runNightly({ sha, plan, prepare, settler, report, resolve, status, log }) {
   const logPath = join(stateDir(), "nightly.log");
+  status(sha, "pending", "running locally");
   const checkout = await prepare({ sha, ownInfra: true, logPath });
   try {
     const { failed, lines, tail } = await runPipeline(plan(), {
@@ -45,6 +48,11 @@ export async function runNightly({ sha, plan, prepare, settler, report, resolve,
     });
     log(`${lines.join("\n")}\n${failed.length === 0 ? "NIGHTLY_OK" : "NIGHTLY_FAIL"} ${sha}`);
     if (failed.length > 0) report(NIGHTLY_ISSUE, issueBody({ sha, failed, lines, tail, logPath }));
+    status(
+      sha,
+      failed.length === 0 ? "success" : "failure",
+      failed.length === 0 ? "whole suite passed" : `failed: ${failed.join(", ")}`,
+    );
     if (failed.length === 0) resolve(NIGHTLY_ISSUE, `A rodada noturna passou em \`${sha}\`.`);
     return failed.length === 0;
   } finally {
@@ -55,6 +63,17 @@ export async function runNightly({ sha, plan, prepare, settler, report, resolve,
 if (import.meta.main) {
   requireLock();
   const ref = process.env.AGORA_CI_NIGHTLY_REF ?? "origin/development";
+  // A try on another ref proves nothing about development, and may not be on GitHub at all.
+  const status = process.env.AGORA_CI_NIGHTLY_REF
+    ? () => undefined
+    : (commit, state, description) => {
+        // GitHub being away must not cost the night its run: without the status, a promotion is refused anyway.
+        try {
+          postStatus(NIGHTLY_CONTEXT, commit, state, description);
+        } catch (error) {
+          console.error(`could not post the nightly status: ${error.message}`);
+        }
+      };
   const sha = sh("git", ["rev-parse", ref], { cwd: repoRoot });
   const history = join(stateDir(), "nightly-history.txt");
   mkdirSync(stateDir(), { recursive: true });
@@ -68,10 +87,12 @@ if (import.meta.main) {
       settler: e2eSettler,
       report: openOrUpdateIssue,
       resolve: closeIssue,
+      status,
       log: console.log,
     });
   } catch (error) {
     // The machine could not run the suite. That is not the code's fault, but a silent night hides it just the same.
+    status(sha, "error", `could not run: ${error.message}`);
     openOrUpdateIssue(NIGHTLY_ISSUE, `A rodada noturna não conseguiu rodar em \`${sha}\`: ${error.message}`);
     throw error;
   } finally {

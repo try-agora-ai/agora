@@ -14,12 +14,13 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
   - `pre-push`: recusa push em `development` e `main`, deleção inclusive; roda Biome nos arquivos alterados e `tsc` nos projetos afetados. Recusa o push de um commit que não seja o checado no worktree, ou com arquivo do diff sujo, porque lint e tipos leem o working tree.
   - `pre-commit`: procura segredo no índice. A guarda vê `git add x && git commit` antes do `add`; só aqui o índice é o definitivo.
 - **Uma guarda de comandos,** `scripts/agent-hooks/guard.mjs`, sem dependência. Cada harness tem uma casca de uma linha (`.claude/settings.json`, `.codex/hooks.json`). A entrada é o JSON do `PreToolUse`; a recusa é saída 2 com motivo e caminho certo no stderr, que é o contrato comum aos dois. A guarda bloqueia:
-  - merge de PR (`gh pr merge`, `gh api`, GraphQL, `curl`) sem `local-ci` = `success` no head do PR, e postar esse status à mão;
-  - qualquer merge ou PR para a `main`;
+  - merge de PR (`gh pr merge`, `gh api`, GraphQL, `curl`) sem `local-ci` = `success` no head do PR, e escrever status de commit à mão, qualquer que seja o contexto, com `local-ci` e `nightly` como os que os portões leem;
+  - qualquer merge ou PR para a `main`, também por `publish:pr development`;
   - deploy em produção, e também deploy sem ambiente literal, porque o padrão pode ser produção: `wrangler deploy`, `cf deploy` e todo comando do Railway fora de uma lista de leitura. `--help` e `--dry-run` passam;
   - segredo no diff de `git commit`;
   - desligar os hooks (`--no-verify`, `core.hooksPath`);
   - editar à mão migration já aplicada, `packages/domain/migrations/meta`, `apps/web/src/components/ui` e as skills de `skills-lock.json`, pela ferramenta de arquivo ou por escrita no shell. Migration ainda não aplicada, a que não existe em `origin/development` nem em `origin/main`, continua editável.
+- **Promoção com a suíte inteira no commit.** A rodada noturna publica o status `nightly` no commit da `development`, e `bun run publish:pr development`, comando do fundador, só abre o PR para a `main` com `success` naquele commit exato. Sem proteção de branch no plano, um merge direto pela página continua possível: lá o status é um sinal, não uma trava.
 - **Comando é separado de texto** por um leitor de shell próprio: o que está em `--body`, heredoc ou `hc-project send` é texto; o que está em `$(…)`, `bash -c`, `eval` ou `hc run` é comando.
 - **Falha aberta só em erro interno.** Um defeito da guarda deixa o comando passar e registra o erro em `~/.local/state/agora/agent-guard-errors.log`, sem o texto do comando. `gh` sem resposta é outra coisa: o status não foi confirmado, e o merge é recusado.
 
@@ -35,12 +36,18 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 ## Consequências
 
 - Mais fácil: a regra deixa de depender de memória, e toda recusa diz o caminho certo.
+- Falso positivo aceito: `checkPublish` olha qualquer programa, então `git log scripts/publish-pr.mjs development` é recusado com um motivo que não se aplica; escreva o comando de outro jeito.
 - Mais difícil: push com arquivo do diff sujo, ou de branch que não está no worktree, é recusado; um hook novo no Codex precisa de aprovação.
-- Proibido: `--no-verify`, desligar `core.hooksPath`, postar `local-ci` à mão, agente fazer merge ou abrir PR para a `main`.
-- **A guarda é trilho, não sandbox.** Ela lê o comando, sem executá-lo, e não acompanha variável. Merge com variável na forma direta é recusado (`gh pr merge "$PR"`, `$GH pr merge 5`, `gh api -X PUT repos/$REPO/pulls/5/merge`). Continuam fora, e a revisão é quem pega:
+- Proibido: `--no-verify`, desligar `core.hooksPath`, postar `local-ci` ou `nightly` à mão, agente fazer merge ou abrir PR para a `main`.
+- **A guarda é trilho, não sandbox.** Ela evita engano, não um agente determinado: lê o comando, sem executá-lo, e não acompanha variável. `curl` e `wget` são julgados pelo texto: citar `/statuses/` ou um caminho de merge recusa, em qualquer método, e status se lê com `gh api`. Merge com variável na forma direta é recusado (`gh pr merge "$PR"`, `$GH pr merge 5`, `gh api -X PUT repos/$REPO/pulls/5/merge`). Continuam fora, e a revisão é quem pega:
   - comando dentro de arquivo de script (`bash x.sh`), de propósito: é por script que o CI local publica;
+  - `publish:pr` atrás de script em arquivo, e a rodada chamada de outro worktree, que postaria `nightly` com a suíte daquele worktree;
   - texto levado ao shell por pipe (`echo '…' | bash`), variável com o comando (`$cmd`, `eval "$cmd"`, `gh pr $x 5`), `awk 'BEGIN{system(…)}'` e linguagem interpretada fora de `-c`/`-e`;
   - `curl` atrás de outro programa (`env T=1 curl …`, `timeout 5 curl …`) e GraphQL com a query em arquivo ou variável;
+  - fora do texto do comando: `curl -d @x "$URL"` com o caminho em variável, `curl -K arquivo`, `gh api repos/o/r/$P/abc -f …`, `gh api "repos/o/r/$(echo statuses)/abc" …` e caminho codificado (`%73tatuses`);
+  - `node --eval=…` e `--print=`, `timeout 5 node -e …`, `env X=1 node -e …`, `node <<< '…'` e nome montado em tempo de execução (`m["post"+"Status"]`), inclusive com `postStatus`;
+  - escrita em branch protegida por `curl` com outra grafia de método ou flag (`curl -sX PATCH …/git/refs/heads/main`, `curl -sd x …/git/refs/heads/development`), porque essa regra ainda decide pela flag, e não pelo texto;
+  - `publish:pr` por fan-out (`echo development /tmp/b.md | xargs bun run publish:pr`, `xargs -I% …`, `parallel … ::: development`). O efeito é abrir o PR para a `main`, sem merge e só com `nightly` verde;
   - escrita em arquivo protegido com caminho em variável (`echo x >> "$f"`), `cp -t`, `find -delete`, `patch`, `git apply`, `git -C . rm` e `rm -rf .` na raiz;
   - apagar ou desligar os próprios hooks (`rm -rf .githooks`, `chmod -x`), que aparece no diff do pull request;
   - escrita direta na `main` por `gh api …/contents`, ambiente de PR em variável (`--base "$BASE"`, com o merge para a `main` ainda recusado depois) e produção por `wrangler rollback`, `wrangler secret put` ou outro comando fora da lista.

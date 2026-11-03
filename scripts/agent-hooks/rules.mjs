@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { checkDeploy } from "./rules-deploy.mjs";
-import { checkGh, checkHttpClient, checkInlineCode } from "./rules-gh.mjs";
+import { checkGh, checkHttpClient, checkInlineCode, checkPublish } from "./rules-gh.mjs";
 import { checkGit } from "./rules-git.mjs";
 import { checkProtectedWrites } from "./rules-write.mjs";
 import { commandsIn } from "./shell.mjs";
@@ -17,6 +17,7 @@ export function evaluateCommand(line, ctx) {
     const block =
       checkGit(command, cwd, ctx) ??
       checkGh(command, cwd, ctx) ??
+      checkPublish(command) ??
       checkHttpClient(command) ??
       checkInlineCode(command) ??
       checkDeploy(command) ??

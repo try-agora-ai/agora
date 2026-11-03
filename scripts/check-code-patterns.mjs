@@ -42,6 +42,25 @@ const CLASS_ASSERTION =
   /(?:\.\s*|\[\s*["'])(?:toHaveClass|className|classList|getElementsByClassName)\b|\.(?:getAttribute|toHaveAttribute)\(\s*["']class["']/g;
 const DOM_SELECTOR = /\.(?:querySelector(?:All)?|closest|matches)(?:<[^>]*>)?\(\s*(["'`])((?:\\.|(?!\1)[\s\S])*?)\1/g;
 
+/** A heading is on screen from the start, so `findByRole` resolves at once with the old text (#821). */
+const HEADING_READ_AT_ONCE =
+  /findByRole\(\s*["']heading["'](?:\s*,\s*\{(?![^}]*\bname\b)[^}]*\})?\s*\)\s*,?\s*\)\s*\.toHaveTextContent\b/g;
+
+/**
+ * `expect(await findByRole("heading")).toHaveTextContent(new)` reads the heading the screen already has, and the matcher
+ * does not wait for it to change. Other roles stay out: an alert, for one, only appears with the answer (#824).
+ * @param {string} path
+ * @param {string} source
+ */
+export function findHeadingReadsAtOnce(path, source) {
+  if (!path.startsWith("apps/web/") || !TEST_FILE.test(path)) return [];
+  const code = withoutComments(source);
+  return [...code.matchAll(HEADING_READ_AT_ONCE)].map(
+    (match) =>
+      `${path}:${lineOf(code, match.index)}: this reads the heading already on screen, and toHaveTextContent does not wait. Ask for the new text: findByRole("heading", { name: … }).`,
+  );
+}
+
 /**
  * No class matcher is needed in web behavior tests, even when the expected class comes from a variable.
  * @param {string} path
@@ -222,6 +241,7 @@ function main() {
       ...findSilentCatches(path, source),
       ...findBuiltSql(path, source),
       ...findWebClassAssertions(path, source),
+      ...findHeadingReadsAtOnce(path, source),
     );
   }
   if (problems.length === 0) {

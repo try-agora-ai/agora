@@ -38,7 +38,7 @@ O [ADR-0087](adr/0087-portoes-em-git-hook-e-guarda-compartilhada-entre-harnesses
 
 ## Validação do diff
 
-Enquanto trabalha, e antes de entregar a branch, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo>`. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados. Mudança apenas em documentação não seleciona testes de pacote.
+Enquanto trabalha, e antes de entregar a branch, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo> --before-review`. O flag dispensa só a revisão independente, que o CI local confere sem ele. Em issue M ou G, o plano é comentado na issue antes do código, e o check confere. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados. Mudança apenas em documentação não seleciona testes de pacote.
 
 O teste de mutação do diff e sua prova seguem o [ADR-0075](adr/0075-diff-mutation-testing.md) e [REVIEW.md](REVIEW.md). Use a ferramenta atual em vez de repetir manualmente um procedimento antigo. Quando os testes do plano levam mais de 5 minutos antes do primeiro mutante, o comando para com "the initial test run … did not end"; dê mais tempo com `bun run test:mutation:changed --dry-run-timeout-minutes <minutos>`, dentro do limite total de 10 minutos.
 
@@ -67,7 +67,7 @@ Passos em paralelo: checks e a nova tentativa ficam limitados à metade dos núc
 
 ### Rodada noturna
 
-Às 3h, um timer de usuário do systemd roda a suíte inteira, com imagens e todo o e2e, na `development`, com infraestrutura própria e na mesma trava. Se falhar, ou não conseguir rodar, abre ou atualiza a issue `Rodada noturna vermelha na development`. Enquanto ela estiver aberta, o `publish:pr` avisa com `BASE_RED` que a base está vermelha, sem impedir a publicação, porque o pull request pode ser o conserto. A rodada verde fecha a issue. O último log é `~/.local/state/agora/ci/nightly.log`, e `nightly-history.txt`, ao lado, guarda uma linha por execução. Para rodar agora: `bun run ci:nightly`.
+Às 3h, um timer de usuário do systemd roda a suíte inteira, com imagens e todo o e2e, na `development`, com infraestrutura própria e na mesma trava. Se falhar, ou não conseguir rodar, abre ou atualiza a issue `Rodada noturna vermelha na development`. Enquanto essa issue estiver aberta, o `publish:pr` avisa com `BASE_RED` que a base está vermelha, sem impedir a publicação, porque o pull request pode ser o conserto. A rodada verde fecha a issue. O resultado também vira o status `nightly` do commit, que a promoção confere. O último log é `~/.local/state/agora/ci/nightly.log`, e `nightly-history.txt`, ao lado, guarda uma linha por execução. Para rodar agora: `bun run ci:nightly`.
 
 Para instalar o timer, uma vez, depois que o script estiver no checkout principal, que é de onde ele parte:
 
@@ -110,7 +110,9 @@ Os workflows ficam no repositório só com disparo manual (`workflow_dispatch`):
 
 ## Promoção para a `main`
 
-A promoção de `development` para a `main` (ADR-0016) leva junto uma retro: o "Retorno sobre as instruções" dos pull requests vira proposta de mudança, em vez de ficar parado na descrição. Quem abre o pull request da promoção confere, antes, a suíte inteira no commit da `development` que vai subir: uma rodada noturna verde nele, ou `bun run ci:nightly`. Depois faz:
+A promoção exige a suíte inteira verde no commit (ADR-0087). A rodada noturna publica o status `nightly` no commit da `development`, e `bun run publish:pr development <descrição>` recusa abrir o pull request para a `main` sem `success` nesse commit exato. Se a `development` andou depois da noite, rode `bun run ci:nightly`. O comando só abre ou atualiza o pull request; o merge é do fundador, e a guarda recusa o comando a agentes. O plano do GitHub não tem proteção de branch, então nada impede um merge direto pela página: lá, confira o status `nightly` no commit.
+
+A promoção de `development` para a `main` (ADR-0016) leva junto uma retro: o "Retorno sobre as instruções" dos pull requests vira proposta de mudança, em vez de ficar parado na descrição. Quem prepara a promoção faz, antes:
 
 1. **Reúne o retorno.** A data da última promoção sai de `gh pr list --base main --state merged --limit 1 --json mergedAt`; os pull requests desde ela, de `gh pr list --base development --state merged --search "merged:>=<data>" --limit 200 --json number,body`. Fica a seção "Retorno sobre as instruções" de cada um, menos as que dizem "Nada".
 2. **Lê as recusas.** As issues das retros anteriores (`gh issue list --state all --search "Retro da promoção in:title"`) registram o que o fundador recusou. Proposta recusada não volta, salvo com fato novo, dito na proposta.
