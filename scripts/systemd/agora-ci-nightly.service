@@ -1,0 +1,8 @@
+[Unit]
+Description=Agora nightly verification of development (docs/DEVELOPMENT.md)
+
+[Service]
+Type=oneshot
+ExecStart=%h/work/agora/scripts/ci-nightly.sh
+Environment=PATH=%h/.bun/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+Nice=10

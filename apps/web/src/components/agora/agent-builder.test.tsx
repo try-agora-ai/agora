@@ -79,7 +79,9 @@ it("New agent: the summary follows the form, and Save creates the agent without 
 
   expect(await screen.findByRole("form", { name: "Create new agent" })).toBeVisible();
   expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
-  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  // #762: a new agent opens on Metis; Summary is beside it.
+  expect(screen.getByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Summary" }));
   const summary = within(screen.getByRole("tabpanel", { name: "Summary" })).getByRole("complementary", {
     name: "Agent summary",
   });
@@ -303,14 +305,35 @@ it("an agent on a model no longer offered says so and reaches the review only on
 });
 
 // fails if: opening the editor leaves the focus where the click was, so a keyboard or screen reader does not land on it
-it.each([
-  ["/library/agents/new", "Create new agent"],
-  [EDIT_PATH, "Edit Atlas"],
-])("opening %s puts the focus on its title", async (path, title) => {
-  renderEditor(path);
+// fails if: an edit does not start on its title, nor on Summary
+it("opening an agent to edit puts the focus on its title, with Summary open", async () => {
+  renderEditor(EDIT_PATH);
 
-  await screen.findByRole("form", { name: title });
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: title })).toHaveFocus());
+  await screen.findByRole("form", { name: "Edit Atlas" });
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Edit Atlas" })).toHaveFocus());
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+});
+
+// fails if: a new agent does not open on Metis, ready to write to it (#762)
+it("opening New agent opens Metis, with the focus in its composer", async () => {
+  renderEditor("/library/agents/new");
+
+  await screen.findByRole("form", { name: "Create new agent" });
+  expect(screen.getByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole("region", { name: "Metis" })).getByRole("textbox", { name: "Message" }),
+    ).toHaveFocus(),
+  );
+});
+
+// fails if: From scratch opens on Metis, or leaves the focus off the form, where the person starts writing (#763)
+it("opening New agent From scratch opens Summary, with the focus on the agent's name", async () => {
+  renderEditor("/library/agents/new/scratch");
+
+  const form = await screen.findByRole("form", { name: "Create new agent" });
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(within(form).getByLabelText("Name")).toHaveFocus());
 });
 
 // fails if: a space typed at the end of a field counts as a change, enabling Save for a version that changes nothing

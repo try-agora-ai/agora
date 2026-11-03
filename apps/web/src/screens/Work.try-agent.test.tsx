@@ -77,6 +77,8 @@ it("creating an agent offers Try it in a Room, which opens Test <agent> with the
     [`POST /api/rooms/${TEST_ROOM.id}/agents`]: ADDED,
   });
   await screen.findByRole("form", { name: "Create new agent" });
+  // #762: a new agent opens on Metis; its Summary is beside it.
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Summary" }));
   expect(within(panel()).queryByRole("button", { name: "Try it in a Room" })).toBeNull();
 
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Scout" } });

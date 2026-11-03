@@ -59,3 +59,16 @@ it("closing a test's resources accepts a pool the test already ended", async () 
 
   await expect(closeTestResources()).resolves.toBeUndefined();
 });
+
+// fails if: closing in the order of opening brings back the first fake instead of the real fetch, and every later test
+// in the worker gets "unscripted call" from a provider nobody installed (#819)
+it("a test with two sets of dependencies leaves the real fetch behind", async () => {
+  const real = globalThis.fetch;
+  makeTestDeps();
+  makeTestDeps();
+  expect(globalThis.fetch).not.toBe(real);
+
+  await closeTestResources();
+
+  expect(globalThis.fetch).toBe(real);
+});

@@ -25,7 +25,7 @@ it.each([
   [{ runs: 1, approvals: 1 }, "Ada Lovelace archived the Room · 1 run and 1 approval canceled"],
   [{ runs: 3, approvals: 2 }, "Ada Lovelace archived the Room · 3 runs and 2 approvals canceled"],
 ])("an archive that cancelled %o reads %s", (cancelled, line) => {
-  render(<SystemLine event={archived(cancelled)} authorName="Ada Lovelace" />);
+  render(<SystemLine event={archived(cancelled)} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} />);
 
   // The whole line, so a count of nothing ("· 0 runs canceled") is not taken for the line without one.
   expect(screen.getByRole("note").textContent).toBe(line);
@@ -40,7 +40,7 @@ it("a restore reads as a restore", () => {
     payload: {},
   };
 
-  render(<SystemLine event={restored} authorName="Ada Lovelace" />);
+  render(<SystemLine event={restored} authorName="Ada Lovelace" nameOfAgent={() => "Atlas"} />);
 
   expect(screen.getByRole("note").textContent).toBe("Ada Lovelace restored the Room");
 });

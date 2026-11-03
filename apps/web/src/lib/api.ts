@@ -2,6 +2,9 @@ import type { AppType } from "@agora/api/client";
 import {
   AccessLogResponse,
   AccessRequestResponse,
+  AgentAccessRequestResponse,
+  type AgentAssistBody,
+  AgentAssistResponse,
   type AgentBody,
   AgentListResponse,
   AgentResponse,
@@ -412,6 +415,24 @@ export async function rewriteDraft(
 }
 
 /**
+ * #762 (ADR-0083): asks Metis about the agent in the editor, with the conversation of its tab. A refusal (asked too
+ * often, Metis unavailable, a conversation too long) comes with the sentence to show.
+ */
+export async function assistAgent(
+  client: ApiClient,
+  body: AgentAssistBody,
+): Promise<ApiResult<AgentAssistResponse> | { ok: false; failure: "refused"; message: string }> {
+  let res: Response;
+  try {
+    res = await client.agents.assist.$post({ json: body });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([400, 429, 503].includes(res.status)) return refusal(res);
+  return read(async () => res, 200, AgentAssistResponse);
+}
+
+/**
  * The person saw the Room up to `seq` (#17). `true` once the API took it, or answered that the Room is not theirs
  * (nothing left to tell); `false` when it must be sent again.
  */
@@ -450,7 +471,12 @@ export async function sendTyping(client: ApiClient, roomId: string, typing: bool
  * What a refusal names, for the screen to show it (#309): the Collections a person lacks to join the Room
  * (`missing_access`), or the members who lack a Collection being linked (`members_without_access`).
  */
-type RefusalDetails = { collections?: { collectionId: string; name: string }[]; userIds?: string[] };
+type RefusalDetails = {
+  collections?: { collectionId: string; name: string }[];
+  userIds?: string[];
+  /** #756 (ADR-0082): the Collections of the refusal the person cannot read, counted only. */
+  hiddenCollectionCount?: number;
+};
 
 /** A change to the Room (its members, its name) the API refused (403, 404 or 409), with the message and the `code`. */
 export type RoomChangeResult =
@@ -516,6 +542,25 @@ export async function requestRoomAccess(
   }
   if ([403, 404, 409].includes(res.status)) return refusedWithCode(res);
   return read(async () => res, res.status === 200 ? 200 : 201, AccessRequestResponse);
+}
+
+/**
+ * #756 (ADR-0082): a person asks the Owners, for themself, for the access to the Collections of the agent they do not
+ * read. The answer only counts them; a resend of the same `eventId` answers 200 and emails nobody again.
+ */
+export async function requestAgentAccess(
+  client: ApiClient,
+  agentId: string,
+  body: { eventId: string },
+): Promise<ApiResult<AgentAccessRequestResponse> | Refused> {
+  let res: Response;
+  try {
+    res = await client.agents[":agentId"]["access-requests"].$post({ param: { agentId }, json: body });
+  } catch {
+    return { ok: false, failure: "unreachable" };
+  }
+  if ([404, 409].includes(res.status)) return refusedWithCode(res);
+  return read(async () => res, res.status === 200 ? 200 : 201, AgentAccessRequestResponse);
 }
 
 /** "Join Room" (#21): an Owner who reads the Room adds themself as a member. */
@@ -708,7 +753,7 @@ async function refusal(
   const problem = Problem.safeParse(await res.json().catch(() => undefined));
   if (!problem.success) return { ok: false, failure: "unexpected" };
   const message = problem.data.detail?.replace(/^\w+: /, "") ?? problem.data.title;
-  const { collections, userIds } = problem.data;
+  const { collections, userIds, hiddenCollectionCount } = problem.data;
   return {
     ok: false,
     failure: "refused",
@@ -716,6 +761,7 @@ async function refusal(
     code: problem.data.code,
     ...(collections && { collections }),
     ...(userIds && { userIds }),
+    ...(hiddenCollectionCount && { hiddenCollectionCount }),
   };
 }
 

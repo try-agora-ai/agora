@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -107,9 +107,18 @@ function record(follow: RoomFollow, before?: (events: RoomEvent[]) => Promise<vo
   };
 }
 
+const opened: RoomFollow[] = [];
+
+// #819: before the setup closes the test's pool. A follow left running reads on, and a read queued on the ended pool
+// fails 5 s later, inside whichever test file this worker runs by then.
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((follow) => follow.stop()));
+});
+
 async function open(deps: TestDeps, person: AuthContext, roomId: string, lastSeenSeq?: number): Promise<RoomFollow> {
   const follow = await followRoom(deps, person, { roomId, lastSeenSeq });
   if (!follow.ok) throw new Error(follow.error.code);
+  opened.push(follow.value);
   return follow.value;
 }
 

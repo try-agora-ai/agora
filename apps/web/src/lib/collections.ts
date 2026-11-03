@@ -29,6 +29,13 @@ export function kindLabel(kind: string): string {
 export const listOf = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
+/**
+ * #756 (ADR-0082): Collections by name, those the person reads, and the others as one count after them:
+ * ["Sales playbook", "2 Collections you can't read"].
+ */
+export const namedAndHidden = (names: string[], hidden: number) =>
+  hidden === 0 ? names : [...names, `${hidden} ${hidden === 1 ? "Collection" : "Collections"} you can't read`];
+
 /** "5 items", or "2 pages" and "1 folder" when every item is of one kind (pen.dev: Collections / Collection row). */
 export function countOf(items: Item[]): string {
   const kinds = new Set(items.map((item) => item.nodeKind));

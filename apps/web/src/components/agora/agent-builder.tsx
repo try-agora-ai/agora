@@ -44,6 +44,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { EditorLayout, EditorSurface } from "./editor-surface.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
+import { type AgentSuggestion, MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
 import { Notice } from "./notice.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
@@ -70,6 +71,8 @@ type Common = {
 type Props = Common & {
   /** `null` creates an agent; an id edits that agent. */
   agentId: string | null;
+  /** #763: a new agent opens on Metis (New agent ▾ With Metis), or on the form (From scratch). */
+  withMetis: boolean;
 };
 
 // The text fields; the Tools (#390), the Skills (#645) and the Collections (#756) are picked in Capabilities and
@@ -95,7 +98,7 @@ const FIELD_CLASS = "h-auto px-3 py-2 text-sm leading-normal aria-invalid:ring-0
  * the right, Cancel and Review changes at the foot. The agent is read from the catalog, which says who may create and manage it; anyone else reads
  * Agent not found, as the API would answer them.
  */
-export function AgentBuilder({ agentId, ...common }: Props) {
+export function AgentBuilder({ agentId, withMetis, ...common }: Props) {
   const { client, failureText, onSignedOut, go } = common;
   const [opened, setOpened] = useState<{ agent: AgentResponse | null } | "not-found" | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -138,7 +141,7 @@ export function AgentBuilder({ agentId, ...common }: Props) {
           )}
         </EditorLayout>
       ) : (
-        <BuilderForm {...common} agent={opened.agent} />
+        <BuilderForm {...common} agent={opened.agent} withMetis={withMetis} />
       )}
     </EditorSurface>
   );
@@ -156,7 +159,8 @@ function BuilderForm({
   banner,
   onTry,
   onSaved,
-}: Common & { agent: AgentResponse | null }) {
+  withMetis,
+}: Common & { agent: AgentResponse | null; withMetis: boolean }) {
   const initial = draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
@@ -225,6 +229,13 @@ function BuilderForm({
     },
   );
 
+  // #763: From scratch puts the cursor in the name, once the editor gave its title the focus as it opened; With Metis,
+  // Metis's tab gives its composer the focus, and an edit keeps it on the title.
+  const startsFromScratch = agent === null && !withMetis;
+  useEffect(() => {
+    if (startsFromScratch) document.getElementById("agent-name")?.focus();
+  }, [startsFromScratch]);
+
   useEffect(() => {
     const controller = new AbortController();
     void fetchAgentToolChoices(client, controller.signal).then((result) => {
@@ -274,9 +285,28 @@ function BuilderForm({
     return () => controller.abort();
   }, [client, agentId, reviewOpen, onSignedOut]);
 
-  // A move inside Work with unsaved changes waits for Discard changes?; closing the tab asks the browser's question.
+  // #762 (ADR-0083): Metis reads the agent as the form holds it, cut to what an agent may hold.
+  const metis = useMetisConversation({
+    client,
+    failureText,
+    onSignedOut,
+    draft: () => ({
+      name: draft.name.slice(0, 30),
+      description: draft.description.slice(0, DESCRIPTION_MAX),
+      instructions: draft.instructions.slice(0, 20_000),
+      model: draft.model,
+      toolIds,
+      skillIds,
+      collectionIds,
+    }),
+  });
+  const talked = metis.turns.length > 0;
+
+  // A move inside Work with unsaved changes, or a conversation with Metis (#762), waits for Discard changes?; closing the
+  // tab asks the browser's question.
+  const losing = dirty || talked;
   useEffect(() => {
-    if (!dirty) return;
+    if (!losing) return;
     guardLeave((next) => {
       setLeavingTo(next);
       return false;
@@ -287,7 +317,7 @@ function BuilderForm({
       guardLeave(null);
       window.removeEventListener("beforeunload", unload);
     };
-  }, [dirty, guardLeave]);
+  }, [losing, guardLeave]);
 
   function leave(next: string) {
     guardLeave(null);
@@ -312,6 +342,55 @@ function BuilderForm({
     id;
 
   const collectionName = (id: string) => collectionNames.get(id) ?? id;
+
+  /** What a suggestion of Metis changes in the form as it is now. */
+  function viewOf(suggestion: AgentSuggestion): SuggestionView {
+    const nothing = "Already as suggested";
+    // The card's label is the change's: one name for both.
+    const said = (label: string, changesOf: (label: string) => ConfigurationChange[]) => ({
+      label,
+      detail: changesOf(label)[0]?.detail ?? nothing,
+    });
+    switch (suggestion.field) {
+      case "instructions":
+        return { label: "Instructions", before: draft.instructions, after: suggestion.value };
+      case "name":
+        return said("Name", (label) => textChange(label, draft.name, suggestion.value));
+      case "description":
+        return said("Description", (label) => textChange(label, draft.description, suggestion.value));
+      case "model":
+        return {
+          label: "Model",
+          detail:
+            draft.model === suggestion.value
+              ? nothing
+              : `${draft.model === "" ? "Not chosen" : modelName(draft.model)} → ${modelName(suggestion.value)}`,
+        };
+      case "toolIds":
+        return said("Tools", (label) => selectionChange(label, toolIds, suggestion.value, toolName));
+      case "skillIds":
+        return said("Skills", (label) => selectionChange(label, skillIds, suggestion.value, skillName));
+      case "collectionIds":
+        return said("Knowledge", (label) => selectionChange(label, collectionIds, suggestion.value, collectionName));
+    }
+  }
+
+  /** Puts Metis's suggestion in the form, as if the person typed or picked it; nothing is saved. */
+  function apply(suggestion: AgentSuggestion) {
+    switch (suggestion.field) {
+      case "toolIds":
+        changeCapabilities({ toolIds: suggestion.value, skillIds, collectionIds });
+        return;
+      case "skillIds":
+        changeCapabilities({ toolIds, skillIds: suggestion.value, collectionIds });
+        return;
+      case "collectionIds":
+        changeCapabilities({ toolIds, skillIds, collectionIds: suggestion.value });
+        return;
+      default:
+        change(suggestion.field, suggestion.value);
+    }
+  }
 
   function change(key: AgentField, value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -436,7 +515,10 @@ function BuilderForm({
     <EditorLayout
       title={title}
       banner={banner}
+      // #762: Metis first; a new agent With Metis opens on it, ready to write to it (#763).
+      openTab={withMetis ? "Metis" : "Summary"}
       tabs={[
+        { label: "Metis", content: <MetisTab conversation={metis} viewOf={viewOf} onApply={apply} /> },
         {
           label: "Summary",
           content: (
@@ -596,8 +678,14 @@ function BuilderForm({
       <ConfirmDialog
         open={leavingTo !== null}
         onClose={() => setLeavingTo(null)}
-        title="Discard changes?"
-        description="What you changed in this agent will be lost."
+        title={dirty ? "Discard changes?" : "Close the editor?"}
+        description={
+          dirty && talked
+            ? "What you changed in this agent and your conversation with Metis will be lost."
+            : dirty
+              ? "What you changed in this agent will be lost."
+              : "Your conversation with Metis will be lost."
+        }
         confirmLabel="Discard"
         // Discarding is immediate: it never shows as on its way.
         submittingLabel="Discarding…"

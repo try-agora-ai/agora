@@ -53,6 +53,7 @@ function lineOf(
   event: SystemEvent,
   authorName: string,
   agentName: string,
+  nameOfAgent: (agentId: string) => string,
 ): { icon: LucideIcon; text: string; done?: string[] } | null {
   if (event.type === "run.state_changed") {
     const run = event.payload;
@@ -79,10 +80,15 @@ function lineOf(
   if (event.type === "room.renamed") {
     return { icon: Pencil, text: `${authorName} renamed the Room to ${event.payload.name}` };
   }
+  // #756 (ADR-0082): a Collection an agent brought in, or took out, reads as the agent's, under its own line.
   if (event.type === "collection.added") {
+    const { agentId } = event.payload;
+    if (agentId) return { icon: LayersPlus, text: `${nameOfAgent(agentId)} brought ${event.payload.name}` };
     return { icon: LayersPlus, text: `${authorName} added the Collection ${event.payload.name}` };
   }
   if (event.type === "collection.removed") {
+    const { agentId } = event.payload;
+    if (agentId) return { icon: LayersMinus, text: `${nameOfAgent(agentId)} took ${event.payload.name} out` };
     return { icon: LayersMinus, text: `${authorName} removed the Collection ${event.payload.name}` };
   }
   const person = event.payload.name;
@@ -138,12 +144,15 @@ export function SystemLine({
   event,
   authorName,
   agentName = "Agent",
+  nameOfAgent,
 }: {
   event: SystemEvent;
   authorName: string;
   agentName?: string;
+  /** #756: the name of the agent that brought a Collection in, or took it out. */
+  nameOfAgent: (agentId: string) => string;
 }) {
-  const line = lineOf(event, authorName, agentName);
+  const line = lineOf(event, authorName, agentName, nameOfAgent);
   if (!line) return null;
   const { icon: Icon, text, done } = line;
   return (
