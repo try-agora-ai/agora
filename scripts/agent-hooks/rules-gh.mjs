@@ -232,10 +232,10 @@ export function checkHttpClient({ words }) {
   // By what the text cites, not by method or flag, which curl spells too many ways (`-sd`, `-sXPOST`, `-d'…'`). An agent
   // has no reason to reach these by hand: a status is read with `gh api`, and a PR with `gh pr view`.
   if (/\/statuses\//.test(text)) return FORGE_BLOCK;
-  if (!/github\.com/.test(text)) return null;
   if (/\/pulls\/[^/\s]+\/merge\b|\/merges\b|mergePullRequest|enablePullRequestAutoMerge/.test(text)) {
     return { reason: "a merge through a raw HTTP call skips the status check.", fix: STATUS_FIX };
   }
+  if (!/github\.com/.test(text)) return null;
   const method = /(?:^|\s)(?:-X\s*|--request[=\s]|--method[=\s])(\w+)/.exec(text)?.[1]?.toUpperCase();
   const sendsBody = /(?:^|\s)(-d|--data\S*|--json|--post-data\S*|--post-file\S*|-F|--form)(\s|=|$)/.test(text);
   if (method ? method === "GET" : !sendsBody) return null;

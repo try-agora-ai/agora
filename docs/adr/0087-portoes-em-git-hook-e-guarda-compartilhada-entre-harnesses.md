@@ -46,6 +46,7 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
   - `curl` atrás de outro programa (`env T=1 curl …`, `timeout 5 curl …`) e GraphQL com a query em arquivo ou variável;
   - fora do texto do comando: `curl -d @x "$URL"` com o caminho em variável, `curl -K arquivo`, `gh api repos/o/r/$P/abc -f …`, `gh api "repos/o/r/$(echo statuses)/abc" …` e caminho codificado (`%73tatuses`);
   - `node --eval=…` e `--print=`, `timeout 5 node -e …`, `env X=1 node -e …`, `node <<< '…'` e nome montado em tempo de execução (`m["post"+"Status"]`), inclusive com `postStatus`;
+  - escrita em branch protegida por `curl` com outra grafia de método ou flag (`curl -sX PATCH …/git/refs/heads/main`, `curl -sd x …/git/refs/heads/development`), porque essa regra ainda decide pela flag, e não pelo texto;
   - `publish:pr` por fan-out (`echo development /tmp/b.md | xargs bun run publish:pr`, `xargs -I% …`, `parallel … ::: development`). O efeito é abrir o PR para a `main`, sem merge e só com `nightly` verde;
   - escrita em arquivo protegido com caminho em variável (`echo x >> "$f"`), `cp -t`, `find -delete`, `patch`, `git apply`, `git -C . rm` e `rm -rf .` na raiz;
   - apagar ou desligar os próprios hooks (`rm -rf .githooks`, `chmod -x`), que aparece no diff do pull request;
