@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, or, type SQL } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -102,6 +102,31 @@ export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId
  */
 export async function lockGrantsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<void> {
   await lockGrants(tx, ofPerson(auth, userId), "update");
+}
+
+/**
+ * #757 (ADR-0054): a grant that may bring an agent back: every active grant of the person, and those of `userIds` to
+ * `collectionIds`, `FOR UPDATE` in one call, by id. In two calls, this one's person first, a grant to another person of
+ * the same Rooms would hold theirs and ask for these.
+ */
+export async function lockGrantsForReturn(
+  tx: Tx,
+  auth: AuthContext,
+  input: { userId: string; collectionIds: readonly string[]; userIds: readonly string[] },
+): Promise<void> {
+  await lockGrants(
+    tx,
+    or(
+      ofPerson(auth, input.userId),
+      and(
+        inWorkspace(collectionGrant.workspaceId, auth),
+        isActive,
+        inArray(collectionGrant.collectionId, [...input.collectionIds]),
+        inArray(collectionGrant.userId, [...input.userIds]),
+      ),
+    ),
+    "update",
+  );
 }
 
 /**

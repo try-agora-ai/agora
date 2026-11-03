@@ -528,13 +528,11 @@ it("an agent still suspended for something else is suspended again, saying what 
 
   expect((await knowing(deps, owner, agentId, [roadmap])).ok).toBe(true);
   const roadmapSeq = await lastSeq(deps, owner, rooms.deals);
-  // Cal now reads Roadmap, and Pricing comes back with it: what is lacking is Pricing again.
-  await grantAccess(deps, owner, { collectionId: roadmap, userId: member.userId });
   expect((await knowing(deps, owner, agentId, [roadmap, pricing])).ok).toBe(true);
 
   expect(await eventsAfter(deps, owner, rooms.deals, seq)).toEqual([
     ["agent.suspended", ["Roadmap"], [member.userId]],
-    ["agent.suspended", ["Pricing"], [member.userId]],
+    ["agent.suspended", ["Pricing", "Roadmap"], [member.userId]],
   ]);
   expect(roadmapSeq).toBe(seq + 1);
   expect(await findRoomAgentStatus(deps.db, owner, rooms.deals, agentId)).toBe("suspended");

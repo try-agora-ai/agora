@@ -22,6 +22,7 @@ import { openSse } from "../testing/read-sse.ts";
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const zed = { subject: "google-zed", email: "zed@globex.test", name: "Zed" };
+const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
 
 type App = ReturnType<typeof createApp>;
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -603,6 +604,98 @@ it("an edit of an agent's knowledge a member does not read suspends it in the Ro
   });
   expect(text).not.toContain("Pricing");
   expect(text).not.toContain(pricing);
+});
+
+/** Bea and Cal in a Room with Navigator, which came to know Pricing and is suspended: neither reads it. */
+async function navigatorWaiting(app: App, deps: TestDeps) {
+  const { ada, bea, roomId } = await scenario(app, deps);
+  const calSession = await signIn(deps, "google", cal);
+  await joinWorkspace(deps, calSession, fromPublicId("workspace", ada.workspace.id) ?? "", "member");
+  const calId = await userIdOf(app, calSession);
+  const joined = await app.request(`/rooms/${roomId}/members`, {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({ eventId: nextEventId(), userId: calId }),
+  });
+  expect(joined.status).toBe(201);
+  const created = await app.request("/collections", {
+    method: "POST",
+    headers: json(ada.session),
+    body: JSON.stringify({ name: "Pricing", items: [] }),
+  });
+  const pricing = (await expectJson(created, 201, CollectionResponse)).id;
+  const body = (collectionIds: string[]) =>
+    JSON.stringify({
+      name: "Navigator",
+      description: "",
+      instructions: "Be brief.",
+      model: "test-small",
+      collectionIds,
+    });
+  const made = await app.request("/agents", { method: "POST", headers: json(ada.session), body: body([]) });
+  const navigator = (await expectJson(made, 201, AgentResponse)).id;
+  await expectJson(await addAgent(app, ada.session, roomId, navigator), 201, RoomEvent);
+  const edited = await app.request(`/agents/${navigator}`, {
+    method: "PUT",
+    headers: json(ada.session),
+    body: body([pricing]),
+  });
+  expect(edited.status).toBe(200);
+  const grant = async (userId: string) => {
+    const granted = await app.request(`/collections/${pricing}/grants/${userId}`, {
+      method: "PUT",
+      headers: json(ada.session),
+    });
+    expect(granted.status).toBe(204);
+  };
+  return { session: ada.session, grant, roomId, beaId: bea.userId, calId };
+}
+
+const typesOf = async (app: App, session: Headers, roomId: string) =>
+  (await eventsOf(app, session, roomId)).map((event) => event.type).filter((type) => type.startsWith("agent."));
+
+const RETURNED = ["agent.added", "agent.suspended", "agent.reinstated"];
+
+// fails if: the grant that was missing does not bring the agent back through the API
+it("the grant a suspended agent lacked brings it back in the Room", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, grant, roomId, beaId, calId } = await navigatorWaiting(app, deps);
+
+  await grant(beaId);
+  await grant(calId);
+
+  expect(await typesOf(app, session, roomId)).toEqual(RETURNED);
+});
+
+// fails if: the route of a member's departure does not hand in the return (the use case takes it as an argument)
+it("removing from the Room the last member who did not read brings the agent back", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, grant, roomId, beaId, calId } = await navigatorWaiting(app, deps);
+  await grant(beaId);
+
+  const removed = await app.request(`/rooms/${roomId}/members/${calId}`, {
+    method: "DELETE",
+    headers: json(session),
+    body: JSON.stringify({ eventId: nextEventId() }),
+  });
+
+  expect(removed.status).toBe(201);
+  expect(await typesOf(app, session, roomId)).toEqual(RETURNED);
+});
+
+// fails if: the route that takes a person out of the workspace does not hand in the return
+it("removing from the workspace the last member who did not read brings the agent back", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, grant, roomId, beaId, calId } = await navigatorWaiting(app, deps);
+  await grant(beaId);
+
+  const removed = await app.request(`/members/${calId}`, { method: "DELETE", headers: json(session) });
+
+  expect(removed.status).toBe(204);
+  expect(await typesOf(app, session, roomId)).toEqual(RETURNED);
 });
 
 // fails if: the Rooms of an agent leave out one where it is suspended, or do not mark it there alone (N4 of #757's

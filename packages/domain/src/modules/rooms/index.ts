@@ -2,7 +2,7 @@ export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.t
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { appendCollectionEvents } from "./agent-collection-events.ts";
-export type { AgentKnowledge, WithAgentKnowledge } from "./agent-knowledge.ts";
+export type { AgentKnowledge, AgentReturn, AgentReturns, WithAgentKnowledge } from "./agent-knowledge.ts";
 export { appendEvent, appendEventIn } from "./append-event.ts";
 export { archiveRoom, restoreRoom } from "./archive-room.ts";
 export { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_NAME_LENGTH, openAttachment, uploadAttachment } from "./attachments.ts";
@@ -109,6 +109,7 @@ export {
   listRoomIdsOfPerson,
   listRoomIdsOfWorkspace,
   listRoomsSeenByCaller,
+  listSuspendedRoomAgentIds,
   lockRoom,
   lockRoomsOfAgent,
   type RoomMessage,

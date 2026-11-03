@@ -3,7 +3,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { insertAccessEntry } from "../rooms/index.ts";
+import { type AgentReturn, insertAccessEntry } from "../rooms/index.ts";
+import { agentReturns } from "./agent-return.ts";
 import type { ChangeRefusal } from "./collection-access.ts";
 import { logGrantChange } from "./grant-log.ts";
 import { withRoomsRequiring } from "./grant-rooms.ts";
@@ -17,7 +18,8 @@ type GrantError = ChangeRefusal | { code: "person_not_found" };
  * same transaction. Granting to someone who already has it changes nothing and writes nothing. #304 (#3, E4, P1, P7):
  * in the same transaction, the person comes back, with `member.reinstated`, to every Room they were suspended in whose
  * entry requirement includes the Collection and which they now read whole; a Room that still asks another Collection
- * they lack keeps them suspended.
+ * they lack keeps them suspended. #757 (ADR-0082): and an agent suspended where the grant was the last thing missing
+ * comes back too.
  */
 export async function grantAccess(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -26,8 +28,10 @@ export async function grantAccess(
 ): Promise<Result<{ granted: boolean; reinstated: number }, GrantError>> {
   const now = deps.clock.now();
   const outcome = await withRoomsRequiring<
-    { activeGrants: number; applied: Awaited<ReturnType<typeof applyRoomAccess>> } | null | "person_not_found"
-  >(deps, auth, input, "suspended", async (tx, roomIds) => {
+    | { activeGrants: number; applied: Awaited<ReturnType<typeof applyRoomAccess>>; returns: AgentReturn[] }
+    | null
+    | "person_not_found"
+  >(deps, auth, input, "suspended", async (tx, roomIds, returning) => {
     // The workspace row is already held, so a removal of the person in progress finished before this read.
     if (!(await findActiveRole(tx, auth, input.userId))) return ok("person_not_found");
     if (await hasActiveGrant(tx, auth, input.collectionId, input.userId)) return ok(null);
@@ -45,12 +49,18 @@ export async function grantAccess(
       author: { type: "user", id: auth.userId },
       grantedCollectionId: input.collectionId,
     });
-    return ok({ activeGrants: await countActiveGrants(tx, auth), applied });
+    // #757 (ADR-0082): last, with the person in the Rooms they just came back to.
+    const returns = await agentReturns.bringBack(tx, deps, auth, {
+      ...returning,
+      author: { type: "user", id: auth.userId },
+    });
+    return ok({ activeGrants: await countActiveGrants(tx, auth), applied, returns });
   });
   if (!outcome.ok) return outcome;
   if (outcome.value === "person_not_found") return err({ code: "person_not_found" });
   if (outcome.value === null) return ok({ granted: false, reinstated: 0 });
   logGrantChange(deps, auth, "grant", { ...input, activeGrants: outcome.value.activeGrants });
   const { reinstated } = await announceRoomAccess(deps, auth, outcome.value.applied);
+  await agentReturns.announce(deps, auth, outcome.value.returns);
   return ok({ granted: true, reinstated });
 }

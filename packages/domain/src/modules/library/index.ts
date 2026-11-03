@@ -1,4 +1,5 @@
 export { withAgentLibrary } from "./agent-library.ts";
+export { agentReturns } from "./agent-return.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
 export { AGORA_HELP } from "./agora-skills.ts";
