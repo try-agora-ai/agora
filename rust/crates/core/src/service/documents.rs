@@ -116,8 +116,14 @@ impl Core {
             .and_then(|doc| doc.collection.as_deref())
             .filter(|old| *old != collection);
 
+        // #507: a new document whose first write failed after Qdrant takes the key that write recorded, so its chunks
+        // are overwritten instead of left under a key no row publishes.
+        let known_key = match &existing {
+            Some(doc) => Some(doc.id),
+            None => store::abandoned_document_key(conn, workspace, data_source, &request.document_id).await?,
+        };
         let mut write = DocumentWrite {
-            id: existing.as_ref().map_or_else(Uuid::now_v7, |doc| doc.id),
+            id: known_key.unwrap_or_else(Uuid::now_v7),
             workspace,
             data_source,
             external_id: &request.document_id,
@@ -156,7 +162,14 @@ impl Core {
                 // undoes it. A new date is a new revision (#319, #323), and takes the path below without embedding.
                 self.index.set_parents(workspace, doc.id, &request.parents).await?;
                 write.chunk_count = chunk_count;
-                publish(conn, &write, version, moved_from.map(|old| (old, generation))).await?;
+                publish(
+                    conn,
+                    &write,
+                    version,
+                    moved_from.map(|old| (old, generation)),
+                    generation,
+                )
+                .await?;
                 if points.all != points.of_revision {
                     self.revision_divergence(&of, "upsert", points.all - points.of_revision);
                     self.index
@@ -189,8 +202,9 @@ impl Core {
             .collect();
 
         // Chunks already embedded for this document keep their vector (Dust's cache by the hash of the chunk's text).
-        let mut vectors = match &existing {
-            Some(doc) => self.index.vectors_by_chunk_hash(workspace, doc.id).await?,
+        // #507: also those of a write of a new document that failed after embedding, whose key this write took.
+        let mut vectors = match known_key {
+            Some(key) => self.index.vectors_by_chunk_hash(workspace, key).await?,
             None => HashMap::new(),
         };
         let reused_chunks = hashes.iter().filter(|hash| vectors.contains_key(*hash)).count();
@@ -237,9 +251,19 @@ impl Core {
             generation,
             updated_at_ms: request.updated_at_ms,
         };
-        self.index.write_revision(&payload, points).await?;
         write.chunk_count = chunk_count;
-        if let Err(error) = publish(conn, &write, version, moved_from.map(|old| (old, generation))).await {
+        // #507: from here on, the chunks are reached through the record, even if this write fails.
+        store::record_index_write(conn, &write, generation).await?;
+        self.index.write_revision(&payload, points).await?;
+        if let Err(error) = publish(
+            conn,
+            &write,
+            version,
+            moved_from.map(|old| (old, generation)),
+            generation,
+        )
+        .await
+        {
             // #316: the data source was removed while this write embedded; its cleanup may have run before these
             // chunks reached the index, so the write takes them out itself. #372: they are in this write's collection;
             // those in the one it was leaving are the removal's, which the unpublished row still points to.
@@ -247,6 +271,7 @@ impl Core {
                 self.index
                     .delete_document(write.collection, workspace, write.id, None)
                     .await?;
+                store::finish_index_write(conn, &write, generation).await?;
             }
             return Err(error);
         }
@@ -373,12 +398,14 @@ impl Core {
 /// #323: the row and the version in one transaction: a write is published whole or not at all. Kept once the index
 /// holds the chunks, so a write that failed half-way does not refuse an older one, nor its own retry (#288). #372: a
 /// write that moves the document to this collection records, in the same transaction, the cleanup of the collection
-/// it leaves, with its generation: from the commit on, no write of the document forgets those chunks.
+/// it leaves, with its generation: from the commit on, no write of the document forgets those chunks. #507: the record
+/// of the write goes with the publication.
 async fn publish(
     conn: &mut sqlx::PgConnection,
     write: &DocumentWrite<'_>,
     version: Option<i64>,
     moved_from: Option<(&str, i64)>,
+    generation: i64,
 ) -> Result<(), CoreError> {
     let mut tx = sqlx::Connection::begin(conn).await?;
     // #316: a data source removed since the write began takes nothing more; its removal waits for this one.
@@ -392,6 +419,7 @@ async fn publish(
     if let Some(version) = version {
         store::record_document_version(&mut tx, write.workspace, write.data_source, write.external_id, version).await?;
     }
+    store::finish_index_write(&mut tx, write, generation).await?;
     tx.commit().await?;
     Ok(())
 }
