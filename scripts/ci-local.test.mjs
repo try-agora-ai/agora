@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { openOrUpdateIssue, requireLock, runPipeline, runPr, stepEnv, waitForQuiet } from "./ci-local.mjs";
+import { closeIssue, openOrUpdateIssue, requireLock, runPipeline, runPr, stepEnv, waitForQuiet } from "./ci-local.mjs";
 import { failedJourneys, parseQuarantine, settleE2eFailure } from "./ci-quarantine.mjs";
 
 const step = (name, transient) => ({ name, command: [name], transient });
@@ -193,6 +193,7 @@ test("the plan comes from the pull request's tree, not the caller's", async (t) 
     t.after(() => rmSync(tree, { recursive: true, force: true }));
     writeFileSync(join(tree, "package.json"), JSON.stringify({ workspaces: { packages: ["apps/*"] } }));
     mkdirSync(join(tree, "e2e"));
+    writeFileSync(join(tree, "e2e/spec-map.json"), JSON.stringify({ smoke: [], areas: [] }));
     writeFileSync(join(tree, "e2e/only-in-the-pr.spec.ts"), "");
     const added = fakeRun({ realPlan: true, dir: tree, files: ["e2e/only-in-the-pr.spec.ts"] });
     await runPr(1, added.deps);
@@ -227,6 +228,73 @@ test("waiting for quiet stops when the load drops", async () => {
   let reads = 0;
   await waitForQuiet(() => loads[reads++], 0);
   assert.equal(reads, 3);
+});
+
+// fails if: steps of a phase do not overlap, go past the limit, or a phase starts before the one before it ended
+test("a phase runs side by side, within its limit, and the next one waits", async () => {
+  let running = 0;
+  let most = 0;
+  const order = [];
+  await runPipeline(
+    [
+      { name: "a", command: [], phase: "checks" },
+      { name: "b", command: [], phase: "checks" },
+      { name: "c", command: [], phase: "checks" },
+      { name: "alone", command: [] },
+    ],
+    {
+      limit: (phase) => (phase ? 2 : 1),
+      quiet: async () => undefined,
+      settleE2e: async () => ({ passed: false, notes: [] }),
+      exec: async ({ name }) => {
+        order.push(name);
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((done) => setTimeout(done, 5));
+        running -= 1;
+        return { code: 0, output: "" };
+      },
+    },
+  );
+  assert.equal(most, 2);
+  assert.equal(order.at(-1), "alone");
+});
+
+// fails if: a red phase lets the next phase start, which is the part that costs minutes
+test("a red step skips the later phases but lets its own finish", async () => {
+  const ran = [];
+  const { failed, lines } = await runPipeline(
+    [
+      { name: "a", command: [], phase: "checks" },
+      { name: "b", command: [], phase: "checks" },
+      { name: "e2e", command: [] },
+    ],
+    {
+      limit: () => 2,
+      quiet: async () => undefined,
+      settleE2e: async () => ({ passed: false, notes: [] }),
+      exec: async ({ name }) => {
+        ran.push(name);
+        return { code: name === "a" ? 1 : 0, output: "" };
+      },
+    },
+  );
+  assert.deepEqual(failed, ["a"]);
+  assert.deepEqual(ran, ["a", "b"]);
+  assert.ok(lines.includes("skip e2e"));
+});
+
+// fails if: the issue stays open after a green night, and every later publication warns of a base that is fine
+test("closing finds the exact title and does nothing without it", () => {
+  const calls = [];
+  const gh = (existing) => (_command, args) => {
+    calls.push(args);
+    return args[1] === "list" ? JSON.stringify(existing) : "";
+  };
+  closeIssue("Rodada", "passou", gh([{ number: 9, title: "Rodada noturna" }]));
+  assert.equal(calls.at(-1)[1], "list");
+  closeIssue("Rodada", "passou", gh([{ number: 9, title: "Rodada" }]));
+  assert.deepEqual(calls.at(-1).slice(0, 3), ["issue", "close", "9"]);
 });
 
 // fails if: a second failure opens a second issue, or a similar title takes the comment

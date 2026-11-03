@@ -13,6 +13,9 @@ const scene = (code) => {
         plan: () => [{ name: "e2e", command: ["e2e"] }],
         settler: () => async () => ({ passed: false, notes: [] }),
         report: (title, body) => seen.reports.push({ title, body }),
+        resolve: (title) => {
+          seen.resolved = title;
+        },
         log: () => undefined,
         prepare: async ({ ownInfra }) => {
           seen.ownInfra = ownInfra;
@@ -28,8 +31,8 @@ const scene = (code) => {
   };
 };
 
-// fails if: a red night is silent, a green one files an issue, or a run keeps its infrastructure afterwards
-test("a red night reports to one issue and a green one reports nothing", async () => {
+// fails if: a red night is silent, a green one files an issue or leaves the old one saying the base is red, or a run keeps its infrastructure afterwards
+test("a red night reports to one issue and a green one closes it", async () => {
   const red = scene(1);
   assert.equal(await red.run(), false);
   assert.equal(red.seen.reports.length, 1);
@@ -39,6 +42,8 @@ test("a red night reports to one issue and a green one reports nothing", async (
   const green = scene(0);
   assert.equal(await green.run(), true);
   assert.deepEqual(green.seen.reports, []);
+  assert.match(green.seen.resolved, /Rodada noturna/);
+  assert.equal(red.seen.resolved, undefined);
   assert.equal(green.seen.closed, 1);
   assert.equal(green.seen.ownInfra, true);
 });
@@ -54,6 +59,7 @@ test("a red night still runs the rest of the suite", async () => {
     ],
     settler: () => async () => ({ passed: false, notes: [] }),
     report: () => undefined,
+    resolve: () => assert.fail("a red night resolves nothing"),
     log: () => undefined,
     prepare: async () => ({
       dir: "/ci",

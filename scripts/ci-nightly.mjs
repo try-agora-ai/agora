@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import {
+  closeIssue,
   e2eSettler,
+  NIGHTLY_ISSUE,
   openOrUpdateIssue,
   prepareCheckout,
   requireLock,
@@ -18,7 +20,6 @@ import {
 import { fullPlan } from "./ci-plan.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
-const ISSUE_TITLE = "Rodada noturna vermelha na development";
 const TAIL_LINES = 60;
 
 /** Keeps the issue readable: the end of each failed step, without terminal colors. */
@@ -32,7 +33,7 @@ export function issueBody({ sha, failed, lines, tail, logPath }) {
 }
 
 /** @returns {Promise<boolean>} whether the run was green */
-export async function runNightly({ sha, plan, prepare, settler, report, log }) {
+export async function runNightly({ sha, plan, prepare, settler, report, resolve, log }) {
   const logPath = join(stateDir(), "nightly.log");
   const checkout = await prepare({ sha, ownInfra: true, logPath });
   try {
@@ -43,7 +44,8 @@ export async function runNightly({ sha, plan, prepare, settler, report, log }) {
       settleE2e: settler({ checkout, label: `nightly-${new Date().toISOString().slice(0, 10)}` }),
     });
     log(`${lines.join("\n")}\n${failed.length === 0 ? "NIGHTLY_OK" : "NIGHTLY_FAIL"} ${sha}`);
-    if (failed.length > 0) report(ISSUE_TITLE, issueBody({ sha, failed, lines, tail, logPath }));
+    if (failed.length > 0) report(NIGHTLY_ISSUE, issueBody({ sha, failed, lines, tail, logPath }));
+    if (failed.length === 0) resolve(NIGHTLY_ISSUE, `A rodada noturna passou em \`${sha}\`.`);
     return failed.length === 0;
   } finally {
     await checkout.close();
@@ -65,11 +67,12 @@ if (import.meta.main) {
       prepare: prepareCheckout,
       settler: e2eSettler,
       report: openOrUpdateIssue,
+      resolve: closeIssue,
       log: console.log,
     });
   } catch (error) {
     // The machine could not run the suite. That is not the code's fault, but a silent night hides it just the same.
-    openOrUpdateIssue(ISSUE_TITLE, `A rodada noturna não conseguiu rodar em \`${sha}\`: ${error.message}`);
+    openOrUpdateIssue(NIGHTLY_ISSUE, `A rodada noturna não conseguiu rodar em \`${sha}\`: ${error.message}`);
     throw error;
   } finally {
     appendFileSync(history, `${started}\t${new Date().toISOString()}\t${sha}\t${green ? "green" : "red"}\n`);

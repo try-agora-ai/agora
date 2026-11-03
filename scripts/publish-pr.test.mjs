@@ -38,6 +38,7 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0 } = {}) {
   const logs = [];
   const answers = {
     list: "[]",
+    nightly: "[]",
     create: { code: 0, out: "https://github.com/o/r/pull/42" },
     status: "success",
     merge: { code: 0, out: "" },
@@ -50,6 +51,7 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0 } = {}) {
       typeof answer === "string" ? { code: 0, out: answer, err: "" } : { err: "", ...answer };
     if (command === "gh") {
       if (args[0] === "pr" && args[1] === "list") return asValue(answers.list);
+      if (args[0] === "issue" && args[1] === "list") return asValue(answers.nightly);
       if (args[0] === "pr" && args[1] === "create") return asValue(answers.create);
       if (args[0] === "pr" && args[1] === "edit") return asValue("");
       if (args[0] === "pr" && args[1] === "merge") {
@@ -246,6 +248,23 @@ test("a fetch that fails after the run stops before the merge", async (t) => {
   assert.match(s.logs.join("\n"), /could not fetch development/);
   assert.equal(mergeCalled(s), false);
   s.intact();
+});
+
+// fails if: the author reads a red of the base as their own, or a red base stops a pull request that may be its fix
+test("a red base warns at the start and on a red run, and does not stop a publication", async (t) => {
+  const nightly = JSON.stringify([{ number: 821, title: "Rodada noturna vermelha na development" }]);
+  const green = scene(t, { gh: { nightly } });
+  green.commit(green.worktree, "mine\n", "fix: do it");
+  assert.equal(await green.go(), 0);
+  assert.match(green.logs[0], /BASE_RED .*#821/);
+  const red = scene(t, { gh: { nightly }, ci: { ok: false } });
+  red.commit(red.worktree, "mine\n", "fix: do it");
+  assert.equal(await red.go(), 1);
+  assert.match(red.logs.at(-1), /local CI is red.*BASE_RED/s);
+  const other = scene(t, { gh: { nightly: JSON.stringify([{ number: 9, title: "Rodada noturna vermelha na web" }]) } });
+  other.commit(other.worktree, "mine\n", "fix: do it");
+  await other.go();
+  assert.doesNotMatch(other.logs.join("\n"), /BASE_RED/);
 });
 
 // fails if: uncommitted work goes unpublished and then gets removed, or the description is checked after the push

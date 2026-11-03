@@ -6,7 +6,7 @@ import { cpSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
-import { BASE, requireLock, runPr } from "./ci-local.mjs";
+import { BASE, NIGHTLY_ISSUE, requireLock, runPr } from "./ci-local.mjs";
 
 const OWN_INFRA_PREFIX = "agora-wt-";
 
@@ -60,6 +60,22 @@ export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr,
     log(`PUBLISH_STOPPED ${reason}\nNothing was cleaned.`);
     return 1;
   };
+  // It warns and goes on: the pull request may be the fix, and a red of its own still stops below.
+  const redIssues = run("gh", [
+    "issue",
+    "list",
+    "--state",
+    "open",
+    "--search",
+    `"${NIGHTLY_ISSUE}" in:title`,
+    "--json",
+    "number,title",
+  ]);
+  const redBase = JSON.parse(redIssues.out || "[]").find(({ title }) => title === NIGHTLY_ISSUE);
+  const baseWarning = redBase
+    ? `BASE_RED ${BASE} failed its last nightly run (#${redBase.number}): a red here may not be yours.`
+    : "";
+  if (baseWarning) log(baseWarning);
   const worktree = worktreeOf(branch, run("git", ["worktree", "list", "--porcelain"]).out);
   if (!worktree) return stop(`no worktree has ${branch} checked out`);
   const git = (...args) => run("git", ["-C", worktree, ...args]);
@@ -92,7 +108,7 @@ export async function publish({ branch, bodyFile }, { run = realRun, ci = runPr,
 
   const { ok, sha, lines } = await ci(String(pr));
   log(lines.join("\n"));
-  if (!ok) return stop(`local CI is red on #${pr}, which stays open`);
+  if (!ok) return stop(`local CI is red on #${pr}, which stays open. ${baseWarning}`);
 
   // The run takes minutes and the worktree stays open: a commit made meanwhile was not approved, and exists nowhere else.
   const head = () => git("rev-parse", "HEAD").out;

@@ -7,7 +7,7 @@ import { homedir, loadavg } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
-import { ciPlan, touchesCompose } from "./ci-plan.mjs";
+import { ciPlan, phaseLimit, touchesCompose } from "./ci-plan.mjs";
 import { parseQuarantine, settleE2eFailure } from "./ci-quarantine.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -102,17 +102,19 @@ export async function prepareCheckout({ sha, ownInfra, logPath }) {
 
 function runStep(step, cwd, env, log) {
   return new Promise((done) => {
-    log.write(`\n== ${step.name}\n`);
     const child = spawn(step.command[0], step.command.slice(1), { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     const keep = (chunk) => {
-      log.write(chunk);
       output = (output + chunk).slice(-OUTPUT_KEPT_CHARS);
     };
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
     child.on("error", (error) => keep(`${error.message}\n`));
-    child.on("close", (code) => done({ code: code ?? 1, output }));
+    child.on("close", (code) => {
+      // Whole, on closing: steps run side by side, and their lines must not mix in the log.
+      log.write(`\n== ${step.name}\n${output}`);
+      done({ code: code ?? 1, output });
+    });
   });
 }
 
@@ -126,26 +128,42 @@ export async function waitForQuiet(load = () => loadavg()[0], pause = QUIET_CHEC
 const onlyTransient = ({ transient }, output) =>
   Boolean(transient) && transient.again.test(output) && !transient.real.test(output);
 
+async function inPool(items, limit, work) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await work(items[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
+/** Consecutive steps of one phase run together; a step with no phase runs alone. */
+function batches(steps) {
+  const all = [];
+  for (const step of steps) {
+    const last = all.at(-1);
+    if (step.phase && last?.[0].phase === step.phase) last.push(step);
+    else all.push([step]);
+  }
+  return all;
+}
+
 /**
- * Stops at the first red step: it already blocks the merge, and the later steps are the heaviest. The nightly run asks
- * to go on, since nothing waits for it and the issue should list everything that broke.
+ * Stops at the first red phase: it already blocks the merge, and what comes later is heavier. The nightly run asks to go
+ * on, since nothing waits for it and the issue should list everything that broke.
  *
- * @param {Array<{ name: string, command: string[], transient?: { again: RegExp, real: RegExp } }>} steps
+ * @param {Array<{ name: string, command: string[], phase?: string, transient?: { again: RegExp, real: RegExp } }>} steps
  * @param {object} deps
  * @param {(step: object) => Promise<{ code: number, output: string }>} deps.exec
  * @param {() => Promise<void>} deps.quiet
  * @param {(step: object, output: string) => Promise<{ passed: boolean, notes: string[] }>} deps.settleE2e
  * @param {boolean} [deps.keepGoing]
+ * @param {(phase: string | undefined) => number} [deps.limit] how many steps of a phase run at once
  */
-export async function runPipeline(steps, { exec, quiet, settleE2e, keepGoing = false }) {
+export async function runPipeline(steps, { exec, quiet, settleE2e, keepGoing = false, limit = phaseLimit }) {
   const lines = [];
   const failed = [];
   const tails = [];
-  for (const step of steps) {
-    if (failed.length > 0 && !keepGoing) {
-      lines.push(`skip ${step.name}`);
-      continue;
-    }
+  const runOne = async (step) => {
     const started = performance.now();
     let { code, output } = await exec(step);
     if (code !== 0 && onlyTransient(step, output)) {
@@ -163,16 +181,36 @@ export async function runPipeline(steps, { exec, quiet, settleE2e, keepGoing = f
       failed.push(step.name);
       tails.push(output);
     }
+  };
+  for (const batch of batches(steps)) {
+    if (failed.length > 0 && !keepGoing) {
+      for (const { name } of batch) lines.push(`skip ${name}`);
+      continue;
+    }
+    await inPool(batch, limit(batch[0].phase), runOne);
   }
   return { failed, lines, tail: tails.join("\n") };
 }
 
-/** Opens one issue per title, or adds to the one already open. */
-export function openOrUpdateIssue(title, body, run = sh) {
+export const NIGHTLY_ISSUE = "Rodada noturna vermelha na development";
+
+/** The open issue with exactly this title; a search also finds titles that only contain it. */
+function openIssue(title, run) {
   const open = JSON.parse(
     run("gh", ["issue", "list", "--state", "open", "--search", `"${title}" in:title`, "--json", "number,title"]),
   );
-  const issue = open.find((each) => each.title === title);
+  return open.find((each) => each.title === title);
+}
+
+/** Closes the issue, when there is one: an open one is what tells `publish:pr` that the base is red. */
+export function closeIssue(title, comment, run = sh) {
+  const issue = openIssue(title, run);
+  if (issue) run("gh", ["issue", "close", String(issue.number), "--comment", comment]);
+}
+
+/** Opens one issue per title, or adds to the one already open. */
+export function openOrUpdateIssue(title, body, run = sh) {
+  const issue = openIssue(title, run);
   if (issue) {
     run("gh", ["issue", "comment", String(issue.number), "--body", body]);
     return issue.number;
@@ -272,8 +310,11 @@ export async function runPr(pr, deps = {}) {
   const settler = deps.settler ?? e2eSettler;
   const { headRefName, headRefOid: sha, baseRefName, body } = github.read();
   // A promotion is judged by the founder, and a head other than a work branch does not fit the checks below.
-  if (baseRefName !== BASE)
-    throw new Error(`ci:local checks pull requests into ${BASE}; #${pr} goes to ${baseRefName}`);
+  if (baseRefName !== BASE) {
+    throw new Error(
+      `ci:local checks pull requests into ${BASE}; #${pr} goes to ${baseRefName}. A promotion runs \`bun run ci:nightly\`.`,
+    );
+  }
   repository.fetch(headRefName);
   if (!repository.isUpToDate(sha)) {
     const reason = `behind ${BASE}: merge it first (\`bun run publish:pr\` does)`;
@@ -288,10 +329,12 @@ export async function runPr(pr, deps = {}) {
     mkdirSync(stateDir(), { recursive: true });
     writeFileSync(bodyFile, body);
     checkout = await prepare({ sha, ownInfra: touchesCompose(files), logPath: join(stateDir(), `pr${pr}.log`) });
+    // The pull request's tree, not the caller's: only it knows which specs and workspaces exist at this commit.
+    const [install, ...rest] = plan(files, checkout.dir);
     const steps = [
-      // The pull request's tree, not the caller's: only it knows which specs and workspaces exist at this commit.
-      ...plan(files, checkout.dir),
-      { name: "pr-format", command: ["bun", "run", "check:pr", bodyFile, "--base", `origin/${BASE}`] },
+      install,
+      { name: "pr-format", phase: "checks", command: ["bun", "run", "check:pr", bodyFile, "--base", `origin/${BASE}`] },
+      ...rest,
     ];
     const { failed, lines } = await runPipeline(steps, {
       exec: checkout.exec,

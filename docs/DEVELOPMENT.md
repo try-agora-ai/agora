@@ -40,13 +40,24 @@ O caminho único de publicar é `bun run publish:pr <branch> <arquivo-da-descri�
 
 | Sempre roda | Conforme o diff |
 | --- | --- |
-| Instalação, auditoria, checks estáticos com lint inteiro, typecheck inteiro, `test:scripts`, mutação do diff, formato do pull request | Testes do pacote alterado e dos que dependem dele; build; orçamento do bundle da web; imagens; e2e; Rust; modelo de arquitetura |
+| Instalação, auditoria, checks estáticos com lint inteiro, typecheck inteiro, `test:scripts`, mutação do diff, formato do pull request | Testes do pacote alterado e dos que dependem dele; build; orçamento do bundle da web; e2e do mapa; imagens; Rust; modelo de arquitetura |
 
-Diff só de documentos faz só a primeira coluna. Teste alterado roda só os testes do pacote, e um spec alterado roda só esse spec. Qualquer outra mudança em `apps/`, `packages/` ou `rust/` roda imagens e e2e inteiros. Um caminho que nenhuma regra conhece seleciona tudo. As regras estão em `scripts/ci-plan.mjs`, e o teste ao lado guarda os casos que escaparam em 2026-10-31: quem muda uma regra de pular muda esse teste junto, e isso é item de revisão. Um passo que falhou só por tempo esgotado, com a máquina carregada, roda de novo uma vez, depois que ela acalma.
+As regras estão em `scripts/ci-plan.mjs`:
+
+- **Só documentos:** só a primeira coluna.
+- **Teste alterado:** só os testes do pacote. **Spec alterado:** só esse spec. **Helper de e2e:** só os specs que o importam.
+- **Código em `apps/`, `packages/` ou `rust/`:** o que `e2e/spec-map.json` liga ao arquivo, mais o conjunto de fumaça. Arquivo sem área roda só a fumaça.
+- **Imagens:** só com Dockerfile, nginx, `bun.lock`, compose, `docker/`, o script de smoke ou dependência de produção.
+- **`package.json`:** mudança só em `scripts` não seleciona nada. Dependência de desenvolvimento roda os testes do pacote. Dependência de produção ou catálogo roda também fumaça e imagens.
+- **Caminho que nenhuma regra conhece:** testes de todos os pacotes, Rust, build e fumaça.
+
+O PR não prova todas as jornadas: o que o mapa não ligar só aparece na rodada noturna, depois do merge. Quem cria um spec ou muda uma regra de pular atualiza o mapa e o teste ao lado da seleção, que guarda os casos que já escaparam; isso é item de revisão. Quando a rodada noturna achar uma quebra que o mapa deixou passar, a ligação que faltou entra no mapa junto com o conserto.
+
+Passos em paralelo: checks e a nova tentativa ficam limitados à metade dos núcleos, e as suítes de teste rodam em pares, porque dividem o Postgres com a máquina toda. A mutação roda sozinha, porque reescreve as fontes. Um passo que falhou só por tempo esgotado, com a máquina carregada, roda de novo uma vez, depois que ela acalma.
 
 ### Rodada noturna
 
-Às 3h, um timer de usuário do systemd roda a suíte inteira e o e2e na `development`, com infraestrutura própria e na mesma trava. Se falhar, ou não conseguir rodar, abre ou atualiza a issue `Rodada noturna vermelha na development`. O último log é `~/.local/state/agora/ci/nightly.log`, e `nightly-history.txt`, ao lado, guarda uma linha por execução. Para rodar agora: `bun run ci:nightly`.
+Às 3h, um timer de usuário do systemd roda a suíte inteira, com imagens e todo o e2e, na `development`, com infraestrutura própria e na mesma trava. Se falhar, ou não conseguir rodar, abre ou atualiza a issue `Rodada noturna vermelha na development`. Enquanto ela estiver aberta, o `publish:pr` avisa com `BASE_RED` que a base está vermelha, sem impedir a publicação, porque o pull request pode ser o conserto. A rodada verde fecha a issue. O último log é `~/.local/state/agora/ci/nightly.log`, e `nightly-history.txt`, ao lado, guarda uma linha por execução. Para rodar agora: `bun run ci:nightly`.
 
 Para instalar o timer, uma vez, depois que o script estiver no checkout principal, que é de onde ele parte:
 
@@ -89,7 +100,7 @@ Os workflows ficam no repositório só com disparo manual (`workflow_dispatch`):
 
 ## Promoção para a `main`
 
-A promoção de `development` para a `main` (ADR-0016) leva junto uma retro: o "Retorno sobre as instruções" dos pull requests vira proposta de mudança, em vez de ficar parado na descrição. Quem abre o pull request da promoção faz, antes:
+A promoção de `development` para a `main` (ADR-0016) leva junto uma retro: o "Retorno sobre as instruções" dos pull requests vira proposta de mudança, em vez de ficar parado na descrição. Quem abre o pull request da promoção confere, antes, a suíte inteira no commit da `development` que vai subir: uma rodada noturna verde nele, ou `bun run ci:nightly`. Depois faz:
 
 1. **Reúne o retorno.** A data da última promoção sai de `gh pr list --base main --state merged --limit 1 --json mergedAt`; os pull requests desde ela, de `gh pr list --base development --state merged --search "merged:>=<data>" --limit 200 --json number,body`. Fica a seção "Retorno sobre as instruções" de cada um, menos as que dizem "Nada".
 2. **Lê as recusas.** As issues das retros anteriores (`gh issue list --state all --search "Retro da promoção in:title"`) registram o que o fundador recusou. Proposta recusada não volta, salvo com fato novo, dito na proposta.
