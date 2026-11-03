@@ -1,11 +1,10 @@
-import { programIndex, readArgs } from "./rules-shared.mjs";
+import { isTextOnly, programIndex, readArgs } from "./rules-shared.mjs";
 import { baseName } from "./shell.mjs";
 
 // ADR-0087: a merge needs local-ci green on the exact head commit, and nothing reaches main without the founder.
 
 const PROJECT_PR = /github\.com\/try-agora-ai\/agora\/pull\//;
 const STATUS_CONTEXT = "local-ci";
-const STATUS_CONTEXTS = [STATUS_CONTEXT, "nightly"];
 const PRODUCTION = /^(prod|production)$/i;
 
 const MAIN_FIX =
@@ -13,7 +12,7 @@ const MAIN_FIX =
 const STATUS_FIX = `Run the local CI on this PR, which posts ${STATUS_CONTEXT} on its head commit, and merge after it is green (docs/DEVELOPMENT.md).`;
 const LITERAL_FIX = `Name the PR with a literal number in a plain \`gh pr merge <number>\`, so its ${STATUS_CONTEXT} status can be checked.`;
 const FORGE_BLOCK = {
-  reason: `posting ${STATUS_CONTEXTS.join(" or ")} by hand would forge the result the gates trust.`,
+  reason: `writing a commit status by hand (${STATUS_CONTEXT}, nightly) would forge the result the gates trust.`,
   fix: "Run the local CI or the nightly run, which are what post them (docs/DEVELOPMENT.md).",
 };
 const PR_FIELDS = "url,baseRefName,headRefOid,statusCheckRollup";
@@ -25,7 +24,9 @@ const INLINE_DANGER = [
   /\bgh\b[\s\S]*\bpr\b[\s\S]*\bmerge\b/,
   /pulls\/[^\s'"]+\/merge/,
   /mergePullRequest/,
-  /statuses\/[\s\S]*(local-ci|nightly)/,
+  /\/statuses\//,
+  /postStatus/,
+  /publish-pr\.mjs|publish:pr/,
   /\brailway\b[\s\S]*\b(up|deploy|redeploy|down)\b/,
   /\bwrangler\b[\s\S]*\bdeploy\b/,
   /core\.hookspath/i,
@@ -144,12 +145,8 @@ function checkGhApi(args, cwd, ctx) {
       fix: ref[1] === "main" ? MAIN_FIX : STATUS_FIX,
     };
   }
-  if (
-    /\/statuses\//.test(endpoint) &&
-    (hasInput || STATUS_CONTEXTS.some((context) => fields.includes(`context=${context}`)))
-  ) {
-    return FORGE_BLOCK;
-  }
+  // Any write, whatever its fields say: a context in a variable or a file reads the same to this check.
+  if (/\/statuses\//.test(endpoint)) return FORGE_BLOCK;
   return null;
 }
 
@@ -205,13 +202,18 @@ export function checkGh(command, cwd, ctx) {
 
 const PUBLISH = /^(publish:pr|(.*\/)?publish-pr\.mjs)$/;
 
-/** The promotion runs through this script, which can open what the agent may not: the founder's alone (ADR-0087). */
+/**
+ * The promotion runs through this script, which can open what the agent may not: the founder's alone (ADR-0087). The
+ * script may sit behind any runner (`timeout`, `hc-project test`, `bash ci-lock.sh`), so any word counts.
+ */
 export function checkPublish({ words }) {
-  if (!/(^|\/)(bun|node|npm|ci-lock\.sh)$/.test(words[0]?.value ?? "")) return null;
+  if (isTextOnly(baseName(words[0]?.value ?? ""))) return null;
   const at = words.findIndex((word) => PUBLISH.test(word.value));
-  const branch = at === -1 ? undefined : words[at + 1];
+  if (at === -1) return null;
+  // bun and npm drop the `--` and hand the next word over as the first argument.
+  const branch = words.slice(at + 1).find((word) => word.value !== "--");
   if (!branch) return null;
-  if (branch.dynamic) {
+  if (branch.dynamic || branch.value.includes("{}")) {
     return {
       reason: "the branch of this publication is not literal, and a promotion is the founder's.",
       fix: "Name the branch literally: bun run publish:pr <branch> <description>.",
@@ -233,7 +235,7 @@ export function checkHttpClient({ words }) {
   if (/\/pulls\/[^/\s]+\/merge\b|\/merges\b|mergePullRequest|enablePullRequestAutoMerge/.test(text)) {
     return { reason: "a merge through a raw HTTP call skips the status check.", fix: STATUS_FIX };
   }
-  if (/\/statuses\//.test(text) && STATUS_CONTEXTS.some((context) => text.includes(context))) return FORGE_BLOCK;
+  if (/\/statuses\//.test(text)) return FORGE_BLOCK;
   if (/\/git\/refs\/heads\/(main|development)\b/.test(text)) {
     return { reason: "writing a protected branch through the API skips every gate.", fix: STATUS_FIX };
   }

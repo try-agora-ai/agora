@@ -67,7 +67,7 @@ Passos em paralelo: checks e a nova tentativa ficam limitados à metade dos núc
 
 ### Rodada noturna
 
-Às 3h, um timer de usuário do systemd roda a suíte inteira, com imagens e todo o e2e, na `development`, com infraestrutura própria e na mesma trava. Se falhar, ou não conseguir rodar, abre ou atualiza a issue `Rodada noturna vermelha na development`. O resultado também vira o status `nightly` do commit, que a promoção confere. Enquanto ela estiver aberta, o `publish:pr` avisa com `BASE_RED` que a base está vermelha, sem impedir a publicação, porque o pull request pode ser o conserto. A rodada verde fecha a issue. O último log é `~/.local/state/agora/ci/nightly.log`, e `nightly-history.txt`, ao lado, guarda uma linha por execução. Para rodar agora: `bun run ci:nightly`.
+Às 3h, um timer de usuário do systemd roda a suíte inteira, com imagens e todo o e2e, na `development`, com infraestrutura própria e na mesma trava. Se falhar, ou não conseguir rodar, abre ou atualiza a issue `Rodada noturna vermelha na development`. Enquanto essa issue estiver aberta, o `publish:pr` avisa com `BASE_RED` que a base está vermelha, sem impedir a publicação, porque o pull request pode ser o conserto. A rodada verde fecha a issue. O resultado também vira o status `nightly` do commit, que a promoção confere. O último log é `~/.local/state/agora/ci/nightly.log`, e `nightly-history.txt`, ao lado, guarda uma linha por execução. Para rodar agora: `bun run ci:nightly`.
 
 Para instalar o timer, uma vez, depois que o script estiver no checkout principal, que é de onde ele parte:
 
