@@ -198,6 +198,7 @@ async fn a_removed_data_source_leaves_nothing_after_the_sweep() {
     qdrant.refuse();
     sqlx::raw_sql("COMMIT").execute(&mut held).await.expect("commit");
     let (refused, _) = upsert.await.expect("the upsert");
+    let early = core.sweep(Duration::from_secs(3600)).await;
     let refused_sweep = core.sweep(NOW).await;
     let left = core.indexed_texts(&ws).await;
     qdrant.accept();
@@ -205,6 +206,11 @@ async fn a_removed_data_source_leaves_nothing_after_the_sweep() {
     let swept = core.sweep(NOW).await;
 
     assert_eq!(refused, 500);
+    assert_eq!(
+        early,
+        Sweep::default(),
+        "the grace holds for records and for pending cleanups"
+    );
     assert_eq!(left, vec![chunk("late", B), chunk("plan", A)]);
     assert_eq!(
         (refused_sweep.writes, refused_sweep.cleanups, refused_sweep.skipped),
@@ -268,7 +274,8 @@ async fn a_late_sweep_keeps_what_newer_writes_wrote() {
     assert_eq!(core.index_writes(&ws).await, 0);
 }
 
-// fails if: the sweep of a workspace's failed write touches the chunks of the same document id in another workspace
+// fails if: the sweep of a workspace's failed write touches the chunks of the same document id in another workspace. The
+// keys differ here, so this does not prove the filter of the deletes; the test below does.
 #[tokio::test]
 async fn another_workspace_with_the_same_document_id_is_left_intact() {
     let core = TestCore::start().await;
@@ -287,4 +294,80 @@ async fn another_workspace_with_the_same_document_id_is_left_intact() {
             .await,
         vec![chunk("page", A)]
     );
+}
+
+// fails if: a delete of the sweep trusts the key alone: a record of this workspace, with the key of another's document,
+// takes that document's chunks
+#[tokio::test]
+async fn the_filter_of_the_workspace_keeps_a_key_of_another_workspace() {
+    let core = TestCore::start().await;
+    let (ws, other) = (workspace(), workspace());
+    let ds = core.data_source(&ws, "notion").await;
+    let theirs = core.data_source(&other, "notion").await;
+    written(&core, &page(&other, &theirs, "page", A, 1)).await;
+    let (ws_id, ds_id) = (
+        ws.trim_start_matches("workspace_"),
+        ds.trim_start_matches("datasource_"),
+    );
+    core.execute_as_admin(&format!(
+        "INSERT INTO index_write (id, workspace_id, data_source_id, external_id, document_key, collection, generation)
+         SELECT uuidv7(), '{ws_id}'::uuid, '{ds_id}'::uuid, external_id, id, collection, 9000000000 FROM document;"
+    ))
+    .await;
+
+    let swept = core.sweep(NOW).await;
+
+    assert_eq!(swept.writes, 1);
+    assert_eq!(core.indexed_texts(&other).await, vec![chunk("page", A)]);
+}
+
+// fails if: the sweep takes the published revision along with the new text that failed, which would take the document
+// out of the search
+#[tokio::test]
+async fn a_failed_new_text_goes_and_the_published_revision_stays() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    written(&core, &page(&ws, &ds, "page", A, 1)).await;
+    core.execute_as_admin(REFUSE_NEW_TEXT).await;
+    let (failed, _) = core.post("/v1/documents", &page(&ws, &ds, "page", B, 2)).await;
+    core.execute_as_admin(ACCEPT_NEW_TEXT).await;
+    let left = core.indexed_texts(&ws).await;
+
+    let swept = core.sweep(NOW).await;
+
+    assert_eq!(failed, 500);
+    assert_eq!(left.len(), 2);
+    assert_eq!(swept.writes, 1);
+    assert_eq!(core.indexed_texts(&ws).await, vec![chunk("page", A)]);
+    assert_eq!(
+        core.search("offsite Lisbon", &ws, json!([{ "data_source_id": ds }]))
+            .await,
+        vec![chunk("page", A)]
+    );
+}
+
+// fails if: the grace counts from the first write that recorded a key and not from the last: a retry under way would be
+// swept for being the retry of an old attempt
+#[tokio::test]
+async fn the_grace_of_a_record_counts_from_the_last_write_that_recorded_it() {
+    let core = TestCore::start().await;
+    let ws = workspace();
+    let ds = core.data_source(&ws, "notion").await;
+    let an_hour = Duration::from_secs(3600);
+    first_write_failed(&core, &ws, &ds, "page").await;
+    core.execute_as_admin(
+        "UPDATE index_write SET created_at = now() - interval '2 hours', updated_at = now() - interval '2 hours'",
+    )
+    .await;
+    first_write_failed(&core, &ws, &ds, "page").await;
+
+    let early = core.sweep(an_hour).await;
+    core.execute_as_admin("UPDATE index_write SET updated_at = now() - interval '2 hours'")
+        .await;
+    let swept = core.sweep(an_hour).await;
+
+    assert_eq!(early, Sweep::default());
+    assert_eq!((swept.writes, swept.skipped), (1, 0));
+    assert_eq!(core.indexed_texts(&ws).await, Vec::<String>::new());
 }

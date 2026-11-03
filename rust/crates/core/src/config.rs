@@ -2,6 +2,7 @@
 //! is reported at once, by variable name and never with its value.
 
 use std::fmt;
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 /// The text kept per document when `CORE_MAX_DOCUMENT_TEXT_BYTES` is absent: about 2 MB (#2, "Decisões já tomadas").
@@ -22,6 +23,11 @@ pub const DEFAULT_INDEX_SWEEP_INTERVAL: Duration = Duration::from_secs(600);
 /// `CORE_INDEX_SWEEP_GRACE_SECONDS` is absent: far longer than a write takes, so a sweep never races a live one even
 /// beyond the lock it checks.
 pub const DEFAULT_INDEX_SWEEP_GRACE: Duration = Duration::from_secs(900);
+/// #507: what a period of the sweep can be. Shorter is a full round all the time; longer, a sweep nobody would notice.
+const INDEX_SWEEP_INTERVAL_SECONDS: RangeInclusive<u64> = 60..=86_400;
+/// #507: what a grace of the sweep can be. Shorter comes close to what a write takes; longer, up to where Postgres no
+/// longer computes the date, turns the sweep off without a word.
+const INDEX_SWEEP_GRACE_SECONDS: RangeInclusive<u64> = 60..=2_592_000;
 /// A caller's token is a secret shared between two services; a short one could be guessed.
 const MIN_TOKEN_LENGTH: usize = 32;
 
@@ -147,18 +153,30 @@ impl Config {
                 }
             },
         };
-        let mut seconds = |name: &str, default: Duration| match read(name) {
+        let mut seconds = |name: &str, default: Duration, allowed: RangeInclusive<u64>| match read(name) {
             None => default,
             Some(value) => match value.trim().parse::<u64>() {
-                Ok(seconds) if seconds > 0 => Duration::from_secs(seconds),
+                Ok(seconds) if allowed.contains(&seconds) => Duration::from_secs(seconds),
                 _ => {
-                    problems.push(format!("{name} is not a positive number of seconds"));
+                    problems.push(format!(
+                        "{name} must be a number of seconds from {} to {}",
+                        allowed.start(),
+                        allowed.end()
+                    ));
                     default
                 }
             },
         };
-        let index_sweep_interval = seconds("CORE_INDEX_SWEEP_INTERVAL_SECONDS", DEFAULT_INDEX_SWEEP_INTERVAL);
-        let index_sweep_grace = seconds("CORE_INDEX_SWEEP_GRACE_SECONDS", DEFAULT_INDEX_SWEEP_GRACE);
+        let index_sweep_interval = seconds(
+            "CORE_INDEX_SWEEP_INTERVAL_SECONDS",
+            DEFAULT_INDEX_SWEEP_INTERVAL,
+            INDEX_SWEEP_INTERVAL_SECONDS,
+        );
+        let index_sweep_grace = seconds(
+            "CORE_INDEX_SWEEP_GRACE_SECONDS",
+            DEFAULT_INDEX_SWEEP_GRACE,
+            INDEX_SWEEP_GRACE_SECONDS,
+        );
         let callers = match read("CORE_CALLER_TOKENS") {
             None => {
                 problems.push("CORE_CALLER_TOKENS is missing".to_string());
@@ -401,10 +419,10 @@ mod tests {
         assert!(!format!("{ok:?}").contains(TOKEN));
     }
 
-    // fails if: the sweep of the index runs without a period or a grace, or with one that is not a positive number of
-    // seconds (#507)
+    // fails if: the sweep of the index runs without a period or a grace, or with one that is not a number of seconds
+    // within its limits: a huge period kills its task, a huge grace fails every round or turns it off in silence (#507)
     #[test]
-    fn the_sweep_of_the_index_has_a_positive_period_and_grace() {
+    fn the_sweep_of_the_index_has_a_period_and_a_grace_within_limits() {
         let tokens = format!("api={TOKEN}");
         let base = [
             ("CORE_DATABASE_URL", "postgres://x/agora_core"),
@@ -437,9 +455,24 @@ mod tests {
         assert_eq!(
             config(&vars).unwrap_err().0,
             vec![
-                "CORE_INDEX_SWEEP_INTERVAL_SECONDS is not a positive number of seconds",
-                "CORE_INDEX_SWEEP_GRACE_SECONDS is not a positive number of seconds"
+                "CORE_INDEX_SWEEP_INTERVAL_SECONDS must be a number of seconds from 60 to 86400",
+                "CORE_INDEX_SWEEP_GRACE_SECONDS must be a number of seconds from 60 to 2592000"
             ]
         );
+
+        let refused = |interval: &'static str, grace: &'static str| {
+            let mut vars = base.to_vec();
+            vars.extend([
+                ("CORE_INDEX_SWEEP_INTERVAL_SECONDS", interval),
+                ("CORE_INDEX_SWEEP_GRACE_SECONDS", grace),
+            ]);
+            config(&vars).map(|_| ()).map_err(|problems| problems.0.len())
+        };
+        assert_eq!(refused("18446744073709551615", "1000000000000"), Err(2));
+        assert_eq!(refused("1", "100000000000"), Err(2));
+        assert_eq!(refused("59", "59"), Err(2));
+        assert_eq!(refused("86401", "2592001"), Err(2));
+        assert_eq!(refused("60", "60"), Ok(()));
+        assert_eq!(refused("86400", "2592000"), Ok(()));
     }
 }
