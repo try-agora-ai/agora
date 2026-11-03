@@ -327,6 +327,15 @@ it("opening New agent opens Metis, with the focus in its composer", async () => 
   );
 });
 
+// fails if: From scratch opens on Metis, or leaves the focus off the form, where the person starts writing (#763)
+it("opening New agent From scratch opens Summary, with the focus on the agent's name", async () => {
+  renderEditor("/library/agents/new/scratch");
+
+  const form = await screen.findByRole("form", { name: "Create new agent" });
+  expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  await waitFor(() => expect(within(form).getByLabelText("Name")).toHaveFocus());
+});
+
 // fails if: a space typed at the end of a field counts as a change, enabling Save for a version that changes nothing
 it("spaces around a field are not a change: Save stays disabled and nothing is unsaved", async () => {
   renderEditor(EDIT_PATH);

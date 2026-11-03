@@ -12,13 +12,21 @@ type Fiber = {
 // React's flag on a fiber whose component ran in the commit (`PerformedWork`).
 const PERFORMED_WORK = 1;
 
-let counting: Map<string, number> | null = null;
-let commits = 0;
+// #819: on the global, not in this module. React stays loaded across test files and reports to the first hook it found,
+// while `vi.resetModules()` or the next setup run load this module again: every copy has to read the same counts.
+declare global {
+  var __agoraRenderCounts: { counting: Map<string, number> | null; commits: number } | undefined;
+}
+const counts = () => {
+  globalThis.__agoraRenderCounts ??= { counting: null, commits: 0 };
+  return globalThis.__agoraRenderCounts;
+};
 
 const nameOf = (fiber: Fiber) => (typeof fiber.type === "function" ? fiber.type.name : undefined);
 
 function add(fiber: Fiber) {
   const name = nameOf(fiber);
+  const { counting } = counts();
   if (name && counting) counting.set(name, (counting.get(name) ?? 0) + 1);
 }
 
@@ -51,8 +59,8 @@ Object.assign(globalThis, {
     inject: Object,
     checkDCE: () => undefined,
     onCommitFiberRoot: (_renderer: number, root: { current: Fiber }) => {
-      if (!counting) return;
-      commits += 1;
+      if (!counts().counting) return;
+      counts().commits += 1;
       for (let child = root.current.child; child; child = child.sibling) visit(child);
     },
     onCommitFiberUnmount: () => undefined,
@@ -65,12 +73,13 @@ Object.assign(globalThis, {
  * answers what was counted.
  */
 export function countRenders() {
-  counting = new Map();
-  commits = 0;
+  const state = counts();
+  state.counting = new Map();
+  state.commits = 0;
   return {
     stop: () => {
-      const counted = { renders: Object.fromEntries(counting ?? []), commits };
-      counting = null;
+      const counted = { renders: Object.fromEntries(state.counting ?? []), commits: state.commits };
+      state.counting = null;
       return counted;
     },
   };

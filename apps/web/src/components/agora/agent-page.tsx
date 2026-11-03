@@ -1,15 +1,16 @@
 import type { AgentResponse, AgentRoomsResponse } from "@agora/contracts";
-import { ChevronLeft, Sparkles, Wrench } from "lucide-react";
-import { type ReactNode, useCallback, useState } from "react";
+import { BookOpen, ChevronLeft, Sparkles, Wrench } from "lucide-react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useReadRetry } from "@/hooks/use-read-retry.ts";
-import { type ApiClient, type ApiFailure, fetchAgent, fetchAgentRooms } from "@/lib/api.ts";
+import { type ApiClient, type ApiFailure, fetchAgent, fetchAgentRooms, requestAgentAccess } from "@/lib/api.ts";
 import { AgentBadge } from "./agent-badge.tsx";
 import { Avatar } from "./avatar.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
 import { LibraryNotFound } from "./library-not-found.tsx";
+import { Notice } from "./notice.tsx";
 import { RoomsUsedBy, roomCount } from "./rooms-used-by.tsx";
 
 type Props = {
@@ -27,6 +28,8 @@ type Props = {
 
 const nameOf = (author: AgentResponse["createdBy"]) => author.name ?? "A former member";
 
+const collectionsText = (count: number) => (count === 1 ? "1 Collection" : `${count} Collections`);
+
 /**
  * #429: an agent's page, in place of its profile's Sheet, as a Skill's (#645): "All agents", the agent's name and
  * description, Edit for who may manage it, and the tabs Info and Used by. Used by names the Rooms the agent is in that
@@ -38,6 +41,28 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
   const [state, setState] = useState<"missing" | string | null>(null);
   const [rooms, setRooms] = useState<AgentRoomsResponse | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
+  // #756 (ADR-0082): Request access, for who does not read every Collection the agent knows. The `eventId` stays while
+  // the answer is unknown, so trying again emails nobody twice (ADR-0030).
+  const eventId = useRef<string | null>(null);
+  const [requesting, setRequesting] = useState(false);
+  const [requested, setRequested] = useState<number | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+
+  async function requestAccess() {
+    eventId.current ??= crypto.randomUUID();
+    setRequesting(true);
+    setRequestError(null);
+    const result = await requestAgentAccess(client, agentId, { eventId: eventId.current });
+    setRequesting(false);
+    if (result.ok) {
+      eventId.current = null;
+      setRequested(result.value.hiddenCollectionCount);
+    } else if (result.failure === "unauthenticated") onSignedOut();
+    else if (result.failure === "refused") {
+      eventId.current = null;
+      setRequestError(result.message);
+    } else setRequestError(failureText(result.failure));
+  }
 
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchAgent(client, agentId, signal), [client, agentId]),
@@ -147,6 +172,30 @@ export function AgentPage({ client, agentId, failureText, onSignedOut, onBack, o
               section("Tools", named(<Wrench aria-hidden className="size-4 text-muted-foreground" />, agent.tools))}
             {agent.skills.length > 0 &&
               section("Skills", named(<Sparkles aria-hidden className="size-4 text-muted-foreground" />, agent.skills))}
+            {(agent.collections.length > 0 || agent.hiddenCollectionCount > 0) &&
+              section(
+                "Knowledge",
+                <>
+                  {named(<BookOpen aria-hidden className="size-4 text-muted-foreground" />, agent.collections)}
+                  {agent.hiddenCollectionCount > 0 && (
+                    <div className="flex flex-col items-start gap-2">
+                      <p className="text-sm text-muted-foreground">
+                        {`${collectionsText(agent.hiddenCollectionCount)} you can't read. Ask the Owners for access to use ${agent.name} in your Rooms.`}
+                      </p>
+                      {requested === null ? (
+                        <Button variant="outline" size="sm" disabled={requesting} onClick={() => void requestAccess()}>
+                          Request access
+                        </Button>
+                      ) : (
+                        <p role="status" className="text-sm">
+                          {`Requested. We emailed the Owners about the ${collectionsText(requested)} you can't read.`}
+                        </p>
+                      )}
+                      {requestError !== null && <Notice>{requestError}</Notice>}
+                    </div>
+                  )}
+                </>,
+              )}
           </TabsContent>
           <TabsContent value="used-by" className="flex flex-col gap-3 pt-4">
             <RoomsUsedBy

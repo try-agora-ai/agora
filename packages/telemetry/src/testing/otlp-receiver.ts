@@ -1,5 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { context, metrics, propagation, trace } from "@opentelemetry/api";
+import { logs } from "@opentelemetry/api-logs";
 
 /**
  * A fake OTLP/HTTP receiver: it answers 200 to every export and keeps what it got, decoded from protobuf (the
@@ -161,4 +163,13 @@ export async function startOtlpReceiver(options: { port?: number } = {}) {
     raw,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
+}
+
+/**
+ * #819: after `shutdownTelemetry` in a test, so the next `startTelemetry` of this process counts: OpenTelemetry's globals
+ * take a provider only once, and the later file's spans and logs would go to the receiver this one closed.
+ */
+export function forgetTelemetry(): void {
+  for (const api of [trace, context, propagation, metrics, logs]) api.disable();
+  globalThis.agoraTelemetry = undefined;
 }

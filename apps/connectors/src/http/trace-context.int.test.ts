@@ -1,14 +1,14 @@
 import { toPublicId } from "@agora/contracts";
 import { createJsonLogger } from "@agora/domain/logger";
 import { exportLog, shutdownTelemetry, startTelemetry, traceFields } from "@agora/telemetry";
-import { startOtlpReceiver } from "@agora/telemetry/testing";
+import { forgetTelemetry, startOtlpReceiver } from "@agora/telemetry/testing";
 import { expect, it, vi } from "vitest";
 import { closeDb } from "../db/db.ts";
 import { testDb, testDeps } from "../testing/deps.ts";
 import { FakeUpsertLauncher } from "../testing/fake-launcher.ts";
 import { createApp } from "./app.ts";
 
-// #360: the telemetry as `instrument.ts` starts it, in this file's own process, exporting to a fake OTLP receiver.
+// #360: the telemetry as `instrument.ts` starts it, exporting to a fake OTLP receiver.
 
 const API_TOKEN = "token-the-api-uses-on-the-connectors-0000";
 // SpanKind in OTLP: 2 is SERVER.
@@ -55,6 +55,7 @@ it("a request's tracestate, traceparent and baggage reach neither the telemetry 
   );
   await closeDb(db);
   await shutdownTelemetry(5_000);
+  forgetTelemetry();
   vi.unstubAllEnvs();
   await receiver.close();
 
