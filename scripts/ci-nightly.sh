@@ -17,4 +17,6 @@ export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 # shellcheck source=/dev/null
 source "$NVM_DIR/nvm.sh" >/dev/null
 nvm use >/dev/null
+# `bun run` hands down the caller's .env, and a shared worktree's COMPOSE_FILE would aim this run at the main compose file.
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME
 exec node scripts/ci-nightly.mjs
