@@ -34,7 +34,7 @@ O [ADR-0087](adr/0087-portoes-em-git-hook-e-guarda-compartilhada-entre-harnesses
 - **`pre-commit`:** recusa segredo no que está em stage. Valor falso de teste é montado em tempo de execução, para nunca aparecer inteiro no código.
 - **Guarda de comandos (`scripts/agent-hooks/guard.mjs`):** é chamada pelo Claude Code e pelo Codex antes de cada comando. Recusa merge sem `local-ci` verde no head do PR, merge ou PR para a `main`, deploy em produção, `--no-verify` e edição à mão de arquivo protegido. Toda recusa diz o motivo e o caminho certo. Erro interno dela deixa o comando passar e fica em `~/.local/state/agora/agent-guard-errors.log`.
 
-**No Codex,** hook de projeto só roda em projeto confiável e com o hash aprovado em `/hooks`, por caminho de worktree. Sem essa aprovação, a sessão fica só com os git hooks. Confira ao abrir um worktree novo.
+**No Codex,** hook de projeto só roda em projeto confiável e com o hash aprovado em `/hooks`, por caminho de worktree. Por isso, a guarda entra por uma entrada de usuário em `~/.codex/hooks.json`, que chama a guarda do worktree atual e é aprovada uma vez, pelo fundador. Máquina sem essa entrada aprovada fica só com os git hooks.
 
 ## Validação do diff
 
