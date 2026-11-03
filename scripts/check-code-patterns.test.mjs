@@ -249,7 +249,9 @@ for (const source of [
   test(`a heading read at once is refused: ${JSON.stringify(source)}`, () => {
     const problems = findHeadingReadsAtOnce("apps/web/src/a.test.tsx", `const a = 1;\n${source}`);
     assert.equal(problems.length, 1);
-    assert.match(problems[0], /^apps\/web\/src\/a\.test\.tsx:2: .*findByRole\("heading", \{ name/);
+    const line = source.includes("\n") ? 3 : 2;
+    assert.ok(problems[0].startsWith(`apps/web/src/a.test.tsx:${line}: `), problems[0]);
+    assert.match(problems[0], /findByRole\("heading", \{ name/);
   });
 }
 
