@@ -123,9 +123,10 @@ Os pacotes com banco e a web rodam com `isolate: false` (#819): o worker fica vi
 | Quem limpa | O quê |
 | --- | --- |
 | `tests/reset-after-file.ts`, depois de cada arquivo | `process.env`, valores de `globalThis` (um `fetch` trocado), `vi.stubEnv`, `vi.stubGlobal`, relógio falso e `vi.spyOn` |
+| `apps/web/src/testing/setup.ts`, antes de cada teste | `Element.prototype.scrollIntoView`, na versão que responde uma Promise (#420) |
 | `apps/web/src/testing/setup.ts` | Depois de cada teste: tela, `localStorage`, endereço, CSS do app. Depois de cada arquivo: título, `head`, atributos de `body` e `html`, e o `mouseDown` do react-dom |
 | `setup.integration.ts` | Banco e Redis antes de cada teste; o que `makeTestDeps()` abriu depois de cada um |
-| **O próprio teste** | Tudo o que ainda trabalha quando ele acaba (um follow, um servidor, um worker, uma assinatura): pare e espere, no `afterEach` ou no `finally`. O que ele mudou num módulo compartilhado: um `let` ou um `Map` no nível do módulo, `z.config(...)`, um provedor global |
+| **O próprio teste** | Tudo o que ainda trabalha quando ele acaba (um follow, um servidor, um worker, uma assinatura): pare e espere, no `afterEach` ou no `finally`. O que ele mudou num módulo compartilhado: um `let` ou um `Map` no nível do módulo, `z.config(...)`, um provedor global. O que ele mudou num protótipo: nenhum hook alcança; use `vi.spyOn`, que o Vitest restaura |
 
 - **Módulo guarda estado:** só o arquivo de setup roda de novo a cada arquivo de teste. Tudo o que ele importa continua carregado. Dependência externa (o react-dom) sobrevive até a `vi.resetModules()`, e o estado que ela consulta fica no `globalThis`, não num módulo nosso (`render-count.ts`).
 - **Hook em helper:** `afterEach` no nível de um módulo importado só vale no primeiro arquivo que o carrega. Hook que vale para todos mora no arquivo de setup, ou o helper usa `onTestFinished`.
@@ -257,6 +258,7 @@ Um fake presta quando implementa a interface inteira, guarda o que recebeu em ve
 
 - 2026-11-03 — Helper com `afterEach(...)` no nível do módulo, com `isolate: false` → a limpeza só roda no primeiro arquivo do worker, e o CSS do app ficou aplicado nos arquivos seguintes (#819) → hook no arquivo de setup.
 - 2026-11-03 — `fireEvent.mouseDown` sem `mouseUp` numa aba → o react-dom guarda `mouseDown` e para de disparar `onSelect`, e o cursor do próximo arquivo nunca andou (#819) → o `setup.ts` da web solta o botão depois de cada arquivo.
+- 2026-11-03 — Função de teste atribuída a um protótipo, com `??=` no setup → o `??=` mantém a função vazada, e o defeito que o setup existia para pegar passou verde nos arquivos seguintes do worker (#819) → o setup atribui em `beforeEach`.
 - 2026-11-03 — Follow deixado aberto no fim do teste → a leitura na fila do pool encerrado falha 5 s depois, como rejeição sem tratamento dentro de outro arquivo; com um processo por arquivo ela sumia com o processo (#819) → pare o follow no `afterEach`.
 
 ## Verificação

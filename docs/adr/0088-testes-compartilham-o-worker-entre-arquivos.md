@@ -24,7 +24,7 @@ Cada arquivo de teste recarregava o app num processo novo. No domínio, 43% do t
 
 ## Consequências
 
-Um teste pode herdar estado de outro arquivo, e a falha aparece longe da causa e depende da ordem. Hook no nível de um módulo importado só vale no primeiro arquivo do worker. Um processo vivo também mostra o que o isolamento escondia: um follow deixado aberto falhava depois que o processo já tinha morrido.
+Um teste pode herdar estado de outro arquivo, e a falha aparece longe da causa e depende da ordem. Hook no nível de um módulo importado só vale no primeiro arquivo do worker. O hook não alcança protótipos, chaves `Symbol` de `globalThis` nem ouvintes: um substituto de protótipo de que uma regra depende é atribuído antes de cada teste, em `apps/web/src/testing/setup.ts`. Um processo vivo também mostra o que o isolamento escondia: um follow deixado aberto falhava depois que o processo já tinha morrido.
 
 ## Como é conferido
 

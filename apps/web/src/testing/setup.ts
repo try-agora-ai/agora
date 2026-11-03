@@ -16,6 +16,10 @@ configure({ asyncUtilTimeout: 5_000 });
 beforeEach(() => {
   vi.stubEnv("DEV", false);
   vi.stubEnv("PROD", true);
+  // jsdom has no layout; the production browser audit verifies mention scrolling and reduced motion. #420: it answers a
+  // Promise, as Chrome does, so an effect that returns what it answers fails here as it does in the browser. #819: set
+  // before each test, not once: a test that replaces it leaves its version on the prototype, for the rest of the worker.
+  Element.prototype.scrollIntoView = () => Promise.resolve();
 });
 
 // #457: in the build each area and the Markdown parser are chunks, which Work and the App download as they open; here they
@@ -80,7 +84,3 @@ window.matchMedia ??= (query: string): MediaQueryList => ({
   removeListener: () => undefined,
   dispatchEvent: () => false,
 });
-
-// jsdom has no layout; the production browser audit verifies mention scrolling and reduced motion. #420: it answers a
-// Promise, as Chrome does, so an effect that returns what it answers fails here as it does in the browser.
-Element.prototype.scrollIntoView ??= () => Promise.resolve();
