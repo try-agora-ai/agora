@@ -47,6 +47,7 @@ function renderEditor(routes: Parameters<typeof fakeApiFetch>[0], skill: SkillRe
     <SkillEditor
       client={createApiClient({ fetch: api.fetch })}
       skill={skill}
+      withMetis={false}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onClose={() => closed.push(true)}

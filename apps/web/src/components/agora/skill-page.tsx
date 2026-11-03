@@ -194,6 +194,7 @@ export function SkillPage({
       </div>
       {editing && !byAgora && (
         <SkillEditor
+          withMetis={false}
           client={client}
           skill={skill}
           failureText={failureText}

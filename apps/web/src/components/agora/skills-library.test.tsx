@@ -30,16 +30,18 @@ const OLD = skill("d2", "Old notes", { archived: true });
 
 /** The list, with its editor open as its address would open it (#777). */
 function List({ client, onOpen }: { client: ReturnType<typeof createApiClient>; onOpen: (id: string) => void }) {
-  const [creating, setCreating] = useState(false);
+  // #764: how the editor of a new Skill opens, With Metis or not; `null` while it is closed.
+  const [creating, setCreating] = useState<boolean | null>(null);
   return (
     <SkillsLibrary
       client={client}
       failureText={() => "Could not reach Agora."}
       onSignedOut={() => undefined}
       onOpen={onOpen}
-      creating={creating}
-      onCreate={() => setCreating(true)}
-      onCloseEditor={() => setCreating(false)}
+      creating={creating !== null}
+      withMetis={creating === true}
+      onCreate={setCreating}
+      onCloseEditor={() => setCreating(null)}
     />
   );
 }
@@ -111,7 +113,9 @@ it("creates a skill after reviewing it, and opens it", async () => {
     (id) => opened.push(id),
   );
 
-  fireEvent.click(await screen.findByRole("button", { name: "Create skill" }));
+  fireEvent.pointerDown(await screen.findByRole("button", { name: "Create skill" }), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "From scratch" }));
+  await screen.findByRole("dialog");
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Customer research" } });
   fireEvent.change(screen.getByLabelText("When to use"), { target: { value: "Use when asked." } });
   fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Be brief." } });
@@ -132,6 +136,32 @@ it("creates a skill after reviewing it, and opens it", async () => {
       toolIds: [],
     },
   ]);
+});
+
+// fails if: Create skill is not a menu of From scratch and With Metis, or an item opens the editor the other way (#764)
+it("Create skill opens a menu: From scratch opens the editor on Summary, With Metis on Metis", async () => {
+  renderList({
+    "/api/library/skills": { status: 200, body: { skills: [] } },
+    "/api/library/tools": { status: 200, body: { tools: [] } },
+  });
+  const button = await screen.findByRole("button", { name: "Create skill" });
+  expect(button).toHaveAttribute("aria-haspopup", "menu");
+
+  fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+  const menu = await screen.findByRole("menu", { name: "Create skill" });
+  expect(
+    within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["From scratch", "With Metis"]);
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "From scratch" }));
+  expect(await screen.findByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "With Metis" }));
+  expect(await screen.findByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
 });
 
 // fails if: a member reaches Library → Skills, or the API is asked for them
@@ -184,4 +214,53 @@ it("lists Agora help as by Agora, and the workspace's Skills with their count of
   expect(screen.getByRole("button", { name: "Customer research" })).toHaveAccessibleDescription(
     "Customer research for agents 1 agent",
   );
+});
+
+// fails if: the menu, on closing, takes the focus back to Create skill, behind the editor that just took it, or closing
+// the editor leaves the focus nowhere (#764)
+it("With Metis leaves the focus in Metis's composer, and closing the editor brings it back to Create skill", async () => {
+  renderList({
+    "/api/library/skills": { status: 200, body: { skills: [] } },
+    "/api/library/tools": { status: 200, body: { tools: [] } },
+  });
+  const button = await screen.findByRole("button", { name: "Create skill" });
+
+  fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "With Metis" }));
+
+  const metis = await screen.findByRole("region", { name: "Metis" });
+  await waitFor(() => expect(within(metis).getByRole("textbox", { name: "Message" })).toHaveFocus());
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  expect(within(metis).getByRole("textbox", { name: "Message" })).toHaveFocus();
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(button).toHaveFocus());
+});
+
+// fails if: closing the menu without choosing opens the editor, or asks for it with no choice at all
+it("closing the menu with Escape opens no editor", async () => {
+  const asked: boolean[] = [];
+  const api = fakeApiFetch({ "/api/library/skills": { status: 200, body: { skills: [] } } });
+  render(
+    <SkillsLibrary
+      client={createApiClient({ fetch: api.fetch })}
+      failureText={() => "Could not reach Agora."}
+      onSignedOut={() => undefined}
+      onOpen={() => undefined}
+      creating={false}
+      withMetis={false}
+      onCreate={(withMetis) => asked.push(withMetis)}
+      onCloseEditor={() => undefined}
+    />,
+  );
+  const button = await screen.findByRole("button", { name: "Create skill" });
+
+  fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+  fireEvent.keyDown(await screen.findByRole("menu", { name: "Create skill" }), { key: "Escape" });
+
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  await waitFor(() => expect(button).toHaveFocus());
+  expect(asked).toEqual([]);
 });
