@@ -127,7 +127,7 @@ Os pacotes com banco e a web rodam com `isolate: false` (#819): o worker fica vi
 | `setup.integration.ts` | Banco e Redis antes de cada teste; o que `makeTestDeps()` abriu depois de cada um |
 | **O próprio teste** | Tudo o que ainda trabalha quando ele acaba (um follow, um servidor, um worker, uma assinatura): pare e espere, no `afterEach` ou no `finally`. O que ele mudou num módulo compartilhado: um `let` ou um `Map` no nível do módulo, `z.config(...)`, um provedor global |
 
-- **Módulo guarda estado:** só o arquivo de setup roda de novo a cada arquivo de teste. Tudo o que ele importa continua carregado, e estado que precisa sobreviver entre arquivos fica num módulo importado por ele, não nele (`setup-render-count.ts`).
+- **Módulo guarda estado:** só o arquivo de setup roda de novo a cada arquivo de teste. Tudo o que ele importa continua carregado. Dependência externa (o react-dom) sobrevive até a `vi.resetModules()`, e o estado que ela consulta fica no `globalThis`, não num módulo nosso (`render-count.ts`).
 - **Hook em helper:** `afterEach` no nível de um módulo importado só vale no primeiro arquivo que o carrega. Hook que vale para todos mora no arquivo de setup, ou o helper usa `onTestFinished`.
 - **Ordem de carga:** teste que depende de um módulo carregado do zero chama `vi.resetModules()` e usa `import()` (`zod-config.test.ts`). Um contador da telemetria fica preso ao provedor do primeiro uso: leia por `recordMetricsInMemory`.
 - **Teste que precisa de um processo só dele** (instrumentação que corrige um pacote ao carregar, por exemplo) inicia um processo filho. Um pacote inteiro assim fica com `integrationTest(nome, { isolate: true })`, com o motivo no `vitest.config.ts`.

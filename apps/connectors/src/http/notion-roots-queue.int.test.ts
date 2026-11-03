@@ -202,6 +202,9 @@ it("a read of the roots is traced, its workflow and its activity", async () => {
     await workers.runUntil(async () => {
       await service.create(ADA);
       await rootsRead(service, ADA);
+      // #819: the read is over when its activity is; the workflow's own span comes with its last task, after it, and a
+      // worker shut down first never runs that task.
+      for (const workflowId of started) await env.client.workflow.getHandle(workflowId).result();
     });
     await shutdownTelemetry(5_000);
     forgetTelemetry();
