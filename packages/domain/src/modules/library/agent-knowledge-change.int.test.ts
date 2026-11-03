@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
-import { lockWaiters, startAndWait } from "../../testing/locks.ts";
+import { holdingRoom, lockWaiters, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
@@ -695,4 +695,25 @@ it("a member following the Room live reads an agent's suspension counting what t
   } finally {
     await follow.value.stop();
   }
+});
+
+// fails if: the edit holds the agent's row so strongly that a row pointing to the agent waits for it: queueing a run,
+// holding the Room, would wait for the edit while the edit waits for the Room (deadlock detected)
+it("a run of the agent queued holding the Room goes ahead while an edit of the agent waits for that Room", async () => {
+  const deps = newDeps();
+  const { owner, pricing, agentId, rooms } = await acme(deps);
+  const asked = await postMessage(deps, owner, { roomId: rooms.launch, eventId: randomUUID(), text: "Go." });
+  if (!asked.ok) throw new Error(asked.error.code);
+
+  const { queueing, editing } = await holdingRoom(rooms.launch, async () => {
+    const queueing = await startAndWait(1, () =>
+      queueRuns(deps, owner, { roomId: rooms.launch, triggerSeq: asked.value.event.seq, agentIds: [agentId] }),
+    );
+    const editing = await startAndWait(2, () => knowing(deps, owner, agentId, [pricing]));
+    return { queueing, editing };
+  });
+
+  expect(await queueing.pending).toHaveLength(1);
+  expect((await editing.pending).ok).toBe(true);
+  expect(await collectionsIn(deps, owner, rooms.launch)).toEqual([pricing]);
 });
