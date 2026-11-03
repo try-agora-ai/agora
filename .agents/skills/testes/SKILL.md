@@ -118,7 +118,7 @@ O setup da raiz não é importado por código de pacote. Ele chama `initTestWork
 
 ## O que um teste precisa limpar
 
-`domain`, `api` e `web` rodam com `isolate: false` (#819): o worker fica vivo entre os arquivos, com os módulos, o `globalThis` e, na web, o jsdom e o react-dom. Rode com `--no-isolate --maxWorkers=1` para reproduzir um vazamento.
+Os pacotes com banco e a web rodam com `isolate: false` (#819): o worker fica vivo entre os arquivos, com os módulos, o `globalThis` e, na web, o jsdom e o react-dom. Rode com `--no-isolate --maxWorkers=1` para reproduzir um vazamento.
 
 | Quem limpa | O quê |
 | --- | --- |
