@@ -342,6 +342,9 @@ async function queueConcurrentRequests({ ana, bruno, owner }: Journey) {
     await expect(requests(person.page).getByText("Working", { exact: true })).toHaveCount(1);
     await expect(replies(person.page)).toHaveCount(4);
   }
+  // #590: the Room shows Working when the run starts, a moment before it calls the model. Only then does the count say
+  // that the request behind it stayed in the queue.
+  await model.requestArrived(before + 1);
   expect(model.received).toBe(before + 1);
   first.open();
   await model.requestArrived(before + 2);

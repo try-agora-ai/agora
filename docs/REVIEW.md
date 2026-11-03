@@ -18,6 +18,22 @@ Classifique pelo maior risco presente, antes de revisar. Um teste ou documento n
 
 Rode só os comandos que provam o diff, em primeiro plano e até o fim. Use os testes dos arquivos e pacotes afetados, typecheck dos pacotes, Biome nos arquivos alterados e `bun run check:pr <arquivo>`. Mudança em Rust, imagem ou e2e pede o passo afetado. O CI local (`bun run ci:local`) roda uma vez no commit final, como descrito em [DEVELOPMENT.md](DEVELOPMENT.md#antes-do-merge), e publica o status `local-ci`.
 
+## Revisão obrigatória
+
+Diff que toca permissão, dados, credenciais ou migration não entra sem revisão independente: o `check:pr` confere pelos caminhos (`scripts/check-pr-gates.mjs`, módulos `policy` e `identity`, login, `*.repo.ts`, `schema.ts`, migrations, cofre, a guarda de `scripts/agent-hooks/`). O parecer vai na seção "Revisão independente" e termina em `VERDICT: APPROVE`; diga nela o harness do revisor, que deve ser outro que não o do autor quando houver. O check lê o texto e não prova quem revisou. O autor roda `bun run check:pr <arquivo> --before-review` antes da revisão; o CI local roda sem o flag.
+
+## Três passadas
+
+Faça uma passada por vez: quem procura tudo junto acha o mais fácil. Os números são os itens da lista abaixo.
+
+| Passada | A pergunta | Itens |
+| --- | --- | --- |
+| **Bugs** | O código faz o que diz, também no caso ruim? | 1, 3, 4, 5, 14 |
+| **Segurança** | Dá para ler, escrever ou agir fora do permitido, ou para desligar um portão? | 2, 6, 7, 8 |
+| **Conformidade** | É o que a issue, o plano e os ADRs pedem, nada a mais e nada a menos? | 1, 2, 12, 13, 15; em issue M ou G, confira o diff contra o plano comentado nela |
+
+**Importante** é o que bloqueia, como definido em "Como escrever o achado". **Detalhe** é o resto, inclusive os itens 9, 10 e 11 quando não escondem um defeito: escreva no máximo cinco, os mais úteis, e deixe os demais de fora. Um parecer longo esconde o que importa.
+
 ## O que conferir, nesta ordem
 
 1. **Reproduza os critérios de aceite.** Leia a issue antes do diff. Para cada linha da tabela "Critérios de aceite", rode o comando ou siga o passo e compare com a prova escrita. Prova que você não conseguiu reproduzir é achado, mesmo que o código pareça certo.

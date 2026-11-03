@@ -25,7 +25,6 @@ Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) e dos forneced
 | `diagnosing-bugs` | Bug com causa obscura: reproduzir, minimizar, hipóteses, depois corrigir. Completa a `testes`. |
 | `retro` | Depois de um trabalho difícil, ou sobre o "Retorno sobre as instruções" dos pull requests: vira check, regra ou ponteiro. |
 | `writing-for-agents` | Ao escrever ou revisar uma skill, o `AGENTS.md` ou um documento lido por agentes. |
-| `setup-matt-pocock-skills` | Só para refazer a configuração de `docs/agents/`. |
 | `temporal-developer` | Ao escrever ou testar workflow e activity do Temporal (`apps/run-worker`). Onde diverge, vale a `arquitetura`. |
 | `shadcn` | Ao criar ou mudar componente de tela com shadcn/ui (`apps/web`). |
 | `likec4-dsl` | Ao mudar o modelo de arquitetura em `architecture/`. |
@@ -33,7 +32,6 @@ Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) e dos forneced
 | `better-auth-best-practices` | Ao mexer no adaptador do login (`packages/domain/src/adapters/better-auth/`). Onde mandar `npx auth@latest` ou `drizzle-kit push`, vale o ADR-0003: schema em Drizzle e migration gerada por `bun run db:generate`. |
 | `better-auth-security-best-practices` | Ao mudar cookie, sessão, origens confiáveis ou rate limit do login. |
 | `organization-best-practices` | Ao mexer em workspace, `workspace_member`, papéis ou convites (plugin organization, ADR-0020). |
-| `create-auth` | Referência do Better Auth para um provedor ou tela de login nova; o passo a passo de planejamento dela não se aplica, porque o ADR-0020 já decidiu. |
 
 As skills ensinam o como. O porquê de cada escolha de engenharia está nos ADRs (`docs/adr/`), os nomes dos conceitos do produto estão em `docs/GLOSSARY.md`, e a estrutura do sistema está em `architecture/`. Uma skill aponta para esses lugares; não copia o que está lá. O mapa completo está em `docs/README.md`.
 
