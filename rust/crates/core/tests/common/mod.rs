@@ -332,6 +332,58 @@ impl TestCore {
         texts
     }
 
+    /// #507: the key of every chunk the index holds for the workspace, sorted, one per chunk.
+    pub async fn indexed_keys(&self, workspace: &str) -> Vec<String> {
+        let page = self
+            .qdrant()
+            .scroll(
+                qdrant_client::qdrant::ScrollPointsBuilder::new(&self.collection)
+                    .filter(Self::of_workspace(workspace))
+                    .limit(1024)
+                    .with_payload(true),
+            )
+            .await
+            .expect("scroll the collection");
+        let mut keys: Vec<String> = page
+            .result
+            .iter()
+            .map(|point| {
+                point
+                    .payload
+                    .get("document_key")
+                    .and_then(|v| v.as_str())
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect();
+        keys.sort();
+        keys
+    }
+
+    /// #507: the ids of the workspace's document rows, active and removed, by time: the keys of their chunks.
+    pub async fn document_keys(&self, workspace: &str) -> Vec<String> {
+        let mut db = self.connect_as_admin().await;
+        let keys = sqlx::query_scalar("SELECT id::text FROM document WHERE workspace_id = $1::uuid ORDER BY id")
+            .bind(workspace.trim_start_matches("workspace_"))
+            .fetch_all(&mut db)
+            .await
+            .expect("read the document keys");
+        db.close().await.expect("close the connection");
+        keys
+    }
+
+    /// #507: how many writes of the workspace are recorded and not yet published or taken out.
+    pub async fn index_writes(&self, workspace: &str) -> i64 {
+        let mut db = self.connect_as_admin().await;
+        let count = sqlx::query_scalar("SELECT count(*) FROM index_write WHERE workspace_id = $1::uuid")
+            .bind(workspace.trim_start_matches("workspace_"))
+            .fetch_one(&mut db)
+            .await
+            .expect("count the recorded writes");
+        db.close().await.expect("close the connection");
+        count
+    }
+
     /// Deletes every chunk of the workspace from the index, as a write that failed between the two stores could.
     pub async fn forget_indexed_chunks(&self, workspace: &str) {
         self.qdrant()
