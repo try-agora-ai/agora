@@ -1,9 +1,9 @@
 name: CI
 
+# No automatic trigger: Actions is suspended, and a red X on every push means nothing. The gate is the commit
+# status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md).
 on:
-  pull_request:
-  push:
-    branches: [development, main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}

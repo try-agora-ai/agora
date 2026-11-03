@@ -38,17 +38,57 @@ O [ADR-0087](adr/0087-portoes-em-git-hook-e-guarda-compartilhada-entre-harnesses
 
 ## Validação do diff
 
-Antes de abrir ou atualizar um pull request, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo>`. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados. Mudança apenas em documentação não seleciona testes de pacote.
+Enquanto trabalha, e antes de entregar a branch, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo>`. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados. Mudança apenas em documentação não seleciona testes de pacote.
 
 O teste de mutação do diff e sua prova seguem o [ADR-0075](adr/0075-diff-mutation-testing.md) e [REVIEW.md](REVIEW.md). Use a ferramenta atual em vez de repetir manualmente um procedimento antigo. Quando os testes do plano levam mais de 5 minutos antes do primeiro mutante, o comando para com "the initial test run … did not end"; dê mais tempo com `bun run test:mutation:changed --dry-run-timeout-minutes <minutos>`, dentro do limite total de 10 minutos.
 
 ## Antes do merge
 
-O CI completo roda uma vez no commit final, depois da revisão e da sincronização com `development`: `bun run verify`, e2e, imagens, Rust e modelo de arquitetura. Só se faz merge com essa execução verde. Quando o CI remoto não estiver disponível, execute localmente e registre cada resultado no pull request; disponibilidade remota precisa ser conferida na ocasião.
+O caminho único de publicar é `bun run publish:pr <branch> <arquivo-da-descrição>` (ADR-0087). Ele acha o worktree da branch, traz a `development`, roda `check:pr`, envia a branch, abre ou atualiza o pull request, roda o CI local e faz o merge com o status `local-ci` verde naquele commit exato. Só depois de o GitHub responder `merged=true` ele apaga a branch, a infraestrutura própria e o worktree. Conflito, CI vermelho, `development` que andou durante a execução, commit novo no worktree durante a execução ou merge recusado param tudo e não limpam nada; a saída diz o que fazer. Trabalho que aparece no worktree durante o próprio merge também não é apagado: o pull request entra, e a saída traz `CLEANUP_SKIPPED`.
+
+`bun run ci:local <PR>` é só a verificação: roda no commit do pull request e publica `local-ci`, com `success`, `failure` ou, quando a máquina não pôde julgar o código (sem disco, infraestrutura fora do ar), `error`. Ele recusa branch atrás da `development`. Roda um por vez, com trava em `~/.local/state/agora/ci/`, onde também ficam os logs, num único worktree de CI (`agora-wt-ci`), que não deve ser usado para outra coisa. Usa a infraestrutura compartilhada, sem tocar nela; só um diff em `compose.yaml` ou `docker/` sobe uma própria, removida ao fim. O `.env` de quem chama não passa para os passos. Exige Node 24 (`nvm use`) e não atende promoção para a `main`.
+
+| Sempre roda | Conforme o diff |
+| --- | --- |
+| Instalação, auditoria, checks estáticos com lint inteiro, typecheck inteiro, `test:scripts`, mutação do diff, formato do pull request | Testes do pacote alterado e dos que dependem dele; build; orçamento do bundle da web; e2e do mapa; imagens; Rust; modelo de arquitetura |
+
+As regras estão em `scripts/ci-plan.mjs`:
+
+- **Só documentos:** só a primeira coluna.
+- **Teste alterado:** só os testes do pacote. **Spec alterado:** só esse spec. **Helper de e2e:** só os specs que o importam.
+- **Código em `apps/`, `packages/` ou `rust/`:** o que `e2e/spec-map.json` liga ao arquivo, mais o conjunto de fumaça. Arquivo sem área roda só a fumaça.
+- **Imagens:** só com Dockerfile, nginx, `bun.lock`, compose, `docker/`, o script de smoke ou dependência de produção.
+- **`package.json`:** mudança só em `scripts` não seleciona nada. Dependência de desenvolvimento roda os testes do pacote. Dependência de produção ou catálogo roda também fumaça e imagens.
+- **Caminho que nenhuma regra conhece:** testes de todos os pacotes, Rust, build e fumaça.
+
+O PR não prova todas as jornadas: o que o mapa não ligar só aparece na rodada noturna, depois do merge. Quem cria um spec ou muda uma regra de pular atualiza o mapa e o teste ao lado da seleção, que guarda os casos que já escaparam; isso é item de revisão. Quando a rodada noturna achar uma quebra que o mapa deixou passar, a ligação que faltou entra no mapa junto com o conserto.
+
+Passos em paralelo: checks e a nova tentativa ficam limitados à metade dos núcleos, e as suítes de teste rodam em pares, porque dividem o Postgres com a máquina toda. A mutação roda sozinha, porque reescreve as fontes. Um passo que falhou só por tempo esgotado, com a máquina carregada, roda de novo uma vez, depois que ela acalma.
+
+### Rodada noturna
+
+Às 3h, um timer de usuário do systemd roda a suíte inteira, com imagens e todo o e2e, na `development`, com infraestrutura própria e na mesma trava. Se falhar, ou não conseguir rodar, abre ou atualiza a issue `Rodada noturna vermelha na development`. Enquanto ela estiver aberta, o `publish:pr` avisa com `BASE_RED` que a base está vermelha, sem impedir a publicação, porque o pull request pode ser o conserto. A rodada verde fecha a issue. O último log é `~/.local/state/agora/ci/nightly.log`, e `nightly-history.txt`, ao lado, guarda uma linha por execução. Para rodar agora: `bun run ci:nightly`.
+
+Para instalar o timer, uma vez, depois que o script estiver no checkout principal, que é de onde ele parte:
+
+```bash
+systemctl --user link ~/work/agora/scripts/systemd/agora-ci-nightly.service
+systemctl --user enable --now ~/work/agora/scripts/systemd/agora-ci-nightly.timer
+```
+
+### E2e instável
+
+Toda jornada e2e que falha roda de novo uma vez, com a máquina calma. Se falhar de novo, o passo fica vermelho, esteja ela na quarentena ou não. Se passar, é instabilidade: não bloqueia e fica no registro local (`flaky-ledger.txt`). A partir da segunda instabilidade, o CI abre ou atualiza a issue da jornada, com comandos e traces a preencher.
+
+O registro não põe ninguém em quarentena. A lista `e2e/quarantine.txt` só muda por commit revisado, com o spec, o título e a issue. Estar nela só significa que a jornada já tem issue, e o CI deixa de avisar sobre ela: a quarentena não adiciona `.skip` ou retry ao teste e não transforma falha reproduzível em aprovação. A issue registra a causa e a prova da correção antes de o teste sair da lista.
+
+### Merge da `development` depois da revisão
 
 Um merge com `development` que altere código depois da revisão exige conferir o intervalo novo, inclusive chamadores fora do diff original. Só documentos e merge sem conflito dispensam essa conferência.
 
-Teste e2e instável que falha e só passa ao repetir em duas execuções recebe issue com comandos e traces e roda separado até diagnóstico. A quarentena não adiciona `.skip` ou retry ao teste e não transforma falha reproduzível do diff em aprovação. A issue registra a causa e a prova da correção antes de voltar ao gate.
+### GitHub Actions
+
+Os workflows ficam no repositório só com disparo manual (`workflow_dispatch`): o Actions está suspenso, e um X vermelho em todo push não diz nada. O portão é o status `local-ci`. A atualização semanal das skills e o relatório de branches paradas também só rodam quando disparados.
 
 ## Número repetido de migration ou de ADR
 
@@ -70,7 +110,7 @@ Teste e2e instável que falha e só passa ao repetir em duas execuções recebe 
 
 ## Promoção para a `main`
 
-A promoção de `development` para a `main` (ADR-0016) leva junto uma retro: o "Retorno sobre as instruções" dos pull requests vira proposta de mudança, em vez de ficar parado na descrição. Quem abre o pull request da promoção faz, antes:
+A promoção de `development` para a `main` (ADR-0016) leva junto uma retro: o "Retorno sobre as instruções" dos pull requests vira proposta de mudança, em vez de ficar parado na descrição. Quem abre o pull request da promoção confere, antes, a suíte inteira no commit da `development` que vai subir: uma rodada noturna verde nele, ou `bun run ci:nightly`. Depois faz:
 
 1. **Reúne o retorno.** A data da última promoção sai de `gh pr list --base main --state merged --limit 1 --json mergedAt`; os pull requests desde ela, de `gh pr list --base development --state merged --search "merged:>=<data>" --limit 200 --json number,body`. Fica a seção "Retorno sobre as instruções" de cada um, menos as que dizem "Nada".
 2. **Lê as recusas.** As issues das retros anteriores (`gh issue list --state all --search "Retro da promoção in:title"`) registram o que o fundador recusou. Proposta recusada não volta, salvo com fato novo, dito na proposta.

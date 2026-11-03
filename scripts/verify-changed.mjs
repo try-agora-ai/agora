@@ -11,6 +11,9 @@ const dependsOnContracts = (workspace) =>
     (kind) => workspace[kind]?.["@agora/contracts"] !== undefined,
   );
 
+export const RUST_COMMAND =
+  'cd rust && C=$(command -v cargo || echo "$HOME/.config/agora/orchestrator/cargo.sh") && "$C" fmt --all -- --check && "$C" clippy --workspace --all-targets --locked -- -D warnings && "$C" test --workspace --locked';
+
 export function verificationSteps(files) {
   files = files.filter((file) => !file.endsWith(".md"));
   const steps = [
@@ -39,11 +42,7 @@ export function verificationSteps(files) {
   if (touches(/^rust\//)) {
     steps.push({
       name: "rust",
-      command: [
-        "bash",
-        "-c",
-        'cd rust && C=$(command -v cargo || echo "$HOME/.config/agora/orchestrator/cargo.sh") && "$C" fmt --all -- --check && "$C" clippy --workspace --all-targets --locked -- -D warnings && "$C" test --workspace --locked',
-      ],
+      command: ["bash", "-c", RUST_COMMAND],
     });
   }
   if (touches(/^architecture\//)) {

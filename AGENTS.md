@@ -17,7 +17,7 @@ O Ágora é um workspace em que pessoas e agents de IA trabalham juntos em Rooms
 | Checagem de tipos de um pacote | `bun run --filter <pacote> typecheck` |
 | Gerar e aplicar migrations | `bun run db:generate` e `bun run db:migrate` |
 | Teste de um crate Rust | `cargo test -p <crate> <nome>` |
-| Autor; CI | `bun run verify:changed`; `bun run verify` no CI |
+| Autor; publicar | `bun run verify:changed`; `bun run publish:pr <branch> <descrição>`, que roda o CI local (`bun run ci:local <PR>`) |
 | Um check só, quando o `verify` acusar | `bun run <nome da falha>` (`check:<nome>`, `test:scripts`, `arch:validate`) |
 
 Use Node.js 24. `<pacote>` é o nome no `package.json` (`@agora/api`, `@agora/domain`, `@agora/web`, `@agora/contracts`, `@agora/telemetry`). Os testes precisam de `bun run infra:up`. Rode sempre a variante por arquivo ou por pacote; a suíte inteira fica para o CI.
@@ -78,7 +78,7 @@ Carregue a skill antes de começar; não adivinhe o padrão. Quando usar cada um
 
 ## Pronto significa
 
-- Autor: `bun run verify:changed` passa; CI: `bun run verify` passa.
+- Autor: `bun run verify:changed` passa; CI: o status `local-ci` está verde no commit final (`docs/DEVELOPMENT.md`).
 - Cada critério de aceite da issue foi conferido, um a um.
 - O teste novo falha sem a mudança e passa com ela.
 - Nenhum arquivo gerado ou copiado de terceiros foi editado à mão (`packages/domain/migrations/meta`, `apps/web/src/components/ui`, as skills de `skills-lock.json`, que só mudam por `npx skills update`).

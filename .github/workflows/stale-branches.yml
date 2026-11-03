@@ -3,10 +3,9 @@ name: Stale branches report
 # Weekly cleanup routine (ADR-0016). It only reports: it opens or updates one issue, labelled `housekeeping`,
 # with the remote branches that have no open pull request and no commit for more than 14 days. It deletes
 # nothing, and when there is nothing to report it does nothing.
+# No automatic trigger: Actions is suspended, and a red X on every push means nothing. The gate is the commit
+# status `local-ci`, from `bun run ci:local` (docs/DEVELOPMENT.md). The weekly run described above waits for a dispatch.
 on:
-  schedule:
-    # Mondays, 09:00 UTC. Scheduled workflows run from the default branch (development).
-    - cron: "0 9 * * 1"
   workflow_dispatch:
 
 concurrency:
