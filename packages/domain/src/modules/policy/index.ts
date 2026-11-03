@@ -17,7 +17,12 @@ export { canManageSkills } from "./can-manage-skills.ts";
 export { canManageTools } from "./can-manage-tools.ts";
 export { canManageWorkspace } from "./can-manage-workspace.ts";
 export { canPostMessage } from "./can-post-message.ts";
-export { canChangeConversation, canReadConversation, canSeeRoom } from "./can-read-conversation.ts";
+export {
+  canChangeConversation,
+  canChangeRoomMembers,
+  canReadConversation,
+  canSeeRoom,
+} from "./can-read-conversation.ts";
 export { canReadRoom, type RoomAccessFacts } from "./can-read-room.ts";
 export { canRenameRoom } from "./can-rename-room.ts";
 export { canRequestAccess } from "./can-request-access.ts";

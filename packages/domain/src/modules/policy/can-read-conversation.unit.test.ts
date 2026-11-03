@@ -3,6 +3,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import {
   type ConversationFacts,
   canChangeConversation,
+  canChangeRoomMembers,
   canReadConversation,
   canSeeRoom,
 } from "./can-read-conversation.ts";
@@ -42,4 +43,14 @@ it.each<{ name: string; actor: AuthContext; facts: ConversationFacts; expected: 
 ])("read and change, $name: $expected", ({ actor, facts, expected }) => {
   expect(canReadConversation(actor, facts)).toBe(expected);
   expect(canChangeConversation(actor, facts)).toBe(expected);
+});
+
+// fails if: someone, an Owner of the workspace or the owner of the conversation, can change the members of a personal
+// conversation, or a Room stops taking a change of members
+it.each<{ name: string; actor: AuthContext; facts: ConversationFacts; expected: boolean }>([
+  { name: "the owner, of a personal conversation", actor: member, facts: itsOwner, expected: false },
+  { name: "an Owner of the workspace, of a personal conversation", actor: owner, facts: outside, expected: false },
+  { name: "a member, of a Room", actor: member, facts: roomMember, expected: true },
+])("change of members, $name: $expected", ({ actor, facts, expected }) => {
+  expect(canChangeRoomMembers(actor, facts)).toBe(expected);
 });

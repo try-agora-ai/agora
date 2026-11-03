@@ -27,3 +27,11 @@ export function canReadConversation(_actor: AuthContext, facts: ConversationFact
 export function canChangeConversation(_actor: AuthContext, facts: ConversationFacts): boolean {
   return facts.personal && isOwnerOf(facts);
 }
+
+/**
+ * ADR-0086: whether the Room takes a change of members at all: nobody enters or leaves a personal conversation, nor
+ * changes its owner's role, and it answers as no Room would. Who may make the change in a Room is `canManageMembers`.
+ */
+export function canChangeRoomMembers(_actor: AuthContext, facts: Pick<ConversationFacts, "personal">): boolean {
+  return !facts.personal;
+}

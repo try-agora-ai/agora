@@ -1,6 +1,6 @@
 # ADR-0086: O chat pessoal são conversas guardadas no log de eventos como Rooms de tipo `personal`, de um membro só, que só o dono lê; sem menção, quem responde é o Metis, um agent de origem Ágora por workspace; apagar marca a conversa e depois apaga os eventos dela
 
-Status: aceita (2026-11-01)
+Status: aceita (2026-11-01); `canPostInConversation`, citada abaixo, não existe: quem posta numa conversa passa por `canSeeRoom` e `canPostMessage`, com a mesma regra de só o dono (#798)
 Data: 2026-11-01
 Origem: #797 (P0 do chat pessoal, épico #5). Decisões do fundador de 2026-11-01, em comentário no #5, sobre o plano `journeys/slices-metis-personal-chat.md` (D1 a D9). Aplica o ADR-0083 (o Metis no chat pessoal) e o ADR-0082 (K8); abre uma exceção ao ADR-0010 e ao ADR-0024 só para a conversa pessoal apagada.
 

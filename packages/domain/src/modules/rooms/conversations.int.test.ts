@@ -20,6 +20,7 @@ import {
   renameConversation,
 } from "./conversations.ts";
 import { createRoom } from "./create-room.ts";
+import { followMentions } from "./follow-mentions.ts";
 import { getRoom } from "./get-room.ts";
 import { joinRoom } from "./join-room.ts";
 import { listAccessLog } from "./list-access-log.ts";
@@ -51,6 +52,7 @@ function tickingDeps() {
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
 
 /** Ada, Owner of Acme; Bea, a member of it; Linus, Owner of Globex. */
 async function people(deps: TestDeps) {
@@ -333,6 +335,75 @@ it("the database keeps a conversation to its owner, as a member, with no agents,
   await expect(sql.query("update room set deleted_at = now() where id = $1", [general?.id])).rejects.toThrow(
     /room_deleted_personal_check/,
   );
+});
+
+// fails if: a mention in a personal conversation is written, notifies someone or marks their Room list, for a person of
+// the workspace, its Owner or someone of another workspace (ADR-0086): a mention there would tell them the conversation
+// exists, and bring its text to them
+it("a mention in a conversation is refused and reaches nobody, an Owner and another workspace included", async () => {
+  const deps = makeTestDeps();
+  const { owner, member, outsider } = await people(deps);
+  const { auth: carl } = await personIn(deps, owner.workspaceId, cal, "member");
+  const agent = await createAgent(deps, owner, ATLAS);
+  if (!agent.ok) throw new Error(agent.error.code);
+  const heard = new Map<string, string[]>([owner, member, carl, outsider].map((person) => [person.userId, []]));
+  const stops = await Promise.all(
+    [owner, member, carl, outsider].map((person) =>
+      followMentions(deps, person, (roomId) => heard.get(person.userId)?.push(roomId)),
+    ),
+  );
+  const mention = (auth: AuthContext, roomId: string, type: "user" | "agent", id: string) =>
+    postMessage(deps, auth, {
+      roomId,
+      eventId: randomUUID(),
+      text: "@someone the secret plan",
+      mentions: [{ type, id }],
+      mentionSpans: [{ start: 0, end: 8, type, id }],
+    });
+  const refused = (type: "user" | "agent", id: string) => ({
+    ok: false,
+    error: { code: "mention_not_available", mention: { type, id } },
+  });
+
+  // In a member's conversation, and in the conversation of an Owner of the workspace.
+  const conversation = await conversationOf(deps, member, "Mine");
+  const ownersConversation = await conversationOf(deps, owner, "Mine too");
+  for (const person of [owner, carl, outsider]) {
+    expect(await mention(member, conversation, "user", person.userId)).toEqual(refused("user", person.userId));
+  }
+  expect(await mention(member, conversation, "agent", agent.value.id)).toEqual(refused("agent", agent.value.id));
+  expect(await mention(owner, ownersConversation, "user", member.userId)).toEqual(refused("user", member.userId));
+  for (const [auth, id] of [
+    [member, conversation],
+    [owner, ownersConversation],
+  ] as const) {
+    const events = await listRoomEvents(deps, auth, { roomId: id, limit: 50 });
+    expect(events.ok && events.value.events).toEqual([]);
+  }
+
+  // A mention in a Room does reach Carl: by then, those above would have arrived too.
+  const team = await createRoom(deps, member, { name: "Team" });
+  if (!team.ok) throw new Error(team.error.code);
+  const added = await addRoomMember(
+    deps,
+    member,
+    { roomId: team.value.id, eventId: randomUUID(), userId: carl.userId },
+    entryAccess,
+  );
+  if (!added.ok) throw new Error(added.error.code);
+  const reached = await mention(member, team.value.id, "user", carl.userId);
+  expect(reached.ok).toBe(true);
+  await expect.poll(() => heard.get(carl.userId)).toEqual([team.value.id]);
+  expect(heard.get(owner.userId)).toEqual([]);
+  expect(heard.get(member.userId)).toEqual([]);
+  expect(heard.get(outsider.userId)).toEqual([]);
+  await Promise.all(stops.map((stop) => stop()));
+
+  const marked = async (person: AuthContext) =>
+    (await listRooms(deps, person)).filter((room) => room.mentioned).map((room) => room.name);
+  expect(await marked(carl)).toEqual(["Team"]);
+  expect(await marked(owner)).toEqual([]);
+  expect(await marked(outsider)).toEqual([]);
 });
 
 // fails if: the title or a message of the conversation reaches the log (ADR-0014)

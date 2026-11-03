@@ -4,8 +4,9 @@ ALTER TABLE "room" ADD CONSTRAINT "room_kind_check" CHECK ("room"."kind" in ('ro
 ALTER TABLE "room" ADD CONSTRAINT "room_personal_not_default_check" CHECK (not ("room"."kind" = 'personal' and "room"."is_default"));--> statement-breakpoint
 ALTER TABLE "room" ADD CONSTRAINT "room_personal_not_archived_check" CHECK (not ("room"."kind" = 'personal' and "room"."archived_at" is not null));--> statement-breakpoint
 ALTER TABLE "room" ADD CONSTRAINT "room_deleted_personal_check" CHECK ("room"."deleted_at" is null or "room"."kind" = 'personal');--> statement-breakpoint
--- ADR-0086: a personal conversation has one member, the person who created it, as a plain member: nobody else
--- enters it, by any code path or by hand, and its owner holds none of a Room admin's powers.
+-- ADR-0086: a personal conversation has one member, the person who created it, as a plain member. This trigger refuses
+-- a new row of room_member in it, and the next one a change of that row's role. Moving an existing row by changing its
+-- user_id or room_id is not covered here: no code does it.
 CREATE FUNCTION "room_member_personal_owner_only"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
 	IF EXISTS (
