@@ -88,6 +88,13 @@ const blocked = [
   ["gh api -X PATCH https://api.github.com/repos/o/r/git/refs/heads/main?x=1 -f sha=abc", /main/],
   // forging the status the merge rule trusts
   ["gh api repos/try-agora-ai/agora/statuses/abc -f state=success -f context=local-ci", /local-ci/],
+  ["gh api repos/try-agora-ai/agora/statuses/abc -f state=success -f context=nightly", /nightly/],
+  ['curl -d \'{"context":"nightly"}\' https://api.github.com/repos/o/r/statuses/abc', /nightly/],
+  // the promotion goes through the script, which the guard does not see inside
+  ["bun run publish:pr development /tmp/body.md", /promotion/],
+  ["bun run publish:pr origin/development /tmp/body.md", /promotion/],
+  ["scripts/ci-lock.sh node scripts/publish-pr.mjs development /tmp/body.md", /promotion/],
+  ['bun run publish:pr "$BRANCH" /tmp/body.md', /not literal/],
   ['curl -d \'{"context":"local-ci"}\' https://api.github.com/repos/o/r/statuses/abc', /local-ci/],
   // anything that reaches main
   ["gh pr merge 9", /main/],
@@ -167,6 +174,10 @@ for (const [command, reason] of blocked) {
 }
 
 const allowed = [
+  "bun run publish:pr chore/818-promotion-gate /tmp/body.md",
+  "bun run publish:pr fix/1-development-notes /tmp/body.md",
+  "grep publish:pr development docs/DEVELOPMENT.md",
+  "gh api repos/try-agora-ai/agora/commits/abc/statuses --jq '.[]|select(.context==\"nightly\")'",
   "gh pr view 5",
   // the same green merge, however the endpoint is written
   "gh api -X PUT https://api.github.com/repos/try-agora-ai/agora/pulls/5/merge",

@@ -10,7 +10,7 @@ const BRANCH = "fix/1-thing";
 const BODY_NOTE = "the description";
 
 /** A real origin, a real worktree and real git; `gh` and the checks are the scene of each test. */
-function scene(t, { gh = {}, ci = { ok: true }, format = 0 } = {}) {
+function scene(t, { gh = {}, ci = { ok: true }, format = 0, from = "main" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "publish-pr-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
@@ -62,13 +62,18 @@ function scene(t, { gh = {}, ci = { ok: true }, format = 0 } = {}) {
       throw new Error(`unexpected gh ${args}`);
     }
     if (command === "node") return { code: format, out: "format", err: "" };
-    const result = spawnSync(command, args, { encoding: "utf8", cwd: main, ...options });
-    return { code: result.status ?? 1, out: result.stdout.trim(), err: result.stderr.trim() };
+    // Without a directory of its own, a command runs where this process is, as it does for real.
+    const result = spawnSync(command, args, {
+      encoding: "utf8",
+      cwd: from === "worktree" ? worktree : main,
+      ...options,
+    });
+    return { code: result.status ?? 1, out: (result.stdout ?? "").trim(), err: (result.stderr ?? "").trim() };
   };
   const ranCi = [];
-  const go = () =>
+  const go = (branch = BRANCH) =>
     publish(
-      { branch: BRANCH, bodyFile: body },
+      { branch, bodyFile: body },
       {
         run,
         log: (line) => logs.push(line),
@@ -265,6 +270,66 @@ test("a red base warns at the start and on a red run, and does not stop a public
   other.commit(other.worktree, "mine\n", "fix: do it");
   await other.go();
   assert.doesNotMatch(other.logs.join("\n"), /BASE_RED/);
+});
+
+// fails if: a successful publication reports a failed cleanup: GitHub deletes the branch with the merge, and the process
+// may be running inside the worktree it removes (both happened on #825)
+test("a branch GitHub already deleted and a caller inside the worktree are a clean success", async (t) => {
+  let s;
+  s = scene(t, {
+    from: "worktree",
+    gh: {
+      merge: () => {
+        s.git(s.main, "push", "-q", "origin", "--delete", BRANCH);
+        return { code: 0, out: "" };
+      },
+    },
+  });
+  s.commit(s.worktree, "mine\n", "fix: do it");
+  assert.equal(await s.go(), 0);
+  assert.doesNotMatch(s.logs.join("\n"), /CLEANUP_INCOMPLETE/);
+  assert.equal(existsSync(s.worktree), false);
+  assert.equal(spawnSync("git", ["rev-parse", "--verify", BRANCH], { cwd: s.main }).status, 128);
+});
+
+// fails if: the tolerance of the deleted branch hides a cleanup that really failed
+test("a remote that cannot be reached is still reported", async (t) => {
+  let s;
+  s = scene(t, {
+    gh: {
+      merge: () => {
+        renameSync(s.origin, `${s.origin}.gone`);
+        return { code: 0, out: "" };
+      },
+    },
+  });
+  s.commit(s.worktree, "mine\n", "fix: do it");
+  assert.equal(await s.go(), 0);
+  assert.match(s.logs.join("\n"), /CLEANUP_INCOMPLETE delete the remote branch/);
+});
+
+// fails if: a promotion reaches main without the whole suite on that commit, since a pull request shows no other trace
+test("a promotion needs the nightly run green on the commit, and is never merged", async (t) => {
+  for (const status of ["failure", "pending", "null", ""]) {
+    const refused = scene(t, { gh: { status } });
+    assert.equal(await refused.go("development"), 1, status);
+    assert.match(refused.logs.join("\n"), /PROMOTION_STOPPED .*nightly run/, status);
+    assert.equal(
+      refused.calls.some(([command, ...args]) => command === "gh" && args[1] === "create"),
+      false,
+      status,
+    );
+  }
+  const ready = scene(t);
+  assert.equal(await ready.go("development"), 0);
+  const asked = ready.calls.find(([command, ...args]) => command === "gh" && args[0] === "api");
+  assert.ok(asked.join(" ").includes('select(.context=="nightly")'), "local-ci does not stand in for it");
+  const create = ready.calls.find(([command, ...args]) => command === "gh" && args[1] === "create");
+  assert.deepEqual(create.slice(3, 7), ["--base", "main", "--head", "development"]);
+  assert.equal(mergeCalled(ready), false);
+  assert.deepEqual(ready.ranCi, []);
+  assert.match(ready.logs.join("\n"), /PROMOTION_READY/);
+  assert.equal(ready.cleaned(), false);
 });
 
 // fails if: uncommitted work goes unpublished and then gets removed, or the description is checked after the push

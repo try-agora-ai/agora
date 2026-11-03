@@ -36,7 +36,7 @@ Em 2026-10-31 PRs foram publicados sem passar pelo CI local, e a `development` p
 
 - Mais fácil: a regra deixa de depender de memória, e toda recusa diz o caminho certo.
 - Mais difícil: push com arquivo do diff sujo, ou de branch que não está no worktree, é recusado; um hook novo no Codex precisa de aprovação.
-- Proibido: `--no-verify`, desligar `core.hooksPath`, postar `local-ci` à mão, agente fazer merge ou abrir PR para a `main`.
+- Proibido: `--no-verify`, desligar `core.hooksPath`, postar `local-ci` ou `nightly` à mão, agente fazer merge ou abrir PR para a `main`.
 - **A guarda é trilho, não sandbox.** Ela lê o comando, sem executá-lo, e não acompanha variável. Merge com variável na forma direta é recusado (`gh pr merge "$PR"`, `$GH pr merge 5`, `gh api -X PUT repos/$REPO/pulls/5/merge`). Continuam fora, e a revisão é quem pega:
   - comando dentro de arquivo de script (`bash x.sh`), de propósito: é por script que o CI local publica;
   - texto levado ao shell por pipe (`echo '…' | bash`), variável com o comando (`$cmd`, `eval "$cmd"`, `gh pr $x 5`), `awk 'BEGIN{system(…)}'` e linguagem interpretada fora de `-c`/`-e`;
