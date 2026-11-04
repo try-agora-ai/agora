@@ -4,16 +4,16 @@ ALTER TABLE "room" ADD CONSTRAINT "room_kind_check" CHECK ("room"."kind" in ('ro
 ALTER TABLE "room" ADD CONSTRAINT "room_personal_not_default_check" CHECK (not ("room"."kind" = 'personal' and "room"."is_default"));--> statement-breakpoint
 ALTER TABLE "room" ADD CONSTRAINT "room_personal_not_archived_check" CHECK (not ("room"."kind" = 'personal' and "room"."archived_at" is not null));--> statement-breakpoint
 ALTER TABLE "room" ADD CONSTRAINT "room_deleted_personal_check" CHECK ("room"."deleted_at" is null or "room"."kind" = 'personal');--> statement-breakpoint
--- ADR-0086: a personal conversation has one member, the person who created it, as a plain member. This trigger refuses
--- a new row of room_member in it, and the next one a change of that row's role. Moving an existing row by changing its
--- user_id or room_id is not covered here: no code does it.
+-- ADR-0086: a personal conversation has one active member, its creator, as a plain member. ADR-0024 keeps removed
+-- participations: a return to the workspace creates a new row (#798). This trigger checks inserts, and the next one
+-- changes of role. Moving an existing row by changing user_id or room_id is not covered here: no code does it.
 CREATE FUNCTION "room_member_personal_owner_only"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
 	IF EXISTS (
 		SELECT 1 FROM "room"
 		WHERE "id" = NEW."room_id" AND "kind" = 'personal'
 			AND ("created_by" <> NEW."user_id" OR NEW."role" <> 'member'
-				OR EXISTS (SELECT 1 FROM "room_member" WHERE "room_id" = NEW."room_id"))
+				OR EXISTS (SELECT 1 FROM "room_member" WHERE "room_id" = NEW."room_id" AND "status" = 'active'))
 	) THEN
 		RAISE EXCEPTION 'a personal conversation has only its owner as a member'
 			USING ERRCODE = 'check_violation', CONSTRAINT = 'room_member_personal_owner_only';

@@ -6,8 +6,11 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { holdingWorkspace, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
+import { signIn } from "../../testing/sign-in.ts";
 import { createAgent } from "../agents/index.ts";
+import { invitePerson, resolveViewer } from "../identity/index.ts";
 import { entryAccess } from "../library/index.ts";
+import { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
 import { addRoomAgent } from "./add-room-agent.ts";
 import { addRoomMember } from "./add-room-member.ts";
 import { archiveRoom } from "./archive-room.ts";
@@ -28,6 +31,7 @@ import { listAllRooms } from "./list-all-rooms.ts";
 import { listRoomEvents } from "./list-room-events.ts";
 import { listRooms } from "./list-rooms.ts";
 import { postMessage } from "./post-message.ts";
+import { removeFromWorkspace } from "./remove-from-workspace.ts";
 import { removeRoomMember } from "./remove-room-member.ts";
 import { searchWork } from "./search-work.ts";
 
@@ -119,6 +123,97 @@ it("the owner creates, lists, opens, writes in, renames and deletes their conver
   const postedAfter = await postMessage(deps, bea, { roomId: id, eventId: randomUUID(), text: "Still here?" });
   expect(postedAfter).toEqual({ ok: false, error: { code: "room_not_found" } });
   expect((await listConversations(deps, bea, { limit: 10 })).conversations.map((c) => c.id)).not.toContain(id);
+});
+
+// fails if: returning through an invite leaves a person's conversations unreachable, restores deleted conversations
+// or ordinary Rooms, or lets another person read the conversations while their owner is away or after their return
+it("returning to the workspace restores only one's kept personal conversations, still private", async () => {
+  const deps = tickingDeps();
+  const { owner, member, outsider } = await people(deps);
+  const { auth: carl } = await personIn(deps, owner.workspaceId, cal, "member");
+  const first = await conversationOf(deps, member, "Kept first");
+  const second = await conversationOf(deps, member, "Kept second");
+  await post(deps, member, first, "Remember this");
+  const deleted = await conversationOf(deps, member, "Deleted");
+  expect(await deleteConversation(deps, member, { conversationId: deleted })).toEqual({ ok: true, value: undefined });
+  const team = await createRoom(deps, member, { name: "Team" });
+  if (!team.ok) throw new Error(team.error.code);
+
+  expect(await removeFromWorkspace(deps, owner, { userId: member.userId })).toEqual({ ok: true, value: null });
+  // Removed participations have no public reader: inspect their history to distinguish a new row from reactivation.
+  const participations = async () =>
+    (
+      await deps.db.$client.query(
+        "select id, status, removed_at from room_member where room_id = $1 order by created_at, id",
+        [first],
+      )
+    ).rows;
+  const removed = await participations();
+  expect(removed).toEqual([{ id: expect.any(String), status: "removed", removed_at: expect.any(Date) }]);
+  const notFound = { ok: false, error: { code: "conversation_not_found" } };
+  expect(await getConversation(deps, member, first)).toEqual(notFound);
+  expect((await listConversations(deps, member, { limit: 10 })).conversations).toEqual([]);
+  expect(await postMessage(deps, member, { roomId: first, eventId: randomUUID(), text: "Away" })).toEqual({
+    ok: false,
+    error: { code: "room_not_found" },
+  });
+  expect(await deps.roomReaders.read(deps, member, { roomId: first, after: 0 })).toEqual({
+    events: [],
+    ended: "not_a_member",
+    reading: false,
+  });
+  await expect(
+    deps.db.$client.query(
+      `insert into room_member (id, workspace_id, room_id, user_id, role, status, created_at)
+       values (gen_random_uuid(), $1, $2, $3, 'member', 'active', now())`,
+      [owner.workspaceId, first, carl.userId],
+    ),
+  ).rejects.toThrow(/only its owner/);
+
+  const privateToOthers = async () => {
+    for (const other of [owner, carl, outsider]) {
+      expect((await listConversations(deps, other, { limit: 10 })).conversations).toEqual([]);
+      for (const id of [first, second, deleted]) {
+        expect(await getConversation(deps, other, id)).toEqual(notFound);
+        expect(await listRoomEvents(deps, other, { roomId: id, limit: 50 })).toEqual({
+          ok: false,
+          error: { code: "room_not_found" },
+        });
+        expect(await deps.roomReaders.read(deps, other, { roomId: id, after: 0 })).toEqual({
+          events: [],
+          ended: "not_a_member",
+          reading: false,
+        });
+      }
+    }
+  };
+  await privateToOthers();
+
+  expect((await invitePerson(deps, owner, { email: bea.email })).ok).toBe(true);
+  const headers = await signIn(deps, "google", bea);
+  const viewer = await resolveViewer(deps, headers);
+  if (!viewer) throw new Error("not signed in");
+  expect(viewer.auth).toBe(null);
+  const token = new URL(deps.mailer.lastLinkTo(bea.email)).hash.replace(/^#token=/, "");
+  expect((await acceptInviteIntoDefaultRoom(deps, viewer, token, entryAccess)).ok).toBe(true);
+  const returned = (await resolveViewer(deps, headers))?.auth;
+  if (!returned) throw new Error("not in workspace after accepting the invite");
+
+  expect(await participations()).toEqual([removed[0], { id: expect.any(String), status: "active", removed_at: null }]);
+  expect((await listConversations(deps, returned, { limit: 10 })).conversations.map((c) => c.id)).toEqual([
+    second,
+    first,
+  ]);
+  expect(await getConversation(deps, returned, first)).toMatchObject({ ok: true, value: { title: "Kept first" } });
+  expect(await getConversation(deps, returned, second)).toMatchObject({ ok: true, value: { title: "Kept second" } });
+  const events = await listRoomEvents(deps, returned, { roomId: first, limit: 50 });
+  expect(
+    events.ok && events.value.events.filter((event) => event.type === "message.posted").map((e) => e.payload),
+  ).toEqual([{ text: "Remember this" }]);
+  expect((await post(deps, returned, first, "Back")).event.type).toBe("message.posted");
+  expect(await getConversation(deps, returned, deleted)).toEqual(notFound);
+  expect(await getRoom(deps, returned, team.value.id)).toEqual({ ok: false, error: { code: "room_not_found" } });
+  await privateToOthers();
 });
 
 // fails if: a person removed from the workspace while their conversation was being created still gets it

@@ -1,6 +1,7 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { holdActiveMembership } from "../identity/index.ts";
@@ -8,11 +9,12 @@ import { canChangeConversation, canJoin, canReadConversation, type JoinPerson } 
 import {
   type ConversationRow,
   listConversationsOfCaller,
+  lockConversationsOfCaller,
   markConversationDeleted,
   updateConversationTitle,
 } from "./conversations.repo.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
-import { insertMember, insertRoom } from "./rooms.repo.ts";
+import { findMembership, insertMember, insertRoom } from "./rooms.repo.ts";
 
 /**
  * ADR-0086: a conversation of the personal chat as its owner sees it. `title` is `null` until they give one. Its
@@ -88,6 +90,30 @@ export async function createConversation(
   if (!created.ok) return created;
   logConversation(deps, auth, "conversation created", created.value.id);
   return ok(toView(created.value));
+}
+
+/**
+ * #798: accepting an invite back restores the person's kept conversations in the acceptance's transaction. Their
+ * removed participations stay as history (ADR-0024); each return writes a new one, as creation does, under canJoin.
+ * `auth` is the person whose workspace membership the acceptance just wrote, under the workspace's lock.
+ */
+export async function restoreConversationsIn(tx: Tx, deps: Pick<Deps, "clock">, auth: AuthContext): Promise<void> {
+  for (const roomId of await lockConversationsOfCaller(tx, auth)) {
+    const decision = canJoin(
+      { ...ownerAsEntering(auth, true), membership: await findMembership(tx, auth, roomId, auth.userId) },
+      { workspaceId: auth.workspaceId, entryRequirement: [] },
+    );
+    if (!decision.allowed) throw new Error(`A returning person cannot enter their conversation: ${decision.reason}`);
+    const now = deps.clock.now();
+    await insertMember(tx, auth, {
+      id: uuidv7(now),
+      roomId,
+      userId: auth.userId,
+      role: "member",
+      status: "active",
+      createdAt: now,
+    });
+  }
 }
 
 /**

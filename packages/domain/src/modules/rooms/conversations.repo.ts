@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lt } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -34,6 +34,27 @@ export async function listConversationsOfCaller(
     )
     .orderBy(desc(room.id))
     .limit(page.limit);
+}
+
+/**
+ * #798: the returning person's own kept conversations, locked in id order before their new memberships are written.
+ * The caller already holds the workspace row (ADR-0026); deleted conversations never come back.
+ */
+export async function lockConversationsOfCaller(tx: Tx, auth: AuthContext): Promise<string[]> {
+  const rows = await tx
+    .select({ id: room.id })
+    .from(room)
+    .where(
+      and(
+        inWorkspace(room.workspaceId, auth),
+        eq(room.createdBy, auth.userId),
+        eq(room.kind, "personal"),
+        isNull(room.deletedAt),
+      ),
+    )
+    .orderBy(asc(room.id))
+    .for("update");
+  return rows.map((row) => row.id);
 }
 
 const keptConversation = (auth: AuthContext, conversationId: string) =>
