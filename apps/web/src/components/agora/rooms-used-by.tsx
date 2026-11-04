@@ -3,7 +3,8 @@ import { roomPath } from "@/lib/route.ts";
 import { LibraryEmpty } from "./library-empty.tsx";
 import { LoadError } from "./load-error.tsx";
 
-type Rooms = { rooms: Array<{ id: string; name: string }>; otherRooms: number };
+// #757: an agent's Room may say it is suspended there.
+type Rooms = { rooms: Array<{ id: string; name: string; suspended?: true }>; otherRooms: number };
 
 /** "1 other Room you're not in", "3 other Rooms you're not in": what Used by counts without naming. */
 const othersText = (count: number) => `${count} other ${count === 1 ? "Room" : "Rooms"} you're not in`;
@@ -51,6 +52,7 @@ export function RoomsUsedBy({
               >
                 <Hash aria-hidden className="size-4 text-muted-foreground" />
                 {room.name}
+                {room.suspended && <span className="text-muted-foreground"> · suspended</span>}
               </a>
             </li>
           ))}

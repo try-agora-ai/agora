@@ -55,3 +55,19 @@ it("the database keeps the rules of a personal conversation", () => {
     ]),
   );
 });
+
+// fails if: a migration renumbered after another branch's (as #757's 0049 after the 0048 of #756) keeps its old tag in
+// the journal, so `db:generate` and the snapshot test above read another order than the files
+it("the journal lists every migration by its file name, in order", () => {
+  const folder = new URL("../migrations/", import.meta.url);
+  const files = readdirSync(folder)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .map((file) => file.replace(/\.sql$/, ""));
+  const journal: { entries: Array<{ idx: number; tag: string }> } = JSON.parse(
+    readFileSync(new URL("meta/_journal.json", folder), "utf8"),
+  );
+
+  expect(journal.entries.map((entry) => entry.tag)).toEqual(files);
+  expect(journal.entries.map((entry) => entry.idx)).toEqual(files.map((_, index) => index));
+});

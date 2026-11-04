@@ -6,7 +6,7 @@ import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testin
 import { personIn } from "../../testing/people.ts";
 import { ATLAS, memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, refuseToolToken, toolServerFor } from "../../testing/tools.ts";
-import { createAgent } from "../agents/index.ts";
+import { createAgent, editAgent } from "../agents/index.ts";
 import { addRoomAgent } from "../rooms/index.ts";
 import { createCollection } from "./create-collection.ts";
 import { linkCollection } from "./link-collection.ts";
@@ -149,4 +149,27 @@ it("a Tool for a Collection applies in the Room only for an agent of it that kno
   expect(typeof both === "string" ? both : both.map((tool) => ({ ...tool, agents: tool.agents.sort() }))).toEqual([
     { name: "Linear", agents: ["Atlas", "Scout"], read: 0, needsApproval: 3, refusal: null },
   ]);
+});
+
+// fails if: a Tool of an agent suspended in the Room still shows in Room settings (#757, ADR-0082)
+it("a Tool of an agent suspended in the Room leaves Room settings until the agent is back", async () => {
+  const { deps, linear } = await withLinear();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const toolId = await linearTool(deps, owner, linear, { token: TOKEN });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
+  const member = await memberOfRoom(deps, owner, roomId, bea);
+  const pricing = await collectionOf(deps, owner, "Pricing");
+  const knowing = (collectionIds: string[]) =>
+    editAgent(deps, owner, agentId, { ...ATLAS, toolIds: [toolId], collectionIds });
+
+  // Bea does not read Pricing: Atlas is suspended in the Room.
+  expect((await knowing([pricing])).ok).toBe(true);
+  const suspended = summary(await listRoomSettingsTools(deps, owner, roomId));
+  expect((await knowing([])).ok).toBe(true);
+
+  expect(suspended).toEqual([]);
+  expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
+    { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: null },
+  ]);
+  expect(member.userId).not.toBe(owner.userId);
 });

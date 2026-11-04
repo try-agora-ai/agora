@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agora_core::config::{
-    Caller, Config, DEFAULT_MAX_DOCUMENT_TEXT_BYTES, DEFAULT_MAX_TABLE_ROWS, DEFAULT_QDRANT_CREATION_WAIT,
-    EmbedderChoice,
+    Caller, Config, DEFAULT_INDEX_SWEEP_GRACE, DEFAULT_INDEX_SWEEP_INTERVAL, DEFAULT_MAX_DOCUMENT_TEXT_BYTES,
+    DEFAULT_MAX_TABLE_ROWS, DEFAULT_QDRANT_CREATION_WAIT, EmbedderChoice,
 };
 use agora_core::embedder::{BoxFuture, EmbedError, Embedder, Embeddings, FakeEmbedder};
 use agora_core::service::Core;
@@ -48,6 +48,8 @@ pub struct TestCore {
     admin_url: String,
     qdrant_url: String,
     server: tokio::task::JoinHandle<()>,
+    /// #507: to run the sweep of the index by a direct call, without waiting for its period.
+    core: Arc<Core>,
 }
 
 #[derive(Clone, Copy)]
@@ -150,7 +152,7 @@ impl TestCore {
         let config = config(&database, &core_qdrant_url, &collection_prefix, options);
         let core = Arc::new(Core::start(&config, model).await.expect("start the core"));
         let collection = core.collection().to_string();
-        let app = agora_core::http::router(core, config.callers.clone());
+        let app = agora_core::http::router(Arc::clone(&core), config.callers.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("address"));
         let server = tokio::spawn(async move {
@@ -167,7 +169,13 @@ impl TestCore {
             admin_url,
             qdrant_url,
             server,
+            core,
         }
+    }
+
+    /// #507: one round of the sweep of the index, for what was recorded or left pending longer than `grace` ago.
+    pub async fn sweep(&self, grace: Duration) -> agora_core::service::Sweep {
+        self.core.sweep_index(grace).await.expect("sweep the index")
     }
 
     /// POSTs `body` with the caller's token and returns the status and the JSON body.
@@ -468,6 +476,8 @@ fn config(database: &str, qdrant_url: &str, collection_prefix: &str, options: Op
         max_table_rows: options.max_table_rows,
         qdrant_creation_wait: options.qdrant_creation_wait,
         embedder: EmbedderChoice::Fake,
+        index_sweep_interval: DEFAULT_INDEX_SWEEP_INTERVAL,
+        index_sweep_grace: DEFAULT_INDEX_SWEEP_GRACE,
     }
 }
 

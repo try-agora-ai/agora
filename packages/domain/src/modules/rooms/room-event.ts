@@ -19,6 +19,24 @@ type MemberAccessChange = {
   payload: { userId: string; name: string; collections: Array<{ collectionId: string; name: string }> };
 };
 
+/**
+ * #757 (ADR-0082): an agent suspended in the Room because these active members do not read these Collections it would
+ * bring, with their names when it happened; or back, once they do.
+ */
+type AgentAccessChange =
+  | {
+      type: "agent.suspended";
+      payload: {
+        agentId: string;
+        name: string;
+        collections: Array<{ collectionId: string; name: string }>;
+        userIds: string[];
+        /** Set as each person reads the event: how many of the Collections it does not name to them. */
+        hiddenCollectionCount?: number;
+      };
+    }
+  | { type: "agent.reinstated"; payload: { agentId: string; name: string } };
+
 /** Who a message mentions (#17), by id: an agent of the Room or a person of it. */
 export type Mention = { type: "agent" | "user"; id: string };
 /** Where a mention sits in the text, from `start` up to `end` (exclusive). */
@@ -216,6 +234,7 @@ type RoomEventBody =
     }
   | MemberChange
   | MemberAccessChange
+  | AgentAccessChange
   | AgentChange
   | CollectionChange
   | RoomRenamed

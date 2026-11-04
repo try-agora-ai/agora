@@ -4,6 +4,7 @@ import { baseName } from "./shell.mjs";
 // ADR-0087: a merge needs local-ci green on the exact head commit, and nothing reaches main without the founder.
 
 const PROJECT_PR = /github\.com\/try-agora-ai\/agora\/pull\//;
+const THIS_REPOSITORY = /(^|[/:])agora(\.git)?$/i;
 const STATUS_CONTEXT = "local-ci";
 const PRODUCTION = /^(prod|production)$/i;
 
@@ -150,6 +151,28 @@ function checkGhApi(args, cwd, ctx) {
   return null;
 }
 
+/**
+ * ADR-0087: the gate is this project's main; another repository's main follows that repository's own flow. Only a target
+ * known to be another repository is exempt, so a variable, a GH_REPO override or an unreadable origin is refused.
+ */
+function targetsAnotherRepository(command, selector, repos, cwd, ctx) {
+  const overrides = [...(command.assignments ?? []), ...command.words.map((word) => word.value)];
+  if (overrides.some((value) => /^GH_(REPO|HOST)=/.test(value))) return false;
+  // gh lets a PR's URL win over --repo and the directory.
+  if (selector?.dynamic) return false;
+  if (/^https?:/i.test(selector?.value ?? "")) return isAnotherRepository(selector.value.replace(/\/pull\/.*$/, ""));
+  // gh reads an empty --repo as no flag at all.
+  const named = repos.filter((repo) => repo.dynamic || repo.value !== "");
+  if (named.length > 0) return named.every((repo) => !repo.dynamic && isAnotherRepository(repo.value));
+  const origin = ctx.git(["remote", "get-url", "origin"], cwd);
+  return origin.status === 0 && isAnotherRepository(origin.stdout.trim());
+}
+
+function isAnotherRepository(target) {
+  const clean = target.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  return clean !== "" && !clean.includes("{}") && !THIS_REPOSITORY.test(clean);
+}
+
 export function checkGh(command, cwd, ctx) {
   const { words } = command;
   const dynamicProgram = words[0]?.dynamic && words[1]?.value === "pr" && words[2]?.value === "merge";
@@ -180,11 +203,14 @@ export function checkGh(command, cwd, ctx) {
   }
   if (group?.value !== "pr" || !action) return null;
   if (action.value === "create" || action.value === "edit") {
-    const { values, given } = readArgs(argsAfter(action), PR_BASE_VALUES);
+    const { values, given, positional } = readArgs(argsAfter(action), PR_BASE_VALUES);
     if (given("help", "h") || (action.value === "create" && given("dry-run"))) return null;
-    return values("B", "base").some((word) => word.value === "main")
-      ? { reason: "an agent cannot open or point a PR at main.", fix: MAIN_FIX }
-      : null;
+    if (!values("B", "base").some((word) => word.value === "main")) return null;
+    // Only what sits before the subcommand is a global flag: past it, `--body "-Rx"` is the PR's text.
+    const globalRepos = readArgs(after.slice(0, after.indexOf(action)), ["R", "repo"]).values("R", "repo");
+    const selector = action.value === "edit" ? positional[0] : undefined;
+    if (targetsAnotherRepository(command, selector, [...globalRepos, ...values("R", "repo")], cwd, ctx)) return null;
+    return { reason: "an agent cannot open or point a PR at main.", fix: MAIN_FIX };
   }
   if (action.value !== "merge") return null;
   const merge = readArgs(argsAfter(action), PR_MERGE_VALUES);

@@ -139,6 +139,11 @@ export const roomAgent = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    /**
+     * #757 (ADR-0082): when the agent was suspended in the Room, because a member does not read a Collection it knows.
+     * Set exactly when status is `suspended`.
+     */
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   },
   (table) => [
     foreignKey({
@@ -157,13 +162,15 @@ export const roomAgent = pgTable(
       columns: [table.workspaceId, table.addedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    // An agent is in a Room once at a time; a removed row stays beside the new one when it is added again.
+    // An agent is in a Room once at a time, active or suspended (#757); a removed row stays beside the new one when it
+    // is added again.
     uniqueIndex("room_agent_room_id_agent_id_active_key")
       .on(table.roomId, table.agentId)
-      .where(sql`${table.status} = 'active'`),
+      .where(sql`${table.status} in ('active', 'suspended')`),
     // The Rooms an agent is in, for the archive confirmation of the catalog.
     index("room_agent_workspace_id_agent_id_idx").on(table.workspaceId, table.agentId),
-    check("room_agent_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("room_agent_status_check", sql`${table.status} in ('active', 'suspended', 'removed')`),
+    check("room_agent_suspended_at_check", sql`(${table.status} = 'suspended') = (${table.suspendedAt} is not null)`),
     check("room_agent_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
 );

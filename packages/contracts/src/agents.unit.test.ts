@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { AgentAccessRequestBody, AgentAccessRequestResponse, AgentBody, AgentResponse } from "./agents.ts";
+import {
+  AgentAccessRequestBody,
+  AgentAccessRequestResponse,
+  AgentBody,
+  AgentResponse,
+  AgentRoomsResponse,
+} from "./agents.ts";
 
 const valid = { name: "Atlas", description: "Summarizes the Room", instructions: "Be brief.", model: "gpt-5" };
 
@@ -127,4 +133,14 @@ it("the answer to a request for an agent's Collections only counts them", () => 
   ).toBe(false);
   expect(AgentAccessRequestBody.safeParse({ eventId: "0199e5c2-7f3a-7b4c-8d5e-6f708192a756" }).success).toBe(true);
   expect(AgentAccessRequestBody.safeParse({ eventId: "not-a-uuid" }).success).toBe(false);
+});
+
+// fails if: an agent's Rooms refuse the mark of a Room where it is suspended, or take a mark of another value (#757)
+it.each([
+  [{ id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "Deals", suspended: true }, true],
+  [{ id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "Deals" }, true],
+  [{ id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "Deals", suspended: false }, false],
+  [{ name: "Deals", suspended: true }, false],
+])("an agent's Room %o is read: %s", (room, valid) => {
+  expect(AgentRoomsResponse.safeParse({ rooms: [room], otherRooms: 0 }).success).toBe(valid);
 });

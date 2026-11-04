@@ -15,6 +15,11 @@ type ToolInRoomFacts = {
   /** Whether the run's agent version was given the Tool (P8): choosing it grants nothing by itself. */
   agentHasTool: boolean;
   /**
+   * #757 (ADR-0082): `false` for a run of an agent suspended in the Room, which uses no Tool there. Absent outside a
+   * run, where only the Room's active agents are asked about.
+   */
+  agentActive?: boolean;
+  /**
    * #755 (ADR-0082): the Collections the agent reaches in the Room now: in a run, those its agent brought (and an
    * admin's links, until K6); outside a run, where no agent is asked about, every Collection of the Room.
    */
@@ -22,7 +27,13 @@ type ToolInRoomFacts = {
 };
 
 /** #422: why a Tool does not apply in a Room, in the order Room settings explains it; `null` when it does. */
-type ToolRefusalInRoom = "not_given" | "retired" | "needs_reconnecting" | "audience_not_in_room" | "no_own_account";
+type ToolRefusalInRoom =
+  | "agent_not_active"
+  | "not_given"
+  | "retired"
+  | "needs_reconnecting"
+  | "audience_not_in_room"
+  | "no_own_account";
 
 /**
  * #384 (P6, ADR-0064): a run may use a Tool in a Room when its agent version has it, it is active, its account does not
@@ -30,8 +41,14 @@ type ToolRefusalInRoom = "not_given" | "retired" | "needs_reconnecting" | "audie
  * personal Tool, in a run, also needs the account of who asked for it, connected and not refused; never the workspace's
  * nor another person's. #422: the reason when it may not, the one rule the run and Room settings both read.
  */
+// Outside a run, with no agent asked about, the agent's state is no reason.
+export function toolRefusalInRoom(
+  facts: Omit<ToolInRoomFacts, "agentActive">,
+): Exclude<ToolRefusalInRoom, "agent_not_active"> | null;
+export function toolRefusalInRoom(facts: ToolInRoomFacts): ToolRefusalInRoom | null;
 export function toolRefusalInRoom(facts: ToolInRoomFacts): ToolRefusalInRoom | null {
   const { tool } = facts;
+  if (facts.agentActive === false) return "agent_not_active";
   if (!facts.agentHasTool) return "not_given";
   if (tool.status !== "active") return "retired";
   if (tool.needsReconnecting) return "needs_reconnecting";

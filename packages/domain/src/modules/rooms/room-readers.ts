@@ -4,7 +4,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { decideRoomAccess } from "./require-room-access.ts";
 import type { RoomEvent } from "./room-event.ts";
-import { roomEventViews, type ToolAccountLabels } from "./room-event-view.ts";
+import { type ReadableCollections, roomEventViews, type ToolAccountLabels } from "./room-event-view.ts";
 import { type RoomLiveState, readRoomLiveState } from "./room-live.ts";
 import { findRoomWithMemberships, listEvents, type Membership, type RoomView } from "./rooms.repo.ts";
 
@@ -22,7 +22,10 @@ type RoomPage = { events: RoomEvent[]; ended?: RoomFollowEnd; reading: boolean }
 type LivePage = { state: RoomLiveState; ended?: RoomFollowEnd; reading: boolean };
 type LiveDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 
-type ReadDeps = Pick<Deps, "db" | "logger"> & { toolAccountLabels?: ToolAccountLabels };
+type ReadDeps = Pick<Deps, "db" | "logger"> & {
+  toolAccountLabels?: ToolAccountLabels;
+  readableCollections?: ReadableCollections;
+};
 
 /**
  * The readers of the Rooms followed on this instance (#517): the follows of a Room that ask for the page after the
@@ -137,6 +140,7 @@ export function createRoomReaders(): RoomReaders {
       roomId,
       cut === -1 ? events : events.slice(0, cut),
       one.deps.toolAccountLabels,
+      one.deps.readableCollections,
     );
     return cut === -1 ? { events: visible, reading } : { events: visible, ended: "suspended", reading };
   }

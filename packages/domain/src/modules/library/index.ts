@@ -50,6 +50,7 @@ export {
   listOwnToolAccountViews,
   startOwnToolAccount,
 } from "./own-tool-accounts.ts";
+export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { removeConnection } from "./remove-connection.ts";
