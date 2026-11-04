@@ -1,6 +1,6 @@
 # ADR-0090: A volta ao workspace cria uma nova participação nas conversas pessoais mantidas
 
-Status: proposta
+Status: aceita (2026-11-04)
 Data: 2026-11-04
 Origem: #798, decisão do fundador de 2026-11-04
 

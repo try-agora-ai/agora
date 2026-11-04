@@ -108,4 +108,4 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0087](0087-portoes-em-git-hook-e-guarda-compartilhada-entre-harnesses.md) | O que precisa valer sempre fica em git hook e numa guarda de comandos compartilhada entre Claude Code e Codex; merge só com `local-ci` verde no commit exato, e só o fundador aprova a `main` | aceita (2026-11-03) | 2026-11-03 |
 | [0088](0088-testes-compartilham-o-worker-entre-arquivos.md) | Os testes compartilham o worker entre arquivos | aceita (2026-11-03) | 2026-11-03 |
 | [0089](0089-remove-pre-launch-wcag-compliance-checks.md) | As verificações de conformidade WCAG saem antes do lançamento | aceita | 2026-11-04 |
-| [0090](0090-personal-conversation-membership-on-workspace-return.md) | A volta ao workspace cria uma nova participação nas conversas pessoais mantidas | proposta | 2026-11-04 |
+| [0090](0090-personal-conversation-membership-on-workspace-return.md) | A volta ao workspace cria uma nova participação nas conversas pessoais mantidas | aceita (2026-11-04) | 2026-11-04 |
