@@ -375,6 +375,7 @@ for (const [command, ctx] of [
   ["gh -R try-agora-ai/website pr create --base main --title x", context()],
   ["gh pr edit 5 --base main --repo try-agora-ai/website", context()],
   ["gh pr create --base main --title x", withOrigin(WEBSITE)],
+  ["gh pr edit https://github.com/try-agora-ai/website/pull/5 --base main", withOrigin(WEBSITE)],
 ]) {
   test(`allows a PR at another repository's main: ${command}`, () => {
     assert.equal(evaluateCommand(command, ctx), null);
@@ -388,6 +389,25 @@ for (const [command, ctx] of [
   ["GH_REPO=try-agora-ai/agora gh pr create --base main --title x", withOrigin(WEBSITE)],
   ["env GH_REPO=try-agora-ai/agora gh pr create --base main --title x", withOrigin(WEBSITE)],
   ["gh pr create --base main --title x", withOrigin(THIS_PROJECT)],
+  ["gh pr edit https://github.com/try-agora-ai/agora/pull/5 --base main", withOrigin(WEBSITE)],
+  [
+    "gh pr edit https://github.com/try-agora-ai/agora/pull/5 --base main --repo try-agora-ai/website",
+    withOrigin(WEBSITE),
+  ],
+  ['gh pr edit "$PR" --base main', withOrigin(WEBSITE)],
+  ['gh pr create --base main --title x --body "-Remove the old flow"', withOrigin(THIS_PROJECT)],
+  ['gh pr create --base main --title x --body "--repo=try-agora-ai/website"', withOrigin(THIS_PROJECT)],
+  ['gh pr edit 5 --base main --title "--repo=x"', withOrigin(THIS_PROJECT)],
+  ["gh pr create --base main --repo=", withOrigin(THIS_PROJECT)],
+  ['gh pr create --base main -R ""', withOrigin(THIS_PROJECT)],
+  ["gh --repo= pr create --base main", withOrigin(THIS_PROJECT)],
+  ["gh pr create --base main --title x --repo", withOrigin(THIS_PROJECT)],
+  ["echo try-agora-ai/agora | xargs -I{} gh pr create --base main --repo {}", withOrigin(WEBSITE)],
+  ["gh pr create --base main --repo=try-agora-ai/agora", withOrigin(WEBSITE)],
+  ["gh pr create --base main -Rtry-agora-ai/agora", withOrigin(WEBSITE)],
+  ["gh pr create --base main --repo TRY-AGORA-AI/AGORA", withOrigin(WEBSITE)],
+  ["gh pr create --base main --repo https://github.com/try-agora-ai/agora//", withOrigin(WEBSITE)],
+  ["gh pr create --base main --repo https://github.com/try-agora-ai/agora?x=1", withOrigin(WEBSITE)],
   ["gh pr create --base main --title x", context()],
 ]) {
   test(`refuses a PR at this project's main, or at one it cannot tell apart: ${command}`, () => {
