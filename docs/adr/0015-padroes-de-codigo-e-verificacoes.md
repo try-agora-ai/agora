@@ -1,7 +1,7 @@
 # ADR-0015: Os padrões de código são impostos por verificações que falham, e o código é escrito em inglês
 
 Status: aceita; skills podem ser em inglês ou português (ADR-0018); o catálogo de versões passou para `workspaces.catalog` do `package.json`, sem modo estrito, que o `check:deps` cobre, e os comandos são `bun run <script>` (ADR-0019); parte de "O que os checks não barram" passou a ser barrada pelos checks (ADR-0039)
-Data: 2026-10-11
+Data: 2026-10-11; retirada das verificações WCAG aprovada em 2026-11-04 (#835)
 Origem: #41 (pedido do fundador, antes do primeiro código de produto)
 
 ## Contexto
@@ -17,6 +17,7 @@ Quem escreve o código é, na maior parte, um agente. Os defeitos medidos nesse 
 - **Fronteiras.** Um módulo de `packages/domain/src/modules/<a>` só importa outro pelo `index.ts` dele; `platform/` e `ports/` não importam módulos. Sem ciclo de import e sem dependência não declarada.
 - **Código morto.** Arquivo, export e dependência sem uso falham. Vale para tudo, inclusive a API pública dos pacotes (decisão do fundador no #41): nada é exportado "para depois"; o item público nasce no pull request em que ganha o primeiro uso.
 - **Testes protegidos.** Apagar arquivo de teste (`*.test.*` e `*.spec.*`), remover caso de teste ou reduzir asserções falha, salvo com a linha `Testes alterados: <motivo>` na descrição do pull request. Teste desligado não tem exceção: `it.todo`, `skipIf`, `runIf`, `fails`, `fixme`, `xit` e as opções `skip` e `todo` do `node:test` falham sempre, como o `.skip` e o `.only`.
+- **Conformidade WCAG antes do lançamento (#835).** Decisão do fundador em 2026-11-04: "quero tirar essas regras de wcag ai vamos manter do jeito que ta tamo com muita regra pra quem ainda nem lançou". Saem as análises do axe e as asserções de ratios de contraste dos testes e roteiros de auditoria. O visual atual permanece, assim como os testes de produto: superfície warm, foco visível, reflow a 320 px, drawer, título da página e comportamento por teclado. As regras de acessibilidade do preset `recommended` do Biome permanecem ativas; qualquer alteração nelas depende de outra decisão do fundador. A #480, que propunha axe nas jornadas, fica obsoleta.
 - **Linha de justificativa.** `Testes alterados:` e `Dependência nova:` só valem à vista de quem lê a página do pull request: fora de comentário HTML, no começo da linha (pode ser item de lista) e com um motivo de pelo menos três palavras que não sejam enchimento ("ajuste necessário" não vale).
 - **Dependência nova.** Acrescentar dependência a qualquer `package.json` falha, salvo com uma linha `Dependência nova: <pacote> — <motivo>` por pacote.
 - **Versões num lugar só.** Toda versão fica no catálogo de `pnpm-workspace.yaml` (`catalogMode: strict`); o `package.json` escreve `catalog:`.
@@ -51,6 +52,7 @@ Quem escreve o código é, na maior parte, um agente. Os defeitos medidos nesse 
 
 Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo revisor (`docs/REVIEW.md`), não pela máquina.
 
+- **Conformidade WCAG.** Os checks não certificam conformidade WCAG nem impõem ratios de contraste. Os testes de produto e as regras estáticas de acessibilidade do Biome continuam, sem equivaler a uma auditoria de conformidade.
 - **`any` implícito.** `const u: User = JSON.parse(t)`, função genérica `parse<T>()`, type guard que mente e `@ts-expect-error` passam.
 - **Erro engolido.** `catch { void 0 }` e `.catch(() => undefined)` passam. O check só vê o `catch` vazio e o que só tem comentário.
 - **Promise solta de biblioteca.** O Biome só reconhece promise de código nosso e de globais (`fetch`, `Promise.resolve`). Passam sem aviso: consulta Drizzle sem `await` (ela simplesmente não roda), `readFile()` de `node:fs/promises`, `app.request()` do Hono, `setTimeout(fnAssíncrona)` e `void` diante de uma promise.
@@ -75,6 +77,7 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 | `catch` só com comentário; teste desligado (`todo`, `skipIf`, `runIf`, `fails`, `fixme`, `xit`, opções `skip` e `todo`) | `pnpm check:patterns` (`scripts/check-code-patterns.mjs`, com teste). `.skip` e `.only`: `pnpm lint` (`noSkippedTests`, `noFocusedTests`) |
 | `process.env` só na configuração; sem import de `node:process` | `pnpm lint`: `noProcessEnv`, com as exceções em `overrides` do `biome.json`, e `noRestrictedImports` |
 | Sem ciclo e sem dependência não declarada | `pnpm lint`: `noImportCycles`, `noUndeclaredDependencies` |
+| Acessibilidade estática no código, sem auditoria WCAG ou ratios de contraste (#835) | `bun run lint`: regras a11y do preset `recommended` do Biome; testes de foco, superfície e comportamento continuam |
 | Nada em modo de aviso | `pnpm lint` roda `biome ci --error-on-warnings` |
 | Fronteira entre módulos do domínio; import relativo que cai em outro pacote | `pnpm check:boundaries` (`scripts/check-boundaries.mjs`, com teste) |
 | Fronteiras entre pacotes (lista de permissão por pacote e por campo, `devDependencies` inclusive) e catálogo de versões | `pnpm check:deps` (`scripts/check-deps.mjs`, com teste) |
