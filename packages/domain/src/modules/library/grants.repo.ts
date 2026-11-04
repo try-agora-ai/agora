@@ -96,28 +96,37 @@ export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId
 }
 
 /**
- * #757 (ADR-0054): a change of a person's grant, which may bring an agent back: every active grant of the person, and
- * those of `userIds` to `collectionIds`, `FOR UPDATE` in one call, by id. In two calls, this one's person first, a grant to another person of
- * the same Rooms would hold theirs and ask for these.
+ * ADR-0091: one pass by id, taking the recipient's active grants for update and the other members' grants for share.
+ * Taking a reader's grants for update can deadlock with their edit in a disjoint Room: it already holds those for
+ * share before reading the recipient's. The Collection locks protect the set of third-party grants read here.
  */
 export async function lockGrantsForChange(
   tx: Tx,
   auth: AuthContext,
   input: { userId: string; collectionIds: readonly string[]; userIds: readonly string[] },
 ): Promise<void> {
-  await lockGrants(
-    tx,
-    or(
-      ofPerson(auth, input.userId),
-      and(
-        inWorkspace(collectionGrant.workspaceId, auth),
-        isActive,
-        inArray(collectionGrant.collectionId, [...input.collectionIds]),
-        inArray(collectionGrant.userId, [...input.userIds]),
+  const grants = await tx
+    .select({ id: collectionGrant.id, userId: collectionGrant.userId })
+    .from(collectionGrant)
+    .where(
+      or(
+        ofPerson(auth, input.userId),
+        and(
+          inWorkspace(collectionGrant.workspaceId, auth),
+          isActive,
+          inArray(collectionGrant.collectionId, [...input.collectionIds]),
+          inArray(collectionGrant.userId, [...input.userIds]),
+        ),
       ),
-    ),
-    "update",
-  );
+    )
+    .orderBy(asc(collectionGrant.id));
+  for (const grant of grants) {
+    await lockGrants(
+      tx,
+      and(inWorkspace(collectionGrant.workspaceId, auth), isActive, eq(collectionGrant.id, grant.id)),
+      grant.userId === input.userId ? "update" : "share",
+    );
+  }
 }
 
 /**

@@ -8,7 +8,7 @@ import { holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { archiveAgent, createAgent, editAgent } from "../agents/index.ts";
+import { archiveAgent, createAgent, editAgent, restoreAgent } from "../agents/index.ts";
 import { findActiveRoles } from "../identity/index.ts";
 import { missingCollections } from "../policy/index.ts";
 import {
@@ -30,6 +30,7 @@ import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { findGrantedCollectionIds } from "./grants.repo.ts";
 import { readableCollections } from "./readable-collections.ts";
+import { removeCollection } from "./remove-collection.ts";
 import { renameCollection } from "./rename-collection.ts";
 import { requestAgentAccess } from "./request-agent-access.ts";
 import { revokeAccess } from "./revoke-access.ts";
@@ -125,6 +126,51 @@ const grant = (deps: TestDeps, owner: AuthContext, collectionId: string, person:
 
 const leaves = (deps: TestDeps, person: AuthContext, roomId: string) =>
   removeRoomMember(deps, person, { roomId, eventId: randomUUID(), userId: person.userId }, agentReturns);
+
+// fails if: removed knowledge is brought back, or still prevents the restored agent from returning without its grants
+it.each([true, false])(
+  "a restored agent ignores knowledge removed while archived (old grants: %s)",
+  async (oldGrants) => {
+    const deps = newDeps();
+    const { owner, member, other, pricing, agentId, deals } = await suspendedInDeals(deps);
+    const retired = await collectionOf(deps, owner, "Retired knowledge");
+    expect((await knowing(deps, owner, agentId, [pricing, retired])).ok).toBe(true);
+    if (oldGrants) {
+      await grant(deps, owner, retired, member);
+      await grant(deps, owner, retired, other);
+    }
+    expect((await archiveAgent(deps, owner, agentId)).ok).toBe(true);
+    expect((await removeCollection(deps, owner, retired)).ok).toBe(true);
+    expect((await restoreAgent(deps, owner, agentId, {})).ok).toBe(true);
+    const seq = await lastSeq(deps, owner, deals);
+
+    await grant(deps, owner, pricing, member);
+    await grant(deps, owner, pricing, other);
+
+    expect(await findRoomAgentStatus(deps.db, owner, deals, agentId)).toBe("active");
+    expect(await collectionsIn(deps, owner, deals)).toEqual([pricing]);
+    expect(await eventsAfter(deps, owner, deals, seq)).toEqual([
+      ["agent.reinstated", "Atlas", { type: "user", id: owner.userId }],
+      ["collection.added", "Pricing", agentId],
+    ]);
+    const newcomer = (await personIn(deps, owner.workspaceId, bob, "member")).auth;
+    await grant(deps, owner, pricing, newcomer);
+    expect(
+      (
+        await addRoomMember(
+          deps,
+          owner,
+          {
+            roomId: deals,
+            eventId: randomUUID(),
+            userId: newcomer.userId,
+          },
+          entryAccess,
+        )
+      ).ok,
+    ).toBe(true);
+  },
+);
 
 // fails if: changes without a Room-lock callback cease to work when preparing a Collection change
 it("renaming a Collection still works without preparing a Room return", async () => {
@@ -406,9 +452,9 @@ it("two grants that each complete a Room finish, with no deadlock", async () => 
   for (const roomId of rooms) expect(await findRoomAgentStatus(deps.db, owner, roomId, agentId)).toBe("active");
 });
 
-// fails if: the return takes the grants in more than one call, or out of id order: it would hold one while a change of
+// fails if: the return takes the recipient's grants before the others, or out of id order: it would hold one while a change of
 // another of the same person's waited for it, and that change waits for the one it holds
-it("a grant takes every grant it reads for a return in one call, by id", async () => {
+it("a grant takes every grant it reads for a return in one ordered pass", async () => {
   const deps = newDeps();
   const { owner, member, other, sales, pricing, deals, agentId } = await suspendedInDeals(deps);
   await grant(deps, owner, sales, other);
@@ -641,6 +687,36 @@ async function holdingCollection<T>(collectionId: string, race: () => Promise<T>
     holder.release();
   }
 }
+
+// fails if: the mixed-mode pass takes the recipient's grants for share, allowing concurrent changes to upgrade them
+it("a grant reserves its recipient's grants for update before reading a third party's newer grant", async () => {
+  const deps = newDeps();
+  const { owner, member, other, sales, pricing, deals, agentId } = await suspendedInDeals(deps);
+  await grant(deps, owner, sales, member);
+  await grant(deps, owner, pricing, other);
+  const { rows } = await testWorker().db.$client.query<{ id: string }>(
+    "select id from collection_grant where workspace_id = $1 and status = 'active' order by id",
+    [owner.workspaceId],
+  );
+  const own = rows[0]?.id;
+  const thirdParty = rows[1]?.id;
+  if (!own || !thirdParty) throw new Error("missing grants");
+  const holder = await testWorker().db.$client.connect();
+  let granting: { pending: ReturnType<typeof grantAccess> };
+  let ownReadable: boolean;
+  try {
+    await holder.query("begin");
+    await holder.query("select id from collection_grant where id = $1 for update", [thirdParty]);
+    granting = await startAndWait(1, () => grant(deps, owner, pricing, member));
+    ownReadable = await isFree("collection_grant", own, "share");
+  } finally {
+    await holder.query("rollback");
+    holder.release();
+  }
+  expect((await granting.pending).ok).toBe(true);
+  expect(ownReadable).toBe(false);
+  expect(await findRoomAgentStatus(deps.db, owner, deals, agentId)).toBe("active");
+});
 
 // fails if: a grant of a Collection no waiting agent knows waits for that agent's Room
 it("a grant of what no suspended agent knows does not hold the Room", async () => {
