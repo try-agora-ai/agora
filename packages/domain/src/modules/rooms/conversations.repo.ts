@@ -40,9 +40,9 @@ export async function listConversationsOfCaller(
  * #798: the returning person's own kept conversations, locked in id order before their new memberships are written.
  * The caller already holds the workspace row (ADR-0026); deleted conversations never come back.
  */
-export async function lockConversationsOfCaller(tx: Tx, auth: AuthContext): Promise<string[]> {
-  const rows = await tx
-    .select({ id: room.id })
+export async function lockConversationsOfCaller(tx: Tx, auth: AuthContext): Promise<ConversationRow[]> {
+  return tx
+    .select({ id: room.id, name: room.name, createdAt: room.createdAt })
     .from(room)
     .where(
       and(
@@ -54,7 +54,6 @@ export async function lockConversationsOfCaller(tx: Tx, auth: AuthContext): Prom
     )
     .orderBy(asc(room.id))
     .for("update");
-  return rows.map((row) => row.id);
 }
 
 const keptConversation = (auth: AuthContext, conversationId: string) =>

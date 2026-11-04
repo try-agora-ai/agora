@@ -14,7 +14,7 @@ import {
   updateConversationTitle,
 } from "./conversations.repo.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
-import { findMembership, insertMember, insertRoom } from "./rooms.repo.ts";
+import { insertMember, insertRoom } from "./rooms.repo.ts";
 
 /**
  * ADR-0086: a conversation of the personal chat as its owner sees it. `title` is `null` until they give one. Its
@@ -50,6 +50,33 @@ function logConversation(deps: Pick<Deps, "logger">, auth: AuthContext, message:
 }
 
 /**
+ * ADR-0086, #798: the same entry for a new conversation and a return. Creation has no prior participation; return
+ * keeps the removed ones (ADR-0024). Hold the workspace before creating or entering the conversation (ADR-0026).
+ */
+async function enterConversationIn(
+  tx: Tx,
+  auth: AuthContext,
+  now: Date,
+  conversation: () => Promise<ConversationRow>,
+): Promise<Result<ConversationRow, { code: "not_in_workspace" }>> {
+  const entry = canJoin(ownerAsEntering(auth, await holdActiveMembership(tx, auth, auth.userId)), {
+    workspaceId: auth.workspaceId,
+    entryRequirement: [],
+  });
+  if (!entry.allowed) return err({ code: "not_in_workspace" });
+  const row = await conversation();
+  await insertMember(tx, auth, {
+    id: uuidv7(now),
+    roomId: row.id,
+    userId: auth.userId,
+    role: "member",
+    status: "active",
+    createdAt: now,
+  });
+  return ok(row);
+}
+
+/**
  * ADR-0086: any person of the workspace starts a conversation of their personal chat, of which they are the one
  * member, as a plain member: no admin powers of a Room. That they are still in the workspace is read in the same
  * transaction, holding the workspace row (ADR-0026), as when creating a Room. The title, when given, comes checked
@@ -61,31 +88,15 @@ export async function createConversation(
   input: { title?: string | undefined },
 ): Promise<Result<ConversationView, { code: "not_in_workspace" }>> {
   const now = deps.clock.now();
-  const created = await deps.db.transaction(
-    async (tx): Promise<Result<ConversationRow, { code: "not_in_workspace" }>> => {
-      // Every entry into a Room goes through canJoin (#14), a conversation's owner's too: nothing of a conversation can
-      // refuse them yet, but a rule added there later covers this path without anyone remembering it.
-      const entry = canJoin(ownerAsEntering(auth, await holdActiveMembership(tx, auth, auth.userId)), {
-        workspaceId: auth.workspaceId,
-        entryRequirement: [],
-      });
-      if (!entry.allowed) return err({ code: "not_in_workspace" });
-      const row = await insertRoom(tx, auth, {
+  const created = await deps.db.transaction((tx) =>
+    enterConversationIn(tx, auth, now, () =>
+      insertRoom(tx, auth, {
         id: uuidv7(now),
         name: input.title ?? "",
         createdAt: now,
         kind: "personal",
-      });
-      await insertMember(tx, auth, {
-        id: uuidv7(now),
-        roomId: row.id,
-        userId: auth.userId,
-        role: "member",
-        status: "active",
-        createdAt: now,
-      });
-      return ok(row);
-    },
+      }),
+    ),
   );
   if (!created.ok) return created;
   logConversation(deps, auth, "conversation created", created.value.id);
@@ -98,21 +109,10 @@ export async function createConversation(
  * `auth` is the person whose workspace membership the acceptance just wrote, under the workspace's lock.
  */
 export async function restoreConversationsIn(tx: Tx, deps: Pick<Deps, "clock">, auth: AuthContext): Promise<void> {
-  for (const roomId of await lockConversationsOfCaller(tx, auth)) {
-    const decision = canJoin(
-      { ...ownerAsEntering(auth, true), membership: await findMembership(tx, auth, roomId, auth.userId) },
-      { workspaceId: auth.workspaceId, entryRequirement: [] },
-    );
-    if (!decision.allowed) throw new Error(`A returning person cannot enter their conversation: ${decision.reason}`);
-    const now = deps.clock.now();
-    await insertMember(tx, auth, {
-      id: uuidv7(now),
-      roomId,
-      userId: auth.userId,
-      role: "member",
-      status: "active",
-      createdAt: now,
-    });
+  for (const row of await lockConversationsOfCaller(tx, auth)) {
+    const entered = await enterConversationIn(tx, auth, deps.clock.now(), async () => row);
+    // The acceptance must roll back too; the shared entry owns the refusal.
+    if (!entered.ok) throw entered.error;
   }
 }
 
