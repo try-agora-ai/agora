@@ -152,6 +152,21 @@ test("tests select only what they exercise", () => {
   lacks(["e2e/gone-long-ago.spec.ts"], "e2e");
 });
 
+// fails if: selecting the permissions journey leaves out the Library journey that connects its sources
+// (#839 failed with "No connections yet" when the path-selected plan omitted that prerequisite)
+test("the permissions journey includes the Library journey that connects its sources", () => {
+  assert.deepEqual(e2eOf(["e2e/permissoes-e-gate.spec.ts"]), ["library-na-room.spec.ts", "permissoes-e-gate.spec.ts"]);
+  for (const files of [
+    ["packages/domain/src/modules/policy/can-read-room.ts"],
+    ["e2e/permissoes-e-gate.spec.ts", "e2e/library-na-room.spec.ts"],
+  ]) {
+    const specs = e2eOf(files);
+    assert.ok(specs.includes("permissoes-e-gate.spec.ts"));
+    assert.equal(specs.filter((spec) => spec === "library-na-room.spec.ts").length, 1);
+    assert.ok(specs.indexOf("library-na-room.spec.ts") < specs.indexOf("permissoes-e-gate.spec.ts"));
+  }
+});
+
 // fails if: a shared helper runs journeys that do not use it, or misses one that does, also through another helper
 test("a helper selects the journeys that import it", () => {
   const specs = e2eOf(["e2e/support/linear-tool.ts"]);
