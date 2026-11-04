@@ -150,6 +150,7 @@ it.each([
     const deps = tickingDeps();
     const { owner, member, outsider } = await people(deps, defaultRoom);
     const { auth: carl } = await personIn(deps, owner.workspaceId, cal, "member");
+    const carlsConversation = await conversationOf(deps, carl, "Carl's conversation");
     const first = await conversationOf(deps, member, "Kept first");
     const second = await conversationOf(deps, member, "Kept second");
     await post(deps, member, first, "Remember this");
@@ -160,15 +161,17 @@ it.each([
 
     expect(await removeFromWorkspace(deps, owner, { userId: member.userId })).toEqual({ ok: true, value: null });
     // Removed participations have no public reader: inspect their history to distinguish a new row from reactivation.
-    const participations = async () =>
+    const participations = async (roomId = first) =>
       (
         await deps.db.$client.query(
           "select id, status, removed_at from room_member where room_id = $1 order by created_at, id",
-          [first],
+          [roomId],
         )
       ).rows;
     const removed = await participations();
     expect(removed).toEqual([{ id: expect.any(String), status: "removed", removed_at: expect.any(Date) }]);
+    const carlsParticipation = await participations(carlsConversation);
+    expect(carlsParticipation).toEqual([{ id: expect.any(String), status: "active", removed_at: null }]);
     const notFound = { ok: false, error: { code: "conversation_not_found" } };
     expect(await getConversation(deps, member, first)).toEqual(notFound);
     expect((await listConversations(deps, member, { limit: 10 })).conversations).toEqual([]);
@@ -191,7 +194,9 @@ it.each([
 
     const privateToOthers = async () => {
       for (const other of [owner, carl, outsider]) {
-        expect((await listConversations(deps, other, { limit: 10 })).conversations).toEqual([]);
+        expect((await listConversations(deps, other, { limit: 10 })).conversations.map((c) => c.id)).toEqual(
+          other === carl ? [carlsConversation] : [],
+        );
         for (const id of [first, second, deleted]) {
           expect(await getConversation(deps, other, id)).toEqual(notFound);
           expect(await listRoomEvents(deps, other, { roomId: id, limit: 50 })).toEqual({
@@ -214,7 +219,7 @@ it.each([
     if (!viewer) throw new Error("not signed in");
     expect(viewer.auth).toBe(null);
     const token = new URL(deps.mailer.lastLinkTo(bea.email)).hash.replace(/^#token=/, "");
-    expect((await acceptInviteIntoDefaultRoom(deps, viewer, token, entryAccess)).ok).toBe(true);
+    await expect(acceptInviteIntoDefaultRoom(deps, viewer, token, entryAccess)).resolves.toMatchObject({ ok: true });
     const returned = (await resolveViewer(deps, headers))?.auth;
     if (!returned) throw new Error("not in workspace after accepting the invite");
 
@@ -234,11 +239,50 @@ it.each([
     ).toEqual([{ text: "Remember this" }]);
     expect((await post(deps, returned, first, "Back")).event.type).toBe("message.posted");
     expect(await getConversation(deps, returned, deleted)).toEqual(notFound);
+    expect((await participations(deleted)).map((participation) => participation.status)).toEqual(["removed"]);
+    expect(await participations(carlsConversation)).toEqual(carlsParticipation);
     expect((await listRooms(deps, returned)).map((room) => room.name)).toEqual(defaultRoom ? ["General"] : []);
     expect(await getRoom(deps, returned, team.value.id)).toEqual({ ok: false, error: { code: "room_not_found" } });
     await privateToOthers();
   },
 );
+
+// fails if: returning to one workspace restores the same person's conversations in another workspace
+it("returning after another workspace restores only the conversations of the workspace being joined", async () => {
+  const deps = tickingDeps();
+  const { owner, member, outsider } = await people(deps);
+  const acme = await conversationOf(deps, member, "Acme conversation");
+  const joinThroughInvite = async (inviter: AuthContext) => {
+    expect((await invitePerson(deps, inviter, { email: bea.email })).ok).toBe(true);
+    const headers = await signIn(deps, "google", bea);
+    const viewer = await resolveViewer(deps, headers);
+    if (!viewer) throw new Error("not signed in");
+    expect(viewer.auth).toBe(null);
+    const token = new URL(deps.mailer.lastLinkTo(bea.email)).hash.replace(/^#token=/, "");
+    await expect(acceptInviteIntoDefaultRoom(deps, viewer, token, entryAccess)).resolves.toMatchObject({ ok: true });
+    const auth = (await resolveViewer(deps, headers))?.auth;
+    if (!auth) throw new Error("not in workspace after accepting the invite");
+    expect(auth).toEqual({ userId: member.userId, workspaceId: inviter.workspaceId, role: "member" });
+    return auth;
+  };
+
+  expect(await removeFromWorkspace(deps, owner, { userId: member.userId })).toEqual({ ok: true, value: null });
+  const inGlobex = await joinThroughInvite(outsider);
+  expect((await listConversations(deps, inGlobex, { limit: 10 })).conversations).toEqual([]);
+  expect(await getConversation(deps, inGlobex, acme)).toEqual({ ok: false, error: { code: "conversation_not_found" } });
+  const globex = await conversationOf(deps, inGlobex, "Globex conversation");
+  expect(await removeFromWorkspace(deps, outsider, { userId: member.userId })).toEqual({ ok: true, value: null });
+
+  const inAcme = await joinThroughInvite(owner);
+  expect((await listConversations(deps, inAcme, { limit: 10 })).conversations.map((c) => c.id)).toEqual([acme]);
+  expect(await getConversation(deps, inAcme, globex)).toEqual({ ok: false, error: { code: "conversation_not_found" } });
+  // The public reader hides removed history; assert the other workspace's participation stays removed too.
+  const { rows } = await deps.db.$client.query(
+    "select user_id, status from room_member where workspace_id = $1 and room_id = $2 order by created_at, id",
+    [outsider.workspaceId, globex],
+  );
+  expect(rows).toEqual([{ user_id: member.userId, status: "removed" }]);
+});
 
 // fails if: restoring conversations without rejoining the workspace swallows the entry refusal or creates access
 it("restoring a removed person's conversations refuses entry and creates no active participation", async () => {
