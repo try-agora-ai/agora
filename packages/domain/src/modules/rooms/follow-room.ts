@@ -7,7 +7,7 @@ import { openRoomForReading } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
-import type { ToolAccountLabels } from "./room-event-view.ts";
+import type { ReadableCollections, ToolAccountLabels } from "./room-event-view.ts";
 import { enterPresence, leavePresence, type RoomLiveState, roomLiveChannel } from "./room-live.ts";
 import { ROOM_PAGE, type RoomFollowEnd } from "./room-readers.ts";
 import { findLastSeq } from "./rooms.repo.ts";
@@ -62,6 +62,7 @@ export type RoomFollow = {
 export async function followRoom(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs" | "roomReaders"> & {
     toolAccountLabels?: ToolAccountLabels;
+    readableCollections?: ReadableCollections;
   },
   auth: AuthContext,
   input: { roomId: string; lastSeenSeq?: number | undefined; streamId?: string | undefined },

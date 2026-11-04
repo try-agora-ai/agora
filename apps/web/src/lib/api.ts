@@ -51,6 +51,8 @@ import {
   RoomToolListResponse,
   RunsNeedingAttentionResponse,
   SignInPeopleResponse,
+  type SkillAssistBody,
+  SkillAssistResponse,
   type SkillBody,
   SkillListResponse,
   SkillResponse,
@@ -414,23 +416,27 @@ export async function rewriteDraft(
   return read(async () => res, 200, RewriteDraftResponse);
 }
 
-/**
- * #762 (ADR-0083): asks Metis about the agent in the editor, with the conversation of its tab. A refusal (asked too
- * often, Metis unavailable, a conversation too long) comes with the sentence to show.
- */
-export async function assistAgent(
-  client: ApiClient,
-  body: AgentAssistBody,
-): Promise<ApiResult<AgentAssistResponse> | { ok: false; failure: "refused"; message: string }> {
+/** What Metis answered, or the sentence to show when it could not (asked too often, unavailable, too long). */
+export type AssistResult<T> = ApiResult<T> | { ok: false; failure: "refused"; message: string };
+
+async function assist<T>(post: () => Promise<Response>, schema: Schema<T>): Promise<AssistResult<T>> {
   let res: Response;
   try {
-    res = await client.agents.assist.$post({ json: body });
+    res = await post();
   } catch {
     return { ok: false, failure: "unreachable" };
   }
   if ([400, 429, 503].includes(res.status)) return refusal(res);
-  return read(async () => res, 200, AgentAssistResponse);
+  return read(async () => res, 200, schema);
 }
+
+/** #762 (ADR-0083): asks Metis about the agent in the editor, with the conversation of its tab. */
+export const assistAgent = (client: ApiClient, body: AgentAssistBody) =>
+  assist(() => client.agents.assist.$post({ json: body }), AgentAssistResponse);
+
+/** #764 (ADR-0083): asks Metis about the Skill in the editor, with the conversation of its tab. */
+export const assistSkill = (client: ApiClient, body: SkillAssistBody) =>
+  assist(() => client.library.skills.assist.$post({ json: body }), SkillAssistResponse);
 
 /**
  * The person saw the Room up to `seq` (#17). `true` once the API took it, or answered that the Room is not theirs

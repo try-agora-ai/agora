@@ -243,6 +243,33 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
   if (event.author.type !== "user") throw new Error(`A ${event.type} event has no person as its author`);
   const base = { ...header, author: { type: event.author.type, id: toPublicId("user", event.author.id) } };
   switch (event.type) {
+    // #757: an agent suspended or back, by who changed its knowledge or the access.
+    case "agent.reinstated":
+      return {
+        ...base,
+        type: event.type,
+        payload: { agentId: toPublicId("agent", event.payload.agentId), name: event.payload.name },
+      };
+    case "agent.suspended": {
+      // ADR-0082: the domain names to each person only what they read and counts the rest. An event that did not go
+      // through that reading names nothing.
+      const hidden = event.payload.hiddenCollectionCount;
+      const named = hidden === undefined ? [] : event.payload.collections;
+      return {
+        ...base,
+        type: event.type,
+        payload: {
+          agentId: toPublicId("agent", event.payload.agentId),
+          name: event.payload.name,
+          collections: named.map((one) => ({
+            collectionId: toPublicId("collection", one.collectionId),
+            name: one.name,
+          })),
+          userIds: event.payload.userIds.map((userId) => toPublicId("user", userId)),
+          hiddenCollectionCount: hidden ?? event.payload.collections.length,
+        },
+      };
+    }
     case "room.renamed":
       return { ...base, type: event.type, payload: { name: event.payload.name } };
     case "room.archived":

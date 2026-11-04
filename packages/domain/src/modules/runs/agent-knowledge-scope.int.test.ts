@@ -256,3 +256,42 @@ it("an approved write is done with the Tool it was approved for, the second of t
 
   expect(acted.ok && acted.value.result).toContain("Second made it");
 });
+
+// fails if: an approved write of a Tool whose audience is only another agent's Collection runs in the agent's run (N1 of
+// the review of #755)
+it("an approved write of a Tool for another agent's Collection is not done in the agent's run", async () => {
+  const toolServer = new FakeToolServer();
+  const url = "https://mcp.theirs.test/mcp";
+  toolServer.serve(url, "token", [
+    { name: "create_issue", description: null, inputSchema: { type: "object" }, readOnlyHint: false },
+  ]);
+  toolServer.willAnswer(url, "create_issue", { text: "Done", isError: false });
+  const deps = makeTestDeps({ toolServer });
+  const { owner, roomId, roadmap, atlas } = await twoAgents(deps);
+  const created = await createTool(deps, owner, {
+    name: "Theirs",
+    serverUrl: url,
+    token: "token",
+    accountName: "agora-bot@acme.test",
+    audienceCollectionId: roadmap,
+  });
+  if (!created.ok) throw new Error(created.error.code);
+  await giveAtlasTools(deps, owner, atlas, [created.value.id]);
+  const asked = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "File it." });
+  if (!asked.ok) throw new Error(asked.error.code);
+  const { runId, approvalId } = await askApproval(deps, owner, {
+    roomId,
+    agentId: atlas,
+    triggerSeq: asked.value.event.seq,
+    toolId: created.value.id,
+    args: { title: "Ship" },
+  });
+  await decideApproval(deps, owner, { roomId, approvalId, eventId: randomUUID(), decision: "approve" });
+  await resumeAfterDecision(deps, owner, { runId, approvalId });
+  const permissionsVersion = (await findPermissionsVersion(deps.db, owner, roomId)) ?? 0;
+
+  const acted = await executeAction(deps, owner, { runId, approvalId, permissionsVersion });
+
+  expect(acted.ok && acted.value.result).toBe("This action is no longer allowed in this Room: it was not done.");
+  expect(toolServer.requests.filter((request) => request.kind === "call")).toEqual([]);
+});

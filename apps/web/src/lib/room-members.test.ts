@@ -1,6 +1,6 @@
 import type { RoomEvent } from "@agora/contracts";
 import { expect, it } from "vitest";
-import { agentsAfter } from "./room-members.ts";
+import { agentsAfter, membersAfter } from "./room-members.ts";
 
 const ATLAS = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const NOVA = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
@@ -34,4 +34,69 @@ it("an agent added or removed after the opening joins or leaves the list", () =>
   const log = [agentEvent(4, "agent.removed", ATLAS, "Atlas"), agentEvent(5, "agent.added", NOVA, "Nova")];
 
   expect(agentsAfter(opened, log)).toEqual([{ agentId: NOVA, name: "Nova", archived: false }]);
+});
+
+// #757 (ADR-0082): an agent suspended in the Room, because a member does not read what it knows, and back.
+
+const suspended = (seq: number, agentId: string, name: string): RoomEvent => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
+  type: "agent.suspended",
+  author: { type: "user", id: ADA },
+  payload: { agentId, name, collections: [], userIds: [ADA], hiddenCollectionCount: 0 },
+  createdAt: "2026-11-01T00:00:00.000Z",
+});
+const reinstated = (seq: number, agentId: string, name: string): RoomEvent => ({
+  seq,
+  eventId: `0199e5c2-7f3a-7b4c-8d5e-${String(seq).padStart(12, "0")}`,
+  type: "agent.reinstated",
+  author: { type: "user", id: ADA },
+  payload: { agentId, name },
+  createdAt: "2026-11-01T00:00:00.000Z",
+});
+
+// fails if: a suspended agent can still be mentioned from the list, or does not come back to it, or a suspension
+// changes the people of the Room
+it("a suspended agent leaves the list of agents and comes back with its return; the people stay as they were", () => {
+  const opened = [
+    { agentId: ATLAS, name: "Atlas", archived: false },
+    { agentId: NOVA, name: "Nova", archived: false },
+  ];
+  const people = [{ userId: ADA, name: "Ada", role: "admin" as const, status: "active" as const }];
+
+  expect(agentsAfter(opened, [suspended(6, ATLAS, "Atlas")])).toEqual([
+    { agentId: NOVA, name: "Nova", archived: false },
+  ]);
+  expect(agentsAfter(opened, [suspended(6, ATLAS, "Atlas"), reinstated(7, ATLAS, "Atlas")])).toEqual([
+    { agentId: NOVA, name: "Nova", archived: false },
+    { agentId: ATLAS, name: "Atlas", archived: false },
+  ]);
+  expect(membersAfter(people, [suspended(6, ATLAS, "Atlas"), reinstated(7, ATLAS, "Atlas")])).toEqual(people);
+});
+
+// fails if: an add or a return of an agent already in the list moves it or doubles it, or an agent's event changes
+// the people of the Room
+it("an add or a return of an agent already listed keeps the list as it was, and the people too", () => {
+  const opened = [
+    { agentId: ATLAS, name: "Atlas", archived: false },
+    { agentId: NOVA, name: "Nova", archived: false },
+  ];
+  const people = [{ userId: ADA, name: "Ada", role: "admin" as const, status: "active" as const }];
+  const log = [agentEvent(8, "agent.added", ATLAS, "Atlas"), reinstated(9, ATLAS, "Atlas")];
+
+  expect(agentsAfter(opened, log)).toEqual(opened);
+  const bea = "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2";
+  const joined: RoomEvent = {
+    seq: 11,
+    eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000011",
+    type: "member.added",
+    author: { type: "user", id: ADA },
+    payload: { userId: bea, name: "Bea" },
+    createdAt: "2026-11-01T00:00:00.000Z",
+  };
+  // Beside the agents' events, a person's still counts.
+  expect(membersAfter(people, [...log, agentEvent(10, "agent.removed", NOVA, "Nova"), joined])).toEqual([
+    ...people,
+    { userId: bea, name: "Bea", role: "member", status: "active" },
+  ]);
 });

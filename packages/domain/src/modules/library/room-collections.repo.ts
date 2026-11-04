@@ -339,3 +339,45 @@ export async function listCollectionsReachedBy(
     )
     .orderBy(asc(roomCollection.collectionId));
 }
+
+/** #757: the Collections the agent keeps in the Room now, by id. */
+export async function listAgentRoomCollectionIds(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ collectionId: roomCollection.collectionId })
+    .from(roomCollection)
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, roomId),
+        eq(roomCollection.agentId, agentId),
+      ),
+    )
+    .orderBy(asc(roomCollection.collectionId));
+  return rows.map((row) => row.collectionId);
+}
+
+/** #757: the agent's rows of `collectionIds` in the Room, marked removed by the caller (ADR-0024). */
+export async function markAgentRoomCollectionsLeft(
+  tx: Tx,
+  auth: AuthContext,
+  values: { roomId: string; agentId: string; collectionIds: readonly string[]; now: Date },
+): Promise<void> {
+  await tx
+    .update(roomCollection)
+    .set({ status: "removed", removedBy: auth.userId, removedAt: values.now })
+    .where(
+      and(
+        inWorkspace(roomCollection.workspaceId, auth),
+        isActive,
+        eq(roomCollection.roomId, values.roomId),
+        eq(roomCollection.agentId, values.agentId),
+        inArray(roomCollection.collectionId, [...values.collectionIds]),
+      ),
+    );
+}

@@ -6,6 +6,7 @@ import { holdAgentManager } from "../identity/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { collectionsOfVersion, versionCollections, type WithAgentCollections } from "./agent-collections.ts";
 import { logAgentChange, logAgentRefusal } from "./agent-log.ts";
+import type { RoomNotice, WithAgentRooms } from "./agent-rooms.ts";
 import { skillsOfVersion, versionSkills, type WithAgentSkills } from "./agent-skills.ts";
 import { sameTools, toolsOfVersion, versionTools, type WithAgentTools } from "./agent-tools.ts";
 import { type AgentView, toAgentView } from "./agent-view.ts";
@@ -34,7 +35,7 @@ type EditAgentError =
   | { code: "collection_not_found" }
   | { code: "knowledge_forbidden" };
 
-type Saved = { version: number; activeAgents: number; renamed: boolean } | "unchanged";
+type Saved = { version: number; activeAgents: number; renamed: boolean; notices: RoomNotice[] } | "unchanged";
 type Outcome = { ok: true; record: AgentRecord; saved: Saved } | { ok: false; error: EditAgentError };
 
 const unchanged = (current: AgentVersionRecord, fields: AgentFields) =>
@@ -50,10 +51,11 @@ const unchanged = (current: AgentVersionRecord, fields: AgentFields) =>
  * part of the version, as `versionTools` decides them; #644: and the Skills, as `versionSkills` does.
  */
 export async function editAgent(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "modelProviders"> &
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "modelProviders"> &
     WithAgentTools &
     WithAgentSkills &
-    WithAgentCollections,
+    WithAgentCollections &
+    WithAgentRooms,
   auth: AuthContext,
   agentId: string,
   fields: AgentFields,
@@ -70,6 +72,9 @@ export async function editAgent(
       if (!agent) return { ok: false, error: { code: "agent_not_found" } } as const;
       if (!actor || !canManageAgents(actor, agent)) return { ok: false, error: { code: "forbidden" } } as const;
       if (agent.status === "archived") return { ok: false, error: { code: "agent_archived" } } as const;
+      // #757 (ADR-0026): the agent's Rooms, held by id under its row and before its Collections, for what the change
+      // of its knowledge writes in them.
+      const roomIds = await deps.agentRooms.holdRooms(tx, auth, agentId);
       if (!models.some((model) => model.id === fields.model)) {
         return { ok: false, error: { code: "model_not_supported" } } as const;
       }
@@ -110,9 +115,21 @@ export async function editAgent(
       const { collectionIds } = collections.value;
       await deps.agentCollections.giveVersionCollections(tx, auth, { agentId, versionId, collectionIds, now });
       await setCurrentVersion(tx, auth, agentId, { versionId, name: fields.name });
+      // #757 (ADR-0082): the edit is never refused because of a Room: each one follows the new knowledge, or suspends
+      // the agent where a member does not read it.
+      const notices = await deps.agentRooms.applyKnowledge(tx, deps, auth, {
+        agentId,
+        name: fields.name,
+        roomIds,
+        collectionIds,
+      });
       const record = await findWrittenAgentRecord(tx, auth, agentId);
       const activeAgents = await countActiveAgents(tx, auth);
-      return { ok: true, record, saved: { version, activeAgents, renamed: agent.name !== fields.name } } as const;
+      return {
+        ok: true,
+        record,
+        saved: { version, activeAgents, renamed: agent.name !== fields.name, notices },
+      } as const;
     });
   } catch (error) {
     if (isAgentNameConflict(error)) return err({ code: "agent_name_taken" });
@@ -122,6 +139,10 @@ export async function editAgent(
     if (outcome.error.code === "forbidden") logAgentRefusal(deps, auth, "edit", agentId);
     return outcome;
   }
-  if (outcome.saved !== "unchanged") logAgentChange(deps, auth, "edit", { agentId, ...outcome.saved });
+  if (outcome.saved !== "unchanged") {
+    const { notices, ...saved } = outcome.saved;
+    logAgentChange(deps, auth, "edit", { agentId, ...saved });
+    await deps.agentRooms.announce(deps, auth, { agentId, notices });
+  }
   return ok(await toAgentView(deps, auth, outcome.record));
 }
