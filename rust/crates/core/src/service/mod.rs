@@ -7,7 +7,10 @@ mod documents;
 mod extract;
 mod nodes;
 mod search;
+mod sweep;
 mod text;
+
+pub use sweep::Sweep;
 
 use std::fmt;
 use std::sync::Arc;

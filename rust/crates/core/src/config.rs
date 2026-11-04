@@ -2,6 +2,7 @@
 //! is reported at once, by variable name and never with its value.
 
 use std::fmt;
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 /// The text kept per document when `CORE_MAX_DOCUMENT_TEXT_BYTES` is absent: about 2 MB (#2, "Decisões já tomadas").
@@ -15,6 +16,18 @@ pub const DEFAULT_MAX_TABLE_ROWS: usize = 50_000;
 /// suites at once and half the cores busy (#367): a collection took up to 7.2 s, a field index up to 3.1 s and a whole
 /// start up to 14.8 s, so 60 s holds a machine four times as loaded and still ends a Qdrant that stopped applying.
 pub const DEFAULT_QDRANT_CREATION_WAIT: Duration = Duration::from_secs(60);
+/// #507: how often the Core sweeps the index for chunks that writes and removals left behind, when
+/// `CORE_INDEX_SWEEP_INTERVAL_SECONDS` is absent.
+pub const DEFAULT_INDEX_SWEEP_INTERVAL: Duration = Duration::from_secs(600);
+/// #507: how old a recorded write or a pending cleanup must be before the sweep takes it, when
+/// `CORE_INDEX_SWEEP_GRACE_SECONDS` is absent: far longer than a write takes, so a sweep never races a live one even
+/// beyond the lock it checks.
+pub const DEFAULT_INDEX_SWEEP_GRACE: Duration = Duration::from_secs(900);
+/// #507: what a period of the sweep can be. Shorter is a full round all the time; longer, a sweep nobody would notice.
+const INDEX_SWEEP_INTERVAL_SECONDS: RangeInclusive<u64> = 60..=86_400;
+/// #507: what a grace of the sweep can be. Shorter comes close to what a write takes; longer, up to where Postgres no
+/// longer computes the date, turns the sweep off without a word.
+const INDEX_SWEEP_GRACE_SECONDS: RangeInclusive<u64> = 60..=2_592_000;
 /// A caller's token is a secret shared between two services; a short one could be guessed.
 const MIN_TOKEN_LENGTH: usize = 32;
 
@@ -66,6 +79,10 @@ pub struct Config {
     /// Not read from the environment; the tests shorten it.
     pub qdrant_creation_wait: Duration,
     pub embedder: EmbedderChoice,
+    /// #507: the period of the sweep of the index.
+    pub index_sweep_interval: Duration,
+    /// #507: the age below which the sweep leaves a recorded write or a pending cleanup alone.
+    pub index_sweep_grace: Duration,
 }
 
 /// Without the addresses and keys, which carry secrets.
@@ -78,6 +95,8 @@ impl fmt::Debug for Config {
             .field("max_document_text_bytes", &self.max_document_text_bytes)
             .field("max_table_rows", &self.max_table_rows)
             .field("embedder", &self.embedder)
+            .field("index_sweep_interval", &self.index_sweep_interval)
+            .field("index_sweep_grace", &self.index_sweep_grace)
             .finish_non_exhaustive()
     }
 }
@@ -134,6 +153,30 @@ impl Config {
                 }
             },
         };
+        let mut seconds = |name: &str, default: Duration, allowed: RangeInclusive<u64>| match read(name) {
+            None => default,
+            Some(value) => match value.trim().parse::<u64>() {
+                Ok(seconds) if allowed.contains(&seconds) => Duration::from_secs(seconds),
+                _ => {
+                    problems.push(format!(
+                        "{name} must be a number of seconds from {} to {}",
+                        allowed.start(),
+                        allowed.end()
+                    ));
+                    default
+                }
+            },
+        };
+        let index_sweep_interval = seconds(
+            "CORE_INDEX_SWEEP_INTERVAL_SECONDS",
+            DEFAULT_INDEX_SWEEP_INTERVAL,
+            INDEX_SWEEP_INTERVAL_SECONDS,
+        );
+        let index_sweep_grace = seconds(
+            "CORE_INDEX_SWEEP_GRACE_SECONDS",
+            DEFAULT_INDEX_SWEEP_GRACE,
+            INDEX_SWEEP_GRACE_SECONDS,
+        );
         let callers = match read("CORE_CALLER_TOKENS") {
             None => {
                 problems.push("CORE_CALLER_TOKENS is missing".to_string());
@@ -174,6 +217,8 @@ impl Config {
             max_table_rows,
             qdrant_creation_wait: DEFAULT_QDRANT_CREATION_WAIT,
             embedder,
+            index_sweep_interval,
+            index_sweep_grace,
         })
     }
 }
@@ -372,5 +417,62 @@ mod tests {
         assert_eq!(ok.max_document_text_bytes, 2_000_000);
         assert_eq!(ok.max_table_rows, 50_000);
         assert!(!format!("{ok:?}").contains(TOKEN));
+    }
+
+    // fails if: the sweep of the index runs without a period or a grace, or with one that is not a number of seconds
+    // within its limits: a huge period kills its task, a huge grace fails every round or turns it off in silence (#507)
+    #[test]
+    fn the_sweep_of_the_index_has_a_period_and_a_grace_within_limits() {
+        let tokens = format!("api={TOKEN}");
+        let base = [
+            ("CORE_DATABASE_URL", "postgres://x/agora_core"),
+            ("QDRANT_URL", "http://localhost:6334"),
+            ("CORE_EMBEDDER", "fake"),
+            ("CORE_CALLER_TOKENS", tokens.as_str()),
+        ];
+        let default = config(&base).unwrap();
+        assert_eq!(
+            (default.index_sweep_interval, default.index_sweep_grace),
+            (Duration::from_secs(600), Duration::from_secs(900))
+        );
+
+        let mut vars = base.to_vec();
+        vars.extend([
+            ("CORE_INDEX_SWEEP_INTERVAL_SECONDS", "60"),
+            ("CORE_INDEX_SWEEP_GRACE_SECONDS", " 120 "),
+        ]);
+        let set = config(&vars).unwrap();
+        assert_eq!(
+            (set.index_sweep_interval, set.index_sweep_grace),
+            (Duration::from_secs(60), Duration::from_secs(120))
+        );
+
+        let mut vars = base.to_vec();
+        vars.extend([
+            ("CORE_INDEX_SWEEP_INTERVAL_SECONDS", "0"),
+            ("CORE_INDEX_SWEEP_GRACE_SECONDS", "soon"),
+        ]);
+        assert_eq!(
+            config(&vars).unwrap_err().0,
+            vec![
+                "CORE_INDEX_SWEEP_INTERVAL_SECONDS must be a number of seconds from 60 to 86400",
+                "CORE_INDEX_SWEEP_GRACE_SECONDS must be a number of seconds from 60 to 2592000"
+            ]
+        );
+
+        let refused = |interval: &'static str, grace: &'static str| {
+            let mut vars = base.to_vec();
+            vars.extend([
+                ("CORE_INDEX_SWEEP_INTERVAL_SECONDS", interval),
+                ("CORE_INDEX_SWEEP_GRACE_SECONDS", grace),
+            ]);
+            config(&vars).map(|_| ()).map_err(|problems| problems.0.len())
+        };
+        assert_eq!(refused("18446744073709551615", "1000000000000"), Err(2));
+        assert_eq!(refused("1", "100000000000"), Err(2));
+        assert_eq!(refused("59", "59"), Err(2));
+        assert_eq!(refused("86401", "2592001"), Err(2));
+        assert_eq!(refused("60", "60"), Ok(()));
+        assert_eq!(refused("86400", "2592000"), Ok(()));
     }
 }

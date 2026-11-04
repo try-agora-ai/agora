@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-24
-Origem: #316. Aplica o ADR-0024, o ADR-0026 (ordem de travas), o ADR-0042 (com a limpeza pendente do #324), o ADR-0044, o ADR-0045, o ADR-0046, o ADR-0047 e o #288 (versão de cada escrita). Decisão de produto do orquestrador na issue (2026-10-23): o que alimenta uma Collection vinculada a uma Room é bloqueado, como o `collection_in_use` (#248).
+Origem: #316; emendado pela #507 (2026-11-01, varredura do índice no Core). Aplica o ADR-0024, o ADR-0026 (ordem de travas), o ADR-0042 (com a limpeza pendente do #324), o ADR-0044, o ADR-0045, o ADR-0046, o ADR-0047 e o #288 (versão de cada escrita). Decisão de produto do orquestrador na issue (2026-10-23): o que alimenta uma Collection vinculada a uma Room é bloqueado, como o `collection_in_use` (#248).
 
 ## Contexto
 
@@ -28,7 +28,7 @@ Não havia como tirar da busca uma Connection conectada por engano nem um arquiv
 - **Tirar cada documento da Connection pelo `removeDocument`, a partir da lista dos Connectors:** um lote em andamento põe na fila um documento novo depois da lista, com versão mais antiga mas sem escrita posterior do mesmo documento, e o Core o aceitaria. Remover o data source inteiro, recusando as escritas seguintes, fecha essa corrida sem depender da lista.
 - **Chamar os Connectors e o cofre dentro da transação da API:** seguraria a linha do workspace e as Collections durante chamadas de rede (skill `arquitetura`).
 - **Chamar os Connectors antes da transação da API:** um vínculo feito entre a checagem e a marcação faria a Room perder o conteúdo sem aviso, que é o que o bloqueio existe para impedir.
-- **Workflow do Temporal para a limpeza (o "scrub" da Dust):** a repetição pela API, com as remoções idempotentes, converge sem mais uma peça a operar; a falta de uma varredura está nas consequências.
+- **Workflow do Temporal para a limpeza (o "scrub" da Dust):** a repetição pela API, com as remoções idempotentes, converge sem mais uma peça a operar. Desde a #507, o que fica no Qdrant é alcançado pela varredura periódica do próprio Core (ADR-0042), sem peça nova.
 - **Apagar o objeto do arquivo no bucket:** contraria o ADR-0024 e antecipa a decisão de LGPD.
 
 ## Consequências
@@ -36,14 +36,14 @@ Não havia como tirar da busca uma Connection conectada por engano nem um arquiv
 - Mais fácil: o Owner tira da busca uma fonte errada, e a citação antiga diz "deleted".
 - Mais difícil: tirar um arquivo de uma Collection do data source inteiro dos arquivos vinculada a uma Room pede desvincular antes; é o custo do bloqueio.
 - Cada chamada ao Notion ou ao Drive custa uma ou duas leituras a mais da linha do connector no Postgres (a do embrulho e a de cada requisição do adaptador), pequena perto do limite de requisições dos provedores.
-- Se os Connectors ou o Core falham depois do commit, a Connection já saiu da lista e nenhuma Room a busca, mas o sync e os documentos no Core seguem até alguém repetir a remoção (`DELETE` da mesma Connection). Não há varredura que repita sozinha; se for preciso, é uma issue.
+- Se os Connectors ou o Core falham depois do commit, a Connection já saiu da lista e nenhuma Room a busca, mas o sync e os documentos no Core seguem até alguém repetir a remoção (`DELETE` da mesma Connection). Não há varredura que repita a remoção nos Connectors; no Core, desde a #507, a varredura periódica (ADR-0042) termina, depois da carência, as limpezas pendentes dos documentos do data source removido.
 - Um item de Collection gravado ao mesmo tempo que a remoção, numa Collection que não tinha item da Connection, pode ficar apontando para o data source removido; ele não acha nada no Core.
-- Trechos que um upsert recusado não conseguiu apagar do Qdrant (o Qdrant fora no meio) ficam órfãos sob um data source removido: nunca aparecem na busca, da mesma classe do limite do #323.
+- Trechos que um upsert recusado não conseguiu apagar do Qdrant (o Qdrant fora no meio) ficam sob um data source removido até a varredura (#507): o upsert registra a chave antes de escrever (ADR-0042), e o registro fica quando a limpeza dele falha. Nunca aparecem na busca.
 - Proibido: remover sem a checagem de uso sob as travas acima; auditar a remoção fora do índice único; chamar o Core para um data source removido esperando que ele volte (não há restauração: uma Connection nova cria outro data source).
 
 ## Como é conferido
 
-- `rust/crates/core/tests/data_source_removal.rs`: o data source removido sai da busca, do índice, da lista de nós e da lista de data sources; uma escrita depois é recusada; remover duas vezes; outro workspace e outro data source intactos; a remoção que falhou no Qdrant termina na repetição; um upsert em andamento durante a remoção não publica nem deixa trechos (barreira na linha do data source). Com documentos em duas collections (o prefixo trocado no meio, #372), nada sobra em nenhuma delas.
+- `rust/crates/core/tests/data_source_removal.rs`: o data source removido sai da busca, do índice, da lista de nós e da lista de data sources; uma escrita depois é recusada; remover duas vezes; outro workspace e outro data source intactos; a remoção que falhou no Qdrant termina na repetição; um upsert em andamento durante a remoção não publica nem deixa trechos (barreira na linha do data source). Com documentos em duas collections (o prefixo trocado no meio, #372), nada sobra em nenhuma delas. O upsert recusado que apagou os próprios trechos não deixa registro (#507). `index_sweep.rs` (#507): com o upsert recusado e os deletes por filtro recusados no Qdrant, a varredura tira tudo do data source removido.
 - `apps/connectors/src/http/removal.int.test.ts`: o arquivo sai do Core, da lista e do endereço, duas vezes sem erro; outro workspace não o acha; com o Core fora, o arquivo continua listado; a Connection removida no meio de um lote não lê mais o Notion e o data source sai do Core; a Connection dos arquivos tira os arquivos da lista; o Core fora e a repetição. `src/sync/drive-sync.int.test.ts`: o mesmo para o Drive. `src/sync/notion-sync.int.test.ts` e `drive-sync.int.test.ts`: a remoção depois de o provedor dar a página ou a pasta, e nenhuma chamada a ele depois da resposta. Os mesmos dois arquivos: a remoção durante a espera de um 429 do cliente, e nenhuma repetição depois da resposta. `drive-sync.int.test.ts`: o download segurado até a remoção responder e então redirecionado por um 307, e nenhum GET depois da resposta. `src/adapters/guarded-request.adapter.int.test.ts`: a guarda antes de cada salto, o token só na mesma origem, o 303 e o 307 de um POST e o limite de saltos. `apps/api/src/routes/library-removal.routes.int.test.ts`: com os Connectors fora do ar, pelo adaptador HTTP real, a remoção de um arquivo responde 503 `source_unavailable`. `src/http/drive.int.test.ts`: a remoção durante o atraso encerra o sync na hora, com o timer do atraso cancelado e nenhuma chamada ao Drive depois da resposta.
 - `packages/domain/src/modules/library/remove-source.int.test.ts`: a Connection sai da lista, do cofre, dos Connectors e das Collections, com uma entrada de auditoria; duas vezes; member e outro workspace; em uso, com as contagens; o vínculo em andamento é esperado e a remoção recusada (barreira na linha da pessoa); os Connectors fora e a repetição; o arquivo, duas vezes, sozinho ou pelo data source inteiro em uso; o arquivo removido e repetido depois de vincular todos os arquivos a uma Room; o arquivo de outro workspace com os arquivos de quem pede numa Room; e a busca do agent sem o arquivo ou a Connection removidos, com a citação antiga "deleted".
 - `apps/api/src/routes/library-removal.routes.int.test.ts` e `src/http/origin-check.int.test.ts`; `packages/telemetry/src/library-metrics.unit.test.ts`; `apps/web/src/screens/Work.files.test.tsx` e `Work.connections.test.tsx`.
@@ -51,7 +51,7 @@ Não havia como tirar da busca uma Connection conectada por engano nem um arquiv
 
 ## Quando rever
 
-Quando o fundador decidir aviso em vez de bloqueio, quando uma remoção que não foi repetida aparecer em produção (pede a varredura), ou quando a issue de LGPD pedir apagar o objeto e o trecho das citações.
+Quando o fundador decidir aviso em vez de bloqueio, quando uma remoção que não foi repetida nos Connectors aparecer em produção, ou quando a issue de LGPD pedir apagar o objeto e o trecho das citações.
 
 ## Em linguagem simples
 
