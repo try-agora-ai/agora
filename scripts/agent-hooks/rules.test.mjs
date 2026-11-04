@@ -365,6 +365,36 @@ test("a merge in another repository is not this project's gate", () => {
   assert.equal(evaluateCommand("gh pr merge 70 -R someone/else", context({ prs })), null);
 });
 
+const WEBSITE = "https://github.com/try-agora-ai/website.git";
+const THIS_PROJECT = "git@github.com:try-agora-ai/agora.git";
+const withOrigin = (url) => context({ git: () => ({ status: 0, stdout: `${url}\n` }) });
+
+// fails if: the gate on main stops at this project, or an agent reaches this main by naming it some other way
+for (const [command, ctx] of [
+  ["gh pr create --base main --repo try-agora-ai/website --title x", context()],
+  ["gh -R try-agora-ai/website pr create --base main --title x", context()],
+  ["gh pr edit 5 --base main --repo try-agora-ai/website", context()],
+  ["gh pr create --base main --title x", withOrigin(WEBSITE)],
+]) {
+  test(`allows a PR at another repository's main: ${command}`, () => {
+    assert.equal(evaluateCommand(command, ctx), null);
+  });
+}
+for (const [command, ctx] of [
+  ["gh pr create --base main --repo try-agora-ai/agora --title x", withOrigin(WEBSITE)],
+  ["gh pr create --base main --repo https://github.com/try-agora-ai/agora --title x", withOrigin(WEBSITE)],
+  ["gh pr create --base main -R try-agora-ai/website -R try-agora-ai/agora --title x", context()],
+  ['gh pr create --base main --repo "$TARGET" --title x', withOrigin(WEBSITE)],
+  ["GH_REPO=try-agora-ai/agora gh pr create --base main --title x", withOrigin(WEBSITE)],
+  ["env GH_REPO=try-agora-ai/agora gh pr create --base main --title x", withOrigin(WEBSITE)],
+  ["gh pr create --base main --title x", withOrigin(THIS_PROJECT)],
+  ["gh pr create --base main --title x", context()],
+]) {
+  test(`refuses a PR at this project's main, or at one it cannot tell apart: ${command}`, () => {
+    assert.match(evaluateCommand(command, ctx)?.reason ?? "", /main/);
+  });
+}
+
 test("runs gh in the directory the command moved to", () => {
   // fails if: `cd other && gh pr merge` reads the PR of the original directory
   const ctx = context();

@@ -4,6 +4,7 @@ import { baseName } from "./shell.mjs";
 // ADR-0087: a merge needs local-ci green on the exact head commit, and nothing reaches main without the founder.
 
 const PROJECT_PR = /github\.com\/try-agora-ai\/agora\/pull\//;
+const THIS_REPOSITORY = /(^|[/:])agora(\.git)?\/?$/i;
 const STATUS_CONTEXT = "local-ci";
 const PRODUCTION = /^(prod|production)$/i;
 
@@ -150,6 +151,19 @@ function checkGhApi(args, cwd, ctx) {
   return null;
 }
 
+/**
+ * ADR-0087: the gate is this project's main; another repository's main follows that repository's own flow. Only a target
+ * known to be another repository is exempt, so a variable, a GH_REPO override or an unreadable origin is refused.
+ */
+function targetsAnotherRepository(command, repos, cwd, ctx) {
+  const overrides = [...(command.assignments ?? []), ...command.words.map((word) => word.value)];
+  if (overrides.some((value) => /^GH_(REPO|HOST)=/.test(value))) return false;
+  if (repos.length > 0) return repos.every((repo) => !repo.dynamic && !THIS_REPOSITORY.test(repo.value));
+  const origin = ctx.git(["remote", "get-url", "origin"], cwd);
+  const url = origin.status === 0 ? origin.stdout.trim() : "";
+  return url !== "" && !THIS_REPOSITORY.test(url);
+}
+
 export function checkGh(command, cwd, ctx) {
   const { words } = command;
   const dynamicProgram = words[0]?.dynamic && words[1]?.value === "pr" && words[2]?.value === "merge";
@@ -182,9 +196,10 @@ export function checkGh(command, cwd, ctx) {
   if (action.value === "create" || action.value === "edit") {
     const { values, given } = readArgs(argsAfter(action), PR_BASE_VALUES);
     if (given("help", "h") || (action.value === "create" && given("dry-run"))) return null;
-    return values("B", "base").some((word) => word.value === "main")
-      ? { reason: "an agent cannot open or point a PR at main.", fix: MAIN_FIX }
-      : null;
+    if (!values("B", "base").some((word) => word.value === "main")) return null;
+    const repos = [...values("R", "repo"), ...global.values("R", "repo")];
+    if (targetsAnotherRepository(command, repos, cwd, ctx)) return null;
+    return { reason: "an agent cannot open or point a PR at main.", fix: MAIN_FIX };
   }
   if (action.value !== "merge") return null;
   const merge = readArgs(argsAfter(action), PR_MERGE_VALUES);
