@@ -529,7 +529,19 @@ export async function insertRoomAgent(
     .values({ ...values, workspaceId: auth.workspaceId, addedBy: auth.userId, status: "active" });
 }
 
-/** Takes the agent out of the Room by marking the row (ADR-0024); `false` when it was not in it. */
+/** #757: the agent's row in the Room while it is there, active or suspended (ADR-0082). */
+const liveRoomAgent = (auth: AuthContext, roomId: string, agentId: string) =>
+  and(
+    inWorkspace(roomAgent.workspaceId, auth),
+    eq(roomAgent.roomId, roomId),
+    eq(roomAgent.agentId, agentId),
+    inArray(roomAgent.status, ["active", "suspended"]),
+  );
+
+/**
+ * Takes the agent out of the Room by marking the row (ADR-0024); `false` when it was not in it. #757: a suspended agent
+ * is taken out too.
+ */
 export async function markRoomAgentRemoved(
   tx: Tx,
   auth: AuthContext,
@@ -539,10 +551,88 @@ export async function markRoomAgentRemoved(
 ): Promise<boolean> {
   const rows = await tx
     .update(roomAgent)
-    .set({ status: "removed", removedAt })
-    .where(and(activeRoomAgent(auth, roomId), eq(roomAgent.agentId, agentId)))
+    .set({ status: "removed", removedAt, suspendedAt: null })
+    .where(liveRoomAgent(auth, roomId, agentId))
     .returning({ id: roomAgent.id });
   return rows.length > 0;
+}
+
+/**
+ * #757: what the agent's last suspension in the Room said was lacking, by id: the Collections and the people. Read
+ * under the Room's lock, so an agent still suspended for the same lack is not suspended again.
+ */
+export async function findLastAgentSuspension(
+  tx: Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+): Promise<{ collectionIds: string[]; userIds: string[] } | undefined> {
+  const [row] = await tx
+    .select({
+      collectionIds: sql<string[]>`jsonb_path_query_array(${roomEvent.payload}, '$.collections[*].collectionId')`,
+      userIds: sql<string[]>`${roomEvent.payload}->'userIds'`,
+    })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "agent.suspended"),
+        sql`${roomEvent.payload}->>'agentId' = ${agentId}`,
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(1);
+  return row;
+}
+
+/** #757: whether the agent is in the Room, and how: `active`, `suspended`, or `undefined` when it is not. */
+export async function findRoomAgentStatus(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  agentId: string,
+): Promise<"active" | "suspended" | undefined> {
+  const [row] = await db
+    .select({ status: roomAgent.status })
+    .from(roomAgent)
+    .where(liveRoomAgent(auth, roomId, agentId));
+  return row?.status === "suspended" ? "suspended" : row?.status === "active" ? "active" : undefined;
+}
+
+/** #757 (ADR-0082): the agent's place in the Room changes, suspended or back; the caller holds the Room's row. */
+export async function setRoomAgentSuspended(
+  tx: Tx,
+  auth: AuthContext,
+  input: { roomId: string; agentId: string; suspendedAt: Date | null },
+): Promise<void> {
+  await tx
+    .update(roomAgent)
+    .set({ status: input.suspendedAt === null ? "active" : "suspended", suspendedAt: input.suspendedAt })
+    .where(liveRoomAgent(auth, input.roomId, input.agentId));
+}
+
+/**
+ * #757 (ADR-0082): the Rooms the agent is in, active or suspended, their rows held `FOR UPDATE` in the order of their
+ * ids (ADR-0026): what a change of its knowledge writes in each. The caller holds the agent's row, so no Room takes the
+ * agent in meanwhile.
+ */
+export async function lockRoomsOfAgent(tx: Tx, auth: AuthContext, agentId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ id: room.id })
+    .from(room)
+    .innerJoin(roomAgent, and(eq(roomAgent.workspaceId, room.workspaceId), eq(roomAgent.roomId, room.id)))
+    .where(
+      and(
+        inWorkspace(room.workspaceId, auth),
+        eq(roomAgent.agentId, agentId),
+        inArray(roomAgent.status, ["active", "suspended"]),
+      ),
+    )
+    .orderBy(asc(room.id))
+    // The agent's rows in those Rooms too, which the change writes, in the same order as the Rooms'.
+    .for("update");
+  return rows.map((row) => row.id);
 }
 
 /**
@@ -553,13 +643,15 @@ export async function listRoomsOfAgent(
   db: Db,
   auth: AuthContext,
   agentId: string,
-): Promise<Array<RoomView & { visible: boolean }>> {
+): Promise<Array<RoomView & { visible: boolean; suspended: boolean }>> {
   return db
     .select({
       id: room.id,
       name: room.name,
       createdAt: room.createdAt,
       visible: sql<boolean>`${roomMember.id} is not null`,
+      // #757: a Room where the agent is suspended is still one of its Rooms.
+      suspended: sql<boolean>`${roomAgent.status} = 'suspended'`,
     })
     .from(roomAgent)
     .innerJoin(room, and(eq(room.id, roomAgent.roomId), eq(room.workspaceId, roomAgent.workspaceId)))
@@ -573,7 +665,11 @@ export async function listRoomsOfAgent(
       ),
     )
     .where(
-      and(inWorkspace(roomAgent.workspaceId, auth), eq(roomAgent.agentId, agentId), eq(roomAgent.status, "active")),
+      and(
+        inWorkspace(roomAgent.workspaceId, auth),
+        eq(roomAgent.agentId, agentId),
+        inArray(roomAgent.status, ["active", "suspended"]),
+      ),
     )
     .orderBy(asc(sql`lower(${room.name})`), asc(room.id));
 }
@@ -779,8 +875,15 @@ function collectionNamesOf(value: unknown[]): Array<{ collectionId: string; name
     return { collectionId, name };
   });
 }
-const AGENT_CHANGES: ReadonlySet<string> = new Set<AgentChangeType>(["agent.added", "agent.removed"]);
-const isAgentChange = (type: string): type is AgentChangeType => AGENT_CHANGES.has(type);
+// #757: and an agent suspended in the Room or back, which name the agent as these do.
+const AGENT_CHANGES: ReadonlySet<string> = new Set<AgentChangeType | "agent.suspended" | "agent.reinstated">([
+  "agent.added",
+  "agent.removed",
+  "agent.suspended",
+  "agent.reinstated",
+]);
+const isAgentChange = (type: string): type is AgentChangeType | "agent.suspended" | "agent.reinstated" =>
+  AGENT_CHANGES.has(type);
 const COLLECTION_CHANGES: ReadonlySet<string> = new Set<CollectionChangeType>([
   "collection.added",
   "collection.removed",
@@ -890,7 +993,11 @@ function toRoomEvent(row: EventRow): RoomEvent {
     const agentId = field("agentId");
     const name = field("name");
     if (typeof agentId !== "string" || typeof name !== "string") throw new Error(`A ${row.type} event has no agent`);
-    return { ...base, type: row.type, payload: { agentId, name } };
+    if (row.type !== "agent.suspended") return { ...base, type: row.type, payload: { agentId, name } };
+    // #757: who lacks what, as the suspension recorded them; a payload off this shape is a broken log, and throws.
+    const collections = collectionNamesOf([field("collections")].flat());
+    const userIds = [field("userIds")].flat().map(String);
+    return { ...base, type: row.type, payload: { agentId, name, collections, userIds } };
   }
   if (isCollectionChange(row.type)) {
     const collectionId = field("collectionId");

@@ -24,7 +24,13 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "run.dismissed"
     )
       continue;
-    if (event.type === "agent.added" || event.type === "agent.removed") continue;
+    if (
+      event.type === "agent.added" ||
+      event.type === "agent.removed" ||
+      event.type === "agent.suspended" ||
+      event.type === "agent.reinstated"
+    )
+      continue;
     if (event.type === "collection.added" || event.type === "collection.removed") continue;
     // #386: an approval and its action change no member; #387, nor a request a stop cancelled.
     if (
@@ -58,14 +64,20 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
  * The agents in the Room (#17), the same way: those it opened with, then each `agent.added` and `agent.removed` in
  * seq order. The log holds adds older than the opening, with the name the agent had then; an agent the Room opened
  * with comes back as the opening says, its name and whether it is archived now. The catalog's changes do not go
- * through the Room's log, so a rename or an archive after the opening shows on the next opening.
+ * through the Room's log, so a rename or an archive after the opening shows on the next opening. #757: a suspended agent
+ * leaves the list, which is what can be mentioned, as the Room's opening leaves it out; back, it returns.
  */
 export function agentsAfter(opened: Agent[], events: RoomEvent[]): Agent[] {
   const now = new Map(opened.map((agent) => [agent.agentId, agent]));
   let agents = opened;
   for (const event of events) {
-    if (event.type === "agent.removed") agents = agents.filter((agent) => agent.agentId !== event.payload.agentId);
-    if (event.type === "agent.added" && !agents.some((agent) => agent.agentId === event.payload.agentId)) {
+    if (event.type === "agent.removed" || event.type === "agent.suspended") {
+      agents = agents.filter((agent) => agent.agentId !== event.payload.agentId);
+    }
+    if (
+      (event.type === "agent.added" || event.type === "agent.reinstated") &&
+      !agents.some((agent) => agent.agentId === event.payload.agentId)
+    ) {
       const { agentId, name } = event.payload;
       agents = [...agents, now.get(agentId) ?? { agentId, name, archived: false }];
     }

@@ -137,10 +137,11 @@ export type AgentListResponse = z.infer<typeof AgentListResponse>;
 
 /**
  * Response of `GET /agents/:agentId/rooms`: the Rooms the agent is in that the person is a member of, and how many
- * others there are (#17). The confirmation of archiving names the first and only counts the others.
+ * others there are (#17). The confirmation of archiving names the first and only counts the others. #757: a Room where
+ * the agent is suspended counts too, marked `suspended`.
  */
 export const AgentRoomsResponse = z.strictObject({
-  rooms: z.array(z.strictObject({ id: RoomId, name: z.string() })),
+  rooms: z.array(z.strictObject({ id: RoomId, name: z.string(), suspended: z.literal(true).optional() })),
   otherRooms: z.number().int().min(0),
 });
 export type AgentRoomsResponse = z.infer<typeof AgentRoomsResponse>;

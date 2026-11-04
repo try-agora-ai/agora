@@ -104,6 +104,20 @@ function lineOf(
       return { icon: Bot, text: `${authorName} added ${event.payload.name}` };
     case "agent.removed":
       return { icon: BotOff, text: `${authorName} removed ${event.payload.name}` };
+    // #757 (ADR-0082): who lacks access by count; the panel of agents names them (K5c).
+    case "agent.suspended": {
+      // ADR-0082: by name only the Collections the person reads; the others, counted.
+      const hidden = event.payload.hiddenCollectionCount;
+      const counted = `${hidden} ${hidden === 1 ? "Collection" : "Collections"}`;
+      const named = event.payload.collections.map((collection) => collection.name);
+      const lacking = [...named, ...(hidden === 0 ? [] : [named.length === 0 ? counted : `${counted} more`])].join(
+        ", ",
+      );
+      const who = event.payload.userIds.length === 1 ? "a member" : `${event.payload.userIds.length} members`;
+      return { icon: BotOff, text: `${event.payload.name} is suspended: ${who} can't read ${lacking}` };
+    }
+    case "agent.reinstated":
+      return { icon: Bot, text: `${event.payload.name} is back` };
     case "member.added":
       // An Owner who joined on their own ("Join Room", #21) reads as any person joining.
       return event.author.id === event.payload.userId

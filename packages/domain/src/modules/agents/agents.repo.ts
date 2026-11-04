@@ -113,14 +113,26 @@ export async function findWrittenAgentRecord(tx: Tx, auth: AuthContext, agentId:
 /**
  * The agent, its row locked until the transaction ends: two changes to the same agent take turns, so they never
  * both become the next version. It comes after the workspace row (ADR-0026, order of locks).
+ * #757: `NO KEY UPDATE`, never `UPDATE`: an edit holding this row waits for the agent's Rooms, and a row that points to
+ * the agent (a run queued under a Room's lock) must not wait for the edit, or the two wait for each other.
  */
 export async function lockAgentRecord(tx: Tx, auth: AuthContext, agentId: string): Promise<AgentRecord | undefined> {
   await tx
     .select({ id: agent.id })
     .from(agent)
     .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)))
-    .for("update");
+    .for("no key update");
   return findAgentRecord(tx, auth, agentId);
+}
+
+/**
+ * #757 (ADR-0026): the agent's row held in share mode until the transaction ends, before a Room's: its entry into a
+ * Room waits for a change of its knowledge in progress, which holds the row for update, or that change waits for it.
+ */
+export async function holdAgentRow(tx: Tx, auth: AuthContext, agentId: string): Promise<void> {
+  await tx.execute(
+    sql`select ${agent.id} from ${agent} where ${and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId))} for share`,
+  );
 }
 
 /**
