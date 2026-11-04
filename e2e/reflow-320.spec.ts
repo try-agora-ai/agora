@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { api, bodyOf, test } from "./support/collaboration.ts";
 
-// #478 (WCAG 1.4.10, reflow): at 320 px no screen scrolls sideways, and the sidebar is a drawer, opened and closed by
+// #478: at 320 px no screen scrolls sideways, and the sidebar is a drawer, opened and closed by
 // keyboard; above the breakpoint the sidebar stays where it is.
 
 const NARROW = { width: 320, height: 720 };

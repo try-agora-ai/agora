@@ -136,9 +136,9 @@ try {
       samples: Array(5).fill(largestGzip),
     });
     rows.push({
-      label: "Focus after Esc / axe WCAG 2.2",
+      label: "Focus after Esc",
       profile,
-      goal: "trigger 7/7 / 0 violations",
+      goal: "trigger 7/7",
       manual: "Use test:e2e (#554); not measured here",
     });
     console.log(formatTable(rows));
