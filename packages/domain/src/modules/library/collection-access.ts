@@ -69,17 +69,12 @@ export async function holdCollectionForChange(
 ): Promise<Result<CollectionRecord, ChangeRefusal>> {
   const role = await holdActiveRole(tx, auth, auth.userId);
   const others = (await lockRooms?.()) ?? [];
-  await holdCollectionStates(
-    tx,
-    auth,
-    others.filter((id) => id < collectionId),
-  );
-  const record = await lockCollectionRecord(tx, auth, collectionId);
-  await holdCollectionStates(
-    tx,
-    auth,
-    others.filter((id) => id > collectionId),
-  );
+  let record: CollectionRecord | undefined;
+  // ADR-0054: one ordered pass, with the changed Collection taken for update and the others for share.
+  for (const id of [...new Set([collectionId, ...others])].sort()) {
+    if (id === collectionId) record = await lockCollectionRecord(tx, auth, id);
+    else await holdCollectionStates(tx, auth, [id]);
+  }
   if (!role || !record || !(await canSee(tx, auth, role, collectionId))) return err({ code: "collection_not_found" });
   if (!canManageLibrary({ role })) return err({ code: "forbidden" });
   return ok(record);

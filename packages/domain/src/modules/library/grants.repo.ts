@@ -96,20 +96,11 @@ export async function holdGrantedCollectionIds(tx: Tx, auth: AuthContext, userId
 }
 
 /**
- * #304: locks every active grant of the person, by id, until the transaction ends. A change to one of their grants
- * takes it before changing any (ADR-0054), so two changes of the same person take turns here instead of each holding
- * the grant it changed while waiting for the other's.
- */
-export async function lockGrantsOfPerson(tx: Tx, auth: AuthContext, userId: string): Promise<void> {
-  await lockGrants(tx, ofPerson(auth, userId), "update");
-}
-
-/**
- * #757 (ADR-0054): a grant that may bring an agent back: every active grant of the person, and those of `userIds` to
- * `collectionIds`, `FOR UPDATE` in one call, by id. In two calls, this one's person first, a grant to another person of
+ * #757 (ADR-0054): a change of a person's grant, which may bring an agent back: every active grant of the person, and
+ * those of `userIds` to `collectionIds`, `FOR UPDATE` in one call, by id. In two calls, this one's person first, a grant to another person of
  * the same Rooms would hold theirs and ask for these.
  */
-export async function lockGrantsForReturn(
+export async function lockGrantsForChange(
   tx: Tx,
   auth: AuthContext,
   input: { userId: string; collectionIds: readonly string[]; userIds: readonly string[] },

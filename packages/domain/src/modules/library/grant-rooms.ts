@@ -5,7 +5,7 @@ import { ok, type Result } from "../../platform/result.ts";
 import { listActiveMemberIds } from "../rooms/index.ts";
 import { findRoomsWaitingFor, knowledgeOfWaitingAgents } from "./agent-return.ts";
 import { type ChangeRefusal, holdCollectionForChange } from "./collection-access.ts";
-import { lockGrantsForReturn, lockGrantsOfPerson } from "./grants.repo.ts";
+import { lockGrantsForChange } from "./grants.repo.ts";
 import { findRoomsRequiring, lockRooms } from "./room-access.ts";
 
 // A grant or revoke that keeps meeting a new Room at each try is a bug, not a race: it fails loudly.
@@ -31,38 +31,34 @@ export async function withRoomsRequiring<T>(
   // what it takes away cannot complete a Room.
   const waitingIn = (tx: Tx) => (status === "suspended" ? findRoomsWaitingFor(tx, auth, input) : []);
   for (let tries = 1; ; tries += 1) {
-    const outcome = await deps.db.transaction(
-      async (tx): Promise<Result<{ again: true } | { value: T }, ChangeRefusal>> => {
-        let roomIds: string[] = [];
-        let locked: string[] = [];
-        let known: string[] = [];
-        const held = await holdCollectionForChange(tx, auth, input.collectionId, async () => {
-          roomIds = await findRoomsRequiring(tx, auth, input, status);
-          locked = [...new Set([...roomIds, ...(await waitingIn(tx))])].sort();
-          await lockRooms(tx, auth, locked);
-          known = status === "suspended" ? await knowledgeOfWaitingAgents(tx, auth, locked) : [];
-          return known;
-        });
-        if (!held.ok) return held;
-        // Last, and before any grant changes: two changes of the same person queue here.
-        if (known.length === 0) await lockGrantsOfPerson(tx, auth, input.userId);
-        else {
-          const userIds = [];
-          for (const roomId of locked) userIds.push(...(await listActiveMemberIds(tx, auth, roomId)));
-          await lockGrantsForReturn(tx, auth, { userId: input.userId, collectionIds: known, userIds });
-        }
-        // Read again only now: an entry of the person, or a link, holds the grants and may have committed in between;
-        // one that has not yet waits for this one.
-        const lockedSet = new Set(locked);
-        const now = [...(await findRoomsRequiring(tx, auth, input, status)), ...(await waitingIn(tx))];
-        // A Room no longer among them (the person left it, or was suspended) changes nothing: `change` skips it.
-        if (now.some((roomId) => !lockedSet.has(roomId))) return ok({ again: true });
-        const changed = await change(tx, roomIds, locked);
-        return changed.ok ? ok({ value: changed.value }) : changed;
-      },
-    );
+    const outcome = await deps.db.transaction(async (tx): Promise<Result<null | { value: T }, ChangeRefusal>> => {
+      // Assigned by the callback before holdCollectionForChange can return successfully.
+      let roomIds!: string[];
+      let locked!: string[];
+      let known!: string[];
+      const held = await holdCollectionForChange(tx, auth, input.collectionId, async () => {
+        roomIds = await findRoomsRequiring(tx, auth, input, status);
+        locked = [...new Set([...roomIds, ...(await waitingIn(tx))])].sort();
+        await lockRooms(tx, auth, locked);
+        known = status === "suspended" ? await knowledgeOfWaitingAgents(tx, auth, locked) : [];
+        return known;
+      });
+      if (!held.ok) return held;
+      // Last, and before any grant changes: two changes of the same person queue here.
+      const userIds = [];
+      for (const roomId of locked) userIds.push(...(await listActiveMemberIds(tx, auth, roomId)));
+      await lockGrantsForChange(tx, auth, { userId: input.userId, collectionIds: known, userIds });
+      // Read again only now: an entry of the person, or a link, holds the grants and may have committed in between;
+      // one that has not yet waits for this one.
+      const lockedSet = new Set(locked);
+      const now = [...(await findRoomsRequiring(tx, auth, input, status)), ...(await waitingIn(tx))];
+      // A Room no longer among them (the person left it, or was suspended) changes nothing: `change` skips it.
+      if (now.some((roomId) => !lockedSet.has(roomId))) return ok(null);
+      const changed = await change(tx, roomIds, locked);
+      return changed.ok ? ok({ value: changed.value }) : changed;
+    });
     if (!outcome.ok) return outcome;
-    if ("value" in outcome.value) return ok(outcome.value.value);
+    if (outcome.value !== null) return ok(outcome.value.value);
     if (tries >= MAX_TRIES) throw new Error("the Rooms requiring the Collection kept changing while a grant changed");
   }
 }

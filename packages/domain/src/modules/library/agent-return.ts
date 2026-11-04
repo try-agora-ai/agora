@@ -97,17 +97,17 @@ export async function knowledgeOfWaitingAgents(
   roomIds: readonly string[],
 ): Promise<string[]> {
   const waiting = await waitingAgents(tx, auth, roomIds);
-  return [...new Set(waiting.flatMap((one) => one.knownIds))].sort();
+  return [...new Set(waiting.flatMap((one) => one.knownIds))];
 }
 
-/** The Rooms where the person is active and an agent suspended there knows the Collection: a grant may complete them. */
+/** The Rooms of the person where an agent suspended knows the Collection: a grant may complete them. */
 export async function findRoomsWaitingFor(
   tx: Tx,
   auth: AuthContext,
   input: { collectionId: string; userId: string },
 ): Promise<string[]> {
   const rooms = [];
-  for (const roomId of await listRoomIdsOfPerson(tx, auth, input.userId, "active")) {
+  for (const roomId of await listRoomIdsOfPerson(tx, auth, input.userId)) {
     const waiting = await waitingAgents(tx, auth, [roomId]);
     if (waiting.some((one) => one.knownIds.includes(input.collectionId))) rooms.push(roomId);
   }
@@ -118,7 +118,6 @@ export async function findRoomsWaitingFor(
 export const agentReturns: AgentReturns = {
   async bringBack(tx, deps, auth, { roomIds, author }) {
     const waiting = await waitingAgents(tx, auth, roomIds);
-    if (waiting.length === 0) return [];
     // ADR-0026: the Collections, by id, then the grants in one call, by id (ADR-0054). A revoke of what an agent needs
     // holds the Collection first: it ends before this reads the grants, or waits, and then finds the Room requiring it.
     const states = await holdCollectionStates(tx, auth, [...new Set(waiting.flatMap((one) => one.knownIds))]);
@@ -133,24 +132,26 @@ export const agentReturns: AgentReturns = {
     );
     const roles = await findActiveRoles(tx, auth, everyone);
     const returns: AgentReturn[] = [];
-    for (const { roomId, agentId, name, knownIds } of waiting) {
-      const activeMembers = (membersOf.get(roomId) ?? []).map((userId) => ({
+    for (const [roomId, memberIds] of membersOf) {
+      const activeMembers = memberIds.map((userId) => ({
         userId,
         role: roles.get(userId) ?? null,
         grantedCollectionIds: grants.filter((grant) => grant.userId === userId).map((grant) => grant.collectionId),
       }));
-      // Read here, not above: an agent that came back just now brought Collections into this Room.
-      const inRoom = new Set(await listRoomCollectionIds(tx, auth, roomId));
-      const newToRoom = knownIds.filter((collectionId) => !inRoom.has(collectionId));
-      if (!canChangeRoomPermissions({ addedCollectionIds: newToRoom }, { activeMembers }).allowed) continue;
-      const now = deps.clock.now();
-      await reinstateAgent(tx, deps, auth, { roomId, agentId, name, author, now });
-      const adding = states
-        .filter((state) => knownIds.includes(state.id))
-        .map((state) => ({ collectionId: state.id, name: state.name }));
-      const added = await bringKnowledge(tx, auth, { roomId, agentId, adding, newToRoom, now });
-      await appendCollectionEvents(tx, deps, auth, "collection.added", { roomId, agentId, author }, added);
-      returns.push({ roomId, agentId, seq: await findLastSeq(tx, auth, roomId) });
+      for (const { agentId, name, knownIds } of waiting.filter((one) => one.roomId === roomId)) {
+        // Read here, not above: an agent that came back just now brought Collections into this Room.
+        const inRoom = new Set(await listRoomCollectionIds(tx, auth, roomId));
+        const newToRoom = knownIds.filter((collectionId) => !inRoom.has(collectionId));
+        if (!canChangeRoomPermissions({ addedCollectionIds: newToRoom }, { activeMembers }).allowed) continue;
+        const now = deps.clock.now();
+        await reinstateAgent(tx, deps, auth, { roomId, agentId, name, author, now });
+        const adding = states
+          .filter((state) => knownIds.includes(state.id))
+          .map((state) => ({ collectionId: state.id, name: state.name }));
+        const added = await bringKnowledge(tx, auth, { roomId, agentId, adding, newToRoom, now });
+        await appendCollectionEvents(tx, deps, auth, "collection.added", { roomId, agentId, author }, added);
+        returns.push({ roomId, agentId, seq: await findLastSeq(tx, auth, roomId) });
+      }
     }
     return returns;
   },

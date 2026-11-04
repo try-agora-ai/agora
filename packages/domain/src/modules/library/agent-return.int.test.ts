@@ -30,6 +30,7 @@ import { entryAccess } from "./entry-requirement.ts";
 import { grantAccess } from "./grant-access.ts";
 import { findGrantedCollectionIds } from "./grants.repo.ts";
 import { readableCollections } from "./readable-collections.ts";
+import { renameCollection } from "./rename-collection.ts";
 import { requestAgentAccess } from "./request-agent-access.ts";
 import { revokeAccess } from "./revoke-access.ts";
 import { listAgentRoomCollectionIds, listRoomCollectionRecords } from "./room-collections.repo.ts";
@@ -124,6 +125,51 @@ const grant = (deps: TestDeps, owner: AuthContext, collectionId: string, person:
 
 const leaves = (deps: TestDeps, person: AuthContext, roomId: string) =>
   removeRoomMember(deps, person, { roomId, eventId: randomUUID(), userId: person.userId }, agentReturns);
+
+// fails if: changes without a Room-lock callback cease to work when preparing a Collection change
+it("renaming a Collection still works without preparing a Room return", async () => {
+  const deps = newDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const collection = await collectionOf(deps, owner, "Before");
+  expect(await renameCollection(deps, owner, collection, "After")).toEqual({ ok: true, value: { renamed: true } });
+});
+
+// fails if: a caller without the optional Library port cannot remove a member from a Room
+it("a Room departure without the return port preserves the departure behavior", async () => {
+  const deps = newDeps();
+  const { owner, other, deals } = await suspendedInDeals(deps);
+  expect((await removeRoomMember(deps, owner, { roomId: deals, eventId: randomUUID(), userId: other.userId })).ok).toBe(
+    true,
+  );
+});
+
+// fails if: a caller without the optional Library port cannot remove a member from the workspace
+it("a workspace departure without the return port preserves the departure behavior", async () => {
+  const deps = newDeps();
+  const { owner, other } = await suspendedInDeals(deps);
+  expect((await removeFromWorkspace(deps, owner, { userId: other.userId })).ok).toBe(true);
+});
+
+// fails if: the departure announces only member.removed, leaving followers unaware of the agent and its Collections
+it("a Room departure announces the last event of the returned agent after the commit", async () => {
+  const deps = newDeps();
+  const { owner, member, other, pricing, deals } = await suspendedInDeals(deps);
+  await grant(deps, owner, pricing, member);
+  const published: string[] = [];
+  const spying = {
+    ...deps,
+    redis: {
+      ...deps.redis,
+      async publish(channel: string, message: string) {
+        published.push(message);
+        await deps.redis.publish(channel, message);
+      },
+    },
+  };
+  expect((await leaves(spying, other, deals)).ok).toBe(true);
+  const seq = await lastSeq(deps, owner, deals);
+  expect(published.some((message) => message.includes(deals) && message.includes(`"seq":${seq}`))).toBe(true);
+});
 
 /** ADR-0082: no active agent keeps a Collection an active member does not read. */
 async function expectEveryoneReads(deps: TestDeps, owner: AuthContext, roomId: string) {
@@ -497,7 +543,7 @@ it("a return is announced with the Room's last seq, after the commit", async () 
 // fails if: the return is not logged by result, or the line carries a name
 it("a return is logged by result, with ids and no name", async () => {
   const deps = newDeps();
-  const { owner, member, other, pricing, deals } = await suspendedInDeals(deps);
+  const { owner, member, other, pricing, agentId, deals } = await suspendedInDeals(deps);
   await grant(deps, owner, pricing, member);
 
   await grant(deps, owner, pricing, other);
@@ -505,6 +551,9 @@ it("a return is logged by result, with ids and no name", async () => {
   const lines = deps.logger.lines.filter((line) => line.msg === "room agent access changed");
   expect(lines.at(-1)?.result).toBe("agent_reinstated");
   expect(lines.at(-1)?.roomId).toBe(toPublicId("room", deals));
+  expect(lines.at(-1)?.agentId).toBe(toPublicId("agent", agentId));
+  expect(lines.at(-1)?.actorId).toBe(toPublicId("user", owner.userId));
+  expect(lines.at(-1)?.seq).toBe(await lastSeq(deps, owner, deals));
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Atlas");
   expect(JSON.stringify(deps.logger.lines)).not.toContain("Pricing");
 });
@@ -516,7 +565,10 @@ it("a grant brings back only the agents of its own workspace", async () => {
   const { auth: stranger } = await ownerOfNewWorkspace(deps, bob);
   await grant(deps, owner, pricing, member);
 
-  expect((await grantAccess(deps, stranger, { collectionId: pricing, userId: other.userId })).ok).toBe(false);
+  expect(await grantAccess(deps, stranger, { collectionId: pricing, userId: other.userId })).toEqual({
+    ok: false,
+    error: { code: "collection_not_found" },
+  });
 
   expect(await findRoomAgentStatus(deps.db, owner, deals, agentId)).toBe("suspended");
 });
@@ -555,5 +607,298 @@ it("after each grant, revoke and departure, every active member reads what every
   for (const step of steps) {
     await step();
     await expectEveryoneReads(deps, owner, deals);
+  }
+});
+
+/** Whether a row can be taken right now: with `nowait`, a row someone holds answers with an error at once. */
+async function isFree(
+  table: "collection" | "room" | "collection_grant",
+  id: string,
+  mode: "update" | "share" = "update",
+) {
+  const client = await testWorker().db.$client.connect();
+  try {
+    await client.query("begin");
+    await client.query(`select id from ${table} where id = $1 for ${mode} nowait`, [id]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await client.query("rollback");
+    client.release();
+  }
+}
+
+/** Holds a row for update on a connection of its own while `race` runs, and lets it go whatever happens. */
+async function holdingCollection<T>(collectionId: string, race: () => Promise<T>) {
+  const holder = await testWorker().db.$client.connect();
+  try {
+    await holder.query("begin");
+    await holder.query("select id from collection where id = $1 for update", [collectionId]);
+    return await race();
+  } finally {
+    await holder.query("rollback");
+    holder.release();
+  }
+}
+
+// fails if: a grant of a Collection no waiting agent knows waits for that agent's Room
+it("a grant of what no suspended agent knows does not hold the Room", async () => {
+  const deps = newDeps();
+  const { owner, member, sales, deals } = await suspendedInDeals(deps);
+
+  const granted = await holdingRoom(deals, () => grant(deps, owner, sales, member));
+
+  expect(granted.ok).toBe(true);
+});
+
+// fails if: a return locks its recipient's grants before the other members' older grants, allowing a deadlock
+it("a return waits for another member's older grant before taking its recipient's newer grant", async () => {
+  const deps = newDeps();
+  const { owner, member, other, sales, pricing, deals, agentId } = await suspendedInDeals(deps);
+  await grant(deps, owner, pricing, other);
+  await grant(deps, owner, sales, member);
+  const { rows } = await testWorker().db.$client.query<{ id: string }>(
+    "select id from collection_grant where workspace_id = $1 and status = 'active' order by id",
+    [owner.workspaceId],
+  );
+  const older = rows[0]?.id;
+  const newer = rows[1]?.id;
+  if (!older || !newer) throw new Error("missing grants");
+  const holder = await testWorker().db.$client.connect();
+  let granting: { pending: ReturnType<typeof grantAccess> };
+  let newerFree: boolean;
+  try {
+    await holder.query("begin");
+    await holder.query("select id from collection_grant where id = $1 for update", [older]);
+    granting = await startAndWait(1, () => grant(deps, owner, pricing, member));
+    newerFree = await isFree("collection_grant", newer);
+  } finally {
+    await holder.query("rollback");
+    holder.release();
+  }
+  expect((await granting.pending).ok).toBe(true);
+  expect(newerFree).toBe(true);
+  expect(await findRoomAgentStatus(deps.db, owner, deals, agentId)).toBe("active");
+});
+
+// fails if: a revoke holds the Rooms where an agent waits, which it cannot complete
+it("a revoke does not hold a Room where an agent waits for that Collection", async () => {
+  const deps = newDeps();
+  const { owner, member, pricing, deals } = await suspendedInDeals(deps);
+  await grant(deps, owner, pricing, member);
+
+  const revoked = await holdingRoom(deals, () =>
+    revokeAccess(deps, owner, { collectionId: pricing, userId: member.userId }),
+  );
+
+  expect(revoked.ok).toBe(true);
+});
+
+// fails if: a revoke needlessly takes the knowledge of agents suspended in a Room it locks for another Collection
+it("a revoke in a Room with a waiting agent does not lock that agent's knowledge", async () => {
+  const deps = newDeps();
+  const { owner, member, other, sales, pricing, deals } = await suspendedInDeals(deps);
+  await grant(deps, owner, sales, member);
+  await grant(deps, owner, sales, other);
+  const scout = await createAgent(deps, owner, { ...ATLAS, name: "Scout", collectionIds: [sales] });
+  if (!scout.ok) throw new Error(scout.error.code);
+  expect((await addRoomAgent(deps, owner, { roomId: deals, eventId: randomUUID(), agentId: scout.value.id })).ok).toBe(
+    true,
+  );
+
+  const result = await holdingCollection(pricing, async () => {
+    let finished = false;
+    const revoking = await startAndWait(1, () =>
+      revokeAccess(deps, owner, { collectionId: sales, userId: member.userId }).finally(() => {
+        finished = true;
+      }),
+    );
+    return { revoking, finished };
+  });
+  expect((await result.revoking.pending).ok).toBe(true);
+  expect(result.finished).toBe(true);
+});
+
+// fails if: a refusal to change the Collection is ignored before changing grants and returning agents
+it("a member who reads the Collection still cannot grant it and return its agent", async () => {
+  const deps = newDeps();
+  const { owner, member, other, pricing, agentId, deals } = await suspendedInDeals(deps);
+  await grant(deps, owner, pricing, member);
+  expect(await grantAccess(deps, member, { collectionId: pricing, userId: other.userId })).toEqual({
+    ok: false,
+    error: { code: "forbidden" },
+  });
+  expect(await findRoomAgentStatus(deps.db, owner, deals, agentId)).toBe("suspended");
+});
+
+// fails if: the Collections go out of id order, or one of them is not held: a revoke of it could pass the return by
+it("a grant takes the other Collections an agent knows by id, the one granted among them", async () => {
+  const deps = newDeps();
+  const { owner, member, sales, pricing, agentId } = await suspendedInDeals(deps);
+  expect((await knowing(deps, owner, agentId, [sales, pricing])).ok).toBe(true);
+  // Made in this order, so of ids in this order.
+  expect(sales < pricing).toBe(true);
+
+  // The smaller is held: a grant of the larger waits for it before taking its own.
+  const asLarger = await holdingCollection(sales, async () => {
+    const granting = await startAndWait(1, () => grant(deps, owner, pricing, member));
+    return { granting, ownFree: await isFree("collection", pricing) };
+  });
+  expect(asLarger.ownFree).toBe(true);
+  expect((await asLarger.granting.pending).ok).toBe(true);
+
+  // The larger is held: a grant of the smaller has its own already, and waits for the other.
+  const asSmaller = await holdingCollection(pricing, async () => {
+    const granting = await startAndWait(1, () => grant(deps, owner, sales, member));
+    return { granting, ownFree: await isFree("collection", sales, "share") };
+  });
+  expect(asSmaller.ownFree).toBe(false);
+  expect((await asSmaller.granting.pending).ok).toBe(true);
+});
+
+// fails if: a grant takes its recipient's grants before the larger Collections its return needs, inverting lock order
+it("a return holds every known Collection before waiting for the recipient's grants", async () => {
+  const deps = newDeps();
+  const { owner, member, other, sales, pricing, agentId } = await suspendedInDeals(deps);
+  expect((await knowing(deps, owner, agentId, [sales, pricing])).ok).toBe(true);
+  await grant(deps, owner, pricing, member);
+  await grant(deps, owner, sales, other);
+  await grant(deps, owner, pricing, other);
+  const holder = await testWorker().db.$client.connect();
+  let granting: { pending: ReturnType<typeof grantAccess> };
+  let largerFree: boolean;
+  let largerReadable: boolean;
+  try {
+    await holder.query("begin");
+    await holder.query(
+      "select id from collection_grant where collection_id = $1 and user_id = $2 and status = 'active' for update",
+      [pricing, member.userId],
+    );
+    granting = await startAndWait(1, () => grant(deps, owner, sales, member));
+    largerFree = await isFree("collection", pricing);
+    largerReadable = await isFree("collection", pricing, "share");
+  } finally {
+    await holder.query("rollback");
+    holder.release();
+  }
+  expect((await granting.pending).ok).toBe(true);
+  expect(largerFree).toBe(false);
+  expect(largerReadable).toBe(true);
+});
+
+// fails if: the Rooms a grant holds go in two runs (those requiring the Collection, then those where an agent waits),
+// out of id order: another change taking them by id would wait for this one while it waits for that one
+it("a grant takes the Rooms it may change by id, whichever reason each is in", async () => {
+  const deps = newDeps();
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const member = (await personIn(deps, owner.workspaceId, cal, "member")).auth;
+  const shared = await collectionOf(deps, owner, "Shared");
+  await grant(deps, owner, shared, member);
+  const atlas = await createAgent(deps, owner, { ...ATLAS, collectionIds: [] });
+  const scout = await createAgent(deps, owner, { ...ATLAS, name: "Scout", collectionIds: [shared] });
+  if (!atlas.ok || !scout.ok) throw new Error("no agent");
+  // Waiting is the older Room, of the smaller id; Requiring asks for the Collection through Scout.
+  const waiting = await roomOf(deps, owner, "Waiting", [member]);
+  const requiring = await roomOf(deps, owner, "Requiring", [member]);
+  for (const [roomId, agentId] of [
+    [waiting, atlas.value.id],
+    [requiring, scout.value.id],
+  ] as const) {
+    expect((await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId })).ok).toBe(true);
+  }
+  // Cal loses the Collection: suspended in Requiring; and Atlas, now knowing it, is suspended in Waiting.
+  await revokeAccess(deps, owner, { collectionId: shared, userId: member.userId });
+  expect((await knowing(deps, owner, atlas.value.id, [shared])).ok).toBe(true);
+  expect(await findRoomAgentStatus(deps.db, owner, waiting, atlas.value.id)).toBe("suspended");
+  expect(waiting < requiring).toBe(true);
+
+  const { granting, waitingFree } = await holdingRoom(requiring, async () => {
+    const granting = await startAndWait(1, () => grant(deps, owner, shared, member));
+    return { granting, waitingFree: await isFree("room", waiting) };
+  });
+
+  expect(waitingFree).toBe(false);
+  expect((await granting.pending).ok).toBe(true);
+  expect(await findRoomAgentStatus(deps.db, owner, waiting, atlas.value.id)).toBe("active");
+});
+
+// fails if: an agent coming back brings what another suspended agent of the Room knows
+it("two agents back in a Room bring each what it knows", async () => {
+  const deps = newDeps();
+  const { owner, member, other, sales, pricing, agentId, deals } = await suspendedInDeals(deps);
+  const scout = await createAgent(deps, owner, { ...ATLAS, name: "Scout", collectionIds: [] });
+  if (!scout.ok) throw new Error(scout.error.code);
+  expect((await addRoomAgent(deps, owner, { roomId: deals, eventId: randomUUID(), agentId: scout.value.id })).ok).toBe(
+    true,
+  );
+  expect((await editAgent(deps, owner, scout.value.id, { ...ATLAS, name: "Scout", collectionIds: [sales] })).ok).toBe(
+    true,
+  );
+  await grant(deps, owner, sales, member);
+  await grant(deps, owner, sales, other);
+  await grant(deps, owner, pricing, member);
+
+  await grant(deps, owner, pricing, other);
+
+  expect(await listAgentRoomCollectionIds(deps.db, owner, deals, agentId)).toEqual([pricing]);
+  expect(await listAgentRoomCollectionIds(deps.db, owner, deals, scout.value.id)).toEqual([sales]);
+});
+
+// fails if: a Room with the Collection already, by another agent, counts as new for the return: a second version
+it("a return with a Collection the Room already has takes no new version of its permissions", async () => {
+  const deps = newDeps();
+  const { owner, member, other, sales, pricing, agentId, deals } = await suspendedInDeals(deps);
+  await grant(deps, owner, sales, member);
+  await grant(deps, owner, sales, other);
+  const scout = await createAgent(deps, owner, { ...ATLAS, name: "Scout", collectionIds: [sales] });
+  if (!scout.ok) throw new Error(scout.error.code);
+  expect((await addRoomAgent(deps, owner, { roomId: deals, eventId: randomUUID(), agentId: scout.value.id })).ok).toBe(
+    true,
+  );
+  expect((await knowing(deps, owner, agentId, [sales, pricing])).ok).toBe(true);
+  await grant(deps, owner, pricing, member);
+  const seq = await lastSeq(deps, owner, deals);
+
+  await grant(deps, owner, pricing, other);
+
+  const page = await listRoomEvents({ ...deps, readableCollections }, owner, { roomId: deals, after: seq, limit: 50 });
+  if (!page.ok) throw new Error(page.error.code);
+  const added = page.value.events.flatMap((event) =>
+    event.type === "collection.added" ? [[event.payload.name, event.payload.permissionsVersion !== undefined]] : [],
+  );
+  expect(added.sort()).toEqual([
+    ["Pricing", true],
+    ["Sales playbook", false],
+  ]);
+});
+
+// fails if: a person who left the workspace is still read as a member, or a Room is left out of the return
+it("leaving the workspace brings the agent back in every Room it completes", async () => {
+  const deps = newDeps();
+  const { owner, member, other, pricing, agentId, deals } = await suspendedInDeals(deps);
+  await grant(deps, owner, pricing, member);
+  const second = await roomOf(deps, owner, "Second", [other]);
+  expect((await knowing(deps, owner, agentId, [])).ok).toBe(true);
+  expect((await addRoomAgent(deps, owner, { roomId: second, eventId: randomUUID(), agentId })).ok).toBe(true);
+  expect((await knowing(deps, owner, agentId, [pricing])).ok).toBe(true);
+  const published: string[] = [];
+  const spying = {
+    ...deps,
+    redis: {
+      ...deps.redis,
+      async publish(channel: string, message: string) {
+        published.push(message);
+        await deps.redis.publish(channel, message);
+      },
+    },
+  };
+
+  await removeFromWorkspace(spying, owner, { userId: other.userId }, agentReturns);
+
+  for (const roomId of [deals, second]) {
+    expect(await findRoomAgentStatus(deps.db, owner, roomId, agentId)).toBe("active");
+    const seq = await lastSeq(deps, owner, roomId);
+    expect(published.some((message) => message.includes(roomId) && message.includes(`"seq":${seq}`))).toBe(true);
   }
 });
