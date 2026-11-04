@@ -21,6 +21,7 @@ import {
   getConversation,
   listConversations,
   renameConversation,
+  restoreConversationsIn,
 } from "./conversations.ts";
 import { createRoom } from "./create-room.ts";
 import { followMentions } from "./follow-mentions.ts";
@@ -238,6 +239,29 @@ it.each([
     await privateToOthers();
   },
 );
+
+// fails if: restoring conversations without rejoining the workspace swallows the entry refusal or creates access
+it("restoring a removed person's conversations refuses entry and creates no active participation", async () => {
+  const deps = makeTestDeps();
+  const { owner, member, outsider } = await people(deps);
+  const id = await conversationOf(deps, member, "Kept while away");
+  expect(await removeFromWorkspace(deps, owner, { userId: member.userId })).toEqual({ ok: true, value: null });
+
+  await expect(deps.db.transaction((tx) => restoreConversationsIn(tx, deps, member))).rejects.toEqual({
+    code: "not_in_workspace",
+  });
+
+  // Historical rows are not exposed by a public reader; no new active row may grant access after the refusal.
+  const { rows } = await deps.db.$client.query(
+    "select count(*)::int as count from room_member where workspace_id = $1 and room_id = $2 and status = 'active'",
+    [member.workspaceId, id],
+  );
+  expect(rows).toEqual([{ count: 0 }]);
+  for (const person of [member, owner, outsider]) {
+    expect(await getConversation(deps, person, id)).toEqual({ ok: false, error: { code: "conversation_not_found" } });
+    expect((await listConversations(deps, person, { limit: 10 })).conversations).toEqual([]);
+  }
+});
 
 // fails if: a person removed from the workspace while their conversation was being created still gets it
 it("a person removed from the workspace while creating a conversation gets none", async () => {
