@@ -1,6 +1,6 @@
 # ADR-0091: O retorno trava os grants do destinatário para escrita e os de terceiros para leitura, numa passagem por id
 
-Status: proposta
+Status: aceita (2026-11-04)
 Data: 2026-11-04
 Origem: #757, revisão da K5b. Complementa o ADR-0054 na aquisição dos grants e das Collections usados no retorno do agent.
 
