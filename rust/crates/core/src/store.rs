@@ -275,6 +275,125 @@ pub async fn finish_index_write(
     Ok(())
 }
 
+/// #507: holds the document's lock, as `lock_document`, only if no write of it holds it now: the sweep leaves a write
+/// under way alone, and comes back to it at the next round.
+pub async fn try_lock_document(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    data_source: DataSourceId,
+    external_id: &str,
+) -> Result<bool, StoreError> {
+    sqlx::query_scalar("SELECT pg_try_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("{workspace}/{data_source}/{external_id}"))
+        .fetch_one(conn)
+        .await
+}
+
+#[derive(sqlx::FromRow)]
+pub struct RecordedWrite {
+    pub id: Uuid,
+    pub workspace_id: Uuid,
+    pub data_source_id: Uuid,
+    pub external_id: String,
+    pub document_key: Uuid,
+    pub collection: String,
+}
+
+/// #507: the writes recorded longer than `grace_ms` ago and never published, the oldest first, at most `limit`.
+/// Across every workspace on purpose: the sweep reads no document here, and takes each one under its own workspace.
+pub async fn dangerously_stale_index_writes(
+    pool: &PgPool,
+    grace_ms: i64,
+    limit: i64,
+) -> Result<Vec<RecordedWrite>, StoreError> {
+    sqlx::query_as(
+        "SELECT id, workspace_id, data_source_id, external_id, document_key, collection FROM index_write
+         WHERE updated_at < now() - make_interval(secs => $1::double precision / 1000)
+         ORDER BY id
+         LIMIT $2",
+    )
+    .bind(grace_ms)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
+/// #507: the generation of the recorded write as it is now, under the document's lock; `None` once it went.
+pub async fn recorded_generation(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    id: Uuid,
+) -> Result<Option<i64>, StoreError> {
+    sqlx::query_scalar("SELECT generation FROM index_write WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace.uuid())
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}
+
+/// #507: the revision the active row with this key published, and the collection that holds it; `None` when no
+/// active row has the key.
+pub async fn published_revision(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    key: Uuid,
+) -> Result<Option<(String, Option<String>)>, StoreError> {
+    sqlx::query_as(
+        "SELECT text_hash, collection FROM document WHERE workspace_id = $1 AND id = $2 AND status = 'active'",
+    )
+    .bind(workspace.uuid())
+    .bind(key)
+    .fetch_optional(conn)
+    .await
+}
+
+/// #507: the sweep took out what the recorded write left; only the record as the sweep read it goes.
+pub async fn drop_index_write(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    id: Uuid,
+    generation: i64,
+) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM index_write WHERE workspace_id = $1 AND id = $2 AND generation = $3")
+        .bind(workspace.uuid())
+        .bind(id)
+        .bind(generation)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+pub struct CleanupOwner {
+    pub workspace_id: Uuid,
+    pub data_source_id: Uuid,
+    pub external_id: String,
+}
+
+/// #507: the documents, by source id, with a cleanup pending for longer than `grace_ms` that no write repeated: a
+/// removal of the document or of its data source (ADR-0061) that failed in Qdrant. Across every workspace on purpose,
+/// as `dangerously_stale_index_writes`.
+pub async fn dangerously_stale_cleanups(
+    pool: &PgPool,
+    grace_ms: i64,
+    limit: i64,
+) -> Result<Vec<CleanupOwner>, StoreError> {
+    sqlx::query_as(
+        "SELECT p.workspace_id, p.data_source_id, d.external_id
+         FROM pending_index_cleanup p
+         JOIN document d
+           ON d.id = p.document_id AND d.workspace_id = p.workspace_id AND d.data_source_id = p.data_source_id
+         WHERE p.created_at < now() - make_interval(secs => $1::double precision / 1000)
+         GROUP BY p.workspace_id, p.data_source_id, d.external_id
+         ORDER BY min(p.created_at)
+         LIMIT $2",
+    )
+    .bind(grace_ms)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+}
+
 /// #288: the last version applied to the document, by its source id; `None` before any versioned write of it.
 pub async fn document_version(
     conn: &mut PgConnection,

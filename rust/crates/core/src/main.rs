@@ -40,6 +40,8 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     let embedder = create_embedder(&config);
     let model = embedder.model().to_string();
     let core = Arc::new(Core::start(&config, embedder).await?);
+    // #507: the chunks that failed writes and removals left, which no write may ever reach again.
+    Arc::clone(&core).sweep_index_every(config.index_sweep_interval, config.index_sweep_grace);
     let app = agora_core::http::router(core.clone(), config.callers.clone());
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(
