@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { RoomNameDialog } from "./room-name-dialog.tsx";
 
@@ -35,6 +35,14 @@ it("a Room's dialog keeps a Room's words, limit and refusals", async () => {
   save();
   expect((await screen.findByRole("alert")).textContent).toContain("(81/80)");
   expect(onSubmit).not.toHaveBeenCalled();
+});
+
+it("a Room's dialog takes a good name as it is", async () => {
+  const onSubmit = dialog();
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Launch" } });
+  save();
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("Launch"));
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 // fails if: the field's limit gives way to a Room's, or the counter says it is over when it is at the limit
