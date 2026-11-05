@@ -236,13 +236,14 @@ export function Composer({
       restore(text, message) {
         setRefusal(message);
         setRefusalAction(null);
-        setDraft((current) => draftFromMessage(current.text === "" ? text : `${text}\n\n${current.text}`, []));
+        setDraft((current) => ({ ...emptyDraft, text: current.text === "" ? text : `${text}\n\n${current.text}` }));
       },
       fill(text) {
         moveCaret.current = text.length;
-        setDraft(draftFromMessage(text, []));
+        setDraft({ ...emptyDraft, text });
         setCaret(text.length);
         setRefusal(null);
+        // Stryker disable next-line OptionalChaining: this handle exists only while the composer, with its textarea, is mounted.
         textarea.current?.focus();
       },
     }),

@@ -16,7 +16,7 @@ it.each([
   { text: "x".repeat(100), file: undefined, title: `${"x".repeat(79)}…` },
   { text: "", file: "Report.pdf", title: "Report.pdf" },
   { text: "   ", file: `${"y".repeat(90)}.pdf`, title: `${"y".repeat(79)}…` },
-  { text: "", file: undefined, title: undefined },
+  { text: "", file: undefined, title: "" },
   // Exactly the limit stays whole.
   { text: "x".repeat(80), file: undefined, title: "x".repeat(80) },
   // A word ending past half of the limit is where it cuts; one ending before it, or at nothing, cuts at the limit.

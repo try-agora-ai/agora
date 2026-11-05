@@ -607,3 +607,10 @@ it("without a placeholder, the message names the Room", () => {
   renderComposer();
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Message launch-plan…");
 });
+
+// fails if (#801): a suggestion leaves the composer not knowing where the caret is, so what it says is not read as typed
+it("fill puts the caret after the text, as typing would: a mention in it opens the list", () => {
+  const { ref } = renderComposer([JULIA]);
+  act(() => ref.current?.fill("@Ju"));
+  expect(screen.getByRole("listbox")).toBeVisible();
+});

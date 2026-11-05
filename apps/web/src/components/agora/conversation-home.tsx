@@ -68,7 +68,8 @@ export function ConversationHome({ client, user, banner, failureText, firstAgent
   async function send(text: string, parts: MessageParts) {
     outgoing.current.push({ text, parts });
     if (outgoing.current.length > 1) return;
-    const title = conversationTitleOf(text, parts.attachments?.[0]?.name);
+    const [firstFile] = parts.attachments ?? [];
+    const title = conversationTitleOf(text, firstFile?.name);
     const already = started.current !== null;
     const result = await conversation(title);
     if (!result.ok) {
@@ -79,7 +80,7 @@ export function ConversationHome({ client, user, banner, failureText, firstAgent
       return;
     }
     let { title: shown } = result.value;
-    if (already && title !== undefined) {
+    if (already) {
       // Started by a file or a rewrite, before there was a message to name it. A failure here leaves it untitled, which
       // the person can rename: the message still goes.
       const renamed = await renameConversation(client, result.value.id, title);
@@ -103,6 +104,7 @@ export function ConversationHome({ client, user, banner, failureText, firstAgent
             mentionable={false}
             placeholder="Ask Metis…"
             roomName="Metis"
+            // Stryker disable next-line ArrayDeclaration: a compact composer draws no typing row, so it never reads these.
             typingNames={[]}
             candidates={[]}
             onViewMembers={() => undefined}
@@ -133,6 +135,7 @@ export function ConversationHome({ client, user, banner, failureText, firstAgent
               <li key={suggestion}>
                 <Button
                   variant="ghost"
+                  // Stryker disable next-line OptionalChaining: the button is drawn with the composer, so its handle is there.
                   onClick={() => composer.current?.fill(suggestion)}
                   className="h-auto min-h-9 w-full justify-start gap-3 py-2 text-left text-13 font-normal whitespace-normal text-muted-foreground hover:text-foreground"
                 >

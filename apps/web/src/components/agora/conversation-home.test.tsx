@@ -35,7 +35,7 @@ function home(routes: Parameters<typeof fakeApiFetch>[0]) {
   const api = fakeApiFetch(routes);
   const onSignedOut = vi.fn();
   const onStarted = vi.fn();
-  render(
+  const { unmount } = render(
     <ConversationHome
       client={createApiClient({ fetch: api.fetch, progressFetch: api.progressFetch })}
       user={USER}
@@ -45,7 +45,7 @@ function home(routes: Parameters<typeof fakeApiFetch>[0]) {
       firstAgent={<p>first agent offer</p>}
     />,
   );
-  return { api, onSignedOut, onStarted };
+  return { api, onSignedOut, onStarted, unmount };
 }
 const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
 const write = (text: string) => fireEvent.change(box(), { target: { value: text } });
@@ -88,7 +88,7 @@ it("a session that ended while creating signs out and gives nothing back", async
 
 // fails if: a failure keeps a dead conversation, and the next try never creates one
 it("after a failure to create, the next send creates the conversation", async () => {
-  const { api, onStarted } = home({
+  const { api, onStarted, onSignedOut } = home({
     [NEW]: [
       { status: 500, body: {} },
       { status: 201, body: CREATED },
@@ -97,6 +97,7 @@ it("after a failure to create, the next send creates the conversation", async ()
   write("Hello");
   send();
   await screen.findByRole("alert");
+  expect(onSignedOut).not.toHaveBeenCalled();
   send();
   await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
   expect(api.requests.filter((call) => call === NEW)).toHaveLength(2);
@@ -123,9 +124,10 @@ it.each([
   ],
   ["the upload was refused", { [NEW]: { status: 201, body: CREATED }, [UPLOAD]: refused }, "Not this file."],
 ])("when %s, the file does not stay and the composer says why", async (_case, routes, why) => {
-  home(routes);
+  const { onSignedOut } = home(routes);
   attach();
   expect(await screen.findByRole("alert")).toHaveTextContent(`Plan.md was not attached. ${why}`);
+  expect(onSignedOut).not.toHaveBeenCalled();
   expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
 });
 
@@ -167,7 +169,7 @@ it("a conversation started by a file keeps its message even if naming it fails",
 
 // fails if: a file sent alone gets no title, when a conversation can be named by it
 it("a message of a file alone is named by the file", async () => {
-  const { api } = home({
+  const { api, onStarted } = home({
     [NEW]: { status: 201, body: CREATED },
     [UPLOAD]: { status: 201, body: FILE },
     [`PATCH /api/conversations/${ID}`]: { status: 200, body: { ...CREATED, title: "Plan.md" } },
@@ -177,6 +179,8 @@ it("a message of a file alone is named by the file", async () => {
   await waitFor(() => expect(within(chips).getByRole("listitem")).toHaveAttribute("aria-busy", "false"));
   send();
   await waitFor(() => expect(api.bodies).toContainEqual({ title: "Plan.md" }));
+  await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
+  expect(onStarted.mock.calls[0]?.[0]).toEqual({ ...CREATED, title: "Plan.md" });
 });
 
 // fails if: "Write with AI" has no conversation to act on, or a failure of it reads as a suggestion
@@ -212,7 +216,7 @@ it("Write with AI creates the conversation once and brings the suggestion", asyn
   expect(box()).toHaveValue("draft");
 });
 
-it("Write with AI signs out when the session ended", async () => {
+it("Write with AI signs out when the session ended, saying the app's words about it", async () => {
   const { onSignedOut } = home({
     [NEW]: { status: 201, body: CREATED },
     [REWRITE]: { status: 401, body: {} },
@@ -220,5 +224,66 @@ it("Write with AI signs out when the session ended", async () => {
   write("draft");
   await rewrite();
   await waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1));
-  await act(async () => undefined);
+  expect(await screen.findByText("Failed (unexpected).")).toBeVisible();
+  expect(box()).toHaveValue("draft");
+});
+
+// fails if: a question sends at once, or does not reach the message
+it("a suggestion only fills the message", () => {
+  const { api } = home({});
+  fireEvent.click(screen.getByRole("button", { name: "Help me plan an agent for a task I keep repeating" }));
+  expect(box()).toHaveValue("Help me plan an agent for a task I keep repeating");
+  expect(box()).toHaveFocus();
+  expect(api.requests).toEqual([]);
+});
+
+// fails if: nobody can be mentioned here, and an @ in the text breaks the send, or a list opens for it
+it("the home offers no mention, and an @ is only text", async () => {
+  const { onStarted } = home({ [NEW]: { status: 201, body: CREATED } });
+  expect(screen.queryByRole("button", { name: "Mention someone" })).toBeNull();
+  write("Hello @team");
+  expect(screen.queryByRole("listbox")).toBeNull();
+  send();
+  await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
+  expect(onStarted.mock.calls[0]?.[1]).toEqual([{ text: "Hello @team", parts: { mentions: [], mentionSpans: [] } }]);
+});
+
+// fails if (review of #801): what is sent while creating starts a second conversation, is lost, or goes out of order
+it("what is sent while the conversation is created goes with the first, in order, on one conversation", async () => {
+  const creating = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { api, onStarted } = home({ [NEW]: creating.promise });
+  for (const text of ["alpha", "beta"]) {
+    write(text);
+    send();
+  }
+  await act(async () => creating.resolve({ status: 201, body: CREATED }));
+  await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
+  expect(api.requests.filter((call) => call === NEW)).toHaveLength(1);
+  expect(onStarted.mock.calls[0]?.[1].map((message: { text: string }) => message.text)).toEqual(["alpha", "beta"]);
+});
+
+// fails if (review of #801): a failure loses what was sent while waiting, or what the person is writing now
+it("a failure to create gives back everything sent, ahead of what is being written", async () => {
+  const creating = Promise.withResolvers<{ status: number; body: unknown }>();
+  home({ [NEW]: creating.promise });
+  for (const text of ["alpha", "beta"]) {
+    write(text);
+    send();
+  }
+  write("still writing");
+  await act(async () => creating.resolve({ status: 500, body: {} }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't start the conversation. Try again.");
+  expect(box()).toHaveValue("alpha\n\nbeta\n\nstill writing");
+});
+
+// fails if: leaving the home while the conversation is created breaks when it fails, with nowhere to give it back
+it("a failure after leaving the home ends quietly", async () => {
+  const creating = Promise.withResolvers<{ status: number; body: unknown }>();
+  const { onStarted, onSignedOut, unmount } = home({ [NEW]: creating.promise });
+  write("alpha");
+  send();
+  unmount();
+  await act(async () => creating.resolve({ status: 500, body: {} }));
+  expect(onStarted).not.toHaveBeenCalled();
+  expect(onSignedOut).not.toHaveBeenCalled();
 });

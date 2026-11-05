@@ -240,3 +240,41 @@ it("a session that ended starting a conversation leaves the home for the sign-in
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
 });
+
+// fails if: Work's empty state shows over a Room, over Manage or beside the home, or a Room that could not be read says nothing
+it("Work's own empty page shows only where it has something to say", async () => {
+  on();
+  const { unmount } = renderApp(
+    {
+      ...base,
+      [`/api/rooms/${ROOM_A.id}`]: { status: 500, body: {} },
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  expect(await within(await screen.findByRole("main")).findByText("Agora couldn't load this.")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+  unmount();
+
+  const room = renderApp(
+    {
+      ...base,
+      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
+      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
+    },
+    `/rooms/${ROOM_A.id}`,
+  );
+  await screen.findByRole("heading", { level: 1, name: ROOM_A.name });
+  expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
+  room.unmount();
+
+  renderApp({ ...base, "/api/members": { status: 200, body: { members: [], invites: [] } } }, "/manage/people");
+  await screen.findByRole("heading", { level: 1, name: "People" });
+  expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
+});
+
+it("with the chat off, the home's address reads a remembered Room's empty page as before, not the home", async () => {
+  renderApp({ ...base, "/api/rooms": ROOMS });
+  expect(await screen.findByRole("heading", { level: 2, name: "Choose a Room" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+});

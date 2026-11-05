@@ -158,10 +158,8 @@ export function Work({
 }: Props) {
   const { providerReturn, toolReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
-  // Founder's decision of 2026-11-05: with the personal chat, opening Work leads to its home, never to the last Room.
-  const personalChat = personalChatOn();
   const [reopening, setReopening] = useState(() =>
-    routeOf(landing).kind === "home" && !personalChat ? readLastRoom(user.id, workspace.id) : null,
+    routeOf(landing).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
   );
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -185,13 +183,16 @@ export function Work({
   const route = routeOf(path);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
+  // #900, #901: out of Work until the last delivery of #801. Founder's decision of 2026-11-05: with it, opening Work leads
+  // to the chat's home, never to the last Room.
+  const personalChat = personalChatOn();
   const history = useConversations({
     client,
     enabled: personalChat && managePage === null && libraryPageOf(route) === null,
     onSignedOut,
     failureText,
   });
-  const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
+  const roomId = route.kind === "room" ? route.roomId : route.kind === "home" && !personalChat ? reopening : null;
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
@@ -284,12 +285,12 @@ export function Work({
   const showPath = useCallback(
     (next: string) => {
       const home = routeOf(next).kind === "home";
-      setReopening(home && !personalChat ? readLastRoom(user.id, workspace.id) : null);
+      setReopening(home ? readLastRoom(user.id, workspace.id) : null);
       // #108, #470: home rechecks membership even when it points at the Room that is already open.
       if (home) setRoomReads((reads) => reads + 1);
       setPath(next);
     },
-    [user.id, workspace.id, personalChat],
+    [user.id, workspace.id],
   );
   // Followed again at each render, with the `showPath` of that render: never one of a render before.
   useEffect(() => followLocation(showPath));
@@ -615,6 +616,8 @@ export function Work({
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
   const chatHome = personalChat && route.kind === "home" && conversationIdOf(path) === null;
+  // An area with a page of its own, where Work's empty states do not show.
+  const paged = library || chatHome;
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
@@ -823,48 +826,44 @@ export function Work({
             }}
           />
         )}
-        {!library &&
-          !chatHome &&
-          managePage === null &&
-          !roomSuspended &&
-          (room === null || notFound || room.kind === "failed") && (
-            <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-              <WorkHeader context="Work" title="Work" />
-              {banner}
-              <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-                {notFound && (
-                  <WorkEmptyState
-                    icon={LockKeyhole}
-                    title="Room not found"
-                    description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
-                  />
-                )}
-                {room?.kind === "failed" && (
-                  <LoadError message={room.message} pending={roomReading.pending} onRetry={roomReading.retry} />
-                )}
-                {route.kind === "home" && rooms?.length === 0 && (
-                  <WorkEmptyState
-                    icon={MessageSquare}
-                    title="No Rooms yet"
-                    description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
-                  >
-                    {newRoom("default")}
-                    <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
-                  </WorkEmptyState>
-                )}
-                {route.kind === "home" && rooms !== null && rooms.length > 0 && reopening === null && (
-                  <WorkEmptyState
-                    icon={Hash}
-                    title="Choose a Room"
-                    description="Pick a Room from the list to continue, or start a new one."
-                  >
-                    {newRoom("outline")}
-                    <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
-                  </WorkEmptyState>
-                )}
-              </div>
+        {!paged && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
+          <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+            <WorkHeader context="Work" title="Work" />
+            {banner}
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+              {notFound && (
+                <WorkEmptyState
+                  icon={LockKeyhole}
+                  title="Room not found"
+                  description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
+                />
+              )}
+              {room?.kind === "failed" && (
+                <LoadError message={room.message} pending={roomReading.pending} onRetry={roomReading.retry} />
+              )}
+              {route.kind === "home" && rooms?.length === 0 && (
+                <WorkEmptyState
+                  icon={MessageSquare}
+                  title="No Rooms yet"
+                  description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
+                >
+                  {newRoom("default")}
+                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
+                </WorkEmptyState>
+              )}
+              {route.kind === "home" && rooms !== null && rooms.length > 0 && reopening === null && (
+                <WorkEmptyState
+                  icon={Hash}
+                  title="Choose a Room"
+                  description="Pick a Room from the list to continue, or start a new one."
+                >
+                  {newRoom("outline")}
+                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
+                </WorkEmptyState>
+              )}
             </div>
-          )}
+          </div>
+        )}
       </main>
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
     </SidebarProvider>
