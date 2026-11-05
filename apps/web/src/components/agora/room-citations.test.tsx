@@ -174,7 +174,7 @@ it("N sources at the end of the message opens Room context with each cited sourc
     within(sources)
       .getAllByRole("listitem")
       .map((item) => item.textContent),
-  ).toEqual(["1NRoadmapNotion", "2Pricing reviewGoogle Drive", "3Support plan.pdfFiles"]);
+  ).toEqual(["1RoadmapNotion", "2Pricing reviewGoogle Drive", "3Support plan.pdfFiles"]);
   expect(screen.getByRole("heading", { name: "Sources", level: 2 })).toBeVisible();
 });
 
@@ -226,7 +226,7 @@ it("a citation of a document deleted at the source says so and opens nothing; ea
 
   const sources = openSources(article, "2 sources");
   const [first, second] = within(sources).getAllByRole("listitem");
-  expect(first?.textContent).toBe("1NRoadmapNotion · Product wikiDeleted in Notion");
+  expect(first?.textContent).toBe("1RoadmapNotion · Product wikiDeleted in Notion");
   expect(first?.querySelector("a")).toBeNull();
   expect(second?.textContent).toBe("2Pricing reviewGoogle Drive · agora-admin@acme.test");
   expect(second?.querySelector("a")?.getAttribute("href")).toBe("https://docs.google.com/document/d/pricing");
