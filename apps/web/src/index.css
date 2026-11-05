@@ -249,16 +249,27 @@ h1[tabindex="-1"]:focus {
   .room-mark-working > span { animation: none; }
 }
 
-/* #415: the current destination lifts the sidebar shade; the primary color stays on the inset marker. */
+/* #415: keep the sidebar's navigation density and hierarchy. */
 .app-sidebar [data-slot="sidebar-content"] [data-slot="sidebar-menu-button"] {
   gap: calc(var(--spacing) * 3);
   font-weight: 400;
 }
-.app-sidebar [data-slot="sidebar-content"] [data-active="true"] {
-  background: oklch(from var(--sidebar) calc(l + 0.06) c h);
-  color: var(--sidebar-primary-foreground);
+/* #845: selection has one neutral role, mapped to each surface's palette. Use its literal token: Chrome can lose
+   the hue in a relative OKLCH derived from the sidebar and paint the destination red. Focus keeps its own outline. */
+.app-sidebar [aria-current],
+.app-sidebar [data-slot="sidebar-content"] [data-active="true"],
+button[aria-pressed="true"],
+[data-slot="tabs-trigger"][data-state="active"] {
+  background-color: var(--secondary);
+  color: var(--secondary-foreground);
   font-weight: 500;
-  box-shadow: inset calc(var(--spacing) / 2) 0 0 var(--sidebar-primary);
+  box-shadow: none;
+}
+.app-sidebar [aria-current],
+.app-sidebar [data-slot="sidebar-content"] [data-active="true"],
+.app-sidebar button[aria-pressed="true"] {
+  background-color: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
 }
 
 /* #478 (WCAG 1.4.10, reflow): below the breakpoint (Tailwind's md), Manage's tables stack in the width of the page

@@ -35,15 +35,15 @@ test("the approved sidebar widths and equal area segments apply in every area", 
       for (const button of buttons) await expect(button.locator("span")).toHaveCSS("font-size", "11px");
       await expect(sidebar.getByRole("button", { name: area, exact: true })).toHaveCSS(
         "background-color",
-        "oklch(0.318291 0.00910696 159.345)",
+        "rgb(45, 52, 48)",
       );
       const currentLink = sidebar.locator('a[aria-current="page"]');
       await expect(currentLink).toHaveCount(1);
       await expect(sidebar.locator('a[data-active="true"]')).toHaveCount(1);
-      await expect(currentLink).toHaveCSS("background-color", "oklch(0.318291 0.00910696 159.345)");
+      await expect(currentLink).toHaveCSS("background-color", "rgb(45, 52, 48)");
       await expect(currentLink).not.toHaveCSS("background-color", "rgb(36, 92, 255)");
       await expect(currentLink).toHaveCSS("font-weight", "500");
-      await expect(currentLink).toHaveCSS("box-shadow", "rgb(36, 92, 255) 2px 0px 0px 0px inset");
+      await expect(currentLink).toHaveCSS("box-shadow", "none");
       await expect(sidebar.locator('[data-slot="sidebar-separator"]')).toHaveCount(area === "Library" ? 1 : 0);
       for (const link of await sidebar.locator('[data-slot="sidebar-content"] a').all()) {
         await expect(link).toHaveCSS("gap", "12px");
