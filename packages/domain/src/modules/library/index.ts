@@ -22,7 +22,7 @@ export {
 } from "./connection-sync.ts";
 export { listConnectionUsers } from "./connection-users.ts";
 export { createCollection } from "./create-collection.ts";
-export { createSkill } from "./create-skill.ts";
+export { createSkill, createSkillIn } from "./create-skill.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
 export { editSkill } from "./edit-skill.ts";
 export { entryAccess } from "./entry-requirement.ts";
@@ -32,6 +32,7 @@ export { getTool } from "./get-tool.ts";
 export { grantAccess } from "./grant-access.ts";
 // #386: an approval points at the Tool whose write it asks for.
 export { tool } from "./library.schema.ts";
+export { logSkillChange } from "./library-log.ts";
 export { linkCollection } from "./link-collection.ts";
 export { listCitationStates } from "./list-citation-states.ts";
 export { listCollections } from "./list-collections.ts";
@@ -76,6 +77,7 @@ export {
 } from "./search-room-library.ts";
 export { setCollectionItems } from "./set-collection-items.ts";
 export type { SkillView } from "./skill-view.ts";
+export { isSkillNameConflict, type SkillFields } from "./skills.repo.ts";
 export { startConnection } from "./start-connection.ts";
 export { startReconnection } from "./start-reconnection.ts";
 export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
