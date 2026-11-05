@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { RoomView } from "./room-view.tsx";
 
 // #420: one "Room settings" panel with the Room's name, People, Agents, Collections, Access and Leave; the controls
@@ -152,13 +153,13 @@ it("closing with the X or Esc gives the focus back to what opened the panel", as
   fireEvent.click(gear);
   fireEvent.click(within(await panel()).getByRole("button", { name: "Close Room details" }));
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
-  expect(document.activeElement).toBe(gear);
+  await waitFor(() => expect(document.activeElement).toBe(gear));
 
   const name = screen.getByRole("button", { name: "Launch plan" });
   fireEvent.click(name);
   fireEvent.keyDown(await panel(), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
-  expect(document.activeElement).toBe(name);
+  await waitFor(() => expect(document.activeElement).toBe(name));
 });
 
 // fails if: a panel opened by the address leaves the focus on the page when it closes
@@ -171,7 +172,9 @@ it.each(["X", "Esc"])("opened by the address, closing with %s gives the focus to
   else fireEvent.keyDown(settings, { key: "Escape" });
 
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
-  expect(document.activeElement).toBe(screen.getByRole("button", { description: "Open Room details" }));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { description: "Open Room details" })),
+  );
 });
 
 // fails if: Esc in the name field closes the panel, or keeps the name being typed
@@ -414,4 +417,25 @@ it("a rename draft stays in Settings when navigating to People and back", async 
   expect(within(details).getByRole("heading", { name: "Launch plan" })).toBeVisible();
   fireEvent.click(within(details).getByRole("button", { name: "Settings" }));
   expect(within(details).getByRole("textbox", { name: "Room name" })).toHaveValue("A draft");
+});
+
+// jsdom has no viewport layout. Evaluate the stylesheet's real narrow-screen rules for this component test.
+function applyNarrowScreenRules(rules: CSSRuleList) {
+  for (const rule of Array.from(rules)) {
+    if (rule instanceof CSSMediaRule && rule.conditionText === "(width < 80rem)") rule.media.mediaText = "all";
+    if (rule instanceof CSSMediaRule || rule instanceof CSSStyleRule) applyNarrowScreenRules(rule.cssRules);
+  }
+}
+
+// fails if: the narrow-screen details panel leaves the conversation visible, or closing keeps it hidden
+it("a narrow screen replaces the visible conversation with Room details and restores it on close", async () => {
+  applyAppStyles();
+  for (const sheet of Array.from(document.styleSheets)) applyNarrowScreenRules(sheet.cssRules);
+  renderRoom(ADA, ALL_FLAGS);
+  const conversation = await screen.findByRole("log", { name: "Conversation" });
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("flex");
+  fireEvent.click(screen.getByRole("button", { name: "Launch plan" }));
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("none");
+  fireEvent.click(within(await panel()).getByRole("button", { name: "Close Room details" }));
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("flex");
 });

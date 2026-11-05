@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
@@ -203,12 +203,33 @@ it.each(["Close Sources", "View answer"])("%s returns to N sources on an answer 
   fireEvent.click(trigger);
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   fireEvent.click(screen.getByRole("button", { name: action }));
-  expect(trigger).toHaveFocus();
+  await waitFor(() => expect(trigger).toHaveFocus());
   expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
   if (action === "View answer") expect(scroll).toHaveBeenCalledWith({ block: "center" });
-  else expect(scroll).not.toHaveBeenCalled();
+  else expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
   scroll.mockClear();
   fireEvent.click(trigger);
   expect(scroll).not.toHaveBeenCalled();
   scroll.mockRestore();
+});
+
+// fails if: returning focus races the browser's asynchronous reveal of a skipped conversation line
+it("View answer waits for the browser to reveal the answer before focusing its source trigger", async () => {
+  setup(false);
+  const article = await reply();
+  const trigger = within(article).getByRole("button", { name: "1 source" });
+  fireEvent.click(trigger);
+  const reveal = Promise.withResolvers<void>();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => reveal.promise);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "View answer" }));
+    act(() => vi.advanceTimersByTime(32));
+    expect(trigger).not.toHaveFocus();
+    await act(async () => reveal.resolve());
+    expect(trigger).toHaveFocus();
+  } finally {
+    vi.useRealTimers();
+    scroll.mockRestore();
+  }
 });

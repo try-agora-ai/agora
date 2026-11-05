@@ -231,8 +231,16 @@ export function RoomView({
     if (returnFocus.current === null) return;
     const { target, scroll } = returnFocus.current;
     returnFocus.current = null;
-    if (scroll) target.scrollIntoView({ block: "center" });
-    target.focus();
+    const controller = new AbortController();
+    // #468: the browser reveals a content-visibility:auto line asynchronously before it can take focus.
+    const frame = requestAnimationFrame(async () => {
+      await target.scrollIntoView({ block: scroll ? "center" : "nearest" });
+      if (!controller.signal.aborted) target.focus();
+    });
+    return () => {
+      controller.abort();
+      cancelAnimationFrame(frame);
+    };
   }, [settings, contextOpen]);
   const showMembers = () => showSettings("people");
   // The rename whose last attempt got no definite answer: the same name sent again keeps its eventId and gets the
@@ -600,8 +608,11 @@ export function RoomView({
       : null;
 
   return (
-    <div className="group/room relative flex h-svh">
-      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5 max-xl:group-has-[aside]/room:invisible">
+    <div className="relative flex h-svh">
+      <div
+        data-panel-open={settings !== null || contextOpen}
+        className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5 max-xl:data-[panel-open=true]:hidden"
+      >
         <LiveWorkHeader
           live={log.live}
           members={active}

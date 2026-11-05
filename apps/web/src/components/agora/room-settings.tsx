@@ -107,10 +107,6 @@ function itemsFor(member: Member, userId: string, manage: boolean, onlyAdmin: bo
   return items;
 }
 
-function focusTitle(element: HTMLHeadingElement | null) {
-  element?.focus();
-}
-
 function SectionHeading({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center justify-between gap-2">
@@ -128,6 +124,7 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
 export function RoomSettings(props: Props) {
   const { roomName, section, permissions, userId, members, agents, collections } = props;
   const panel = useRef<HTMLElement>(null);
+  const [title, setTitle] = useState<HTMLHeadingElement | null>(null);
   const sections = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({});
   const [draft, setDraft] = useState<string | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -145,6 +142,10 @@ export function RoomSettings(props: Props) {
         : props.step === "collections" && permissions.canManageCollections
           ? "collections"
           : null;
+  useEffect(() => {
+    if (step !== null || title === null) return;
+    title.focus();
+  }, [step, title]);
   useEffect(() => {
     if (step !== null) return;
     // Not returned: in Chrome scrollIntoView answers a Promise, which React would take for the clean-up.
@@ -190,7 +191,7 @@ export function RoomSettings(props: Props) {
     >
       {/* Above the presence mark of the faces scrolled under it, which shadcn's Avatar raises to z-10. */}
       <div className="sticky top-0 z-30 bg-muted">
-        <SidePanelHeader title="Room details" titleRef={focusTitle} onClose={props.onClose} />
+        <SidePanelHeader title="Room details" titleRef={setTitle} onClose={props.onClose} />
       </div>
       <div className="flex flex-1 flex-col">
         <div className="sticky top-13 z-20 bg-muted">

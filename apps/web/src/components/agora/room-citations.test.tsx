@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { RoomView } from "./room-view.tsx";
 
 // #259: an agent's reply shows its citations (#250, D15 of epic #2): the number inline with the icon of the source,
@@ -339,7 +340,7 @@ it("View answer closes Sources and focuses the selected answer", async () => {
   openSources(article, "1 source");
   fireEvent.click(screen.getByRole("button", { name: "View answer" }));
   expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
-  expect(within(article).getByRole("button", { name: "1 source" })).toHaveFocus();
+  await waitFor(() => expect(within(article).getByRole("button", { name: "1 source" })).toHaveFocus());
 });
 
 // fails if: "N sources" does not say it expands what it controls, or opening it leaves a screen reader unaware (#687)
@@ -387,5 +388,50 @@ it("choosing another answer replaces Sources and closing returns to that answer"
     "Pricing review",
   );
   fireEvent.click(within(sources).getByRole("button", { name: "Close Sources" }));
-  expect(toggle).toHaveFocus();
+  await waitFor(() => expect(toggle).toHaveFocus());
+});
+
+// fails if: a delayed return to the answer steals focus from a newly opened details panel
+it.each(["before the frame", "while revealing"])("opening Room details cancels a pending return %s", async (stage) => {
+  renderReply({ text: "The answer :cite[1].", citations: [ROADMAP] });
+  openSources(await replyText(), "1 source");
+  const reveal = Promise.withResolvers<void>();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => reveal.promise);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Close Sources" }));
+    if (stage === "while revealing") act(() => vi.advanceTimersByTime(32));
+    fireEvent.click(screen.getByRole("button", { name: "Launch plan" }));
+    act(() => vi.advanceTimersByTime(32));
+    await act(async () => reveal.resolve());
+    const details = screen.getByRole("complementary", { name: "Room details" });
+    expect(within(details).getByRole("heading", { name: "Room details", level: 2 })).toHaveFocus();
+    if (stage === "before the frame") expect(scroll).not.toHaveBeenCalledWith({ block: "nearest" });
+  } finally {
+    vi.useRealTimers();
+    scroll.mockRestore();
+  }
+});
+
+// jsdom has no viewport layout; activate the application's actual narrow-screen CSS rules.
+function applyNarrowScreenRules(rules: CSSRuleList) {
+  for (const rule of Array.from(rules)) {
+    if (rule instanceof CSSMediaRule && rule.conditionText === "(width < 80rem)") rule.media.mediaText = "all";
+    if (rule instanceof CSSMediaRule || rule instanceof CSSStyleRule) applyNarrowScreenRules(rule.cssRules);
+  }
+}
+
+// fails if: Sources leaves the narrow conversation exposed or View answer does not restore it
+it("a narrow screen shows Sources in place of the conversation and View answer restores it", async () => {
+  applyAppStyles();
+  for (const sheet of Array.from(document.styleSheets)) applyNarrowScreenRules(sheet.cssRules);
+  renderReply({ text: "The answer :cite[1].", citations: [ROADMAP] });
+  const article = await replyText();
+  const conversation = screen.getByRole("log", { name: "Conversation" });
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("flex");
+  openSources(article, "1 source");
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("none");
+  fireEvent.click(screen.getByRole("button", { name: "View answer" }));
+  expect(getComputedStyle(conversation.parentElement ?? conversation).display).toBe("flex");
+  await waitFor(() => expect(within(article).getByRole("button", { name: "1 source" })).toHaveFocus());
 });
