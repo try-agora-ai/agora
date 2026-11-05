@@ -192,7 +192,8 @@ export function Work({
     onSignedOut,
     failureText,
   });
-  const roomId = route.kind === "room" ? route.roomId : route.kind === "home" && !personalChat ? reopening : null;
+  // `reopening` is only ever set at the home (`showPath`), so outside it this reads null.
+  const roomId = route.kind === "room" ? route.roomId : personalChat ? null : reopening;
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);

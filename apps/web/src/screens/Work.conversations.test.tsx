@@ -268,9 +268,25 @@ it("Work's own empty page shows only where it has something to say", async () =>
   expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
   room.unmount();
 
-  renderApp({ ...base, "/api/members": { status: 200, body: { members: [], invites: [] } } }, "/manage/people");
+  const manage = renderApp(
+    { ...base, "/api/members": { status: 200, body: { members: [], invites: [] } } },
+    "/manage/people",
+  );
   await screen.findByRole("heading", { level: 1, name: "People" });
   expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
+  manage.unmount();
+
+  renderApp(
+    {
+      ...base,
+      "/api/agents": { status: 200, body: { agents: [], canCreate: false } },
+      "/api/agents/models": { status: 200, body: { models: [] } },
+    },
+    "/library/agents",
+  );
+  await screen.findByRole("searchbox", { name: "Search agents" });
+  expect(screen.queryByRole("heading", { level: 1, name: "Work" })).toBeNull();
+  expect(screen.queryByText("What are we working on, Ada?")).toBeNull();
 });
 
 it("with the chat off, the home's address reads a remembered Room's empty page as before, not the home", async () => {

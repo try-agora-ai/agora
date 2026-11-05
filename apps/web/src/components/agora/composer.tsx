@@ -240,8 +240,8 @@ export function Composer({
       },
       fill(text) {
         moveCaret.current = text.length;
+        // The caret follows the selection the layout effect sets, as after any change the composer makes.
         setDraft({ ...emptyDraft, text });
-        setCaret(text.length);
         setRefusal(null);
         // Stryker disable next-line OptionalChaining: this handle exists only while the composer, with its textarea, is mounted.
         textarea.current?.focus();

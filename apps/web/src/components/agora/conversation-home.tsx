@@ -1,6 +1,6 @@
 import type { ConversationSummary, MeResponse } from "@agora/contracts";
 import { Sparkles } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   type ApiClient,
@@ -51,6 +51,11 @@ const FAILED_TO_START = "Couldn't start the conversation. Try again.";
 export function ConversationHome({ client, user, banner, failureText, firstAgent, onSignedOut, onStarted }: Props) {
   const composer = useRef<ComposerHandle>(null);
   const started = useRef<ReturnType<typeof createConversation> | null>(null);
+  const [back, setBack] = useState<{ text: string } | null>(null);
+  useEffect(() => {
+    // Stryker disable next-line OptionalChaining: an effect runs only while the home, and so its composer, is mounted.
+    if (back) composer.current?.restore(back.text, FAILED_TO_START);
+  }, [back]);
   // What was sent and has not gone yet; the first one is the one creating the conversation.
   const outgoing = useRef<FirstMessage[]>([]);
   const firstName = user.name.split(" ")[0] ?? user.name;
@@ -68,15 +73,15 @@ export function ConversationHome({ client, user, banner, failureText, firstAgent
   async function send(text: string, parts: MessageParts) {
     outgoing.current.push({ text, parts });
     if (outgoing.current.length > 1) return;
-    const [firstFile] = parts.attachments ?? [];
-    const title = conversationTitleOf(text, firstFile?.name);
+    const title = conversationTitleOf(text, parts.attachments?.map((file) => file.name)[0]);
     const already = started.current !== null;
     const result = await conversation(title);
     if (!result.ok) {
       const back = outgoing.current.splice(0);
       if (result.failure === "unauthenticated") return;
-      // A file needs the conversation first, so what comes back here has none.
-      composer.current?.restore(back.map((message) => message.text).join("\n\n"), FAILED_TO_START);
+      // A file needs the conversation first, so what comes back here has none. Given back once the home renders again:
+      // a home left meanwhile has no composer, and nothing to give back to.
+      setBack({ text: back.map((message) => message.text).join("\n\n") });
       return;
     }
     let { title: shown } = result.value;
