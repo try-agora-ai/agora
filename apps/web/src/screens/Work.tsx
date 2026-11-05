@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
+import { ConversationHome } from "@/components/agora/conversation-home.tsx";
 import { ConversationList, NewConversationItem } from "@/components/agora/conversation-list.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
@@ -43,6 +44,7 @@ import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
+import { personalChatOn } from "@/lib/personal-chat.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { withRoomMention } from "@/lib/room-mentions.ts";
@@ -181,15 +183,17 @@ export function Work({
   const route = routeOf(path);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
-  // #900: the history stays out of Work until the next delivery of #801 opens the home and the conversation it links to.
-  const personalChat = import.meta.env.VITE_PERSONAL_CHAT === "true";
+  // #900, #901: out of Work until the last delivery of #801. Founder's decision of 2026-11-05: with it, opening Work leads
+  // to the chat's home, never to the last Room.
+  const personalChat = personalChatOn();
   const history = useConversations({
     client,
     enabled: personalChat && managePage === null && libraryPageOf(route) === null,
     onSignedOut,
     failureText,
   });
-  const roomId = route.kind === "room" ? route.roomId : route.kind === "home" ? reopening : null;
+  // `reopening` is only ever set at the home (`showPath`), so outside it this reads null.
+  const roomId = route.kind === "room" ? route.roomId : personalChat ? null : reopening;
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
@@ -612,6 +616,9 @@ export function Work({
   const notFound = route.kind === "room-not-found" || (room?.kind === "not-found" && !roomSuspended);
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
+  const chatHome = personalChat && route.kind === "home" && conversationIdOf(path) === null;
+  // An area with a page of its own, where Work's empty states do not show.
+  const paged = library || chatHome;
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
@@ -637,9 +644,7 @@ export function Work({
         path={path}
         {...(personalChat && {
           personalChat: {
-            start: (
-              <NewConversationItem active={path === NEW_CONVERSATION_PATH} onOpen={() => go(NEW_CONVERSATION_PATH)} />
-            ),
+            start: <NewConversationItem active={chatHome} onOpen={() => go(NEW_CONVERSATION_PATH)} />,
             history: (
               <ConversationList
                 history={history}
@@ -807,7 +812,22 @@ export function Work({
             onRoomArchived={(archived) => archivedRoom(archived.id, archived.name, true)}
           />
         )}
-        {!library && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
+        {chatHome && (
+          <ConversationHome
+            client={client}
+            user={user}
+            banner={banner}
+            failureText={failureText}
+            onSignedOut={onSignedOut}
+            firstAgent={<FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
+            // The message goes to the conversation it started in the last delivery of #801, which opens it.
+            onStarted={(conversation) => {
+              history.add(conversation);
+              go(conversationPath(conversation.id));
+            }}
+          />
+        )}
+        {!paged && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
           <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
             <WorkHeader context="Work" title="Work" />
             {banner}

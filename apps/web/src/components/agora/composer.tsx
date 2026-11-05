@@ -50,6 +50,10 @@ export type ComposerHandle = {
     mentionSpans?: MessageParts["mentionSpans"],
     action?: RefusalAction,
   ) => void;
+  /** #801: what was sent and could not go comes back ahead of what the person is writing now, neither lost. */
+  restore: (text: string, message: string) => void;
+  /** #801: puts a text in the message, as a suggestion of the home does, ready to edit or send. */
+  fill: (text: string) => void;
 };
 
 /** #709: sends a file to the Room, before the message that goes with it; `message` says why it was refused. */
@@ -84,6 +88,12 @@ type Props = {
   mentionable?: boolean;
   /** #762: while set, sending keeps the message in the composer and says this (what was sent is still answered). */
   busy?: string | undefined;
+  /** #801: what the empty message says, where it is not a Room's. */
+  placeholder?: string;
+  /** #801: takes the focus when it shows, where no one can be mentioned; a Room's composer always does (#108). */
+  autoFocus?: boolean;
+  /** #801: nobody else writes here (the home): no room kept above the box for who is typing. */
+  compact?: boolean;
   ref?: Ref<ComposerHandle>;
 };
 
@@ -183,6 +193,9 @@ export function Composer({
   onRewrite,
   mentionable = true,
   busy,
+  placeholder,
+  autoFocus = mentionable,
+  compact = false,
   ref,
 }: Props) {
   const [draft, setDraft] = useState<Draft>(() => (initialMention ? draftMentioning(initialMention) : emptyDraft));
@@ -219,6 +232,19 @@ export function Composer({
         setRefusalAction(action ?? null);
         // Give the message back, unless the person already started another one.
         setDraft((current) => (current.text === "" ? draftFromMessage(text, mentionSpans) : current));
+      },
+      restore(text, message) {
+        setRefusal(message);
+        setRefusalAction(null);
+        setDraft((current) => ({ ...emptyDraft, text: current.text === "" ? text : `${text}\n\n${current.text}` }));
+      },
+      fill(text) {
+        moveCaret.current = text.length;
+        // The caret follows the selection the layout effect sets, as after any change the composer makes.
+        setDraft({ ...emptyDraft, text });
+        setRefusal(null);
+        // Stryker disable next-line OptionalChaining: this handle exists only while the composer, with its textarea, is mounted.
+        textarea.current?.focus();
       },
     }),
     [],
@@ -430,10 +456,12 @@ export function Composer({
         </p>
       )}
       {/* #434: keep a typing row and room for feedback without painting over the scrollable conversation. */}
-      <div className="flex min-h-24 shrink-0 flex-col justify-end gap-2 bg-background">
-        <div className="h-7 shrink-0 bg-background">
-          <TypingLine names={typingNames} />
-        </div>
+      <div className={cn("flex shrink-0 flex-col justify-end gap-2 bg-background", !compact && "min-h-24")}>
+        {!compact && (
+          <div className="h-7 shrink-0 bg-background">
+            <TypingLine names={typingNames} />
+          </div>
+        )}
         {note !== null && (
           <div id={noteId} className="flex items-center justify-between gap-3 text-xs leading-normal">
             {note.error !== null ? (
@@ -522,7 +550,7 @@ export function Composer({
             aria-label="Message"
             aria-autocomplete={mentionable ? "list" : undefined}
             aria-haspopup={mentionable ? "listbox" : undefined}
-            placeholder={`Message ${roomName}…`}
+            placeholder={placeholder ?? `Message ${roomName}…`}
             value={draft.text}
             onChange={(event) => {
               // Typing takes the text back from the dictation, which would otherwise write over it.
@@ -543,7 +571,7 @@ export function Composer({
             aria-activedescendant={listOpen && shown.length > 0 ? `${listId}-${activeIndex}` : undefined}
             // Founder's decision (#108): opening a Room puts the cursor in the composer, ready to write. #762: Metis's tab
             // gives its composer the focus itself, once the editor gave its title the focus as it opened.
-            autoFocus={mentionable}
+            autoFocus={autoFocus}
             className="relative h-full min-h-0 resize-none rounded-none border-0 bg-transparent p-0 text-sm leading-normal shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
           />
         </div>

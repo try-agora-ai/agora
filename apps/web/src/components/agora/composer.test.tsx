@@ -543,3 +543,74 @@ it("a busy composer keeps the message and says why, and sends it once no longer 
   fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
   expect(sent).toEqual(["And make it formal"]);
 });
+
+// fails if (#801): what comes back overwrites the draft, is dropped by it, or leaves an action of an earlier refusal
+it("restore puts what was sent ahead of the draft, says why, and an empty draft takes it alone", () => {
+  const { ref } = renderComposer();
+  const box = () => screen.getByRole("textbox", { name: "Message" });
+  act(() => ref.current?.restore("sent", "Couldn't start."));
+  expect(box()).toHaveValue("sent");
+  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't start.");
+  write("writing");
+  act(() => ref.current?.restore("sent again", "Still no."));
+  expect(box()).toHaveValue("sent again\n\nwriting");
+});
+
+it("restore takes away the action of the refusal before it", () => {
+  const { ref } = renderComposer();
+  act(() => ref.current?.giveBack("x", "Refused.", [], { label: "View Room agents", onClick: noop }));
+  expect(screen.getByRole("button", { name: "View Room agents" })).toBeVisible();
+  act(() => ref.current?.restore("y", "Couldn't start."));
+  expect(screen.queryByRole("button", { name: "View Room agents" })).toBeNull();
+});
+
+// fails if (#801): a suggestion does not replace the draft, keeps an old warning, leaves the focus or the caret behind
+it("fill replaces the draft, clears the warning and leaves the caret at its end, in focus", () => {
+  const { ref } = renderComposer();
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  expect(screen.getByRole("alert")).toBeVisible();
+  act(() => box.blur());
+  act(() => ref.current?.fill("A question"));
+  expect(box).toHaveValue("A question");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(box).toHaveFocus();
+  expect(box.selectionStart).toBe("A question".length);
+});
+
+// fails if (#801): the composer of the home keeps the room for who is typing, or another one loses it
+it.each([
+  [false, true],
+  [true, false],
+])("with compact %s, the typing row is there: %s", (compact, row) => {
+  applyAppStyles();
+  const { container } = render(
+    <Composer
+      compact={compact}
+      roomName="x"
+      placeholder="Ask"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={["Julia"]}
+      candidates={[]}
+      onViewMembers={noop}
+    />,
+  );
+  expect(screen.queryAllByText(/Julia/).length > 0).toBe(row);
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Ask");
+  const feedback = container.querySelector("form")?.previousElementSibling;
+  expect(getComputedStyle(feedback ?? document.body).minHeight).toBe(compact ? "auto" : "calc(var(--spacing) * 24)");
+  expect(getComputedStyle(feedback ?? document.body).display).toBe("flex");
+});
+
+it("without a placeholder, the message names the Room", () => {
+  renderComposer();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Message launch-plan…");
+});
+
+// fails if (#801): a suggestion leaves the composer not knowing where the caret is, so what it says is not read as typed
+it("fill puts the caret after the text, as typing would: a mention in it opens the list", () => {
+  const { ref } = renderComposer([JULIA]);
+  act(() => ref.current?.fill("@Ju"));
+  expect(screen.getByRole("listbox")).toBeVisible();
+});
