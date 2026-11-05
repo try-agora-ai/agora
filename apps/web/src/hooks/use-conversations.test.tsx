@@ -50,12 +50,12 @@ it("reads the first page when it is enabled, and not before", async () => {
 });
 
 it("another client reads the list again", async () => {
-  const { api, result, rerender, client } = history({ [LIST]: page([A]) });
+  const { api, result, rerender } = history({ [LIST]: page([A]) });
   await waitFor(() => expect(result.current.conversations).not.toBeNull());
   const other = fakeApiFetch({ [LIST]: page([B]) });
   rerender({ client: createApiClient({ fetch: other.fetch }), enabled: true });
   await waitFor(() => expect(ids(result.current.conversations)).toEqual([B.id]));
-  expect(client).toBeDefined();
+  expect(other.requests).toEqual([`GET ${LIST}`]);
   expect(api.requests).toEqual([`GET ${LIST}`]);
 });
 

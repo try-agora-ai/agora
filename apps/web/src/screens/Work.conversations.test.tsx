@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { ROOMS, renderApp, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
@@ -52,7 +52,7 @@ it("deleting the open conversation leaves its address", async () => {
   await waitFor(() => expect(window.location.pathname).toBe("/conversations"));
 });
 
-// fails if: the history is read in Library or Manage, where it does not show, or Failure/sign-out do not reach the app
+// fails if: the history is read in Library or Manage, where it does not show
 it("the history is read in Work only, and again on coming back", async () => {
   on();
   const { api } = renderApp({
@@ -72,7 +72,7 @@ it("the history is read in Work only, and again on coming back", async () => {
   await waitFor(() => expect(api.requests.filter((request) => request === "GET /api/conversations")).toHaveLength(2));
 });
 
-it("a session that ended reading the history reaches the sign-in page, and a failure says the app's words", async () => {
+it("a history that could not be read says the app's words", async () => {
   on();
   renderApp({ ...base, "/api/conversations": { status: 500, body: {} } });
   const navigation = await screen.findByRole("navigation", { name: "Sidebar" });
@@ -97,4 +97,31 @@ it("the history is not read at an address of Library, even with the personal cha
   );
   await screen.findByRole("searchbox", { name: "Search agents" });
   expect(api.requests).not.toContain("GET /api/conversations");
+});
+
+// fails if (review of #900): a Delete that ends after the person left Work breaks looking for a link no longer on the page
+it("a Delete that ends after the person went to Library ends quietly, leaving the focus where it is", async () => {
+  on();
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  const B = { ...A, id: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2", title: "Older question" };
+  const { api } = renderApp({
+    ...base,
+    "/api/conversations": { status: 200, body: { conversations: [A, B] } },
+    "/api/agents": { status: 200, body: { agents: [], canCreate: false } },
+    "/api/agents/models": { status: 200, body: { models: [] } },
+    [`DELETE /api/conversations/${B.id}`]: held.promise,
+  });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Actions for Older question" }), { key: "Enter" });
+  fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Delete" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(api.requests).toContain(`DELETE /api/conversations/${B.id}`));
+  act(() => {
+    window.history.pushState(null, "", "/library/agents");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  const search = await screen.findByRole("searchbox", { name: "Search agents" });
+  await act(async () => held.resolve({ status: 204, body: null }));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  expect(search).toBeVisible();
+  expect(document.querySelector('a[href="/conversations"]')).toBeNull();
 });

@@ -62,6 +62,8 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
   const [menuOf, setMenuOf] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<Row | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
+  // Apart from the row, which stays for the dialog's title while it animates out.
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -73,14 +75,16 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
       setDeleteError(failure);
       return;
     }
-    setDeleting(null);
+    setDeleteOpen(false);
     if (id === selectedId) onDeleted(id);
     else {
       // The row that opened the menu is gone: the focus goes to the link above the history, after the dialog gives it
       // back to nothing (Radix returns it on the next task).
-      const newConversation = document.querySelector<HTMLElement>(`a[href="${NEW_CONVERSATION_PATH}"]`);
-      // Stryker disable next-line OptionalChaining: the sidebar draws this link beside the history, so it is always found.
-      setTimeout(() => newConversation?.focus(), 0);
+      // None when the person left Work while the Delete was on its way: the focus stays where it is.
+      const links = document.querySelectorAll<HTMLElement>(`a[href="${NEW_CONVERSATION_PATH}"]`);
+      setTimeout(() => {
+        for (const link of links) link.focus();
+      }, 0);
     }
   }
 
@@ -137,6 +141,7 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
                       onSelect={() => {
                         setDeleteError(null);
                         setDeleting({ id: conversation.id, title });
+                        setDeleteOpen(true);
                       }}
                     >
                       Delete
@@ -183,8 +188,8 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
         />
       )}
       <ConfirmDialog
-        open={deleting !== null}
-        onClose={() => setDeleting(null)}
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
         title={`Delete ${deleting?.title}?`}
         description="The conversation and its messages are deleted for you right away, and removed for good later. This can't be undone."
         confirmLabel="Delete"

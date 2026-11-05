@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { useConversations } from "@/hooks/use-conversations.ts";
 import { type ApiClient, createApiClient } from "@/lib/api.ts";
@@ -21,6 +21,10 @@ const B = {
 };
 const LIST = "/api/conversations";
 const LISTED = { status: 200, body: { conversations: [A, B] } };
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function History({
   client,
@@ -293,4 +297,19 @@ it("a slow list that failed shows its error with no skeleton", async () => {
   await act(async () => vi.advanceTimersByTime(1_100));
   expect(screen.getByRole("alert")).toHaveTextContent("Failed.");
   expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+});
+
+// fails if (review of #900): the dialog names nothing, "Delete undefined?", during its way out
+it("Delete keeps naming the conversation while its dialog closes", async () => {
+  // jsdom does not animate: an exit animation by name is what keeps the closing dialog on the page, as in a browser.
+  const exit = document.createElement("style");
+  exit.textContent = '[role="alertdialog"][data-state="closed"] { animation-name: exit; }';
+  document.head.append(exit);
+  renderHistory({});
+  await choose("Plan the launch", "Delete");
+  const dialog = await screen.findByRole("alertdialog", { name: "Delete Plan the launch?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(dialog).toHaveAttribute("data-state", "closed"));
+  expect(dialog).toHaveTextContent("Delete Plan the launch?");
+  exit.remove();
 });
