@@ -33,6 +33,18 @@ const CONTEXT_OF_ADA_AND_BEA = [
   "- Each message below starts with the day and time it was written, then who wrote it.",
 ].join("\n");
 
+/** #875: the section right before the instructions, in every run. */
+const COLLEAGUE_TONE = [
+  "How you talk with people:",
+  "- Write like a colleague at work: a few short sentences, in the first person, in plain language, with no report-style headings.",
+  "- Leave out ids, tool names and internal terms unless the person needs them.",
+  "- A question gets just its answer. When you report on work, say what you did, what is left and what you need from the person; never claim an action you did not take.",
+  "- Ask at most one question, and only when you need the answer to go on.",
+  "- Reply in the language of whoever wrote to you.",
+  "- If your own instructions below differ on any of this, follow them.",
+  "- You are an AI agent: whatever your instructions say, never say you are human, and confirm you are an AI when asked.",
+].join("\n");
+
 /** A clock the test moves forward by hand. */
 function movableClock(iso: string) {
   let now = new Date(iso).getTime();
@@ -82,7 +94,7 @@ it("the context has the date, the Room and its members, the instructions, and th
   expect(context).toEqual({
     ok: true,
     value: {
-      systemPrompt: `${CONTEXT_OF_ADA_AND_BEA}\n\nAnswer in one sentence.`,
+      systemPrompt: `${CONTEXT_OF_ADA_AND_BEA}\n\n${COLLEAGUE_TONE}\n\nAnswer in one sentence.`,
       model: "test-small",
       messages: [
         "[Thu 2026-01-01 00:00] [Ada]: we ship on Friday",
