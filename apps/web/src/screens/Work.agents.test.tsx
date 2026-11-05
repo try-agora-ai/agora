@@ -1,6 +1,7 @@
 import type { AgentResponse } from "@agora/contracts";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import {
   NO_EVENTS,
   NO_ROOMS,
@@ -9,7 +10,6 @@ import {
   renderApp,
   roomDetail,
   SIGNED_IN,
-  sidebar,
   USER,
   WORKSPACE,
 } from "../testing/render-app.tsx";
@@ -68,7 +68,7 @@ it("Library opens Agents with only the Workspace and Archived tabs, each agent w
   });
 
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
 
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/agents");
@@ -146,7 +146,10 @@ it("New agent creates an agent and lists it in the Workspace tab", async () => {
   fireEvent.change(within(form).getByLabelText("Instructions"), { target: { value: "Be brief." } });
   await within(form).findByRole("option", { name: "GPT-5" });
   fireEvent.change(within(form).getByLabelText("Model"), { target: { value: "gpt-5" } });
-  fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(form).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
   // #649: saving opens the editor of the agent created; back from it, the list has the agent.
   expect(await screen.findByRole("heading", { level: 1, name: "Edit Análise de Mercado" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -324,7 +327,7 @@ it("offline, Agents shows the connection band under its header", async () => {
     "/api/agents/models": MODELS,
   });
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
 
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
@@ -370,7 +373,7 @@ const EDITOR_ROUTES = {
 /** From the home of Work to Library → Agents, a move to another page, which takes the focus to its title (#475). */
 async function openAgents() {
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Agents" })).toHaveFocus());
 }
 

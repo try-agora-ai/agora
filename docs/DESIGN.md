@@ -137,7 +137,7 @@ Decisão do fundador (#109, 2026-10-15). O componente é o `Overlay / Dialog` de
 | Escolha pequena presa ao elemento que a abriu, sem bloquear a página | Popover; fecha ao escolher ou no clique fora | Seletor de menção, menu do workspace, filtros |
 | Trabalho longo, em vários passos ou de alto risco, ou que precisa do conteúdo que o modal esconderia | Página inteira | Agent com muitas configurações |
 
-Os painéis Room settings (400 de largura, #420), Context e Metis fazem parte do layout, ao lado da conversa: não são sobreposições.
+Os painéis Room details e Sources (400 de largura, #846) ficam ao lado da conversa a partir de 1280 px. Abaixo disso, ocupam a área de conteúdo; a conversa permanece montada, com o rascunho e a posição preservados, e volta ao fechar o painel. Sources abre pela resposta e leva de volta aos detalhes ou à própria resposta. Metis segue o layout da sua área.
 
 **Tamanhos.** Small, 440: um ou dois campos, e todo Alert. Medium, 560: formulário curto ou lista com busca. Large, 720: lista com detalhes ou formulário em seções; maior que isso vira página. A altura vai até 85% da viewport, e só o corpo rola. Em tela estreita, a largura é a viewport menos 16 de cada lado. A ação principal nomeia o resultado ("Create room", "Add 3 members"), nunca "OK".
 

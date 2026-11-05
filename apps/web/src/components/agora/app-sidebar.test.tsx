@@ -16,7 +16,7 @@ const rooms = [
 ].map((room) => ({ ...room, mentioned: false }));
 
 // fails if: Library is drawn as another area or leaks the Work Room list.
-it("Library names all areas beside a compact brand and keeps Rooms in Work", () => {
+it("Library shows a single area selector, separate from its workspace and current content", async () => {
   render(
     <SidebarProvider>
       <AppSidebar
@@ -43,11 +43,19 @@ it("Library names all areas beside a compact brand and keeps Rooms in Work", () 
   const library = within(sidebar).getByRole("button", { name: "Library" });
   expect(library).toHaveAttribute("aria-current", "page");
   expect(library).toHaveTextContent("Library");
-  for (const area of ["Work", "Manage"]) {
-    const button = within(sidebar).getByRole("button", { name: area });
-    expect(button).not.toHaveAttribute("aria-current");
-    expect(button).toHaveTextContent(area);
-  }
+  expect(library).toHaveAttribute("aria-haspopup", "menu");
+  expect(within(sidebar).queryByRole("button", { name: "Work" })).toBeNull();
+  expect(within(sidebar).queryByRole("button", { name: "Manage" })).toBeNull();
+  fireEvent.keyDown(library, { key: "Enter" });
+  const menu = await screen.findByRole("menu", { name: "Workspace areas" });
+  expect(
+    within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Work", "Library", "ManageOwner"]);
+  expect(within(menu).getByRole("menuitem", { name: "Library" })).toHaveAttribute("aria-current", "page");
+  expect(within(menu).getByRole("menuitem", { name: "Work" })).not.toHaveAttribute("aria-current");
+  fireEvent.keyDown(menu, { key: "Escape" });
   expect(sidebar.querySelector("[data-slot=sidebar-header]")).toHaveTextContent("Agora");
   expect(sidebar).toHaveTextContent("Acme");
   expect(within(sidebar).queryByRole("list", { name: "Rooms" })).toBeNull();
@@ -129,7 +137,7 @@ it("collapsing keeps the named areas and account, then restores the current Room
   );
   fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
   expect(screen.queryByRole("list", { name: "Rooms" })).toBeNull();
-  for (const name of ["Work", "Library", "Manage", "Ana Lima"]) {
+  for (const name of ["Work", "Ana Lima"]) {
     expect(screen.getByRole("button", { name })).toBeVisible();
   }
   expect(screen.getByRole("button", { name: "Work" })).not.toHaveTextContent("Work");

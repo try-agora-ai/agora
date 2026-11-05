@@ -3,6 +3,8 @@ import {
   Activity,
   Blocks,
   Bot,
+  Check,
+  ChevronDown,
   ChevronRight,
   Folder,
   Library,
@@ -19,6 +21,14 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   Sidebar,
@@ -153,8 +163,20 @@ export function AppSidebar(props: Props) {
   useEffect(() => {
     setOpenMobile(false);
   }, [props.path, setOpenMobile]);
-  const areaButton =
-    "h-8 min-w-0 gap-0.5 rounded-md px-0.5 py-0 text-xs leading-5 font-normal first:pl-2 hover:bg-sidebar-accent text-sidebar-foreground/70 hover:text-sidebar-foreground [&_svg]:size-4";
+  const areas = [
+    { value: "work", label: "Work", icon: PanelsTopLeft, onOpen: onOpenWork },
+    { value: "library", label: "Library", icon: Library, onOpen: onOpenLibrary },
+    ...(workspace.role === "owner"
+      ? [{ value: "manage", label: "Manage", icon: Settings2, onOpen: onOpenManage }]
+      : []),
+  ];
+  const activeArea =
+    current === "manage"
+      ? { label: "Manage", icon: Settings2 }
+      : current === "library"
+        ? { label: "Library", icon: Library }
+        : { label: "Work", icon: PanelsTopLeft };
+  const ActiveAreaIcon = activeArea.icon;
   const collapseLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
   const bar = (
@@ -164,7 +186,7 @@ export function AppSidebar(props: Props) {
       aria-label="Sidebar"
       data-collapsed={collapsed}
       data-mobile={isMobile}
-      className="app-sidebar group/app-sidebar h-svh w-64 shrink-0 gap-0 border-r border-sidebar-border p-3 [@media(min-width:768px)_and_(max-width:1179px)]:w-56 data-[mobile=true]:w-72 data-[mobile=true]:max-w-[calc(100vw-var(--spacing)*8)] data-[collapsed=true]:w-14 data-[collapsed=true]:p-2"
+      className="app-sidebar group/app-sidebar h-svh w-64 shrink-0 gap-0 border-r border-sidebar-border p-3 data-[mobile=true]:max-w-[calc(100vw-var(--spacing)*8)] data-[collapsed=true]:w-14 data-[collapsed=true]:p-2"
     >
       <SidebarHeader className="gap-2 p-0">
         <div className="flex h-7 items-center justify-between gap-2 px-2 group-data-[collapsed=true]/app-sidebar:h-auto group-data-[collapsed=true]/app-sidebar:flex-col group-data-[collapsed=true]/app-sidebar:px-0">
@@ -177,7 +199,7 @@ export function AppSidebar(props: Props) {
                   size="icon-sm"
                   aria-label={collapseLabel}
                   onClick={() => setOpen(!open)}
-                  className="shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                  className="w-10 shrink-0 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
                 >
                   {collapsed ? <PanelLeft aria-hidden /> : <PanelLeftClose aria-hidden />}
                 </Button>
@@ -197,61 +219,75 @@ export function AppSidebar(props: Props) {
             <span className="min-w-0 flex-1 truncate text-13 font-medium">{workspace.name}</span>
           </div>
         )}
-        <fieldset
-          aria-label="Workspace areas"
-          className="flex h-8 items-center gap-0.5 group-data-[collapsed=true]/app-sidebar:h-auto group-data-[collapsed=true]/app-sidebar:flex-col"
-        >
+        <DropdownMenu modal={false}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="default"
-                className={areaButton}
-                aria-label="Work"
-                aria-current={current === "work" ? "page" : undefined}
-                onClick={current === "work" ? undefined : onOpenWork}
-              >
-                <PanelsTopLeft aria-hidden />
-                {!collapsed && <span className="truncate">Work</span>}
-              </Button>
-            </TooltipTrigger>
-            {collapsed && <TooltipContent side="bottom">Work</TooltipContent>}
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="default"
-                className={areaButton}
-                aria-label="Library"
-                aria-current={current === "library" ? "page" : undefined}
-                onClick={onOpenLibrary}
-              >
-                <Library aria-hidden />
-                {!collapsed && <span className="truncate">Library</span>}
-              </Button>
-            </TooltipTrigger>
-            {collapsed && <TooltipContent side="bottom">Library</TooltipContent>}
-          </Tooltip>
-          {workspace.role === "owner" && (
-            <Tooltip>
-              <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
                 <Button
-                  variant="ghost"
-                  size="default"
-                  className={areaButton}
-                  aria-label="Manage"
-                  aria-current={current === "manage" ? "page" : undefined}
-                  onClick={current === "manage" ? undefined : onOpenManage}
+                  variant="outline"
+                  aria-label={activeArea.label}
+                  aria-current="page"
+                  className="sidebar-area-selector h-10 w-full justify-start gap-3 border-sidebar-border bg-transparent px-1.75 has-data-[icon=inline-start]:pl-1.75 text-13 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground group-data-[collapsed=true]/app-sidebar:h-8 group-data-[collapsed=true]/app-sidebar:justify-center group-data-[collapsed=true]/app-sidebar:px-0"
                 >
-                  <Settings2 aria-hidden />
-                  {!collapsed && <span className="truncate">Manage</span>}
+                  <ActiveAreaIcon aria-hidden data-icon="inline-start" />
+                  {!collapsed && (
+                    <>
+                      <span className="min-w-0 flex-1 truncate text-left">{activeArea.label}</span>
+                      <span className="flex w-10 shrink-0 justify-center">
+                        <ChevronDown aria-hidden />
+                      </span>
+                    </>
+                  )}
                 </Button>
-              </TooltipTrigger>
-              {collapsed && <TooltipContent side="bottom">Manage</TooltipContent>}
-            </Tooltip>
-          )}
-        </fieldset>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            {collapsed && <TooltipContent side="right">{activeArea.label}</TooltipContent>}
+          </Tooltip>
+          <DropdownMenuContent
+            aria-labelledby={undefined}
+            aria-label="Workspace areas"
+            onCloseAutoFocus={(event) => {
+              // The page owns focus after navigation; otherwise Radix returns to the selector.
+              if (
+                Array.from(document.getElementsByTagName("main")).some((main) => main.contains(document.activeElement))
+              ) {
+                event.preventDefault();
+              }
+            }}
+            side={collapsed ? "right" : "bottom"}
+            align="start"
+            className="min-w-52"
+          >
+            <DropdownMenuLabel>Workspace areas</DropdownMenuLabel>
+            <DropdownMenuGroup>
+              {areas.map(({ value, label, icon: Icon, onOpen }) => (
+                <DropdownMenuItem
+                  key={value}
+                  aria-label={label}
+                  aria-current={current === value ? "page" : undefined}
+                  onSelect={() => {
+                    if (current !== value) {
+                      onOpen();
+                    }
+                  }}
+                  className="h-9 gap-3"
+                >
+                  <Icon aria-hidden />
+                  <span className="flex-1">{label}</span>
+                  {current === value ? (
+                    <Check aria-hidden />
+                  ) : (
+                    value === "manage" && (
+                      <span aria-hidden className="text-xs text-muted-foreground">
+                        Owner
+                      </span>
+                    )
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </SidebarHeader>
       {collapsed && props.area !== "manage" && props.search && (
         <Tooltip>
@@ -361,7 +397,7 @@ export function AppSidebar(props: Props) {
           <SidebarGroup className="gap-1 p-0">
             <SidebarGroupLabel
               id="manage-label"
-              className="h-auto px-0 text-xs leading-normal font-normal text-sidebar-foreground"
+              className="h-auto px-2 text-xs leading-normal font-normal text-sidebar-foreground"
             >
               Manage
             </SidebarGroupLabel>

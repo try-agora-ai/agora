@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "@/testing/render-app.tsx";
 import { writes } from "@/testing/requests.ts";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -170,7 +171,7 @@ it("an Owner opens Manage from Work and sees the people, their roles, who create
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME });
 
   await screen.findByRole("list", { name: "Rooms" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  await openSidebarArea("Manage");
 
   await peopleList();
   expect(screen.queryByRole("heading", { name: "People", level: 1 })).toBeVisible();
@@ -644,7 +645,7 @@ it("Work in the sidebar goes back to Work from Members", async () => {
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, [MEMBERS]: ACME }, PATH);
   await peopleList();
 
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await openSidebarArea("Work");
 
   expect(await screen.findByText("No Rooms yet", { selector: "p.text-xs" })).toBeVisible();
   expect(window.location.pathname).toBe("/");
@@ -664,7 +665,7 @@ it("Library in the sidebar goes from Members to Agents", async () => {
   );
   await peopleList();
 
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
 
   expect(await screen.findByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
   expect(window.location.pathname).toBe("/library/agents");

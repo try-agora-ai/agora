@@ -1,6 +1,5 @@
-import { ChevronDown, Settings } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { ReactNode, Ref } from "react";
-import { Button } from "@/components/ui/button";
 import { PeopleGroup } from "./people-group.tsx";
 
 type Props =
@@ -12,17 +11,17 @@ type Props =
       action?: ReactNode;
     }
   | {
-      /** Context=Room: the Room's name and the triggers of Room settings (#420). */
+      /** Context=Room: the Room's name opens Room details. */
       context: "Room";
       title: string;
       /** pen.dev: Online=Yes|No. Who else has the Room open (#15); empty shows nothing. */
       online: Array<{ userId: string; name: string }>;
-      /** Whether Room settings is open; the name and the gear open it, at People, and close it. */
+      /** Whether Room details is open; the name opens it at People and closes it. */
       settingsOpen: boolean;
       toggleSettings: (trigger: HTMLElement) => void;
-      /** #635: the online faces open Room settings at People, wherever it was. */
+      /** #635: the online faces open Room details at People, wherever it was. */
       showPeople?: (trigger: HTMLElement) => void;
-      /** The gear, which takes the focus back when the panel opened by the address closes. */
+      /** The Room name, which takes the focus back when the panel opened by the address closes. */
       settingsRef?: Ref<HTMLButtonElement>;
     };
 
@@ -36,10 +35,11 @@ export function WorkHeader(props: Props) {
     <header className="flex h-13 shrink-0 items-center gap-3 max-md:pl-5">
       <h1 className="flex min-w-0 flex-1 text-lg leading-normal font-semibold">
         {props.context === "Room" ? (
-          // agora-design-system, #419: the Room's name opens Room settings. Named by the name, so the heading keeps it.
+          // agora-design-system, #419: the Room's name opens Room details. Named by the name, so the heading keeps it.
           <button
             type="button"
-            title="Open Room settings"
+            ref={props.settingsRef}
+            title="Open Room details"
             aria-expanded={props.settingsOpen}
             onClick={(event) => props.toggleSettings(event.currentTarget)}
             className="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -54,21 +54,7 @@ export function WorkHeader(props: Props) {
       {props.context === "Work" ? (
         props.action
       ) : (
-        <>
-          <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
-          <Button
-            variant="ghost"
-            size="icon"
-            // #419: open or closed, the gear is the icon alone.
-            className="size-9 aria-expanded:bg-transparent aria-expanded:text-primary"
-            ref={props.settingsRef}
-            aria-label="Room settings"
-            aria-expanded={props.settingsOpen}
-            onClick={(event) => props.toggleSettings(event.currentTarget)}
-          >
-            <Settings className="size-5" />
-          </Button>
-        </>
+        <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
       )}
     </header>
   );

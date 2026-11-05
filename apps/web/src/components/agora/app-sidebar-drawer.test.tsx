@@ -57,7 +57,7 @@ it("below the breakpoint the sidebar waits in a drawer that its button opens", (
 
   expect(sidebar()).toBeVisible();
   expect(screen.getByRole("dialog", { name: "Sidebar" })).toContainElement(sidebar());
-  for (const area of ["Work", "Library", "Manage"]) {
+  for (const area of ["Work"]) {
     expect(
       within(screen.getByRole("navigation", { name: "Sidebar" })).getByRole("button", { name: area }),
     ).toHaveTextContent(area);

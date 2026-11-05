@@ -30,7 +30,7 @@ export function WorkSearchField({
   ref?: Ref<HTMLInputElement>;
 }) {
   return (
-    <div className="flex h-8 items-center gap-3 rounded-md bg-sidebar-accent px-2 text-sidebar-foreground focus-within:border-sidebar-ring">
+    <div className="flex h-8 items-center gap-3 rounded-md bg-sidebar-accent px-2 text-sidebar-foreground focus-within:outline-2 focus-within:outline-sidebar-ring focus-within:-outline-offset-2">
       <Search aria-hidden className="size-4 shrink-0 opacity-75" />
       <input
         ref={ref}

@@ -1,6 +1,7 @@
 import { JoinRoomBody } from "@agora/contracts";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_EVENTS, ROOM_A, ROOM_B, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 import { applyAppStyles } from "../testing/styles.ts";
 
@@ -81,7 +82,7 @@ it("Manage leads to All rooms, with every Room of the workspace, its admins, how
   });
 
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Manage" }));
+  await openSidebarArea("Manage");
   fireEvent.click(await within(sidebar()).findByRole("link", { name: "All Rooms" }));
 
   expect(await screen.findByRole("heading", { level: 1, name: "All rooms" })).toBeVisible();
@@ -287,10 +288,10 @@ it("an Owner who leaves a Room goes back to reading it, and it leaves the Work s
     },
     `/rooms/${ROOM_B.id}`,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
-  fireEvent.keyDown(within(panel).getByRole("button", { name: `Actions for ${USER.name} (you)` }), { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name: "Leave Room" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const panel = screen.getByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Leave Room" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));
 
   expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
@@ -324,10 +325,10 @@ it("a list asked before the Owner leaves a Room, and answered after it, keeps th
     },
     `/rooms/${ROOM_B.id}`,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
-  fireEvent.keyDown(within(panel).getByRole("button", { name: `Actions for ${USER.name} (you)` }), { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name: "Leave Room" }));
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const panel = screen.getByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  fireEvent.click(within(panel).getByRole("button", { name: "Leave Room" }));
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Leave" }));
   expect(await screen.findByRole("region", { name: "Read-only" })).toBeVisible();
 
