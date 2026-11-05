@@ -159,7 +159,7 @@ export function ConnectionPage({
         )
       ) : (
         <header className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
-          <ProviderMark provider={connection.kind} />
+          <ProviderMark provider={connection.kind} size="catalog" />
           <div className="flex min-w-0 flex-1 basis-3/4 flex-col gap-0.5 sm:basis-auto">
             <h1 className="min-w-0 text-lg leading-normal font-semibold wrap-anywhere sm:truncate">{provider}</h1>
             <p className="text-13 leading-5 text-muted-foreground max-sm:wrap-anywhere">

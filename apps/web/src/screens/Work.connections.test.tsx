@@ -4,6 +4,7 @@ import { ConnectionPage } from "@/components/agora/connection-page.tsx";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
+import { applyAppStyles } from "@/testing/styles.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 const NOTION = {
@@ -49,6 +50,32 @@ const ROOTS = {
 };
 const NO_DOCUMENTS = { status: 200, body: { documents: [], nextCursor: null } };
 const NO_FILES = { status: 200, body: { files: [], connectedBy: null, connectedAt: null } };
+
+// fails if: the list or the page of a Connection shows its logo at another size than Add tools' 24 px (#889)
+it.each(["/library/connections", `/library/connections/${NOTION.id}`])(
+  "a Connection's logo measures the 24 px of Add tools at %s",
+  async (path) => {
+    applyAppStyles();
+    renderApp(
+      {
+        "/api/me": SIGNED_IN,
+        "/api/workspaces/current": { status: 200, body: { workspace: WORKSPACE } },
+        "/api/rooms": NO_ROOMS,
+        "/api/library/connections": { status: 200, body: { connections: [NOTION] } },
+        "/api/library/files": NO_FILES,
+        [`/api/library/connections/${NOTION.id}`]: { status: 200, body: { connection: NOTION } },
+        [`/api/library/connections/${NOTION.id}/sync`]: { status: 200, body: NOT_STARTED },
+        [`/api/library/connections/${NOTION.id}/documents`]: NO_DOCUMENTS,
+      },
+      path,
+    );
+
+    await waitFor(() => expect(document.querySelector('[data-provider="notion"] img')).not.toBeNull());
+    const mark = document.querySelector('[data-provider="notion"]');
+    if (!mark) throw new Error("No mark");
+    expect(getComputedStyle(mark).width).toBe("calc(var(--spacing) * 6)");
+  },
+);
 
 // fails if: the Connection list or page omits another year from its connection or refusal date
 it.each(["/library/connections", `/library/connections/${NOTION.id}`])(
@@ -1652,8 +1679,7 @@ it("the catalog's search filters by name and description, and says when nothing 
       .getAllByRole("listitem")
       .map((item) => item.textContent),
   ).toEqual([
-    // Notion's mark is its N.
-    "NNotionPages and databases your workspace keeps in Notion.",
+    "NotionPages and databases your workspace keeps in Notion.",
     "Google DriveDocs, Sheets, Slides and files in Drive and shared drives.",
     "FilesConnectedFiles you upload to Agora, for every Collection to use.",
   ]);

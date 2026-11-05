@@ -1,4 +1,4 @@
-# ${PORT}, ${API_ORIGIN} and ${NGINX_RESOLVER} are replaced by the environment variables when the container starts.
+# ${PORT}, ${API_ORIGIN}, ${NGINX_RESOLVER} and ${ATTACHMENT_IMAGE_SRC} are replaced by the environment variables when the container starts.
 
 # ADR-0014, #321: the proxy receives the OAuth callbacks before the API, so its logs keep the same rule as the API's.
 # The image's `main` format writes the request line with its query (a callback's code and state), the Referer, the
@@ -36,6 +36,8 @@ server {
   # NGINX_RESOLVER is the DNS server of the network the API is on (127.0.0.11 under Docker).
   resolver ${NGINX_RESOLVER} valid=10s;
   set $api_origin "${API_ORIGIN}";
+  # #873: read by the CSP of security-headers.conf; empty unless the deployment gives the storage's origin.
+  set $attachment_image_src "${ATTACHMENT_IMAGE_SRC}";
 
   # #454: the build's files go out as the .gz the image's build wrote beside them; what has none (the API's JSON) is
   # compressed here. text/event-stream stays out of gzip_types: gzip holds an event back until enough bytes follow,

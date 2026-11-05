@@ -137,6 +137,209 @@ test("only detected mutants produce success", () => {
   }
 });
 
+// fails if: an Ignored mutant passes on anything but the audit's word for that very result, or a refused mark is outvoted
+test("an ignored mutant succeeds only when the audit justifies it and refuses nothing", () => {
+  const ignored = { status: "Ignored" };
+  assert.equal(resultCode([ignored], { justified: new Set([ignored]), refused: [] }), 0);
+  assert.equal(resultCode([ignored], { justified: new Set(), refused: [] }), 2);
+  assert.equal(resultCode([{ status: "Ignored" }], { justified: new Set([ignored]), refused: [] }), 2);
+  assert.equal(resultCode([{ status: "Killed" }], { justified: new Set(), refused: ["dead mark"] }), 2);
+  assert.equal(resultCode([ignored, { status: "Survived" }], { justified: new Set([ignored]), refused: [] }), 1);
+  for (const status of ["RuntimeError", "CompileError", "Pending"]) {
+    assert.equal(resultCode([ignored, { status }], { justified: new Set([ignored]), refused: [] }), 2);
+  }
+});
+
+const REASON = "at a == b both branches return the same number";
+const MAX_TEST =
+  'import {it,expect} from "vitest"; import {max} from "./rule.ts"; it("takes the larger",()=>{expect(max(1,2)).toBe(2);expect(max(2,1)).toBe(2);});';
+const maxSource = (above, below = "") =>
+  `export function max(a: number, b: number) {\n${above}  return a < b ? b : a;\n${below}}\n`;
+const runCli = (dir) => spawnSync(process.execPath, [script, "--base", "HEAD"], { cwd: dir, encoding: "utf8" });
+const commitAll = (git) => {
+  git("add", "apps");
+  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "chore: add rule");
+};
+
+// fails if: the accepted form stops being enough, the review cannot see what the mark hides, or the run leaves traces
+test("the CLI accepts a justified next-line mark and lists each mutant it hides", (t) => {
+  const { dir, write } = fixture(t);
+  const source = maxSource(`  // Stryker disable next-line EqualityOperator: ${REASON}\n`);
+  write("apps/demo/src/rule.ts", source);
+  write("apps/demo/src/rule.test.ts", MAX_TEST);
+  const result = runCli(dir);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(
+    result.stdout.includes(`mutation: exception apps/demo/src/rule.ts:3 EqualityOperator "a <= b": ${REASON}\n`),
+    result.stdout,
+  );
+  assert.ok(
+    result.stdout.includes(`mutation: exception apps/demo/src/rule.ts:3 EqualityOperator "a >= b": ${REASON}\n`),
+    result.stdout,
+  );
+  assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), source);
+  assertClean(dir);
+});
+
+// fails if: two marks stacked above one line, each naming its own mutator, are read as a mark without its code
+test("the CLI accepts one mark per mutator stacked above the same line", (t) => {
+  const { dir, write } = fixture(t);
+  write(
+    "apps/demo/src/rule.ts",
+    maxSource(
+      `  // Stryker disable next-line EqualityOperator: ${REASON}\n  // Stryker disable next-line ConditionalExpression: covered by the caller\n`,
+    ),
+  );
+  write(
+    "apps/demo/src/rule.test.ts",
+    'import {it,expect} from "vitest"; import {max} from "./rule.ts"; it("takes the larger",()=>{expect(max(2,1)).toBe(2);});',
+  );
+  const result = runCli(dir);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /mutation: exception apps\/demo\/src\/rule\.ts:4 EqualityOperator "a <= b": at a == b/);
+  assert.match(result.stdout, /mutation: exception apps\/demo\/src\/rule\.ts:4 ConditionalExpression "true": covered/);
+});
+
+// fails if: a mark on one mutator also lets the other mutators of its line survive
+test("a mark leaves the other mutators of its line to fail the gate", (t) => {
+  const { dir, write } = fixture(t);
+  write("apps/demo/src/rule.ts", maxSource(`  // Stryker disable next-line EqualityOperator: ${REASON}\n`));
+  write(
+    "apps/demo/src/rule.test.ts",
+    'import {it,expect} from "vitest"; import {max} from "./rule.ts"; it("takes the larger",()=>{expect(max(2,1)).toBe(2);});',
+  );
+  const result = runCli(dir);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /Survived apps\/demo\/src\/rule\.ts:3 ConditionalExpression/);
+  assert.match(result.stdout, /mutation: exception apps\/demo\/src\/rule\.ts:3 EqualityOperator/);
+});
+
+// fails if: any other form of the comment turns a mutant Ignored and the gate green (ADR-0075, #883)
+for (const [name, above, below] of [
+  ["every mutator", `  // Stryker disable next-line all: ${REASON}\n`],
+  ["every mutator, in capitals", `  // Stryker disable next-line ALL: ${REASON}\n`],
+  ["a list of mutators", `  // Stryker disable next-line EqualityOperator,ConditionalExpression: ${REASON}\n`],
+  ["no reason", "  // Stryker disable next-line EqualityOperator\n"],
+  ["an empty reason", "  // Stryker disable next-line EqualityOperator:  \n"],
+  ["the rest of the file", `  // Stryker disable EqualityOperator: ${REASON}\n`],
+  ["a region", `  // Stryker disable EqualityOperator: ${REASON}\n`, "  // Stryker restore EqualityOperator\n"],
+  ["a restore and no disable", "  // Stryker restore EqualityOperator\n"],
+  ["no space before the reason", `  // Stryker disable next-line EqualityOperator:${REASON}\n`],
+  ["a block comment", `  /* Stryker disable next-line EqualityOperator: ${REASON} */\n`],
+  ["the end of a code line", `  const unused = 1; // Stryker disable next-line EqualityOperator: ${REASON}\n`],
+]) {
+  test(`the CLI refuses a mark with ${name}`, (t) => {
+    const { dir, write } = fixture(t);
+    const source = maxSource(above, below);
+    write("apps/demo/src/rule.ts", source);
+    write("apps/demo/src/rule.test.ts", MAX_TEST);
+    const result = runCli(dir);
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.match(result.stderr, /mutation: refused exception apps\/demo\/src\/rule\.ts:2 /);
+    assert.equal(readFileSync(join(dir, "apps/demo/src/rule.ts"), "utf8"), source);
+    assertClean(dir);
+  });
+}
+
+// fails if: a mark passes with another spelling of the mutator, which Stryker still applies, compared in lower case
+test("the CLI refuses a mark whose mutator is not spelled as the mutant's", (t) => {
+  const { dir, write } = fixture(t);
+  write("apps/demo/src/rule.ts", maxSource(`  // Stryker disable next-line equalityoperator: ${REASON}\n`));
+  write("apps/demo/src/rule.test.ts", MAX_TEST);
+  const result = runCli(dir);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(
+    result.stderr,
+    /mutation: refused exception apps\/demo\/src\/rule\.ts:3 EqualityOperator ignored without an accepted mark/,
+  );
+});
+
+// fails if: a mark that hides nothing stays in the source, where it would silently cover whatever is written below it
+test("the CLI refuses a mark without a mutant", (t) => {
+  const { dir, write } = fixture(t);
+  write(
+    "apps/demo/src/rule.ts",
+    "// Stryker disable next-line StringLiteral: there is no string on the line below\nexport const rule = (n: number) => n >= 3;\n",
+  );
+  write(
+    "apps/demo/src/rule.test.ts",
+    'import {it,expect} from "vitest"; import {rule} from "./rule.ts"; it("checks the boundary",()=>{expect(rule(2)).toBe(false);expect(rule(3)).toBe(true);});',
+  );
+  const result = runCli(dir);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(
+    result.stderr,
+    /mutation: refused exception apps\/demo\/src\/rule\.ts:1 no StringLiteral mutant on line 2/,
+  );
+  assert.doesNotMatch(result.stdout, /mutation: exception/);
+});
+
+// fails if: a mark is accepted away from the line it names, though Stryker still applies it across the blank line
+test("the CLI refuses a mark that is not right above its code", (t) => {
+  const { dir, write } = fixture(t);
+  write("apps/demo/src/rule.ts", maxSource(`  // Stryker disable next-line EqualityOperator: ${REASON}\n\n`));
+  write("apps/demo/src/rule.test.ts", MAX_TEST);
+  const result = runCli(dir);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /mutation: refused exception apps\/demo\/src\/rule\.ts:4 EqualityOperator ignored/);
+});
+
+// fails if: a mark added above code the diff did not touch escapes the gate, or its mutants are never seen
+test("a mark added above unchanged code is judged on the mutants of that code", (t) => {
+  const { dir, git, write } = fixture(t);
+  write("apps/demo/src/rule.ts", maxSource(""));
+  write("apps/demo/src/rule.test.ts", MAX_TEST);
+  commitAll(git);
+  write("apps/demo/src/rule.ts", maxSource(`  // Stryker disable next-line EqualityOperator: ${REASON}\n`));
+  const result = runCli(dir);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes("mutation: target apps/demo/src/rule.ts:3-3\n"), result.stdout);
+  assert.match(result.stdout, /mutation: exception apps\/demo\/src\/rule\.ts:3 EqualityOperator/);
+});
+
+// fails if: a valid mark the diff did not reach is called dead only because this run did not mutate its code
+test("a valid mark outside the diff is left alone", (t) => {
+  const { dir, git, write } = fixture(t);
+  const source = maxSource(`  // Stryker disable next-line EqualityOperator: ${REASON}\n`);
+  write("apps/demo/src/rule.ts", source);
+  write("apps/demo/src/rule.test.ts", MAX_TEST);
+  commitAll(git);
+  write("apps/demo/src/rule.ts", `${source}export const limit = 3;\n`);
+  const result = runCli(dir);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout, /mutation: exception/);
+});
+
+// fails if: a second mark on the same mutator and line stays, though Stryker keeps one reason and the other is dead
+test("the CLI refuses two marks on the same mutator of a line", (t) => {
+  const { dir, write } = fixture(t);
+  write(
+    "apps/demo/src/rule.ts",
+    maxSource(
+      `  // Stryker disable next-line EqualityOperator: an older reason\n  // Stryker disable next-line EqualityOperator: ${REASON}\n`,
+    ),
+  );
+  write("apps/demo/src/rule.test.ts", MAX_TEST);
+  const result = runCli(dir);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(
+    result.stderr,
+    /mutation: refused exception apps\/demo\/src\/rule\.ts:2 no EqualityOperator mutant on line 4/,
+  );
+});
+
+// fails if: a forbidden mark outside the diff keeps hiding mutants of the lines the diff changes
+test("a forbidden mark outside the diff is refused when the diff touches its file", (t) => {
+  const { dir, git, write } = fixture(t);
+  write("apps/demo/src/rule.ts", `// Stryker disable all\n${maxSource("")}`);
+  write("apps/demo/src/rule.test.ts", MAX_TEST);
+  commitAll(git);
+  write("apps/demo/src/rule.ts", `// Stryker disable all\n${maxSource("").replace("a < b", "b > a")}`);
+  const result = runCli(dir);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /mutation: refused exception apps\/demo\/src\/rule\.ts:1 /);
+});
+
 // fails if: a tested loop is rejected because its infinite-loop mutants time out
 test("the CLI accepts a covered loop with killed and timed-out mutants", (t) => {
   const { dir, write } = fixture(t);
