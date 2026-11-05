@@ -8,7 +8,7 @@ import { ReturningContent } from "./returning-content.tsx";
 
 /**
  * Figma: Overlay / Dialog, the backdrop and the box every Kind shares. Built from the parts of shadcn's DialogContent
- * because its overlay takes no class, and the design's backdrop is color/foreground at 50%, without blur. Small is
+ * because its overlay takes no class, and the design's backdrop is color/scrim at 50% (ADR-0095), without blur. Small is
  * 440 px wide, Medium 560 (docs/DESIGN.md, "Tamanhos").
  */
 export function DialogSurface({
@@ -18,7 +18,7 @@ export function DialogSurface({
 }: ComponentProps<typeof DialogPrimitive.Content> & { size?: "small" | "medium" }) {
   return (
     <DialogPortal>
-      <DialogOverlay className="bg-foreground/50 supports-backdrop-filter:backdrop-blur-none" />
+      <DialogOverlay className="bg-scrim/50 supports-backdrop-filter:backdrop-blur-none" />
       <ReturningContent
         data-slot="dialog-content"
         // Figma: Agora / Feedback / Notice is the dialog's shadow, the --shadow-dialog token (#481).

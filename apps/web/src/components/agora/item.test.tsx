@@ -53,7 +53,7 @@ it("a plain click opens in the page; a click with Ctrl is left to the browser", 
 
 const renderRoom = (
   state: "default" | "active",
-  signals: { mentioned?: boolean; working?: boolean; noAccess?: boolean },
+  signals: { mentioned?: boolean; working?: boolean; noAccess?: boolean; approval?: boolean },
 ) =>
   render(
     <SidebarProvider>
@@ -101,4 +101,17 @@ it("State=Active with no access announces the current Room and No access", () =>
   expect(link).toHaveAttribute("data-active", "true");
   expect(link).toHaveAttribute("aria-current", "page");
   expect(within(link).getByRole("img", { name: "No access" })).toBeInTheDocument();
+});
+
+// fails if: aligning trailing signals removes their meaning or lets a lower-priority signal replace one needing attention.
+it.each([
+  [{ noAccess: true, approval: true, mentioned: true, working: true }, "No access"],
+  [{ approval: true, mentioned: true, working: true }, "Approval needed"],
+  [{ working: true }, "Agent working"],
+] as const)("the trailing signal for %o remains %s", (signals, label) => {
+  renderRoom("default", signals);
+  const link = screen.getByRole("link");
+  expect(link).toHaveAccessibleName(`Launch plan ${label}`);
+  expect(within(link).getAllByRole("img")).toHaveLength(1);
+  expect(within(link).getByRole("img", { name: label })).toBeVisible();
 });

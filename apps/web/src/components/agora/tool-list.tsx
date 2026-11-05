@@ -125,30 +125,33 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigat
                   <LibraryRow
                     key={tool.id}
                     title={tool.name}
+                    stackColumns
                     description={toolConnectedText(tool)}
                     icon={<ProviderMark provider={markOf(tool.serverUrl)} />}
                     onOpen={() => onOpenTool(tool.id)}
                     columns={
                       <>
-                        <span className="flex w-36 shrink-0 items-center gap-2 text-13 leading-5">
+                        <span className="flex w-36 shrink-0 items-center gap-2 max-sm:w-full text-13 leading-5">
                           {tool.audience === null ? (
                             <Building2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                           ) : (
                             <Layers aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                           )}
-                          <span className="min-w-0 flex-1 truncate">{tool.audience?.name ?? "Workspace"}</span>
+                          <span className="min-w-0 flex-1 truncate max-sm:overflow-visible max-sm:wrap-anywhere max-sm:whitespace-normal">
+                            {tool.audience?.name ?? "Workspace"}
+                          </span>
                         </span>
                         {/* #622, #624: whose account agents act as; Personal says how many people connected theirs. */}{" "}
-                        <span className="flex w-28 shrink-0 items-center gap-2 text-13 leading-5">
+                        <span className="flex w-28 shrink-0 items-center gap-2 max-sm:w-full text-13 leading-5">
                           <Users aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                           {accountText(tool)}
                         </span>{" "}
-                        <span className="flex w-46 shrink-0 flex-col items-end gap-0.5 text-right text-xs leading-5 text-muted-foreground">
+                        <span className="flex w-46 shrink-0 flex-col items-end gap-0.5 text-right text-xs leading-5 text-muted-foreground max-sm:w-full max-sm:items-start max-sm:text-left">
                           <LibraryStatus tone={tool.needsReconnecting ? "attention" : "neutral"}>
                             {tool.needsReconnecting ? "Needs reconnecting" : "Active"}
                           </LibraryStatus>{" "}
                           {/* "Read" and "Needs approval" are the epic #4's words; the refusal's day stays (#405). */}
-                          <span className="line-clamp-2 break-words">
+                          <span className="line-clamp-2 break-words max-sm:line-clamp-none">
                             {tool.needsReconnecting ? refusedText(tool, now) : operationsText(tool)}
                           </span>
                         </span>
@@ -158,14 +161,17 @@ export function ToolList({ client, failureText, onSignedOut, onOpenTool, navigat
                       tool.needsReconnecting && tool.authMethod === "oauth" ? (
                         // #624: a personal Tool is reconnected from its page, which says what it does to everyone's accounts.
                         <Button
-                          className="ml-2"
+                          className="ml-2 max-sm:mb-3 max-sm:ml-4 max-sm:self-start"
                           onClick={() => (tool.accountMode === "personal" ? onOpenTool(tool.id) : void reconnect(tool))}
                         >
                           <LogIn aria-hidden />
                           Reconnect
                         </Button>
                       ) : tool.needsReconnecting ? (
-                        <Button className="ml-2" onClick={() => setReplacing(tool)}>
+                        <Button
+                          className="ml-2 max-sm:mb-3 max-sm:ml-4 max-sm:self-start"
+                          onClick={() => setReplacing(tool)}
+                        >
                           <KeyRound aria-hidden />
                           Replace token
                         </Button>
