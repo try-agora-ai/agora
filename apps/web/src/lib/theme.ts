@@ -3,7 +3,6 @@ import { useSyncExternalStore } from "react";
 type ThemePreference = "light" | "dark" | "system";
 
 const key = "agora:theme";
-const changed = "agora:theme-change";
 const systemQuery = "(prefers-color-scheme: dark)";
 
 function preference(value: string | null | undefined): ThemePreference {
@@ -45,18 +44,18 @@ function subscribe(onChange: () => void) {
   };
   media.addEventListener("change", sync);
   window.addEventListener("storage", storage);
-  window.addEventListener(changed, sync);
+  window.addEventListener(key, sync);
   sync();
   return () => {
     media.removeEventListener("change", sync);
     window.removeEventListener("storage", storage);
-    window.removeEventListener(changed, sync);
+    window.removeEventListener(key, sync);
   };
 }
 
 function publish(value: ThemePreference) {
   apply(value);
-  window.dispatchEvent(new Event(changed));
+  window.dispatchEvent(new Event(key));
 }
 
 function chooseTheme(value: string) {

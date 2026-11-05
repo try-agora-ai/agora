@@ -1,6 +1,8 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { useTheme } from "../lib/theme.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN } from "../testing/render-app.tsx";
+import { applyAppStyles } from "../testing/styles.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -25,6 +27,13 @@ it("follows system changes until a person chooses a theme and resumes when Syste
   renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS });
   await openAppearance();
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  expect(document.documentElement.style.colorScheme).toBe("dark");
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Light" }));
+  expect(document.documentElement).toHaveAttribute("data-theme", "light");
+  await openAppearance();
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "System" }));
+  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  await openAppearance();
   act(() => {
     media.matches = false;
     media.dispatchEvent(new Event("change"));
@@ -64,6 +73,12 @@ it("updates the signed-out screen when another tab changes or clears the prefere
   fireEvent(window, new StorageEvent("storage", { key: null, storageArea: localStorage }));
   expect(document.documentElement).toHaveAttribute("data-theme", "light");
   expect(document.documentElement.dataset.themePreference).toBe("system");
+  cleanup();
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS });
+  await openAppearance();
+  localStorage.setItem("agora:theme", "dark");
+  fireEvent(window, new StorageEvent("storage", { key: "agora:theme", storageArea: localStorage }));
+  expect(screen.getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
 });
 
 // fails if: denied browser storage prevents the app or the theme choice from working for this visit.
@@ -84,8 +99,66 @@ it("can change themes when browser storage is unavailable", async () => {
 
 async function openAppearance() {
   fireEvent.keyDown(await screen.findByRole("button", { name: "Ada Lovelace" }), { key: "Enter" });
-  return screen.findByRole("menuitemradio", { name: "System" });
+  const system = await screen.findByRole("menuitemradio", { name: "System" });
+  expect(screen.getByRole("menuitem", { name: "My accounts" })).toBeVisible();
+  return system;
 }
+
+// fails if: denied storage exposes an unresolved choice before the first screen can render.
+it("defaults to System before screens render when reading browser storage is denied", () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error("Storage is blocked");
+  });
+  const seen: string[] = [];
+  renderHook(() => {
+    const state = useTheme();
+    seen.push(state.theme);
+    return state;
+  });
+  expect(seen[0]).toBe("system");
+});
+
+// fails if: a detached app keeps changing the document in response to browser preference signals.
+it("stops following browser signals after the app unmounts", async () => {
+  const original = window.matchMedia;
+  const media = Object.assign(new EventTarget(), {
+    matches: true,
+    media: "(prefers-color-scheme: dark)",
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  }) satisfies MediaQueryList;
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => (query === media.media ? media : original(query)));
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS });
+  await screen.findByRole("button", { name: "Ada Lovelace" });
+  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  cleanup();
+  media.matches = false;
+  media.dispatchEvent(new Event("change"));
+  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  localStorage.setItem("agora:theme", "light");
+  fireEvent(window, new StorageEvent("storage", { key: "agora:theme", storageArea: localStorage }));
+  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  window.dispatchEvent(new Event("agora:theme"));
+  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+});
+
+// fails if: the wordmark inherits the sidebar palette over the painting, or the sidebar keeps ivory on a light surface.
+it.each(["light", "dark"])("keeps the wordmark readable over the painting and in the %s sidebar", async (theme) => {
+  localStorage.setItem("agora:theme", theme);
+  applyAppStyles();
+  renderApp({
+    "/api/me": {
+      status: 401,
+      body: { type: "about:blank", title: "Sign in to continue", status: 401, code: "unauthorized" },
+    },
+  });
+  expect(getComputedStyle(await screen.findByRole("heading", { name: "Agora" })).color).toBe("var(--brand-foreground)");
+  cleanup();
+  renderApp({ "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS });
+  const sidebar = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(getComputedStyle(within(sidebar).getByText("Agora")).color).toBe("var(--foreground)");
+});
 
 // fails if: the account menu cannot choose a complete theme or loses the preference when the app opens again.
 it("offers System by default and remembers a chosen theme when the app opens again", async () => {
