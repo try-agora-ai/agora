@@ -6,7 +6,7 @@ import { RoomMarkIcon } from "./room-mark-icon.tsx";
 
 type Props = {
   /** Active is the page or the Room open. */
-  state: "default" | "active";
+  state?: "default" | "active";
   icon: LucideIcon;
   label: string;
   href: string;

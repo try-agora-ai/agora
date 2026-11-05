@@ -201,3 +201,13 @@ it("Ctrl+K opens the mobile drawer and focuses Search Work", async () => {
     window.innerWidth = width;
   }
 });
+
+// fails if: Search Work focuses correctly but leaves Ctrl+K to the browser as well.
+it("opening Search Work consumes the browser shortcut", async () => {
+  renderWork();
+  await screen.findByRole("heading", { level: 2, name: "Choose a Room" });
+  const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true, cancelable: true });
+  fireEvent(document.body, event);
+  expect(event.defaultPrevented).toBe(true);
+  expect(field()).toHaveFocus();
+});

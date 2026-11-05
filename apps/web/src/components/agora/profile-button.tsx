@@ -8,12 +8,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
-import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { MenuItem } from "./menu-item.tsx";
 
 type Props = {
-  collapsed?: boolean;
+  collapsed: boolean;
   name: string;
   email: string;
   onSignOut: () => void;
@@ -27,7 +26,7 @@ type Props = {
  * opens (design/180-profile-menu/, a proposal pending the founder). State=Open is Radix's `aria-expanded`, not a prop.
  * No workspace switching: the founder left it out of epic 1 (#171, #180).
  */
-export function ProfileButton({ name, email, onSignOut, signingOut, onOpenAccounts, collapsed = false }: Props) {
+export function ProfileButton({ name, email, onSignOut, signingOut, onOpenAccounts, collapsed }: Props) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={signingOut}>
@@ -35,10 +34,8 @@ export function ProfileButton({ name, email, onSignOut, signingOut, onOpenAccoun
             this button (Chrome keeps aria-hidden text in an aria-labelledby name). */}
         <SidebarMenuButton
           aria-label={name}
-          className={cn(
-            "h-10 gap-2 rounded-lg text-13 font-medium aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground",
-            collapsed ? "justify-center p-0" : "p-2",
-          )}
+          data-collapsed={collapsed}
+          className="h-10 gap-2 rounded-lg p-2 text-13 font-medium aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground data-[collapsed=true]:justify-center data-[collapsed=true]:p-0"
         >
           <Avatar kind="person" name={name} className="size-5" />
           {!collapsed && (

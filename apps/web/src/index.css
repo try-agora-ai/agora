@@ -364,3 +364,7 @@ button[aria-pressed="true"],
   text-decoration-line: underline;
   text-underline-offset: calc(var(--spacing) * 1.5);
 }
+
+.app-sidebar [hidden] { display: none; }
+.app-sidebar[data-collapsed="true"] [aria-label="Workspace areas"] button { padding-inline: calc(var(--spacing) * 0.5); }
+.app-sidebar #setup-label[aria-expanded="true"] svg { rotate: 90deg; }

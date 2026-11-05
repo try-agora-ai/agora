@@ -9,6 +9,13 @@ const RESULT_CLASS =
 const GROUP_LABEL =
   "flex items-center justify-between pt-3 pb-1 text-xs leading-normal font-normal text-sidebar-foreground";
 
+/** The keyboard and collapsed navigation focus the same mounted search field. */
+export function focusWorkSearch() {
+  document.querySelectorAll<HTMLInputElement>('.app-sidebar input[aria-label="Search Work"]').forEach((field) => {
+    field.focus();
+  });
+}
+
 /**
  * Prototype: Work / WorkSearchField (work-search.tsx). The search of Work at the top of the sidebar, with the hint of
  * Ctrl+K while it is empty; Escape and the X clear it.
