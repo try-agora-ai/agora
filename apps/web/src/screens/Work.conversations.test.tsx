@@ -487,6 +487,7 @@ it("a proposal of Metis shows on its card in the conversation, and Create leads 
   fireEvent.click(within(card).getByRole("button", { name: "Create" }));
 
   await waitFor(() => expect(window.location.pathname).toBe(`/library/skills/${SKILL}`));
+});
 
 // fails if: a file cannot be attached on the home for lack of a conversation, a second one is created for the message,
 // or the conversation keeps no title once the message names it
