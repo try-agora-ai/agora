@@ -3,11 +3,15 @@ import { Ellipsis, KeyRound, LogOut } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
+import { useTheme } from "@/lib/theme.ts";
 import { Avatar } from "./avatar.tsx";
 import { MenuItem } from "./menu-item.tsx";
 
@@ -27,6 +31,7 @@ type Props = {
  * No workspace switching: the founder left it out of epic 1 (#171, #180).
  */
 export function ProfileButton({ name, email, onSignOut, signingOut, onOpenAccounts, collapsed }: Props) {
+  const { theme, chooseTheme } = useTheme();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={signingOut}>
@@ -55,8 +60,19 @@ export function ProfileButton({ name, email, onSignOut, signingOut, onOpenAccoun
           <span className="truncate text-xs leading-normal font-normal text-muted-foreground">{email}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {onOpenAccounts && <MenuItem icon={KeyRound} label="My accounts" onSelect={onOpenAccounts} />}
-        <MenuItem icon={LogOut} label="Sign out" onSelect={onSignOut} />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Appearance</DropdownMenuLabel>
+          <DropdownMenuRadioGroup aria-label="Appearance" value={theme} onValueChange={chooseTheme}>
+            <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          {onOpenAccounts && <MenuItem icon={KeyRound} label="My accounts" onSelect={onOpenAccounts} />}
+          <MenuItem icon={LogOut} label="Sign out" onSelect={onSignOut} />
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

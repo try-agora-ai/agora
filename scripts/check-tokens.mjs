@@ -132,12 +132,38 @@ export function scaleLiteralProblems(sources, textSteps) {
 }
 
 /** Returns one message per difference between the library variables and index.css; empty when they agree. */
-export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
+export function tokenProblems(variables, source, familiesOf, tailwind = {}, themes = {}) {
+  const modeProblems = [];
+  for (const [axis, modes] of Object.entries(themes)) {
+    for (const mode of modes) {
+      if (axis !== "mode" || !["Light", "Dark"].includes(mode)) {
+        modeProblems.push(`The library declares ${axis} ${mode}; only Light and Dark are allowed (ADR-0095).`);
+      }
+    }
+  }
+  for (const [name, variable] of Object.entries(variables)) {
+    if (variable.type !== "color" || !Array.isArray(variable.value)) continue;
+    const seenModes = new Set();
+    for (const entry of variable.value) {
+      const theme = entry.theme ?? {};
+      if (!["Light", "Dark"].includes(theme.mode) || Object.keys(theme).some((axis) => axis !== "mode")) {
+        modeProblems.push(`${name} has a value outside Light/Dark: ${JSON.stringify(theme)} (ADR-0095).`);
+      } else if (seenModes.has(theme.mode)) {
+        modeProblems.push(
+          `${name} declares ${theme.mode} more than once; each mode must have one color value (ADR-0095).`,
+        );
+      }
+      seenModes.add(theme.mode);
+    }
+  }
+  if (modeProblems.length > 0) return modeProblems;
   const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
   const theme = css.match(/@theme inline\s*{([^}]*)}/)?.[1] ?? "";
   const outsideTheme = css.replace(/@theme inline\s*{[^}]*}/, "");
   const blocks = [...outsideTheme.matchAll(/([^{};]+){([^{}]*)}/g)].filter((m) => /--[\w-]+\s*:/.test(m[2]));
   const roots = blocks.filter((m) => m[1].trim() === ":root");
+  const darks = blocks.filter((m) => m[1].trim() === '[data-theme="dark"]');
+  const hasModes = Object.values(variables).some((v) => v.type === "color" && Array.isArray(v.value));
   const rootNames = new Set(roots.flatMap((m) => Object.keys(declarations(m[2]))));
   // #716: a surface in another palette, as what floats over a page, is a block that only points tokens at others of
   // :root (`var(--x)`, or a color derived from one), so every value still comes from the library.
@@ -146,10 +172,17 @@ export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
     [...value.matchAll(/var\(--([\w-]+)\)/g)].length > 0 &&
     [...value.matchAll(/var\(--([\w-]+)\)/g)].every((m) => rootNames.has(m[1]));
   const valued = blocks.filter(
-    (m) => m[1].trim() === ":root" || !Object.values(declarations(m[2])).every(pointsAtRoot),
+    (m) =>
+      [":root", ...(hasModes ? ['[data-theme="dark"]'] : [])].includes(m[1].trim()) ||
+      !Object.values(declarations(m[2])).every(pointsAtRoot),
   );
   const selectors = valued.map((m) => m[1].trim());
-  if (roots.length !== 1 || selectors.length !== 1) {
+  if (hasModes && (roots.length !== 1 || darks.length !== 1 || selectors.length !== 2)) {
+    return [
+      "index.css must declare exactly one :root (Light) and one [data-theme=dark] (Dark) palette; other blocks may only reference declared tokens (ADR-0095).",
+    ];
+  }
+  if (!hasModes && (roots.length !== 1 || selectors.length !== 1)) {
     const extra = selectors.filter((s, i) => !(s === ":root" && i === selectors.indexOf(":root")));
     return [
       `index.css declares tokens in ${extra.map((s) => `\`${s}\``).join(", ")}; keep a single :root block, the library has only the Light mode (docs/DESIGN.md).`,
@@ -158,34 +191,56 @@ export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
   const root = declarations(roots[0][2]);
   const themed = declarations(theme);
   const problems = [];
+  const palettes = [{ mode: "Light", values: root, where: "index.css", suffix: "" }];
+  if (hasModes)
+    palettes.push({ mode: "Dark", values: declarations(darks[0][2]), where: "[data-theme=dark]", suffix: " [Dark]" });
+  const colorValue = (variable, mode) =>
+    Array.isArray(variable?.value)
+      ? variable.value.find((entry) => entry.theme?.mode === mode)?.value
+      : mode === "Light"
+        ? variable?.value
+        : undefined;
 
-  for (const [name, value] of Object.entries(root)) {
-    if (name === "radius" || name === "composer-radius") continue;
-    const color = variables[`color/${name}`];
-    if (!color) problems.push(`--${name} in index.css has no variable in the library (color/${name}).`);
-    else if (color.value.toLowerCase() !== value.toLowerCase()) {
-      problems.push(`--${name} in index.css is ${value}; the library has color/${name} = ${color.value}.`);
+  for (const { mode, values, where, suffix } of palettes) {
+    for (const [name, value] of Object.entries(values)) {
+      if (name === "radius" || name === "composer-radius") {
+        if (mode === "Dark")
+          problems.push(`--${name} in [data-theme=dark] overrides a shared shape token; keep it in :root (ADR-0095).`);
+        continue;
+      }
+      const color = variables[`color/${name}`];
+      const expected = colorValue(color, mode);
+      if (!color) problems.push(`--${name} in ${where} has no variable in the library (color/${name}).`);
+      else if (typeof expected !== "string") problems.push(`color/${name} has no ${mode} value in the library.`);
+      else if (expected.toLowerCase() !== value.toLowerCase()) {
+        problems.push(`--${name} in ${where} is ${value}; the library has color/${name}${suffix} = ${expected}.`);
+      }
     }
-  }
 
-  for (const [key, { value }] of Object.entries(variables)) {
-    const [group, name] = key.split("/");
-    if (group === "color" && !(name in root)) {
-      // docs/DESIGN.md: a Tailwind opacity (`ring/50`) is a library variable with the alpha in the hex, no CSS variable.
-      const derived = name.match(/^(.+)-(\d+)$/);
-      const base = derived && variables[`color/${derived[1]}`];
-      if (base) {
-        const alpha = Math.round((Number(derived[2]) / 100) * 255)
-          .toString(16)
-          .padStart(2, "0");
-        const expected = `${base.value}${alpha}`;
-        if (value.toLowerCase() !== expected.toLowerCase()) {
+    for (const [key, variable] of Object.entries(variables)) {
+      const value = colorValue(variable, mode);
+      const [group, name] = key.split("/");
+      if (group === "color" && !(name in values)) {
+        // docs/DESIGN.md: a Tailwind opacity (`ring/50`) is a library variable with the alpha in the hex, no CSS variable.
+        const derived = name.match(/^(.+)-(\d+)$/);
+        const base = derived && colorValue(variables[`color/${derived[1]}`], mode);
+        if (base) {
+          const alpha = Math.round((Number(derived[2]) / 100) * 255)
+            .toString(16)
+            .padStart(2, "0");
+          const expected = `${base}${alpha}`;
+          if (value?.toLowerCase() !== expected.toLowerCase()) {
+            problems.push(
+              `${key}${suffix} in the library is ${value}; as ${derived[1]} at ${derived[2]} % it must be ${expected}.`,
+            );
+          }
+        } else {
           problems.push(
-            `${key} in the library is ${value}; as ${derived[1]} at ${derived[2]} % it must be ${expected}.`,
+            mode === "Light"
+              ? `${key} in the library has no --${name} in the :root of index.css; add --${name}: ${value}.`
+              : `${key}${suffix} in the library has no --${name} in [data-theme=dark]; add --${name}: ${value}.`,
           );
         }
-      } else {
-        problems.push(`${key} in the library has no --${name} in the :root of index.css; add --${name}: ${value}.`);
       }
     }
   }
@@ -288,11 +343,13 @@ export function tokenProblems(variables, source, familiesOf, tailwind = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const library = JSON.parse(read("design/spike-pen/agora.lib.pen"));
   const problems = tokenProblems(
-    JSON.parse(read("design/spike-pen/agora.lib.pen")).variables,
+    library.variables,
     read("apps/web/src/index.css"),
     fontsourceFamilies,
     tailwindTheme(),
+    library.themes,
   );
   if (problems.length > 0) {
     console.error(problems.join("\n"));

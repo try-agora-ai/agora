@@ -1,6 +1,6 @@
 # ADR-0065: A tela nova é montada e aprovada, navegável, no `agora-design-system`, e o pen.dev e o Figma saem do fluxo
 
-Status: proposta; a aprovação da tela no protótipo antes do código está suspensa na v1 interna (ADR-0079); serifa restrita à marca por decisão direta (ADR-0093)
+Status: proposta; a aprovação da tela no protótipo antes do código está suspensa na v1 interna (ADR-0079); serifa restrita à marca por decisão direta (ADR-0093); a restrição a Light é ampliada para Light e Dark (ADR-0095)
 Data: 2026-10-25
 Origem: #407, do épico #83, e decisão do fundador de 2026-10-25 sobre a revisão das jornadas contra o protótipo
 Substitui: ADR-0028; ADR-0022 e ADR-0023, no que restava deles

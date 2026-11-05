@@ -23,9 +23,9 @@ export function Scene() {
         className="absolute inset-0 -z-10 size-full object-cover"
       />
       {/* The shade keeps the ivory text readable on the bright painting. */}
-      <div aria-hidden className="absolute inset-0 -z-10 bg-sidebar/35" />
+      <div aria-hidden className="absolute inset-0 -z-10 bg-brand-scrim/35" />
       <Wordmark as="h1" color="ivory" className="text-56 md:text-5xl" />
-      <div className="hidden flex-col gap-3 text-sidebar-foreground md:flex">
+      <div className="hidden flex-col gap-3 text-brand-foreground md:flex">
         <p className="font-sans text-44 leading-display">
           Great work.
           <br /> Shared intelligence.
