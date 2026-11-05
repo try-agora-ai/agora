@@ -9,6 +9,7 @@ import {
   listRoomEvents,
   listWorkspaceRuns,
   postMessageAndRequestRuns,
+  readPersonalRunReply,
   retryRun,
   stopRun,
   uploadAttachment,
@@ -219,7 +220,18 @@ it("only the conversation owner stops Metis and no partial reply is posted", asy
     expect(stopped.ok).toBe(true);
     const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
     const outcome = await handle.result();
-    expect(JSON.stringify(decodedPayloads(await handle.fetchHistory()))).not.toContain("zqstop-");
+    const payloads = decodedPayloads(await handle.fetchHistory());
+    expect(JSON.stringify(payloads)).not.toContain("zqstop-");
+    const replyIds = payloads.flatMap((payload) =>
+      payload !== null && typeof payload === "object" && "replyId" in payload && typeof payload.replyId === "string"
+        ? [payload.replyId]
+        : [],
+    );
+    expect(replyIds).toHaveLength(1);
+    const [replyId] = replyIds;
+    if (replyId === undefined) throw new Error("No private reply reference in the model activity result");
+    expect(await readPersonalRunReply(deps, auth, { runId: request.runId, replyId })).toBe("");
+    expect(JSON.stringify(deps.logger.lines)).not.toContain("zqstop-");
     return outcome;
   });
   expect(end).toEqual({ outcome: "stopped" });

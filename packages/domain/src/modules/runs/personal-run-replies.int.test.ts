@@ -7,9 +7,11 @@ import { testWorker } from "../../testing/worker.ts";
 import { createConversation, deleteConversation, listRoomEvents } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { endCancelledRun } from "./end-cancelled-run.ts";
+import { endStoppedRun } from "./end-stopped-run.ts";
 import { readPersonalRunReply, storePersonalRunReply } from "./personal-run-replies.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
+import { stopRun } from "./stop-run.ts";
 
 async function buffers(deps: ReturnType<typeof makeTestDeps>) {
   const client = createRedisClient(testWorker().redisUrl);
@@ -168,3 +170,86 @@ it("posting clears all attempts of just that run and preserves another run of th
   expect(await readPersonalRunReply(deps, first.auth, { runId: next.runId, replyId: nextId })).toBe("next answer");
   expect(await readPersonalRunReply(deps, other.auth, { runId: other.runId, replyId: otherId })).toBe("other answer");
 });
+
+// fails if: either Stop completion retains private partials, clears another run, or a late generation recreates them
+it.each(["signal", "post gate"] as const)(
+  "Stop through %s clears only that run's buffers, including repeated completion and late generation",
+  async (route) => {
+    const deps = makeTestDeps();
+    const first = await queued(deps, "ada");
+    const other = await queued(deps, "cy");
+    await postMessageAndRequestRuns(deps, first.auth, {
+      roomId: first.roomId,
+      eventId: randomUUID(),
+      text: "Next question",
+    });
+    const next = deps.runLauncher.launched.at(-1);
+    if (!next) throw new Error("No next run");
+    expect((await changeRunState(deps, first.auth, { runId: next.runId, status: "working" })).ok).toBe(true);
+    const replyId = await storePersonalRunReply(deps, first.auth, {
+      runId: first.runId,
+      text: "zqstop-buffered-partial",
+    });
+    await storePersonalRunReply(deps, first.auth, { runId: first.runId, text: "zqstop-earlier-attempt" });
+    const nextId = await storePersonalRunReply(deps, first.auth, { runId: next.runId, text: "zqstop-next-run" });
+    const otherId = await storePersonalRunReply(deps, other.auth, {
+      runId: other.runId,
+      text: "zqstop-other-workspace",
+    });
+    if (!replyId || !nextId || !otherId) throw new Error("No buffers");
+    const input = { runId: first.runId, replyId };
+    expect(await buffers(deps)).toHaveLength(4);
+    expect(
+      await stopRun(deps, other.auth, { roomId: first.roomId, runId: first.runId, eventId: randomUUID() }),
+    ).toEqual({ ok: false, error: { code: "room_not_found" } });
+    expect(await endStoppedRun(deps, other.auth, { runId: first.runId })).toEqual({
+      ok: false,
+      error: { code: "run_not_found" },
+    });
+    expect(await readPersonalRunReply(deps, first.auth, input)).toBe("zqstop-buffered-partial");
+    expect(
+      await stopRun(deps, first.auth, { roomId: first.roomId, runId: first.runId, eventId: randomUUID() }),
+    ).toMatchObject({ ok: true, value: { outcome: "stopped", stoppedFrom: "working" } });
+    const complete = async () =>
+      route === "signal"
+        ? endStoppedRun(deps, first.auth, { runId: first.runId })
+        : postRunReply(deps, first.auth, {
+            runId: first.runId,
+            text: await readPersonalRunReply(deps, first.auth, input),
+          });
+    expect(await complete()).toMatchObject({ ok: true, value: { outcome: "stopped", resent: false } });
+    const log = await listRoomEvents(deps, first.auth, { roomId: first.roomId, limit: 50 });
+    expect(
+      log.ok && log.value.events.filter((event) => event.type === "message.posted" && event.author.type === "agent"),
+    ).toEqual([]);
+    expect(
+      log.ok &&
+        log.value.events
+          .filter((event) => event.type === "run.state_changed" && event.payload.runId === first.runId)
+          .at(-1),
+    ).toMatchObject({ payload: { status: "cancelled", reason: "stopped" } });
+    expect(await readPersonalRunReply(deps, other.auth, { runId: other.runId, replyId: otherId })).toBe(
+      "zqstop-other-workspace",
+    );
+    expect(await readPersonalRunReply(deps, first.auth, { runId: next.runId, replyId: nextId })).toBe(
+      "zqstop-next-run",
+    );
+    expect(await readPersonalRunReply(deps, first.auth, input)).toBe("");
+    expect(await buffers(deps)).toHaveLength(2);
+    expect(await complete()).toMatchObject({ ok: true, value: { outcome: "stopped", resent: true } });
+    const lateId = await storePersonalRunReply(deps, first.auth, {
+      runId: first.runId,
+      text: "zqstop-late-generation",
+    });
+    if (!lateId) throw new Error("No late reference");
+    expect(await readPersonalRunReply(deps, first.auth, { runId: first.runId, replyId: lateId })).toBe("");
+    expect(await buffers(deps)).toHaveLength(2);
+    expect(await readPersonalRunReply(deps, first.auth, { runId: next.runId, replyId: nextId })).toBe(
+      "zqstop-next-run",
+    );
+    expect(await readPersonalRunReply(deps, other.auth, { runId: other.runId, replyId: otherId })).toBe(
+      "zqstop-other-workspace",
+    );
+    expect(JSON.stringify(deps.logger.lines)).not.toContain("zqstop-");
+  },
+);
