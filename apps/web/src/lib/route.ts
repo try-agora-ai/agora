@@ -3,12 +3,16 @@
  * which is shown like a Room that does not exist, Library → Agents with New agent (#647) and an agent's editor (#431), Library → Collections: the list, New
  * collection, one Collection by its public id and its editor (#258), or Library → Connections: the list, Files and
  * one Connection by its public id (#257), or Library → Tools: the list and one Tool by its public id (#390), or
- * Library → Skills: the list and one Skill by its public id (#645).
+ * Library → Skills: the list and one Skill by its public id (#645), or the personal chat (ADR-0086, #801): its home,
+ * one conversation by its public id, a conversation's address whose id cannot be read.
  */
 export type Route =
   | { kind: "home" }
   | { kind: "room"; roomId: string }
   | { kind: "room-not-found" }
+  | { kind: "new-conversation" }
+  | { kind: "conversation"; conversationId: string }
+  | { kind: "conversation-not-found" }
   | { kind: "agents" }
   /** #763: New agent ▾ With Metis opens the editor on Metis; From scratch, on the form. */
   | { kind: "new-agent" }
@@ -36,7 +40,7 @@ export type Route =
   /** #474: any address under Manage, in Work's shell; an Owner's page of it is `managePageOf`. */
   | { kind: "manage" };
 
-/** #900: where the personal chat will live; the next delivery of #801 opens these addresses. */
+/** #801: the home of the personal chat, where the first message starts a conversation. */
 export const NEW_CONVERSATION_PATH = "/conversations";
 export const AGENTS_PATH = "/library/agents";
 /**
@@ -60,6 +64,7 @@ export const ACCOUNTS_PATH = "/accounts";
 export const FILES_PATH = `${CONNECTIONS_PATH}/files`;
 
 const ROOM_PATH = /^\/rooms\/([^/]+)\/?$/;
+const CONVERSATION_PATH = /^\/conversations\/([^/]+)\/?$/;
 const COLLECTION_PATH = /^\/library\/collections\/([^/]+)(\/edit)?\/?$/;
 const NEW_COLLECTION_FROM_PATH = /^\/library\/collections\/new\/from\/([^/]+)\/?$/;
 const CONNECTION_PATH = /^\/library\/connections\/([^/]+)\/?$/;
@@ -72,6 +77,13 @@ const AGENT_PATH = /^\/library\/agents\/([^/]+)\/?$/;
 export function routeOf(pathname: string): Route {
   if (isManagePath(pathname)) return { kind: "manage" };
   const path = pathname.replace(/\/$/, "");
+  if (path === NEW_CONVERSATION_PATH) return { kind: "new-conversation" };
+  const conversation = CONVERSATION_PATH.exec(pathname);
+  if (conversation?.[1]) {
+    const conversationId = safeDecode(conversation[1]);
+    // A malformed escape names no conversation, as it names no Room.
+    return conversationId === null ? { kind: "conversation-not-found" } : { kind: "conversation", conversationId };
+  }
   if (path === AGENTS_PATH) return { kind: "agents" };
   if (path === NEW_AGENT_PATH) return { kind: "new-agent" };
   if (path === NEW_AGENT_FROM_SCRATCH_PATH) return { kind: "new-agent-from-scratch" };
@@ -162,14 +174,6 @@ export function libraryPageOf(
 
 export const conversationPath = (conversationId: string) =>
   `${NEW_CONVERSATION_PATH}/${encodeURIComponent(conversationId)}`;
-
-const CONVERSATION_PATH = /^\/conversations\/([^/]+)\/?$/;
-
-/** #900: the conversation an address names, or `null`; the history marks it as the one open. */
-export function conversationIdOf(pathname: string): string | null {
-  const match = CONVERSATION_PATH.exec(pathname);
-  return match?.[1] ? safeDecode(match[1]) : null;
-}
 
 export const roomPath = (roomId: string) => `/rooms/${encodeURIComponent(roomId)}`;
 

@@ -1,12 +1,12 @@
 import type { MeResponse, RoomResponse } from "@agora/contracts";
-import { Hash, LockKeyhole, MessageSquare } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AppSidebar } from "@/components/agora/app-sidebar.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
-import { ConversationHome } from "@/components/agora/conversation-home.tsx";
-import { ConversationList, NewConversationItem } from "@/components/agora/conversation-list.tsx";
+import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
+import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
@@ -19,7 +19,6 @@ import { SkipLink } from "@/components/agora/skip-link.tsx";
 import { WorkEmptyState } from "@/components/agora/work-empty-state.tsx";
 import { WorkHeader } from "@/components/agora/work-header.tsx";
 import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/components/agora/work-search.tsx";
-import { Button } from "@/components/ui/button";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useConversations } from "@/hooks/use-conversations.ts";
@@ -35,20 +34,19 @@ import {
   addRoomAgent,
   createRoom,
   fetchCollections,
+  fetchConversation,
   type fetchRoomEvents,
   fetchRooms,
   markRoomRead,
 } from "@/lib/api.ts";
-import { readLastRoom, rememberLastRoom } from "@/lib/last-room.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { loadMarkdown } from "@/lib/load-markdown.ts";
 import { followLocation } from "@/lib/location.ts";
 import { forgetOutbox } from "@/lib/outbox.ts";
-import { personalChatOn } from "@/lib/personal-chat.ts";
 import { openReadChannel } from "@/lib/read-across-tabs.ts";
 import type { Realtime } from "@/lib/realtime.ts";
 import { withRoomMention } from "@/lib/room-mentions.ts";
-import { type RoomOpening, startRoomOpening } from "@/lib/room-opening.ts";
+import { type RoomOpening, startConversationOpening, startRoomOpening } from "@/lib/room-opening.ts";
 import {
   ACCOUNTS_PATH,
   AGENTS_PATH,
@@ -56,7 +54,6 @@ import {
   COLLECTIONS_PATH,
   CONNECTIONS_PATH,
   collectionPath,
-  conversationIdOf,
   conversationPath,
   editAgentPath,
   libraryPageOf,
@@ -109,6 +106,19 @@ type Props = {
 // How often the list of Rooms is read again while no Room is open (#17), or the one open is without access (#310).
 const LIST_POLL_MS = 30_000;
 
+/**
+ * ADR-0086: what a Room's answer shows of a conversation: its owner alone, a plain member, with no agents and nothing to
+ * change. A Room rarely reads so (its creator is an admin), and only this one asks `/conversations/:id`.
+ */
+const mayBeConversation = (room: RoomResponse, userId: string) =>
+  room.members.length === 1 &&
+  room.members[0]?.userId === userId &&
+  room.members[0].role === "member" &&
+  room.agents.length === 0 &&
+  !room.canRename &&
+  !room.canManageMembers &&
+  !room.archived;
+
 /** Search stays reachable when the navigation is collapsed or in its mobile drawer. */
 function WorkShortcuts({
   onSearch,
@@ -158,9 +168,6 @@ export function Work({
 }: Props) {
   const { providerReturn, toolReturn, landing, dismiss } = useProviderReturn(initialPath, initialSearch);
   const [path, setPath] = useState(landing);
-  const [reopening, setReopening] = useState(() =>
-    routeOf(landing).kind === "home" ? readLastRoom(user.id, workspace.id) : null,
-  );
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const [roomsError, setRoomsError] = useState<string | null>(null);
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -183,17 +190,18 @@ export function Work({
   const route = routeOf(path);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was.
   const managePage = workspace.role === "owner" && route.kind === "manage" ? managePageOf(path) : null;
-  // #900, #901: out of Work until the last delivery of #801. Founder's decision of 2026-11-05: with it, opening Work leads
-  // to the chat's home, never to the last Room.
-  const personalChat = personalChatOn();
   const history = useConversations({
     client,
-    enabled: personalChat && managePage === null && libraryPageOf(route) === null,
+    enabled: managePage === null && libraryPageOf(route) === null,
     onSignedOut,
     failureText,
   });
-  // `reopening` is only ever set at the home (`showPath`), so outside it this reads null.
-  const roomId = route.kind === "room" ? route.roomId : personalChat ? null : reopening;
+  // ADR-0086: a conversation of the personal chat opens and is read as a Room is, by the same reading and the same view.
+  const conversationOpen = route.kind === "conversation";
+  const roomId = route.kind === "room" ? route.roomId : route.kind === "conversation" ? route.conversationId : null;
+  // Founder's decision of 2026-11-05 (ADR-0086): opening Work leads to the home of the personal chat; a Room opens by a
+  // click or its link.
+  const chatHome = route.kind === "home" || route.kind === "new-conversation";
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
   const main = useRef<HTMLElement>(null);
   usePageTitle(main);
@@ -283,16 +291,9 @@ export function Work({
     [realtime, markMentioned],
   );
 
-  const showPath = useCallback(
-    (next: string) => {
-      const home = routeOf(next).kind === "home";
-      setReopening(home ? readLastRoom(user.id, workspace.id) : null);
-      // #108, #470: home rechecks membership even when it points at the Room that is already open.
-      if (home) setRoomReads((reads) => reads + 1);
-      setPath(next);
-    },
-    [user.id, workspace.id],
-  );
+  const showPath = useCallback((next: string) => {
+    setPath(next);
+  }, []);
   // Followed again at each render, with the `showPath` of that render: never one of a render before.
   useEffect(() => followLocation(showPath));
   // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address.
@@ -411,41 +412,33 @@ export function Work({
         if (roomId === null) return null;
         setRoom({ kind: "loading", roomId });
         const initial = initialOpening;
-        const opening =
-          initial?.roomId === roomId && !initial.controller.signal.aborted
+        const opening = conversationOpen
+          ? startConversationOpening(client, roomId, user, signal)
+          : initial?.roomId === roomId && !initial.controller.signal.aborted
             ? initial
             : startRoomOpening(client, roomId, signal);
         signal.addEventListener("abort", () => opening.controller.abort(), { once: true });
-        return { result: await opening.room, history: opening.history };
+        const result = await opening.room;
+        // ADR-0086: the address of a Room typed for a conversation of the person's goes to the conversation's address;
+        // the Room's answer does not say its kind, only `/conversations/:id` tells, and only what looks like one asks.
+        if (!conversationOpen && result.ok && mayBeConversation(result.value, user.id)) {
+          const conversation = await fetchConversation(client, roomId, signal);
+          if (conversation.ok) return { moved: conversationPath(roomId) };
+        }
+        return { result, history: opening.history };
       },
-      [client, roomId, roomReads, initialOpening],
+      [client, roomId, roomReads, initialOpening, conversationOpen, user],
     ),
     (answer) => {
       if (answer === null || roomId === null) return;
+      if (answer.moved !== undefined) {
+        window.history.replaceState(null, "", answer.moved);
+        setPath(answer.moved);
+        return;
+      }
       const { result, history } = answer;
-      if (route.kind === "home" && !result.ok && result.failure === "unauthenticated") {
-        onSignedOut();
-        return;
-      }
-      // #108: an Owner can read a Room without belonging to it; only active membership reopens it from home.
-      if (
-        route.kind === "home" &&
-        (!result.ok || !result.value.members.some((member) => member.userId === user.id && member.status === "active"))
-      ) {
-        setReopening(null);
-        setRoom(null);
-        return;
-      }
-      if (result.ok) {
-        if (route.kind === "home") {
-          const next = roomPath(result.value.id);
-          window.history.replaceState(null, "", next);
-          setPath(next);
-          setReopening(null);
-        }
-        rememberLastRoom(user.id, workspace.id, result.value.id);
-        setRoom({ kind: "loaded", room: result.value, history });
-      } else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
+      if (result.ok) setRoom({ kind: "loaded", room: result.value, history });
+      else if (result.failure === "not_found") setRoom({ kind: "not-found", roomId });
       else if (result.failure === "unauthenticated") onSignedOut();
       else setRoom({ kind: "failed", roomId, message: failureText(result.failure) });
     },
@@ -453,7 +446,6 @@ export function Work({
   );
   useEffect(() => {
     if (roomId === null || roomSuspended) setRoom(null);
-    if (roomSuspended) setReopening(null);
   }, [roomId, roomSuspended]);
 
   // The notice of a stream that ended is about that opening only: another Room, or this one opened again, goes without it.
@@ -604,6 +596,15 @@ export function Work({
     setRooms((listed) => listed?.map((other) => (other.id === id ? { ...other, name } : other)) ?? null);
   }
 
+  // #801: what was written on the home, until the conversation it started opens and sends it.
+  const firstMessages = useRef<{ roomId: string; messages: FirstMessage[] } | null>(null);
+  const takeFirstMessages = useCallback(() => {
+    const first = firstMessages.current;
+    if (first === null || first.roomId !== openRoomId.current) return [];
+    firstMessages.current = null;
+    return first.messages;
+  }, []);
+
   async function signOut() {
     setSigningOut(true);
     setSignOutError(await onSignOut());
@@ -613,21 +614,18 @@ export function Work({
   // #121: under the header of every area, in the page flow.
   const banner = connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />;
 
-  const notFound = route.kind === "room-not-found" || (room?.kind === "not-found" && !roomSuspended);
+  const notFound =
+    route.kind === "room-not-found" ||
+    route.kind === "conversation-not-found" ||
+    (room?.kind === "not-found" && !roomSuspended);
+  const conversationNotFound = route.kind === "conversation-not-found" || conversationOpen;
+  const conversationShown = conversationOpen ? history.conversations?.find(({ id }) => id === roomId) : undefined;
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
-  const chatHome = personalChat && route.kind === "home" && conversationIdOf(path) === null;
-  // An area with a page of its own, where Work's empty states do not show.
-  const paged = library || chatHome;
   // #471: the reading of the Room the address names has answered; until then, its shell stands in for it.
   const answered =
     room !== null && room.kind !== "loading" && (room.kind === "loaded" ? room.room.id : room.roomId) === roomId;
   const readingId = !roomSuspended && !answered ? roomId : null;
-  const newRoom = (variant: "default" | "outline") => (
-    <Button variant={variant} onClick={() => setCreatingRoom(true)}>
-      New room
-    </Button>
-  );
 
   return (
     <SidebarProvider className="min-h-svh">
@@ -642,19 +640,20 @@ export function Work({
       )}
       <AppSidebar
         path={path}
-        {...(personalChat && {
-          personalChat: {
-            start: <NewConversationItem active={chatHome} onOpen={() => go(NEW_CONVERSATION_PATH)} />,
-            history: (
-              <ConversationList
-                history={history}
-                selectedId={conversationIdOf(path)}
-                onOpen={(id) => go(conversationPath(id))}
-                onDeleted={() => go(NEW_CONVERSATION_PATH)}
-              />
-            ),
-          },
-        })}
+        personalChat={{
+          start: <NewConversationItem active={chatHome} onOpen={() => go(NEW_CONVERSATION_PATH)} />,
+          history: (
+            <ConversationList
+              history={history}
+              selectedId={conversationOpen ? roomId : null}
+              onOpen={(id) => {
+                if (id === roomId && room?.kind === "failed") void roomReading.retry();
+                go(conversationPath(id));
+              }}
+              onDeleted={() => go(NEW_CONVERSATION_PATH)}
+            />
+          ),
+        }}
         {...(managePage === null
           ? { area: library ? ("library" as const) : ("work" as const) }
           : {
@@ -722,10 +721,11 @@ export function Work({
         {readingId !== null && (
           <RoomShell
             key={readingId}
-            roomName={listedRoom?.name ?? ""}
+            roomName={conversationOpen ? (conversationShown?.title ?? "") : (listedRoom?.name ?? "")}
             since={openedAt}
-            member={listedRoom?.access === "member"}
+            member={conversationOpen || listedRoom?.access === "member"}
             banner={banner}
+            personal={conversationOpen}
           />
         )}
         {roomSuspended && (
@@ -748,13 +748,28 @@ export function Work({
             user={user}
             failureText={failureText}
             onSignedOut={onSignedOut}
-            onRemoved={() => leftRoom(room.room.id)}
-            onSuspended={() => lostAccess(room.room.id, room.room.name)}
-            onJoined={(name) => joinedRoom({ ...room.room, name })}
-            onRenamed={(name) => renamedRoom(room.room.id, name)}
-            onArchived={(archived, name) => archivedRoom(room.room.id, name, archived)}
-            // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
-            onSeen={(seq, keepalive) => seen(room.room.id, seq, keepalive)}
+            onRemoved={() =>
+              // Only its owner reads a conversation, so its stream ending means it is gone, for them too (ADR-0086).
+              conversationOpen ? setRoom({ kind: "not-found", roomId: room.room.id }) : leftRoom(room.room.id)
+            }
+            personal={
+              conversationOpen
+                ? {
+                    title: conversationShown
+                      ? (conversationShown.title ?? UNTITLED_CONVERSATION)
+                      : room.room.name || UNTITLED_CONVERSATION,
+                    takeFirstMessages,
+                  }
+                : undefined
+            }
+            {...(!conversationOpen && {
+              onSuspended: () => lostAccess(room.room.id, room.room.name),
+              onJoined: (name: string) => joinedRoom({ ...room.room, name }),
+              onRenamed: (name: string) => renamedRoom(room.room.id, name),
+              onArchived: (archived: boolean, name: string) => archivedRoom(room.room.id, name, archived),
+              // #17: the Room seen up to `seq` clears its "@", here and, through the API, on the next reading.
+              onSeen: (seq: number, keepalive?: boolean) => seen(room.room.id, seq, keepalive),
+            })}
             onCreateAgent={() => go(NEW_AGENT_PATH)}
             onOpenAgents={() => go(AGENTS_PATH)}
             onOpenTools={() => go(TOOLS_PATH)}
@@ -820,51 +835,42 @@ export function Work({
             failureText={failureText}
             onSignedOut={onSignedOut}
             firstAgent={<FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />}
-            // The message goes to the conversation it started in the last delivery of #801, which opens it.
-            onStarted={(conversation) => {
+            onStarted={(conversation, messages) => {
+              firstMessages.current = { roomId: conversation.id, messages };
               history.add(conversation);
               go(conversationPath(conversation.id));
             }}
           />
         )}
-        {!paged && managePage === null && !roomSuspended && (room === null || notFound || room.kind === "failed") && (
-          <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
-            <WorkHeader context="Work" title="Work" />
-            {banner}
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
-              {notFound && (
-                <WorkEmptyState
-                  icon={LockKeyhole}
-                  title="Room not found"
-                  description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
-                />
-              )}
-              {room?.kind === "failed" && (
-                <LoadError message={room.message} pending={roomReading.pending} onRetry={roomReading.retry} />
-              )}
-              {route.kind === "home" && rooms?.length === 0 && (
-                <WorkEmptyState
-                  icon={MessageSquare}
-                  title="No Rooms yet"
-                  description="Rooms are where people and agents work on one topic together. Start one, or ask a Room admin to add you."
-                >
-                  {newRoom("default")}
-                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
-                </WorkEmptyState>
-              )}
-              {route.kind === "home" && rooms !== null && rooms.length > 0 && reopening === null && (
-                <WorkEmptyState
-                  icon={Hash}
-                  title="Choose a Room"
-                  description="Pick a Room from the list to continue, or start a new one."
-                >
-                  {newRoom("outline")}
-                  <FirstAgentButton client={client} onCreate={() => go(NEW_AGENT_PATH)} />
-                </WorkEmptyState>
-              )}
+        {!library &&
+          managePage === null &&
+          !chatHome &&
+          !roomSuspended &&
+          (room === null || notFound || room.kind === "failed") && (
+            <div className="flex h-svh flex-col gap-5 px-7 pt-4 pb-5">
+              <WorkHeader context="Work" title="Work" />
+              {banner}
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+                {notFound &&
+                  (conversationNotFound ? (
+                    <WorkEmptyState
+                      icon={LockKeyhole}
+                      title="Conversation not found"
+                      description="This conversation doesn't exist or isn't yours."
+                    />
+                  ) : (
+                    <WorkEmptyState
+                      icon={LockKeyhole}
+                      title="Room not found"
+                      description="This Room doesn't exist or you don't have access to it. If someone sent you a link, ask a Room admin to add you."
+                    />
+                  ))}
+                {room?.kind === "failed" && (
+                  <LoadError message={room.message} pending={roomReading.pending} onRetry={roomReading.retry} />
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
       </main>
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
     </SidebarProvider>
