@@ -176,6 +176,98 @@ it("the files of every waiting message reach the run that answers them, images t
   expect([...deps.messageAttachments.contentsRead].sort()).toEqual([...ids].sort());
 });
 
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+/** Images in a conversation, each read as itself; the conversation's first run at work. */
+async function workingWithImages(deps: TestDeps, account: typeof ada, names: string[]) {
+  const started = await working(deps, account);
+  const ids: string[] = [];
+  for (const name of names) {
+    const file = await uploadAttachment(deps, started.auth, { roomId: started.roomId, name, content: PNG });
+    if (!file.ok) throw new Error(file.error.code);
+    deps.messageAttachments.willRead(file.value.id, { kind: "image", mediaType: "image/png", data: name });
+    ids.push(file.value.id);
+  }
+  const sendFiles = (text: string, attachments: string[]) =>
+    postMessageAndRequestRuns(deps, started.auth, {
+      roomId: started.roomId,
+      eventId: randomUUID(),
+      text,
+      attachments,
+    });
+  return { ...started, ids, sendFiles };
+}
+
+// fails if: the same files in many waiting messages are fetched and sent once per message
+it("a file repeated in waiting messages is read and sent once, with the newest message", async () => {
+  const deps = makeTestDeps();
+  const { auth, roomId, runId, ids, sendFiles } = await workingWithImages(deps, ada, ["a.png", "b.png"]);
+  await sendFiles("Older", ids);
+  await sendFiles("Newer", ids);
+  await postRunReply(deps, auth, { runId, text: "First answer" });
+  const next = launchedIn(deps, roomId)[1]?.runId ?? "";
+  const context = await buildRunContext(deps, auth, { runId: next, contextTokens: 10_000, readsImages: () => true });
+  if (!context.ok) throw new Error(context.error.code);
+  expect(context.value.images?.map((image) => image.name)).toEqual(["a.png", "b.png"]);
+  expect(deps.messageAttachments.contentsRead).toHaveLength(2);
+  const older = context.value.messages.find((line) => line.includes("Older"));
+  expect(older).toContain('<attachment name="a.png" repeated="sent with a later message" />');
+
+  const { auth: stranger } = await ownerOfNewWorkspace(deps, cy);
+  expect(await buildRunContext(deps, stranger, { runId: next, contextTokens: 10_000 })).toEqual({
+    ok: false,
+    error: { code: "run_not_found" },
+  });
+});
+
+// fails if: a run sends more images than one message could, or the older ones win, or the model is not told
+it("a run sends at most five images, the newest ones in the order written, and says which stayed out", async () => {
+  const deps = makeTestDeps();
+  const names = Array.from({ length: 12 }, (_, i) => `f${String(i).padStart(2, "0")}.png`);
+  const { auth, roomId, runId, ids, sendFiles } = await workingWithImages(deps, ada, names);
+  await sendFiles("Oldest", ids.slice(0, 5));
+  await sendFiles("Middle", ids.slice(5, 10));
+  await sendFiles("Newest", ids.slice(10, 12));
+  await postRunReply(deps, auth, { runId, text: "First answer" });
+  const next = launchedIn(deps, roomId)[1]?.runId ?? "";
+  const context = await buildRunContext(deps, auth, { runId: next, contextTokens: 10_000, readsImages: () => true });
+  if (!context.ok) throw new Error(context.error.code);
+  expect(context.value.images?.map((image) => image.name)).toEqual([
+    "f05.png",
+    "f06.png",
+    "f07.png",
+    "f10.png",
+    "f11.png",
+  ]);
+  expect(deps.messageAttachments.contentsRead).toHaveLength(5);
+  const text = context.value.messages.join("\n");
+  expect(text).toContain('<attachment name="f00.png" image="over the limit of 5 images a run can send" />');
+  expect(text).toContain('<attachment name="f08.png" image="over the limit of 5 images a run can send" />');
+  expect(text).toContain('<attachment name="f07.png" image="sent with this message" />');
+});
+
+// fails if: a message the budget leaves out still has its images fetched and sent to the model
+it("a waiting message the budget leaves out reads no file and sends no image", async () => {
+  const deps = makeTestDeps();
+  const { auth, roomId, runId, ids, sendFiles } = await workingWithImages(deps, ada, ["old.png", "new.png"]);
+  await sendFiles("A much older message that the budget has no room for at all", [ids[0] ?? ""]);
+  await sendFiles("Newest", [ids[1] ?? ""]);
+  await postRunReply(deps, auth, { runId, text: "First answer" });
+  const next = launchedIn(deps, roomId)[1]?.runId ?? "";
+  const wide = await buildRunContext(deps, auth, { runId: next, contextTokens: 10_000 });
+  if (!wide.ok) throw new Error(wide.error.code);
+  deps.messageAttachments.contentsRead.length = 0;
+  const context = await buildRunContext(deps, auth, {
+    runId: next,
+    contextTokens: wide.value.contextSectionTokens + 30,
+    readsImages: () => true,
+  });
+  if (!context.ok) throw new Error(context.error.code);
+  expect(context.value.messages).toHaveLength(1);
+  expect(context.value.images?.map((image) => image.name)).toEqual(["new.png"]);
+  expect(deps.messageAttachments.contentsRead).toEqual([ids[1]]);
+});
+
 // fails if: the post and a message racing it leave a message no run answers, or start two runs at once
 it("messages racing the post of the reply are answered once, none left behind, whatever the order", async () => {
   const deps = makeTestDeps();
