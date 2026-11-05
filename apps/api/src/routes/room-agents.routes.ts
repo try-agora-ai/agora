@@ -1,9 +1,18 @@
-import { AddRoomAgentBody, fromPublicId, RemoveRoomAgentBody, RoomAgentParam, RoomParam } from "@agora/contracts";
-import { addRoomAgent, type Deps, removeRoomAgent, withAgentLibrary } from "@agora/domain";
+import {
+  AddRoomAgentBody,
+  fromPublicId,
+  RemoveRoomAgentBody,
+  type RoomAgentKnowledgeResponse,
+  RoomAgentParam,
+  RoomParam,
+  toPublicId,
+} from "@agora/contracts";
+import { addRoomAgent, type Deps, listRoomAgentKnowledge, removeRoomAgent, withAgentLibrary } from "@agora/domain";
 import { Hono } from "hono";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
+import { toMissingKnowledgeAccessDto } from "./agent-knowledge.dto.ts";
 import { toRoomEventDto } from "./rooms.dto.ts";
 import { roomAgentProblem } from "./rooms.problems.ts";
 
@@ -20,6 +29,25 @@ const agentIds = (param: { roomId: string; agentId: string }) => ({
 export const roomAgentRoutes = (base: Deps) => {
   const deps = withAgentLibrary(base);
   return new Hono<WorkspaceEnv>()
+    .get("/:roomId/agent-knowledge", validate("param", RoomParam), async (c) => {
+      const roomId = c.req.valid("param").roomId;
+      const result = await listRoomAgentKnowledge(
+        { ...deps, logger: c.get("logger") },
+        c.get("auth"),
+        fromPublicId("room", roomId) ?? roomId,
+      );
+      if (!result.ok) return problem(c, roomAgentProblem(result.error));
+      const body: RoomAgentKnowledgeResponse = {
+        agents: result.value.agents.map((agent) => ({
+          agentId: toPublicId("agent", agent.agentId),
+          name: agent.name,
+          archived: agent.archived,
+          status: agent.status,
+          missingAccess: agent.missingAccess.map(toMissingKnowledgeAccessDto),
+        })),
+      };
+      return c.json(body, 200);
+    })
     .post("/:roomId/agents", validate("param", RoomParam), validate("json", AddRoomAgentBody), async (c) => {
       const body = c.req.valid("json");
       const result = await addRoomAgent({ ...deps, logger: c.get("logger") }, c.get("auth"), {
