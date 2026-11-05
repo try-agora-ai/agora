@@ -1,5 +1,7 @@
-import { ChevronDown } from "lucide-react";
+import { PanelRight, PanelRightClose } from "lucide-react";
 import type { ReactNode, Ref } from "react";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { PeopleGroup } from "./people-group.tsx";
 
 type Props =
@@ -16,7 +18,7 @@ type Props =
       title: string;
       /** pen.dev: Online=Yes|No. Who else has the Room open (#15); empty shows nothing. */
       online: Array<{ userId: string; name: string }>;
-      /** Whether Room details is open; the name opens it at People and closes it. */
+      /** Whether Room details is open; the name and the panel icon open it at People and close it. */
       settingsOpen: boolean;
       toggleSettings: (trigger: HTMLElement) => void;
       /** #635: the online faces open Room details at People, wherever it was. */
@@ -30,22 +32,23 @@ type Props =
  * context and Metis come with epics #2 and #5.
  */
 export function WorkHeader(props: Props) {
+  const settingsAction = props.context === "Room" && props.settingsOpen ? "Close Room details" : "Open Room details";
   return (
     // #478: below the breakpoint, room on the left for the sidebar drawer's button.
     <header className="flex h-13 shrink-0 items-center gap-3 max-md:pl-5">
       <h1 className="flex min-w-0 flex-1 text-lg leading-normal font-semibold">
         {props.context === "Room" ? (
           // agora-design-system, #419: the Room's name opens Room details. Named by the name, so the heading keeps it.
+          // #886: no arrow beside it, which would promise a menu.
           <button
             type="button"
             ref={props.settingsRef}
-            title="Open Room details"
+            title={settingsAction}
             aria-expanded={props.settingsOpen}
             onClick={(event) => props.toggleSettings(event.currentTarget)}
             className="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <span className="truncate">{props.title}</span>
-            <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           </button>
         ) : (
           <span className="truncate">{props.title}</span>
@@ -54,7 +57,33 @@ export function WorkHeader(props: Props) {
       {props.context === "Work" ? (
         props.action
       ) : (
-        <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
+        <>
+          <PeopleGroup who="online" people={props.online} onOpen={props.showPeople} />
+          {/* #886: the same name open or closed, as aria-expanded says which; the verb only in the tooltip. */}
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger
+                asChild
+                // Closing the panel gives this button the focus; only a keyboard user is shown the tooltip then.
+                onFocus={(event) => {
+                  if (!event.currentTarget.matches(":focus-visible")) event.preventDefault();
+                }}
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Room details"
+                  aria-expanded={props.settingsOpen}
+                  onClick={(event) => props.toggleSettings(event.currentTarget)}
+                  className="shrink-0 text-foreground hover:text-foreground"
+                >
+                  {props.settingsOpen ? <PanelRightClose aria-hidden /> : <PanelRight aria-hidden />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{settingsAction}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </>
       )}
     </header>
   );

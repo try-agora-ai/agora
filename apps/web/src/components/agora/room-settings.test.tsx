@@ -1,6 +1,6 @@
 import type { RoomResponse } from "@agora/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -58,6 +58,18 @@ function renderRoom(user: typeof ADA, flags: Pick<RoomResponse, keyof typeof NO_
   );
   return live;
 }
+
+// jsdom has no ResizeObserver; closing gives the focus back to the panel icon, whose tooltip measures its arrow with one.
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+});
 
 const panel = () => screen.findByRole("complementary", { name: "Room details" });
 const controls = (within_: HTMLElement) =>
@@ -175,6 +187,68 @@ it.each(["X", "Esc"])("opened by the address, closing with %s gives the focus to
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByRole("button", { description: "Open Room details" })),
   );
+});
+
+// fails if: the panel icon does not open at People and close with the address following, or leaves no state on the name
+it("the panel icon opens Room details at People and closes them, with the address following", async () => {
+  renderRoom(BEA, NO_FLAGS);
+  const icon = await screen.findByRole("button", { name: "Room details" });
+  expect(icon).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.click(icon);
+
+  const settings = await panel();
+  expect(within(settings).getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "location");
+  expect(window.location.search).toBe("?panel=settings&section=people");
+  expect(icon).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("button", { name: "Launch plan" })).toHaveAttribute("aria-expanded", "true");
+
+  fireEvent.click(icon);
+
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
+  expect(window.location.search).toBe("");
+  expect(icon).toHaveAttribute("aria-expanded", "false");
+});
+
+// fails if: the icon that closed the panel sends the focus away from itself, to the name that opened it or to the page
+it.each(["the name", "the address"])("opened by %s, closing with the panel icon leaves the focus on it", async (by) => {
+  if (by === "the address") window.history.replaceState(null, "", `/rooms/${ROOM_ID}?panel=settings&section=people`);
+  renderRoom(BEA, NO_FLAGS);
+  const icon = await screen.findByRole("button", { name: "Room details" });
+  if (by === "the name") fireEvent.click(screen.getByRole("button", { name: "Launch plan" }));
+  await panel();
+
+  fireEvent.click(icon);
+
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(icon));
+});
+
+// fails if: opened by the icon, the X or Esc drop the focus instead of giving it back to the icon
+it.each(["X", "Esc"])("opened by the panel icon, closing with %s gives the focus back to it", async (how) => {
+  renderRoom(BEA, NO_FLAGS);
+  const icon = await screen.findByRole("button", { name: "Room details" });
+  fireEvent.click(icon);
+  const settings = await panel();
+
+  if (how === "X") fireEvent.click(within(settings).getByRole("button", { name: "Close Room details" }));
+  else fireEvent.keyDown(settings, { key: "Escape" });
+
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Room details" })).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(icon));
+});
+
+// fails if: the header control is drawn or named as a second X beside the panel's
+it("with the panel open, the only control named to close it is the panel's X", async () => {
+  renderRoom(BEA, NO_FLAGS);
+  const icon = await screen.findByRole("button", { name: "Room details" });
+  fireEvent.click(icon);
+  const settings = await panel();
+
+  const close = within(settings).getByRole("button", { name: "Close Room details" });
+  expect(screen.getAllByRole("button", { name: "Close Room details" })).toEqual([close]);
+  expect(close.querySelector("svg")?.innerHTML).toBeTruthy();
+  expect(icon.querySelector("svg")?.innerHTML).not.toBe(close.querySelector("svg")?.innerHTML);
 });
 
 // fails if: Esc in the name field closes the panel, or keeps the name being typed

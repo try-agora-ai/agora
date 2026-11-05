@@ -178,6 +178,20 @@ it("N sources at the end of the message opens Room context with each cited sourc
   expect(screen.getByRole("heading", { name: "Sources", level: 2 })).toBeVisible();
 });
 
+// fails if: with Sources in the panel, the panel icon claims Room details are open, or does not bring them
+it("with Sources in the panel, the panel icon says Room details are closed and opens them in its place", async () => {
+  renderReply({ text: "Onboarding drop-off is above target. :cite[1]", citations: [ROADMAP] });
+  openSources(await replyText(), "1 source");
+  const icon = screen.getByRole("button", { name: "Room details" });
+  expect(icon).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.click(icon);
+
+  expect(await screen.findByRole("complementary", { name: "Room details" })).toBeVisible();
+  expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
+  expect(icon).toHaveAttribute("aria-expanded", "true");
+});
+
 // fails if: a reply posted before #250, without citations, reads differently than it did
 it("an agent's reply without citations reads as before, with no number and no list of sources", async () => {
   renderReply({ text: "Friday works for the review." });

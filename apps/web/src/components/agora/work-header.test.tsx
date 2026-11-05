@@ -19,20 +19,62 @@ it("outside a Room the header is the title alone", () => {
 
 const closedSettings = { settingsOpen: false, toggleSettings: vi.fn() };
 
-// fails if: the header repeats the Room details entry or the name does not expose its open state
-it("in a Room, the name is the only Room details entry", () => {
+// fails if: the name goes back to a chevron that promises a menu, or stops opening Room details
+it("in a Room, the name opens Room details without an arrow", () => {
   const toggleSettings = vi.fn();
-  render(<WorkHeader context="Room" title="launch-plan" online={[]} settingsOpen toggleSettings={toggleSettings} />);
+  render(
+    <WorkHeader context="Room" title="launch-plan" online={[]} settingsOpen={false} toggleSettings={toggleSettings} />,
+  );
 
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("launch-plan");
   expect(screen.getByRole("heading", { level: 1, name: "launch-plan" })).toBeVisible();
-  expect(
-    screen.getAllByRole("button").map((button) => button.textContent || button.getAttribute("aria-label")),
-  ).toEqual(["launch-plan"]);
-  fireEvent.click(screen.getByRole("button", { name: "launch-plan" }));
+  const name = screen.getByRole("button", { name: "launch-plan" });
+  expect(name.querySelector("svg")).toBeNull();
+  expect(name).toHaveAttribute("aria-expanded", "false");
+  expect(name).toHaveAttribute("title", "Open Room details");
+  fireEvent.click(name);
 
   expect(toggleSettings).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("button", { name: "launch-plan" })).toHaveAttribute("aria-expanded", "true");
+  expect(toggleSettings).toHaveBeenCalledWith(name);
+});
+
+// fails if: the name keeps saying "Open" with the panel open, or does not expose that it is open
+it("with Room details open, the name says it closes them", () => {
+  render(<WorkHeader context="Room" title="launch-plan" online={[]} settingsOpen toggleSettings={vi.fn()} />);
+
+  const name = screen.getByRole("button", { name: "launch-plan" });
+  expect(name).toHaveAttribute("aria-expanded", "true");
+  expect(name).toHaveAttribute("title", "Close Room details");
+});
+
+// fails if: the panel control is not the last thing on the right, has no name, or does not show the open state
+it("the panel icon on the right names Room details and shows whether they are open", () => {
+  const toggleSettings = vi.fn();
+  const { rerender } = render(
+    <WorkHeader
+      context="Room"
+      title="launch-plan"
+      online={ONLINE}
+      settingsOpen={false}
+      toggleSettings={toggleSettings}
+    />,
+  );
+
+  const closed = screen.getByRole("button", { name: "Room details" });
+  expect(screen.getAllByRole("button").at(-1)).toBe(closed);
+  expect(closed).toHaveAttribute("aria-expanded", "false");
+  const closedIcon = closed.querySelector("svg")?.innerHTML;
+  expect(closedIcon).toBeTruthy();
+  fireEvent.click(closed);
+  expect(toggleSettings).toHaveBeenCalledTimes(1);
+  expect(toggleSettings).toHaveBeenCalledWith(closed);
+
+  rerender(
+    <WorkHeader context="Room" title="launch-plan" online={ONLINE} settingsOpen toggleSettings={toggleSettings} />,
+  );
+  const open = screen.getByRole("button", { name: "Room details" });
+  expect(open).toHaveAttribute("aria-expanded", "true");
+  expect(open.querySelector("svg")?.innerHTML).toBeTruthy();
+  expect(open.querySelector("svg")?.innerHTML).not.toBe(closedIcon);
 });
 
 // fails if: Online=Yes does not show three faces and the excess before the buttons, or Online=No shows the list
