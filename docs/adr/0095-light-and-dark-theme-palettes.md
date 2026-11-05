@@ -1,6 +1,6 @@
 # ADR-0095: Duas paletas completas com preferência no navegador
 
-Status: proposta
+Status: aceita (2026-11-05)
 Data: 2026-11-05
 Origem: #855, decisão explícita do fundador
 
