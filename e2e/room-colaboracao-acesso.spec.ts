@@ -25,10 +25,11 @@ import { stackInfo } from "./support/stack.ts";
 // Playwright runs the files in name order, on one stack.
 
 /** Room settings of the open Room, opened when it is closed. */
-async function members(page: Page) {
-  const panel = page.getByRole("complementary", { name: "Room settings" });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Room settings", exact: true }).click();
+async function members(page: Page, section = "People") {
+  const panel = page.getByRole("complementary", { name: "Room details" });
+  if (!(await panel.isVisible())) await page.getByTitle("Open Room details", { exact: true }).click();
   await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: section, exact: true }).click();
   return panel;
 }
 
@@ -53,7 +54,7 @@ async function addPerson(page: Page, email: string) {
 }
 
 async function rename(page: Page, name: string) {
-  const panel = await members(page);
+  const panel = await members(page, "Settings");
   await panel.getByRole("button", { name: "Rename Room", exact: true }).click();
   await panel.getByRole("textbox", { name: "Room name" }).fill(name);
   await panel.getByRole("button", { name: "Save", exact: true }).click();
@@ -172,18 +173,24 @@ test("admin promotion and demotion update permissions in both open browsers", as
   const adminPanel = await members(admin.page);
   const memberPanel = await members(member.page);
   await adminPanel.getByRole("button", { name: "Actions for Igor Santos (you)", exact: true }).click();
-  await expect(admin.page.getByRole("menuitem", { name: /^Leave Room/ })).toBeDisabled();
+  await expect(admin.page.getByRole("menuitem", { name: /^Leave Room/ })).toHaveCount(0);
   await expect(admin.page.getByRole("menuitem", { name: /^Remove admin role/ })).toBeDisabled();
   await admin.page.keyboard.press("Escape");
+  await adminPanel.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(adminPanel.getByRole("button", { name: "Leave Room", exact: true })).toBeDisabled();
+  await adminPanel.getByRole("button", { name: "People", exact: true }).click();
   await adminPanel.getByRole("button", { name: "Actions for Julia Reis", exact: true }).click();
   await admin.page.getByRole("menuitem", { name: "Make admin", exact: true }).click();
   await expect(memberPanel.getByRole("listitem", { name: "Julia Reis (you)", exact: true })).toContainText("Admin");
   await expect(memberPanel.getByRole("button", { name: "Add people", exact: true })).toBeVisible();
+  await memberPanel.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(member.page.getByRole("button", { name: "Rename Room", exact: true })).toBeVisible();
+  await memberPanel.getByRole("button", { name: "People", exact: true }).click();
   await adminPanel.getByRole("button", { name: "Actions for Julia Reis", exact: true }).click();
   await admin.page.getByRole("menuitem", { name: "Remove admin role", exact: true }).click();
   await expect(memberPanel.getByRole("listitem", { name: "Julia Reis (you)", exact: true })).toContainText("Member");
   await expect(memberPanel.getByRole("button", { name: "Add people", exact: true })).toHaveCount(0);
+  await memberPanel.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(member.page.getByRole("button", { name: "Rename Room", exact: true })).toHaveCount(0);
   const refused = await api(member, "PATCH", path, { eventId: crypto.randomUUID(), name: "Not allowed" });
   expect(refused.status()).toBe(403);
@@ -331,7 +338,9 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     await giveAccess(owner.page, name, "Julia Reis");
     const path = await createRoom(admin.page, "Suspension");
     await addPerson(admin.page, "julia@northwind.test");
-    await (await members(admin.page)).getByRole("button", { name: "Add Collection", exact: true }).click();
+    await (await members(admin.page, "Collections"))
+      .getByRole("button", { name: "Add Collection", exact: true })
+      .click();
     const collections = admin.page.getByRole("region", { name: "Add Collections to Suspension", exact: true });
     await tick(collections.getByRole("checkbox", { name: new RegExp(name) }));
     await collections.getByRole("button", { name: "Add 1 Collection", exact: true }).click();
@@ -354,7 +363,7 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
 
     worker = await startRunWorker(await model.start());
     model.willAnswer({ kind: "reply", text: "The agent's held reply", after: reply.promise });
-    await (await members(admin.page)).getByRole("button", { name: "Add agent", exact: true }).click();
+    await (await members(admin.page, "Agents")).getByRole("button", { name: "Add agent", exact: true }).click();
     const agents = admin.page.getByRole("region", { name: /^Add agents to / });
     await agents.getByText("Summarizes what the Room agreed on.", { exact: true }).click();
     await agents.getByRole("button", { name: "Add 1 agent", exact: true }).click();
@@ -431,12 +440,12 @@ test("two people create and join a shared Room using only the keyboard controls"
   ).toBeVisible();
   const path = new URL(admin.page.url()).pathname;
   await expect(composer(admin.page)).toBeFocused();
-  await tabTo(admin.page, admin.page.getByRole("button", { name: "Room settings", exact: true }));
+  await tabTo(admin.page, admin.page.getByTitle("Open Room details", { exact: true }));
   await admin.page.keyboard.press("Enter");
   await tabTo(
     admin.page,
     admin.page
-      .getByRole("complementary", { name: "Room settings", exact: true })
+      .getByRole("complementary", { name: "Room details", exact: true })
       .getByRole("button", { name: "Add people", exact: true }),
   );
   await admin.page.keyboard.press("Enter");

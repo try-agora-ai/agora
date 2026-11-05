@@ -126,8 +126,9 @@ async function mentionAtlas(page: Page, request: string) {
 
 /** Opens the Room's Collections and the step that adds one. */
 async function openAddCollections(page: Page) {
-  const panel = page.getByRole("complementary", { name: "Room settings" });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Room settings", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Room details" });
+  if (!(await panel.isVisible())) await page.getByTitle("Open Room details", { exact: true }).click();
+  await panel.getByRole("button", { name: "Collections", exact: true }).click();
   await panel.getByRole("button", { name: "Add Collection" }).click();
   return panel.getByRole("region", { name: `Add Collections to ${ROOM}` });
 }

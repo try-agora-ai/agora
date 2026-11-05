@@ -406,3 +406,44 @@ it("a settled message stays free of a delayed Sending indicator", async () => {
     vi.useRealTimers();
   }
 });
+
+// fails if: a standalone answer with citations throws when no Sources panel callback was supplied
+it("a standalone answer keeps its citations usable without a Sources panel callback", () => {
+  const errors: string[] = [];
+  const onError = (event: ErrorEvent) => {
+    errors.push(event.message);
+    event.preventDefault();
+  };
+  window.addEventListener("error", onError);
+  try {
+    render(
+      <MessageBubble
+        side="start"
+        actor="agent"
+        state="default"
+        authorName="Atlas"
+        text="The plan is ready :cite[1]."
+        citations={[
+          {
+            number: 1,
+            source: "notion",
+            title: "Launch plan",
+            snippet: "Ship on Friday.",
+            href: "https://www.notion.so/launch-plan",
+            location: null,
+            deleted: false,
+          },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "1 source" }));
+    expect(errors).toEqual([]);
+    expect(screen.getByRole("button", { name: "1 source" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("link", { name: "Source 1: Launch plan, Notion" })).toHaveAttribute(
+      "href",
+      "https://www.notion.so/launch-plan",
+    );
+  } finally {
+    window.removeEventListener("error", onError);
+  }
+});

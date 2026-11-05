@@ -50,7 +50,7 @@ type Props = {
   /** What the start of a Room without messages offers: adding people and agents, for an admin. */
   emptyActions: ReactNode;
   /** #435: "N sources" of a reply, by its seq, which opens them in Room context. */
-  onSources?: (seq: number) => void;
+  onSources?: (seq: number, trigger: HTMLButtonElement) => void;
   /** #687: the reply whose sources Room context shows now, and the id of that list; `null` while it shows none. */
   sourcesShown?: { seq: number; controls: string } | null;
   /** Whether the conversation follows new messages; the composer sets it when the person sends. */
@@ -345,7 +345,7 @@ export function RoomConversation({
           text={event.payload.text}
           citations={citedSources(roomId, event.seq, event.payload.citations ?? [], citationStates.get(event.seq))}
           agentVersion={event.payload.agentVersion}
-          onSources={onSources && (() => onSources(event.seq))}
+          onSources={onSources && ((trigger) => onSources(event.seq, trigger))}
           sourcesShown={
             sourcesShown === null
               ? undefined

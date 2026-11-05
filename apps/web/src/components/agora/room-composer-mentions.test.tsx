@@ -119,7 +119,7 @@ it("without agents in the Room the list says so, and View Room members opens the
   expect(composer()).toHaveValue("@");
   expect(within(list()).getByText("No agents in this Room yet.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "View Room members" }));
-  expect(screen.getByRole("complementary", { name: "Room settings" })).toBeVisible();
+  expect(screen.getByRole("complementary", { name: "Room details" })).toBeVisible();
 });
 
 // fails if: choosing from the list leaves loose text, or the message is sent without the ids chosen
@@ -244,7 +244,7 @@ it("the refusal of an agent's mention offers View Room agents, which opens Room 
   const alert = await screen.findByRole("alert");
   fireEvent.click(within(alert).getByRole("button", { name: "View Room agents" }));
 
-  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  const panel = await screen.findByRole("complementary", { name: "Room details" });
   expect(within(panel).getByRole("button", { name: "Agents" })).toHaveAttribute("aria-current", "location");
   expect(composer()).toHaveValue("@Atlas sum it up");
 });

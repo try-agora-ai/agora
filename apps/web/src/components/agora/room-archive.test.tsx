@@ -79,7 +79,9 @@ function renderRoom(
 
 async function openSettings() {
   fireEvent.click(await screen.findByRole("button", { name: "Launch" }));
-  return screen.findByRole("complementary", { name: "Room settings" });
+  const panel = await screen.findByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
+  return panel;
 }
 
 /** Opens the confirmation of "Archive Room" from Room settings. */
@@ -143,7 +145,7 @@ it("a refused archive keeps the confirmation with the reason, gone once it opens
 
   // Room settings stays open behind the confirmation.
   fireEvent.click(
-    within(screen.getByRole("complementary", { name: "Room settings" })).getByRole("button", { name: "Archive Room" }),
+    within(screen.getByRole("complementary", { name: "Room details" })).getByRole("button", { name: "Archive Room" }),
   );
   dialog = await screen.findByRole("alertdialog", { name: "Archive Launch?" });
   expect(within(dialog).queryByText(reason)).toBeNull();

@@ -1,5 +1,5 @@
-import { fireEvent, render, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
@@ -191,4 +191,45 @@ it("Completed in N s controls the list of steps it shows", async () => {
   fireEvent.click(toggle);
 
   expect(toggle).toHaveAttribute("aria-controls", within(article).getByRole("list", { name: "Steps" }).id);
+});
+
+// fails if: Sources returns to the run's earlier expansion control instead of the source trigger
+it.each(["Close Sources", "View answer"])("%s returns to N sources on an answer with a Run", async (action) => {
+  setup(false);
+  const article = await reply();
+  await within(article).findByRole("button", { name: "Completed in 12 s" });
+  const trigger = within(article).getByRole("button", { name: "1 source" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole("complementary", { name: "Sources" })).toBeNull();
+  if (action === "View answer") expect(scroll).toHaveBeenCalledWith({ block: "center" });
+  else expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+  scroll.mockClear();
+  fireEvent.click(trigger);
+  expect(scroll).not.toHaveBeenCalled();
+  scroll.mockRestore();
+});
+
+// fails if: returning focus races the browser's asynchronous reveal of a skipped conversation line
+it("View answer waits for the browser to reveal the answer before focusing its source trigger", async () => {
+  setup(false);
+  const article = await reply();
+  const trigger = within(article).getByRole("button", { name: "1 source" });
+  fireEvent.click(trigger);
+  const reveal = Promise.withResolvers<void>();
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => reveal.promise);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "View answer" }));
+    act(() => vi.advanceTimersByTime(32));
+    expect(trigger).not.toHaveFocus();
+    await act(async () => reveal.resolve());
+    expect(trigger).toHaveFocus();
+  } finally {
+    vi.useRealTimers();
+    scroll.mockRestore();
+  }
 });

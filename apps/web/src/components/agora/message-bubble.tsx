@@ -47,7 +47,7 @@ type Props = Variant & {
   /** #435: the version of the agent that wrote the reply; a reply written before it travelled with it has none. */
   agentVersion?: number | undefined;
   /** #435: "N sources", which opens the reply's sources in Room context. */
-  onSources?: (() => void) | undefined;
+  onSources?: ((trigger: HTMLButtonElement) => void) | undefined;
   /** #687: whether Room context shows this reply's sources now, and the id of that list. */
   sourcesShown?: { expanded: boolean; controls: string } | undefined;
   /** #666: an agent's reply: when it was posted and, once read, its run's duration and steps. */
@@ -216,7 +216,7 @@ function MessageContent(props: Props) {
           {citations.length > 0 && (
             <button
               type="button"
-              onClick={onSources}
+              onClick={(event) => onSources?.(event.currentTarget)}
               aria-expanded={sourcesShown?.expanded ?? false}
               aria-controls={sourcesShown?.expanded ? sourcesShown.controls : undefined}
               className="flex w-fit items-center gap-1.5 text-xs leading-5 text-muted-foreground hover:text-foreground"

@@ -191,8 +191,8 @@ async function mentionAtlas(page: Page, request: string) {
 
 /** Room settings beside the conversation, opened when it is closed. */
 async function showPanel(page: Page) {
-  const panel = page.getByRole("complementary", { name: "Room settings" });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Room settings", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Room details" });
+  if (!(await panel.isVisible())) await page.getByTitle("Open Room details", { exact: true }).click();
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -200,6 +200,7 @@ async function showPanel(page: Page) {
 /** Opens the Room's Collections and the step that adds one, ticks `name` in it and adds it. */
 async function chooseToAdd(page: Page, name: string) {
   const panel = await showPanel(page);
+  await panel.getByRole("button", { name: "Collections", exact: true }).click();
   await panel.getByRole("button", { name: "Add Collection" }).click();
   const dialog = panel.getByRole("region", { name: `Add Collections to ${ROOM}` });
   await tick(dialog.getByRole("checkbox", { name: new RegExp(name) }));
@@ -414,7 +415,8 @@ test("the six steps of the permissions and gate demo", async ({ browser }) => {
     // The search, then the reply the model holds.
     await model.requestArrived(before + 2);
 
-    const panel = julia.page.getByRole("complementary", { name: "Room settings" });
+    const panel = julia.page.getByRole("complementary", { name: "Room details" });
+    await panel.getByRole("button", { name: "Collections", exact: true }).click();
     await panel.getByRole("button", { name: `Remove ${PEOPLE} from Room` }).click();
     await julia.page
       .getByRole("alertdialog", { name: `Remove ${PEOPLE}?` })
