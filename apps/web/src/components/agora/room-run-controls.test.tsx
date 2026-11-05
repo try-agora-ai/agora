@@ -77,20 +77,45 @@ async function open(
   return { source, api };
 }
 
-// fails if: queued requests have no label next to their mention, or terminal states leave stale labels behind.
-it("a queued mention becomes working live and loses its label when done", async () => {
+const workingLine = () => screen.queryByRole("status", { name: "Agents working" });
+
+// fails if: a run's state enters the bubble, Queued leaves its message, or the working line stays after the run
+it("a queued mention says so under its bubble, then works in the line below the conversation, and ends", async () => {
   const { source } = await open([request, state(2, "queued")]);
-  const bubble = (await screen.findByTestId("message-text")).closest("article");
+  const text = await screen.findByTestId("message-text");
+  const bubble = text.closest("article");
   if (!bubble) throw new Error("Missing request bubble");
   expect(within(bubble).getByText("Queued", { exact: true })).toBeVisible();
+  expect(text).not.toContainElement(within(bubble).getByText("Queued", { exact: true }));
+  expect(text.parentElement).not.toContainElement(within(bubble).getByText("Queued", { exact: true }));
+  expect(workingLine()).toBeNull();
+
   act(() => source.emit("room.event", { roomId: ROOM, event: state(3, "working") }));
-  await waitFor(() => expect(within(bubble).getByText("Working", { exact: true })).toBeVisible());
+  await waitFor(() => expect(workingLine()).toHaveTextContent("Atlas is working"));
+  expect(within(bubble).queryByText("Queued", { exact: true })).toBeNull();
+  expect(within(bubble).queryByRole("button")).not.toHaveTextContent("Stop");
+  expect(bubble).not.toContainElement(workingLine());
+  expect(within(workingLine() ?? document.body).getByRole("button", { name: "Stop" })).toBeVisible();
+
   act(() => source.emit("room.event", { roomId: ROOM, event: state(4, "done") }));
-  await waitFor(() => expect(within(bubble).queryByText("Working", { exact: true })).toBeNull());
+  await waitFor(() => expect(workingLine()).toBeNull());
 });
 
-// fails if: waiting_for_run loses the target agent or never reaches the mention and the shared working line.
-it("a live wait names the other agent beside the mention and in the working line", async () => {
+// fails if: the line's place is not held before the agent works, so its arrival pushes the message up
+it("the working line takes the place the conversation already holds for it", async () => {
+  const { source } = await open([request]);
+  await screen.findByTestId("message-text");
+  const slot = document.querySelector("[data-working-slot]");
+  expect(slot).toBeInTheDocument();
+  expect(slot).toHaveClass("min-h-7");
+  expect(slot).toBeEmptyDOMElement();
+
+  act(() => source.emit("room.event", { roomId: ROOM, event: state(2, "working") }));
+  await waitFor(() => expect(slot).toContainElement(workingLine()));
+});
+
+// fails if: waiting_for_run loses the target agent, or says it in a second place
+it("a live wait names the other agent in the working line, once", async () => {
   const { source } = await open([request, state(2, "working")]);
   act(() =>
     source.emit("room.typing", {
@@ -98,13 +123,9 @@ it("a live wait names the other agent beside the mention and in the working line
       typing: [{ type: "agent", id: AGENT, step: { kind: "waiting_for_run", agentId: AGENT, elapsedMs: 1000 } }],
     }),
   );
-  expect(await screen.findByText("Waiting for @Atlas", { exact: true })).toBeVisible();
-  expect(screen.getByRole("status", { name: "Agents working" })).toHaveTextContent(
-    "Atlas is working · Atlas is waiting for @Atlas",
-  );
+  await waitFor(() => expect(workingLine()).toHaveTextContent(/^AT\s*Atlas is waiting for @AtlasStop$/));
   act(() => source.emit("room.typing", { roomId: ROOM, typing: [{ type: "agent", id: AGENT }] }));
-  expect(screen.queryByText("Waiting for @Atlas", { exact: true })).toBeNull();
-  expect(screen.getByText("Working", { exact: true })).toBeVisible();
+  expect(workingLine()).toHaveTextContent(/^AT\s*Atlas is writing…Stop$/);
 });
 
 // fails if: a recoverable cap refusal leaves the optimistic message sending or says the agent left the Room.
@@ -202,7 +223,9 @@ it.each(["queued", "working", "awaiting_approval"])(
     await open([request, state(2, status)], true);
     await screen.findByRole("button", { name: "Join Room" });
     expect(
-      screen.getByText({ queued: "Queued", working: "Working", awaiting_approval: "Awaiting approval" }[status] ?? ""),
+      screen.getByText(
+        { queued: "Queued", working: "is working", awaiting_approval: "is awaiting approval" }[status] ?? "",
+      ),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove from queue" })).toBeNull();
@@ -283,14 +306,15 @@ it("the quote counts messages across an unloaded history page without scrolling"
 });
 
 // fails if: a waiting request is invisible in the shared working summary even though its agent is already busy.
-it("the working summary counts queued requests without counting approval waits", async () => {
+it("a run at work has its line and a run still waiting says Queued under its message, once each", async () => {
   const another = {
     ...state(3, "queued"),
     payload: { runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e2", agentId: AGENT, triggerSeq: 1, status: "queued" },
   };
   const { source } = await open([request, state(2, "working"), another]);
   act(() => source.emit("room.typing", { roomId: ROOM, typing: [{ type: "agent", id: AGENT }] }));
-  expect(screen.getByRole("status", { name: "Agents working" })).toHaveTextContent("Atlas is working · 1 waiting");
+  expect(screen.getByRole("status", { name: "Agents working" })).toHaveTextContent(/^AT\s*Atlas is writing…Stop$/);
+  expect(screen.getAllByText("Queued", { exact: true })).toHaveLength(1);
 });
 
 // fails if: too_many_agents without a mention is mistaken for an unexpected response and keeps retrying a refused message.
@@ -455,7 +479,7 @@ it("each request to the same agent sends its gesture to its own run", async () =
       `POST /api/rooms/${ROOM}/runs/${secondRun}/stop`,
     ]),
   );
-  fireEvent.click(within(first).getByRole("button", { name: "Stop" }));
+  fireEvent.click(within(workingLine() ?? document.body).getByRole("button", { name: "Stop" }));
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Stop" }));
   await waitFor(() =>
     expect(api.requests.filter((call) => call.includes("/stop"))).toEqual([
@@ -472,7 +496,7 @@ it.each(["queued", "working", "awaiting_approval"])(
     await open([request, state(2, status)], "suspended");
     expect(
       await screen.findByText(
-        { queued: "Queued", working: "Working", awaiting_approval: "Awaiting approval" }[status] ?? "",
+        { queued: "Queued", working: "is working", awaiting_approval: "is awaiting approval" }[status] ?? "",
       ),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();

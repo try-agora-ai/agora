@@ -180,8 +180,8 @@ it("Side=Start, Actor=Agent shows the Agent badge after the agent's name", () =>
   expect(screen.getByText("Atlas")).toContainElement(screen.getByText("Agent"));
 });
 
-// fails if: a message's files do not show under its text, or do not open the file by its address in the Room (#709)
-it("a message's files show under its text, each a link that opens it", () => {
+// fails if: a message's files do not show, or do not open the file by its address in the Room (#709)
+it("a message's files show with its text, each a link that opens it", () => {
   render(
     <MessageBubble
       side="start"
@@ -203,9 +203,72 @@ it("a message's files show under its text, each a link that opens it", () => {
     link.getAttribute("target"),
   ]);
   expect(links).toEqual([
-    ["Plan.md", "/api/rooms/room_1/attachments/file_1", "_blank"],
-    ["Board.png", "/api/rooms/room_1/attachments/file_2", "_blank"],
+    ["Plan.mdMD · 1 KB", "/api/rooms/room_1/attachments/file_1", "_blank"],
+    ["", "/api/rooms/room_1/attachments/file_2", "_blank"],
   ]);
+});
+
+// fails if: a file's card loses its type or size, or its link stops being named by the file
+it("a file shows as a card with its type and size, and the link is named by the file", () => {
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada"
+      text=""
+      attachments={[{ id: "file_1", name: "Plan.pdf", kind: "pdf", sizeBytes: 2_516_582, href: "/file_1" }]}
+    />,
+  );
+
+  const link = screen.getByRole("link", { name: "Plan.pdf" });
+  expect(link).toHaveTextContent("PDF · 2.4 MB");
+  expect(link).toHaveAccessibleDescription("PDF · 2.4 MB");
+  expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+});
+
+// fails if: an image shows as a generic file, or a thumbnail that does not load leaves a broken image
+it("an image shows as a thumbnail, and one that does not load as a file card", () => {
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada"
+      text=""
+      attachments={[{ id: "file_1", name: "Board.png", kind: "png", sizeBytes: 2048, href: "/file_1" }]}
+    />,
+  );
+
+  const image = screen.getByRole("img", { name: "Board.png" });
+  expect(image).toHaveAttribute("src", "/file_1");
+  expect(screen.getByRole("link", { name: "Board.png" })).toContainElement(image);
+
+  fireEvent.error(image);
+  expect(screen.queryByRole("img", { name: "Board.png" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Board.png" })).toHaveTextContent("PNG · 2 KB");
+});
+
+// fails if: the card goes inside the colored bubble, or apart from its text on the other side
+it("with text, the card sits above the bubble, on its side", () => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada"
+      text="See it"
+      attachments={[{ id: "file_1", name: "Plan.md", kind: "md", sizeBytes: 6, href: "/file_1" }]}
+    />,
+  );
+
+  const list = screen.getByRole("list", { name: "Attachments" });
+  const bubble = screen.getByTestId("message-text").parentElement ?? document.body;
+  expect(bubble).not.toContainElement(list);
+  expect(bubble.parentElement).toContainElement(list);
+  expect(list.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(getComputedStyle(list).justifyContent).toBe("flex-end");
 });
 
 // fails if: a message without files shows an empty list of attachments
@@ -449,7 +512,7 @@ it("an agent keeps its metadata, request, run and source controls outside its op
 });
 
 // fails if: highlighted mentions or the run next to an agent mention disappear during the layout change
-it("person and agent mentions retain their names and the active run label", () => {
+it("person and agent mentions retain their names, and what waits stays out of the bubble", () => {
   render(
     <MessageBubble
       side="start"
@@ -462,12 +525,13 @@ it("person and agent mentions retain their names and the active run label", () =
         { start: 9, end: 15, type: "agent", id: "agent_1" },
       ]}
       nameOf={(mention) => (mention.type === "user" ? "Ana" : "Metis")}
-      runLabel={() => <span>Working</span>}
+      below={<span>Queued</span>}
     />,
   );
   expect(screen.getByText("@Ana")).toBeVisible();
   expect(screen.getByText("@Metis")).toBeVisible();
-  expect(screen.getByText("Working")).toBeVisible();
+  expect(screen.getByText("Queued")).toBeVisible();
+  expect(screen.getByTestId("message-text").parentElement).not.toContainElement(screen.getByText("Queued"));
 });
 
 // fails if: a settled message mounts a delayed delivery indicator after the first render

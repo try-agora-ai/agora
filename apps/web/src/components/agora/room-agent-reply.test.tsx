@@ -93,6 +93,8 @@ async function connected(live: ReturnType<typeof fakeRealtime>) {
 const working = (source: ReturnType<typeof fakeRealtime>["opened"][number], authors: Array<[string, string]>) =>
   act(() => source.emit("room.typing", { roomId: ROOM_ID, typing: authors.map(([type, id]) => ({ type, id })) }));
 const workingLine = () => screen.queryByRole("status", { name: "Agents working" });
+const lines = () =>
+  Array.from(workingLine()?.querySelectorAll("[data-run]") ?? [], (row) => row.querySelector("p")?.textContent);
 const typingLine = () => screen.queryByRole("status", { name: "Typing" });
 
 // fails if: the agents working are not one line in the conversation, put together, apart from the people typing; or
@@ -112,14 +114,14 @@ it("one line after the conversation names the agents writing, apart from the peo
     ["agent", ATLAS],
     ["agent", IRIS],
   ]);
-  expect(workingLine()).toHaveTextContent("Atlas and Iris are working");
+  expect(lines()).toEqual(["Atlas is writing…", "Iris is writing…"]);
   expect(typingLine()).toHaveTextContent("Bea Souza is typing…");
   working(source, [
     ["agent", ATLAS],
     ["agent", IRIS],
     ["agent", NOVA],
   ]);
-  expect(workingLine()).toHaveTextContent("Atlas, Iris and 1 more are working");
+  expect(lines()).toEqual(["Atlas is writing…", "Iris is writing…", "Nova is writing…"]);
   expect(typingLine()).toBeNull();
   working(source, [["agent", IRIS]]);
   expect(workingLine()).toHaveTextContent("Iris is writing…");
@@ -153,9 +155,9 @@ it("while an agent searches the Library the line says so with the time, and goes
   searching(65_000);
   expect(workingLine()).toHaveTextContent("Atlas is searching the Library · 1:05");
   searching(3_000, [IRIS]);
-  expect(workingLine()).toHaveTextContent("Atlas and Iris are working");
+  expect(lines()).toEqual(["Atlas is searching the Library · 1:05", "Iris is writing…"]);
   working(source, [["agent", ATLAS]]);
-  expect(workingLine()).toHaveTextContent(/^Atlas is writing…$/);
+  expect(lines()).toEqual(["Atlas is writing…"]);
 });
 
 // fails if: the line does not say what the run does at each step of the model and the gate, with each step's time
@@ -202,7 +204,7 @@ it("a wait for another run says who it waits for, without a time of its own", as
     }),
   );
 
-  expect(workingLine()).toHaveTextContent(/^Atlas is working · Atlas is waiting for @Iris$/);
+  expect(lines()).toEqual(["Atlas is waiting for @Iris"]);
 });
 
 // fails if: the time of the step starts again from what the server said when the line moves between the conversation
@@ -279,7 +281,7 @@ it("two agents with the same name working are two in the line", async () => {
     ["agent", ATLAS],
   ]);
 
-  expect(workingLine()).toHaveTextContent("Atlas and Atlas are working");
+  expect(lines()).toEqual(["Atlas is writing…", "Atlas is writing…"]);
 });
 
 // fails if: the line does not move above the composer when the conversation is scrolled up, or does not come back

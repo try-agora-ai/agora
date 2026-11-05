@@ -6,6 +6,7 @@ import { useAfter } from "@/hooks/use-after.ts";
 import { type CitedSource, piecesOf } from "@/lib/citations.ts";
 import { formatTime } from "@/lib/date-format.ts";
 import { cn } from "@/lib/utils.ts";
+import { AttachmentCard } from "./attachment-card.tsx";
 import { Avatar } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
@@ -34,7 +35,8 @@ type Props = Variant & {
   text: string;
   /** The mentions in the text (#17); each shows highlighted, with the name `nameOf` gives, or as it was written. */
   mentionSpans?: MentionSpan[];
-  runLabel?: ((agentId: string) => ReactNode) | undefined;
+  /** #873: under the bubble and out of the text: the runs of this message still waiting. */
+  below?: ReactNode;
   nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** Above the message: the quote of the request an agent's reply answers (#19). */
   quote?: ReactNode;
@@ -60,7 +62,7 @@ type Props = Variant & {
  * The text with each mention as a highlighted piece. The name is the current one when known, so a renamed agent shows
  * its new name in old messages (#16); otherwise the text as written.
  */
-function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"], runLabel: Props["runLabel"]) {
+function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"]) {
   const parts = [];
   let from = 0;
   for (const span of spans) {
@@ -68,12 +70,9 @@ function withMentions(text: string, spans: MentionSpan[], nameOf: Props["nameOf"
     if (span.start > from) parts.push(text.slice(from, span.start));
     const name = nameOf?.(span);
     parts.push(
-      <span key={span.start}>
-        <Mention kind={span.type === "agent" ? "agent" : "person"} place="message">
-          {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
-        </Mention>
-        {span.type === "agent" && runLabel?.(span.id)}
-      </span>,
+      <Mention key={span.start} kind={span.type === "agent" ? "agent" : "person"} place="message">
+        {name === undefined ? text.slice(span.start, span.end) : `@${name}`}
+      </Mention>,
     );
     from = span.end;
   }
@@ -118,7 +117,7 @@ function MessageContent(props: Props) {
     text,
     mentionSpans = [],
     nameOf,
-    runLabel,
+    below,
     quote,
     seq,
     highlighted = false,
@@ -143,6 +142,16 @@ function MessageContent(props: Props) {
       setCopyState("failed");
     }
   }
+  // #873: cards, on the side of the message; a card keeps out of the colored bubble, above its text.
+  const files = attachments.length > 0 && (
+    <ul aria-label="Attachments" className={cn("flex max-w-full flex-wrap gap-1.5", own && "justify-end")}>
+      {attachments.map((attachment) => (
+        <li key={attachment.id} className="min-w-0 max-w-full">
+          <AttachmentCard attachment={attachment} />
+        </li>
+      ))}
+    </ul>
+  );
   const actions = text !== "" && (
     <div className={cn("absolute top-0 flex items-center gap-2", own ? "right-full mr-1.5" : "right-0")}>
       {own && continuation && postedAt && (
@@ -236,6 +245,7 @@ function MessageContent(props: Props) {
         </div>
         {quote}
         {reply?.run && <RunSteps {...reply.run} />}
+        {text !== "" && files}
         <div
           className={cn(
             "flex min-w-0 max-w-full flex-col gap-2 rounded-lg",
@@ -257,26 +267,10 @@ function MessageContent(props: Props) {
             </div>
           ) : text === "" ? null /* #709: a message of files only has no text to show. */ : (
             <p data-testid="message-text" className="text-sm leading-normal break-words whitespace-pre-wrap">
-              {withMentions(text, mentionSpans, nameOf, runLabel)}
+              {withMentions(text, mentionSpans, nameOf)}
             </p>
           )}
-          {/* Prototype: the message's files as outline badges under the text (#709); each opens in a new tab. */}
-          {attachments.length > 0 && (
-            <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
-              {attachments.map((attachment) => (
-                <li key={attachment.id}>
-                  <a
-                    href={attachment.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex max-w-full items-center rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium break-all hover:bg-accent"
-                  >
-                    {attachment.name}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
+          {text === "" && files}
           {/* agora-design-system, `evidence-toggle` (#435): the sources folded to their count, listed in Room context;
                 the chips in the text stay. */}
           {citations.length > 0 && (
@@ -295,6 +289,7 @@ function MessageContent(props: Props) {
           {own && actions}
         </div>
         {!own && actions}
+        {below}
         {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}
         {props.state === "notSent" && (
           <p className="flex items-center gap-1.5 text-xs leading-normal">

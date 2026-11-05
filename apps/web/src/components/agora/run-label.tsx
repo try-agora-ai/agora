@@ -1,50 +1,34 @@
-import { Clock, Hourglass, KeyRound, LoaderCircle, ShieldAlert } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Clock } from "lucide-react";
+import { useAfter } from "@/hooks/use-after.ts";
 
 type Props = {
-  state: "queued" | "working" | "waiting" | "awaiting_approval";
-  waitingFor?: string | undefined;
-  /** #626: the last request of the run asks who asked for it to connect their own account to a Tool. */
-  forAccount?: boolean | undefined;
-  onAction?: (() => void) | undefined;
+  /** Named only when the message has several runs waiting. */
+  agentName?: string | undefined;
+  /** When the message was posted. */
+  since: number;
+  onRemove?: (() => void) | undefined;
 };
 
-/** design/381: Conversation / Run label, beside the agent's mention until its run ends. */
-export function RunLabel({ state: asked, waitingFor, forAccount, onAction }: Props) {
-  const state = asked === "awaiting_approval" && forAccount ? "awaiting_account" : asked;
-  const Icon = {
-    queued: Clock,
-    working: LoaderCircle,
-    waiting: Hourglass,
-    awaiting_approval: ShieldAlert,
-    awaiting_account: KeyRound,
-  }[state];
-  const label = {
-    queued: "Queued",
-    working: "Working",
-    waiting: `Waiting for @${waitingFor}`,
-    awaiting_approval: "Awaiting approval",
-    awaiting_account: "Waiting for an account",
-  }[state];
+// #873: a run almost always leaves the queue at once; as with Sending… (#111), a quick one shows nothing, so the message
+// does not move for a line that goes away.
+const QUICK_QUEUE_MS = 1_000;
+
+/** #873: a message's run still waiting, under its bubble and out of its text; the working line says the rest. */
+export function RunLabel({ agentName, since, onRemove }: Props) {
+  if (!useAfter(since, QUICK_QUEUE_MS)) return null;
   return (
-    <Badge
-      variant="outline"
-      className="mx-1 inline-flex h-5.5 gap-1 rounded-full bg-background px-2 align-middle text-xs leading-normal font-medium text-muted-foreground [&>svg]:size-3!"
-    >
-      <Icon aria-hidden />
-      <span>{label}</span>
-      {onAction && (
+    <p className="flex flex-wrap items-center gap-x-1.5 text-xs leading-normal text-muted-foreground">
+      <Clock aria-hidden="true" className="size-3" />
+      {agentName && <span className="font-medium">{agentName}</span>}
+      <span>Queued</span>
+      {onRemove && (
         <>
-          <span aria-hidden>·</span>
-          <button
-            type="button"
-            onClick={onAction}
-            className="font-medium text-primary hover:underline focus-visible:outline-ring"
-          >
-            {state === "queued" ? "Remove from queue" : "Stop"}
+          <span aria-hidden="true">·</span>
+          <button type="button" onClick={onRemove} className="font-medium text-primary hover:underline">
+            Remove from queue
           </button>
         </>
       )}
-    </Badge>
+    </p>
   );
 }

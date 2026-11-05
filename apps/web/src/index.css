@@ -354,7 +354,7 @@ button[aria-pressed="true"],
    the top would find them taller than they are and move the message read once they show, at a scroll of 0 that the
    browser cannot compensate. A contained line has no height of its own to keep in the column, so it must not shrink,
    or a skipped one would be 0 px tall. */
-[data-conversation] > :not([data-overlay], [data-not-a-line]) {
+[data-conversation] > :not([data-overlay], [data-not-a-line], [data-working-slot]) {
   flex-shrink: 0;
   content-visibility: auto;
   contain-intrinsic-size: auto 5rem;
