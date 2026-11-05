@@ -25,7 +25,7 @@ type Props = {
 export function RoomShell({ roomName, since, member, banner }: Props) {
   return (
     <div inert aria-hidden className="flex h-svh">
-      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5">
+      <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190">
         <WorkHeader context="Room" title={roomName} online={[]} settingsOpen={false} toggleSettings={() => undefined} />
         {banner}
         <section

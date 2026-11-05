@@ -611,7 +611,7 @@ export function RoomView({
     <div className="relative flex h-svh">
       <div
         data-panel-open={settings !== null || contextOpen}
-        className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-7 pt-4 pb-5 max-xl:data-[panel-open=true]:hidden"
+        className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 max-xl:data-[panel-open=true]:hidden [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190"
       >
         <LiveWorkHeader
           live={log.live}
