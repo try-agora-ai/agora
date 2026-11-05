@@ -487,4 +487,56 @@ it("a proposal of Metis shows on its card in the conversation, and Create leads 
   fireEvent.click(within(card).getByRole("button", { name: "Create" }));
 
   await waitFor(() => expect(window.location.pathname).toBe(`/library/skills/${SKILL}`));
+
+// fails if: a file cannot be attached on the home for lack of a conversation, a second one is created for the message,
+// or the conversation keeps no title once the message names it
+it("a file on the home starts the conversation, and the message that goes with it names it", async () => {
+  const created = { id: THIRD.id, title: null, createdAt: at };
+  const titled = { ...created, title: "Read this plan" };
+  const file = { id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1", name: "Plan.md", kind: "md", sizeBytes: 6 };
+  const { api } = renderApp(
+    {
+      ...base,
+      "POST /api/conversations": { status: 201, body: created },
+      [`POST /api/rooms/${created.id}/attachments`]: { status: 201, body: file },
+      [`PATCH /api/conversations/${created.id}`]: { status: 200, body: titled },
+      ...opened(titled),
+      [`POST /api/rooms/${created.id}/messages`]: { status: 201, body: message(1, "Read this plan") },
+    },
+    "/conversations",
+  );
+  fireEvent.change(await screen.findByLabelText("Attach files"), {
+    target: { files: [new File(["# Plan"], "Plan.md", { type: "text/markdown" })] },
+  });
+  const chips = await screen.findByRole("list", { name: "Attachments" });
+  await waitFor(() => expect(within(chips).getByRole("listitem")).toHaveAttribute("aria-busy", "false"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "Read this plan" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "Read this plan" })).toBeVisible();
+  expect(api.requests.filter((request) => request === "POST /api/conversations")).toHaveLength(1);
+  expect(api.bodies).toContainEqual({ title: "Read this plan" });
+  await waitFor(() => expect(api.requests).toContain(`POST /api/rooms/${created.id}/messages`));
+  expect(api.bodies).toContainEqual(expect.objectContaining({ text: "Read this plan", attachments: [file.id] }));
+});
+
+// fails if: a run of a conversation that failed reads as a nameless agent, or has no Try again for its owner
+it("a reply that failed says Metis couldn't respond, with Try again", async () => {
+  const failedRun = run(2, "failed", 1);
+  const failed = { ...failedRun, payload: { ...failedRun.payload, requestedBy: USER.id } };
+  renderApp(
+    {
+      ...base,
+      ...opened(NEWER, [message(1, "Question"), failed]),
+      [`/api/rooms/${NEWER.id}/runs/attention`]: {
+        status: 200,
+        body: {
+          runs: [{ ...failed.payload, canDismiss: true, canRetry: true, canSeeRun: false, canEditAgent: false }],
+        },
+      },
+    },
+    `/conversations/${NEWER.id}`,
+  );
+  const line = await screen.findByRole("status", { name: "Metis needs attention" });
+  expect(line).toHaveTextContent(/^Metis couldn't respondTry againDismiss$/);
 });
