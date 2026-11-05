@@ -178,3 +178,7 @@ node scripts/figma-comments.mjs reply LbWnGY1tdO9Iy66enamdfS <recorte.json> <roo
 ```
 
 Responda pelo id da **raiz**. O comando relê os comentários e recusa raiz resolvida ou fora do recorte, só usa GET e POST no host oficial, recusa redirects, encerra cada request em 20 segundos e nunca repete um POST que falhou: confira o thread antes de tentar de novo. A resolução é feita por uma pessoa, na interface do Figma, porque a API pública não tem esse endpoint.
+
+### Cantos do produto
+
+A #853 aumenta o raio-base (`--radius`, `radius/lg`) para 16 px e o do compositor (`--composer-radius`, `radius/composer`) para 24 px. Os demais passos continuam proporcionais ao raio-base. O botão padrão usa `rounded-lg`, ligado ao token, em vez de um raio fixo; a primitive é regenerada pela CLI do shadcn. As cores e a marca ficam iguais. A comparação de fontes é local até a escolha do fundador.
