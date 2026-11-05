@@ -1,0 +1,277 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { applyAppStyles } from "@/testing/styles.ts";
+import { AppSidebar } from "./app-sidebar.tsx";
+import { Wordmark } from "./wordmark.tsx";
+
+type Area = "work" | "library" | "manage";
+type Page = "agents" | "connections" | "tools" | "skills";
+const user = { id: "user_01a149ef-6968-776e-8689-a7e5b4999c0d", name: "Ana Lima", email: "ana@acme.test" };
+const workspace = {
+  id: "workspace_01a149ef-6984-7b5e-a3e4-118754189273",
+  name: "Acme",
+  slug: "acme",
+  role: "owner" as const,
+};
+const noop = () => undefined;
+const width = window.innerWidth;
+afterEach(() => {
+  window.innerWidth = width;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function shell({
+  area = "library",
+  page = "agents",
+  collections = null,
+  onWork = noop,
+  onLibrary = noop,
+  onManage = noop,
+  defaultOpen = true,
+}: {
+  area?: Area;
+  page?: Page;
+  collections?: Array<{ id: string; name: string }> | null;
+  onWork?: () => void;
+  onLibrary?: () => void;
+  onManage?: () => void;
+  defaultOpen?: boolean;
+} = {}) {
+  const shared = {
+    user,
+    workspace,
+    rooms: [],
+    roomsError: null,
+    onRetryRooms: async () => undefined,
+    selectedRoomId: null,
+    onOpenRoom: noop,
+    onNewRoom: noop,
+    onOpenWork: onWork,
+    onOpenLibrary: onLibrary,
+    onOpenManage: onManage,
+    onSignOut: noop,
+    signingOut: false,
+    signOutError: null,
+    library: {
+      page,
+      onOpenAgents: noop,
+      onOpenConnections: noop,
+      onOpenCollections: noop,
+      onOpenTools: noop,
+      onOpenSkills: noop,
+      collections,
+      collectionId: collections?.[0]?.id ?? null,
+      onOpenCollection: noop,
+    },
+  };
+  return (
+    <SidebarProvider defaultOpen={defaultOpen}>
+      {area === "manage" ? (
+        <AppSidebar
+          {...shared}
+          area="manage"
+          page="members"
+          onOpenMembers={noop}
+          onOpenAllRooms={noop}
+          onOpenRuns={noop}
+        />
+      ) : (
+        <AppSidebar {...shared} area={area} />
+      )}
+    </SidebarProvider>
+  );
+}
+function child(parent: Element, selector: string) {
+  const found = parent.querySelector(selector);
+  if (!found) throw new Error(`Missing ${selector}`);
+  return found;
+}
+function expectStyle(element: Element, values: Partial<CSSStyleDeclaration>) {
+  const style = getComputedStyle(element);
+  for (const [property, value] of Object.entries(values)) {
+    expect(style.getPropertyValue(property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)), property).toBe(
+      value,
+    );
+  }
+}
+const nav = () => screen.getByRole("navigation", { name: "Sidebar" });
+
+// fails if: the compact shell loses its widths, aligned rows, vertical rail, or account spacing.
+it("the expanded and collapsed shell retain their compact geometry", () => {
+  applyAppStyles();
+  render(shell());
+  const navigation = nav();
+  expectStyle(navigation, {
+    width: "calc(var(--spacing) * 64)",
+  });
+  const header = child(navigation, '[data-slot="sidebar-header"]');
+  const brandRow = child(header, ":scope > div");
+  expectStyle(brandRow, {
+    display: "flex",
+    height: "calc(var(--spacing) * 7)",
+    justifyContent: "space-between",
+  });
+  const areas = screen.getByRole("group", { name: "Workspace areas" });
+  expectStyle(areas, {
+    display: "flex",
+    height: "calc(var(--spacing) * 8)",
+    alignItems: "center",
+  });
+  for (const name of ["Work", "Library", "Manage"]) {
+    expectStyle(screen.getByRole("button", { name }), { height: "calc(var(--spacing) * 8)" });
+  }
+  const content = child(navigation, '[data-slot="sidebar-content"]');
+  expectStyle(content, {
+    display: "flex",
+    paddingTop: "calc(var(--spacing) * 2)",
+    gap: "0px",
+  });
+  const profile = screen.getByRole("button", { name: "Ana Lima" });
+  expect(profile).toHaveTextContent("Ana Lima");
+  expectStyle(profile, {
+    height: "calc(var(--spacing) * 10)",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  expectStyle(navigation, {
+    width: "calc(var(--spacing) * 14)",
+  });
+  expectStyle(brandRow, { display: "flex", flexDirection: "column" });
+  expectStyle(areas, { display: "flex", flexDirection: "column", alignItems: "center" });
+  expect(getComputedStyle(content).display).toBe("none");
+  expectStyle(profile, {
+    height: "calc(var(--spacing) * 10)",
+    justifyContent: "center",
+  });
+  expect(profile).not.toHaveTextContent("Ana Lima");
+});
+
+// fails if: mobile falls back to an unbounded desktop sidebar in the drawer.
+it("the mobile drawer bounds the sidebar to the viewport", () => {
+  window.innerWidth = 320;
+  applyAppStyles();
+  render(shell({ defaultOpen: false }));
+  fireEvent.click(screen.getByRole("button", { name: "Open sidebar" }));
+  expectStyle(nav(), {
+    width: "calc(var(--spacing) * 72)",
+    maxWidth: "calc(100vw - var(--spacing) * 8)",
+  });
+  for (const name of ["Work", "Library", "Manage"]) {
+    expect(screen.getByRole("button", { name })).toHaveTextContent(name);
+  }
+  expect(screen.getByRole("link", { name: "Agents" })).toBeVisible();
+});
+
+// fails if: a current area loses its state or an inactive area cannot be opened.
+it.each(["work", "library", "manage"] as const)(
+  "%s marks only the current area and preserves its navigation actions",
+  (area) => {
+    const onWork = vi.fn();
+    const onLibrary = vi.fn();
+    const onManage = vi.fn();
+    render(shell({ area, onWork, onLibrary, onManage }));
+    for (const name of ["Work", "Library", "Manage"]) {
+      const button = screen.getByRole("button", { name });
+      if (name.toLowerCase() === area) expect(button).toHaveAttribute("aria-current", "page");
+      else expect(button).not.toHaveAttribute("aria-current");
+      fireEvent.click(button);
+    }
+    expect(onWork).toHaveBeenCalledTimes(area === "work" ? 0 : 1);
+    expect(onLibrary).toHaveBeenCalledTimes(1);
+    expect(onManage).toHaveBeenCalledTimes(area === "manage" ? 0 : 1);
+  },
+);
+
+// fails if: the icon-only rail or its expand/collapse control loses a tooltip.
+it("the rail names every area and both states of its toggle in tooltips", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+  render(shell());
+  await act(async () => screen.getByRole("button", { name: "Collapse sidebar" }).focus());
+  expect(await screen.findByRole("tooltip", { name: "Collapse sidebar" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  await act(async () => {
+    screen.getByRole("button", { name: "Expand sidebar" }).blur();
+    screen.getByRole("button", { name: "Expand sidebar" }).focus();
+  });
+  expect(await screen.findByRole("tooltip", { name: "Expand sidebar" })).toBeVisible();
+  for (const name of ["Work", "Library", "Manage"]) {
+    await act(async () => screen.getByRole("button", { name }).focus());
+    expect(await screen.findByRole("tooltip", { name })).toBeVisible();
+  }
+});
+
+// fails if: an existing local preference is lost or expanding Setup is not remembered on the next visit.
+it("Setup restores the stored preference and remembers expanding again", () => {
+  localStorage.setItem(`agora:sidebar-setup:${workspace.id}:${user.id}`, "collapsed");
+  const first = render(shell());
+  expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+  first.unmount();
+  render(shell());
+  expect(screen.getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "true");
+});
+
+// fails if: Setup navigation becomes unavailable when the browser blocks storage.
+it("Setup keeps working when the browser refuses to read or save its preference", () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error("Storage blocked");
+  });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("Storage blocked");
+  });
+  vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+    throw new Error("Storage blocked");
+  });
+  render(shell());
+  const setup = screen.getByRole("button", { name: "Setup" });
+  expect(setup).toHaveAttribute("aria-expanded", "true");
+  fireEvent.click(setup);
+  expect(screen.queryByRole("link", { name: "Tools" })).toBeNull();
+  fireEvent.click(setup);
+  expect(screen.getByRole("link", { name: "Tools" })).toBeVisible();
+});
+
+// fails if: a selected Setup destination stays hidden by the saved collapsed state or another one is selected too.
+it.each(["connections", "tools", "skills"] as const)("Setup reveals %s as its only current destination", (page) => {
+  localStorage.setItem(`agora:sidebar-setup:${workspace.id}:${user.id}`, "collapsed");
+  applyAppStyles();
+  render(shell({ page }));
+  const setup = screen.getByRole("button", { name: "Setup" });
+  expect(setup).toHaveAttribute("aria-expanded", "true");
+  const links = within(screen.getByRole("list", { name: "Setup" })).getAllByRole("link");
+  expect(
+    links.filter((link) => link.getAttribute("aria-current") === "page").map((link) => link.textContent?.toLowerCase()),
+  ).toEqual([page]);
+  for (const link of links) {
+    expect(getComputedStyle(link).backgroundColor).toBe(
+      link.textContent?.toLowerCase() === page ? "var(--sidebar-accent)" : "rgba(0, 0, 0, 0)",
+    );
+  }
+  const icon = child(setup, "svg");
+  expectStyle(icon, { width: "calc(var(--spacing) * 4)", rotate: "90deg" });
+});
+
+// fails if: the Collections list is hidden even after it has an actual selected Collection.
+it("a populated Collection tree keeps its current Collection and can be collapsed", () => {
+  render(shell({ collections: [{ id: "collection_01a149ef-68cc-745b-8e55-086b22242784", name: "Guides" }] }));
+  expect(screen.getByRole("link", { name: "Guides" })).toHaveAttribute("aria-current", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Collapse Collections" }));
+  expect(screen.queryByRole("link", { name: "Guides" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Expand Collections" }));
+  expect(screen.getByRole("link", { name: "Guides" })).toBeVisible();
+});
+
+// fails if: the unabridged brand defaults to A outside the rail.
+it("the wordmark keeps its full default brand outside collapsed navigation", () => {
+  render(<Wordmark color="ink" />);
+  expect(screen.getByText("Agora")).toBeVisible();
+  expect(screen.queryByText("A")).toBeNull();
+});
