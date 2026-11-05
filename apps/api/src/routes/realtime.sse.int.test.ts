@@ -6,12 +6,138 @@ import {
   RealtimeRoomEnded,
   RealtimeRoomEvent,
 } from "@agora/contracts";
-import { closeTestResources, leaveRoom, makeTestDeps, unreachableRedis } from "@agora/domain/testing";
+import { closeTestResources, joinRoom, leaveRoom, makeTestDeps, unreachableRedis } from "@agora/domain/testing";
 import { expect, it, vi } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 import { openSse } from "../testing/read-sse.ts";
 import { acmeRoom, beaIn, carl, newRoom, post, seqsAndTexts, stream } from "../testing/realtime-scenario.ts";
+
+// fails if: an exception opening a later Room retains the listeners of an earlier Room
+it("a later Room subscription failure releases earlier subscriptions before answering 500", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+  const other = await newRoom(app, session, "Hiring");
+  const subscribe = deps.redis.subscribe.bind(deps.redis);
+  const active = new Set<() => Promise<void>>();
+  let listenersBeforeFailure = 0;
+  deps.redis.subscribe = async (channel, listener) => {
+    if (channel === `room:${fromPublicId("room", other.id)}`) {
+      listenersBeforeFailure = active.size;
+      throw new TypeError("Subscription unavailable");
+    }
+    const stop = await subscribe(channel, listener);
+    active.add(stop);
+    return async () => {
+      await stop();
+      active.delete(stop);
+    };
+  };
+  try {
+    const res = await stream(app, session, `room=${room.id}&room=${other.id}`);
+
+    expect((await expectJson(res, 500, Problem)).code).toBe("internal_error");
+    expect(listenersBeforeFailure).toBe(2);
+    expect(active.size).toBe(0);
+    expect(deps.logger.lines).toContainEqual(
+      expect.objectContaining({ level: "error", msg: "unhandled error", errorName: "TypeError" }),
+    );
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime stream opened")).toEqual([]);
+  } finally {
+    await Promise.all([...active].map((stop) => stop()));
+  }
+});
+
+// fails if: a refusal leaves acquired listeners, or one failed stop prevents the remaining follows from stopping
+it.each([
+  { name: "a refusal", rejectOpening: false, failStop: false, status: 404, code: "not_found" },
+  { name: "a refusal with a failed stop", rejectOpening: false, failStop: true, status: 404, code: "not_found" },
+  { name: "an exception with a failed stop", rejectOpening: true, failStop: true, status: 500, code: "internal_error" },
+])(
+  "$name releases every acquired subscription and preserves the opening response",
+  async ({ rejectOpening, failStop, status, code }) => {
+    const deps = makeTestDeps();
+    const app = createApp(deps);
+    const { session, workspace, room } = await acmeRoom(app, deps);
+    const second = await newRoom(app, session, "Hiring");
+    const third = await newRoom(app, session, "Private");
+    const member = await beaIn(deps, workspace.id, room.id, true);
+    await joinRoom(deps, member, fromPublicId("room", second.id) ?? "");
+    const subscribe = deps.redis.subscribe.bind(deps.redis);
+    const active = new Set<() => Promise<void>>();
+    let acquired = 0;
+    deps.redis.subscribe = async (channel, listener) => {
+      if (rejectOpening && channel === `room:${fromPublicId("room", third.id)}`) {
+        throw new TypeError("Subscription unavailable");
+      }
+      const stop = await subscribe(channel, listener);
+      active.add(stop);
+      acquired += 1;
+      return async () => {
+        await stop();
+        active.delete(stop);
+        if (failStop && channel === `room:${fromPublicId("room", room.id)}`) {
+          throw new RangeError("Unsubscribe unavailable");
+        }
+      };
+    };
+    try {
+      const res = await stream(
+        app,
+        rejectOpening ? session : member,
+        `room=${room.id}&room=${second.id}&room=${third.id}`,
+      );
+
+      expect((await expectJson(res, status, Problem)).code).toBe(code);
+      expect(acquired).toBe(4);
+      expect(active.size).toBe(0);
+      expect(deps.logger.lines.filter((line) => line.msg === "realtime stream opened")).toEqual([]);
+      expect(deps.logger.lines.filter((line) => line.msg === "realtime unsubscribe failed")).toEqual(
+        failStop ? [expect.objectContaining({ level: "warn", errorName: "RangeError" })] : [],
+      );
+      expect(deps.logger.lines.filter((line) => line.msg === "unhandled error")).toEqual(
+        rejectOpening ? [expect.objectContaining({ errorName: "TypeError" })] : [],
+      );
+    } finally {
+      await Promise.all([...active].map((stop) => stop()));
+    }
+  },
+);
+
+// fails if: opening cleanup stops successful follows before delivery or fails to release them on client close
+it("a successful multi-Room opening keeps its subscriptions until the client closes", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { session, room } = await acmeRoom(app, deps);
+  const other = await newRoom(app, session, "Hiring");
+  const subscribe = deps.redis.subscribe.bind(deps.redis);
+  const active = new Set<() => Promise<void>>();
+  deps.redis.subscribe = async (channel, listener) => {
+    const stop = await subscribe(channel, listener);
+    active.add(stop);
+    return async () => {
+      await stop();
+      active.delete(stop);
+    };
+  };
+  let sse: ReturnType<typeof openSse> | undefined;
+  try {
+    sse = openSse(await stream(app, session, `room=${room.id}&room=${other.id}`));
+    expect((await sse.events(1))[0]?.event).toBe("ready");
+    expect(active.size).toBe(6);
+    await post(app, session, room.id, 1);
+    expect(seqsAndTexts(await sse.events(1))).toEqual([[1, "message 1"]]);
+    await post(app, session, other.id, 2);
+    expect(seqsAndTexts(await sse.events(1))).toEqual([[1, "message 2"]]);
+    await sse.close();
+    await expect.poll(() => active.size).toBe(0);
+    expect(deps.logger.lines.filter((line) => line.msg === "realtime unsubscribe failed")).toEqual([]);
+  } finally {
+    await sse?.close();
+    await Promise.all([...active].map((stop) => stop()));
+  }
+});
 
 // fails if: a snapshot that never resolves keeps the stream and its Room subscriptions alive forever
 it("a stuck ready snapshot closes within its deadline and releases its subscriptions", async () => {
