@@ -451,7 +451,7 @@ it("Add knowledge adds several Collections at once, which show as cards", () => 
 
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(cards()).toEqual(["Sales playbook", "Handbook"]);
-  expect(card("Sales playbook")).toHaveTextContent(/^NSales playbookFrom Notion · 2 pages$/);
+  expect(card("Sales playbook")).toHaveTextContent(/^Sales playbookFrom Notion · 2 pages$/);
   expect(screen.getByLabelText("Tools picked")).toHaveTextContent("");
 });
 

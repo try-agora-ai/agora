@@ -45,17 +45,96 @@ it("Side=Start, State=Default, Actor=Person shows the author without a delivery 
   expect(screen.queryByText(/^v$/)).toBeNull();
 });
 
-// fails if: the reader cannot identify their own message visually or read its posting time
-it("an own message shows the name, You and time outside its text surface", () => {
+// fails if: an own message keeps a visible avatar or name, loses its time, or a screen reader can no longer tell its author
+it("an own message sits at the end with its time, and names its author only to a screen reader", () => {
   applyAppStyles();
-  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada Lovelace" text="Reading it now." />);
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      at="2026-10-02T10:00:00Z"
+      authorName="Ada Lovelace"
+      text="Reading it now."
+    />,
+  );
 
-  const author = screen.getByText("Ada Lovelace");
-  expect(getComputedStyle(author).position).not.toBe("absolute");
-  expect(screen.getByText("You")).toBeVisible();
-  expect(screen.getByTestId("message-text").parentElement).not.toContainElement(author);
+  const article = screen.getByRole("article");
+  expect(getComputedStyle(article).justifyContent).toBe("flex-end");
+  expect(article.querySelector('[data-slot="avatar"]')).toBeNull();
+  expect(getComputedStyle(screen.getByText("Ada Lovelace")).position).toBe("absolute");
+  expect(getComputedStyle(screen.getByText("You")).position).toBe("absolute");
+  expect(isInaccessible(screen.getByText("Ada Lovelace"))).toBe(false);
+  expect(article.querySelector("time")).toBeVisible();
+  expect(getComputedStyle(article.querySelector("time")?.closest("div") ?? article).position).toBe("static");
+  const column = screen.getByTestId("message-text").parentElement?.parentElement ?? article;
+  expect(getComputedStyle(column).alignItems).toBe("flex-end");
   expect(screen.queryByText("Sending…")).toBeNull();
   expect(screen.queryByText("Not sent")).toBeNull();
+});
+
+// fails if: a grouped own message repeats its time, or offers it to neither pointer, keyboard nor screen reader
+it("a grouped own message does not repeat its time, and shows it on hover or focus", () => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      continuation
+      at="2026-10-02T10:00:00Z"
+      authorName="Ada Lovelace"
+      text="Reading it now."
+    />,
+  );
+
+  const article = screen.getByRole("article");
+  const time = article.querySelector("time");
+  expect(getComputedStyle(time?.closest("div") ?? article).position).toBe("absolute");
+  const revealed = article.querySelector("[data-own-time]");
+  expect(revealed).toHaveAttribute("aria-hidden", "true");
+  expect(revealed?.textContent).toBe(time?.textContent);
+  expect(getComputedStyle(revealed ?? article).opacity).toBe("0%");
+  // jsdom has no pointer: hover was seen in the browser; focus goes through the real stylesheet here.
+  act(() => screen.getByRole("button", { name: "Copy message" }).focus());
+  expect(getComputedStyle(revealed ?? article).opacity).toBe("100%");
+});
+
+// fails if: anyone but an own grouped message with a time gets the time that shows on hover or focus
+it.each([
+  { name: "an own message opening a group", props: { side: "end", actor: "self", at: "2026-10-02T10:00:00Z" } },
+  { name: "an own grouped message without a time", props: { side: "end", actor: "self", continuation: true } },
+  {
+    name: "another person's grouped message",
+    props: { side: "start", actor: "person", continuation: true, at: "2026-10-02T10:00:00Z" },
+  },
+] as const)("$name has no such time", ({ props }) => {
+  render(<MessageBubble {...props} state="default" authorName="Ada" text="Reading it now." />);
+  expect(screen.getByRole("article").querySelector("[data-own-time]")).toBeNull();
+});
+
+// fails if: Copy leaves its corner of another person's message
+it("another person's message keeps Copy at its corner", () => {
+  applyAppStyles();
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea" text="Hi" />);
+  const rail = screen.getByRole("button", { name: "Copy message" }).parentElement ?? document.body;
+  expect(getComputedStyle(rail).position).toBe("absolute");
+  expect(getComputedStyle(rail).right).toBe("0px");
+});
+
+// fails if: Copy lies over an own message, or goes away from the bubble it copies
+it("an own message keeps Copy beside its bubble, on the free side", () => {
+  applyAppStyles();
+  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="Confirm owners" />);
+
+  const bubble = screen.getByTestId("message-text").parentElement ?? document.body;
+  const copy = screen.getByRole("button", { name: "Copy message" });
+  expect(bubble).toContainElement(copy);
+  const rail = copy.parentElement ?? copy;
+  expect(getComputedStyle(rail).right).toBe("100%");
+  expect(getComputedStyle(rail).position).toBe("absolute");
+  expect(getComputedStyle(bubble).position).toBe("relative");
+  expect(getComputedStyle(bubble.parentElement ?? bubble).paddingLeft).toBe("calc(var(--spacing) * 11)");
 });
 
 // fails if: State=Sending does not say Sending… under a slow send, or offers retry before the send has failed
@@ -125,8 +204,8 @@ it("Side=Start, Actor=Agent shows the Agent badge after the agent's name", () =>
   expect(screen.getByText("Atlas")).toContainElement(screen.getByText("Agent"));
 });
 
-// fails if: a message's files do not show under its text, or do not open the file by its address in the Room (#709)
-it("a message's files show under its text, each a link that opens it", () => {
+// fails if: a message's files do not show, or do not open the file by its address in the Room (#709)
+it("a message's files show with its text, each a link that opens it", () => {
   render(
     <MessageBubble
       side="start"
@@ -148,9 +227,116 @@ it("a message's files show under its text, each a link that opens it", () => {
     link.getAttribute("target"),
   ]);
   expect(links).toEqual([
-    ["Plan.md", "/api/rooms/room_1/attachments/file_1", "_blank"],
-    ["Board.png", "/api/rooms/room_1/attachments/file_2", "_blank"],
+    ["", "/api/rooms/room_1/attachments/file_2", "_blank"],
+    ["Plan.mdMD · 1 KB", "/api/rooms/room_1/attachments/file_1", "_blank"],
   ]);
+});
+
+// fails if: a file's card loses its type or size, or its link stops being named by the file
+it("a file shows as a card with its type and size, and the link is named by the file", () => {
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada"
+      text=""
+      attachments={[{ id: "file_1", name: "Plan.pdf", kind: "pdf", sizeBytes: 2_516_582, href: "/file_1" }]}
+    />,
+  );
+
+  const link = screen.getByRole("link", { name: "Plan.pdf" });
+  expect(link).toHaveTextContent("PDF · 2.4 MB");
+  expect(link).toHaveAccessibleDescription("PDF · 2.4 MB");
+  expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+});
+
+// fails if: a file sits beside an image or another file, or the images do not come first
+it.each([
+  { actor: "self" as const, side: "end" as const, justify: "flex-end" },
+  { actor: "person" as const, side: "start" as const, justify: "normal" },
+])("$actor: images come first, then one file per line, on the message's side", ({ actor, side, justify }) => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      {...(actor === "self" ? { actor, side: "end" } : { actor, side: "start" })}
+      state="default"
+      authorName="Ada"
+      text=""
+      attachments={[
+        { id: "file_1", name: "Plan.pdf", kind: "pdf", sizeBytes: 2048, href: "/file_1" },
+        { id: "file_2", name: "Board.png", kind: "png", sizeBytes: 2048, href: "/file_2" },
+        { id: "file_3", name: "Notes.docx", kind: "docx", sizeBytes: 2048, href: "/file_3" },
+        { id: "file_4", name: "Wall.jpg", kind: "jpg", sizeBytes: 2048, href: "/file_4" },
+      ]}
+    />,
+  );
+
+  expect(screen.getByRole("article")).toHaveAttribute("data-side", side);
+  const list = screen.getByRole("list", { name: "Attachments" });
+  expect(getComputedStyle(list).justifyContent || "normal").toBe(justify);
+  expect(getComputedStyle(list).flexWrap).toBe("wrap");
+  const items = Array.from(list.children);
+  expect(items.map((item) => item.querySelector("a")?.getAttribute("href"))).toEqual([
+    "/file_2",
+    "/file_4",
+    "/file_1",
+    "/file_3",
+  ]);
+  expect(items.map((item) => getComputedStyle(item).flexBasis)).toEqual(["auto", "auto", "100%", "100%"]);
+  for (const item of items) {
+    expect(getComputedStyle(item).display).toBe("flex");
+    expect(getComputedStyle(item).justifyContent || "normal").toBe(justify);
+  }
+  const cards = [items[2]?.querySelector("a"), items[3]?.querySelector("a")];
+  expect(cards.map((card) => card && getComputedStyle(card).width)).toEqual([
+    "calc(var(--spacing) * 64)",
+    "calc(var(--spacing) * 64)",
+  ]);
+});
+
+// fails if: an image shows as a generic file, or a thumbnail that does not load leaves a broken image
+it("an image shows as a thumbnail, and one that does not load as a file card", () => {
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada"
+      text=""
+      attachments={[{ id: "file_1", name: "Board.png", kind: "png", sizeBytes: 2048, href: "/file_1" }]}
+    />,
+  );
+
+  const image = screen.getByRole("img", { name: "Board.png" });
+  expect(image).toHaveAttribute("src", "/file_1");
+  expect(screen.getByRole("link", { name: "Board.png" })).toContainElement(image);
+
+  fireEvent.error(image);
+  expect(screen.queryByRole("img", { name: "Board.png" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Board.png" })).toHaveTextContent("PNG · 2 KB");
+});
+
+// fails if: the card goes inside the colored bubble, or apart from its text on the other side
+it("with text, the card sits above the bubble, on its side", () => {
+  applyAppStyles();
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada"
+      text="See it"
+      attachments={[{ id: "file_1", name: "Plan.md", kind: "md", sizeBytes: 6, href: "/file_1" }]}
+    />,
+  );
+
+  const list = screen.getByRole("list", { name: "Attachments" });
+  const bubble = screen.getByTestId("message-text").parentElement ?? document.body;
+  expect(bubble).not.toContainElement(list);
+  expect(bubble.parentElement).toContainElement(list);
+  expect(list.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(getComputedStyle(list).justifyContent).toBe("flex-end");
 });
 
 // fails if: a message without files shows an empty list of attachments
@@ -235,7 +421,7 @@ it("Copy reports a clipboard failure and can be retried", async () => {
   expect(writeText.mock.calls).toEqual([["Confirm owners"], ["Confirm owners"]]);
 });
 
-// fails if: the conversation loses its common left axis, open agent body, light people surfaces or compact spacing
+// fails if: others lose the left axis, own messages their end axis, the open agent body, light people surfaces or compact spacing
 it.each([
   {
     actor: "person" as const,
@@ -251,7 +437,7 @@ it.each([
     width: "calc(var(--spacing) * 140)",
     background: "var(--message-own)",
     top: "0",
-    avatar: "person",
+    avatar: null,
   },
   {
     actor: "agent" as const,
@@ -290,7 +476,7 @@ it.each([
   expect(bodyStyle.backgroundColor).toBe(background);
   expect(declarationsFor(body, "border-color")).not.toContain("var(--destructive)");
   expect(getComputedStyle(body).getPropertyValue("--tw-ring-shadow")).toBe("");
-  expect(article.querySelector('[data-slot="avatar"]')).toHaveAttribute("data-kind", avatar);
+  expect(article.querySelector('[data-slot="avatar"]')?.getAttribute("data-kind") ?? null).toBe(avatar);
   expect(getComputedStyle(body).paddingInline).toBe(actor === "agent" ? "" : "calc(var(--spacing) * 3)");
   expect(article).toHaveAttribute("data-side", side);
 });
@@ -394,7 +580,7 @@ it("an agent keeps its metadata, request, run and source controls outside its op
 });
 
 // fails if: highlighted mentions or the run next to an agent mention disappear during the layout change
-it("person and agent mentions retain their names and the active run label", () => {
+it("person and agent mentions retain their names, and what waits stays out of the bubble", () => {
   render(
     <MessageBubble
       side="start"
@@ -407,12 +593,35 @@ it("person and agent mentions retain their names and the active run label", () =
         { start: 9, end: 15, type: "agent", id: "agent_1" },
       ]}
       nameOf={(mention) => (mention.type === "user" ? "Ana" : "Metis")}
-      runLabel={() => <span>Working</span>}
+      below={<span>Queued</span>}
     />,
   );
   expect(screen.getByText("@Ana")).toBeVisible();
   expect(screen.getByText("@Metis")).toBeVisible();
-  expect(screen.getByText("Working")).toBeVisible();
+  expect(screen.getByText("Queued")).toBeVisible();
+  expect(screen.getByTestId("message-text").parentElement).not.toContainElement(screen.getByText("Queued"));
+  expect(screen.getByText("@Ana")).toHaveAttribute("data-mention", "user");
+  expect(screen.getByText("@Metis")).toHaveAttribute("data-mention", "agent");
+});
+
+// fails if: a mention of someone without a name now loses its place in the text
+it("a mention without a current name shows as it was written", () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="person"
+      state="default"
+      authorName="Bea"
+      text="@Ada ask @Atlas"
+      mentionSpans={[
+        { start: 0, end: 4, type: "user", id: "user_1" },
+        { start: 9, end: 15, type: "agent", id: "agent_1" },
+      ]}
+      nameOf={() => undefined}
+    />,
+  );
+  expect(screen.getByText("@Ada")).toHaveAttribute("data-mention", "user");
+  expect(screen.getByText("@Atlas")).toHaveAttribute("data-mention", "agent");
 });
 
 // fails if: a settled message mounts a delayed delivery indicator after the first render

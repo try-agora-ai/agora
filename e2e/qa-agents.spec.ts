@@ -161,7 +161,9 @@ test("three agents work together and a fourth waits visibly until a slot opens",
   await expect.poll(() => currentStates(owner, room.id)).toEqual(["queued", "working", "working", "working"]);
   expect(model.received).toBe(3);
   for (const page of [owner, member]) {
-    await expect(working(page)).toContainText("and 1 more");
+    // #873: a line per agent at work: the three running, and the fourth, queued, under its request.
+    await expect(working(page).locator("[data-run]")).toHaveCount(3);
+    for (const agent of agents.slice(0, 3)) await expect(working(page)).toContainText(agent);
     const request = conversation(page)
       .locator('[data-actor="self"], [data-actor="person"]')
       .filter({ hasText: "Prepare the fourth proposal." });
