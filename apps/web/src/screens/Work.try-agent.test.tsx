@@ -85,7 +85,11 @@ it("creating an agent offers Try it in a Room, which opens Test <agent> with the
   fireEvent.change(screen.getByLabelText("Instructions"), { target: { value: "Cite them." } });
   await screen.findByRole("option", { name: "GPT-5" });
   fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gpt-5" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
+  expect(api.bodies).toEqual([]);
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
 
   await waitFor(() => expect(window.location.pathname).toBe(EDIT_PATH));
   const summary = await screen.findByRole("complementary", { name: "Agent summary" });

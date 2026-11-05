@@ -152,8 +152,10 @@ it("Create skill opens a menu: From scratch opens the editor on Summary, With Me
   expect(
     within(menu)
       .getAllByRole("menuitem")
-      .map((item) => item.textContent),
+      .map((item) => item.getAttribute("aria-label")),
   ).toEqual(["From scratch", "With Metis"]);
+  expect(within(menu).getByText("Configure the skill yourself.")).toBeVisible();
+  expect(within(menu).getByText("Draft with Metis in the editor, then review.")).toBeVisible();
   fireEvent.click(within(menu).getByRole("menuitem", { name: "From scratch" }));
   expect(await screen.findByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));

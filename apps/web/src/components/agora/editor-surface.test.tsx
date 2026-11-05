@@ -118,3 +118,21 @@ it("shows the band it is given under the title", () => {
 
   expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent("Reconnecting…");
 });
+
+// fails if: a narrow editor hides its panel with no way to read it or return to the form
+it("a narrow editor switches between the form and its accessible panel", () => {
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 900 });
+  try {
+    render(<Editor />);
+    expect(panel()).toBeNull();
+    expect(screen.getByRole("form", { name: "Edit Atlas" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show panel" }));
+    expect(panel()).toHaveTextContent("Atlas, as people see it");
+    expect(screen.queryByRole("form", { name: "Edit Atlas" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide panel" }));
+    expect(screen.getByRole("form", { name: "Edit Atlas" })).toBeVisible();
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  }
+});

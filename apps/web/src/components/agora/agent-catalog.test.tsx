@@ -303,8 +303,10 @@ it("New agent opens a menu: From scratch starts on the form, With Metis on Metis
   expect(
     within(menu)
       .getAllByRole("menuitem")
-      .map((item) => item.textContent),
+      .map((item) => item.getAttribute("aria-label")),
   ).toEqual(["From scratch", "With Metis"]);
+  expect(within(menu).getByText("Configure the agent yourself.")).toBeVisible();
+  expect(within(menu).getByText("Draft with Metis in the editor, then review.")).toBeVisible();
   fireEvent.click(within(menu).getByRole("menuitem", { name: "From scratch" }));
   expect(started).toEqual([false]);
 

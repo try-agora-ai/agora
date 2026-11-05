@@ -72,8 +72,8 @@ async function addCapabilities(...names: string[]) {
   fireEvent.click(within(catalog).getByRole("button", { name: `Add capabilities (${names.length})` }));
 }
 
-// fails if: New agent does not show the summary beside the form, or does not send the four fields
-it("New agent: the summary follows the form, and Save creates the agent without a review and opens its editor", async () => {
+// fails if: a new agent is saved before its configuration is reviewed and explicitly confirmed
+it("New agent requires a configuration review and explicit confirmation before creating it", async () => {
   const created: AgentResponse = { ...ATLAS, name: "Análise de Mercado", description: "Reads the market" };
   const { api } = renderEditor("/library/agents/new", { "POST /api/agents": { status: 201, body: created } });
 
@@ -107,7 +107,20 @@ it("New agent: the summary follows the form, and Save creates the agent without 
   expect(within(summary).getByText("Reads the market")).toBeVisible();
   expect(within(summary).getByText("GPT-5 mini")).toBeVisible();
   expect(within(summary).queryByText("Not chosen")).toBeNull();
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  const review = await screen.findByRole("dialog", { name: "Review agent" });
+  expect(api.bodies).toEqual([]);
+  expect(within(review).getByText("Análise de Mercado")).toBeVisible();
+  expect(within(review).getByText("Reads the market")).toBeVisible();
+  expect(within(review).getByText("Compare the competitors.")).toBeVisible();
+  expect(within(review).getByText("GPT-5 mini")).toBeVisible();
+  fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
+  expect(field("Name")).toHaveValue("  Análise de Mercado ");
+  expect(api.bodies).toEqual([]);
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
 
   // #649: the new agent stays in its editor, now saved, where Try it in a Room is offered.
   await waitFor(() => expect(window.location.pathname).toBe(EDIT_PATH));
@@ -132,7 +145,7 @@ it.each([
   await screen.findByRole("form", { name: "Create new agent" });
 
   type("Name", name);
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
 
   for (const message of messages) expect(screen.getByText(message)).toBeVisible();
   expect(field("Name")).toHaveAttribute("aria-invalid", "true");
@@ -159,7 +172,11 @@ it("a name the API says is taken shows on the name field, and the page keeps the
   await waitFor(() => expect(within(field("Model")).getByRole("option", { name: "GPT-5" })).toBeInTheDocument());
   fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
 
-  fireEvent.click(within(editor()).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
 
   expect(await screen.findByText("Another agent in this workspace has this name.")).toBeVisible();
   expect(field("Name")).toHaveAttribute("aria-invalid", "true");
@@ -668,3 +685,14 @@ it.each([
     expect(playbook.querySelector("[data-provider]")?.getAttribute("data-provider")).toBe(mark);
   },
 );
+
+// fails if: opening with Metis puts the agent's identity after the long instructions and capability sections
+it("a new agent shows its name and description before behavior while Metis keeps the focus", async () => {
+  renderEditor("/library/agents/new");
+  await screen.findByRole("form", { name: "Create new agent" });
+  expect(field("Name").compareDocumentPosition(field("Instructions")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(4);
+  expect(field("Description").compareDocumentPosition(field("Instructions")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+    4,
+  );
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+});

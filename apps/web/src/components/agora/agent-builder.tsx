@@ -448,9 +448,7 @@ function BuilderForm({
       setCollectionsError(collectionsIssue);
       return;
     }
-    // #431: an agent that exists is saved from Review changes; a new one has nothing to compare and is created at once.
-    if (agent === null) void save(checked.data);
-    else setReviewing(checked.data);
+    setReviewing(checked.data);
   }
 
   async function save(body: AgentBody) {
@@ -555,7 +553,39 @@ function BuilderForm({
       <div className="contents">
         <form aria-label={title} noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
-            <div className="mx-auto flex max-w-170 flex-col gap-8">
+            <div className="mx-auto flex max-w-200 flex-col gap-8">
+              <section className={section}>
+                <h2 className={heading}>Details</h2>
+                <Field className="gap-2">
+                  {label("name", "Name")}
+                  <Input
+                    {...common("name")}
+                    readOnly={submitting}
+                    onChange={(event) => change("name", event.target.value)}
+                    placeholder="e.g. Atlas"
+                    autoComplete="off"
+                    className={FIELD_CLASS}
+                  />
+                  {hint(
+                    "name",
+                    agent === null
+                      ? "People will mention this agent with @name."
+                      : "Renaming updates how this agent appears in past messages.",
+                  )}
+                </Field>
+                <Field className="gap-2">
+                  {label("description", "Description")}
+                  <Input
+                    {...common("description")}
+                    readOnly={submitting}
+                    onChange={(event) => change("description", event.target.value)}
+                    placeholder="What it is for"
+                    autoComplete="off"
+                    className={FIELD_CLASS}
+                  />
+                  {hint("description", `Up to ${DESCRIPTION_MAX} characters.`)}
+                </Field>
+              </section>
               <section className={section}>
                 <h2 className={heading}>Behavior</h2>
                 <Field className="gap-2">
@@ -624,38 +654,6 @@ function BuilderForm({
                 canOpenLibrary={canOpenTools}
                 go={go}
               />
-              <section className={section}>
-                <h2 className={heading}>Details</h2>
-                <Field className="gap-2">
-                  {label("name", "Name")}
-                  <Input
-                    {...common("name")}
-                    readOnly={submitting}
-                    onChange={(event) => change("name", event.target.value)}
-                    placeholder="e.g. Atlas"
-                    autoComplete="off"
-                    className={FIELD_CLASS}
-                  />
-                  {hint(
-                    "name",
-                    agent === null
-                      ? "People will mention this agent with @name."
-                      : "Renaming updates how this agent appears in past messages.",
-                  )}
-                </Field>
-                <Field className="gap-2">
-                  {label("description", "Description")}
-                  <Input
-                    {...common("description")}
-                    readOnly={submitting}
-                    onChange={(event) => change("description", event.target.value)}
-                    placeholder="What it is for"
-                    autoComplete="off"
-                    className={FIELD_CLASS}
-                  />
-                  {hint("description", `Up to ${DESCRIPTION_MAX} characters.`)}
-                </Field>
-              </section>
             </div>
           </div>
           <footer className="flex items-center justify-between gap-3 border-t border-border px-7 py-3">
@@ -665,10 +663,10 @@ function BuilderForm({
             <div className="flex items-center gap-3">
               {dirty && <span className="text-xs leading-normal text-muted-foreground">Unsaved changes</span>}
               {submitError !== null && reviewing === null && <Notice>{submitError}</Notice>}
-              {/* An agent that exists has nothing to review until something changed; a new one is created at once. */}
+              {/* An existing agent has nothing to review until something changed. */}
               <Button type="submit" disabled={submitting || locked || (agent !== null && !dirty)}>
                 {submitting && reviewing === null && <Spinner aria-hidden="true" />}
-                {agent === null ? "Save" : "Review changes"}
+                {agent === null ? "Review configuration" : "Review changes"}
               </Button>
             </div>
           </footer>
@@ -677,9 +675,13 @@ function BuilderForm({
       <FormDialog
         open={reviewing !== null}
         onClose={() => setReviewing(null)}
-        title="Review changes"
-        description={`Saving creates version ${(agent?.version ?? 0) + 1} of ${draft.name.trim()}.`}
-        submitLabel="Save"
+        title={agent === null ? "Review agent" : "Review changes"}
+        description={
+          agent === null
+            ? "Confirm the configuration before making this agent available."
+            : `Saving creates version ${agent.version + 1} of ${draft.name.trim()}.`
+        }
+        submitLabel={agent === null ? "Create agent" : "Save"}
         submittingText="Saving…"
         onSubmit={() => reviewing && void save(reviewing)}
         submitting={submitting}
@@ -688,8 +690,29 @@ function BuilderForm({
         size="medium"
       >
         <div className="flex flex-col gap-5">
-          <ConfigurationChanges changes={changes} />
-          <WhoIsAffected rooms={rooms} />
+          {agent === null ? (
+            <dl className="grid grid-cols-[--spacing(28)_minmax(0,1fr)] gap-x-3 gap-y-2 text-13 leading-5">
+              {[
+                ["Name", draft.name.trim()],
+                ["Description", draft.description.trim() || "None"],
+                ["Instructions", draft.instructions.trim()],
+                ["Model", modelName(draft.model)],
+                ["Tools", toolIds.map(toolName).join(", ") || "None"],
+                ["Skills", skillIds.map(skillName).join(", ") || "None"],
+                ["Knowledge", collectionIds.map(collectionName).join(", ") || "None"],
+              ].map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="whitespace-pre-wrap break-words">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <>
+              <ConfigurationChanges changes={changes} />
+              <WhoIsAffected rooms={rooms} />
+            </>
+          )}
         </div>
       </FormDialog>
       <ConfirmDialog

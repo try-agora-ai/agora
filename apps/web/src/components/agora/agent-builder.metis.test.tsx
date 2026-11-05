@@ -431,7 +431,10 @@ it("a new agent saved while Metis is open opens on Summary", async () => {
   await within(field("Model")).findByRole("option", { name: "GPT-5" });
   fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
 
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
 
   await waitFor(() => expect(window.location.pathname).toBe(EDIT_PATH));
   await waitFor(() => expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true"));

@@ -97,7 +97,7 @@ export function SkillsLibrary({
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-44"
+                className="w-90 max-w-[calc(100vw-(--spacing(8)))]"
                 // #764: the editor opens over this list, so it opens once the menu closed: a menu still open holds the
                 // focus, and refuses it to the editor. The menu has given it back to Create skill by now, which is where
                 // the editor returns it when it closes.
@@ -109,6 +109,7 @@ export function SkillsLibrary({
                 <MenuItem
                   icon={Blocks}
                   label="From scratch"
+                  description="Configure the skill yourself."
                   onSelect={() => {
                     chosen.current = false;
                   }}
@@ -116,6 +117,7 @@ export function SkillsLibrary({
                 <MenuItem
                   icon={Sparkles}
                   label="With Metis"
+                  description="Draft with Metis in the editor, then review."
                   onSelect={() => {
                     chosen.current = true;
                   }}

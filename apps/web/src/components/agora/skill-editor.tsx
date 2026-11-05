@@ -317,7 +317,7 @@ export function SkillEditor({ client, skill, withMetis, failureText, onSignedOut
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
-            <div className="mx-auto flex max-w-170 flex-col gap-4">
+            <div className="mx-auto flex max-w-200 flex-col gap-4">
               <Field className="gap-2">
                 {label("name", "Name")}
                 <Input {...common("name")} placeholder="e.g. Customer research" autoComplete="off" />
