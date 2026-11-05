@@ -58,8 +58,10 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA) {
 }
 
 async function openCollections() {
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  return screen.findByRole("complementary", { name: "Room settings" });
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const panel = await screen.findByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Collections" }));
+  return panel;
 }
 
 // fails if: a member is offered to add or remove a Collection, or does not see the ones the Room uses

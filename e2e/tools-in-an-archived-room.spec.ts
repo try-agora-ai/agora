@@ -84,9 +84,13 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
     await expect(requestArticle(ana.page, QUEUED).getByText("Queued", { exact: true })).toBeVisible();
     await composer(bruno.page).fill(DRAFT);
 
-    await ana.page.getByRole("button", { name: "Room settings", exact: true }).click();
+    await ana.page.getByTitle("Open Room details", { exact: true }).click();
     await ana.page
-      .getByRole("complementary", { name: "Room settings" })
+      .getByRole("complementary", { name: "Room details" })
+      .getByRole("button", { name: "Settings", exact: true })
+      .click();
+    await ana.page
+      .getByRole("complementary", { name: "Room details" })
       .getByRole("button", { name: "Archive Room", exact: true })
       .click();
     const dialog = ana.page.getByRole("alertdialog", { name: "Archive Action desk?" });
@@ -174,8 +178,9 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
     const general = ownRooms.find((each) => each.name === "General");
     if (!general) throw new Error("The General is missing from the demo data");
     await owner.page.goto(`/rooms/${general.id}`);
-    await owner.page.getByRole("button", { name: "Room settings", exact: true }).click();
-    const panel = owner.page.getByRole("complementary", { name: "Room settings" });
+    await owner.page.getByTitle("Open Room details", { exact: true }).click();
+    const panel = owner.page.getByRole("complementary", { name: "Room details" });
+    await panel.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(panel.getByRole("heading", { name: "Leave and archive" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Archive Room" })).toHaveCount(0);
     const refused = await api(owner, "POST", `/rooms/${general.id}/archive`, { eventId: crypto.randomUUID() });

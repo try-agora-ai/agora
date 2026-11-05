@@ -377,15 +377,15 @@ test("an agent mention delivers one formatted cited answer to all three people",
       await tick(access.getByRole("checkbox", { name: new RegExp(name) }));
     await access.getByRole("button", { name: "Give access", exact: true }).click();
     await expect(access).toHaveCount(0);
-    const settings = igor.page.getByRole("complementary", { name: "Room settings" });
-    if (!(await settings.isVisible()))
-      await igor.page.getByRole("button", { name: "Room settings", exact: true }).click();
+    const settings = igor.page.getByRole("complementary", { name: "Room details" });
+    if (!(await settings.isVisible())) await igor.page.getByTitle("Open Room details", { exact: true }).click();
+    await settings.getByRole("button", { name: "Collections", exact: true }).click();
     await settings.getByRole("button", { name: "Add Collection" }).click();
     const collections = igor.page.getByRole("region", { name: /^Add Collections to/ });
     await tick(collections.getByRole("checkbox", { name: new RegExp(collection) }));
     await collections.getByRole("button", { name: "Add 1 Collection" }).click();
     await expect(collections).toHaveCount(0);
-    await igor.page.getByRole("button", { name: "Room settings", exact: true }).click();
+    await igor.page.getByTitle("Open Room details", { exact: true }).click();
     await helena.page.goto(path);
     await expect(composer(helena.page)).toBeVisible();
 
@@ -435,9 +435,9 @@ test("an agent mention delivers one formatted cited answer to all three people",
       await expect(answer.getByRole("link", { name: `Source 1: ${citedTitle}, Notion`, exact: true })).toBeVisible();
       // #435: the sources fold to their count, which opens them in Room context.
       await answer.getByRole("button", { name: "1 source" }).click();
-      const context = page.getByRole("complementary", { name: "Room context" });
+      const context = page.getByRole("complementary", { name: "Sources" });
       await expect(context.getByRole("region", { name: "Sources" }).getByRole("listitem")).toHaveCount(1);
-      await context.getByRole("button", { name: "Close Room context" }).click();
+      await context.getByRole("button", { name: "Close Sources" }).click();
       await expect(answer.getByRole("button", { name: /^Go to the request of Igor Santos:/ })).toHaveCount(1);
       await expect(page.getByRole("status", { name: "Agents working" })).toHaveCount(0);
     }

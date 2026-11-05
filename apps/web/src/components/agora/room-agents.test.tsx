@@ -76,8 +76,10 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA, agen
 }
 
 async function openMembers() {
-  fireEvent.click(await screen.findByRole("button", { name: "Room settings" }));
-  return screen.getByRole("complementary", { name: "Room settings" });
+  fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
+  const panel = await screen.findByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Agents" }));
+  return panel;
 }
 const agentsSection = (panel: HTMLElement) => within(panel).getByRole("region", { name: "Agents" });
 // What each row says, without its buttons (#635: About and Remove from Room sit in the row).

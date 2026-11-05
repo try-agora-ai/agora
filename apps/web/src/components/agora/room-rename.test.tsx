@@ -67,7 +67,8 @@ function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user: typeof ADA
 
 async function renameTo(name: string) {
   fireEvent.click(await screen.findByRole("button", { name: "General" }));
-  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  const panel = await screen.findByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
   fireEvent.click(within(panel).getByRole("button", { name: "Rename Room" }));
   const field = within(panel).getByRole("textbox", { name: "Room name" });
   expect(field).toHaveValue("General");
@@ -103,7 +104,8 @@ it("a member who is not an admin does not see Rename Room", async () => {
 
   fireEvent.click(await screen.findByRole("button", { name: "General" }));
 
-  const panel = await screen.findByRole("complementary", { name: "Room settings" });
+  const panel = await screen.findByRole("complementary", { name: "Room details" });
+  fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
   expect(within(panel).queryByRole("button", { name: "Rename Room" })).toBeNull();
 });
 
