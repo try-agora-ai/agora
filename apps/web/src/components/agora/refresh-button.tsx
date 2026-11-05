@@ -29,7 +29,7 @@ export function RefreshButton({ label, pending, onRefresh }: Props) {
             onClick={() => {
               if (!pending) onRefresh();
             }}
-            className="relative text-muted-foreground after:absolute after:-inset-2 hover:text-foreground aria-disabled:cursor-progress aria-disabled:opacity-50"
+            className="relative text-muted-foreground after:absolute after:-inset-2.25 hover:text-foreground aria-disabled:cursor-progress! aria-disabled:opacity-50"
           >
             <RefreshCw aria-hidden className={pending ? "motion-safe:animate-spin" : undefined} />
           </Button>

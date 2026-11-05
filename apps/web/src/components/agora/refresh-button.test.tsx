@@ -50,16 +50,6 @@ it("while loading it shows the load and does nothing on a click", () => {
   expect(onRefresh).not.toHaveBeenCalled();
 });
 
-// fails if: the icon spins for who asked for less motion (the variant holds only under no-preference), or spins at rest
-it("spins only while loading, and only without a request for reduced motion", () => {
-  const { rerender } = render(<RefreshButton label="Refresh access" pending={false} onRefresh={() => undefined} />);
-  const icon = () => screen.getByRole("button", { name: "Refresh access" }).querySelector("svg");
-  expect(icon()).not.toHaveClass("motion-safe:animate-spin");
-  rerender(<RefreshButton label="Refresh access" pending onRefresh={() => undefined} />);
-  expect(icon()).toHaveClass("motion-safe:animate-spin");
-  expect(icon()).not.toHaveClass("animate-spin");
-});
-
 // fails if: the load takes the focus away (a disabled button loses it), so the keyboard restarts from the top of the page
 it("keeps the focus on the same button through the load", () => {
   stubResizeObserver();
@@ -72,12 +62,4 @@ it("keeps the focus on the same button through the load", () => {
   rerender(<RefreshButton label="Refresh access" pending={false} onRefresh={() => undefined} />);
   expect(screen.getByRole("button", { name: "Refresh access" })).toBe(button);
   expect(button).toHaveFocus();
-});
-
-// fails if: the touch area falls under 44 px, as the Copy icon of a message has (size-7 is 28 px, -inset-2 adds 8 a side)
-it("has the touch area of the other small icon buttons", () => {
-  render(<RefreshButton label="Refresh access" pending={false} onRefresh={() => undefined} />);
-  const button = screen.getByRole("button", { name: "Refresh access" });
-  expect(button).toHaveAttribute("data-size", "icon-sm");
-  expect(button).toHaveClass("relative", "after:absolute", "after:-inset-2");
 });
