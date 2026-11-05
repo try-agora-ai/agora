@@ -1,14 +1,23 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AttachmentContent } from "../../ports/message-attachments.ts";
-import { findAgentSummaries, findAgentVersionById } from "../agents/index.ts";
+import { findAgentSummaries, findAgentVersionById, isAgoraAgent } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { listRunSkills, type RunSkill } from "../library/index.ts";
-import { findRoomRoster, listMessagesUpTo, type RoomMessage, type RoomRoster } from "../rooms/index.ts";
+import { METIS_PLATFORM_SKILLS } from "../metis/index.ts";
+import {
+  findEventByEventId,
+  findRoomRoster,
+  listMessagesUpTo,
+  type RoomMessage,
+  type RoomRoster,
+} from "../rooms/index.ts";
 import { activityBoardSection } from "./activity-board.ts";
-import { findRun } from "./runs.repo.ts";
+import { queuedEventId, retryEventId } from "./run-event-id.ts";
+import { findRun, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
 
 /**
  * What a run sends to the model (#18, item 5). `contextSectionTokens`: the estimate of the section before the
@@ -44,6 +53,9 @@ export function checkRunContext(run: { roomId: string; agentVersionId: string },
 
 const PAGE = 100;
 
+/** ADR-0097: a person writes at most 100 messages a minute; the budget cuts the older ones long before this. */
+const RECENT_MESSAGES = 1_000;
+
 /**
  * A rough count of tokens: about four characters each in English. It only decides how much of a long conversation
  * goes, so being off by a little costs a message more or less, never a failure.
@@ -75,12 +87,16 @@ const listed = (names: string[]) => {
  * #315: the section before the agent's instructions, as Dust's context section: when and where the run is, and who
  * is in the Room; nothing of another Room.
  */
-function contextSection(now: Date, agentName: string, roster: RoomRoster): string {
+function contextSection(now: Date, agentName: string, roster: RoomRoster, personal: boolean): string {
   return [
     "Context of this conversation:",
     `- Today is ${WEEKDAYS[now.getUTCDay()]}, ${dayOf(now)}. Every time here is in UTC.`,
-    `- You are ${agentName}, an agent in the Room "${roster.name}".`,
-    `- In the Room: the people ${listed(roster.people)}; the agents ${listed(roster.agents)}.`,
+    personal
+      ? `- You are ${agentName}, the assistant in this private conversation.`
+      : `- You are ${agentName}, an agent in the Room "${roster.name}".`,
+    personal
+      ? `- The person in this private conversation: ${listed(roster.people)}.`
+      : `- In the Room: the people ${listed(roster.people)}; the agents ${listed(roster.agents)}.`,
     "- Each message below starts with the day and time it was written, then who wrote it.",
   ].join("\n");
 }
@@ -138,15 +154,18 @@ export async function buildRunContext(
   // The run's Room is in the same workspace by a foreign key, and Rooms are never deleted.
   if (!roster) throw new Error("The Room of a run was not found");
   // #307, G1: the section is made of the run's Room, and the instructions are the version's own, by its row's id.
+  const personal = await isAgoraAgent(deps.db, auth, run.agentId);
   const section: ContextItem = {
     origin: { kind: "room", roomId: run.roomId },
-    text: contextSection(deps.clock.now(), version.name, roster),
+    text: contextSection(deps.clock.now(), version.name, roster, personal),
   };
   const instructions: ContextItem = {
     origin: { kind: "agent_version", agentVersionId: version.id },
     text: version.instructions,
   };
-  const skills = await listRunSkills(deps.db, auth, version.id);
+  const skills = personal
+    ? METIS_PLATFORM_SKILLS.map(({ skill }) => skill)
+    : await listRunSkills(deps.db, auth, version.id);
   const skillsText = skillsSection(skills);
   const skillItems: ContextItem[] =
     skillsText === null ? [] : [{ origin: { kind: "agent_version", agentVersionId: version.id }, text: skillsText }];
@@ -175,9 +194,25 @@ export async function buildRunContext(
   // #307, G1: each message labelled with the Room its row of the log belongs to.
   const lines: ContextItem[] = [];
   let tokens = tokensOf(section.text) + board.reduce((sum, item) => sum + tokensOf(item.text), 0);
-  let upTo = run.triggerSeq;
+  const window = personal
+    ? await personalRunWindow(deps.db, auth, run)
+    : { after: run.triggerSeq - 1, upTo: run.triggerSeq };
+  const isRequest = (message: RoomMessage) => message.seq > window.after && message.seq <= run.triggerSeq;
+  // ADR-0097: what the run was asked goes last, and first into the budget: the reply a waiting message did not get to
+  // read comes before it. In a Room this is only the message that called the agent.
+  const recent = await listMessagesUpTo(deps.db, auth, {
+    roomId: run.roomId,
+    upTo: window.upTo,
+    after: window.after,
+    limit: RECENT_MESSAGES,
+  });
+  let asked: RoomMessage[] | undefined = [
+    ...recent.filter(isRequest),
+    ...recent.filter((message) => !isRequest(message)),
+  ];
+  let upTo = window.after;
   reading: for (;;) {
-    const page = await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE });
+    const page = asked ?? (await listMessagesUpTo(deps.db, auth, { roomId: run.roomId, upTo, limit: PAGE }));
     const unknown = (type: "user" | "agent") => [
       ...new Set(
         page.flatMap((message) =>
@@ -189,7 +224,7 @@ export async function buildRunContext(
     for (const [id, agent] of await findAgentSummaries(deps.db, auth, unknown("agent"))) names.set(id, agent.name);
     for (const message of page) {
       let line = named(message);
-      if (message.seq === run.triggerSeq && message.attachments.length > 0) {
+      if (isRequest(message) && message.attachments.length > 0) {
         // The request always goes; its files get what the budget leaves after it.
         const files = await requestFiles(deps, auth, run, message, {
           budget: input.contextTokens - tokens - tokensOf(lineOf(message)),
@@ -197,11 +232,15 @@ export async function buildRunContext(
         });
         attached = true;
         line = [lineOf(message), ...files.blocks].join("\n");
-        images = files.images;
+        images = [...images, ...files.images];
       }
       if (lines.length > 0 && tokens + tokensOf(line) > input.contextTokens) break reading;
       lines.push({ origin: { kind: "room", roomId: message.roomId }, text: line });
       tokens += tokensOf(line);
+    }
+    if (asked) {
+      asked = undefined;
+      continue;
     }
     const oldest = page.at(-1);
     if (page.length < PAGE || !oldest) break;
@@ -219,6 +258,22 @@ export async function buildRunContext(
     contextSectionTokens: tokensOf(section.text),
     ...(images.length > 0 && { images }),
   });
+}
+
+/**
+ * ADR-0097: what a personal run reads: the log up to its own queued event, so the previous run's reply goes and a
+ * message written after the run began waits for the next one; it was asked every message since the run before it.
+ */
+async function personalRunWindow(db: Db, auth: AuthContext, run: RunRecord) {
+  const queued = await findEventByEventId(
+    db,
+    auth,
+    run.roomId,
+    run.retryOf === null ? queuedEventId(run.roomId, run.triggerSeq, run.agentId) : retryEventId(run.retryOf),
+  );
+  // The run and its queued event are written together (`queueRuns`, `retryRun`).
+  if (!queued) throw new Error("The queued event of a run was not found");
+  return { after: await findTriggerSeqBefore(db, auth, run.roomId, run.triggerSeq), upTo: queued.seq };
 }
 
 /** #709 (c2b): a file the Connectors no longer have reads as one they cannot give now. */

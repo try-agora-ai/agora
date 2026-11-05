@@ -25,6 +25,8 @@ export const agent = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** ADR-0086: Metis is Agora-owned and never part of the workspace catalog. */
+    origin: text("origin").default("workspace"),
     // The version in use. Written in the same transaction as the version it points to: the foreign key below is
     // checked at commit (DEFERRABLE INITIALLY DEFERRED in migration 0006), because the agent and its first version
     // point at each other.
@@ -55,7 +57,9 @@ export const agent = pgTable(
     // agent does not hold it: restoring one whose name was taken in the meantime asks for a new name.
     uniqueIndex("agent_workspace_id_name_active_key")
       .on(table.workspaceId, sql`lower(${table.name})`)
-      .where(sql`${table.status} = 'active'`),
+      .where(sql`${table.status} = 'active' and ${table.origin} = 'workspace'`),
+    uniqueIndex("agent_workspace_id_agora_key").on(table.workspaceId).where(sql`${table.origin} = 'agora'`),
+    check("agent_origin_check", sql`${table.origin} in ('workspace', 'agora')`),
     check("agent_status_check", sql`${table.status} in ('active', 'archived')`),
     check("agent_archived_at_check", sql`(${table.status} = 'archived') = (${table.archivedAt} is not null)`),
   ],

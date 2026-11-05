@@ -4,17 +4,18 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findAgentRecord } from "../agents/index.ts";
-import { canRetryRun } from "../policy/index.ts";
+import { ensureMetis, findAgentRecord } from "../agents/index.ts";
+import { canAgentAnswer, canRetryRun } from "../policy/index.ts";
 import { appendEvent, listRoomAgentIds, type RoomNotFound, requireRoomAccess } from "../rooms/index.ts";
 import { retryEventId } from "./run-event-id.ts";
-import { findRun, insertRetryRun, markRunDismissed } from "./runs.repo.ts";
+import { findRun, hasRunInProgress, insertRetryRun, markRunDismissed } from "./runs.repo.ts";
 
 type RetryRunError =
   | RoomNotFound
   | { code: "run_not_found" }
   | { code: "cannot_retry_run" }
   | { code: "run_not_retryable" }
+  | { code: "agent_assist_unavailable" }
   | { code: "room_archived" };
 
 /**
@@ -27,7 +28,7 @@ type RetryRunError =
  * A run cancelled, done, or whose line was dismissed, or whose agent is no longer in the Room, is not launched again.
  */
 export async function retryRun(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "modelProviders">,
   auth: AuthContext,
   input: { roomId: string; runId: string },
 ): Promise<Result<{ runId: string; retried: boolean }, RetryRunError>> {
@@ -37,8 +38,15 @@ export async function retryRun(
     const access = await requireRoomAccess(deps, auth, input.roomId);
     return access.ok ? err({ code: "run_not_found" }) : access;
   }
+  const access = await requireRoomAccess(deps, auth, input.roomId);
+  if (!access.ok) return access;
+  if (access.value.personal) {
+    const identity = await ensureMetis(deps, auth);
+    if (!identity.ok) return identity;
+  }
   const now = deps.clock.now();
   const runId = uuidv7(now);
+  let personal: boolean;
   const outcome = await appendEvent<RetryRunError>(
     deps,
     auth,
@@ -63,6 +71,7 @@ export async function retryRun(
         if (!canRetryRun(auth, { ...access.value, requestedBy: original.requestedBy })) {
           return err({ code: "cannot_retry_run" });
         }
+        personal = access.value.personal;
         // #439: an archived Room launches nothing again until it is restored.
         return access.value.archived ? err({ code: "room_archived" }) : ok(undefined);
       },
@@ -74,7 +83,14 @@ export async function retryRun(
         // An agent taken out of the Room, or archived in the catalog, answers no one there (#16, #19).
         const agent = await findAgentRecord(tx, auth, original.agentId);
         const inRoom = await listRoomAgentIds(tx, auth, input.roomId);
-        if (agent?.status !== "active" || !inRoom.includes(original.agentId)) return err({ code: "run_not_retryable" });
+        // appendEvent runs change only after authorize succeeds, under the same Room lock.
+        if (
+          agent?.status !== "active" ||
+          !canAgentAnswer(auth, { personal, origin: agent.origin, inRoom: inRoom.includes(original.agentId) })
+        )
+          return err({ code: "run_not_retryable" });
+        // ADR-0097: one run at work in a personal conversation; its line offers this again when that run ends.
+        if (personal && (await hasRunInProgress(tx, auth, input.roomId))) return err({ code: "run_not_retryable" });
         // False when someone dismissed the line already: nothing is left to try again.
         if (!(await markRunDismissed(tx, auth, { roomId: input.roomId, runId: original.id, at: now }))) {
           return err({ code: "run_not_retryable" });

@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import { agentVersion } from "../agents/index.ts";
 import {
   isRunCancellation,
   isRunFailure,
@@ -174,6 +175,44 @@ export async function findRun(db: Db | Tx, auth: AuthContext, runId: string): Pr
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
     .limit(1);
   return row && toRecord(row);
+}
+
+/**
+ * ADR-0097: whether a run of the conversation is at work: not ended, and nobody stopped it. A run someone stopped no
+ * longer counts, though its workflow may not have ended it yet: what is written after the stop does not wait for it.
+ */
+export async function hasRunInProgress(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: run.id })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), isNull(run.outcome), isNull(run.stoppedBy)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** ADR-0097: the conversation's runs still queued, whose launch may have been lost (ADR-0034). */
+export async function findQueuedRunsOfRoom(db: Db | Tx, auth: AuthContext, roomId: string): Promise<RunRecord[]> {
+  const rows = await db
+    .select(runColumns)
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), eq(run.status, "queued")));
+  return rows.map(toRecord);
+}
+
+/** ADR-0097: the last message a run of the Room answers before `seq`, 0 when none does. */
+export async function findTriggerSeqBefore(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+  seq: number = Number.MAX_SAFE_INTEGER,
+): Promise<number> {
+  const [row] = await db
+    .select({ seq: run.triggerSeq })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.roomId, roomId), lt(run.triggerSeq, seq)))
+    .orderBy(desc(run.triggerSeq))
+    .limit(1);
+  return row?.seq ?? 0;
 }
 
 /**
@@ -561,4 +600,38 @@ export async function listToolCalls(db: Db | Tx, auth: AuthContext, runIds: stri
     .where(and(inWorkspace(runToolCall.workspaceId, auth), inArray(runToolCall.runId, runIds)))
     .orderBy(asc(runToolCall.position));
   return rows.flatMap((row) => (isToolCallKind(row.kind) ? [{ ...row, kind: row.kind }] : []));
+}
+
+/** #799: operational metrics include personal runs, with ids and numeric usage only, never Room names/content. */
+export async function findRunReport(db: Db, auth: AuthContext, runId: string) {
+  const [row] = await db
+    .select({
+      status: run.status,
+      outcome: run.outcome,
+      model: agentVersion.model,
+      createdAt: run.createdAt,
+      finishedAt: run.finishedAt,
+      activeMs: run.activeMs,
+      steps: run.steps,
+      inputTokens: run.inputTokens,
+      outputTokens: run.outputTokens,
+      costMicroUsd: run.costMicroUsd,
+    })
+    .from(run)
+    .innerJoin(
+      agentVersion,
+      and(eq(agentVersion.workspaceId, run.workspaceId), eq(agentVersion.id, run.agentVersionId)),
+    )
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)))
+    .limit(1);
+  return row && { ...row, status: asStatus(row.status), outcome: asOutcome(row.outcome) };
+}
+
+/** The operational daily cost, including personal runs; separate from the Owner's visible totals (ADR-0086). */
+export async function sumRunCost(db: Db, auth: AuthContext, window: { from: Date; to: Date }): Promise<number> {
+  const rows = await db
+    .select({ cost: sql<number>`coalesce(sum(${run.costMicroUsd}), 0)`.mapWith(Number) })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), gte(run.createdAt, window.from), lt(run.createdAt, window.to)));
+  return rows.reduce((total, row) => total + row.cost, 0);
 }

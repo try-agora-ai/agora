@@ -12,6 +12,10 @@ export type Redis = {
   countInWindow(key: string, windowSeconds: number): Promise<{ count: number; secondsLeft: number }>;
   /** #709 (d): puts `value` at `key`, replacing any, for `seconds`. */
   putExpiring(key: string, value: string, seconds: number): Promise<void>;
+  /** Reads without consuming, so retried activities can read the same private reply. */
+  get(key: string): Promise<string | null>;
+  /** Deletes only keys within the caller-provided, scoped prefix. */
+  deleteByPrefix(prefix: string): Promise<void>;
   /** #709 (d): reads the value at `key` and deletes it in one command: a second take finds nothing. */
   take(key: string): Promise<string | null>;
   /** #709 (d): puts `value` at `key` for `seconds`, only while `key` is there; nothing when it is gone. */
@@ -183,6 +187,16 @@ export function createRedis(options: CreateRedisOptions): Redis {
     async putExpiring(key, value, seconds) {
       await firstAttempt;
       await client.set(prefixed(key), value, { expiration: { type: "EX", value: seconds } });
+    },
+    async get(key) {
+      await firstAttempt;
+      return client.get(prefixed(key));
+    },
+    async deleteByPrefix(prefix) {
+      await firstAttempt;
+      for await (const keys of client.scanIterator({ MATCH: `${prefixed(prefix)}*`, COUNT: 100 })) {
+        if (keys.length > 0) await client.unlink(keys);
+      }
     },
     async take(key) {
       await firstAttempt;
