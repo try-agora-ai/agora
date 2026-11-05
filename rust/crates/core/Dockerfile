@@ -6,9 +6,9 @@ FROM rust:1.90-slim-bookworm@sha256:64232e656c058f4468e8d024e990acff04f0fd5a5c0a
 WORKDIR /rust
 COPY . .
 # A target shared across checkouts can return another build's binary: source timestamps alone do not identify it
-# (#504). Keep each build's artifacts private through the copy; only the downloaded dependencies are cached.
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    build_target=$(mktemp -d) \
+# (#504). Keep each build's artifacts private through the copy. No cache mount either: not every builder accepts one
+# without an id of its own, and that id would tie this file to one provider (ADR-0097).
+RUN build_target=$(mktemp -d) \
     && cargo build --release --locked --target-dir "$build_target" -p agora-core --bin agora-core \
     && cp "$build_target/release/agora-core" /agora-core \
     && rm -rf -- "$build_target"
