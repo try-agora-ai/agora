@@ -185,7 +185,8 @@ function MessageContent(props: Props) {
       className={cn(
         "group/message flex gap-3 rounded-lg transition-colors motion-reduce:transition-none",
         own && "justify-end",
-        continuation && "-mt-3",
+        // The line clips its paint: the padding keeps the focus ring of Copy whole.
+        continuation && "-mt-4 pt-1",
         agent && "mt-2",
         highlighted && "bg-accent",
       )}
@@ -200,8 +201,9 @@ function MessageContent(props: Props) {
       <div
         className={cn(
           "relative flex min-w-0 flex-1 flex-col gap-2",
-          // The gutter holds Copy, 44px with its hit area, so it never lies over the text.
-          own ? "items-end pl-11" : "pr-11",
+          // The gutter holds Copy, 44px with its hit area, so it never lies over the text. The conversation clips at its
+          // edge, and an own message ends there: the inset keeps a time's last glyph and a focus ring whole.
+          own ? "items-end pr-1 pl-11" : "pr-11",
           agent ? "max-w-180" : "max-w-140",
         )}
       >
