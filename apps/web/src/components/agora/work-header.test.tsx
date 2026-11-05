@@ -19,8 +19,8 @@ it("outside a Room the header is the title alone", () => {
 
 const closedSettings = { settingsOpen: false, toggleSettings: vi.fn() };
 
-// fails if: the Room's name or the gear does not open Room settings, or they do not say whether it is open (#420)
-it("in a Room, the name and the gear open Room settings, and nothing else is a button", () => {
+// fails if: the header repeats the Room details entry or the name does not expose its open state
+it("in a Room, the name is the only Room details entry", () => {
   const toggleSettings = vi.fn();
   render(<WorkHeader context="Room" title="launch-plan" online={[]} settingsOpen toggleSettings={toggleSettings} />);
 
@@ -28,12 +28,11 @@ it("in a Room, the name and the gear open Room settings, and nothing else is a b
   expect(screen.getByRole("heading", { level: 1, name: "launch-plan" })).toBeVisible();
   expect(
     screen.getAllByRole("button").map((button) => button.textContent || button.getAttribute("aria-label")),
-  ).toEqual(["launch-plan", "Room settings"]);
+  ).toEqual(["launch-plan"]);
   fireEvent.click(screen.getByRole("button", { name: "launch-plan" }));
-  fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
 
-  expect(toggleSettings).toHaveBeenCalledTimes(2);
-  expect(screen.getByRole("button", { name: "Room settings" })).toHaveAttribute("aria-expanded", "true");
+  expect(toggleSettings).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "launch-plan" })).toHaveAttribute("aria-expanded", "true");
 });
 
 // fails if: Online=Yes does not show three faces and the excess before the buttons, or Online=No shows the list

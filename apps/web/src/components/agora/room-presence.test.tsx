@@ -72,8 +72,8 @@ it("the header shows up to three other people present and how many more, never t
 // fails if: the Members panel does not mark who is present, the person included, or marks someone who is not
 it("the Members panel marks each person present, the person themself included", async () => {
   const source = await renderRoom();
-  fireEvent.click(screen.getByRole("button", { name: "Room settings" }));
-  const panel = screen.getByRole("complementary", { name: "Room settings" });
+  fireEvent.click(screen.getByRole("button", { description: "Open Room details" }));
+  const panel = screen.getByRole("complementary", { name: "Room details" });
 
   act(() => source.emit("room.presence", { roomId: ROOM.id, present: [ADA.id, CY.id] }));
 
