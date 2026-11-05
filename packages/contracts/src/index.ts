@@ -69,7 +69,6 @@ export {
   AcceptProposalBody,
   ProposalDraft,
   ProposalParam,
-  ProposedItem,
 } from "./creation-proposals.ts";
 export { CredentialsContract } from "./credentials.generated.ts";
 export { GreetingQuery, GreetingResponse } from "./example.ts";

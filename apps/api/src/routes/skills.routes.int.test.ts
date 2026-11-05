@@ -33,6 +33,8 @@ const research = {
 
 // #766, ADR-0083: the public id of "Agora help", the same in every workspace.
 const AGORA_HELP_ID = "skill_00000000-0000-4000-8000-00000000a901";
+// #848: the other Skill of origin Agora, which Metis uses to propose.
+const BUILD_ID = "skill_00000000-0000-4000-8000-00000000a902";
 
 const send = (app: App, session: Headers, method: string, path: string, body?: unknown) =>
   app.request(path, {
@@ -91,6 +93,7 @@ it("an Owner creates, edits, archives and restores a Skill", async () => {
   // #766: "Agora help", of origin Agora, comes first in every workspace.
   expect(listed.skills.map((skill) => [skill.id, skill.origin])).toEqual([
     [AGORA_HELP_ID, "agora"],
+    [BUILD_ID, "agora"],
     [created.id, "workspace"],
   ]);
 });
@@ -137,7 +140,7 @@ it("a member and another workspace's Owner get 404 for the Skill", async () => {
   expect((await app.request("/library/skills", { headers: member })).status).toBe(404);
   const theirs = await expectJson(await app.request("/library/skills", { headers: outsider }), 200, SkillListResponse);
   // #766: only the Skills of origin Agora, which every workspace has.
-  expect(theirs.skills.map((skill) => skill.id)).toEqual([AGORA_HELP_ID]);
+  expect(theirs.skills.map((skill) => skill.id)).toEqual([AGORA_HELP_ID, BUILD_ID]);
 });
 
 // fails if: the editor of an agent cannot list the Skills to pick, turn one on and off, or is given another
