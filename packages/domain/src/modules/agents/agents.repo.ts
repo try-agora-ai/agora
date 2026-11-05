@@ -344,12 +344,14 @@ export async function ensureMetisRecord(
     await insertVersion(tx, auth, { ...input, number: 1 });
     return findWrittenAgentRecord(tx, auth, inserted.id);
   }
-  const [existing] = await withCurrentVersion(tx).where(
-    and(inWorkspace(agent.workspaceId, auth), eq(agent.origin, "agora")),
-  );
+  // #757: `NO KEY UPDATE`, as `lockAgentRecord`. The insert above conflicted with this row, and agents are never deleted.
+  const [existing] = await tx
+    .select({ id: agent.id })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.origin, "agora")))
+    .for("no key update");
   if (!existing) throw new Error("The workspace's Metis identity was not found");
-  const current = await lockAgentRecord(tx, auth, existing.id);
-  if (!current) throw new Error("The workspace's Metis identity was not found under its lock");
+  const current = await findWrittenAgentRecord(tx, auth, existing.id);
   const { fields } = input;
   if (
     current.current.name === fields.name &&
