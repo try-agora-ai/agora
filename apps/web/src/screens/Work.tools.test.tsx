@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ToolPage } from "@/components/agora/tool-page.tsx";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 // #390: Library → Tools as design/379-tools draws it, against the API faked at the network edge.
@@ -266,7 +267,7 @@ it("an Owner finds Tools in Library Setup", async () => {
   );
 
   const navigation = within(await screen.findByRole("navigation", { name: "Sidebar" }));
-  fireEvent.click(navigation.getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   const library = navigation.getByRole("list", { name: "Library" });
   expect(
     within(library)

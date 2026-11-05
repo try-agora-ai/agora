@@ -111,3 +111,6 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0090](0090-personal-conversation-membership-on-workspace-return.md) | A volta ao workspace cria uma nova participação nas conversas pessoais mantidas | aceita (2026-11-04) | 2026-11-04 |
 | [0091](0091-grants-de-terceiros-em-share-no-retorno-do-agent.md) | O retorno trava os grants do destinatário para escrita e os de terceiros para leitura, numa passagem por id | aceita (2026-11-04) | 2026-11-04 |
 | [0092](0092-e2e-nightly-only-until-dedicated-ci.md) | O e2e roda só na noturna até existir um servidor dedicado de CI | aceita | 2026-11-04 |
+| [0093](0093-serif-only-in-the-wordmark.md) | Serifa só na marca | aceita (2026-11-04) | 2026-11-04 |
+| [0095](0095-light-and-dark-theme-palettes.md) | Duas paletas completas com preferência no navegador | aceita | 2026-11-05 |
+| [0096](0096-figtree-for-interface-text.md) | Figtree é a fonte da interface; Instrument Serif permanece só na marca | aceita (2026-11-05) | 2026-11-05 |

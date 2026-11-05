@@ -6,11 +6,12 @@ Catálogo das skills deste repositório. Esta pasta é a fonte única; `.claude/
 | --- | --- | --- |
 | `arquitetura` | Criar ou mover módulo, rota, caso de uso, repositório, tabela ou workflow; decidir onde um arquivo mora. | Como testar: veja `testes`. |
 | `testes` | Antes de escrever código de produção ou teste; corrigir bug; teste instável. | Onde o código mora: veja `arquitetura`. |
-| `componentes` | Implementar ou atualizar um componente de tela aprovado no protótipo (`agora-design-system`), lendo o componente, o estado endereçável e a captura (ADR-0065); também os do épico 4 aprovados em `design/`. | Montagem e aprovação da tela: `docs/DESIGN.md`. Primitives do shadcn: `shadcn`. |
+| `componentes` | Implementar ou atualizar componente de tela no app, com as referências visuais e o fluxo vigente de `docs/DESIGN.md` (ADR-0079). | Pesquisa e fluxo de tela: `docs/DESIGN.md`. Primitives: `shadcn`. |
+| `manutencao-docs` | Organizar docs e READMEs, consolidar instruções vencidas ou duplicadas, decidir onde documentar e avaliar arquivo documental sem uso. | Reorganização de código e limpeza de arquivos não versionados. |
 
 ## Skills instaladas
 
-Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) e dos fornecedores das bibliotecas; a licença vem na pasta da skill ou, quando não vem, está em [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (as de Matt Pocock e a `qdrant-advisor`), com a versão travada em `skills-lock.json`. Não são editadas à mão e seguem sempre o fornecedor: o workflow "Skills update" roda `npx skills update` toda semana e abre um pull request com o que mudou. Ficam em inglês, como vêm, com os comandos que executam ao carregar (o fundador aceitou o da `shadcn`, `npx shadcn@latest info --json`, em 2026-10-14). O que elas precisam saber do Ágora está em `docs/agents/`, e vale por cima do que sugerem. `bun run check:skills` confere todas contra caracteres invisíveis e byte NUL.
+Vêm de [mattpocock/skills](https://github.com/mattpocock/skills) e dos fornecedores das bibliotecas; a licença vem na pasta da skill ou, quando não vem, está em [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) (as de Matt Pocock e a `qdrant-advisor`), com a versão travada em `skills-lock.json`. Não são editadas à mão e seguem sempre o fornecedor: o workflow "Skills update", quando disparado manualmente, roda `npx skills update` e abre um pull request com o que mudou. A operação atual dos workflows está em [`docs/DEVELOPMENT.md`](../../docs/DEVELOPMENT.md#github-actions). Ficam em inglês, como vêm, com os comandos que executam ao carregar (o fundador aceitou o da `shadcn`, `npx shadcn@latest info --json`, em 2026-10-14). O que elas precisam saber do Ágora está em `docs/agents/`, e vale por cima do que sugerem. `bun run check:skills` confere todas contra caracteres invisíveis e byte NUL.
 
 | Skill | Quando usar |
 | --- | --- |

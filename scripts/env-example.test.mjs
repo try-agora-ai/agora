@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const example = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
-const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+const guide = readFileSync(new URL("../docs/DEVELOPMENT.md", import.meta.url), "utf8");
 
 const names = example
   .split("\n")
@@ -11,8 +11,8 @@ const names = example
   .filter((line) => line !== "" && !line.startsWith("#"))
   .map((line) => line.slice(0, line.indexOf("=")));
 
-/** The rows of the README's configuration table: the variables of the first cell, who uses it and if it is required. */
-const configurationRows = readme
+/** The rows of the guide's configuration table: the variables of the first cell, who uses it and if it is required. */
+const configurationRows = guide
   .split("\n")
   .filter((line) => line.startsWith("| `"))
   .map((line) => {
@@ -30,8 +30,8 @@ test(".env.example declares each variable once", () => {
   assert.deepEqual(repeated, []);
 });
 
-// fails if: a variable is added to .env.example without saying in the README who uses it and whether it is required
-test("the README's configuration table describes every variable of .env.example", () => {
+// fails if: a variable is added to .env.example without saying in the guide who uses it and whether it is required
+test("the guide's configuration table describes every variable of .env.example", () => {
   const documented = configurationRows.flatMap((row) => row.variables);
 
   assert.deepEqual(
@@ -40,9 +40,9 @@ test("the README's configuration table describes every variable of .env.example"
   );
 });
 
-// fails if: the README's command to run the API image leaves out a variable the API refuses to start without
-test("the README's command for the API image names every variable the API requires", () => {
-  const command = readme.split("\n").find((line) => line.startsWith("docker run -p 3000:3000")) ?? "";
+// fails if: the guide's command to run the API image leaves out a variable the API refuses to start without
+test("the guide's command for the API image names every variable the API requires", () => {
+  const command = guide.split("\n").find((line) => line.startsWith("docker run -p 3000:3000")) ?? "";
   const required = configurationRows
     .filter((row) => row.user === "API" && row.required === "sim")
     .flatMap((row) => row.variables);

@@ -4,9 +4,19 @@ type Area = "Work" | "Library" | "Manage";
 
 /** Does not wait for area content: chunk-loading journeys need to inspect the shell while it loads. */
 export async function openSidebarArea(page: Page, area: Area) {
-  const button = page.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: area, exact: true });
+  const expand = page.getByRole("button", { name: "Expand sidebar", exact: true });
+  if (await expand.isVisible()) await expand.click();
+  const button = page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("button", { name: /^(Work|Library|Manage)$/ });
   await expect(button).toBeVisible();
-  if ((await button.getAttribute("aria-current")) !== "page") await button.click();
+  if ((await button.getAttribute("aria-label")) !== area) {
+    await button.click();
+    await page
+      .getByRole("menu", { name: "Workspace areas" })
+      .getByRole("menuitem", { name: area, exact: true })
+      .click();
+  }
 }
 
 /** Setup lives inside Library, but has its own Owner-only list (#416). */
@@ -15,9 +25,13 @@ export async function openSidebarPage(page: Page, area: Area, destination: strin
   const group =
     area === "Work"
       ? "Rooms"
-      : area === "Library" && (destination === "Connections" || destination === "Tools")
+      : area === "Library" && (destination === "Connections" || destination === "Tools" || destination === "Skills")
         ? "Setup"
         : area;
+  if (group === "Setup") {
+    const setup = page.getByRole("button", { name: "Setup", exact: true });
+    if ((await setup.getAttribute("aria-expanded")) === "false") await setup.click();
+  }
   const list = page.getByRole("navigation", { name: "Sidebar" }).getByRole("list", { name: group, exact: true });
   // Room names can carry unread/mention/access badges in their accessible name.
   const link =

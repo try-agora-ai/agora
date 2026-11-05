@@ -1,4 +1,4 @@
-import { AddRoomAgentBody, RemoveRoomAgentBody } from "@agora/contracts";
+import { AddRoomAgentBody, RemoveRoomAgentBody, type RoomAgentKnowledgeResponse } from "@agora/contracts";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
@@ -28,6 +28,17 @@ const roomWith = (agents: RoomAgent[]) => ({
 });
 
 const EVENTS = `/api/rooms/${ROOM_ID}/events`;
+const KNOWLEDGE = `/api/rooms/${ROOM_ID}/agent-knowledge`;
+const knowledge = (agents: RoomAgent[]) => ({
+  status: 200,
+  body: {
+    agents: agents.map((agent): RoomAgentKnowledgeResponse["agents"][number] => ({
+      ...agent,
+      status: "active",
+      missingAccess: [],
+    })),
+  },
+});
 const at = (seq: number) => ({
   seq,
   eventId: `0199e5c2-7f3a-7b4c-8d5e-${seq.toString().padStart(12, "0")}`,
@@ -58,7 +69,7 @@ const catalogAgent = (id: string, name: string, archived = false) => ({
 });
 
 function renderRoom(routes: Parameters<typeof fakeApiFetch>[0], user = ADA, agents: RoomAgent[] = []) {
-  const api = fakeApiFetch(routes);
+  const api = fakeApiFetch({ [KNOWLEDGE]: knowledge(agents), ...routes });
   render(
     <RoomView
       navigate={() => undefined}
@@ -79,6 +90,7 @@ async function openMembers() {
   fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
   const panel = await screen.findByRole("complementary", { name: "Room details" });
   fireEvent.click(within(panel).getByRole("button", { name: "Agents" }));
+  await waitFor(() => expect(within(panel).getByRole("button", { name: "Refresh access" })).toBeEnabled());
   return panel;
 }
 const agentsSection = (panel: HTMLElement) => within(panel).getByRole("region", { name: "Agents" });
@@ -131,6 +143,13 @@ it("Add agent offers the catalog's active agents not in the Room, and adds the c
   const api = renderRoom(
     {
       [EVENTS]: page([], 0),
+      [KNOWLEDGE]: [
+        knowledge([{ agentId: ATLAS, name: "Atlas", archived: false }]),
+        knowledge([
+          { agentId: ATLAS, name: "Atlas", archived: false },
+          { agentId: SCOUT, name: "Scout", archived: false },
+        ]),
+      ],
       "/api/agents": {
         status: 200,
         body: {
@@ -154,7 +173,7 @@ it("Add agent offers the catalog's active agents not in the Room, and adds the c
 
   await waitFor(() => expect(within(panel).queryByRole("region", { name: /^Add agents to / })).toBeNull());
   expect(AddRoomAgentBody.parse(api.bodies.at(-1))).toMatchObject({ agentId: SCOUT });
-  expect(agentRows(agentsSection(panel))).toEqual(["ATAtlasAgent", "SCScoutAgent"]);
+  await waitFor(() => expect(agentRows(agentsSection(panel))).toEqual(["ATAtlasAgent", "SCScoutAgent"]));
   expect(within(screen.getByRole("log", { name: "Conversation" })).getByRole("note")).toHaveTextContent(
     "Ada Lovelace added Scout",
   );
@@ -165,6 +184,7 @@ it("Remove from Room asks first, then takes the agent out, with a line for every
   const api = renderRoom(
     {
       [EVENTS]: page([], 0),
+      [KNOWLEDGE]: [knowledge([{ agentId: ATLAS, name: "Atlas", archived: false }]), knowledge([])],
       [`DELETE /api/rooms/${ROOM_ID}/agents/${ATLAS}`]: {
         status: 201,
         body: agentChange(1, "agent.removed", ATLAS, "Atlas"),
@@ -185,6 +205,8 @@ it("Remove from Room asks first, then takes the agent out, with a line for every
   fireEvent.click(within(alert).getByRole("button", { name: "Remove" }));
 
   await waitFor(() => expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]));
+  await waitFor(() => expect(within(section).getByRole("button", { name: "Refresh access" })).toBeEnabled());
+  expect(agentRows(agentsSection(screen.getByRole("complementary")))).toEqual([]);
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   expect(RemoveRoomAgentBody.parse(api.bodies.at(-1))).toBeTruthy();
   expect(within(screen.getByRole("log", { name: "Conversation" })).getByRole("note")).toHaveTextContent(

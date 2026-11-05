@@ -8,7 +8,7 @@ import { answers, freePort, startService, stopService, waitUntil } from "../../e
 import { loadTestEnv } from "../../tests/config.ts";
 import { record } from "./common.mjs";
 
-// A reduced e2e/support/stack.mjs: same migrations, processes, Temporal and Vite preview;
+// A reduced e2e/support/stack.ts: same migrations, processes, Temporal and Vite preview;
 // only this checkout's Postgres/Valkey. Rooms without Collections need no Core or Connectors.
 export async function startLabStack(endpoint, output, scope, { streamLifetimeMs = 0 } = {}) {
   const { adminUrl, redisUrl } = loadTestEnv();

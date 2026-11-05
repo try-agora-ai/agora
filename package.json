@@ -86,7 +86,7 @@
       "@biomejs/biome": "^2.5.15",
       "@earendil-works/pi-agent-core": "1.1.0",
       "@earendil-works/pi-ai": "1.1.0",
-      "@fontsource-variable/dm-sans": "^5.3.0",
+      "@fontsource-variable/figtree": "^5.3.0",
       "@fontsource/instrument-serif": "^5.3.0",
       "@hono/node-server": "^2.1.4",
       "@hono/zod-validator": "^0.9.1",

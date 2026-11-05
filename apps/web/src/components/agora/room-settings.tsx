@@ -1,4 +1,9 @@
-import { RenameRoomBody, type RoomResponse, type RoomToolListResponse } from "@agora/contracts";
+import {
+  RenameRoomBody,
+  type RoomAgentKnowledgeResponse,
+  type RoomResponse,
+  type RoomToolListResponse,
+} from "@agora/contracts";
 import { Archive, Bot, ChevronRight, Pencil, Plus, UserPlus } from "lucide-react";
 import {
   type ComponentProps,
@@ -19,6 +24,7 @@ import { AgentRow } from "./agent-row.tsx";
 import { LinkedCollection } from "./linked-collection.tsx";
 import { type MemberAction, MemberRow, type MemberRowItem } from "./member-row.tsx";
 import { Notice } from "./notice.tsx";
+import { RoomAgentSuspension } from "./room-agent-suspension.tsx";
 import { RoomSettingsStep } from "./room-settings-step.tsx";
 import { RoomToolRow } from "./room-tool-row.tsx";
 import { SidePanelHeader } from "./side-panel-header.tsx";
@@ -47,6 +53,11 @@ type Props = {
   error: string | null;
   onAction: (action: MemberAction, member: Member) => void;
   agents: Agent[];
+  knowledge?: RoomAgentKnowledgeResponse | null;
+  knowledgeError?: string | null;
+  knowledgePending?: boolean;
+  onRefreshKnowledge?: () => void;
+  onRequestKnowledgeAccess?: (agentId: string) => Promise<string | null>;
   busyAgent: string | null;
   onRemoveAgent: (agent: Agent) => void;
   /** #635: "About" on an agent, which opens Library → Agents; without it, the rows have no About. */
@@ -122,7 +133,8 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
  * flags the API answered. Adding opens a step in place of the sections (#421), and Tools comes with #422.
  */
 export function RoomSettings(props: Props) {
-  const { roomName, section, permissions, userId, members, agents, collections } = props;
+  const { roomName, section, permissions, userId, members, collections } = props;
+  const agents = props.knowledge?.agents ?? props.agents;
   const panel = useRef<HTMLElement>(null);
   const [title, setTitle] = useState<HTMLHeadingElement | null>(null);
   const sections = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({});
@@ -230,7 +242,7 @@ export function RoomSettings(props: Props) {
                   </form>
                 ) : (
                   <div className="flex min-w-0 items-center justify-between gap-2">
-                    <h2 className="min-w-0 font-serif text-26 leading-display wrap-anywhere">{roomName}</h2>
+                    <h2 className="min-w-0 font-sans text-26 leading-display wrap-anywhere">{roomName}</h2>
                     {permissions.canRename && section === "settings" && (
                       <Button
                         variant="ghost"
@@ -353,7 +365,23 @@ export function RoomSettings(props: Props) {
                       )
                     }
                   />
-                  {agents.length === 0 ? (
+                  {props.onRefreshKnowledge && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="self-start"
+                      disabled={props.knowledgePending}
+                      onClick={props.onRefreshKnowledge}
+                    >
+                      Refresh access
+                    </Button>
+                  )}
+                  {props.knowledgeError && <Notice>{props.knowledgeError}</Notice>}
+                  {props.knowledgePending ? (
+                    <p role="status" className="text-muted-foreground">
+                      Reading current access…
+                    </p>
+                  ) : agents.length === 0 ? (
                     <p className="text-muted-foreground">
                       {permissions.canManageAgents
                         ? "No agents yet. Add one to make it available to mention."
@@ -361,17 +389,29 @@ export function RoomSettings(props: Props) {
                     </p>
                   ) : (
                     <ul className="flex flex-col gap-1">
-                      {agents.map((agent) => (
-                        <AgentRow
-                          key={agent.agentId}
-                          name={agent.name}
-                          archived={agent.archived}
-                          canRemove={permissions.canManageAgents}
-                          busy={props.busyAgent === agent.agentId}
-                          onRemove={() => props.onRemoveAgent(agent)}
-                          onAbout={props.onAboutAgent}
-                        />
-                      ))}
+                      {agents.map((agent) => {
+                        const current = props.knowledge?.agents.find((known) => known.agentId === agent.agentId);
+                        return (
+                          <AgentRow
+                            key={agent.agentId}
+                            name={agent.name}
+                            archived={agent.archived}
+                            canRemove={permissions.canManageAgents}
+                            busy={props.busyAgent === agent.agentId}
+                            onRemove={() => props.onRemoveAgent(agent)}
+                            onAbout={props.onAboutAgent}
+                            suspended={current?.status === "suspended"}
+                          >
+                            {current?.status === "suspended" && (
+                              <RoomAgentSuspension
+                                agent={current}
+                                userId={userId}
+                                onRequest={props.onRequestKnowledgeAccess}
+                              />
+                            )}
+                          </AgentRow>
+                        );
+                      })}
                     </ul>
                   )}
                 </>

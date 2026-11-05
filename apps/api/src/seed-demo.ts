@@ -3,7 +3,7 @@ import { ConfigError, loadConfig } from "./config.ts";
 import { seedDemoData } from "./demo-data.ts";
 import { createDeps } from "./deps.ts";
 
-// #23: the demo data command of the README's walkthrough, `bun run demo:seed`. Like `bun run db:seed`, it needs
+// #23: the demo data command of the walkthrough in docs/DEVELOPMENT.md, `bun run demo:seed`. Like `bun run db:seed`, it needs
 // DEV_SIGN_IN=true in development, and the build of the image leaves it out.
 const logger = createJsonLogger();
 

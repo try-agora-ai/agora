@@ -6,7 +6,7 @@ import { RoomMarkIcon } from "./room-mark-icon.tsx";
 
 type Props = {
   /** Active is the page or the Room open. */
-  state: "default" | "active";
+  state?: "default" | "active";
   icon: LucideIcon;
   label: string;
   href: string;
@@ -57,7 +57,7 @@ export function Item({
       <SidebarMenuButton
         asChild
         isActive={active}
-        className="h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-5"
+        className="h-9 gap-2 rounded-lg p-2 text-13 font-medium [&_svg]:size-4"
       >
         <a href={href} aria-current={active ? "page" : undefined} onClick={inPage(onOpen)}>
           <Icon aria-hidden className={cn(noAccess && dimmed)} />
@@ -65,7 +65,11 @@ export function Item({
           {(noAccess || approval || mentioned || working) && (
             <>
               {" "}
-              <RoomMarkIcon mark={noAccess ? "no-access" : approval ? "approval" : mentioned ? "mention" : "working"} />
+              <span className="flex w-10 shrink-0 justify-center [&>.room-mark]:ml-0">
+                <RoomMarkIcon
+                  mark={noAccess ? "no-access" : approval ? "approval" : mentioned ? "mention" : "working"}
+                />
+              </span>
             </>
           )}
         </a>

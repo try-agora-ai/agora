@@ -2,6 +2,8 @@ export {
   AgentAccessRequestBody,
   AgentAccessRequestResponse,
   AgentBody,
+  AgentKnowledgeImpactBody,
+  AgentKnowledgeImpactResponse,
   AgentListResponse,
   AgentName,
   AgentParam,
@@ -11,6 +13,7 @@ export {
   AgentToolChoiceListResponse,
   ModelListResponse,
   RestoreAgentBody,
+  RoomAgentKnowledgeResponse,
 } from "./agents.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
 export {
