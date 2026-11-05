@@ -630,7 +630,14 @@ export function RoomView({
           title={roomName}
           settingsOpen={settings !== null}
           settingsRef={settingsName}
-          toggleSettings={(trigger) => (settings === null ? showSettings("people", trigger) : closeSettings())}
+          toggleSettings={(trigger) => {
+            if (settings === null) showSettings("people", trigger);
+            else {
+              // #886: the control that closed the panel stays on screen and keeps the focus, whichever opened it.
+              settingsOpener.current = trigger;
+              closeSettings();
+            }
+          }}
           showPeople={(trigger) => {
             setStep(null);
             showSettings("people", trigger);
