@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { ROOM_A, ROOM_B, renderApp, roomDetail, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 // #22: Manage → Runs, for Owners: the workspace's runs with what each spent, filtered, in pages, with the total.
@@ -446,7 +447,7 @@ it("three pending filter readings leave only the latest request alive and leavin
   }
   const signals = api.signals.filter((_, i) => api.requests[i]?.startsWith("GET /api/runs?")).slice(-3);
   expect(signals.map((signal) => signal?.aborted ?? false)).toEqual([true, true, false]);
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await openSidebarArea("Work");
   await waitFor(() => expect(signals[2]?.aborted).toBe(true));
 });
 
@@ -482,7 +483,7 @@ it("leaving Runs cancels its Room and agent filter choices", async () => {
     "/manage/runs",
   );
   await waitFor(() => expect(api.requests).toContain("GET /api/agents"));
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await openSidebarArea("Work");
   await waitFor(() =>
     expect(
       ["GET /api/rooms/all", "GET /api/agents"].map((url) => api.signals[api.requests.indexOf(url)]?.aborted),

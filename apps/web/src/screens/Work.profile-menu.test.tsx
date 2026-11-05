@@ -10,7 +10,9 @@ it("Sign out is only in the profile menu, which the person's button opens with t
 
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   expect(screen.queryByText("Sign out")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
   const profile = screen.getByRole("button", { name: "Ada Lovelace" });
+  expect(profile).not.toHaveTextContent("Ada Lovelace");
   expect(profile).toHaveAttribute("aria-haspopup", "menu");
 
   // Radix opens on Enter from the keyboard; jsdom has no pointer events for the mouse path.

@@ -9,6 +9,13 @@ const RESULT_CLASS =
 const GROUP_LABEL =
   "flex items-center justify-between pt-3 pb-1 text-xs leading-normal font-normal text-sidebar-foreground";
 
+/** The keyboard and collapsed navigation focus the same mounted search field. */
+export function focusWorkSearch() {
+  document.querySelectorAll<HTMLInputElement>('.app-sidebar input[aria-label="Search Work"]').forEach((field) => {
+    field.focus();
+  });
+}
+
 /**
  * Prototype: Work / WorkSearchField (work-search.tsx). The search of Work at the top of the sidebar, with the hint of
  * Ctrl+K while it is empty; Escape and the X clear it.
@@ -23,7 +30,7 @@ export function WorkSearchField({
   ref?: Ref<HTMLInputElement>;
 }) {
   return (
-    <div className="flex h-9 items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent px-2 text-sidebar-foreground focus-within:border-sidebar-ring">
+    <div className="flex h-8 items-center gap-3 rounded-md bg-sidebar-accent px-2 text-sidebar-foreground focus-within:outline-2 focus-within:outline-sidebar-ring focus-within:-outline-offset-2">
       <Search aria-hidden className="size-4 shrink-0 opacity-75" />
       <input
         ref={ref}
@@ -39,7 +46,7 @@ export function WorkSearchField({
         className="min-w-0 flex-1 bg-transparent text-13 leading-5 outline-none placeholder:text-sidebar-foreground/64 [&::-webkit-search-cancel-button]:hidden"
       />
       {value === "" ? (
-        <Shortcut keys={searchKeys()} />
+        <Shortcut keys={searchKeys()} className="w-10 shrink-0 px-0 text-center" />
       ) : (
         <button
           type="button"

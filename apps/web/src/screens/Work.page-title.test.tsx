@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { openSidebarArea, sidebarAreaItem } from "@/testing/sidebar-area.ts";
 import { NO_EVENTS, ROOM_A, ROOMS, renderApp, roomDetail, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
 
 // #475 (WCAG 2.4.2): each page names the tab, "<page> · Agora", and a move to another page takes the focus to its
@@ -83,7 +84,7 @@ it("Library and Manage's pages name the tab, and going there puts the focus on t
     ["Library", "Agents"],
     ["Manage", "People"],
   ] as const) {
-    fireEvent.click(within(sidebar()).getByRole("button", { name: area }));
+    await openSidebarArea(area);
     const heading = await screen.findByRole("heading", { level: 1, name: title });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(document.title).toBe(`${title} · Agora`);
@@ -100,7 +101,7 @@ it("Library and Manage's pages name the tab, and going there puts the focus on t
     expect(document.title).toBe(`${title} · Agora`);
   }
 
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Work" }));
+  await openSidebarArea("Work");
   expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
   await waitFor(() => expect(document.title).toBe("Product launch · Agora"));
 });
@@ -155,7 +156,8 @@ it("a page that shows after its chunk keeps the tab's name meanwhile, then names
   await screen.findByRole("textbox", { name: "Message" });
   await waitFor(() => expect(document.title).toBe("Product launch · Agora"));
 
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  const item = await sidebarAreaItem("Library");
+  fireEvent.click(item);
   expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
   expect(document.title).toBe("Product launch · Agora");
 

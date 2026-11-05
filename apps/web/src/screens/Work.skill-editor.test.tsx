@@ -1,6 +1,7 @@
 import type { SkillResponse } from "@agora/contracts";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar } from "../testing/render-app.tsx";
 
 // #777: the editor of a Skill opens over the list (Create skill) or over the Skill's page (Edit), at its own address,
@@ -33,7 +34,7 @@ const ROUTES = {
 /** From the home of Work to Library → Skills: a move to another page, which takes the focus to its title (#475). */
 async function openSkills() {
   await screen.findByRole("navigation", { name: "Sidebar" });
-  fireEvent.click(within(sidebar()).getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   fireEvent.click(await within(sidebar()).findByRole("link", { name: "Skills" }));
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Skills" })).toHaveFocus());
 }

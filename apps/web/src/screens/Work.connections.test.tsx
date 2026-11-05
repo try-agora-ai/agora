@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ConnectionPage } from "@/components/agora/connection-page.tsx";
 import { createApiClient } from "@/lib/api.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
+import { openSidebarArea } from "@/testing/sidebar-area.ts";
 import { NO_ROOMS, renderApp, SIGNED_IN, sidebar, USER, WORKSPACE } from "../testing/render-app.tsx";
 
 const NOTION = {
@@ -819,7 +820,7 @@ it("an Owner finds Connections in Library Setup", async () => {
   );
 
   const navigation = within(await screen.findByRole("navigation", { name: "Sidebar" }));
-  fireEvent.click(navigation.getByRole("button", { name: "Library" }));
+  await openSidebarArea("Library");
   const library = navigation.getByRole("list", { name: "Library" });
   expect(
     within(library)
