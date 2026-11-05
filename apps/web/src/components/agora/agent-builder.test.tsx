@@ -1,6 +1,6 @@
 import type { AgentResponse } from "@agora/contracts";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NO_ROOMS, ROOM_A, renderApp, SIGNED_IN, USER, WORKSPACE } from "@/testing/render-app.tsx";
 
 // #431: the editor of an agent is a page, as the builder of the Dust (ADR-0079): the form on the left, the agent's
@@ -108,7 +108,9 @@ it("New agent requires a configuration review and explicit confirmation before c
   expect(within(summary).getByText("Reads the market")).toBeVisible();
   expect(within(summary).getByText("GPT-5 mini")).toBeVisible();
   expect(within(summary).queryByText("Not chosen")).toBeNull();
-  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  const reviewButton = within(editor()).getByRole("button", { name: "Review configuration" });
+  reviewButton.focus();
+  fireEvent.click(reviewButton);
   const review = await screen.findByRole("dialog", { name: "Review agent" });
   expect(api.bodies).toEqual([]);
   expect(review).toHaveAccessibleDescription("Confirm the configuration before making this agent available.");
@@ -135,6 +137,7 @@ it("New agent requires a configuration review and explicit confirmation before c
   expect(within(review).getByText("Compare the competitors.")).toBeVisible();
   expect(within(review).getByText("GPT-5 mini")).toBeVisible();
   fireEvent.click(within(review).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(reviewButton).toHaveFocus());
   expect(field("Name")).toHaveValue("  Análise de Mercado ");
   expect(api.bodies).toEqual([]);
   fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
@@ -199,6 +202,7 @@ it("a name the API says is taken shows on the name field, and the page keeps the
   );
 
   expect(await screen.findByText("Another agent in this workspace has this name.")).toBeVisible();
+  await waitFor(() => expect(field("Name")).toHaveFocus());
   expect(field("Name")).toHaveAttribute("aria-invalid", "true");
   expect(field("Name")).toHaveValue("Atlas");
   expect(window.location.pathname).toBe("/library/agents/new");
@@ -333,6 +337,7 @@ it("an agent on a model no longer offered says so and reaches the review only on
   type("Description", "Summarizes the Room daily");
   fireEvent.click(within(editor()).getByRole("button", { name: "Review changes" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(warning);
+  expect(field("Model")).toHaveFocus();
   expect(screen.queryByRole("dialog", { name: "Review changes" })).toBeNull();
 
   fireEvent.change(field("Model"), { target: { value: "gpt-5-mini" } });
@@ -756,4 +761,56 @@ it("the creation review names every selected resource and explicitly describes a
     "Sales playbook, Product docs",
   ]);
   expect(api.bodies).toEqual([]);
+});
+
+// fails if: validation leaves focus at the footer instead of showing the first invalid field
+it.each([
+  { name: "Name", value: "" },
+  { name: "Description", value: "x".repeat(161) },
+  { name: "Instructions", value: "" },
+  { name: "Model", value: "" },
+])("validation focuses and scrolls to the invalid $name field", async ({ name, value }) => {
+  const { api } = renderEditor("/library/agents/new");
+  await screen.findByRole("form", { name: "Create new agent" });
+  type("Name", "Atlas");
+  type("Instructions", "Be brief.");
+  await within(field("Model")).findByRole("option", { name: "GPT-5" });
+  fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
+  type(name, value);
+  const invalid = field(name);
+  const scroll = vi.spyOn(invalid, "scrollIntoView");
+  const review = within(editor()).getByRole("button", { name: "Review configuration" });
+  review.focus();
+  fireEvent.click(review);
+  await waitFor(() => expect(invalid).toHaveFocus());
+  expect(invalid).toHaveAttribute("aria-invalid", "true");
+  expect(scroll).toHaveBeenCalledWith({ block: "center" });
+  expect(api.bodies).toEqual([]);
+});
+
+// fails if: a model removed while the review is open sends focus to Name instead of back to the Model choice
+it("a model refused after confirmation returns to the Model field after the review closes", async () => {
+  renderEditor("/library/agents/new", {
+    "POST /api/agents": {
+      status: 400,
+      body: {
+        type: "about:blank",
+        title: "The model is not available",
+        status: 400,
+        code: "model_not_supported",
+        detail: "model: Choose one of the models offered.",
+      },
+    },
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  type("Name", "Atlas");
+  type("Instructions", "Be brief.");
+  await within(field("Model")).findByRole("option", { name: "GPT-5" });
+  fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
+  await waitFor(() => expect(field("Model")).toHaveFocus());
+  expect(field("Model")).toHaveAccessibleDescription("Choose one of the models offered.");
 });

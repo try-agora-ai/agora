@@ -207,3 +207,18 @@ it.each([true, false])(
     }
   },
 );
+
+// fails if: the connection warning disappears together with the form while the narrow Metis panel is open
+it("a narrow editor keeps its connection warning visible above the panel", () => {
+  applyAppStyles();
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 900 });
+  try {
+    render(<Editor openTab="Metis" banner="Reconnecting…" />);
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Reconnecting…");
+    expect(screen.getByRole("tabpanel", { name: "Metis" })).toBeVisible();
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  }
+});

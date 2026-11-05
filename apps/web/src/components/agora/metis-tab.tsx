@@ -173,7 +173,7 @@ export function MetisTab<S>({
   const section = useRef<HTMLElement>(null);
   const { turns, pending, error } = conversation;
   // Opened, the tab is ready to write to Metis: after the editor gave its title the focus, as an effect runs after it.
-  // On a narrow screen the panel is not shown; focusing what is not shown does nothing, and the title keeps it.
+  // Hiding the panel preserves this component and its composer; resizing never runs this initial focus again.
   useEffect(() => {
     section.current?.querySelector("textarea")?.focus();
   }, []);

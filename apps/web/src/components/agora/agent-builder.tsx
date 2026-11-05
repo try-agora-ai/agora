@@ -413,10 +413,19 @@ function BuilderForm({
     setCollectionsError(null);
   }
 
+  function focusField(key: AgentField | undefined) {
+    // Capability-only errors have no input: an empty match leaves the current focus unchanged.
+    document.querySelectorAll<HTMLElement>(`#agent-${key}`).forEach((input) => {
+      input.focus();
+      input.scrollIntoView({ block: "center" });
+    });
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (keepsUnavailable) {
       setErrors({ model: unavailableText });
+      focusField("model");
       return;
     }
     // The same rules the API applies, so a refused field never leaves the page. The Tools go only when they changed:
@@ -446,6 +455,8 @@ function BuilderForm({
       setToolsError(toolsIssue);
       setSkillsError(skillsIssue);
       setCollectionsError(collectionsIssue);
+      const first = FIELDS.find((key) => found[key] !== undefined);
+      focusField(first);
       return;
     }
     setReviewing(checked.data);
@@ -675,6 +686,7 @@ function BuilderForm({
       <FormDialog
         open={reviewing !== null}
         onClose={() => setReviewing(null)}
+        onCloseAutoFocus={() => focusField(FIELDS.find((key) => errors[key] !== undefined))}
         title={agent === null ? "Review agent" : "Review changes"}
         description={
           agent === null

@@ -10,6 +10,8 @@ import { DialogCloseButton, DialogSurface } from "./dialog-surface.tsx";
 type Props = {
   open: boolean;
   onClose: () => void;
+  /** A refused field can receive focus after the modal releases its focus scope. */
+  onCloseAutoFocus?: (event: Event) => void;
   title: string;
   description: string;
   submitLabel: string;
@@ -47,6 +49,7 @@ type Props = {
 export function FormDialog({
   open,
   onClose,
+  onCloseAutoFocus,
   title,
   description,
   submitLabel,
@@ -73,17 +76,18 @@ export function FormDialog({
     <Dialog open={open} onOpenChange={(next) => !next && !submitting && onClose()}>
       <DialogSurface
         size={size}
+        onCloseAutoFocus={onCloseAutoFocus}
         onPointerDownOutside={(event) => {
           if (dirty || submitting) event.preventDefault();
         }}
-        className={cn("gap-0", className)}
+        className={cn("max-h-[85dvh] grid-rows-[minmax(0,1fr)] gap-0 overflow-hidden", className)}
       >
-        <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+        <form onSubmit={submit} noValidate className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-5">
           <DialogHeader className="gap-1.5 pr-8">
             <DialogTitle className="text-base leading-6 font-semibold">{title}</DialogTitle>
             <DialogDescription className="leading-normal">{description}</DialogDescription>
           </DialogHeader>
-          {children}
+          <div className="min-h-0 overflow-y-auto">{children}</div>
           <div className="flex flex-col gap-4">
             <Separator />
             {(submitting || submitError !== null) && (

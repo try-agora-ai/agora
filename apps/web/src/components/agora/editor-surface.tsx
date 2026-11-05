@@ -96,13 +96,14 @@ export function EditorLayout({
           </Button>
         </DialogClose>
       </header>
+      <div className="px-7 pt-4 empty:hidden">{banner}</div>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_auto]">
         <div hidden={Boolean(tabs && panelOpen && !wide)} className="flex min-h-0 min-w-0 flex-col">
-          <div className="px-7 pt-4 empty:hidden">{banner}</div>
           {children}
         </div>
-        {tabs && panelOpen && (
+        {tabs && (
           <Tabs
+            hidden={!panelOpen}
             defaultValue={openTab ?? tabs[0].label}
             className="flex h-full min-h-0 min-w-0 gap-0 border-border lg:w-90 lg:border-l xl:w-100"
           >

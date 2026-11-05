@@ -439,3 +439,30 @@ it("a new agent saved while Metis is open opens on Summary", async () => {
   await waitFor(() => expect(window.location.pathname).toBe(EDIT_PATH));
   await waitFor(() => expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true"));
 });
+
+// fails if: crossing the panel breakpoint loses the selected tab or unsent text, or steals focus from the form
+it("resizing and folding the panel preserve Metis's unsent message and the form's focus", async () => {
+  const width = window.innerWidth;
+  try {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+    renderEditor(`${NEW_PATH}/scratch`);
+    await screen.findByRole("form", { name: "Create new agent" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Metis" }));
+    const composer = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(composer, { target: { value: "A question I am still writing" } });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 900 });
+    fireEvent(window, new Event("resize"));
+    field("Name").focus();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+    fireEvent(window, new Event("resize"));
+    expect(screen.getByRole("tab", { name: "Metis" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("A question I am still writing");
+    expect(field("Name")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Hide panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show panel" }));
+    expect(screen.getByRole("textbox", { name: "Message" })).toBe(composer);
+    expect(composer).toHaveValue("A question I am still writing");
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  }
+});
