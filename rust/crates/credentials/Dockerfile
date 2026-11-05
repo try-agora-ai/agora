@@ -7,7 +7,7 @@ WORKDIR /rust
 COPY . .
 # A target shared across checkouts can return another build's binary: source timestamps alone do not identify it
 # (#504). Keep each build's artifacts private through the copy. No cache mount either: not every builder accepts one
-# without an id of its own, and that id would tie this file to one provider (ADR-0097).
+# without an id of its own, and that id would tie this file to one provider (ADR-0099).
 RUN build_target=$(mktemp -d) \
     && cargo build --release --locked --target-dir "$build_target" -p agora-credentials --bin agora-credentials \
     && cp "$build_target/release/agora-credentials" /agora-credentials \

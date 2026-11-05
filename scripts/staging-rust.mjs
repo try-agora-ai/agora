@@ -1,4 +1,4 @@
-// Operates the Rust services of the staging environment (ADR-0097). A merge in rust/ reaches them through the provider's
+// Operates the Rust services of the staging environment (ADR-0099). A merge in rust/ reaches them through the provider's
 // GitHub trigger, like every other service; this script is for what that trigger does not do:
 //
 //   node scripts/staging-rust.mjs deploy <core|credentials> [commit]   upload one commit and wait for the final state
@@ -125,7 +125,7 @@ function listDeployments(service, limit) {
 
 /**
  * The upload keeps the rust/ prefix, the same shape as the repository: the watch pattern `rust/**` matches it, and the
- * service's root directory `rust` makes that folder the build context, as in a GitHub build (ADR-0097).
+ * service's root directory `rust` makes that folder the build context, as in a GitHub build (ADR-0099).
  */
 function upload(service, commit, message) {
   const dir = mkdtempSync(join(tmpdir(), "staging-rust-"));

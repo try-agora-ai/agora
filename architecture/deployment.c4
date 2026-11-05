@@ -82,10 +82,10 @@ deployment {
           description 'Workers no Temporal Cloud, sem domínio público; não dorme por causa do long-poll.'
         }
         core = instanceOf agora.core {
-          description 'HTTP privado na porta 3100, banco agora_core; embedder OpenAI. Dorme sem uso. Contexto de build rust/; gatilho do GitHub a ligar depois do merge da #600 (ADR-0097).'
+          description 'HTTP privado na porta 3100, banco agora_core; embedder OpenAI. Dorme sem uso. Contexto de build rust/; gatilho do GitHub a ligar depois do merge da #600 (ADR-0099).'
         }
         credentials = instanceOf agora.oauth {
-          description 'Cofre privado na porta 3200, banco agora_credentials, chave do ambiente (ADR-0043). Dorme sem uso. Contexto de build rust/; gatilho do GitHub a ligar depois do merge da #600 (ADR-0097).'
+          description 'Cofre privado na porta 3200, banco agora_credentials, chave do ambiente (ADR-0043). Dorme sem uso. Contexto de build rust/; gatilho do GitHub a ligar depois do merge da #600 (ADR-0099).'
         }
         connectors = instanceOf agora.connectors {
           description 'HTTP privado na porta 3300, banco agora_connectors; workers connectors, connectors-roots e upsert-queue no Temporal Cloud, numa conexão só. Não dorme por causa do long-poll.'

@@ -1,4 +1,4 @@
-# ADR-0097: Core e Credentials chegam ao staging pelo mesmo gatilho do GitHub dos outros serviços
+# ADR-0099: Core e Credentials chegam ao staging pelo mesmo gatilho do GitHub dos outros serviços
 
 Status: proposta
 Data: 2026-11-05
