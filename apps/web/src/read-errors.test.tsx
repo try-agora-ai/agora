@@ -19,7 +19,7 @@ it("the app opening retries its failed reading without leaving the page", async 
   expect(await screen.findByRole("alert")).toHaveTextContent(MESSAGE);
   expect(screen.getByRole("heading", { name: "Agora" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByRole("heading", { name: "Work" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
   expect(screen.queryByRole("alert")).toBeNull();
   expect(api.api.requests.filter((call) => call === "GET /api/me")).toHaveLength(2);
   expect(api.visited).toEqual([]);
@@ -31,11 +31,9 @@ it("the Rooms list retries only its failed reading", async () => {
   await screen.findByRole("alert");
   const before = api.api.requests.length;
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByRole("heading", { name: "No Rooms yet" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
   expect(screen.queryByRole("alert")).toBeNull();
-  // #647: the agents are read by the "No Rooms yet" that the list brings, not by the retry.
-  // #819: read by an effect of that screen, which can run after the heading is found.
-  await waitFor(() => expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms", "GET /api/agents"]));
+  await waitFor(() => expect(api.api.requests.slice(before)).toEqual(["GET /api/rooms"]));
   expect(api.visited).toEqual([]);
 });
 
@@ -356,6 +354,6 @@ it("the Rooms retry stays disabled while a newer focus reading is pending", asyn
     fresh.resolve(NO_ROOMS);
     await fresh.promise;
   });
-  await screen.findByRole("heading", { name: "No Rooms yet" });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
   expect(screen.queryByRole("alert")).toBeNull();
 });

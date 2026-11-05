@@ -1,12 +1,11 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "@/lib/api.ts";
-import { rememberLastRoom } from "@/lib/last-room.ts";
 import { fakeApiFetch } from "@/testing/fake-api.ts";
 import { fakeRealtime } from "@/testing/fake-event-source.ts";
 import { renderApp } from "@/testing/render-app.tsx";
 import { openSidebarArea } from "@/testing/sidebar-area.ts";
-import { NO_EVENTS, ROOM_A, ROOM_B, ROOMS, roomDetail, SIGNED_IN, USER, WORKSPACE } from "@/testing/web-fixtures.ts";
+import { NO_EVENTS, ROOM_A, ROOM_B, ROOMS, roomDetail, SIGNED_IN } from "@/testing/web-fixtures.ts";
 import App from "./App.tsx";
 
 // fails if: the initial Room and its events wait for Work to mount, after its chunk finishes downloading.
@@ -37,46 +36,6 @@ it("starts the initial Room and events before rendering Work", async () => {
   expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}/events`)).toHaveLength(1);
 });
 
-// fails if: opening Manage speculatively reads the Room remembered for Work.
-it("opening Manage never requests the remembered Room", async () => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_A.id);
-  const { api } = renderApp(
-    {
-      "/api/me": SIGNED_IN,
-      "/api/members": { status: 200, body: { members: [], invites: [] } },
-    },
-    "/manage/people",
-  );
-  await screen.findByRole("heading", { name: "People", level: 1 });
-  // #474: Manage is in Work's shell, which reads the list of Rooms; never the Room remembered.
-  expect(api.requests).toContain("GET /api/members");
-  expect(api.requests.filter((request) => request.startsWith(`GET /api/rooms/${ROOM_A.id}`))).toEqual([]);
-});
-
-// fails if: coming back to Work does not start the Room remembered with the session, before Work reads its list
-// (#470), or a page of Library starts it though it opens no Room (#474)
-it.each([
-  ["/", true],
-  ["/library/agents", false],
-])("opening %s starts the remembered Room with the session: %s", async (path, starts) => {
-  rememberLastRoom(USER.id, WORKSPACE.id, ROOM_A.id);
-  const { api } = renderApp(
-    {
-      "/api/me": SIGNED_IN,
-      "/api/rooms": ROOMS,
-      "/api/agents": { status: 200, body: { agents: [], canCreate: true } },
-      [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
-      [`/api/rooms/${ROOM_A.id}/events`]: NO_EVENTS,
-    },
-    path,
-  );
-  await waitFor(() => expect(api.requests).toContain("GET /api/rooms"));
-
-  const room = api.requests.indexOf(`GET /api/rooms/${ROOM_A.id}`);
-  if (starts) expect(room).toBeLessThan(api.requests.indexOf("GET /api/rooms"));
-  else expect(room).toBe(-1);
-});
-
 // fails if: leaving Work only cancels reads started there, leaving the startup history alive under Manage.
 it("leaving Work cancels the initial history even while it is pending", async () => {
   const held = Promise.withResolvers<never>();
@@ -97,8 +56,8 @@ it("leaving Work cancels the initial history even while it is pending", async ()
   expect(api.signals[index]?.aborted).toBe(true);
 });
 
-// fails if: returning from Manage reuses the initial opening's cancelled snapshot instead of checking access again.
-it("returning to Work reads the initial Room again", async () => {
+// fails if: returning from Manage reopens the Room, instead of Work's home (founder's decision of 2026-11-05).
+it("returning to Work leads to its home, without reading the Room again", async () => {
   const { api } = renderApp(
     {
       "/api/me": SIGNED_IN,
@@ -116,9 +75,9 @@ it("returning to Work reads the initial Room again", async () => {
   await openSidebarArea("Manage");
   await screen.findByRole("heading", { name: "People", level: 1 });
   await openSidebarArea("Work");
-  await waitFor(() => expect(screen.queryByRole("heading", { name: "Choose a Room" })).not.toBeNull());
-  expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}`)).toHaveLength(2);
-  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+  expect(api.requests.filter((request) => request === `GET /api/rooms/${ROOM_A.id}`)).toHaveLength(1);
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Ask Metis…");
 });
 
 // fails if: changing the address during startup consumes another Room's snapshot or leaves its reads alive.

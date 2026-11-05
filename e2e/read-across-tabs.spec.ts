@@ -27,7 +27,7 @@ test("reading a mention in one tab clears the other tab's marker when it regains
       signIn(browser, "Igor Santos", contexts),
       signIn(browser, "Julia Reis", contexts),
     ]);
-    await igor.getByRole("main").getByRole("button", { name: "New room" }).click();
+    await igor.getByRole("navigation", { name: "Sidebar" }).getByRole("button", { name: "New Room" }).click();
     const dialog = igor.getByRole("dialog", { name: "New room" });
     await dialog.getByRole("textbox", { name: "Name" }).fill(`QA read marker ${crypto.randomUUID().slice(0, 8)}`);
     await dialog.getByRole("button", { name: "Create room" }).click();

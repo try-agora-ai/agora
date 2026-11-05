@@ -12,6 +12,8 @@ type Props = {
   member: boolean;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
+  /** ADR-0086: a conversation of the personal chat: its title alone in the header, and the composer asks Metis. */
+  personal?: boolean;
 };
 
 /**
@@ -22,11 +24,21 @@ type Props = {
  * hidden from assistive technology, as the skeleton before it, since the Room's settings, its access period (#3, P5),
  * who can be mentioned and the focus in the composer (#108) come with the Room's reading.
  */
-export function RoomShell({ roomName, since, member, banner }: Props) {
+export function RoomShell({ roomName, since, member, banner, personal = false }: Props) {
   return (
     <div inert aria-hidden className="flex h-svh">
       <div className="flex h-svh min-w-0 flex-1 flex-col gap-5 px-4 pt-4 pb-5 sm:px-6 [&>:not(header)]:mx-auto [&>:not(header)]:w-full [&>:not(header)]:max-w-190">
-        <WorkHeader context="Room" title={roomName} online={[]} settingsOpen={false} toggleSettings={() => undefined} />
+        {personal ? (
+          <WorkHeader context="Work" title={roomName} />
+        ) : (
+          <WorkHeader
+            context="Room"
+            title={roomName}
+            online={[]}
+            settingsOpen={false}
+            toggleSettings={() => undefined}
+          />
+        )}
         {banner}
         <section
           aria-label="Conversation"
@@ -43,7 +55,9 @@ export function RoomShell({ roomName, since, member, banner }: Props) {
               data-slot="composer"
               className="flex h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4"
             >
-              <p className="min-h-0 flex-1 text-sm leading-normal text-muted-foreground">{`Message ${roomName}…`}</p>
+              <p className="min-h-0 flex-1 text-sm leading-normal text-muted-foreground">
+                {personal ? "Ask Metis…" : `Message ${roomName}…`}
+              </p>
               <div className="flex h-9 items-center justify-between gap-3">
                 <span className="flex size-8 items-center justify-center text-muted-foreground">
                   <AtSign className="size-5" />
