@@ -46,7 +46,7 @@ export async function listReplyRuns(
       : [],
   );
   const runs = await findPostedRuns(deps.db, auth, input.roomId, replies);
-  const canSeeRun = canSeeRuns(auth);
+  const canSeeRun = canSeeRuns(auth, access.value);
   const calls = await listToolCalls(
     deps.db,
     auth,

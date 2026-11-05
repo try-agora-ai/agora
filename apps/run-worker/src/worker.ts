@@ -77,7 +77,7 @@ export function createRunWorker(options: RunWorkerOptions): Promise<Worker> {
     taskQueue: RUN_TASK_QUEUE,
     activities: {
       ...createActivities(
-        { ...options.deps, agentRuntime: tracedAgentRuntime(options.deps.agentRuntime) },
+        { ...options.deps, agentRuntime: tracedAgentRuntime(options.deps.agentRuntime), agoraHelp: readAgoraHelp() },
         options.settings,
       ),
       // #386: the run's wait for an approval and its action.

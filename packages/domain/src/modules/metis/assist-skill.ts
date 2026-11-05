@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { listSupportedModels } from "../agents/index.ts";
 import { listSkillMetisTools } from "../library/index.ts";
-import { type AssistError, askLogOf, askModel, conversation, countAsk, METIS_SKILLS } from "./ask-metis.ts";
+import { type AssistError, askLogOf, askModel, conversation, countAsk, metisSkills } from "./ask-metis.ts";
 
 // #764, ADR-0083: the API's half of Metis in the Skill's editor, as in the agent's (#761): Metis sees the Tools the
 // person may choose, suggests and never saves; the server drops every id of a suggestion outside the person's list.
@@ -93,7 +93,7 @@ export async function assistSkill(
   const list = tools.map((tool) => ({ id: toPublicId("tool", tool.id), name: tool.name }));
   const answer = await askModel(deps, auth, log, {
     model: model?.id,
-    systemPrompt: `${INSTRUCTIONS}\n\n${METIS_SKILLS}\n\nThe person's Tools: ${JSON.stringify(list)}`,
+    systemPrompt: `${INSTRUCTIONS}\n\n${metisSkills()}\n\nThe person's Tools: ${JSON.stringify(list)}`,
     messages: [draftMessage(input.draft), ...conversation(input.messages)],
   });
   if (!answer.ok) return answer;

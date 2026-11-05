@@ -2,7 +2,8 @@ import { StoredAgentAssist } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AgentAssistAsk } from "../../ports/agent-assistant.ts";
 import type { AgentRuntime } from "../../ports/agent-runtime.ts";
-import { type AgoraHelpPages, agoraHelpTool } from "./agora-help.ts";
+import type { AgoraHelpPages } from "./agora-help.ts";
+import { METIS_PLATFORM_SKILLS } from "./platform-skills.ts";
 
 // #761, ADR-0083: the Run Worker's half of Metis in the agent's editor, as the draft's rewrite (ADR-0084): the ask and
 // the answer pass by Valkey under ids, for a short time; neither goes to Temporal's history nor to a log.
@@ -50,7 +51,7 @@ export async function writeAgentAssist(
       // The ceiling holds for the reply too: a call that wrote past it ends the reply there, with no answer.
       afterModelCall: (usage) => usage.outputTokens <= MAX_OUTPUT_TOKENS,
       // #766: Metis has the tool of its "Agora help" Skill, and reads the guide in a few calls at most.
-      tools: [agoraHelpTool(deps.agoraHelp)],
+      tools: METIS_PLATFORM_SKILLS.flatMap(({ tools }) => tools(deps.agoraHelp)),
       mayCallModelAgain: () => ++calls <= MAX_MODEL_CALLS,
       onProgress: () => undefined,
     });

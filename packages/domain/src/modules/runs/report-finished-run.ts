@@ -1,8 +1,7 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import type { RunOutcome } from "./runs.repo.ts";
-import { findWorkspaceRun, sumWorkspaceRuns } from "./workspace-runs.repo.ts";
+import { findRunReport, type RunOutcome, sumRunCost } from "./runs.repo.ts";
 
 /** What the metrics count of a finished run (#22): ids, state and what it spent; never anything of the conversation. */
 export type FinishedRunReport = {
@@ -32,7 +31,7 @@ export async function reportFinishedRun(
   auth: AuthContext,
   input: { runId: string; dailyCostAlertMicroUsd: number },
 ): Promise<FinishedRunReport | undefined> {
-  const run = await findWorkspaceRun(deps.db, auth, input.runId);
+  const run = await findRunReport(deps.db, auth, input.runId);
   if (!run || run.finishedAt === null) return undefined;
   if (run.status === "queued" || run.status === "working" || run.status === "awaiting_approval") return undefined;
   const workspaceId = toPublicId("workspace", auth.workspaceId);
@@ -61,7 +60,7 @@ async function alertOnDailyCost(
   const now = deps.clock.now();
   const from = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS);
   const to = new Date(from.getTime() + DAY_MS);
-  const { costMicroUsd } = await sumWorkspaceRuns(deps.db, auth, { from, to });
+  const costMicroUsd = await sumRunCost(deps.db, auth, { from, to });
   if (costMicroUsd < thresholdMicroUsd) return;
   const day = from.toISOString().slice(0, 10);
   // The first to add the workspace to the day's set raises the alert; the set lasts a day past its own.

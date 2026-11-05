@@ -8,8 +8,10 @@ import {
   RoomEvent,
   RoomEventsResponse,
   RoomListResponse,
+  toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
+import { changeRunState, endRunWithoutReply } from "@agora/domain";
 import { holdingWorkspace, joinWorkspace, makeTestDeps, signIn, startAndWait } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -85,14 +87,17 @@ it("the owner creates, lists, opens, writes in, renames and deletes a conversati
   const message = await send(app, bea, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "Hi" });
   expect((await expectJson(message, 201, RoomEvent)).seq).toBe(1);
   const events = await expectJson(await app.request(`/rooms/${id}/events`, { headers: bea }), 200, RoomEventsResponse);
-  expect(events.events.map((event) => event.seq)).toEqual([1]);
+  expect(events.events.map((event) => [event.seq, event.type])).toEqual([
+    [1, "message.posted"],
+    [2, "run.state_changed"],
+  ]);
 
   const opened = await expectJson(
     await app.request(`/conversations/${id}`, { headers: bea }),
     200,
     ConversationResponse,
   );
-  expect(opened).toMatchObject({ id, title: null, lastSeq: 1 });
+  expect(opened).toMatchObject({ id, title: null, lastSeq: 2 });
   const renamed = await send(app, bea, "PATCH", `/conversations/${id}`, { title: "  Launch  " });
   expect(await expectJson(renamed, 200, ConversationSummary)).toMatchObject({ id, title: "Launch" });
   const invalid = await send(app, bea, "PATCH", `/conversations/${id}`, { title: "" });
@@ -143,7 +148,7 @@ it("an Owner and another workspace get 404 on every route of someone's conversat
   expect(all.status).toBe(200);
   expect(await all.text()).not.toContain(id);
   const stillThere = await app.request(`/conversations/${id}`, { headers: bea });
-  expect(await expectJson(stillThere, 200, ConversationResponse)).toMatchObject({ title: "Private", lastSeq: 1 });
+  expect(await expectJson(stillThere, 200, ConversationResponse)).toMatchObject({ title: "Private", lastSeq: 2 });
 
   // Pages: the cursor the list gives brings the next one.
   await send(app, bea, "POST", "/conversations", { title: "Second" });
@@ -180,4 +185,125 @@ it("a person removed from the workspace while creating a conversation gets 401",
     code: "unauthorized",
     title: "Sign in to continue",
   });
+});
+
+// fails if: the 101st personal message is stored or queued, a resend spends quota, or a different person/workspace shares it
+it("100 personal messages per minute share a person's quota across conversations, with an idempotent resend", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, bea, outsider } = await scenario(app, deps);
+  const first = await expectJson(await send(app, bea, "POST", "/conversations", {}), 201, ConversationSummary);
+  const second = await expectJson(await send(app, bea, "POST", "/conversations", {}), 201, ConversationSummary);
+  const firstEventId = nextEventId();
+  await expectJson(
+    await send(app, bea, "POST", `/rooms/${first.id}/messages`, {
+      eventId: firstEventId,
+      text: "private limit question",
+    }),
+    201,
+    RoomEvent,
+  );
+  for (let i = 1; i < 100; i++) {
+    await expectJson(
+      await send(app, bea, "POST", `/rooms/${i % 2 ? first.id : second.id}/messages`, {
+        eventId: nextEventId(),
+        text: "private limit question",
+      }),
+      201,
+      RoomEvent,
+    );
+  }
+  const before = await expectJson(
+    await app.request(`/conversations/${second.id}`, { headers: bea }),
+    200,
+    ConversationResponse,
+  );
+  const refused = await send(app, bea, "POST", `/rooms/${second.id}/messages`, {
+    eventId: nextEventId(),
+    text: "private refused question",
+  });
+  const problem = await expectJson(refused, 429, Problem);
+  expect(problem).toMatchObject({
+    code: "rate_limited",
+    title: "Too many messages",
+    detail: "Send up to 100 personal messages per minute.",
+  });
+  expect(Number(refused.headers.get("Retry-After"))).toBeGreaterThan(0);
+  expect(Number(refused.headers.get("Retry-After"))).toBeLessThanOrEqual(60);
+  // ADR-0097: one run at work per conversation; the others wait for it. The refused message counts for nothing.
+  expect(deps.runLauncher.launched).toHaveLength(2);
+  const after = await expectJson(
+    await app.request(`/conversations/${second.id}`, { headers: bea }),
+    200,
+    ConversationResponse,
+  );
+  expect(after.lastSeq).toBe(before.lastSeq);
+  await expectJson(
+    await send(app, bea, "POST", `/rooms/${first.id}/messages`, {
+      eventId: firstEventId,
+      text: "private limit question",
+    }),
+    200,
+    RoomEvent,
+  );
+  for (const session of [owner, outsider]) {
+    const own = await expectJson(await send(app, session, "POST", "/conversations", {}), 201, ConversationSummary);
+    await expectJson(
+      await send(app, session, "POST", `/rooms/${own.id}/messages`, { eventId: nextEventId(), text: "my own quota" }),
+      201,
+      RoomEvent,
+    );
+    expect(
+      (await send(app, session, "POST", `/rooms/${first.id}/messages`, { eventId: nextEventId(), text: "intrude" }))
+        .status,
+    ).toBe(404);
+  }
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("private limit question");
+  expect(JSON.stringify(deps.logger.lines)).not.toContain("private refused question");
+});
+
+// fails if: no model creates a broken conversation run, or Try again reports success without an available model
+it("Metis reports an unavailable model without persisting the message or a retry", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, bea, outsider } = await scenario(app, deps);
+  const conversation = await expectJson(await send(app, bea, "POST", "/conversations", {}), 201, ConversationSummary);
+  const models = deps.modelProviders;
+  deps.modelProviders = [];
+  const unavailable = await send(app, bea, "POST", `/rooms/${conversation.id}/messages`, {
+    eventId: nextEventId(),
+    text: "Hi",
+  });
+  expect(await expectJson(unavailable, 503, Problem)).toMatchObject({
+    code: "agent_assist_unavailable",
+    title: "Metis unavailable",
+    detail: "No model is available for Metis in this workspace. Try again when a model is available.",
+  });
+  expect(deps.runLauncher.launched).toEqual([]);
+  const empty = await expectJson(
+    await app.request(`/rooms/${conversation.id}/events`, { headers: bea }),
+    200,
+    RoomEventsResponse,
+  );
+  expect(empty.events).toEqual([]);
+  deps.modelProviders = models;
+  await expectJson(
+    await send(app, bea, "POST", `/rooms/${conversation.id}/messages`, { eventId: nextEventId(), text: "Hi again" }),
+    201,
+    RoomEvent,
+  );
+  const request = deps.runLauncher.launched[0];
+  if (!request) throw new Error("No run");
+  const auth = { userId: request.requestedBy, workspaceId: request.workspaceId, role: request.role };
+  await changeRunState(deps, auth, { runId: request.runId, status: "working" });
+  await endRunWithoutReply(deps, auth, { runId: request.runId, outcome: "model_unavailable" });
+  deps.modelProviders = [];
+  const retryPath = `/rooms/${conversation.id}/runs/${toPublicId("run", request.runId)}/retry`;
+  expect(await expectJson(await send(app, bea, "POST", retryPath), 503, Problem)).toMatchObject({
+    code: "agent_assist_unavailable",
+    title: "Metis unavailable",
+    detail: "No model is available for Metis in this workspace. Try again when a model is available.",
+  });
+  expect(deps.runLauncher.launched).toHaveLength(1);
+  for (const other of [owner, outsider]) expect((await send(app, other, "POST", retryPath)).status).toBe(404);
 });
