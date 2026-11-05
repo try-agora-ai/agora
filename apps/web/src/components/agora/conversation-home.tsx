@@ -84,7 +84,7 @@ export function ConversationHome({ client, user, banner, failureText, onSignedOu
       {banner}
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto py-4 [justify-content:safe_center]">
         <div className="flex w-full max-w-190 flex-col gap-6">
-          <h1 className="text-center text-2xl leading-normal font-semibold break-words max-md:pl-5">
+          <h1 className="text-center text-26 leading-normal font-semibold break-words">
             {`What are we working on, ${firstName}?`}
           </h1>
           <Composer

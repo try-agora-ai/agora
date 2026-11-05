@@ -124,7 +124,7 @@ export function ConversationList({ history, selectedId, onOpen, onDeleted }: Pro
                 actionRoom
               >
                 {/* Over the end of the link; shown with the row, and always on a touch screen, which has no hover. */}
-                <div className="absolute top-0.5 right-0.5 opacity-0 group-hover/menu-item:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 [@media(pointer:coarse)]:opacity-100">
+                <div className="absolute top-1 right-1 opacity-0 group-hover/menu-item:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 [@media(pointer:coarse)]:opacity-100">
                   <RowMenu
                     label={title}
                     open={menuOf === conversation.id}
