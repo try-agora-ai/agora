@@ -8,10 +8,6 @@ import { ciPlan, fullPlan, packageChange, phaseLimit, touchesCompose } from "./c
 const root = fileURLToPath(new URL("../", import.meta.url));
 const plan = (files, baseVersion = () => undefined) => ciPlan(files, root, baseVersion);
 const names = (files, baseVersion) => plan(files, baseVersion).map(({ name }) => name);
-const e2eOf = (files) =>
-  plan(files)
-    .find(({ name }) => name === "e2e")
-    ?.command.slice(3) ?? [];
 const ALWAYS = ["install", "audit", "static", "typecheck", "test:scripts", "test:mutation:changed"];
 const has = (files, ...expected) => {
   const selected = names(files);
@@ -24,6 +20,26 @@ const lacks = (files, ...unexpected) => {
 const HEAVY = ["build", "images", "e2e", "rust", "architecture"];
 const MAP = JSON.parse(readFileSync(new URL("../e2e/spec-map.json", import.meta.url), "utf8"));
 const SMOKE = MAP.smoke;
+
+// fails if: a path-selected PR still executes journeys while the dedicated CI server is not ready (#842, ADR-0092)
+test('path plans omit e2e: founder decision "vamo tirar a necessidade de fazer e2e toda hora" (#842)', () => {
+  for (const files of [
+    ["apps/web/src/App.tsx"],
+    ["apps/api/src/deps.ts"],
+    ["packages/domain/src/modules/policy/can-read-room.ts"],
+    ["rust/crates/core/src/index.rs"],
+    ["e2e/permissoes-e-gate.spec.ts"],
+    ["e2e/support/linear-tool.ts"],
+    ["e2e/global-setup.ts"],
+    ["bun.lock"],
+    ["compose.yaml"],
+    ["new/x"],
+    [],
+  ]) {
+    lacks(files, "e2e");
+  }
+  assert.deepEqual(fullPlan(root).find(({ name }) => name === "e2e")?.command, ["bun", "run", "test:e2e"]);
+});
 
 // fails if: a pull request can skip a step that catches what it did not touch: lint of an untouched file (#743), a
 // script test broken by the web (#722)
@@ -42,36 +58,24 @@ test("a documents-only diff takes the light path", () => {
   assert.deepEqual(names(["docs/REVIEW.md", "README.md", "apps/web/AGENTS.md", "plans/x.md"]), ALWAYS);
 });
 
-// fails if: the link of #740 is lost: the agent's editor changed, tools-and-agents stopped working, and nothing ran it
-// until the nightly run found it (#823)
-test("the agent's editor and catalog reach the journeys that walk through them", () => {
-  for (const file of [
-    "apps/web/src/components/agora/agent-builder.tsx",
-    "apps/web/src/components/agora/capabilities-block.tsx",
-    "apps/web/src/components/agora/catalog-dialog.tsx",
-    "apps/web/src/components/agora/add-tool-dialog.tsx",
-  ]) {
-    const specs = e2eOf([file]);
-    assert.ok(specs.includes("tools-and-agents.spec.ts"), `${file}: ${specs}`);
-    assert.ok(specs.includes("library-na-room.spec.ts"), `${file}: ${specs}`);
-  }
-});
-
-// fails if: a change in the app does not reach the smoke journeys (#742 broke room-viva, fixed by #746)
-test("a change in the app runs the smoke journeys and its build, and not the images", () => {
+// fails if: suspending e2e also removes runtime builds or starts building images for every source change
+test("runtime changes keep their build and package tests without e2e", () => {
   for (const file of ["apps/web/src/App.tsx", "apps/api/src/deps.ts", "packages/domain/src/x.ts", "rust/x.rs"]) {
-    for (const spec of SMOKE) assert.ok(e2eOf([file]).includes(spec), `${file} must run ${spec}`);
     has([file], "build");
-    lacks([file], "images");
+    lacks([file], "e2e", "images");
   }
   has(["rust/crates/core/src/index.rs"], "rust");
-  assert.ok(e2eOf(["rust/crates/core/src/index.rs"]).includes("library-na-room.spec.ts"));
-});
-
-// fails if: a file with no area runs the whole set, which is the cost this map exists to avoid
-test("a file with no area runs only the smoke journeys", () => {
-  assert.deepEqual(e2eOf(["apps/web/src/lib/format-date.ts"]), [...SMOKE].sort());
-  assert.ok(e2eOf(["apps/web/src/lib/format-date.ts"]).length <= 2, "the smoke set stays small");
+  assert.deepEqual(names(["apps/web/src/App.tsx"]), [
+    "install",
+    "audit",
+    "static",
+    "typecheck",
+    "test:scripts",
+    "test apps/web",
+    "test:mutation:changed",
+    "build",
+    "check:bundle",
+  ]);
 });
 
 // fails if: the map and the journeys drift apart: a spec nobody selects runs only at night, and a name that no longer
@@ -118,64 +122,61 @@ test("a change selects the tests of everything that depends on it, transitively"
 
 // fails if: every Markdown file counts as a document: the worker's usage guide is what the app answers from (#779, #795)
 test("Markdown the app ships is not a document", () => {
-  has(["apps/run-worker/help/agents.md"], "test apps/run-worker", "e2e");
-  has(["apps/run-worker/help/README.md"], "test apps/run-worker", "e2e");
+  has(["apps/run-worker/help/agents.md"], "test apps/run-worker", "build");
+  has(["apps/run-worker/help/README.md"], "test apps/run-worker", "build");
   has(["packages/domain/src/prompts/system.md"], "test packages/domain");
 });
 
-// fails if: a path no rule knows is treated as harmless, or an empty diff as nothing to do
-test("a path no rule knows runs every package's tests; an empty diff runs everything", () => {
+// fails if: unknown paths or empty diffs lose any checks besides e2e (#842, ADR-0092)
+test("unknown paths and empty diffs keep broad checks without e2e", () => {
   const workspaceTests = fullPlan(root)
     .map(({ name }) => name)
     .filter((name) => name.startsWith("test "));
   for (const file of ["tests/global-setup.ts", ".env.example", "new/x"]) {
     has([file], ...workspaceTests, "rust", "build");
     lacks([file], "images");
-    assert.deepEqual(e2eOf([file]), [...SMOKE].sort());
+    lacks([file], "e2e");
   }
   assert.deepEqual(
     names([]),
-    fullPlan(root).map(({ name }) => name),
+    fullPlan(root)
+      .filter(({ name }) => name !== "e2e")
+      .map(({ name }) => name),
   );
-  has([], ...HEAVY, ...ALWAYS, "check:bundle", "test apps/web", "test packages/telemetry");
-  assert.deepEqual(e2eOf([]), [], "the whole set takes no spec names");
+  has(
+    [],
+    "build",
+    "images",
+    "rust",
+    "architecture",
+    ...ALWAYS,
+    "check:bundle",
+    "test apps/web",
+    "test packages/telemetry",
+  );
+  lacks([], "e2e");
 });
 
-// fails if: a change limited to tests pays for the journeys, or to a spec for the others
+// fails if: package tests lose their own suite, or changed specs still execute journeys (#842, ADR-0092)
 test("tests select only what they exercise", () => {
   const webTest = names(["apps/web/src/App.test.tsx"]);
   assert.ok(webTest.includes("test apps/web"));
   lacks(["apps/web/src/App.test.tsx"], ...HEAVY);
   lacks(["apps/api/src/x.int.test.ts"], "test apps/web");
-  assert.deepEqual(e2eOf(["e2e/room-switch.spec.ts"]), ["room-switch.spec.ts"]);
-  lacks(["e2e/room-switch.spec.ts"], "build", "images");
+  assert.deepEqual(names(["e2e/room-switch.spec.ts"]), ALWAYS);
   lacks(["e2e/gone-long-ago.spec.ts"], "e2e");
 });
 
-// fails if: selecting the permissions journey leaves out the Library journey that connects its sources
-// (#839 failed with "No connections yet" when the path-selected plan omitted that prerequisite)
-test("the permissions journey includes the Library journey that connects its sources", () => {
-  assert.deepEqual(e2eOf(["e2e/permissoes-e-gate.spec.ts"]), ["library-na-room.spec.ts", "permissoes-e-gate.spec.ts"]);
+// fails if: a changed journey or helper resumes e2e before dedicated CI is ready (#842, ADR-0092)
+test("permission journeys and shared helpers keep only the always-run checks", () => {
   for (const files of [
-    ["packages/domain/src/modules/policy/can-read-room.ts"],
+    ["e2e/permissoes-e-gate.spec.ts"],
     ["e2e/permissoes-e-gate.spec.ts", "e2e/library-na-room.spec.ts"],
-  ]) {
-    const specs = e2eOf(files);
-    assert.ok(specs.includes("permissoes-e-gate.spec.ts"));
-    assert.equal(specs.filter((spec) => spec === "library-na-room.spec.ts").length, 1);
-    assert.ok(specs.indexOf("library-na-room.spec.ts") < specs.indexOf("permissoes-e-gate.spec.ts"));
-  }
-});
-
-// fails if: a shared helper runs journeys that do not use it, or misses one that does, also through another helper
-test("a helper selects the journeys that import it", () => {
-  const specs = e2eOf(["e2e/support/linear-tool.ts"]);
-  assert.ok(specs.includes("tools-and-agents.spec.ts"), `${specs}`);
-  assert.ok(specs.includes("tools-in-an-archived-room.spec.ts"), `${specs}`);
-  assert.ok(!specs.includes("sign-in-page.spec.ts"), `${specs}`);
-  const everyone = e2eOf(["e2e/support/config.ts"]);
-  assert.ok(everyone.length > specs.length, "imported by other helpers");
-  assert.deepEqual(e2eOf(["e2e/global-setup.ts"]), [...SMOKE].sort());
+    ["e2e/support/linear-tool.ts"],
+    ["e2e/support/config.ts"],
+    ["e2e/global-setup.ts"],
+  ])
+    assert.deepEqual(names(files), ALWAYS);
 });
 
 // fails if: images run for what cannot change how they build, or not for what can
@@ -192,7 +193,8 @@ test("images follow what builds them", () => {
   has(["apps/web/nginx.conf.template"], "images");
   has(["scripts/copy-package-closure.mjs"], "images");
   for (const file of ["bun.lock", "compose.yaml", "docker/postgres/init.sql"]) {
-    has([file], "images", "e2e", "test apps/web", "test packages/domain");
+    has([file], "images", "test apps/web", "test packages/domain");
+    lacks([file], "e2e");
   }
   assert.ok(
     fullPlan(root).some(({ name }) => name === "images"),
@@ -230,7 +232,7 @@ test("package.json is judged by what changed in it", () => {
     return JSON.stringify({ ...pkg, dependencies: { ...pkg.dependencies, gone: "1" } });
   };
   const production = names(["apps/web/package.json"], depChanged);
-  assert.ok(production.includes("images") && production.includes("e2e") && production.includes("test apps/web"));
+  assert.ok(production.includes("images") && !production.includes("e2e") && production.includes("test apps/web"));
   assert.ok(!production.includes("test apps/api"));
   const devChanged = (path) => {
     const pkg = JSON.parse(same(path));

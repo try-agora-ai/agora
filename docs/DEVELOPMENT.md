@@ -38,7 +38,7 @@ O [ADR-0087](adr/0087-portoes-em-git-hook-e-guarda-compartilhada-entre-harnesses
 
 ## Validação do diff
 
-Enquanto trabalha, e antes de entregar a branch, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo> --before-review`. O flag dispensa só a revisão independente, que o CI local confere sem ele. Em issue M ou G, o plano é comentado na issue antes do código, e o check confere. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados. Mudança apenas em documentação não seleciona testes de pacote.
+Enquanto trabalha, e antes de entregar a branch, conclua `bun install --frozen-lockfile`, `bun run verify:changed` e `bun run check:pr <arquivo> --before-review`. O flag dispensa só a revisão independente, que o CI local confere sem ele. Em issue M ou G, o plano é comentado na issue antes do código, e o check confere. Registre comandos e resultados na descrição. O histórico publicado fica como está: corrija com um commit novo e envie com `git push` simples, sem rebase, amend nem `--force` numa branch já enviada. `verify:changed` compara com `origin/development`, incluindo alterações não commitadas e arquivos novos, e seleciona os checks e testes afetados, sem executar e2e enquanto não houver servidor dedicado de CI ([ADR-0092](adr/0092-e2e-nightly-only-until-dedicated-ci.md), #842). Mudança apenas em documentação não seleciona testes de pacote.
 
 O teste de mutação do diff e sua prova seguem o [ADR-0075](adr/0075-diff-mutation-testing.md) e [REVIEW.md](REVIEW.md). Use a ferramenta atual em vez de repetir manualmente um procedimento antigo. Quando os testes do plano levam mais de 5 minutos antes do primeiro mutante, o comando para com "the initial test run … did not end"; dê mais tempo com `bun run test:mutation:changed --dry-run-timeout-minutes <minutos>`, dentro do limite total de 10 minutos.
 
@@ -50,18 +50,18 @@ O caminho único de publicar é `bun run publish:pr <branch> <arquivo-da-descri�
 
 | Sempre roda | Conforme o diff |
 | --- | --- |
-| Instalação, auditoria, checks estáticos com lint inteiro, typecheck inteiro, `test:scripts`, mutação do diff, formato do pull request | Testes do pacote alterado e dos que dependem dele; build; orçamento do bundle da web; e2e do mapa; imagens; Rust; modelo de arquitetura |
+| Instalação, auditoria, checks estáticos com lint inteiro, typecheck inteiro, `test:scripts`, mutação do diff, formato do pull request | Testes do pacote alterado e dos que dependem dele; build; orçamento do bundle da web; imagens; Rust; modelo de arquitetura |
 
 As regras estão em `scripts/ci-plan.mjs`:
 
 - **Só documentos:** só a primeira coluna.
-- **Teste alterado:** só os testes do pacote. **Spec alterado:** só esse spec. **Helper de e2e:** só os specs que o importam.
-- **Código em `apps/`, `packages/` ou `rust/`:** o que `e2e/spec-map.json` liga ao arquivo, mais o conjunto de fumaça. Arquivo sem área roda só a fumaça.
+- **Teste alterado:** só os testes do pacote. **Spec ou helper de e2e alterado:** sem execução de jornadas.
+- **Código em `apps/`, `packages/` ou `rust/`:** testes dos pacotes afetados e seus dependentes, build e Rust conforme o caminho; sem e2e.
 - **Imagens:** só com Dockerfile, nginx, `bun.lock`, compose, `docker/`, o script de smoke ou dependência de produção.
-- **`package.json`:** mudança só em `scripts` não seleciona nada. Dependência de desenvolvimento roda os testes do pacote. Dependência de produção ou catálogo roda também fumaça e imagens.
-- **Caminho que nenhuma regra conhece:** testes de todos os pacotes, Rust, build e fumaça.
+- **`package.json`:** mudança só em `scripts` não seleciona nada. Dependência de desenvolvimento roda os testes do pacote. Dependência de produção ou catálogo roda também build e imagens.
+- **Caminho que nenhuma regra conhece:** testes de todos os pacotes, Rust e build. Um diff vazio mantém o plano completo, exceto e2e.
 
-O PR não prova todas as jornadas: o que o mapa não ligar só aparece na rodada noturna, depois do merge. Quem cria um spec ou muda uma regra de pular atualiza o mapa e o teste ao lado da seleção, que guarda os casos que já escaparam; isso é item de revisão. Quando a rodada noturna achar uma quebra que o mapa deixou passar, a ligação que faltou entra no mapa junto com o conserto.
+O e2e fica somente na noturna até haver servidor dedicado de CI, por decisão do fundador em 2026-11-04 (#842, ADR-0092). Um PR pode quebrar uma jornada e só a noturna pega. `e2e/spec-map.json`, a seleção por caminho e a dependência da jornada de permissões em `library-na-room` ficam preservados para a volta; quem cria um spec mantém o mapa atualizado. `bun run test:e2e <spec>` continua disponível à mão. Os demais passos e os portões de push, merge e promoção não mudam.
 
 Passos em paralelo: checks e a nova tentativa ficam limitados à metade dos núcleos, e as suítes de teste rodam em pares, porque dividem o Postgres com a máquina toda. A mutação roda sozinha, porque reescreve as fontes. Um passo que falhou só por tempo esgotado, com a máquina carregada, roda de novo uma vez, depois que ela acalma.
 
@@ -78,7 +78,7 @@ systemctl --user enable --now ~/work/agora/scripts/systemd/agora-ci-nightly.time
 
 ### E2e instável
 
-Toda jornada e2e que falha roda de novo uma vez, com a máquina calma. Se falhar de novo, o passo fica vermelho, esteja ela na quarentena ou não. Se passar, é instabilidade: não bloqueia e fica no registro local (`flaky-ledger.txt`). A partir da segunda instabilidade, o CI abre ou atualiza a issue da jornada, com comandos e traces a preencher.
+Na rodada noturna, toda jornada e2e que falha roda de novo uma vez, com a máquina calma. Se falhar de novo, o passo fica vermelho, esteja ela na quarentena ou não. Se passar, é instabilidade: não bloqueia e fica no registro local (`flaky-ledger.txt`). A partir da segunda instabilidade, o CI abre ou atualiza a issue da jornada, com comandos e traces a preencher.
 
 O registro não põe ninguém em quarentena. A lista `e2e/quarantine.txt` só muda por commit revisado, com o spec, o título e a issue. Estar nela só significa que a jornada já tem issue, e o CI deixa de avisar sobre ela: a quarentena não adiciona `.skip` ou retry ao teste e não transforma falha reproduzível em aprovação. A issue registra a causa e a prova da correção antes de o teste sair da lista.
 

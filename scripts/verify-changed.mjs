@@ -51,10 +51,7 @@ export function verificationSteps(files) {
   if (touches(/Dockerfile|nginx|^scripts\/smoke/)) {
     steps.push({ name: "images", command: ["./scripts/smoke-images.sh"] });
   }
-  const specs = files.filter((file) => /^e2e\/.*\.spec\.ts$/.test(file) && existsSync(`${repoRoot}/${file}`));
-  if (specs.length) {
-    steps.push({ name: "e2e", command: ["bun", "run", "test:e2e", ...specs.map((file) => file.slice(4))] });
-  }
+  // #842, ADR-0092: journeys run at night; author verification still typechecks their specs.
   return steps;
 }
 
