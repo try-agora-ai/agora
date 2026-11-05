@@ -100,6 +100,28 @@ it("a grouped own message does not repeat its time, and shows it on hover or foc
   expect(getComputedStyle(revealed ?? article).opacity).toBe("100%");
 });
 
+// fails if: anyone but an own grouped message with a time gets the time that shows on hover or focus
+it.each([
+  { name: "an own message opening a group", props: { side: "end", actor: "self", at: "2026-10-02T10:00:00Z" } },
+  { name: "an own grouped message without a time", props: { side: "end", actor: "self", continuation: true } },
+  {
+    name: "another person's grouped message",
+    props: { side: "start", actor: "person", continuation: true, at: "2026-10-02T10:00:00Z" },
+  },
+] as const)("$name has no such time", ({ props }) => {
+  render(<MessageBubble {...props} state="default" authorName="Ada" text="Reading it now." />);
+  expect(screen.getByRole("article").querySelector("[data-own-time]")).toBeNull();
+});
+
+// fails if: Copy leaves its corner of another person's message
+it("another person's message keeps Copy at its corner", () => {
+  applyAppStyles();
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea" text="Hi" />);
+  const rail = screen.getByRole("button", { name: "Copy message" }).parentElement ?? document.body;
+  expect(getComputedStyle(rail).position).toBe("absolute");
+  expect(getComputedStyle(rail).right).toBe("0px");
+});
+
 // fails if: Copy lies over an own message, or goes away from the bubble it copies
 it("an own message keeps Copy beside its bubble, on the free side", () => {
   applyAppStyles();
@@ -110,6 +132,7 @@ it("an own message keeps Copy beside its bubble, on the free side", () => {
   expect(bubble).toContainElement(copy);
   const rail = copy.parentElement ?? copy;
   expect(getComputedStyle(rail).right).toBe("100%");
+  expect(getComputedStyle(rail).position).toBe("absolute");
   expect(getComputedStyle(bubble).position).toBe("relative");
   expect(getComputedStyle(bubble.parentElement ?? bubble).paddingLeft).toBe("calc(var(--spacing) * 11)");
 });
@@ -252,6 +275,7 @@ it.each([
   expect(screen.getByRole("article")).toHaveAttribute("data-side", side);
   const list = screen.getByRole("list", { name: "Attachments" });
   expect(getComputedStyle(list).justifyContent || "normal").toBe(justify);
+  expect(getComputedStyle(list).flexWrap).toBe("wrap");
   const items = Array.from(list.children);
   expect(items.map((item) => item.querySelector("a")?.getAttribute("href"))).toEqual([
     "/file_2",
@@ -260,6 +284,10 @@ it.each([
     "/file_3",
   ]);
   expect(items.map((item) => getComputedStyle(item).flexBasis)).toEqual(["auto", "auto", "100%", "100%"]);
+  for (const item of items) {
+    expect(getComputedStyle(item).display).toBe("flex");
+    expect(getComputedStyle(item).justifyContent || "normal").toBe(justify);
+  }
   const cards = [items[2]?.querySelector("a"), items[3]?.querySelector("a")];
   expect(cards.map((card) => card && getComputedStyle(card).width)).toEqual([
     "calc(var(--spacing) * 64)",
@@ -572,6 +600,28 @@ it("person and agent mentions retain their names, and what waits stays out of th
   expect(screen.getByText("@Metis")).toBeVisible();
   expect(screen.getByText("Queued")).toBeVisible();
   expect(screen.getByTestId("message-text").parentElement).not.toContainElement(screen.getByText("Queued"));
+  expect(screen.getByText("@Ana")).toHaveAttribute("data-mention", "user");
+  expect(screen.getByText("@Metis")).toHaveAttribute("data-mention", "agent");
+});
+
+// fails if: a mention of someone without a name now loses its place in the text
+it("a mention without a current name shows as it was written", () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="person"
+      state="default"
+      authorName="Bea"
+      text="@Ada ask @Atlas"
+      mentionSpans={[
+        { start: 0, end: 4, type: "user", id: "user_1" },
+        { start: 9, end: 15, type: "agent", id: "agent_1" },
+      ]}
+      nameOf={() => undefined}
+    />,
+  );
+  expect(screen.getByText("@Ada")).toHaveAttribute("data-mention", "user");
+  expect(screen.getByText("@Atlas")).toHaveAttribute("data-mention", "agent");
 });
 
 // fails if: a settled message mounts a delayed delivery indicator after the first render

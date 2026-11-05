@@ -176,7 +176,7 @@ export function RoomConversation({
 
   // #873: a line per run at work, with its Stop, and one for an agent the live signal says works before its run reads.
   // By id, not by name: an archived Atlas still working and the new Atlas are two.
-  const typingAgents = log.typing.flatMap((author) => (author.type === "agent" ? [author] : []));
+  const typingAgents = log.typing;
   const runsAtWork = [...runs.values()].filter((run) => run.status === "working" || run.status === "awaiting_approval");
   function textOf(author: (typeof typingAgents)[number] | undefined, run: (typeof runsAtWork)[number] | undefined) {
     if (run?.status === "awaiting_approval") {
@@ -189,8 +189,8 @@ export function RoomConversation({
       return { text: forAccount ? "is waiting for an account" : "is awaiting approval" };
     }
     const step = author?.step;
-    if (step?.kind === "waiting_for_run")
-      return { text: step.agentId ? `is waiting for @${agentName(step.agentId)}` : "is working" };
+    // The contract's waiting_for_run always names the agent.
+    if (step?.kind === "waiting_for_run") return { text: `is waiting for @${agentName(step.agentId as string)}` };
     if (step) return { text: STEP_TEXT[step.kind], startedAt: step.startedAt };
     return { text: author ? "is writing…" : "is working" };
   }

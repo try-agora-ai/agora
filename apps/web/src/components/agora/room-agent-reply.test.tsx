@@ -347,12 +347,73 @@ it("scrolling up from Stop leaves the focus in the conversation, which goes on s
     scrollTop: { configurable: true, get: () => scrollTop, set: () => undefined },
   });
   stop.focus();
+  const focus = vi.spyOn(log, "focus");
+
+  // Still at the end: the line stays, and so does the focus.
+  scrollTop = 580;
+  fireEvent.scroll(log);
+  expect(stop).toHaveFocus();
 
   scrollTop = 200;
   fireEvent.scroll(log);
 
   expect(workingLine()).toHaveAttribute("data-placement", "pinned");
   expect(log).toHaveFocus();
+  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+});
+
+// fails if: scrolling takes the focus from wherever it is when it is not on the line's Stop
+it("scrolling up from elsewhere leaves the focus where it is", async () => {
+  renderRoom({ [EVENTS]: page([message(1, ADA.id, "Hello")], 1) });
+  const box = await screen.findByRole("textbox", { name: "Message" });
+  await screen.findByText("Hello");
+  const log = screen.getByRole("log", { name: "Conversation" });
+  Object.defineProperties(log, {
+    scrollHeight: { configurable: true, get: () => 1000 },
+    clientHeight: { configurable: true, get: () => 400 },
+    scrollTop: { configurable: true, get: () => 200, set: () => undefined },
+  });
+  box.focus();
+
+  fireEvent.scroll(log);
+
+  expect(box).toHaveFocus();
+});
+
+// fails if: a run takes another agent's step, or an agent with no run read yet is lost beside one that has it
+it("each agent keeps its own step, with or without a run", async () => {
+  const { live } = renderRoom({
+    [EVENTS]: page(
+      [
+        message(1, ADA.id, "@Atlas sum it up"),
+        {
+          seq: 2,
+          eventId: "0199e5c2-7f3a-7b4c-8d5e-000000000002",
+          type: "run.state_changed",
+          author: { type: "system" },
+          payload: {
+            runId: "run_0199e5c2-7f3a-7b4c-8d5e-6f708192a3f1",
+            agentId: ATLAS,
+            triggerSeq: 1,
+            status: "working",
+          },
+          createdAt: "2026-10-02T10:00:00.000Z",
+        },
+      ],
+      2,
+    ),
+  });
+  const source = await connected(live);
+  await screen.findByText("@Atlas sum it up");
+
+  act(() =>
+    source.emit("room.typing", {
+      roomId: ROOM_ID,
+      typing: [{ type: "agent", id: IRIS, step: { kind: "waiting_for_model", elapsedMs: 0 } }],
+    }),
+  );
+
+  expect(lines()).toEqual(["Atlas is working", "Iris is thinking · 0:00"]);
 });
 
 // fails if: the composer is blocked while an agent works, or a message sent meanwhile does not go

@@ -110,6 +110,7 @@ it("the working line takes the place the conversation already holds for it", asy
   const slot = document.querySelector("[data-working-slot]");
   expect(slot).toBeInTheDocument();
   expect(getComputedStyle(slot ?? document.body).minHeight).toBe("calc(var(--spacing) * 7)");
+  expect(getComputedStyle(slot ?? document.body).flexShrink).toBe("0");
   expect(slot).toBeEmptyDOMElement();
 
   act(() => source.emit("room.event", { roomId: ROOM, event: state(2, "working") }));
@@ -148,6 +149,18 @@ it("Queued names its agent when the message mentions several", async () => {
   ]);
   const queued = await screen.findByText("Queued", { exact: true });
   expect(queued.parentElement).toHaveTextContent(/^Atlas\s*Queued/);
+});
+
+// fails if: the name shows with one agent asked, where the message already says whose run waits; a person mentioned
+// beside the agent does not count
+it.each([
+  ["one agent", request.payload.mentions],
+  ["one agent and a person", [...request.payload.mentions, { type: "user", id: USER.id }]],
+])("Queued names no agent with %s mentioned", async (_, mentions) => {
+  await open([{ ...request, payload: { ...request.payload, mentions } }, state(2, "queued")]);
+  const queued = await screen.findByText("Queued", { exact: true });
+  expect(queued.parentElement).toHaveTextContent(/^Queued/);
+  expect(queued.previousElementSibling?.tagName.toLowerCase()).toBe("svg");
 });
 
 // fails if: a recoverable cap refusal leaves the optimistic message sending or says the agent left the Room.
