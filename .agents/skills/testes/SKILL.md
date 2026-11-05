@@ -2,14 +2,14 @@
 name: testes
 description: Disciplina de testes do Ágora — que tipo de teste cabe em cada situação, como escrevê-lo contra Postgres e Redis reais e em que ordem trabalhar com o teste antes do código. Use ao escrever ou alterar qualquer teste, ao começar a implementar uma issue, ao corrigir um bug, ao investigar um teste instável ou lento, ao decidir entre unidade, integração, workflow ou fim a fim, e ao criar factories ou fakes. Gatilhos: "escreve o teste", "testa isso", "corrige o bug", "teste falhando", "teste instável", "flaky", "TDD", "write a test", "add tests", "fix failing test", "mock", "factory", "vitest", "playwright". Não cobre onde o código de produção mora nem as fronteiras entre módulos e pacotes (use `arquitetura`).
 metadata:
-  revisada-em: "2026-11-03"
+  revisada-em: "2026-11-05"
 ---
 
 # Testes
 
 O teste vem antes do código, uma fatia por vez, e você o vê falhar pelo motivo certo antes de implementar. A maioria dos testes é de integração, contra Postgres e Redis reais, pela interface pública do que está sendo testado. Só se simula o que é de terceiros.
 
-> O setup de teste já existe e é a referência: `tests/` na raiz, `packages/domain/src/testing/` e os testes de `health` e de migrations. Os trechos sobre Rooms, `appendEvent`, permissões, fakes, SSE, Temporal e Playwright ainda são **ilustrativos** e não foram compilados; quando houver código real, a skill passa a apontar para ele.
+> O setup de teste já existe e é a referência: `tests/` na raiz, `packages/domain/src/testing/` e os testes de `health` e de migrations. Os trechos sobre Rooms, `appendEvent`, permissões, fakes, SSE, Temporal e Playwright são **ilustrativos** e não foram compilados: antes de copiar um deles, confira o código e os testes reais do módulo.
 
 ## Limites
 
